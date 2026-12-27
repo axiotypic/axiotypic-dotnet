@@ -104,6 +104,21 @@ public sealed class ColumnPriorTests
         var beta = model.CoefficientsByColumn("beta", schema, [(schema.Columns[1], new LogNormal(0, 0.5))], new Normal(-1, 1));
         model.Observe("y", spec, beta, 1);
         var fit = model.Sample(new NutsOptions(12) { Chains = 2, Warmup = 40, Draws = 16 }, cancellationToken: Token);
+        var prior = model.LogPrior(fit, Token);
+        Assert.Equal("beta", Assert.Single(prior.Names));
+        for (var c = 0; c < fit.Chains; c++)
+        {
+            for (var d = 0; d < fit.Draws; d++)
+            {
+                var draw = fit.GetDraw(c, d);
+                var centered = draw["beta", 0] + 1;
+                var logSlope = Math.Log(draw["beta", 1]);
+                // N(-1, 1) and LogNormal(0, 0.5) have a joint normalizing constant of 1 / π.
+                var expectedLogPrior = -Math.Log(Math.PI) - 0.5 * centered * centered - 2 * logSlope * logSlope - logSlope;
+                Assert.Equal(expectedLogPrior, prior["beta"][c, d], 1e-12);
+            }
+        }
+
         var saved = Reload(fit);
         for (var i = 0; i < 2; i++)
         {

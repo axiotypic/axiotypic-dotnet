@@ -18,23 +18,29 @@ internal static class PathBounds
         var start = points[0];
         foreach (var command in commands)
         {
+            // Take each curve's points as one span so a single length check covers them all.
             switch (command)
             {
                 case PathCommand.Move:
                 case PathCommand.Line:
-                    x.Include(points[0].X);
-                    y.Include(points[0].Y);
-                    start = Take(ref points, 1);
+                    start = points[0];
+                    x.Include(start.X);
+                    y.Include(start.Y);
+                    points = points[1..];
                     break;
                 case PathCommand.Quadratic:
-                    x.IncludeQuadratic(start.X, points[0].X, points[1].X);
-                    y.IncludeQuadratic(start.Y, points[0].Y, points[1].Y);
-                    start = Take(ref points, 2);
+                    var quadratic = points[..2];
+                    x.IncludeQuadratic(start.X, quadratic[0].X, quadratic[1].X);
+                    y.IncludeQuadratic(start.Y, quadratic[0].Y, quadratic[1].Y);
+                    start = quadratic[1];
+                    points = points[2..];
                     break;
                 case PathCommand.Cubic:
-                    x.IncludeCubic(start.X, points[0].X, points[1].X, points[2].X);
-                    y.IncludeCubic(start.Y, points[0].Y, points[1].Y, points[2].Y);
-                    start = Take(ref points, 3);
+                    var cubic = points[..3];
+                    x.IncludeCubic(start.X, cubic[0].X, cubic[1].X, cubic[2].X);
+                    y.IncludeCubic(start.Y, cubic[0].Y, cubic[1].Y, cubic[2].Y);
+                    start = cubic[2];
+                    points = points[3..];
                     break;
                 case PathCommand.Close:
                 default:
@@ -43,14 +49,6 @@ internal static class PathBounds
         }
 
         return RectD.FromCorners(new(x.Minimum, y.Minimum), new(x.Maximum, y.Maximum));
-    }
-
-    /// <summary>Skips the points of one command and returns the last of them, where the next command starts.</summary>
-    private static PointD Take(ref ReadOnlySpan<PointD> points, int count)
-    {
-        var end = points[count - 1];
-        points = points[count..];
-        return end;
     }
 
     /// <summary>The range of one coordinate.</summary>
@@ -189,8 +187,17 @@ internal static class PathBounds
             // Quartering keeps sums of two differences finite. If a single step at that scale could be
             // subnormal, shift up by the 53 bits of a double and the two bits that quartering would lose.
             const double Enlarge = 1L << 55;
-            var largest = Math.Max(Math.Max(Math.Abs(start), Math.Abs(first)), Math.Max(Math.Abs(second), Math.Abs(end)));
-            return double.IsNormal(largest / Enlarge) ? 0.25 : Enlarge;
+
+            // If either pair gives a normal result, so does the largest magnitude on this axis.
+            // Check the start and first control together because either one can be zero.
+            var firstPair = Math.Max(Math.Abs(start), Math.Abs(first));
+            if (double.IsNormal(firstPair / Enlarge))
+            {
+                return 0.25;
+            }
+
+            var secondPair = Math.Max(Math.Abs(second), Math.Abs(end));
+            return double.IsNormal(secondPair / Enlarge) ? 0.25 : Enlarge;
         }
 
         private static double Origin(double start, double first, double second = 0, double end = 0)

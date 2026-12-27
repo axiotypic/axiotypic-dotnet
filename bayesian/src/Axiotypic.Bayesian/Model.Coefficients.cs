@@ -55,17 +55,22 @@ public sealed partial class Model
         }
 
         var mixed = supports.AsSpan().ContainsAnyExcept(supports[0]);
-        var coordinates = Declare(name, dimension, new ParameterPrior(Columns: ordered), schema,
-            mixed ? supports : null);
+        var support = mixed ? new Support(ParameterTransform.Mixed) : supports[0];
+        var coordinates = Declare(name, dimension, support, schema, mixed ? supports : null);
+        var densities = new Expr[ordered.Length];
         var values = new Expr[ordered.Length];
         for (var i = 0; i < ordered.Length; i++)
         {
             var coordinate = Functions.Gather(coordinates, [i]);
             values[i] = supports[i].Values(coordinate);
-            AddFactor(ordered[i].LogDensity(coordinate, values[i]));
+            var (target, density) = ordered[i].PriorTerms(coordinate, values[i]);
+            densities[i] = density;
+            AddFactor(target);
         }
 
-        return new CoefficientExpr(schema, mixed ? Functions.Concat(values) : supports[0].Values(coordinates));
+        // Score the whole named block on its declared scales, without the sampler Jacobians.
+        _priors.Add(new(Functions.Sum(Functions.Concat(densities)), Columns: ordered));
+        return new CoefficientExpr(schema, mixed ? Functions.Concat(values) : support.Values(coordinates));
     }
 
     internal static Expr FittedColumns(Expr coordinates, Support[] supports)
