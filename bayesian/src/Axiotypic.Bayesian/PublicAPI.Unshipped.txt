@@ -70,6 +70,8 @@ Axiotypic.Bayesian.VariableDraws.ShortestInterval(double level = 0.9, int elemen
 override Axiotypic.Bayesian.CountRange.GetHashCode() -> int
 override Axiotypic.Bayesian.CredibleInterval.GetHashCode() -> int
 override Axiotypic.Bayesian.LooPitValue.GetHashCode() -> int
+static Axiotypic.Bayesian.Beta.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.Beta!
+static Axiotypic.Bayesian.BetaBinomial.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.BetaBinomial!
 static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CredibleInterval.operator !=(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool

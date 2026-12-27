@@ -10,6 +10,29 @@ public sealed class BetaBinomialTests
     private const int Trials = 10;
     private static readonly int[] s_hits = [1, 9, 5, 2, 8, 10, 0, 6];
 
+    [Fact]
+    public void AMeanOfOneQuarterAndConcentrationEightGiveShapesTwoAndSix()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var actual = Draw(Beta.FromMeanAndConcentration(0.25, 8), BetaBinomial.FromMeanAndConcentration(0.25, 8));
+        var expected = Draw(new Beta(2, 6), new BetaBinomial(2, 6));
+        Assert.Equal(expected.Prior, actual.Prior);
+        Assert.Equal(expected.Counts, actual.Counts);
+        var fourth = Enumerable.Range(0, Trials + 1)
+            .Sum(k => Math.Exp(LogProbability(k, Trials, 2, 6)) * Math.Pow(k - 2.5, 4));
+        PositiveAndUnitPriorTests.CheckMoments(actual.Counts, 2.5, 3.75, fourth);
+
+        (double[] Prior, double[] Counts) Draw(Beta prior, BetaBinomial counts)
+        {
+            var model = new Model();
+            model.Parameter("rate", prior);
+            model.Outcome("hits", counts, [Trials]);
+            var draws = model.SamplePrior(10_000, 41, token);
+            Assert.Equal(2.5, model.PredictExpectedResponse(draws, token)["hits"].Draws()[0]);
+            return (draws["rate"].Draws(), model.Simulate(draws, 42, token)["hits"].Draws());
+        }
+    }
+
     [Theory]
     [InlineData(2, 3, 12)]
     [InlineData(0.3, 0.1, 12)]
@@ -115,10 +138,11 @@ public sealed class BetaBinomialTests
     {
         var token = TestContext.Current.CancellationToken;
         var reference = Binomial([2, 3], 10, "hits").Loo(token);
-        Assert.Equal(2, ModelComparison.Compare(reference, BetaBinomial([2, 3], 10, "hits").Loo(token)).PointwiseDifferences.Count);
-        Refused("observed values", BetaBinomial([2, 4], 10, "hits"));
-        Refused("trial counts", BetaBinomial([2, 3], 11, "hits"));
-        Refused("names", BetaBinomial([2, 3], 10, "others"));
+        var candidate = ScoreBetaBinomial([2, 3], 10, "hits").Loo(token);
+        Assert.Equal(2, ModelComparison.Compare(reference, candidate).PointwiseDifferences.Count);
+        Refused("observed values", ScoreBetaBinomial([2, 4], 10, "hits"));
+        Refused("trial counts", ScoreBetaBinomial([2, 3], 11, "hits"));
+        Refused("names", ScoreBetaBinomial([2, 3], 10, "others"));
         var density = new Model();
         density.Observe("hits", new Normal(density.Parameter("mean", new Normal(0, 5)), 1), [2, 3]);
         Refused("densities", Score(density, "hits"));
@@ -198,16 +222,18 @@ public sealed class BetaBinomialTests
     }
 
     [Theory]
+    [InlineData(-200)]
+    [InlineData(-37)]
+    [InlineData(-2)]
     [InlineData(2)]
     [InlineData(37)]
     [InlineData(200)]
-    public void TheDocumentedFormKeepsAShapeWhoseRateIsCloseToOne(double logit)
+    public void BothTailsKeepTheSmallShapeOfABetaParameterAndALogisticRegression(double logit)
     {
         var expected = LogProbability(9, 10, 3 / (1 + Math.Exp(-logit)), 3 / (1 + Math.Exp(logit)));
         var model = new Model();
         var rate = model.Parameter("rate", new Beta(1, 1));
-        var other = Functions.Exp(Functions.Log(1 - rate));
-        model.Observe("hits", new BetaBinomial(rate * 3, other * 3), Response.Binomial([9], 10));
+        model.Observe("hits", BetaBinomial.FromMeanAndConcentration(rate, 3), Response.Binomial([9], 10));
         // Beta(1, 1) has a density of one, so its log odds have the density p (1 - p).
         var prior = -logit - (2 * Math.Log(1 + Math.Exp(-logit)));
         Assert.Equal(prior + expected, model.Compile().Evaluate([logit], new double[1]), 11);
@@ -217,10 +243,10 @@ public sealed class BetaBinomialTests
         var spec = new RegressionSpec(design, Response.Binomial([9], 10), Link.Logit);
         var regression = new Model();
         var mean = spec.PredictMean(regression.Coefficients("beta", design.Schema, new Normal(0, 1)));
-        regression.Observe("hits", new BetaBinomial(mean * 3, Functions.Exp(Functions.Log(1 - mean)) * 3),
-            Response.Binomial([9], 10));
+        regression.Observe("hits", BetaBinomial.FromMeanAndConcentration(mean, 3), Response.Binomial([9], 10));
         prior = (-0.5 * logit * logit) - (0.5 * Math.Log(2 * Math.PI));
         Assert.Equal(prior + expected, regression.Compile().Evaluate([logit], new double[1]), 9);
+        GraphTests.CheckGradient(regression.Compile(), [logit], 1e-6);
     }
 
     [Theory]
@@ -305,7 +331,7 @@ public sealed class BetaBinomialTests
         return result;
     }
 
-    private static PointwiseLogLikelihood BetaBinomial(int[] hits, int trials, string name)
+    private static PointwiseLogLikelihood ScoreBetaBinomial(int[] hits, int trials, string name)
     {
         var model = new Model();
         model.Observe(name, new BetaBinomial(model.Parameter("shape", new LogNormal(0, 1)), 2),

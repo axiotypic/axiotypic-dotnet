@@ -9,8 +9,8 @@ namespace Axiotypic.Bayesian;
 /// <summary>Independent counts of successes whose probability varies between rows with a beta distribution.</summary>
 /// <remarks>
 /// For n trials and shapes α and β the mean is n α / (α + β). The variance is that of a binomial count with the same
-/// mean times (α + β + n) / (α + β + 1). To set the mean probability m and the concentration k = α + β, pass m k and
-/// (1 − m) k.
+/// mean times (α + β + n) / (α + β + 1). To set the mean probability and the sum of the shapes, use
+/// <see cref="FromMeanAndConcentration"/>.
 /// </remarks>
 public sealed class BetaBinomial : SuccessDistribution
 {
@@ -26,6 +26,28 @@ public sealed class BetaBinomial : SuccessDistribution
     {
         DistributionInputs.CheckPositive(Inputs[0], nameof(alpha));
         DistributionInputs.CheckPositive(Inputs[1], nameof(beta));
+        Probability = Inputs[0] / (Inputs[0] + Inputs[1]);
+    }
+
+    /// <summary>Specifies the mean probability of success and the sum of the two shapes.</summary>
+    /// <param name="mean">The mean probability m, strictly between 0 and 1.</param>
+    /// <param name="concentration">The positive concentration k. Larger values reduce variation in the probability.</param>
+    /// <returns>A beta-binomial distribution with shapes m k and (1 − m) k. In n trials the mean count is n m.</returns>
+    /// <remarks>
+    /// Each input can be common to all rows or have one value per row. Supply trials with the response or outcome.
+    /// <see cref="Beta.FromMeanAndConcentration"/> describes how the shapes use the log odds.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite, a constant is outside its range, or the constant inputs give a shape of zero.
+    /// </exception>
+    /// <exception cref="ArgumentException">The inputs cannot pair by length, model or group dimension.</exception>
+    public static BetaBinomial FromMeanAndConcentration(DistributionInput mean, DistributionInput concentration) =>
+        new(mean.Named(nameof(mean)), concentration.Named(nameof(concentration)));
+
+    private BetaBinomial((string Name, Expr Value) mean, (string Name, Expr Value) concentration)
+        : base(BetaShapes.FromMeanAndConcentration(mean.Value, concentration.Value), mean, concentration)
+    {
         Probability = Inputs[0] / (Inputs[0] + Inputs[1]);
     }
 
