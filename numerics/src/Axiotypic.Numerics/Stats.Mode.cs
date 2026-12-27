@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets the most frequent value (the mode) of a non-empty sequence. Ties are broken
@@ -16,7 +16,7 @@ public static partial class SpanPrimitives
     /// If any value is missing, the mode is missing too, and the result is that NaN or NA value.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The input is empty.</exception>
-    public static T Mode<T>(ReadOnlySpan<T> span)
+    public static T Mode<T>(this ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
     {
         return Mode<T, T>(span);
@@ -33,7 +33,7 @@ public static partial class SpanPrimitives
     /// <exception cref="EmptySequenceException">The input is empty.</exception>
     /// <exception cref="OverflowException">The mode is outside the range of <typeparamref name="TResult"/>, or a
     /// value is missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
-    public static TResult Mode<T, TResult>(ReadOnlySpan<T> span)
+    public static TResult Mode<T, TResult>(this ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {

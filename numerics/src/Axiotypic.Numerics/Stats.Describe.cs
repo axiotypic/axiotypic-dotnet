@@ -5,12 +5,12 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>Summarizes a non-empty sequence of numbers.</summary>
     /// <inheritdoc cref="Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>
     public static DescriptiveStatistics<T> Describe<T>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -28,7 +28,7 @@ public static partial class SpanPrimitives
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
     public static DescriptiveStatistics<TResult> Describe<T, TResult>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>

@@ -55,7 +55,7 @@ public sealed class AssociationReferenceTests
 
         var expected = entry.GetProperty("ratio").GetDouble();
 
-        Assert.Equal(expected, SpanPrimitives.CorrelationRatio(labels, values), Tolerance);
+        Assert.Equal(expected, Stats.CorrelationRatio(labels, values), Tolerance);
     }
 
     private static (Series<double> X, Series<double> Y, JsonElement Pair) LoadPair(string name)

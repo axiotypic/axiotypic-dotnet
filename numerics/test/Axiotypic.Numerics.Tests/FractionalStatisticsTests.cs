@@ -16,9 +16,9 @@ public sealed class FractionalStatisticsTests
         Assert.Equal(0.5, series.VarianceAsDouble());
         Assert.Equal(0.25, series.PopulationVarianceAsDouble());
         Assert.Equal(1.25, series.Quantile<int, double>(0.25));
-        Assert.Equal(1.5, SpanPrimitives.MeanAsDouble(span));
-        Assert.Equal(0.5, SpanPrimitives.VarianceAsDouble(span));
-        Assert.Equal(0.25, SpanPrimitives.PopulationVarianceAsDouble(span));
+        Assert.Equal(1.5, Stats.MeanAsDouble(span));
+        Assert.Equal(0.5, Stats.VarianceAsDouble(span));
+        Assert.Equal(0.25, Stats.PopulationVarianceAsDouble(span));
         Assert.Equal(1.5, Sequence.MeanAsDouble(sequence));
         Assert.Equal(0.5, Sequence.VarianceAsDouble(sequence));
         Assert.Equal(0.25, Sequence.PopulationVarianceAsDouble(sequence));
@@ -42,8 +42,8 @@ public sealed class FractionalStatisticsTests
         // The squared deviations from 1.25 sum to 1/16 + 9/16.
         Assert.Equal(0.625, series.VarianceAsDouble(mean: 1.25));
         Assert.Equal(0.3125, series.PopulationVarianceAsDouble(1.25));
-        Assert.Equal(0.625, SpanPrimitives.VarianceAsDouble(span, 1.25));
-        Assert.Equal(0.3125, SpanPrimitives.PopulationVarianceAsDouble(span, 1.25));
+        Assert.Equal(0.625, Stats.VarianceAsDouble(span, 1.25));
+        Assert.Equal(0.3125, Stats.PopulationVarianceAsDouble(span, 1.25));
         Assert.Equal(0.625, Sequence.VarianceAsDouble(sequence, 1.25));
         Assert.Equal(0.3125, Sequence.PopulationVarianceAsDouble(sequence, 1.25));
     }
@@ -69,7 +69,7 @@ public sealed class FractionalStatisticsTests
         Assert.True(double.IsNaN(missing.PopulationVarianceAsDouble()));
         Assert.True(double.IsNaN(Series.Wrap([1, 2]).VarianceAsDouble(double.NaN)));
         Assert.Throws<EmptySequenceException>(() => Sequence.MeanAsDouble(Array.Empty<int>()));
-        Assert.Throws<EmptySequenceException>(() => SpanPrimitives.PopulationVarianceAsDouble<int>([], 1.5));
+        Assert.Throws<EmptySequenceException>(() => Stats.PopulationVarianceAsDouble<int>([], 1.5));
         Assert.Throws<NumericsArgumentException>(() => Series.Wrap([1]).VarianceAsDouble(1.5));
         Assert.Equal(0.0, Series.Wrap([1]).PopulationVarianceAsDouble());
     }

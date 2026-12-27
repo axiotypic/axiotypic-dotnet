@@ -30,7 +30,7 @@ public static partial class Sequence
         ArgumentNullException.ThrowIfNull(sequence);
         if (sequence.TryGetSpan(out var span))
         {
-            return SpanPrimitives.HarmonicMean<T, TResult>(span);
+            return Stats.HarmonicMean<T, TResult>(span);
         }
 
         if (NumericsNumberHelper.IsNarrowerThanDouble<TResult>())

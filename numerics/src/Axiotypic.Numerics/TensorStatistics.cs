@@ -29,54 +29,54 @@ public static class TensorStatistics
     /// <summary>Writes each vector's sum in double precision. Empty vectors sum to zero.</summary>
     public static void SumChecked<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, SpanPrimitives.SumChecked<T, double>, allowEmpty: true);
+            Reduce(matrix, dimension, destination, Stats.SumChecked<T, double>, allowEmpty: true);
 
     /// <summary>Writes the arithmetic mean of each vector.</summary>
     public static void Mean<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, SpanPrimitives.Mean<T, double>, TensorColumns.Mean);
+            Reduce(matrix, dimension, destination, Stats.Mean<T, double>, TensorColumns.Mean);
 
     /// <summary>Writes the sample variance of each vector, using divisor n - 1.</summary>
     public static void Variance<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, static lane => SpanPrimitives.Variance<T, double>(lane),
+            Reduce(matrix, dimension, destination, static lane => Stats.Variance<T, double>(lane),
                 TensorColumns.Variance);
 
     /// <summary>Writes the population variance of each vector, using divisor n.</summary>
     public static void PopulationVariance<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, static lane => SpanPrimitives.PopulationVariance<T, double>(lane),
+            Reduce(matrix, dimension, destination, static lane => Stats.PopulationVariance<T, double>(lane),
                 TensorColumns.PopulationVariance);
 
     /// <summary>Writes the sample standard deviation of each vector of at least two values.</summary>
     public static void StandardDeviation<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, SpanPrimitives.StandardDeviation<T, double>,
+            Reduce(matrix, dimension, destination, Stats.StandardDeviation<T, double>,
                 TensorColumns.StandardDeviation);
 
     /// <summary>Writes the population standard deviation of each nonempty vector.</summary>
     public static void PopulationStandardDeviation<T>(in ReadOnlyTensorSpan<T> matrix, int dimension,
         Span<double> destination) where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, SpanPrimitives.PopulationStandardDeviation<T, double>,
+            Reduce(matrix, dimension, destination, Stats.PopulationStandardDeviation<T, double>,
                 TensorColumns.PopulationStandardDeviation);
 
     /// <summary>Writes adjusted Fisher–Pearson skewness for each vector of at least three values.</summary>
     public static void Skewness<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
-        where T : struct, INumberBase<T> => Reduce(matrix, dimension, destination, SpanPrimitives.Skewness<T, double>);
+        where T : struct, INumberBase<T> => Reduce(matrix, dimension, destination, Stats.Skewness<T, double>);
 
     /// <summary>Writes the population skewness of each nonempty vector.</summary>
     public static void PopulationSkewness<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, SpanPrimitives.PopulationSkewness<T, double>);
+            Reduce(matrix, dimension, destination, Stats.PopulationSkewness<T, double>);
 
     /// <summary>Writes the sample excess kurtosis of each vector of at least four values.</summary>
     public static void Kurtosis<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
-        where T : struct, INumberBase<T> => Reduce(matrix, dimension, destination, SpanPrimitives.Kurtosis<T, double>);
+        where T : struct, INumberBase<T> => Reduce(matrix, dimension, destination, Stats.Kurtosis<T, double>);
 
     /// <summary>Writes the population excess kurtosis of each nonempty vector.</summary>
     public static void PopulationKurtosis<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination)
         where T : struct, INumberBase<T> =>
-            Reduce(matrix, dimension, destination, SpanPrimitives.PopulationKurtosis<T, double>);
+            Reduce(matrix, dimension, destination, Stats.PopulationKurtosis<T, double>);
 
     private static void Reduce<T>(in ReadOnlyTensorSpan<T> matrix, int dimension, Span<double> destination,
         Func<ReadOnlySpan<T>, double> statistic, TensorColumns.Reduction? reduceColumns = null,

@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets the sum of a span of numbers in <typeparamref name="TResult"/>, added from left to right, checking each
@@ -17,7 +17,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="OverflowException">A conversion or addition overflows, or an element is missing and
     /// <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
-    public static TResult SumChecked<T, TResult>(ReadOnlySpan<T> span)
+    public static TResult SumChecked<T, TResult>(this ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
@@ -119,7 +119,7 @@ public static partial class SpanPrimitives
     /// <see cref="SumChecked{T}(ReadOnlySpan{T}, SummationCompensation)"/> has other ways to add such numbers.
     /// </remarks>
     /// <exception cref="OverflowException">An addition overflows.</exception>
-    public static T SumChecked<T>(ReadOnlySpan<T> span)
+    public static T SumChecked<T>(this ReadOnlySpan<T> span)
         where T : struct, INumberBase<T>
     {
         return SumChecked<T, T>(span);
@@ -130,7 +130,7 @@ public static partial class SpanPrimitives
     /// <param name="summation">The method used to control accumulated rounding error.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="summation"/> is unknown.</exception>
     public static T SumChecked<T>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         SummationCompensation summation = SummationCompensation.None)
         where T : struct, IFloatingPointIeee754<T>
     {
@@ -142,7 +142,7 @@ public static partial class SpanPrimitives
     /// <param name="summation">The method used to control accumulated rounding error.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="summation"/> is unknown.</exception>
     public static TResult SumChecked<T, TResult>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         SummationCompensation summation = SummationCompensation.None)
         where T : struct, IFloatingPointIeee754<T>
         where TResult : struct, IFloatingPointIeee754<TResult>

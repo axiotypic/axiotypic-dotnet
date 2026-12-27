@@ -306,7 +306,7 @@ public sealed partial class VariableDraws
         }
 
         var values = Draws(element);
-        return _weights is null ? SpanPrimitives.Quantile<double>(values, probability)
+        return _weights is null ? Stats.Quantile<double>(values, probability)
             : ImportanceWeights.Quantiles(values, _weights.ToArray(), probability, probability).Lower;
     }
 
@@ -452,10 +452,10 @@ public sealed partial class VariableDraws
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
             _ => ((RHat: double.NaN, EffectiveSampleSize: double.NaN), RankDiagnostics.Undefined),
         };
-        var spread = values.Length == 1 ? double.NaN : SpanPrimitives.StandardDeviation<double>(values);
+        var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
         var average = CorrectedMean(values, spread);
         return new ElementSummary(Name, average, spread,
-            SpanPrimitives.Quantile<double>(values, tail), SpanPrimitives.Quantile<double>(values, 1 - tail),
+            Stats.Quantile<double>(values, tail), Stats.Quantile<double>(values, 1 - tail),
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
             Element = label,
@@ -469,7 +469,7 @@ public sealed partial class VariableDraws
     {
         // Adding the average deviation from the rounded mean restores lost digits, unless the
         // deviations are larger than the mean and their own rounding can add more error.
-        var mean = SpanPrimitives.Mean<double>(values);
+        var mean = Stats.Mean<double>(values);
         if (!(Math.Abs(mean) >= standardDeviation))
         {
             return mean;

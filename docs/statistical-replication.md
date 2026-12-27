@@ -1076,8 +1076,8 @@ foreach (double r in second)
         differences[index++] = r - o;
 
 ReadOnlySpan<double> sample = differences;
-Console.WriteLine(SpanPrimitives.Quantile<double>(sample, 0.025));
-Console.WriteLine(SpanPrimitives.Quantile<double>(sample, 0.975));
+Console.WriteLine(sample.Quantile(0.025));
+Console.WriteLine(sample.Quantile(0.975));
 double positive = Array.FindAll(differences, x => x > 0).Length;
 Console.WriteLine(positive / differences.Length);
 ```
@@ -1172,7 +1172,7 @@ let differences =
            for o in [| 0.; 2. |] do
                yield r - o |]
 let quantile (p: float) =
-    SpanPrimitives.Quantile<float>(System.ReadOnlySpan<float>(differences), p)
+    Stats.Quantile<float>(System.ReadOnlySpan<float>(differences), p)
 let positive = differences |> Array.filter (fun x -> x > 0.) |> Array.length
 printfn "%f %f %f" (quantile 0.025) (quantile 0.975) (float positive / float differences.Length)
 ```

@@ -153,11 +153,10 @@ supply prediction grids, draws, weights and labeled intervals.
    [`Vector2`](https://learn.microsoft.com/en-us/dotnet/api/system.numerics.vector2) for final device
    coordinates where the target needs it. Report loss of required distinctions during conversion. Retrieve
    exact values by key for tooltips.
-5. **Respect tensor strides.** Accept a rank-one `ReadOnlyTensorSpan<T>` including padded views. For
-   rank two define `z[row, column]` with y indexing rows and x indexing columns. Require explicit
-   orientation and center or edge coordinates. Use `TensorPrimitives` on suitable contiguous finite
-   spans and `SpanPrimitives` or `TensorStatistics` where their contracts match. Confirm equivalence
-   on strided views before optimizing. Pool scratch storage only within a call.
+5. **Respect tensor strides.** Accept a rank-one `ReadOnlyTensorSpan<T>` including padded views. For rank two define
+   `z[row, column]` with y indexing rows and x indexing columns. Require explicit orientation and center or edge
+   coordinates. Use `TensorPrimitives` on suitable contiguous finite spans and `Stats` or `TensorStatistics` where their
+   contracts match. Confirm equivalence on strided views before optimizing. Pool scratch storage only within a call.
 
 ### Missing values and alignment
 

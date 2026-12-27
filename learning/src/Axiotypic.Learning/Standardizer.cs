@@ -137,7 +137,7 @@ public sealed class Standardizer
         {
             if (weights.IsEmpty)
             {
-                return SpanPrimitives.PopulationStandardDeviation(column);
+                return Stats.PopulationStandardDeviation(column);
             }
 
             var (value, exponent) = WeightedMoments.StandardDeviation(column, weights);

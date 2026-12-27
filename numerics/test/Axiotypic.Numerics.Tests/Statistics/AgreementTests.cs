@@ -37,12 +37,12 @@ public sealed class AgreementTests
         double[] x = [1, 2, 3];
         double[] y = [2, 3, 4];
 
-        Assert.Equal(1.0, SpanPrimitives.PearsonCorrelation(x, y), Tolerance);
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y));
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(y, x));
+        Assert.Equal(1.0, Stats.PearsonCorrelation(x, y), Tolerance);
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation(x, y));
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation(y, x));
         Assert.Equal(4.0 / 7.0, Series.Create(x).ConcordanceCorrelation(Series.Create(y)));
         Assert.Equal(
-            (float)(4.0 / 7.0), SpanPrimitives.ConcordanceCorrelation<int, decimal, float>([1, 2, 3], [2, 3, 4]));
+            (float)(4.0 / 7.0), Stats.ConcordanceCorrelation<int, decimal, float>([1, 2, 3], [2, 3, 4]));
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public sealed class AgreementTests
         var x = new ReadOnlyTensorSpan<double>(pairs, [3], [2]);
         var y = new ReadOnlyTensorSpan<double>(pairs.AsSpan(1), [3], [2]);
 
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y));
-        Assert.Equal((Half)(4.0 / 7.0), SpanPrimitives.ConcordanceCorrelation<double, double, Half>(x, y));
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation(x, y));
+        Assert.Equal((Half)(4.0 / 7.0), Stats.ConcordanceCorrelation<double, double, Half>(x, y));
     }
 
     [Fact]
@@ -61,17 +61,17 @@ public sealed class AgreementTests
     {
         double[] x = [0.1, 0.7, 0.3, 1.9];
 
-        Assert.Equal(1.0, SpanPrimitives.ConcordanceCorrelation<double>(x, [.. x]));
-        Assert.Equal(-1.0, SpanPrimitives.ConcordanceCorrelation<double>([-1, 0, 1], [1, 0, -1]));
-        Assert.InRange(SpanPrimitives.ConcordanceCorrelation<double>(x, [0.1, 0.7, 0.3, 1.8]), 0.99, 0.999);
+        Assert.Equal(1.0, Stats.ConcordanceCorrelation<double>(x, [.. x]));
+        Assert.Equal(-1.0, Stats.ConcordanceCorrelation<double>([-1, 0, 1], [1, 0, -1]));
+        Assert.InRange(Stats.ConcordanceCorrelation<double>(x, [0.1, 0.7, 0.3, 1.8]), 0.99, 0.999);
     }
 
     [Fact]
     public void Concordance_OfConstants_IsZeroUnlessNothingVaries()
     {
-        Assert.Equal(0.0, SpanPrimitives.ConcordanceCorrelation<double>([5, 5, 5], [1, 2, 3]));
-        Assert.Equal(0.0, SpanPrimitives.ConcordanceCorrelation<double>([5, 5, 5], [6, 6, 6]));
-        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation<double>([0.1, 0.1, 0.1], [0.1, 0.1, 0.1]));
+        Assert.Equal(0.0, Stats.ConcordanceCorrelation<double>([5, 5, 5], [1, 2, 3]));
+        Assert.Equal(0.0, Stats.ConcordanceCorrelation<double>([5, 5, 5], [6, 6, 6]));
+        Assert.Equal(double.NaN, Stats.ConcordanceCorrelation<double>([0.1, 0.1, 0.1], [0.1, 0.1, 0.1]));
     }
 
     [Theory]
@@ -83,12 +83,12 @@ public sealed class AgreementTests
         double[] x = [1, value, 3];
         double[] y = [2, 3, 4];
 
-        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation(x, y));
-        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation(y, x));
-        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation(x, x));
+        Assert.Equal(double.NaN, Stats.ConcordanceCorrelation(x, y));
+        Assert.Equal(double.NaN, Stats.ConcordanceCorrelation(y, x));
+        Assert.Equal(double.NaN, Stats.ConcordanceCorrelation(x, x));
         Assert.Equal(
             double.NaN,
-            SpanPrimitives.ConcordanceCorrelation<NaInt<int>, double, double>([1, NaInt<int>.Na, 3], y));
+            Stats.ConcordanceCorrelation<NaInt<int>, double, double>([1, NaInt<int>.Na, 3], y));
     }
 
     [Fact]
@@ -100,20 +100,20 @@ public sealed class AgreementTests
         long[] y = [Origin + 2, Origin + 3, Origin + 4];
         ulong[] other = [.. y.Select(v => (ulong)v)];
 
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<long, long, double>(x, y));
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<long, ulong, double>(x, other));
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation<long, long, double>(x, y));
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation<long, ulong, double>(x, other));
 
         var huge = BigInteger.One << 2000;
         BigInteger[] hugeX = [huge + 1, huge + 2, huge + 3];
         BigInteger[] hugeY = [huge + 2, huge + 3, huge + 4];
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation<BigInteger, BigInteger, double>(hugeX, hugeY));
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation<BigInteger, BigInteger, double>(hugeX, hugeY));
 
         // A caller's own number may convert to nothing but a double, which cannot tell these apart.
         var own = Array.ConvertAll(x, v => new OneWayNumber<long, double>(v));
         var ownNext = Array.ConvertAll(y, v => new OneWayNumber<long, double>(v));
         Assert.Equal(
             4.0 / 7.0,
-            SpanPrimitives.ConcordanceCorrelation<
+            Stats.ConcordanceCorrelation<
                 OneWayNumber<long, double>, OneWayNumber<long, double>, double>(own, ownNext));
     }
 
@@ -128,7 +128,7 @@ public sealed class AgreementTests
         double[] y = [2 * unit, 3 * unit, 4 * unit];
 
         // A number near 1e-320 has only three or four digits, but these are whole multiples of the unit.
-        Assert.Equal(4.0 / 7.0, SpanPrimitives.ConcordanceCorrelation(x, y), 1e-3 * (unit < 1e-300 ? 1 : 1e-12));
+        Assert.Equal(4.0 / 7.0, Stats.ConcordanceCorrelation(x, y), 1e-3 * (unit < 1e-300 ? 1 : 1e-12));
     }
 
     [Fact]
@@ -138,11 +138,11 @@ public sealed class AgreementTests
         double[] x = [.. new[] { -3.0, -1.0, 1.0, 3.0 }.Select(v => Math.ScaleB(v, 1022))];
         double[] y = [x[1], x[0], x[3], x[2]];
         Assert.Equal(double.PositiveInfinity, x[3] - x[0]);
-        Assert.Equal(0.6, SpanPrimitives.ConcordanceCorrelation(x, y));
+        Assert.Equal(0.6, Stats.ConcordanceCorrelation(x, y));
 
         // One of these does not fit in a double.
         Decimal128[] wider = [Decimal128.ScaleB(-1, 309), .. x[1..].Select(v => (Decimal128)v)];
-        Assert.Equal(double.NaN, SpanPrimitives.ConcordanceCorrelation<Decimal128, double, double>(wider, y));
+        Assert.Equal(double.NaN, Stats.ConcordanceCorrelation<Decimal128, double, double>(wider, y));
     }
 
     [Fact]
@@ -157,7 +157,7 @@ public sealed class AgreementTests
             var y = random.NextInt32(4) == 0 ? [.. x] : Sample(random, count, digits, offset);
             var expected = ExactAssociation.ConcordanceCorrelation(Exact(x), Exact(y));
 
-            Assert.Equal(expected?.ToDouble() ?? double.NaN, SpanPrimitives.ConcordanceCorrelation(x, y), Tolerance);
+            Assert.Equal(expected?.ToDouble() ?? double.NaN, Stats.ConcordanceCorrelation(x, y), Tolerance);
 
             // The same values as decimals, against the exact answer for those.
             decimal[] tenthsX = [.. x.Select(v => (decimal)v)];
@@ -166,7 +166,7 @@ public sealed class AgreementTests
 
             Assert.Equal(
                 expected?.ToDouble() ?? double.NaN,
-                SpanPrimitives.ConcordanceCorrelation<decimal, decimal, double>(tenthsX, tenthsY),
+                Stats.ConcordanceCorrelation<decimal, decimal, double>(tenthsX, tenthsY),
                 2 * Tolerance);
         }
     }
@@ -182,7 +182,7 @@ public sealed class AgreementTests
             var (x, y) = (values[..half], values[half..(2 * half)]);
             var expected = ExactAssociation.ConcordanceCorrelation(Exact(x), Exact(y));
 
-            AssertClose(expected?.ToDouble() ?? double.NaN, SpanPrimitives.ConcordanceCorrelation(x, y));
+            AssertClose(expected?.ToDouble() ?? double.NaN, Stats.ConcordanceCorrelation(x, y));
 
             foreach (var form in Enum.GetValues<IntraclassCorrelationForm>())
             {
@@ -207,15 +207,15 @@ public sealed class AgreementTests
         long[] y = [Origin + 128, Origin + 384];
 
         Assert.Equal(
-            2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<OneWayNumber<double, double>, long, double>(x, y));
+            2.0 / 3.0, Stats.ConcordanceCorrelation<OneWayNumber<double, double>, long, double>(x, y));
         Assert.Equal(
-            2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<long, OneWayNumber<double, double>, double>(y, x));
-        Assert.Equal(2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<double, long, double>(exact, y));
+            2.0 / 3.0, Stats.ConcordanceCorrelation<long, OneWayNumber<double, double>, double>(y, x));
+        Assert.Equal(2.0 / 3.0, Stats.ConcordanceCorrelation<double, long, double>(exact, y));
 
         if (NFloat.Size == 8)
         {
-            Assert.Equal(2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<NFloat, long, double>(native, y));
-            Assert.Equal(2.0 / 3.0, SpanPrimitives.ConcordanceCorrelation<long, NFloat, double>(y, native));
+            Assert.Equal(2.0 / 3.0, Stats.ConcordanceCorrelation<NFloat, long, double>(native, y));
+            Assert.Equal(2.0 / 3.0, Stats.ConcordanceCorrelation<long, NFloat, double>(y, native));
         }
     }
 
@@ -226,8 +226,8 @@ public sealed class AgreementTests
         double[] x = [4, 2 * double.Epsilon, -2 * double.Epsilon];
         double[] y = [0, 2, -2];
 
-        Assert.Equal(double.Epsilon, SpanPrimitives.ConcordanceCorrelation(x, y));
-        Assert.Equal(double.Epsilon, SpanPrimitives.ConcordanceCorrelation(y, x));
+        Assert.Equal(double.Epsilon, Stats.ConcordanceCorrelation(x, y));
+        Assert.Equal(double.Epsilon, Stats.ConcordanceCorrelation(y, x));
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class AgreementTests
         Decimal128[] y = [.. Enumerable.Range(2, 3).Select(v => Decimal128.ScaleB(v, -400))];
 
         // Both then count as constants, which differ. They are 4/7 if the unit is one.
-        Assert.Equal(0.0, SpanPrimitives.ConcordanceCorrelation<Decimal128, Decimal128, double>(x, y));
+        Assert.Equal(0.0, Stats.ConcordanceCorrelation<Decimal128, Decimal128, double>(x, y));
     }
 
     [Fact]
@@ -257,7 +257,7 @@ public sealed class AgreementTests
             return PermutationTest.Pairings(
                 x,
                 y,
-                (a, b) => change(SpanPrimitives.ConcordanceCorrelation(a, b)),
+                (a, b) => change(Stats.ConcordanceCorrelation(a, b)),
                 iterations: 1_000,
                 rng: new Philox(1)).PValue;
         }
@@ -267,11 +267,11 @@ public sealed class AgreementTests
     public void Concordance_RejectsSequencesThatDoNotPair()
     {
         Assert.Throws<NumericsArgumentException>(
-            () => SpanPrimitives.ConcordanceCorrelation<double>([1, 2], [1, 2, 3]));
-        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation<double>([1], [1]));
+            () => Stats.ConcordanceCorrelation<double>([1, 2], [1, 2, 3]));
+        Assert.Throws<NumericsArgumentException>(() => Stats.ConcordanceCorrelation<double>([1], [1]));
         Assert.Throws<ArgumentNullException>(
             () => Series.Create([1.0, 2.0]).ConcordanceCorrelation<double>(null!));
-        Assert.Throws<NumericsArgumentException>(() => SpanPrimitives.ConcordanceCorrelation(
+        Assert.Throws<NumericsArgumentException>(() => Stats.ConcordanceCorrelation(
             new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2]),
             new ReadOnlyTensorSpan<double>([1, 2, 3, 4], [2, 2])));
     }

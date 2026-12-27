@@ -6,13 +6,13 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets Kendall's rank correlation, tau-b, of two sequences of the same length, with at least two pairs.
     /// </summary>
     /// <inheritdoc cref="KendallCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/>
-    public static T KendallCorrelation<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+    public static T KendallCorrelation<T>(this ReadOnlySpan<T> x, ReadOnlySpan<T> y)
         where T : struct, IFloatingPointIeee754<T>
     {
         return KendallCorrelation<T, T, T>(x, y);
@@ -42,7 +42,7 @@ public static partial class SpanPrimitives
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequences differ in length, or have fewer than two
     /// pairs.</exception>
-    public static TResult KendallCorrelation<TX, TY, TResult>(ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
+    public static TResult KendallCorrelation<TX, TY, TResult>(this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y)
         where TX : struct, INumber<TX>
         where TY : struct, INumber<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>

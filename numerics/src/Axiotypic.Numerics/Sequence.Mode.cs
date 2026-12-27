@@ -33,7 +33,7 @@ public static partial class Sequence
         ArgumentNullException.ThrowIfNull(sequence);
         if (sequence.TryGetSpan(out var span))
         {
-            return SpanPrimitives.Mode<T, TResult>(span);
+            return Stats.Mode<T, TResult>(span);
         }
 
         var counter = new ModeCounter<T>(0);

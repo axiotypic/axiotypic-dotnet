@@ -12,12 +12,12 @@ using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
-    sample, SpanPrimitives.Mean, iterations: 1_999, rng: new Pcg64Dxsm(811),
+    sample, Stats.Mean, iterations: 1_999, rng: new Pcg64Dxsm(811),
     level: 0.95, method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
 // Estimate 9, standard error about 3.9583, limits about 3.3333 and 20.8044.
 
 var medians = Bootstrap.Replicates(
-    sample, x => SpanPrimitives.Median(x), iterations: 1_999, rng: new Pcg64Dxsm(811));
+    sample, x => x.Median(), iterations: 1_999, rng: new Pcg64Dxsm(811));
 ```
 
 Each replicate draws as many observations as the original nonempty sample, independently and
@@ -42,7 +42,7 @@ entire 5% in the lower tail and returns a lower bound of approximately 2.8889.
 
 ```csharp
 var bound = Bootstrap.ConfidenceInterval(
-    sample, SpanPrimitives.Mean, iterations: 1_999, rng: new Pcg64Dxsm(811),
+    sample, Stats.Mean, iterations: 1_999, rng: new Pcg64Dxsm(811),
     alternative: AlternativeHypothesis.Greater);
 ```
 
@@ -59,7 +59,7 @@ When estimates are already available, reuse them without drawing a new sample. F
 compute a percentile interval from the medians above.
 
 ```csharp
-var medianInterval = Bootstrap.ConfidenceIntervalFromReplicates(SpanPrimitives.Median<double>(sample), medians);
+var medianInterval = Bootstrap.ConfidenceIntervalFromReplicates(sample.Median(), medians);
 ```
 
 Supply at least two replicates. For BCa also supply `jackknife` with one delete-one estimate per
@@ -75,9 +75,9 @@ using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 
 double[] sample = [2, 2, 1, 5, 3, 8, 1, 2];
-var variance = Jackknife.Estimate(sample, x => SpanPrimitives.PopulationVariance(x));
+var variance = Jackknife.Estimate(sample, x => x.PopulationVariance());
 // Estimate 5. The bias-corrected estimate is 40 / 7.
-var omitted = Jackknife.Replicates(sample, x => SpanPrimitives.PopulationVariance(x));
+var omitted = Jackknife.Replicates(sample, x => x.PopulationVariance());
 ```
 
 For a sample of size `n >= 2`, replicate `i` omits observation `i` and preserves the order of
@@ -95,13 +95,13 @@ using Axiotypic.Numerics.Statistics;
 double[] x = [4, 9, 1, 5];
 double[] y = [2, 2, 1, 3];
 static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) =>
-    SpanPrimitives.Mean(a) - SpanPrimitives.Mean(b);
+    Stats.Mean(a) - Stats.Mean(b);
 
 var rng = new Philox(292);
 var independent = PermutationTest.TwoSample(x, y, Difference, iterations: 49, rng: rng);
 var paired = PermutationTest.Paired(x, y, Difference, iterations: 16, rng: rng,
     alternative: AlternativeHypothesis.Greater);
-var association = PermutationTest.Pairings(x, y, SpanPrimitives.PearsonCorrelation,
+var association = PermutationTest.Pairings(x, y, Stats.PearsonCorrelation,
     iterations: 24, rng: rng);
 ```
 
@@ -155,7 +155,7 @@ the observed sum in the callback, in integer arithmetic.
 int[] first = [10002, 10005, 10007, 10004, 10003, 10005]; // Tenths: 1000.2, 1000.5, ...
 int[] second = [10003, 10004, 10005, 10005, 10004, 10007];
 var tenths = PermutationTest.TwoSample(first, second,
-    (a, b) => SpanPrimitives.Mean<int, double>(a) - SpanPrimitives.Mean<int, double>(b),
+    (a, b) => Stats.Mean<int, double>(a) - Stats.Mean<int, double>(b),
     iterations: 924, rng: rng, alternative: AlternativeHypothesis.Greater);
 // The p-value is 0.7132. The same decimals as doubles also give 0.7132 here, and 0.5866 in SciPy.
 ```
@@ -171,13 +171,13 @@ using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
-    sample, x => SpanPrimitives.Median(x), iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1);
+    sample, x => x.Median(), iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1);
 // Estimate 3, standard error about 4.1588, limits 1 and 17.
 
 double[] x = [4, 9, 1, 5];
 double[] y = [2, 2, 1, 3];
 static double Difference(ReadOnlySpan<double> a, ReadOnlySpan<double> b) =>
-    SpanPrimitives.Mean(a) - SpanPrimitives.Mean(b);
+    Stats.Mean(a) - Stats.Mean(b);
 var test = PermutationTest.TwoSample(
     x, y, Difference, iterations: 49, seed: 292, maxDegreeOfParallelism: -1);
 // The p-value is 0.44, from 49 draws.
@@ -195,7 +195,7 @@ let sample = [| 3.0; 1.0; -5.0; 3.0; 12.0; 2.0; 9.0; 17.0; 39.0 |]
 let interval =
     Bootstrap.ConfidenceInterval(
         ReadOnlySpan sample,
-        (fun x -> SpanPrimitives.Median<float> x),
+        (fun x -> Stats.Median<float> x),
         iterations = 1_999,
         seed = 811UL,
         maxDegreeOfParallelism = -1
@@ -229,7 +229,7 @@ its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#
 Methods that take observations accept a span, a rank-one tensor (including strided views) or a series.
 `ConfidenceIntervalFromReplicates` takes spans. A statistic takes one or two read-only spans of the
 original element type and returns a `double`. Choose a floating-point result for integer means, for example
-`SpanPrimitives.Mean<int, double>`. Supply a deterministic callback that leaves the observations unchanged. Temporary
+`Stats.Mean<int, double>`. Supply a deterministic callback that leaves the observations unchanged. Temporary
 buffers are reused between calls to the statistic. Individual replicates retain nonfinite results.
 
 The callback decides how to handle missing observations. If the original statistic or a replicate is nonfinite,

@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets the quantile of a non-empty sequence at <paramref name="probability"/>. With the default
@@ -15,7 +15,7 @@ public static partial class SpanPrimitives
     /// </summary>
     /// <inheritdoc cref="Quantile{T, TResult}(ReadOnlySpan{T}, double, QuantileMethod)"/>
     public static T Quantile<T>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         double probability,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
@@ -36,7 +36,7 @@ public static partial class SpanPrimitives
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
     /// not a named method.</exception>
     public static TResult Quantile<T, TResult>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         double probability,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
@@ -58,7 +58,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, Span{TResult}, QuantileMethod)"/>
     [OverloadResolutionPriority(1)] // The form with a result type fits the same arguments.
     public static void Quantiles<T>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         Span<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, IFloatingPointIeee754<T>
@@ -82,7 +82,7 @@ public static partial class SpanPrimitives
     /// <exception cref="ArgumentException">The destination is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named method.</exception>
     public static void Quantiles<T, TResult>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         Span<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)
         where T : struct, INumberBase<T>
@@ -106,7 +106,7 @@ public static partial class SpanPrimitives
     /// <inheritdoc cref="Quantiles{T, TResult}(ReadOnlySpan{T}, ReadOnlySpan{double}, Span{TResult}, QuantileMethod)"/>
     [OverloadResolutionPriority(1)] // The form with a result type fits the same arguments.
     public static void Quantiles<T>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         ReadOnlySpan<double> probabilities,
         Span<T> destination,
         QuantileMethod method = QuantileMethod.Linear)
@@ -131,7 +131,7 @@ public static partial class SpanPrimitives
     /// <exception cref="ArgumentOutOfRangeException">A probability is NaN or outside 0 to 1, or the method is
     /// not a named method.</exception>
     public static void Quantiles<T, TResult>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         ReadOnlySpan<double> probabilities,
         Span<TResult> destination,
         QuantileMethod method = QuantileMethod.Linear)
