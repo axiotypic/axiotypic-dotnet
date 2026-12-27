@@ -46,6 +46,19 @@ BETA_BINOMIAL = [
     (0, 1, 1e-20, 1e-40), (4, 9, 1e-20, 1e-40), (0, LARGEST_COUNT, 1e-300, 1e-305), (3, 10, 2.0, 1e305),
 ]  # fmt: skip
 
+# Category counts and their shapes.
+DIRICHLET_MULTINOMIAL = [
+    ([3, 4, 2, 1], [1.95, 2.6, 1.3, 0.65]),
+    ([10, 0, 0, 0], [1.95, 2.6, 1.3, 0.65]),
+    ([0, 0, 5, 2], [1.95, 2.6, 1.3, 0.65]),
+    ([0, 0, 0, 0], [1.95, 2.6, 1.3, 0.65]),
+    ([1, 7, 0, 9], [1.95, 2.6, 1.3, 0.65]),
+    ([0, 1, 0], [0.1, 0.6, 0.3]),
+    ([0, 3, 2], [1e-300, 1e-10, 0.5]),
+    ([3, 2, 5], [3e299, 1e299, 6e299]),
+    ([1, LARGEST_COUNT - 3, 2], [0.25, 1.5, 2.0]),
+]
+
 # Successes, trials and the probability.
 BINOMIAL_PROBABILITY = [
     (3, 10, 0.3), (0, 10, 0.3), (10, 10, 0.3), (0, 1, 0.5), (1, 1, 0.5), (3, 10, 1e-300), (0, 10, 1e-300),
@@ -71,6 +84,15 @@ POISSON_RATE = [
 POISSON_LOG = [
     (3, 0.9), (0, 0.9), (1, 0.0), (0, -1000.0), (3, -1000.0), (40, 3.6), (1000, 6.85), (1_000_000, 13.816),
     (LARGEST_COUNT, 21.4875), (LARGEST_COUNT, -700.0), (0, 700.0), (7, 700.0),
+]  # fmt: skip
+
+# Inclusive limits, then the rate or its logarithm.
+POISSON_RANGES = [
+    (1, 9, 4.0, False), (1, 9, 1e-300, False), (1, 9, 1e5, False), (1, 9, 1e300, False),
+    (0, 2, 1e-6, False), (0, 9, 15.0, False), (5, 8, 1.3, False), (100, 107, 1e-10, False),
+    (990, 1010, 1000.0, False), (LARGEST_COUNT - 4, LARGEST_COUNT, 2147483646.0, False),
+    (1, 9, -1000.0, True), (1, 9, -740.0, True), (1, 9, 0.9, True), (1, 9, 12.0, True),
+    (1, 9, 700.0, True), (0, 1, -20.0, True), (37, 43, 3.7, True), (100, 107, -1000.0, True),
 ]  # fmt: skip
 
 # Log mean, log standard deviation, then the logarithm of the value.
@@ -210,6 +232,33 @@ def beta_binomial_case(successes, trials, alpha, beta):
     )
 
 
+def dirichlet_multinomial_case(counts, shapes):
+    # The joint mass, without splitting a row into conditional counts.
+    n = sum(counts)
+    alpha = list(map(mpf, shapes))
+    total = sum(alpha)
+    value = loggamma(n + 1) + (loggamma(total) - loggamma(total + n))
+    loss = psi(0, total + n) - psi(0, total)
+    gains = []
+    for k, a in zip(counts, alpha, strict=True):
+        value += (loggamma(a + k) - loggamma(a)) - loggamma(k + 1)
+        gains.append(psi(0, a + k) - psi(0, a))
+    name = f"counts={counts} shapes={shapes}"
+    if 0 < n <= 1e4 and max(shapes) <= 1e4 and min(shapes) >= 1e-3:
+        check(name, value, stats.dirichlet_multinomial.logpmf(counts, shapes, n))
+    width = len(counts)
+    scale = width * (1 + fabs(value) + log1p(n)) + sum(fabs(log(a)) for a in alpha)
+    return case(
+        name,
+        shapes,
+        value,
+        scale if n else 0,
+        [gain - loss for gain in gains],
+        [width * (gain + loss) for gain in gains],
+        counts=counts,
+    )
+
+
 def binomial_case(successes, trials, parameter, is_logit):
     k, m, z = mpf(successes), mpf(trials - successes), mpf(parameter)
     log_p = -log1p(exp(-z)) if is_logit else log(z)
@@ -247,6 +296,29 @@ def poisson_case(events, parameter, is_log):
         1 + k * fabs(log_rate) + rate + factorial,
         [gain - loss],
         [gain + loss],
+    )
+
+
+def poisson_range_case(lower, upper, parameter, is_log):
+    rate = exp(mpf(parameter)) if is_log else mpf(parameter)
+    counts = range(lower, upper + 1)
+    # Factor out exp(-rate) and differentiate the remaining polynomial term by term.
+    terms = [rate**k / mp.factorial(k) for k in counts]
+    total = sum(terms)
+    value = log(total) - rate
+    mean = sum(k * term for k, term in zip(counts, terms, strict=True)) / total
+    slope = mean - rate if is_log else mean / rate - 1
+    name = f"events={lower}..{upper} {'log' if is_log else 'rate'}={parameter!r}"
+    if upper < 1e4 and 1e-5 < rate < 100:
+        check(name, value, log(float(stats.poisson.pmf(list(counts), float(rate)).sum())))
+    return case(
+        name,
+        [lower, upper, parameter],
+        value,
+        fabs(value) + (fabs(slope) if is_log and lower > 0 else 0),
+        [slope],
+        [fabs(slope) if lower == 0 else mean + rate if is_log else mean / rate + 1],
+        isLog=is_log,
     )
 
 
@@ -336,10 +408,12 @@ def main():
         "logGamma": [gamma_case(z) for z in GAMMA],
         "beta": [beta_case(*c) for c in BETA],
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
+        "dirichletMultinomial": [dirichlet_multinomial_case(*c) for c in DIRICHLET_MULTINOMIAL],
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
         "poissonRate": [poisson_case(*c, is_log=False) for c in POISSON_RATE],
         "poissonLog": [poisson_case(*c, is_log=True) for c in POISSON_LOG],
+        "poissonRanges": [poisson_range_case(*c) for c in POISSON_RANGES],
         "logNormal": [log_normal_case(*c) for c in LOG_NORMAL],
         "halfNormalData": [half_normal_data_case(*c) for c in HALF_NORMAL_DATA],
         "logNormalData": [log_normal_data_case(*c) for c in LOG_NORMAL_DATA],

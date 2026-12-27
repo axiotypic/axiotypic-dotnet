@@ -13,9 +13,13 @@ const string usage = """
                                            programs. Run each one and compare what they print.
     check-browser <family> [--offline]     Publish a family's browserConsumers as ordinary programs and for the browser.
                                            Run each one, the second in Node.js, and compare what they print.
-    select-families [--since <commit>]     Print the families to check, as a JSON list, then those with
-                                           trimmedConsumers and those with browserConsumers. With a commit, print only
-                                           those that the changes from it to HEAD can affect.
+    check-family <family> [--offline]      Do all three of these, as far as the family lists consumers for them, and build
+                                           its packages only once.
+    select-families [--since <commit>]     Print the families to check, as a JSON list, then whether to test the checks
+                                           themselves. With a commit, print only what the changes from it to HEAD can
+                                           affect.
+    select-tests <filter> --since <commit> Write a solution filter with the test projects that the changes from a commit
+                                           to HEAD can affect.
     ship-api                               Record the unshipped API changes of every published library as shipped.
     check-version [--tag <tag>]            Check that the checkout can be released, and print its version.
     check-release <directory> <version>    Check a release's packages and compare them with the feed.
@@ -50,11 +54,20 @@ try
         case ["check-browser", var family, "--offline"]:
             CheckForms(checkout, family, FormCheck.Browser, isOffline: true);
             break;
+        case ["check-family", var family]:
+            CheckFamily(checkout, family, isOffline: false);
+            break;
+        case ["check-family", var family, "--offline"]:
+            CheckFamily(checkout, family, isOffline: true);
+            break;
         case ["select-families"]:
             SelectFamilies(checkout, since: null);
             break;
         case ["select-families", "--since", var commit]:
             SelectFamilies(checkout, commit);
+            break;
+        case ["select-tests", var filter, "--since", var commit]:
+            SelectTests(checkout, filter, commit);
             break;
         case ["ship-api"]:
             foreach (var (library, changes) in ApiLists.Ship(checkout))
@@ -90,8 +103,20 @@ catch (CheckFailedException exception)
 
 static void CheckForms(Checkout checkout, string family, FormCheck check, bool isOffline)
 {
-    var summary = PublishedForms.Summarize(
-        family, check, FamilyValidation.RunForms(checkout, family, check, isOffline));
+    ShowSizes(family, check, FamilyValidation.RunForms(checkout, family, check, isOffline));
+}
+
+static void CheckFamily(Checkout checkout, string family, bool isOffline)
+{
+    foreach (var (check, consumers) in FamilyValidation.RunAll(checkout, family, isOffline))
+    {
+        ShowSizes(family, check, consumers);
+    }
+}
+
+static void ShowSizes(string family, FormCheck check, IEnumerable<PublishedConsumer> consumers)
+{
+    var summary = PublishedForms.Summarize(family, check, consumers);
     Console.WriteLine(summary);
     AppendTo("GITHUB_STEP_SUMMARY", summary);
 }
@@ -105,27 +130,36 @@ static void SelectFamilies(Checkout checkout, string? since)
         throw new CheckFailedException($"No family has a contract in eng/{PackageContract.FileName}.");
     }
 
+    var testsChecks = true;
     if (!string.IsNullOrEmpty(since))
     {
-        // Without --no-renames, a file that moves out of a family would show only its new path.
-        var paths = Command.Git(
-            checkout.Root,
-            $"Cannot compare HEAD with {since}.",
-            ["-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", since, "HEAD"]);
-        families = PackageFamilies.SelectChanged(
-            checkout, paths.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        var paths = checkout.ListChanges(since);
+        families = PackageFamilies.SelectChanged(checkout, paths);
+        testsChecks = PackageFamilies.AffectsChecks(paths);
     }
 
-    WriteFamilies("families", families);
-    WriteFamilies("trimmed-families", PackageFamilies.SelectListed(checkout, families, FormCheck.Trimming));
-    WriteFamilies("browser-families", PackageFamilies.SelectListed(checkout, families, FormCheck.Browser));
-}
-
-static void WriteFamilies(string name, IEnumerable<string> families)
-{
     var json = $"[{string.Join(',', families.Select(family => $"\"{JsonEncodedText.Encode(family)}\""))}]";
     Console.WriteLine(json);
-    WriteOutput(name, json);
+    WriteOutput("families", json);
+    Console.WriteLine(testsChecks ? "true" : "false");
+    WriteOutput("checks", testsChecks ? "true" : "false");
+}
+
+static void SelectTests(Checkout checkout, string filter, string since)
+{
+    var tests = TestSelection.SelectSince(checkout, since);
+    // A filter without tests would pass and prove nothing.
+    if (tests.Count == 0)
+    {
+        throw new CheckFailedException("The solution has no test projects to run.");
+    }
+
+    TestSelection.WriteFilter(checkout, filter, tests);
+    Console.WriteLine($"Test projects that the changes can affect: {tests.Count} of {TestSelection.List(checkout).Count}");
+    foreach (var test in tests)
+    {
+        Console.WriteLine($"  {Path.GetFileNameWithoutExtension(test)}");
+    }
 }
 
 static void CheckVersion(Checkout checkout, string? tag)

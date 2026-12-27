@@ -1,0 +1,14 @@
+#nullable enable
+Axiotypic.Learning.Trees.RegressionTreeModel
+Axiotypic.Learning.Trees.RegressionTreeModel.LeafCount.get -> int
+Axiotypic.Learning.Trees.RegressionTreeRegressor
+Axiotypic.Learning.Trees.RegressionTreeRegressor.L1Penalty.get -> double
+Axiotypic.Learning.Trees.RegressionTreeRegressor.L2Penalty.get -> double
+Axiotypic.Learning.Trees.RegressionTreeRegressor.MaxDepth.get -> int
+Axiotypic.Learning.Trees.RegressionTreeRegressor.MaxLeaves.get -> int
+Axiotypic.Learning.Trees.RegressionTreeRegressor.MinGain.get -> double
+Axiotypic.Learning.Trees.RegressionTreeRegressor.MinRowsPerLeaf.get -> int
+Axiotypic.Learning.Trees.TreeRegressors
+override Axiotypic.Learning.Trees.RegressionTreeModel.AcceptsMissingFeatures.get -> bool
+override Axiotypic.Learning.Trees.RegressionTreeRegressor.AcceptsMissingFeatures.get -> bool
+static Axiotypic.Learning.Trees.TreeRegressors.RegressionTree(int maxLeaves = 31, int maxDepth = 2147483647, int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0) -> Axiotypic.Learning.Trees.RegressionTreeRegressor!

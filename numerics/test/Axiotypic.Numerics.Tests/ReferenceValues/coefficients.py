@@ -38,6 +38,27 @@ def scaled_upper_normal(t):
     return (y + 5) * (1 / y - 1 / y**3 + 3 / y**5 - 15 / y**7) / sqrt(2 * pi)
 
 
+def gamma_correction(function):
+    """In 1 / (z + 1/2) - 0.54, the interval 1/2 <= z <= 12 becomes [-0.46, 0.46].
+
+    Scaling by z keeps each correction nearly constant. Return ordinary powers in ascending order for Horner's rule.
+    """
+    width = mpf("0.46")
+    polynomial, error = mp.chebyfit(
+        lambda t: function(1 / (t + mpf("0.54")) - mpf("0.5")), [-width, width], 24, error=True
+    )
+    assert error < NEGLIGIBLE * abs(polynomial[-1])
+    return polynomial[::-1]
+
+
+def scaled_stirling_error(z):
+    return z * (mp.loggamma(z) - (z - mpf("0.5")) * log(z) + z - log(2 * pi) / 2)
+
+
+def scaled_digamma_error(z):
+    return z * (log(z) - mp.digamma(z)) - mpf("0.5")
+
+
 def central_quantile(square):
     """The normal quantile of 1/2 + q, over q, as a function of q^2."""
     q = sqrt(square)
@@ -131,6 +152,16 @@ if __name__ == "__main__":
             "GammaExpansion",
             f"Power series in η of Temme's C₀ to C₉, {GAMMA_LENGTH} coefficients each.",
             [v for row in rows for v in row],
+        ),
+        table(
+            "ScaledStirlingError",
+            "z times the Stirling error, in powers of 1 / (z + 1/2) - 0.54.",
+            gamma_correction(scaled_stirling_error),
+        ),
+        table(
+            "ScaledDigammaError",
+            "z (ln(z) - ψ(z)) - 1/2, in powers of 1 / (z + 1/2) - 0.54.",
+            gamma_correction(scaled_digamma_error),
         ),
     ]
     text = f"""// Licensed to Indelvi under one or more agreements.

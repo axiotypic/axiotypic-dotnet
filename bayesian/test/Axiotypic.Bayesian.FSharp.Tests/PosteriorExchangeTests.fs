@@ -39,7 +39,14 @@ let private bits (draws: DrawSet) =
         |> Seq.collect (fun variable -> Seq.init variable.Length (fun element -> variable.Draws element))
         |> Array.concat
 
-    Array.append (draws.Weights()) values |> Array.collect (fun value -> BitConverter.GetBytes value)
+    let intervals =
+        draws.Variables
+        |> Seq.collect (fun variable ->
+            let interval = variable.ShortestInterval(0.5)
+            [| interval.Lower; interval.Upper; interval.CoveredMass |])
+        |> Seq.toArray
+
+    Array.concat [ draws.Weights(); values; intervals ] |> Array.collect (fun value -> BitConverter.GetBytes value)
 
 /// The draws, then an update, a selection and a simulation from them. The C# half does the same steps.
 let private results (draws: ParameterDraws) =
@@ -77,7 +84,11 @@ let private predictSchools (model: Model) (draws: ParameterDraws) =
 
     batch.Deterministic("eta", eta) |> ignore
     Array.concat
-        [ bits (model.PredictExpected draws); bits (model.Simulate(draws, 71UL)); bits (batch.PredictExpected draws) ]
+        [
+            bits (model.PredictExpectedResponse draws)
+            bits (model.Simulate(draws, 71UL))
+            bits (batch.PredictExpectedResponse draws)
+        ]
 
 /// The reader declares each model again. It shares no objects with the one that made the draws.
 let private declareProcess () =

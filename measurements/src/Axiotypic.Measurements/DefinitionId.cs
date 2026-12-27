@@ -9,6 +9,8 @@ public readonly record struct DefinitionId
     private readonly string? key;
 
     /// <summary>Creates an identifier without trimming or normalizing its key.</summary>
+    /// <exception cref="ArgumentException">The key is null or blank.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The revision is less than one.</exception>
     public DefinitionId(string key, int revision)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);

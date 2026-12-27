@@ -12,7 +12,7 @@ public static partial class SpanPrimitives
     /// conversion and addition for overflow. The sum of an empty span is zero.
     /// </summary>
     /// <remarks>
-    /// If an element is NaN or NA, so is the sum. A floating-point sum that overflows on the way stays infinite.
+    /// If an element is NaN or NA, so is the sum. After a floating-point overflow, adding finite values leaves the sum infinite.
     /// <see cref="SumChecked{T, TResult}(ReadOnlySpan{T}, SummationCompensation)"/> has other ways to add such numbers.
     /// </remarks>
     /// <exception cref="OverflowException">A conversion or addition overflows, or an element is missing and
@@ -115,7 +115,7 @@ public static partial class SpanPrimitives
     /// Gets the sum of a span of numbers, added from left to right, checking each addition for overflow.
     /// </summary>
     /// <remarks>
-    /// A floating-point sum that overflows on the way stays infinite.
+    /// After a floating-point overflow, adding finite values leaves the sum infinite.
     /// <see cref="SumChecked{T}(ReadOnlySpan{T}, SummationCompensation)"/> has other ways to add such numbers.
     /// </remarks>
     /// <exception cref="OverflowException">An addition overflows.</exception>
@@ -149,7 +149,7 @@ public static partial class SpanPrimitives
     {
         if (summation == SummationCompensation.None && typeof(T) == typeof(TResult))
         {
-            return TResult.CreateChecked(ElementwiseKernels.Sum(span));
+            return TResult.CreateChecked(ElementwiseKernels.SumValues(span));
         }
         var accumulator = new FloatingPointSummation<TResult>(summation);
         foreach (var value in span)

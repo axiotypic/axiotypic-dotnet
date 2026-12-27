@@ -169,9 +169,11 @@ public static class ValueCollectionExtensions
             ThrowHelper.ThrowInvalidOperationException();
         }
 
-        var sum = TAccumulator.Zero;
+        // Start with the first value, as the enumerator does. Adding positive zero first
+        // would lose the sign when every value is negative zero.
+        var sum = TAccumulator.CreateChecked(TValue.ConvertTo(span[0]));
 
-        foreach (var value in span)
+        foreach (var value in span[1..])
         {
             checked
             {
@@ -186,8 +188,8 @@ public static class ValueCollectionExtensions
     /// Computes the average of the underlying primitives in the span.
     /// </summary>
     /// <remarks>
-    /// The sum and the count are held in <typeparamref name="T"/>, so a small integer type can overflow. The overload with
-    /// an accumulator type avoids this. The average of an integer type is truncated toward zero.
+    /// The sum and the count use <typeparamref name="T"/>. Choose a wider accumulator if either can overflow.
+    /// Integer division truncates toward zero.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The span is empty.</exception>
     /// <exception cref="OverflowException">The sum or the count does not fit in <typeparamref name="T"/>.</exception>
@@ -195,12 +197,7 @@ public static class ValueCollectionExtensions
         where T : struct, INumber<T>
         where TValue : struct, IAddableValue<TValue, T>
     {
-        if (span.IsEmpty)
-        {
-            ThrowHelper.ThrowInvalidOperationException();
-        }
-
-        return T.CreateChecked(SumPrimitives<TValue, T>(span) / T.CreateChecked(span.Length));
+        return AveragePrimitives<TValue, T, T>(span);
     }
 
     // Adapted from https://github.com/dotnet/runtime/blob/da1da02bbd2cb54490b7fc22f43ec32f5f302615/src/libraries/System.Linq/src/System/Linq/Enumerable.cs#L27

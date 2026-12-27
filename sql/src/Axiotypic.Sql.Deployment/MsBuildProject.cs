@@ -79,12 +79,13 @@ internal static class MsBuildProject
 
     public static string NormalizeRelativePath(string path)
     {
-        var normalized = path.Replace('\\', '/');
+        var normalized = path.Replace('\\', '/').AsSpan();
         while (normalized.StartsWith("./", StringComparison.Ordinal))
         {
-            normalized = normalized[2..];
+            // Keep .//steps relative when removing the current directory.
+            normalized = normalized[2..].TrimStart('/');
         }
 
-        return normalized;
+        return normalized.ToString();
     }
 }

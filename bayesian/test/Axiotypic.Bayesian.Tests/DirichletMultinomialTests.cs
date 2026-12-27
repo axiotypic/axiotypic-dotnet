@@ -1,0 +1,218 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Bayesian;
+
+public sealed class DirichletMultinomialTests
+{
+    [Fact]
+    public void TwoCategoriesGiveTheBetaBinomialDensityAndGradient()
+    {
+        var model = new Model();
+        var a = model.FreeParameter("a");
+        var b = model.FreeParameter("b", new Dimension("row", 4));
+        var table = Response.Multinomial([[0, 0], [4, 0], [0, 5], [3, 7]]);
+        model.Observe("counts", new DirichletMultinomial(a, b), table);
+
+        var other = new Model();
+        var beta = new BetaBinomial(other.FreeParameter("a"), other.FreeParameter("b", new Dimension("row", 4)));
+        other.Observe("counts", beta, Response.Binomial([0, 4, 0, 3], table.Trials));
+        double[] position = [0.8, 1e-300, 1, 2, 3];
+        var expected = new double[position.Length];
+        var gradient = new double[position.Length];
+        Assert.Equal(other.Compile().Evaluate(position, expected), model.Compile().Evaluate(position, gradient));
+        Assert.Equal(expected, gradient);
+        Assert.Equal(0, gradient[1]);
+    }
+
+    [Fact]
+    public void ShapesCanVaryByRowAndShareParameters()
+    {
+        var model = new Model();
+        var size = model.FreeParameter("size");
+        var share = model.FreeParameter("p", new Dimension("row", 3));
+        var distribution = new DirichletMultinomial(share * size, 0.2 * size, 1, (0.8 - share) * size);
+        model.Observe("counts", distribution, Response.Multinomial([[0, 0, 0, 0], [5, 0, 0, 0], [1, 3, 0, 2]]));
+        GraphTests.CheckGradient(model.Compile(), [4, 0.4, 0.3, 0.6]);
+    }
+
+    [Fact]
+    public void EachRowHasOneJointLogProbabilityAndOneScore()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var a = model.Parameter("a", new LogNormal(0, 0.3));
+        var distribution = new DirichletMultinomial(a, 2, 3);
+        model.Observe("counts", distribution, Response.Multinomial([[1, 0, 1], [0, 0, 0], [0, 2, 0]]));
+        var fit = model.Sample(new NutsOptions(13) { Chains = 2, Warmup = 100, Draws = 100 }, cancellationToken: token);
+        var likelihood = model.LogLikelihood(fit, "counts", token);
+        Assert.Equal("DirichletMultinomial", likelihood.Distribution);
+        Assert.Equal(LikelihoodKind.Probability, likelihood.Kind);
+        Assert.Equal([0, 1, 2], likelihood.Units);
+        var values = likelihood.AsTensorSpan();
+        for (var c = 0; c < fit.Chains; c++)
+        {
+            for (var d = 0; d < fit.Draws; d++)
+            {
+                var shape = fit.GetDraw(c, d)["a"];
+                // Two orders give the first row. The last row draws the second category twice.
+                var denominator = (shape + 5) * (shape + 6);
+                Assert.Equal(Math.Log(6 * shape / denominator), values[c, d, 0], 1e-13);
+                Assert.Equal(0, values[c, d, 1]);
+                Assert.Equal(Math.Log(6 / denominator), values[c, d, 2], 1e-13);
+            }
+        }
+
+        var loo = likelihood.Loo(token);
+        Assert.Equal(3, loo.Pointwise.Count);
+        Assert.Equal(new PointwiseScore(1, 0, 0, double.NegativeInfinity, false), loo.Pointwise[1]);
+        Assert.Equal(loo.Pointwise[0].Elpd + loo.Pointwise[2].Elpd, loo.Elpd, 1e-13);
+        Assert.Equal(2, likelihood.ByGroup([0, 0, 1]).Waic(token).Pointwise.Count);
+        // Each row is a vector of category counts. A scalar percentile has no ordering for it.
+        Assert.Throws<InvalidOperationException>(() => likelihood.LooPit(likelihood.AsTensorSpan(), [0.2, 0.5, 0.8], token));
+    }
+
+    [Fact]
+    public void SimulationDividesTheSimulatedRemainderAndKeepsEveryTotal()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        var scope = model.Scope("words");
+        var distribution = new DirichletMultinomial(1, 1, 1);
+        scope.Observe("counts", distribution, Response.Multinomial([[4, 0, 0], [0, 0, 0], [1, 2, 3]]));
+        int[] trials = [0, 7];
+        scope.Outcome("next", distribution, trials);
+        trials[1] = 0;
+        var draws = model.SamplePrior(4096, 16, token);
+        var simulated = model.Simulate(draws, 17, token);
+        CheckTotals(simulated["words.counts"], [4, 0, 6], 3);
+        CheckTotals(simulated["words.next"], [0, 7], 3);
+
+        // Unit shapes make the 15 ways of splitting four trials equally likely. Allow six standard errors.
+        var allLast = simulated.Probability(draw => draw["words.counts", 2] == 4);
+        const double Probability = 1.0 / 15;
+        Assert.Equal(Probability, allLast, 6 * Math.Sqrt(Probability * (1 - Probability) / draws.Draws));
+    }
+
+    [Fact]
+    public void PredictionsAndUpdatesUseTheShapesOfEachRow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("a", new LogNormal(0, 0.2));
+        var draws = model.SamplePrior(100, 18, token);
+        var update = draws.BeginUpdate();
+        var a = update.Retain("a");
+        DistributionInput[] shapes = [a, Expr.Constant([1, 2]), 3];
+        var distribution = new DirichletMultinomial(shapes);
+        shapes[2] = 10;
+        update.Observe("counts", distribution, Response.Multinomial([[2, 0, 1], [0, 1, 3]]));
+        update.Outcome("next", distribution, [0, 10]);
+        var fit = update.Update(cancellationToken: token);
+        var expected = update.PredictExpectedResponse(fit, token);
+        for (var d = 0; d < fit.Draws; d++)
+        {
+            var draw = expected.GetDraw(0, d);
+            var alpha = fit.GetDraw(0, d)["a"];
+            Assert.Equal(3 * alpha / (alpha + 4), draw["counts", 0], 1e-13);
+            Assert.Equal(8 / (alpha + 5), draw["counts", 4], 1e-13);
+            Assert.Equal(0, draw["next", 0]);
+            Assert.Equal(30 / (alpha + 5), draw["next", 5], 1e-13);
+        }
+
+        var simulated = update.Simulate(fit, 19, token);
+        CheckTotals(simulated["counts"], [3, 4], 3);
+        CheckTotals(simulated["next"], [0, 10], 3);
+    }
+
+    private static void CheckTotals(VariableDraws counts, int[] trials, int categories)
+    {
+        Assert.Equal(trials.Length * categories, counts.Length);
+        for (var d = 0; d < counts.DrawsPerChain; d++)
+        {
+            var values = counts.Row(0, d);
+            for (var i = 0; i < trials.Length; i++)
+            {
+                var total = 0.0;
+                foreach (var count in values.Slice(i * categories, categories))
+                {
+                    Assert.InRange(count, 0, trials[i]);
+                    Assert.Equal(Math.Truncate(count), count);
+                    total += count;
+                }
+
+                Assert.Equal(trials[i], total);
+            }
+        }
+    }
+
+    [Fact]
+    public void AFailedDeclarationLeavesTheNameFree()
+    {
+        Assert.Throws<ArgumentException>("shapes", () => new DirichletMultinomial(1));
+        Assert.Throws<ArgumentNullException>("shapes", () => new DirichletMultinomial(1, default));
+        Assert.Throws<ArgumentOutOfRangeException>("shapes", () => new DirichletMultinomial(1, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>("shapes", () => new DirichletMultinomial(1, Expr.Constant([1, 0])));
+        var model = new Model();
+        var rows = Response.Multinomial([[1, 0, 2], [0, 0, 0]]);
+        var other = new Model().FreeParameter("a");
+        Assert.Throws<ArgumentException>("distribution", () => model.Observe("y", new DirichletMultinomial(1, 2), rows));
+        Assert.Throws<ArgumentException>("distribution", () => model.Observe("y", new DirichletMultinomial(1, 2, other), rows));
+        var wrong = new DirichletMultinomial(1, 2, Expr.Constant([1, 2, 3]));
+        Assert.Throws<ArgumentException>("distribution", () => model.Observe("y", wrong, rows));
+        var law = new DirichletMultinomial(1, 2, 3);
+        Assert.Throws<ArgumentException>("trials", () => model.Outcome("y", law, [1, -1]));
+        model.Observe("y", law, rows);
+    }
+
+    [Fact]
+    public void ExpectedCountsCanFitWhenAShareOrAProductDoesNot()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        model.Outcome("counts", new DirichletMultinomial(1e-20, 5e307, 5e307), [1_000_000_000]);
+        var draws = model.SamplePrior(1, 15, token);
+        var expected = model.PredictExpectedResponse(draws, token)["counts"];
+        Assert.Equal(1e-319, expected.Draws(0)[0]);
+        Assert.Equal(5e8, expected.Draws(1)[0]);
+    }
+
+    [Fact]
+    public void PositiveTrialsCanBeDividedEvenWhenBothLogGammaDrawsOverflow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        model.Outcome("tiny", new DirichletMultinomial(1e-310, 1e-310, 1e-310), [10, 1]);
+        var draws = model.SamplePrior(100, 20, token);
+        var counts = model.Simulate(draws, 21, token)["tiny"];
+        CheckTotals(counts, [10, 1], 3);
+        for (var j = 0; j < 3; j++)
+        {
+            Assert.Contains(10, counts.Draws(j));
+        }
+    }
+
+    [Fact]
+    public void ARowWithoutTrialsStillNeedsPositiveShapesButNoRandomDraw()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.Observe("y", new DirichletMultinomial(2, x, 3), Response.Multinomial([[0, 0, 0]]));
+        Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([-1], new double[1]));
+
+        var other = new Model();
+        var a = other.Parameter("a", new LogNormal(0, 0.1));
+        other.Outcome("tiny", new DirichletMultinomial(1e-310, 1e-310, 1e-310), [0]);
+        var draws = other.SamplePrior(3, 20, token);
+        CheckTotals(other.Simulate(draws, 21, token)["tiny"], [0], 3);
+        other.Outcome("bad", new DirichletMultinomial(1, -a, 2), [0]);
+        Assert.Throws<ArithmeticException>(() => other.Simulate(draws, 21, token));
+        Assert.Throws<ArithmeticException>(() => other.PredictExpectedResponse(draws, token));
+    }
+}

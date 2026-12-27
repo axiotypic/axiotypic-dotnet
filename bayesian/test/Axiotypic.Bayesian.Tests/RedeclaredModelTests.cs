@@ -46,12 +46,12 @@ public class RedeclaredModelTests
         {
             var again = declare();
             var loaded = Reload(draws);
-            AssertSameValues(model.PredictExpected(draws, Token), again.PredictExpected(loaded, Token));
+            AssertSameValues(model.PredictExpectedResponse(draws, Token), again.PredictExpectedResponse(loaded, Token));
             AssertSameValues(model.Simulate(draws, 71, Token), again.Simulate(loaded, 71, Token));
 
             // Draws that come from reloaded draws still match the model.
-            AssertSameValues(model.PredictExpected(draws.Reweight(_ => 0, cancellationToken: Token), Token),
-                again.PredictExpected(loaded.Reweight(_ => 0, cancellationToken: Token), Token));
+            AssertSameValues(model.PredictExpectedResponse(draws.Reweight(_ => 0, cancellationToken: Token), Token),
+                again.PredictExpectedResponse(loaded.Reweight(_ => 0, cancellationToken: Token), Token));
         }
     }
 
@@ -104,15 +104,15 @@ public class RedeclaredModelTests
     public void ALatentCurveWithOtherPointsFails()
     {
         var loaded = Reload(Fit(Curve()));
-        AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).PredictExpected(loaded, Token));
-        AssertMismatch("curve 'curve'", () => Curve(kernel: GaussianProcessKernel.Matern52).PredictExpected(loaded, Token));
-        AssertMismatch("omit 'curve'", () => Curve().PredictExpected(loaded.Keep("length", "curve.z"), Token));
+        AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).PredictExpectedResponse(loaded, Token));
+        AssertMismatch("curve 'curve'", () => Curve(kernel: GaussianProcessKernel.Matern52).PredictExpectedResponse(loaded, Token));
+        AssertMismatch("omit 'curve'", () => Curve().PredictExpectedResponse(loaded.Keep("length", "curve.z"), Token));
 
         // The first draw is permanently excluded, so the check skips it.
         var weighted = Reload(Fit(Curve()).Reweight(draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0,
             cancellationToken: Token));
-        _ = Curve().PredictExpected(weighted, Token);
-        AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).PredictExpected(weighted, Token));
+        _ = Curve().PredictExpectedResponse(weighted, Token);
+        AssertMismatch("curve 'curve'", () => Curve(inputs: [-1, 0, 0.5, 2.1]).PredictExpectedResponse(weighted, Token));
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class RedeclaredModelTests
         double[] inputs = [0, 1, 4];
         double[] moved = [0, 1, 4.4];
         AssertFinds(Marginal, (model, draws) => model.PredictGaussianProcess("y", draws, [2], cancellationToken: Token));
-        AssertFinds(Latent, (model, draws) => model.PredictExpected(draws, Token));
+        AssertFinds(Latent, (model, draws) => model.PredictExpectedResponse(draws, Token));
 
         void AssertFinds(Func<double[], Model> declare, Func<Model, ParameterDraws, Predictions> predict)
         {
@@ -178,9 +178,9 @@ public class RedeclaredModelTests
         for (var seed = 1UL; seed <= 20; seed++)
         {
             var loaded = Reload(Sized(inputs).SamplePrior(1, seed, Token));
-            _ = Sized(Rounded(inputs)).PredictExpected(loaded, Token);
-            AssertMismatch("curve 'curve'", () => Sized([.. inputs[..^1], 5]).PredictExpected(loaded, Token));
-            AssertMismatch("curve 'curve'", () => Sized(inputs, GaussianProcessKernel.Matern52).PredictExpected(loaded, Token));
+            _ = Sized(Rounded(inputs)).PredictExpectedResponse(loaded, Token);
+            AssertMismatch("curve 'curve'", () => Sized([.. inputs[..^1], 5]).PredictExpectedResponse(loaded, Token));
+            AssertMismatch("curve 'curve'", () => Sized(inputs, GaussianProcessKernel.Matern52).PredictExpectedResponse(loaded, Token));
         }
 
         Model Sized(double[] points, GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential)
@@ -271,10 +271,10 @@ public class RedeclaredModelTests
     public void ANearlySingularCurveCannotBeCompared()
     {
         var loaded = Reload(Fit(Close([0, 1, 2])));
-        _ = Close([0, 1, 2]).PredictExpected(loaded, Token);
-        var error = Assert.Throws<ArithmeticException>(() => Close([0, 1e-8, 2]).PredictExpected(loaded, Token));
+        _ = Close([0, 1, 2]).PredictExpectedResponse(loaded, Token);
+        var error = Assert.Throws<ArithmeticException>(() => Close([0, 1e-8, 2]).PredictExpectedResponse(loaded, Token));
         Assert.Contains("The curve 'curve' of the model differs", error.Message, StringComparison.Ordinal);
-        AssertMismatch("The curve 'curve' has other values", () => Close([0, 1.01, 2]).PredictExpected(loaded, Token));
+        AssertMismatch("The curve 'curve' has other values", () => Close([0, 1.01, 2]).PredictExpectedResponse(loaded, Token));
 
         static Model Close(double[] inputs)
         {
@@ -294,7 +294,7 @@ public class RedeclaredModelTests
         var curve = model.GaussianProcess("curve", [-1, 0, 0.5, 2], model.Parameter("length", new HalfNormal(1)), 1,
             jitter: 1e-6);
         model.Deterministic("doubled", 2 * curve.Values, loaded["curve"].Dimension);
-        var predictions = model.PredictExpected(loaded, Token);
+        var predictions = model.PredictExpectedResponse(loaded, Token);
         Assert.Equal(2 * loaded["curve"].ChainValues(0)[3, 1], predictions["doubled"].ChainValues(0)[3, 1]);
     }
 
@@ -305,7 +305,7 @@ public class RedeclaredModelTests
         double[] inputs = [.. Enumerable.Range(0, 40).Select(i => i / 10.0)];
         double[] values = [.. inputs.Select(Math.Sin)];
         AssertFails(Marginal(0), Marginal(1e-6), (model, draws) => model.PredictGaussianProcess("y", draws, [0.25], cancellationToken: Token));
-        AssertFails(Latent(0), Latent(1e-6), (model, draws) => model.PredictExpected(draws, Token));
+        AssertFails(Latent(0), Latent(1e-6), (model, draws) => model.PredictExpectedResponse(draws, Token));
 
         static void AssertFails(Model singular, Model fitted, Func<Model, ParameterDraws, Predictions> predict)
         {
@@ -342,8 +342,8 @@ public class RedeclaredModelTests
         var fit = Fit(model);
         var (again, otherBeta, otherEffects, _) = DeclareSchools([0, 2, 4, 0, 2, 4], ["C", "A", "B"]);
         Extend(again, otherBeta, otherEffects);
-        var predictions = again.PredictExpected(Reload(fit), Token);
-        AssertSameValues(model.PredictExpected(fit, Token), predictions);
+        var predictions = again.PredictExpectedResponse(Reload(fit), Token);
+        AssertSameValues(model.PredictExpectedResponse(fit, Token), predictions);
 
         // The new row is in school B, with an age of 3. The six ages have a mean of 2 and a sum of squares of 16.
         var encoded = 1 / Math.Sqrt(16.0 / 5);
@@ -372,7 +372,7 @@ public class RedeclaredModelTests
         foreach (var draws in (ParameterDraws[])[model.SamplePrior(30, 4, Token), fit, weighted, weighted.Resample(cancellationToken: Token)])
         {
             var loaded = Reload(draws);
-            AssertSameValues(model.PredictExpectedWithNewGroups(draws, 9, Token), Declare().PredictExpectedWithNewGroups(loaded, 9, Token));
+            AssertSameValues(model.PredictExpectedResponseWithNewGroups(draws, 9, Token), Declare().PredictExpectedResponseWithNewGroups(loaded, 9, Token));
             AssertSameValues(model.Simulate(draws, 9, Token), Declare().Simulate(loaded, 9, Token));
         }
 
@@ -391,12 +391,12 @@ public class RedeclaredModelTests
     {
         var loaded = Reload(Fit(Schools()));
         double[] ages = [0, 2, 4, 0, 2, 4];
-        AssertMismatch("groups of", () => DeclareSchools(ages, ["A", "B", "C"]).Model.PredictExpected(loaded, Token));
+        AssertMismatch("groups of", () => DeclareSchools(ages, ["A", "B", "C"]).Model.PredictExpectedResponse(loaded, Token));
 
         // Only the varying block has the age, so the parameters alone would match.
         AssertMismatch("varying block of 'school.intercept.effect'",
-            () => DeclareSchools([10, 12, 14, 10, 12, 14], ["C", "A", "B"]).Model.PredictExpected(loaded, Token));
-        AssertMismatch("omit 'school.slope.effect'", () => Schools().PredictExpected(loaded.Keep([.. loaded.Variables
+            () => DeclareSchools([10, 12, 14, 10, 12, 14], ["C", "A", "B"]).Model.PredictExpectedResponse(loaded, Token));
+        AssertMismatch("omit 'school.slope.effect'", () => Schools().PredictExpectedResponse(loaded.Keep([.. loaded.Variables
             .Select(variable => variable.Name).Where(name => name != "school.slope.effect")]), Token));
     }
 
@@ -404,34 +404,34 @@ public class RedeclaredModelTests
     public void AModelWithOtherColumnsFails()
     {
         var loaded = Reload(Fit(Line([-1, 0, 2, 4], "x")));
-        _ = Line([-1, 0, 2, 4], "x").PredictExpected(loaded, Token);
+        _ = Line([-1, 0, 2, 4], "x").PredictExpectedResponse(loaded, Token);
 
         // The schema in the file needs no training rows.
         var model = new Model();
         _ = model.Coefficients("beta", loaded["beta"].Schema!, new Normal(0, 2));
         model.Deterministic("scale", model.Parameter("sigma", new HalfNormal(1)));
-        Assert.Equal(loaded["sigma"].Draws(), model.PredictExpected(loaded, Token)["scale"].Draws());
-        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "other").PredictExpected(loaded, Token));
-        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 5], "x").PredictExpected(loaded, Token));
+        Assert.Equal(loaded["sigma"].Draws(), model.PredictExpectedResponse(loaded, Token)["scale"].Draws());
+        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "other").PredictExpectedResponse(loaded, Token));
+        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 5], "x").PredictExpectedResponse(loaded, Token));
 
         // The JSON writer replaces half of a surrogate pair with U+FFFD, which would make these two names equal.
         var replaced = Reload(Fit(Line([-1, 0, 2, 4], "x\uFFFD")));
-        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "x\uD800").PredictExpected(replaced, Token));
+        AssertMismatch("design of 'beta'", () => Line([-1, 0, 2, 4], "x\uD800").PredictExpectedResponse(replaced, Token));
     }
 
     [Fact]
     public void AModelWithOtherParametersFails()
     {
         var loaded = Reload(Fit(Items()));
-        AssertMismatch("'items' where the file has 'item'", () => Items(name: "items").PredictExpected(loaded, Token));
-        AssertMismatch("length 3 in the model and 2", () => Items(count: 3).PredictExpected(loaded, Token));
-        AssertMismatch("another dimension", () => Items(dimension: "other").PredictExpected(loaded, Token));
-        AssertMismatch("transform Log", () => Items(positive: true).PredictExpected(loaded, Token));
+        AssertMismatch("'items' where the file has 'item'", () => Items(name: "items").PredictExpectedResponse(loaded, Token));
+        AssertMismatch("length 3 in the model and 2", () => Items(count: 3).PredictExpectedResponse(loaded, Token));
+        AssertMismatch("another dimension", () => Items(dimension: "other").PredictExpectedResponse(loaded, Token));
+        AssertMismatch("transform Log", () => Items(positive: true).PredictExpectedResponse(loaded, Token));
         AssertMismatch("no parameter in that position", () =>
         {
             var model = Items();
             model.Deterministic("extra.copy", model.Parameter("extra", new HalfNormal(1)));
-            model.PredictExpected(loaded, Token);
+            model.PredictExpectedResponse(loaded, Token);
         });
 
         // A step after the reload does not hide that the file had another parameter.
@@ -442,12 +442,12 @@ public class RedeclaredModelTests
             {
                 var model = new Model();
                 model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
-                model.PredictExpected(draws, Token);
+                model.PredictExpectedResponse(draws, Token);
             });
         }
 
         Assert.Contains("omit 'item'", Assert.Throws<ArgumentException>(
-            () => Items().PredictExpected(loaded.Keep("scale"), Token)).Message, StringComparison.Ordinal);
+            () => Items().PredictExpectedResponse(loaded.Keep("scale"), Token)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -455,7 +455,7 @@ public class RedeclaredModelTests
     {
         var fit = Fit(Items());
         Assert.StartsWith("Use draws of 'item' from this model.",
-            Assert.Throws<ArgumentException>(() => Items().PredictExpected(fit, Token)).Message, StringComparison.Ordinal);
+            Assert.Throws<ArgumentException>(() => Items().PredictExpectedResponse(fit, Token)).Message, StringComparison.Ordinal);
         var process = Fit(Process());
         Assert.Throws<ArgumentException>(() => Process().PredictGaussianProcess("y", process, [0.25], cancellationToken: Token));
     }
@@ -469,19 +469,19 @@ public class RedeclaredModelTests
     public void ElementNamesInAnotherOrderFail()
     {
         var loaded = Reload(Fit(Sites(["Leeds", "York"])));
-        var expected = Sites(["Leeds", "York"]).PredictExpected(loaded, Token);
-        var actual = Sites(null).PredictExpected(loaded, Token);
+        var expected = Sites(["Leeds", "York"]).PredictExpectedResponse(loaded, Token);
+        var actual = Sites(null).PredictExpectedResponse(loaded, Token);
         foreach (var name in new[] { "double", "y" })
         {
             Assert.Equal(expected[name].Draws(0), actual[name].Draws(0));
             Assert.Equal(expected[name].Draws(1), actual[name].Draws(1));
         }
 
-        AssertMismatch("elements of 'rate'", () => Sites(["York", "Leeds"]).PredictExpected(loaded, Token));
-        AssertMismatch("elements of 'rate'", () => Sites(["Leeds", "york"]).PredictExpected(loaded, Token));
+        AssertMismatch("elements of 'rate'", () => Sites(["York", "Leeds"]).PredictExpectedResponse(loaded, Token));
+        AssertMismatch("elements of 'rate'", () => Sites(["Leeds", "york"]).PredictExpectedResponse(loaded, Token));
 
         // A model can add names to draws that had none.
-        var named = Sites(["Leeds", "York"]).PredictExpected(Reload(Fit(Sites(null))), Token);
+        var named = Sites(["Leeds", "York"]).PredictExpectedResponse(Reload(Fit(Sites(null))), Token);
         Assert.Equal(["double[Leeds]", "double[York]"], named["double"].Summaries().Select(summary => summary.Name));
 
         static Model Sites(string[]? names)

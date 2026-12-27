@@ -52,8 +52,7 @@ public readonly partial struct Label : IComparableValue<Label, CharSequence>, IR
     public Label(string label)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        EnsureIsValidValue(label);
-        _value = label;
+        this = ValueExtensions.Create<Label, CharSequence>(label, nameof(label));
     }
 
     /// <summary>

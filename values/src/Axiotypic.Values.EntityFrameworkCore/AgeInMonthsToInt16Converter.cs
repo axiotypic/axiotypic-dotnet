@@ -28,7 +28,7 @@ public sealed class AgeInMonthsToInt16Converter : ValueConverter<AgeInMonths, sh
     /// </summary>
     /// <param name="value">The value to convert.</param>
     /// <returns>The store form of <paramref name="value"/>.</returns>
-    /// <exception cref="OverflowException">The age is more than 32,767 months.</exception>
+    /// <exception cref="OverflowException">The total is below -32,768 or above 32,767 months.</exception>
     public static short ToStore(AgeInMonths value)
     {
         return checked((short)value.TotalMonths);

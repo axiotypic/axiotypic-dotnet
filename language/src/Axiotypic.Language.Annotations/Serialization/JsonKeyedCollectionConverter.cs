@@ -26,21 +26,27 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
 
         var collection = new TCollection();
 
-        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+        while (reader.Read())
         {
+            if (reader.TokenType == JsonTokenType.EndArray)
+            {
+                return collection;
+            }
+
             var item = s_itemConverter.Read(ref reader, typeof(TItem), options)!;
 
             try
             {
                 collection.Add(item);
             }
-            catch (ArgumentException ex)
+            catch (ArgumentException)
             {
-                throw new JsonException($"Could not add a {typeof(TItem).Name} value.", ex);
+                // The dictionary exception can include an entire attribute name from the input.
+                throw new JsonException($"Could not add a {typeof(TItem).Name} value.");
             }
         }
 
-        return collection;
+        throw new JsonException($"Expected the end of the array of {typeof(TItem).Name} values.");
     }
 
     /// <inheritdoc/>
