@@ -69,7 +69,7 @@ let predict (draws: Posterior) =
     next.Deterministic("variance", variance) |> ignore
     let trials = Array.create curve.Length questions
     next.Outcome("score", scoreLaw curve size, ReadOnlySpan<int> trials)
-    next.PredictExpected draws, next.Simulate(draws, 2UL)
+    next.PredictExpectedResponse draws, next.Simulate(draws, 2UL)
 
 let print label (row: ElementSummary) =
     printfn "%-12s %9.4f %9.4f %9.4f %9.4f" label row.Mean row.StandardDeviation row.Lower row.Upper

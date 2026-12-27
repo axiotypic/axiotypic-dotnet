@@ -22,6 +22,9 @@ public sealed class IntegrationReferenceTests
     public static TheoryData<int> Orders =>
         [.. s_data.GetProperty("legendre").EnumerateArray().Select(e => e.GetProperty("order").GetInt32())];
 
+    public static TheoryData<int> HermiteOrders =>
+        [.. s_data.GetProperty("hermite").EnumerateArray().Select(e => e.GetProperty("order").GetInt32())];
+
     [Theory]
     [MemberData(nameof(SampleCases))]
     public void SampledRulesMatchSciPyAndNumPy(string name)
@@ -88,6 +91,27 @@ public sealed class IntegrationReferenceTests
 
         var value = Integrate.GaussLegendre(x => Math.Exp(-x * x) * Math.Cos(3 * x), -2, 3, order);
         Assert.Equal(row.GetProperty("value").GetDouble(), value, 7e-14);
+    }
+
+    [Theory]
+    [MemberData(nameof(HermiteOrders))]
+    public void HermiteNodesWeightsAndAverageMatchHighPrecisionValues(int order)
+    {
+        var row = s_data.GetProperty("hermite").EnumerateArray().Single(e => e.GetProperty("order").GetInt32() == order);
+        var nodes = ReferenceFile.Doubles(row.GetProperty("nodes"));
+        var weights = ReferenceFile.Doubles(row.GetProperty("weights"));
+        var rule = GaussHermiteRule.Create(order);
+        Assert.Equal(order, rule.Nodes.Length);
+        Assert.Equal(order, rule.Weights.Length);
+        for (var i = 0; i < order; i++)
+        {
+            Assert.Equal(nodes[i], rule.Nodes[i], 4e-16 * Math.Max(1, Math.Abs(nodes[i])));
+            // The outer weights fall below 1e-200, so compare ratios.
+            Assert.Equal(1, rule.Weights[i] / weights[i], 1e-12);
+        }
+
+        var value = Integrate.GaussHermite(x => Math.Exp(-x * x) * Math.Cos(3 * x + 1), order: order);
+        Assert.Equal(row.GetProperty("value").GetDouble(), value, 1e-14);
     }
 
     [Theory]

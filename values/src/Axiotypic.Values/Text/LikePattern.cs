@@ -179,10 +179,10 @@ public readonly record struct LikePattern : IEquatable<string>, ISpanParsable<Li
     /// Indicates whether the underlying pattern string is equal to <paramref name="other"/> using
     /// the specified <paramref name="comparison"/>.
     /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="comparison"/> is not a valid comparison.</exception>
     public bool Equals(string? other, StringComparison comparison)
     {
-        return other is not null &&
-            ((_pattern is null && other.Length == 0) || string.Equals(_pattern, other, comparison));
+        return string.Equals(_pattern ?? string.Empty, other, comparison);
     }
 
     /// <inheritdoc/>

@@ -122,7 +122,7 @@ let ``process declarations accept floats and other numbers`` () =
     model.ObserveGaussianProcess("c", x, floats, one, one, one, jitter = 1e-9)
     model.ObserveGaussianProcess("d", ReadOnlySpan xs, ReadOnlySpan singles, one, one, one, jitter = 1e-9)
     let draws = model.SamplePrior(4, 9UL)
-    let means = model.PredictExpected(draws)
+    let means = model.PredictExpectedResponse(draws)
     Assert.Equal<float>(means["c"].Draws(1), means["d"].Draws(1))
     let expected = model.PredictGaussianProcess("c", draws, x)
     let actual = model.PredictGaussianProcess("c", draws, ReadOnlySpan xs)
@@ -144,7 +144,7 @@ let ``distribution arguments accept floats and expressions in either order`` () 
     model.Outcome("hits", Binomial rate, trials)
     model.Outcome("events", Poisson scale, 1)
     let draws = model.SamplePrior(4, 13UL)
-    let means = model.PredictExpected(draws)
+    let means = model.PredictExpectedResponse(draws)
     Assert.Equal<float>(draws["scale"].Draws(0), means["events"].Draws(0))
 
     Assert.Throws<ArgumentOutOfRangeException>("beta", fun () -> Beta(shape, nan) |> ignore) |> ignore

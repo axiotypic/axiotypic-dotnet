@@ -57,8 +57,8 @@ var output = new TensorSpan<double>(new double[4], [2, 2]);
 Matrix.Multiply(counts, weights, output); // rows [5, 4], [0, 2]
 
 // The transpose of a 2 by 4 matrix, whose rows are 4 elements apart.
-double[] stored = [1, 0, 1, 0, 0, 1, 1, 2];
-var transposed = new ReadOnlyTensorSpan<double>(stored, [4, 2], [1, 4]);
+double[] storage = [1, 0, 1, 0, 0, 1, 1, 2];
+var transposed = new ReadOnlyTensorSpan<double>(storage, [4, 2], [1, 4]);
 Matrix.Multiply(counts, transposed, output); // rows [5, 4], [0, 2]
 ```
 
