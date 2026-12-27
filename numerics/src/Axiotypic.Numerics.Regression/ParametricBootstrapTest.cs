@@ -41,6 +41,15 @@ public sealed partial class ParametricBootstrapTest
     public double Statistic { get; }
     /// <summary>Gets the seed for replaying the experiment.</summary>
     public ulong Seed { get; }
+    /// <summary>Gets the restricted model's refits if capture was requested.</summary>
+    public BootstrapRefits? ReducedRefits { get; private init; }
+    /// <summary>Gets the full model's refits if capture was requested.</summary>
+    public BootstrapRefits? FullRefits { get; private init; }
+    /// <summary>Whether the Gaussian simulation omitted large fitted means and offsets.</summary>
+    public bool NoiseOnly { get; private init; }
+    /// <summary>Gets the streams of the refits in replicate order.</summary>
+    public PhiloxStreamRange Streams => new(Seed, Operation, Replicates.Count);
+    private RandomStreamOperation Operation { get; init; } = RandomStreamOperation.RegressionParametricBootstrap;
     /// <summary>Gets every requested replicate, including failures, in stream order.</summary>
     public IReadOnlyList<ParametricBootstrapReplicate> Replicates { get; }
     /// <summary>Gets the number of failed simulations, refits or comparisons.</summary>
@@ -68,6 +77,20 @@ public sealed partial class ParametricBootstrapTest
     public static ParametricBootstrapTest Compare(RegressionFit reduced, RegressionFit full, int replicates,
         ulong seed, int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
 #pragma warning restore RS0026
+        => CompareCore(reduced, full, replicates, seed, maxDegreeOfParallelism, null, null, cancellationToken);
+
+    /// <summary>Runs the fixed bootstrap with separate controls and ordered records for the two models.</summary>
+    /// <remarks>Supply both sets of replacement controls only for <see cref="RefitPolicy.Explicit"/>.</remarks>
+    public static ParametricBootstrapTest CompareRecorded(RegressionFit reduced, RegressionFit full, int replicates,
+        ulong seed, RefitPolicy policy, CountFitOptions? reducedOptions = null, CountFitOptions? fullOptions = null,
+        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default) =>
+        CompareCore(reduced, full, replicates, seed, maxDegreeOfParallelism,
+            BootstrapRefits.Resolve(reduced, policy, reducedOptions, replicates),
+            BootstrapRefits.Resolve(full, policy, fullOptions, replicates), cancellationToken);
+
+    private static ParametricBootstrapTest CompareCore(RegressionFit reduced, RegressionFit full, int replicates,
+        ulong seed, int maxDegreeOfParallelism, BootstrapRefits? reducedRefits, BootstrapRefits? fullRefits,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
@@ -108,10 +131,15 @@ public sealed partial class ParametricBootstrapTest
         Parallel.For(0, replicates, options, i =>
         {
             // Use a separate seed domain from inference and an independent child per replicate.
-            var rng = new Philox(((UInt128)0x42535450 << 96) | seed, (uint)i);
-            results[i] = Refit(reduced, full.Specification, rng, noiseOnly);
+            var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionParametricBootstrap, job: i);
+            results[i] = Refit(reduced, full.Specification, rng, noiseOnly, reducedRefits, fullRefits, i);
         });
-        return new ParametricBootstrapTest(observed, seed, results);
+        return new ParametricBootstrapTest(observed, seed, results)
+        {
+            ReducedRefits = reducedRefits,
+            FullRefits = fullRefits,
+            NoiseOnly = noiseOnly,
+        };
     }
 
     private static double CompareStatistic(RegressionFit reduced, RegressionFit full) =>
@@ -120,7 +148,7 @@ public sealed partial class ParametricBootstrapTest
             : LikelihoodRatioTest.Compare(reduced, full).Statistic;
 
     private static ParametricBootstrapReplicate Refit(RegressionFit reduced, RegressionSpec full, IRandomSource rng,
-        bool noiseOnly)
+        bool noiseOnly, BootstrapRefits? reducedRefits, BootstrapRefits? fullRefits, int index)
     {
         FitStatus? small = null;
         FitStatus? large = null;
@@ -130,9 +158,9 @@ public sealed partial class ParametricBootstrapTest
             var response = Simulate(spec.Response, noiseOnly ? new double[reduced.ObservationCount] : reduced.FittedValues,
                 reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng);
             var offset = noiseOnly ? null : spec.Offset;
-            var a = GeneralizedLinearModel.FitCore(spec.WithResponse(response, offset), correct: noiseOnly, restore: false);
+            var a = BootstrapRefits.Fit(spec.WithResponse(response, offset), noiseOnly, false, reducedRefits, index);
             small = a.Status;
-            var b = GeneralizedLinearModel.FitCore(full.WithResponse(response, offset), correct: noiseOnly, restore: false);
+            var b = BootstrapRefits.Fit(full.WithResponse(response, offset), noiseOnly, false, fullRefits, index);
             large = b.Status;
             if (a.Value is RegressionFit first && b.Value is RegressionFit second)
             {

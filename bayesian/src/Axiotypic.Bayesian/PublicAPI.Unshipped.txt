@@ -399,6 +399,7 @@ Axiotypic.Bayesian.Posterior.Keep(params string![]! names) -> Axiotypic.Bayesian
 Axiotypic.Bayesian.Posterior.LogLikelihood(string! name) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Bayesian.Posterior.MaximumDepthHits.get -> int
 Axiotypic.Bayesian.Posterior.Options.get -> Axiotypic.Bayesian.NutsOptions!
+Axiotypic.Bayesian.Posterior.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
 Axiotypic.Bayesian.Posterior.Statistics(int chain) -> System.ReadOnlySpan<Axiotypic.Bayesian.NutsDrawDiagnostics>
 Axiotypic.Bayesian.Posterior.WithLogLikelihoods(params Axiotypic.Bayesian.PointwiseLogLikelihood![]! logLikelihoods) -> Axiotypic.Bayesian.Posterior!
 Axiotypic.Bayesian.Predictions
@@ -493,6 +494,7 @@ Axiotypic.Bayesian.Sampling.NutsSample.Chains.get -> System.Collections.Generic.
 Axiotypic.Bayesian.Sampling.NutsSample.CoordinateCount.get -> int
 Axiotypic.Bayesian.Sampling.NutsSample.CopyDrawsTo(System.Numerics.Tensors.TensorSpan<double> destination) -> void
 Axiotypic.Bayesian.Sampling.NutsSample.Options.get -> Axiotypic.Bayesian.NutsOptions!
+Axiotypic.Bayesian.Sampling.NutsSample.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord?
 Axiotypic.Bayesian.Sampling.NutsSample.ToPosterior(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Posterior!
 Axiotypic.Bayesian.Sampling.NutsSampler
 Axiotypic.Bayesian.Sampling.NutsTermination
@@ -548,6 +550,62 @@ Axiotypic.Bayesian.Sampling.NutsWarmupResult.State.get -> Axiotypic.Bayesian.Sam
 Axiotypic.Bayesian.Sampling.NutsWarmupResult.State.init -> void
 Axiotypic.Bayesian.Sampling.NutsWarmupResult.Trajectory.get -> Axiotypic.Bayesian.Sampling.NutsTrajectory!
 Axiotypic.Bayesian.Sampling.NutsWarmupResult.Trajectory.init -> void
+Axiotypic.Bayesian.Sampling.SamplingChainRecord
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.<Clone>$() -> Axiotypic.Bayesian.Sampling.SamplingChainRecord!
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.Attempts.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Bayesian.Sampling.StartAttempt!>
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.Attempts.init -> void
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.Deconstruct(out System.Collections.Immutable.ImmutableArray<Axiotypic.Bayesian.Sampling.StartAttempt!> Attempts, out Axiotypic.Bayesian.Sampling.WarmupRecord? Warmup) -> void
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.Equals(Axiotypic.Bayesian.Sampling.SamplingChainRecord? other) -> bool
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.SamplingChainRecord(System.Collections.Immutable.ImmutableArray<Axiotypic.Bayesian.Sampling.StartAttempt!> Attempts, Axiotypic.Bayesian.Sampling.WarmupRecord? Warmup) -> void
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.Warmup.get -> Axiotypic.Bayesian.Sampling.WarmupRecord?
+Axiotypic.Bayesian.Sampling.SamplingChainRecord.Warmup.init -> void
+Axiotypic.Bayesian.Sampling.SamplingRecord
+Axiotypic.Bayesian.Sampling.SamplingRecord.Chains.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Bayesian.Sampling.SamplingChainRecord!>
+Axiotypic.Bayesian.Sampling.SamplingRecord.Initialization.get -> string!
+Axiotypic.Bayesian.Sampling.SamplingRecord.Options.get -> Axiotypic.Bayesian.NutsOptions!
+Axiotypic.Bayesian.Sampling.SamplingRecord.Replay(Axiotypic.Bayesian.Sampling.ILogDensity! target, int? maxDegreeOfParallelism = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.SamplingRun!
+Axiotypic.Bayesian.Sampling.SamplingRecord.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
+Axiotypic.Bayesian.Sampling.SamplingRecord.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Bayesian.Sampling.SamplingRecord.Succeeded.get -> bool
+Axiotypic.Bayesian.Sampling.SamplingRecord.WorkerBudget.get -> int
+Axiotypic.Bayesian.Sampling.SamplingRun
+Axiotypic.Bayesian.Sampling.SamplingRun.Failure.get -> System.Exception?
+Axiotypic.Bayesian.Sampling.SamplingRun.Record.get -> Axiotypic.Bayesian.Sampling.SamplingRecord!
+Axiotypic.Bayesian.Sampling.SamplingRun.Sample.get -> Axiotypic.Bayesian.Sampling.NutsSample?
+Axiotypic.Bayesian.Sampling.StartAttempt
+Axiotypic.Bayesian.Sampling.StartAttempt.<Clone>$() -> Axiotypic.Bayesian.Sampling.StartAttempt!
+Axiotypic.Bayesian.Sampling.StartAttempt.Deconstruct(out System.Collections.Immutable.ImmutableArray<double> Position, out Axiotypic.Bayesian.Sampling.StartStatus Status) -> void
+Axiotypic.Bayesian.Sampling.StartAttempt.Equals(Axiotypic.Bayesian.Sampling.StartAttempt? other) -> bool
+Axiotypic.Bayesian.Sampling.StartAttempt.Position.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Bayesian.Sampling.StartAttempt.Position.init -> void
+Axiotypic.Bayesian.Sampling.StartAttempt.StartAttempt(System.Collections.Immutable.ImmutableArray<double> Position, Axiotypic.Bayesian.Sampling.StartStatus Status) -> void
+Axiotypic.Bayesian.Sampling.StartAttempt.Status.get -> Axiotypic.Bayesian.Sampling.StartStatus
+Axiotypic.Bayesian.Sampling.StartAttempt.Status.init -> void
+Axiotypic.Bayesian.Sampling.StartStatus
+Axiotypic.Bayesian.Sampling.StartStatus.Accepted = 0 -> Axiotypic.Bayesian.Sampling.StartStatus
+Axiotypic.Bayesian.Sampling.StartStatus.NonfiniteDensity = 1 -> Axiotypic.Bayesian.Sampling.StartStatus
+Axiotypic.Bayesian.Sampling.StartStatus.NonfiniteGradient = 2 -> Axiotypic.Bayesian.Sampling.StartStatus
+Axiotypic.Bayesian.Sampling.WarmupRecord
+Axiotypic.Bayesian.Sampling.WarmupRecord.<Clone>$() -> Axiotypic.Bayesian.Sampling.WarmupRecord!
+Axiotypic.Bayesian.Sampling.WarmupRecord.Deconstruct(out double InitialStepSize, out double StepSize, out System.Collections.Immutable.ImmutableArray<double> InverseMass, out int MassUpdates, out double MeanAcceptance, out int Divergences, out int MaximumDepthHits, out long LeapfrogSteps) -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.Divergences.get -> int
+Axiotypic.Bayesian.Sampling.WarmupRecord.Divergences.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.Equals(Axiotypic.Bayesian.Sampling.WarmupRecord? other) -> bool
+Axiotypic.Bayesian.Sampling.WarmupRecord.InitialStepSize.get -> double
+Axiotypic.Bayesian.Sampling.WarmupRecord.InitialStepSize.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.InverseMass.get -> System.Collections.Immutable.ImmutableArray<double>
+Axiotypic.Bayesian.Sampling.WarmupRecord.InverseMass.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.LeapfrogSteps.get -> long
+Axiotypic.Bayesian.Sampling.WarmupRecord.LeapfrogSteps.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.MassUpdates.get -> int
+Axiotypic.Bayesian.Sampling.WarmupRecord.MassUpdates.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.MaximumDepthHits.get -> int
+Axiotypic.Bayesian.Sampling.WarmupRecord.MaximumDepthHits.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.MeanAcceptance.get -> double
+Axiotypic.Bayesian.Sampling.WarmupRecord.MeanAcceptance.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.StepSize.get -> double
+Axiotypic.Bayesian.Sampling.WarmupRecord.StepSize.init -> void
+Axiotypic.Bayesian.Sampling.WarmupRecord.WarmupRecord(double InitialStepSize, double StepSize, System.Collections.Immutable.ImmutableArray<double> InverseMass, int MassUpdates, double MeanAcceptance, int Divergences, int MaximumDepthHits, long LeapfrogSteps) -> void
 Axiotypic.Bayesian.ScopedGaussianProcessExtensions
 Axiotypic.Bayesian.SuccessDistribution
 Axiotypic.Bayesian.UpdateDiagnostics
@@ -670,6 +728,15 @@ override Axiotypic.Bayesian.Sampling.NutsTransition.ToString() -> string!
 override Axiotypic.Bayesian.Sampling.NutsWarmupResult.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.Sampling.NutsWarmupResult.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.NutsWarmupResult.ToString() -> string!
+override Axiotypic.Bayesian.Sampling.SamplingChainRecord.Equals(object? obj) -> bool
+override Axiotypic.Bayesian.Sampling.SamplingChainRecord.GetHashCode() -> int
+override Axiotypic.Bayesian.Sampling.SamplingChainRecord.ToString() -> string!
+override Axiotypic.Bayesian.Sampling.StartAttempt.Equals(object? obj) -> bool
+override Axiotypic.Bayesian.Sampling.StartAttempt.GetHashCode() -> int
+override Axiotypic.Bayesian.Sampling.StartAttempt.ToString() -> string!
+override Axiotypic.Bayesian.Sampling.WarmupRecord.Equals(object? obj) -> bool
+override Axiotypic.Bayesian.Sampling.WarmupRecord.GetHashCode() -> int
+override Axiotypic.Bayesian.Sampling.WarmupRecord.ToString() -> string!
 override Axiotypic.Bayesian.UpdateDiagnostics.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.UpdateDiagnostics.GetHashCode() -> int
 override Axiotypic.Bayesian.UpdateDiagnostics.ToString() -> string!
@@ -784,12 +851,20 @@ static Axiotypic.Bayesian.RegressionExpressions.PredictMean(this Axiotypic.Model
 static Axiotypic.Bayesian.ResamplingDiagnostics.operator !=(Axiotypic.Bayesian.ResamplingDiagnostics? left, Axiotypic.Bayesian.ResamplingDiagnostics? right) -> bool
 static Axiotypic.Bayesian.ResamplingDiagnostics.operator ==(Axiotypic.Bayesian.ResamplingDiagnostics? left, Axiotypic.Bayesian.ResamplingDiagnostics? right) -> bool
 static Axiotypic.Bayesian.Sampling.NutsSampler.Sample(Axiotypic.Bayesian.Sampling.ILogDensity! target, Axiotypic.Bayesian.NutsOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsSample!
+static Axiotypic.Bayesian.Sampling.NutsSampler.SampleRecorded(Axiotypic.Bayesian.Sampling.ILogDensity! target, Axiotypic.Bayesian.NutsOptions! options, System.Collections.Generic.IReadOnlyList<double[]!>? initialPositions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.SamplingRun!
 static Axiotypic.Bayesian.Sampling.NutsTransition.operator !=(Axiotypic.Bayesian.Sampling.NutsTransition? left, Axiotypic.Bayesian.Sampling.NutsTransition? right) -> bool
 static Axiotypic.Bayesian.Sampling.NutsTransition.operator ==(Axiotypic.Bayesian.Sampling.NutsTransition? left, Axiotypic.Bayesian.Sampling.NutsTransition? right) -> bool
 static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.8, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
 static Axiotypic.Bayesian.Sampling.NutsWarmupResult.operator !=(Axiotypic.Bayesian.Sampling.NutsWarmupResult? left, Axiotypic.Bayesian.Sampling.NutsWarmupResult? right) -> bool
 static Axiotypic.Bayesian.Sampling.NutsWarmupResult.operator ==(Axiotypic.Bayesian.Sampling.NutsWarmupResult? left, Axiotypic.Bayesian.Sampling.NutsWarmupResult? right) -> bool
+static Axiotypic.Bayesian.Sampling.SamplingChainRecord.operator !=(Axiotypic.Bayesian.Sampling.SamplingChainRecord? left, Axiotypic.Bayesian.Sampling.SamplingChainRecord? right) -> bool
+static Axiotypic.Bayesian.Sampling.SamplingChainRecord.operator ==(Axiotypic.Bayesian.Sampling.SamplingChainRecord? left, Axiotypic.Bayesian.Sampling.SamplingChainRecord? right) -> bool
+static Axiotypic.Bayesian.Sampling.SamplingRecord.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Bayesian.Sampling.SamplingRecord!
+static Axiotypic.Bayesian.Sampling.StartAttempt.operator !=(Axiotypic.Bayesian.Sampling.StartAttempt? left, Axiotypic.Bayesian.Sampling.StartAttempt? right) -> bool
+static Axiotypic.Bayesian.Sampling.StartAttempt.operator ==(Axiotypic.Bayesian.Sampling.StartAttempt? left, Axiotypic.Bayesian.Sampling.StartAttempt? right) -> bool
+static Axiotypic.Bayesian.Sampling.WarmupRecord.operator !=(Axiotypic.Bayesian.Sampling.WarmupRecord? left, Axiotypic.Bayesian.Sampling.WarmupRecord? right) -> bool
+static Axiotypic.Bayesian.Sampling.WarmupRecord.operator ==(Axiotypic.Bayesian.Sampling.WarmupRecord? left, Axiotypic.Bayesian.Sampling.WarmupRecord? right) -> bool
 static Axiotypic.Bayesian.ScopedGaussianProcessExtensions.GaussianProcess<T>(this Axiotypic.Bayesian.ModelScope! scope, string! name, System.ReadOnlySpan<T> inputs, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential, double jitter = 0) -> Axiotypic.Bayesian.GaussianProcess!
 static Axiotypic.Bayesian.ScopedGaussianProcessExtensions.ObserveGaussianProcess<TInput, TObserved>(this Axiotypic.Bayesian.ModelScope! scope, string! name, System.ReadOnlySpan<TInput> inputs, System.ReadOnlySpan<TObserved> observed, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance, Axiotypic.Bayesian.Expr! noiseVariance, Axiotypic.Bayesian.Expr? mean = null, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential, double jitter = 0) -> void
 static Axiotypic.Bayesian.UpdateDiagnostics.operator !=(Axiotypic.Bayesian.UpdateDiagnostics? left, Axiotypic.Bayesian.UpdateDiagnostics? right) -> bool

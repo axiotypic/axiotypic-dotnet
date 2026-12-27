@@ -15,7 +15,7 @@ internal sealed class MixedModelSolver
     private const double ModeToleranceSquared = 1e-20;
 
     // TryRescale puts a factor at 1 / (20 * tolerance). At 0.2 or less, that is farther from zero than the tolerance.
-    private const double MaxTolerance = 0.2;
+    internal const double MaxTolerance = 0.2;
 
     private readonly RegressionSpec _spec;
     private readonly MixedModelMethod _method;
@@ -74,8 +74,13 @@ internal sealed class MixedModelSolver
         }
     }
 
-    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance)
+    internal FitResult<MixedModelFit> Fit(CoefficientVector initial, int maxIterations, double tolerance, FitRecord? record = null)
     {
+        if (record is not null)
+        {
+            record.Factorization = _design.Factorization;
+        }
+
         tolerance = Math.Min(tolerance, MaxTolerance);
         var size = _design.ParameterCount + (_method == MixedModelMethod.Laplace ? _p : 0);
         var point = new double[size];
@@ -132,16 +137,38 @@ internal sealed class MixedModelSolver
             value = Objective(point, gradient);
             if (search.Status is SolverStatus.LineSearchFailed or SolverStatus.Stagnation && iterations < maxIterations)
             {
+                if (record is not null)
+                {
+                    record.IntegratedSearches++;
+                }
+
                 search = Search(Integrate(Objective, point.ToArray(), value, gradient.ToArray()));
                 value = Objective(point, gradient);
             }
 
             // At a zero scale the derivative in factor coordinates can vanish even at a local maximum.
             // Probe each active bound and restart inside the box only on a genuine decrease.
-            if (!search.Converged || !(TryRescale(point, scales, gradient, tolerance)
-                || TryInterior(value, lower, point, gradient, Objective)))
+            if (!search.Converged)
             {
                 break;
+            }
+
+            var rescaled = TryRescale(point, scales, gradient, tolerance);
+            if (!rescaled && !TryInterior(value, lower, point, gradient, Objective))
+            {
+                break;
+            }
+
+            if (record is not null)
+            {
+                if (rescaled)
+                {
+                    record.Rescalings++;
+                }
+                else
+                {
+                    record.InteriorRestarts++;
+                }
             }
 
             if (iterations >= maxIterations)

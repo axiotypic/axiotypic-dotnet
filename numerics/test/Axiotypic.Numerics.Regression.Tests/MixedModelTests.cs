@@ -1130,6 +1130,12 @@ public sealed partial class MixedModelTests
         var reduced = Fit(small, method, factorization: reducedStrategy).GetFitOrThrow();
         var large = Fit(full, method, factorization: fullStrategy).GetFitOrThrow();
         var test = ParametricBootstrapTest.Compare(reduced, large, 1, 132, cancellationToken: token);
+        var captured = ParametricBootstrapTest.CompareMixedRecorded(reduced, large, 1, 132,
+            RefitPolicy.LibraryDefaults, cancellationToken: token);
+        Assert.Equal(RandomStreamOperation.RegressionMixedBootstrap, captured.Streams.Operation);
+        Assert.Equal(test.Replicates[0], captured.Replicates[0]);
+        Assert.Equal(reduced.Factorization, captured.ReducedRefits!.Replicates[0]!.Factorization);
+        Assert.Equal(large.Factorization, captured.FullRefits!.Replicates[0]!.Factorization);
 
         var rng = new Philox(((UInt128)0x4D495842 << 96) | 132, 0);
         var intercepts = new double[4];

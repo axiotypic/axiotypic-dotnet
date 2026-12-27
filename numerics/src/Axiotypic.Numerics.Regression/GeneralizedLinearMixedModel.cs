@@ -43,7 +43,36 @@ public static class GeneralizedLinearMixedModel
     /// </remarks>
     public static FitResult<MixedModelFit> Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
         int maxIterations = 300, double tolerance = 1e-6,
-        MixedModelFactorization factorization = MixedModelFactorization.Automatic)
+        MixedModelFactorization factorization = MixedModelFactorization.Automatic) =>
+        FitCore(spec, method, maxIterations, tolerance, factorization, null);
+
+    /// <summary>Fits and records both the population solve and the outer optimization, including failures.</summary>
+    public static RecordedFit<MixedModelFit> Fit(RegressionSpec spec, MixedFitOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        ArgumentNullException.ThrowIfNull(options);
+        var record = new FitRecord(spec, mixed: options);
+        return new(FitCore(spec, options.Method, options.MaxIterations, options.Tolerance, options.Factorization, record), record);
+    }
+
+    internal static MixedModelMethod ResolveMethod(bool gaussian, MixedModelMethod method)
+    {
+        if (method == MixedModelMethod.Automatic)
+        {
+            method = gaussian ? MixedModelMethod.RestrictedMaximumLikelihood : MixedModelMethod.Laplace;
+        }
+
+        if (gaussian ? method is not (MixedModelMethod.MaximumLikelihood or MixedModelMethod.RestrictedMaximumLikelihood)
+            : method != MixedModelMethod.Laplace)
+        {
+            throw new ArgumentException("Choose ML or REML for Gaussian data and Laplace for counts.", nameof(method));
+        }
+
+        return method;
+    }
+
+    private static FitResult<MixedModelFit> FitCore(RegressionSpec spec, MixedModelMethod method, int maxIterations,
+        double tolerance, MixedModelFactorization factorization, FitRecord? record)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
@@ -63,15 +92,17 @@ public static class GeneralizedLinearMixedModel
         }
 
         var gaussian = spec.Response is GaussianResponse;
-        if (method == MixedModelMethod.Automatic)
+        method = ResolveMethod(gaussian, method);
+        if (record is not null)
         {
-            method = gaussian ? MixedModelMethod.RestrictedMaximumLikelihood : MixedModelMethod.Laplace;
-        }
+            if (gaussian && record.Mixed?.Preliminary is not null)
+            {
+                throw new ArgumentException("A Gaussian population fit has no count settings.", nameof(spec));
+            }
 
-        if (gaussian ? method is not (MixedModelMethod.MaximumLikelihood or MixedModelMethod.RestrictedMaximumLikelihood)
-            : method != MixedModelMethod.Laplace)
-        {
-            throw new ArgumentException("Choose ML or REML for Gaussian data and Laplace for counts.", nameof(method));
+            record.Mixed?.Preliminary?.Validate();
+            record.Method = method;
+            record.EffectiveTolerance = Math.Min(tolerance, MixedModelSolver.MaxTolerance);
         }
 
         if (spec.Missing.Count != 0)
@@ -80,8 +111,15 @@ public static class GeneralizedLinearMixedModel
         }
 
         // Retain the fixed solver's rank and separation checks and its starting values for count models.
-        return GeneralizedLinearModel.Fit(new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset))
-            .Then(population => Fit(spec, population, method, maxIterations, tolerance, factorization));
+        var fixedSpec = new RegressionSpec(spec.Design, spec.Response, spec.Link, spec.Offset);
+        if (record is not null)
+        {
+            record.Preliminary = new FitRecord(spec, gaussian ? null : record.Mixed?.Preliminary ?? new CountFitOptions());
+        }
+
+        var initial = GeneralizedLinearModel.FitCore(fixedSpec, correct: true, record: record?.Preliminary);
+        record?.Preliminary?.Complete(initial);
+        return initial.Then(population => Fit(spec, population, method, maxIterations, tolerance, factorization, record));
     }
 
     /// <summary>Reads one saved mixed-effects fit to the end of a stream, and leaves the stream open.</summary>
@@ -99,7 +137,7 @@ public static class GeneralizedLinearMixedModel
         MixedFitFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
-        int maxIterations, double tolerance, MixedModelFactorization factorization)
+        int maxIterations, double tolerance, MixedModelFactorization factorization, FitRecord? record)
     {
         foreach (var block in spec.Varying)
         {
@@ -118,6 +156,6 @@ public static class GeneralizedLinearMixedModel
             return new NotConverged(0);
         }
 
-        return new MixedModelSolver(spec, method, factorization).Fit(population.Coefficients, maxIterations, tolerance);
+        return new MixedModelSolver(spec, method, factorization).Fit(population.Coefficients, maxIterations, tolerance, record);
     }
 }

@@ -8,7 +8,7 @@ namespace Axiotypic.Bayesian.Sampling;
 /// <summary>Runs NUTS with an independent random stream, warm-up and sampling state per chain.</summary>
 public static class NutsSampler
 {
-    private const int StartTries = 100;
+    internal const int StartTries = 100;
     private const double StartRadius = 2;
 
     /// <summary>Samples unconstrained positions, ordered by chain index and then by transition.</summary>
@@ -26,7 +26,34 @@ public static class NutsSampler
     /// <exception cref="InvalidOperationException">In a compiled model, direct gathers in the density omit an
     /// element of a free vector with no other use in the density.</exception>
     public static NutsSample Sample(ILogDensity target, NutsOptions options,
+        IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
+        SampleCore(target, options, initialPositions, null, cancellationToken);
+
+    /// <summary>Samples with a private record of initialization, streams and adaptation, including rejected starts.</summary>
+    /// <remarks>
+    /// Copies supplied positions. Invalid settings and malformed vectors throw before initialization. A rejected start
+    /// or a worker failure returns a failed run without draws. Cancellation throws without returning partial chains.
+    /// </remarks>
+    public static SamplingRun SampleRecorded(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var capture = new SamplingCapture();
+        try
+        {
+            var sample = SampleCore(target, options, initialPositions, capture, cancellationToken);
+            sample.Record = capture.Finish(options, succeeded: true);
+            return new(sample.Record, sample, null);
+        }
+        catch (Exception error) when (capture.Started && error is ArgumentException or AggregateException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return new(capture.Finish(options, succeeded: false), null, error);
+        }
+    }
+
+    private static NutsSample SampleCore(ILogDensity target, NutsOptions options,
+        IReadOnlyList<double[]>? initialPositions, SamplingCapture? capture, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
@@ -60,6 +87,7 @@ public static class NutsSampler
         var integrator = new LeapfrogIntegrator(spare ?? target);
         _ = new NutsTrajectory(integrator, options.InitialStepSize ?? 1, options.MaxDepth, options.MaxEnergyIncrease);
         var length = checked(options.Draws * integrator.CoordinateCount);
+        capture?.Begin(options.Chains, limit, integrator.CoordinateCount, initialPositions);
         var starts = new LeapfrogState[options.Chains];
         var streams = new Philox[options.Chains];
         var zero = new double[integrator.CoordinateCount];
@@ -68,8 +96,8 @@ public static class NutsSampler
             cancellationToken.ThrowIfCancellationRequested();
             streams[i] = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, i);
             starts[i] = initialPositions is null
-                ? DrawStart(target, integrator, streams[i], i, cancellationToken)
-                : integrator.CreateState(initialPositions[i], zero);
+                ? DrawStart(target, integrator, streams[i], i, capture, cancellationToken)
+                : capture?.Start(integrator, i, zero) ?? integrator.CreateState(initialPositions[i], zero);
         }
 
         spare?.Start(options.Chains);
@@ -109,6 +137,7 @@ public static class NutsSampler
                 : NutsWarmup.Run(starts[i], rng, options.Warmup, options.TargetAcceptance,
                     options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token);
 
+            capture?.Adapted(i, warm);
             var state = warm.State;
             var values = new double[length];
             var diagnostics = new NutsDrawDiagnostics[options.Draws];
@@ -126,7 +155,7 @@ public static class NutsSampler
     }
 
     private static LeapfrogState DrawStart(ILogDensity target, LeapfrogIntegrator integrator, Philox rng, int chain,
-        CancellationToken cancellationToken)
+        SamplingCapture? capture, CancellationToken cancellationToken)
     {
         var state = new LeapfrogState(integrator);
         var position = new double[integrator.CoordinateCount];
@@ -141,7 +170,9 @@ public static class NutsSampler
                 position[j] = StartRadius * ((2 * rng.NextDouble()) - 1);
             }
 
-            if (integrator.TryStart(state, position, momentum, out var rejection))
+            var accepted = integrator.TryStart(state, position, momentum, out var rejection);
+            capture?.Attempt(chain, [.. position], accepted, rejection);
+            if (accepted)
             {
                 return state;
             }

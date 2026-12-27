@@ -1,0 +1,135 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian.Sampling;
+
+public sealed class SamplingRecordTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplayPreservesPositionsWarmupAndPosteriorBytes(bool supplied)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        _ = model.Parameter("x", new Normal(0, 1));
+        var target = model.Compile();
+        var options = new NutsOptions(4101)
+        {
+            Chains = 2,
+            Warmup = 30,
+            Draws = 20,
+            TargetAcceptance = 0.9,
+            MaxDepth = 6,
+            MaxDegreeOfParallelism = 1,
+        };
+        double[][]? positions = supplied ? [[0.75], [-1.25]] : null;
+        var baseline = NutsSampler.Sample(target, options, positions, token);
+        var run = NutsSampler.SampleRecorded(target, options, positions, token);
+        Assert.Null(run.Failure);
+        var sample = Assert.IsType<NutsSample>(run.Sample);
+        var posterior = sample.ToPosterior(token);
+        Assert.Same(run.Record, posterior.Record);
+        Assert.Same(run.Record, posterior.Keep("x").Record);
+        Assert.Null(baseline.Record);
+        if (positions is not null)
+        {
+            positions[0][0] = 42;
+        }
+
+        var saved = RoundTrip(run.Record);
+        Assert.Equal(options, saved.Options);
+        Assert.Equal(1, saved.WorkerBudget);
+        Assert.Equal(supplied ? "supplied-v1" : "uniform-minus2-plus2-v1", saved.Initialization);
+        var replay = saved.Replay(target, 4, token);
+        Assert.True(replay.Record.Succeeded);
+        for (var i = 0; i < options.Chains; i++)
+        {
+            var first = baseline.Chains[i];
+            var attempt = Assert.Single(saved.Chains[i].Attempts);
+            Assert.Equal(StartStatus.Accepted, attempt.Status);
+            var expected = supplied ? (i == 0 ? 0.75 : -1.25)
+                : 4 * PhiloxStreams.Create(4101, RandomStreamOperation.BayesianFit, job: i).NextDouble() - 2;
+            Assert.Equal(expected, Assert.Single(attempt.Position));
+            var warm = Assert.IsType<WarmupRecord>(saved.Chains[i].Warmup);
+            Assert.Equal(first.StepSize, warm.StepSize);
+            Assert.Equal(first.InverseMass.ToArray(), warm.InverseMass.ToArray());
+            Assert.Equal(first.MassUpdates, warm.MassUpdates);
+            Assert.Equal(first.WarmupDivergences, warm.Divergences);
+            Assert.Equal(first.WarmupMaximumDepthHits, warm.MaximumDepthHits);
+            Assert.Equal(first.WarmupMeanAcceptance, warm.MeanAcceptance);
+            Assert.Equal(first.Diagnostics.ToArray(), replay.Sample!.Chains[i].Diagnostics.ToArray());
+            Assert.Equal(first.Values.ToArray(), replay.Sample.Chains[i].Values.ToArray());
+        }
+
+        using var before = new MemoryStream();
+        using var after = new MemoryStream();
+        baseline.ToPosterior(token).Save(before);
+        posterior.Save(after);
+        Assert.Equal(before.ToArray(), after.ToArray());
+        after.Position = 0;
+        Assert.Null(ParameterDraws.Load<Posterior>(after).Record);
+
+        var four = NutsSampler.SampleRecorded(target, options with { Chains = 4 }, cancellationToken: token);
+        var shared = saved.Streams.Intersect(four.Record.Streams);
+        Assert.Equal(new PhiloxStreamRange(4101, RandomStreamOperation.BayesianFit, 2), shared);
+        Assert.Equal(0, shared!.First);
+        Assert.Equal(PhiloxStreams.Scheme, shared.Scheme);
+    }
+
+    [Fact]
+    public void RejectedRandomStartsAreReplayedBeforeWarmup()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity(Functions.Log(x) - 0.5 * x * x);
+        var target = model.Compile();
+        var options = new NutsOptions(66) { Chains = 8, Warmup = 12, Draws = 5, InitialStepSize = 0.1 };
+        var run = NutsSampler.SampleRecorded(target, options, cancellationToken: token);
+        var saved = RoundTrip(run.Record);
+        var replay = saved.Replay(target, cancellationToken: token);
+        Assert.Contains(saved.Chains, c => c.Attempts.Length > 1);
+        for (var i = 0; i < options.Chains; i++)
+        {
+            var attempts = saved.Chains[i].Attempts;
+            Assert.All(attempts.SkipLast(1), a => Assert.Equal(StartStatus.NonfiniteDensity, a.Status));
+            Assert.Equal(StartStatus.Accepted, attempts[^1].Status);
+            Assert.Equal(options.InitialStepSize, saved.Chains[i].Warmup!.InitialStepSize);
+            Assert.Equal(0, saved.Chains[i].Warmup!.MassUpdates);
+            Assert.Equal(run.Sample!.Chains[i].Values.ToArray(), replay.Sample!.Chains[i].Values.ToArray());
+        }
+
+        var bad = NutsSampler.SampleRecorded(target, options with { Chains = 1 }, [[0]], token);
+        Assert.Null(bad.Sample);
+        Assert.IsType<ArgumentException>(bad.Failure);
+        Assert.Equal(StartStatus.NonfiniteDensity, Assert.Single(RoundTrip(bad.Record).Chains[0].Attempts).Status);
+    }
+
+    [Fact]
+    public void ExhaustionKeepsEveryRejectionWithoutPartialDraws()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity(1e-100 / (1e-300 * (1 + x * x)));
+        var run = NutsSampler.SampleRecorded(model.Compile(), new NutsOptions(66), cancellationToken: token);
+        Assert.Null(run.Sample);
+        var saved = RoundTrip(run.Record);
+        Assert.False(saved.Succeeded);
+        Assert.Equal(100, saved.Chains[0].Attempts.Length);
+        Assert.All(saved.Chains[0].Attempts, a => Assert.Equal(StartStatus.NonfiniteGradient, a.Status));
+        Assert.Empty(saved.Chains[1].Attempts);
+        Assert.All(saved.Chains, c => Assert.Null(c.Warmup));
+    }
+
+    private static SamplingRecord RoundTrip(SamplingRecord record)
+    {
+        using var file = new MemoryStream();
+        record.Save(file);
+        file.Position = 0;
+        return SamplingRecord.Load(file);
+    }
+}

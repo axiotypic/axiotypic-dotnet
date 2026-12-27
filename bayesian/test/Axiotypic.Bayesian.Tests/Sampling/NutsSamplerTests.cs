@@ -352,6 +352,12 @@ public sealed class NutsSamplerTests
         var options = new NutsOptions(99) { Chains = 1, InitialStepSize = 0.1, MaxDepth = 30 };
         Assert.ThrowsAny<OperationCanceledException>(() => NutsSampler.Sample(target, options, cancellationToken: stop.Token));
         Assert.Equal(8, target.Calls);
+
+        using var recordedStop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var recordedTarget = new CancelingTarget(recordedStop);
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            NutsSampler.SampleRecorded(recordedTarget, options, cancellationToken: recordedStop.Token));
+        Assert.Equal(8, recordedTarget.Calls);
     }
 
     private sealed class CancelingTarget(CancellationTokenSource stop) : ILogDensity

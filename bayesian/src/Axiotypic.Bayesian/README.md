@@ -1182,6 +1182,32 @@ larger entry. The schedule follows the [Stan warm-up description](https://mc-sta
   Reset the moments, bracket a new step size and restart dual averaging at the same position.
   The terminal buffer adapts the step size to the final mass. Both stay fixed during sampling.
 
+### Record starts and tuning
+
+Use `NutsSampler.SampleRecorded` in `Axiotypic.Bayesian.Sampling` to keep initialization attempts and warm-up diagnostics.
+The record contains private unconstrained coordinates, including rejected points. Store it separately from the posterior.
+
+```csharp
+var run = NutsSampler.SampleRecorded(compiled, options);
+run.Record.Save(destination);
+if (run.Sample is { } sample)
+{
+    var posterior = sample.ToPosterior();
+}
+```
+
+```fsharp
+let run = NutsSampler.SampleRecorded(compiled, options)
+run.Record.Save(destination)
+let posterior = Option.ofObj run.Sample |> Option.map (fun sample -> sample.ToPosterior())
+```
+
+If initialization or a chain fails, inspect `run.Failure`. Cancellation throws without returning partial draws.
+`SamplingRecord.Load(source).Replay(compiled)` requires the same target. It regenerates random starts so that warm-up
+continues at the same point in the stream. It copies supplied positions without drawing any random numbers for them.
+Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
+starting positions leaves the assignment unchanged.
+
 ## Inspect named posterior draws
 
 ```csharp

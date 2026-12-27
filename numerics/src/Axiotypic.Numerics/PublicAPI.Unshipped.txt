@@ -378,10 +378,25 @@ Axiotypic.Numerics.LuFactorization.GetL() -> Axiotypic.Numerics.NumericMatrix<do
 Axiotypic.Numerics.LuFactorization.GetU() -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.NumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.NumericMatrix<T>.AsTensorSpan() -> System.Numerics.Tensors.TensorSpan<T>
+Axiotypic.Numerics.PhiloxStreamRange
+Axiotypic.Numerics.PhiloxStreamRange.<Clone>$() -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Numerics.PhiloxStreamRange.Count.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Equals(Axiotypic.Numerics.PhiloxStreamRange? other) -> bool
+Axiotypic.Numerics.PhiloxStreamRange.First.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Intersect(Axiotypic.Numerics.PhiloxStreamRange! other) -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Numerics.PhiloxStreamRange.Operation.get -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.PhiloxStreamRange.PhiloxStreamRange(ulong seed, Axiotypic.Numerics.RandomStreamOperation operation, long count, long run = 0, long first = 0) -> void
+Axiotypic.Numerics.PhiloxStreamRange.Run.get -> long
+Axiotypic.Numerics.PhiloxStreamRange.Scheme.get -> string!
+Axiotypic.Numerics.PhiloxStreamRange.Seed.get -> ulong
 Axiotypic.Numerics.QrFactorization.GetQ(bool full = false) -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.QrFactorization.GetR(bool full = false) -> Axiotypic.Numerics.NumericMatrix<double>
 Axiotypic.Numerics.RandomStreamOperation.NumericsBootstrap = 512 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RandomStreamOperation.NumericsPermutation = 513 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionMixedBootstrap = 1296652354 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionPairsBootstrap = 1346455890 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionParametricBootstrap = 1112757328 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.RandomStreamOperation.RegressionPermutation = 1346720333 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyNumericMatrix<T>.AsReadOnlyTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<T>
 Axiotypic.Numerics.SparseMatrix
 Axiotypic.Numerics.SparseMatrix<T>
@@ -628,6 +643,9 @@ override Axiotypic.Numerics.Distributions.TriangularDistribution.Mean.get -> dou
 override Axiotypic.Numerics.Distributions.TriangularDistribution.Minimum.get -> double
 override Axiotypic.Numerics.Distributions.TriangularDistribution.StandardDeviation.get -> double
 override Axiotypic.Numerics.Distributions.TriangularDistribution.Variance.get -> double
+override Axiotypic.Numerics.PhiloxStreamRange.Equals(object? obj) -> bool
+override Axiotypic.Numerics.PhiloxStreamRange.GetHashCode() -> int
+override Axiotypic.Numerics.PhiloxStreamRange.ToString() -> string!
 override Axiotypic.Numerics.Statistics.BootstrapResult.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.ChiSquaredTestResult.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.IntraclassCorrelationResult.GetHashCode() -> int
@@ -658,6 +676,8 @@ static Axiotypic.Numerics.Matrix.Multiply<T>(Axiotypic.Numerics.SparseMatrix<T>!
 static Axiotypic.Numerics.Matrix.Multiply<T>(Axiotypic.Numerics.SparseMatrix<T>! left, in System.Numerics.Tensors.ReadOnlyTensorSpan<T> right, in System.Numerics.Tensors.TensorSpan<T> destination, T alpha, T beta, bool transposeLeft = false) -> void
 static Axiotypic.Numerics.Matrix.MultiplyVector<T>(Axiotypic.Numerics.SparseMatrix<T>! matrix, System.ReadOnlySpan<T> vector, System.Span<T> destination) -> void
 static Axiotypic.Numerics.Matrix.MultiplyVector<T>(Axiotypic.Numerics.SparseMatrix<T>! matrix, System.ReadOnlySpan<T> vector, System.Span<T> destination, T alpha, T beta, bool transpose = false) -> void
+static Axiotypic.Numerics.PhiloxStreamRange.operator !=(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
+static Axiotypic.Numerics.PhiloxStreamRange.operator ==(Axiotypic.Numerics.PhiloxStreamRange? left, Axiotypic.Numerics.PhiloxStreamRange? right) -> bool
 static Axiotypic.Numerics.ReadOnlyDataFrame.Create(params Axiotypic.Numerics.ReadOnlySeries![]? columns) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<T>(this Axiotypic.Numerics.IReadOnlySeries<T>! x, Axiotypic.Numerics.IReadOnlySeries<T>! y) -> T
 static Axiotypic.Numerics.SeriesPrimitives.ConcordanceCorrelation<TX, TY, TResult>(this Axiotypic.Numerics.IReadOnlySeries<TX>! x, Axiotypic.Numerics.IReadOnlySeries<TY>! y) -> TResult
