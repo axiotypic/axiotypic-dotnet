@@ -111,14 +111,13 @@ public sealed class ValidationTests
     [InlineData(-1000, -50000)]
     public void StandardizationAndRidgeSeeOnlyTheTrainingRows(double outlier, double target)
     {
-        var pipeline = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(3));
-        var plan = new RecordingRegressor<FittedPipeline<RidgeRegressionModel>>(pipeline);
-        var report = Validation.CrossValidate(plan, Column([0, 2, outlier]), [0, 2, target],
+        var plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(3));
+        var report = Validation.CrossValidateWithModels(plan, Column([0, 2, outlier]), [0, 2, target],
             Splits.KFold(3, shuffle: false), Metrics.MeanAbsoluteError,
-            new FitOptions { MaxDegreeOfParallelism = 1 }, TestContext.Current.CancellationToken);
+            new FitOptions { MaxDegreeOfParallelism = 3 }, TestContext.Current.CancellationToken);
 
-        // One worker takes the folds in order. The last one trains on [0, 2], independently of the held-out feature and target.
-        var fitted = plan.Fits.Last().Model;
+        // The last fold trains on [0, 2], independently of the held-out feature and target.
+        var fitted = report.FoldModels[2];
         Assert.Equal(1, fitted.Standardizer.Means[0]);
         Assert.Equal(1, fitted.Standardizer.Scales[0]);
         Assert.Equal(1, fitted.Model.Intercept, 1e-12);
@@ -126,6 +125,17 @@ public sealed class ValidationTests
         var expected = 1 + 0.4 * (outlier - 1);
         Assert.Equal(expected, report.Predictions[2], 10);
         Assert.Equal(Math.Abs(target - expected), report.FoldScores[2], 9);
+    }
+
+    [Fact]
+    public void AHoldoutReturnsTheSameModelThatMadeThePredictions()
+    {
+        var plan = new RecordingRegressor<MeanRegressionModel>(Regressors.Mean());
+        var report = Validation.CrossValidateWithModels(plan, Column([1, 2, 3, 4]), [1, 4, 9, 16], Splits.Holdout(0.5),
+            new() { Seed = 42 }, TestContext.Current.CancellationToken);
+        var model = Assert.Single(report.FoldModels);
+        Assert.Same(Assert.Single(plan.Fits).Model, model);
+        Assert.Equal(2, report.Predictions.Count(prediction => prediction == model.Mean));
     }
 
     [Fact]

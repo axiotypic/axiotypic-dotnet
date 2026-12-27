@@ -16,8 +16,8 @@ public sealed class ModelScopeTests
         // Root starts the first scope. Compilation, inference and evaluation use the whole model.
         var declarations = typeof(Model).GetMethods(declared).Where(method => method.Name is not (
             "get_Root" or nameof(Model.Compile) or nameof(Model.Sample) or nameof(Model.SamplePrior)
-            or nameof(Model.LogLikelihood) or nameof(Model.PredictExpected) or nameof(Model.Simulate)
-            or nameof(Model.PredictExpectedWithNewGroups) or nameof(Model.PredictGaussianProcess)));
+            or nameof(Model.LogLikelihood) or nameof(Model.PredictExpectedResponse) or nameof(Model.Simulate)
+            or nameof(Model.PredictExpectedResponseWithNewGroups) or nameof(Model.PredictGaussianProcess)));
         var scoped = typeof(ModelScope).GetMethods(declared);
         Assert.Equal(declarations.Select(Signature).Order(StringComparer.Ordinal),
             scoped.Select(Signature).Order(StringComparer.Ordinal));
@@ -39,7 +39,7 @@ public sealed class ModelScopeTests
 
         var token = TestContext.Current.CancellationToken;
         var draws = model.SamplePrior(8, 17, token);
-        var means = model.PredictExpected(draws, token);
+        var means = model.PredictExpectedResponse(draws, token);
         foreach (var prefix in new[] { "left", "right" })
         {
             for (var i = 0; i < draws.Draws; i++)
@@ -92,7 +92,7 @@ public sealed class ModelScopeTests
         Assert.Throws<ArgumentException>("segment", () => scope.Scope("bad.name"));
         var token = TestContext.Current.CancellationToken;
         var prior = model.SamplePrior(1, 15, token);
-        var means = model.PredictExpected(prior, token);
+        var means = model.PredictExpectedResponse(prior, token);
         Assert.Equal(prior.GetDraw(0, 0)["station.first.beta"] + 2.5, means.GetDraw(0, 0)["station.first.next"], 1e-12);
     }
 

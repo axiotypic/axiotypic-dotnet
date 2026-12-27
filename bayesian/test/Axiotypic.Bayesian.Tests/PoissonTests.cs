@@ -40,7 +40,7 @@ public sealed class PoissonTests
         var fit = regression.Sample(options, cancellationToken: token);
         var other = log.Sample(options, cancellationToken: token);
         Assert.Equal(fit["beta"].Draws(1), other["beta"].Draws(1));
-        Assert.Equal(regression.PredictExpected(fit, token)["events"].Draws(2), log.PredictExpected(other, token)["events"].Draws(2));
+        Assert.Equal(regression.PredictExpectedResponse(fit, token)["events"].Draws(2), log.PredictExpectedResponse(other, token)["events"].Draws(2));
         Assert.Equal(regression.Simulate(fit, 5, token)["events"].Draws(2), log.Simulate(other, 5, token)["events"].Draws(2));
         var reference = regression.LogLikelihood(fit, "events", token);
         var candidate = log.LogLikelihood(other, "events", token);
@@ -246,7 +246,7 @@ public sealed class PoissonTests
         var x = model.Parameter("x", new Normal(0, 1));
         model.Outcome("future", new Poisson(x), 1);
         var draws = model.SamplePrior(50, 3, token);
-        var error = Assert.Throws<ArithmeticException>(() => model.PredictExpected(draws, token));
+        var error = Assert.Throws<ArithmeticException>(() => model.PredictExpectedResponse(draws, token));
         Assert.Contains("Invalid rate for 'future'", error.Message, StringComparison.Ordinal);
         Assert.Throws<ArithmeticException>(() => model.Simulate(draws, 4, token));
         var batch = draws.BeginUpdate();
@@ -325,7 +325,7 @@ public sealed class PoissonTests
         model.Outcome("next", new Poisson(rate), 1);
         Assert.True(double.IsFinite(Evaluate(model, [0, 800])[0]));
         var draws = model.SamplePrior(20, 5, token);
-        Assert.Equal(draws["log"].Draws(0).Select(Math.Exp), model.PredictExpected(draws, token)["next"].Draws(0));
+        Assert.Equal(draws["log"].Draws(0).Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws(0));
     }
 
     [Theory]
@@ -444,7 +444,7 @@ public sealed class PoissonTests
             + LogProbability(0, x + 0.5) + LogProbability(2, x * Math.Exp(0.5)))).ToArray();
         var expected = source["rate"].Draws().Zip(weights, (x, w) => x * w).Sum() / weights.Sum();
         Assert.Equal(expected, updated["rate"].Summary().Mean, 11);
-        var means = batch.PredictExpected(updated, token);
+        var means = batch.PredictExpectedResponse(updated, token);
         Assert.Equal(3 * source["rate"].Draws()[9], means["future"].Draws(0)[9], 12);
         Assert.Equal(0.5 * source["rate"].Draws()[9], means["future"].Draws(1)[9], 12);
         Assert.Equal(source["rate"].Draws()[9], means["common"].Draws(2)[9], 12);
@@ -464,7 +464,7 @@ public sealed class PoissonTests
         model.Outcome("log", new Poisson(Functions.Exp(Math.Log(rate))), 1);
         model.Outcome("none", new Poisson(0), 2);
         var draws = model.SamplePrior(50_000, 41, token);
-        var means = model.PredictExpected(draws, token);
+        var means = model.PredictExpectedResponse(draws, token);
         var counts = model.Simulate(draws, 42, token);
         foreach (var name in new[] { "rate", "log" })
         {
@@ -485,7 +485,7 @@ public sealed class PoissonTests
         model.Parameter("other", new Normal(0, 1));
         model.Outcome("many", new Poisson(3e9), 1);
         var draws = model.SamplePrior(1, 1, token);
-        Assert.Equal([3e9], model.PredictExpected(draws, token)["many"].Draws());
+        Assert.Equal([3e9], model.PredictExpectedResponse(draws, token)["many"].Draws());
         var error = Assert.Throws<OverflowException>(() => model.Simulate(draws, 2, token));
         Assert.Contains("Poisson mean too large for 'many'", error.Message, StringComparison.Ordinal);
     }

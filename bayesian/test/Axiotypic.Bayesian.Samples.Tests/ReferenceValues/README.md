@@ -4,7 +4,9 @@
 and [F#](../../../samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs) samples and compares what they print
 with `quickstart.json`. The .NET build and tests only read the file, so they do not need NetMC. All the data are made up.
 
-## Origin
+## QuickStart
+
+### Origin
 
 The model and the data come from the NetMC sample
 [QuickStart](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/samples/QuickStart/Program.cs) at commit
@@ -23,7 +25,7 @@ For each row that the sample prints, the file has the mean, the standard deviati
 
 In the 200 NetMC runs, the highest R-hat was 1.012, and there was one divergence.
 
-## Bounds
+### Bounds
 
 These rules were committed before the first run of the samples here.
 
@@ -38,7 +40,7 @@ These rules were committed before the first run of the samples here.
 The bounds for one run can catch a wrong model. NetMC itself falls outside them if the prior scale of the spread is 1.5
 instead of 1, or if the prior standard deviation of the average is 0.5 instead of 1.5.
 
-## What more runs showed
+### What more runs showed
 
 These figures came after the bounds, and did not change them.
 
@@ -51,7 +53,7 @@ A new platform, or a change to the sampler, can give other draws for seed 1. If 
 divergences and R-hat, and try other seeds. A wrong result fails for nearly every seed, and a stuck chain for about one
 in 200.
 
-## The program
+### The program
 
 Save this as a sample in NetMC, run it in the Release configuration, and send its output to `quickstart.json`:
 
@@ -101,3 +103,44 @@ double[][] Columns(int i) =>
 double Deviation(double[] values) =>
     Math.Sqrt(values.Sum(value => Math.Pow(value - values.Average(), 2)) / (values.Length - 1));
 ```
+
+## GrowthCurve and Updating
+
+The synthetic data, models and rounded estimates come from NetMC at `8ab0ff35f58d`, read on December 26, 2026.
+See [GrowthCurve](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/samples/GrowthCurve/Program.cs),
+[Updating](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/samples/Updating/Program.cs) and the
+[migration baseline](https://github.com/frankbuckley/netmc/blob/8ab0ff35f58d/docs/migration-baseline.md).
+The permission in [#52](https://github.com/axiotypic/axiotypic-dotnet/issues/52) covers both samples under MIT.
+Run the programs as described in that baseline to reproduce the following central 90% intervals at 60 months.
+
+| Expected score | Mean | 5% | 95% |
+| --- | ---: | ---: | ---: |
+| GrowthCurve | 25.3 | 23.6 | 27.0 |
+| Updating after three tests | 30.8 | 28.5 | 32.9 |
+| Updating with a joint refit | 30.8 | 28.3 | 33.0 |
+
+Both fits use four chains with 1,000 warm-up steps and 1,000 draws per chain. GrowthCurve targets 0.97 acceptance
+and Updating targets 0.9. The data and the first fits use seed 1. Each update uses ten proposals per draw and seed 1.
+The refit uses seed 2. The tests need only the published numbers, with no dependency on NetMC.
+
+### Bounds for the published estimates
+
+These are single runs. The baseline gives a minimum effective sample size of 2,984 for GrowthCurve and a weight
+effective sample size of 9,609 for the last update. Weights alone do not measure the precision of the population
+fit. For the error calculation assume 1,000 effective draws per run, a quarter of the original draws. This is an
+approximation, including for the refit and the tails, for which the baseline gives no effective sizes.
+
+- Estimate the standard deviation s from the reference interval width divided by 3.29, using a normal approximation.
+  Allow five standard errors of the difference of two means, 5 s √(2/1000), plus 0.05 for rounding the reference
+  and 0.00005 for printing four decimal places.
+- For each endpoint multiply the sampling term by 2.12. The standard error of a sample quantile at probability p
+  is approximately √(p (1 − p) / n) divided by the density there. At p = 0.05 or 0.95 the standard normal density
+  is about 0.103. Check the log odds of the growth curve by transforming the endpoints, since the link is increasing.
+- Compare the three-test update with the independent refit using the larger of their two sampling errors and
+  allowing for rounding both printed values.
+- At every age check the simulation separately. The variance of a new score equals the variance of the expected
+  score plus the average conditional variance, 60 p (1 − p) (60 + c) / (1 + c), where c is the concentration.
+  Conditional on the 4,000 fitted draws the new scores use independent random numbers. Allow five standard errors
+  for their mean and standard deviation, using the predictive standard deviation divided by √4000 for each.
+  For a normal distribution the standard deviation needs only about 1/√2 as much margin as the mean.
+  The larger margin allows for skew in the counts. Allow 0.001 more for printed values.

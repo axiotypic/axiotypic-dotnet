@@ -168,6 +168,7 @@ words:
   - expon
   - exponentials
   - exponentiate
+  - exponentiates
   - exponentiating
   - fantomas
   - fcluster
@@ -335,6 +336,7 @@ words:
   - nextafter
   - nfev
   - nfkc
+  - nlme
   - nocedal
   - nologo
   - nonblank
@@ -479,6 +481,7 @@ words:
   - statespace
   - statsforecast
   - strang
+  - strd
   - subinterval
   - subintervals
   - submodel
@@ -523,6 +526,7 @@ words:
   - unpivoted
   - unprofiled
   - unsmoothed
+  - unstored
   - upem
   - uplo
   - vander
