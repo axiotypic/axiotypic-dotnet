@@ -70,7 +70,8 @@ NetMC can stop being the main implementation. The [guide](../Move-from-NetMC.md)
   20 (0.25 − 0.01) = 4.8 on average, which makes 8.8. The added part is also checked draw by draw.
 - **Files.** The five baseline files of NetMC have the right draws, weights and counts of updates and moves. R-hat warns
   about the file with too few moves. The next update is the same after conversion, bit for bit.
-- **Curves.** The two functions in the guide give the values of a saved curve to 1e-12.
+- **Curves.** A curve that was saved and loaded gives its values at new inputs to 1e-12. So does a curve in a file from
+  NetMC, with the functions in the guide.
 
 The bounds follow the [rules above](#the-shared-gaussian-test) and were fixed before the first run. The standard error
 is the exact standard deviation divided by √8000, from 80,000 weighted draws. For the square of a beta value or a count,
@@ -126,16 +127,19 @@ version 1 of the format. Schools.FSharp.Tests loads it through C# and checks the
 the columns of the effects, and the exact value of every variable in one draw. Release 0.23.0 has this file, so never
 write it again.
 
-[posterior-v2.axiotypic](../test/Fixtures/posterior-v2.axiotypic) is a regression in version 2, with bounds and with a
-block whose columns have different transforms. The same consumer checks its columns and the values of one draw. The file
-can change until a stable release has written version 2. If the format gets another version, add another file.
+Two files have version 2. [posterior-v2.axiotypic](../test/Fixtures/posterior-v2.axiotypic) is a regression with bounds
+and with a block whose columns have different transforms. The same consumer checks its columns and the values of one
+draw. [posterior-v2-curve.axiotypic](../test/Fixtures/posterior-v2-curve.axiotypic) has an approximate curve. The
+consumer checks its interval and the values of one draw, and calculates the curve from its coefficients for every draw.
+The two files can change until a stable release has written version 2. If the format gets another version, add another
+file.
 
-The files are copies of `hierarchical.axiotypic` and `bounded.axiotypic` from the
+The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic` and `curve.axiotypic` from the
 [ArviZ export](../arviz-export/README.md). That directory cannot serve here, because its script overwrites the files.
 
 The checks run the consumers with the files of this checkout, and again with those of the baseline. While the baseline
-is 0.23.0, the second run has no file of version 2 and says so. The unit tests load both files too, and check that saving
-them again changes only the version.
+is 0.23.0, the second run has no file of version 2 and says so. The unit tests load all three files too, and check that
+saving them again changes only the version.
 
 ## What the checks leave out
 

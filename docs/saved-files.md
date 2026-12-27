@@ -813,8 +813,9 @@ rows of early stopping. A loaded model can predict but not continue training.
 ## The fields of a posterior
 
 Bayesian owns `axiotypic.posterior`. One format holds every kind of draws. Version 2 adds the transform `scaledLogit`
-with its bounds, and an array of transforms for a block whose columns differ. It changes nothing else. The library writes
-version 2 and reads both. Version 0.23.0 reads only version 1. The format has these fields:
+with its bounds, an array of transforms for a block whose columns differ, and the settings of an approximate curve. It
+changes nothing else. The library writes version 2 and reads both. Version 0.23.0 reads only version 1. The format has
+these fields:
 
 | Field | Content |
 | --- | --- |
@@ -871,7 +872,7 @@ a dimension and a schema, its labels are the columns of the schema.
 
 | Item | Fields |
 | --- | --- |
-| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows neither of the others; `elementNames`, a different name for each element, in order; and `trainingRows`, which is `true` if there is one value for each training row. |
+| Dimension | `name` and `length`. Optional: `schema`, the position of its groups, which allows none of the others; `elementNames`, a different name for each element, in order; `trainingRows`, which is `true` if there is one value for each training row; and `curve`, the [settings of an approximate curve](#the-settings-of-a-curve), which allows neither groups nor `trainingRows`. |
 | Parameter | `name`, `length` and `transform`, which is `identity`, `log`, `logit`, `scaledLogit` or an array for mixed coefficients. Only `scaledLogit` takes `lower` and `upper`, both required. Optional: `dimension`, and `schema` for the columns of a design. |
 | Variable that is a parameter | `parameter`, the position of the parameter, and `values`. Every transform except `identity` also requires `coordinates`, the values on the scale where the sampler works. |
 | Variable that is a calculation | `name`, `length`, `values` and an optional `dimension`. A group effect also has `schema` and `column`, the design of its varying block and the position of the column that it multiplies. |
@@ -1016,12 +1017,29 @@ parameter has no value there. Any other draw must be finite. The reader does not
 **Training data.** A file says `derived` if it holds the value of a latent curve at each training point or
 `logLikelihoods`, and `none` otherwise. It also says `derived` if it holds an imported variable, because the original
 file does not say what the variable is. A reader who knows the model can often work out a response from its log
-likelihoods. The library cannot tell what an application's own calculation holds. If a calculation has one value for each
-training row, leave it out with `Keep` before saving. Draws from the prior have no `Keep`, so leave the calculation out
-of the model that makes them.
+likelihoods. The coefficients of an approximate curve do not count, because they do not give the training points. Its
+interval can still show roughly where they are, if the caller chose it from the data. The library cannot tell what an
+application's own calculation holds. If a calculation has one value for each training row, leave it out with `Keep`
+before saving. Draws from the prior have no `Keep`, so leave the calculation out of the model that makes them.
 
-**Curves later.** A curve built from basis functions needs its interval, number of functions, kernel and order of
-coefficients. That change adds fields. It can change version 2 in place until a stable release has written that version.
+### The settings of a curve
+
+An approximate curve is a sum of sine waves on an interval, each times a coefficient. The same coefficients on another
+interval give another curve. The dimension of the coefficients therefore has a `curve` with these fields, all required:
+
+| Field | Content |
+| --- | --- |
+| `center`, `halfWidth` | The interval, which reaches from `center` − `halfWidth` to `center` + `halfWidth`. Both ends must be finite and differ from the center. |
+| `kernel` | `squaredExponential`, the only kernel in this version |
+| `holdsCoefficients` | `true` if the values are the coefficients. `false` for the standard normal values that the model multiplies by a weight for each function, and for any other values that share their functions. |
+
+The length of the dimension is the number of functions. Element j, counted from 1, belongs to the function
+φⱼ(x) = sin(πj (x − `center` + `halfWidth`) / (2 `halfWidth`)) / √`halfWidth`, so the slowest wave comes first. The curve
+at x is the sum of the coefficients times φⱼ(x). It needs neither the length scale nor the variance.
+
+A model that is declared again must have the same interval and number of functions. It also calculates the coefficients
+again and compares them with the file, because a changed formula for the length scale or the variance gives other
+coefficients. The largest difference in a draw can be one millionth of its largest coefficient.
 
 ## The rules in each format
 
@@ -1029,7 +1047,7 @@ coefficients. That change adds fields. It can change version 2 in place until a 
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
-| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, intervals of imported curves | Steps in order, feature count, element type, single values, words. For trees, their number and the starting value. |
+| In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words. For trees, their number and the starting value. |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
@@ -1048,9 +1066,9 @@ Every format can follow every rule. Three need care:
   details.
 - **Posteriors.** A posterior is tied in memory to the model that produced it. A file cannot save that tie. Summaries,
   updates and predictions from fitted values need no model. For other predictions the caller declares the model again,
-  and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys and
-  the values of latent curves. A Gaussian process also predicts from its training data, so Bayesian compares the total
-  log density of the model with the saved `logDensity` of every original draw. Other predictions cannot show that the
-  priors, data or formulas are the same.
+  and Bayesian checks names, lengths, transforms, dimensions, the element names of parameters, schemas, group keys, the
+  values of latent curves, and the settings and coefficients of approximate ones. A Gaussian process also predicts from
+  its training data, so Bayesian compares the total log density of the model with the saved `logDensity` of every
+  original draw. Other predictions cannot show that the priors, data or formulas are the same.
 - **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.
