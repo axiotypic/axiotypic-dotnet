@@ -135,6 +135,9 @@ try
     }
 
     Check("links", MethodPages.FindBrokenLinks(output));
+
+    // The site shows work that no release has yet. GitHub Pages cannot send a header that says so to search engines.
+    Check("search engines", MethodPages.HideFromSearch(output));
 }
 catch (Exception exception) when (exception
     is InvalidDataException or IOException or UnauthorizedAccessException or HttpRequestException

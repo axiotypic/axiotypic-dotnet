@@ -17,6 +17,12 @@ book:
         - methods/bayesian-model-comparison/waic.qmd
         - methods/bayesian-model-comparison/comparison.qmd
     - references.qmd
+  announcement:
+    content: >-
+      This site describes the main branch, which can be ahead of the [latest
+      release](https://github.com/axiotypic/axiotypic-dotnet/releases/latest).
+    type: warning
+    dismissable: false
   navbar:
     left:
       - text: Methods

@@ -137,6 +137,7 @@ words:
   - dgecon
   - dgetrf
   - diag
+  - dismissable
   - docfx
   - dois
   - dormand

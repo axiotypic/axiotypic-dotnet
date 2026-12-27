@@ -32,8 +32,8 @@ library stays out with `IsPackable` set to `false`.
 
 ## Workstreams
 
-Each stream has one owner, who answers for its public API and reviews its changes, and a second reviewer. One person
-can own several streams.
+Each stream has one owner, who answers for its public API and reviews its changes. One person can own several streams.
+There is no second reviewer for now. Frank Buckley reviews every change, so review sets the pace of the work.
 
 | Stream | Works in |
 | --- | --- |

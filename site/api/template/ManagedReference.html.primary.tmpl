@@ -1,7 +1,10 @@
 {{!Licensed to the .NET Foundation under one or more agreements. The .NET Foundation licenses this file to you under the MIT license.}}
-{{!Copied from the default template of the docfx version in dotnet-tools.json. The only change is the notice.}}
+{{!Copied from the default template of the docfx version in dotnet-tools.json. The only changes are the two notices.}}
 {{!master(layout/_master.tmpl)}}
 
+{{#_unreleased}}
+<div class="alert alert-warning" role="note">{{_unreleased}}</div>
+{{/_unreleased}}
 {{#_notice}}
 <div class="alert alert-warning" role="note">{{_notice}}</div>
 {{/_notice}}

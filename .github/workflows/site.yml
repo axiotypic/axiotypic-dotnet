@@ -1,7 +1,7 @@
 name: Site
 
-# Builds the documentation site and checks its citations, references and links. It does not publish the site. The plan
-# in docs/documentation-site.md adds jobs that do.
+# Builds the documentation site and checks its citations, references and links. A run on main also publishes it on
+# GitHub Pages, as docs/documentation-site.md describes.
 
 # There is no filter on paths, because almost any change can break the site. The build reads the comments and DOIs in
 # source files, scripts and Markdown throughout the repository, and it compiles libraries with the shared settings.
@@ -16,10 +16,11 @@ on:
 permissions:
   contents: read
 
-# Every run builds the whole site, so a newer run on main repeats what it cancels.
+# A newer push to a pull request cancels the older run. On main, a run finishes and the newest one waits, so that
+# frequent merges cannot stop the site from being published.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -41,3 +42,28 @@ jobs:
       # The script restores docfx, and downloads the release of Quarto that site/QuartoRelease.cs pins.
       - name: Build
         run: dotnet run --file site/Build.cs
+
+      - name: Keep the site for the next job
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: artifacts/site
+
+  # Runs no code from the repository. Only this job can publish. It needs no stored token, because GitHub Pages checks
+  # the identity of the run.
+  deploy:
+    name: Publish the site
+    if: github.ref == 'refs/heads/main' && github.repository == 'axiotypic/axiotypic-dotnet'
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
