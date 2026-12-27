@@ -4,10 +4,15 @@ Axiotypic.Modeling.AnalysisPlan.WithMethod(Axiotypic.Modeling.MethodSpec! method
 Axiotypic.Modeling.AnalysisRun
 Axiotypic.Modeling.AnalysisRun.Finish() -> Axiotypic.Modeling.RunRecord!
 Axiotypic.Modeling.AnalysisRun.Record(Axiotypic.Modeling.MethodOutcome! outcome) -> void
+Axiotypic.Modeling.BoundAnalysis.IsBlocked(string! methodId) -> bool
 Axiotypic.Modeling.BoundAnalysis.StartRun() -> Axiotypic.Modeling.AnalysisRun!
 Axiotypic.Modeling.EstimateKind
 Axiotypic.Modeling.EstimateKind.MaximumLikelihood = 0 -> Axiotypic.Modeling.EstimateKind
 Axiotypic.Modeling.EstimateKind.PosteriorMean = 1 -> Axiotypic.Modeling.EstimateKind
+Axiotypic.Modeling.IssueScope
+Axiotypic.Modeling.IssueScope.Comparison = 2 -> Axiotypic.Modeling.IssueScope
+Axiotypic.Modeling.IssueScope.Method = 1 -> Axiotypic.Modeling.IssueScope
+Axiotypic.Modeling.IssueScope.Plan = 0 -> Axiotypic.Modeling.IssueScope
 Axiotypic.Modeling.MethodOutcome
 Axiotypic.Modeling.MethodOutcome.Details.get -> Axiotypic.Modeling.MethodValues!
 Axiotypic.Modeling.MethodOutcome.Effects.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.ReportedEffect!>!
@@ -39,6 +44,14 @@ Axiotypic.Modeling.MethodValues.TryGetText(string! name, out string? value) -> b
 Axiotypic.Modeling.MethodValues.With(string! name, bool value) -> Axiotypic.Modeling.MethodValues!
 Axiotypic.Modeling.MethodValues.With(string! name, double value) -> Axiotypic.Modeling.MethodValues!
 Axiotypic.Modeling.MethodValues.With(string! name, string! value) -> Axiotypic.Modeling.MethodValues!
+Axiotypic.Modeling.ParentRun
+Axiotypic.Modeling.ParentRun.Evidence.get -> string!
+Axiotypic.Modeling.ParentRun.ObservedCellFingerprint.get -> string?
+Axiotypic.Modeling.ParentRun.Revision.get -> string!
+Axiotypic.Modeling.ParentRun.RowFingerprint.get -> string!
+Axiotypic.Modeling.ParentRun.Seed.get -> ulong
+Axiotypic.Modeling.ParentRun.Streams.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.PhiloxStreamRange!>!
+Axiotypic.Modeling.ParentRun.StudyId.get -> string!
 Axiotypic.Modeling.ReportedEffect
 Axiotypic.Modeling.ReportedEffect.Details.get -> Axiotypic.Modeling.MethodValues!
 Axiotypic.Modeling.ReportedEffect.EstimandId.get -> string!
@@ -47,6 +60,13 @@ Axiotypic.Modeling.ReportedEffect.Kind.get -> Axiotypic.Modeling.EstimateKind
 Axiotypic.Modeling.ReportedEffect.Level.get -> double
 Axiotypic.Modeling.ReportedEffect.Lower.get -> double
 Axiotypic.Modeling.ReportedEffect.Upper.get -> double
+Axiotypic.Modeling.RunIssue.MethodId.get -> string?
+Axiotypic.Modeling.RunIssue.Scope.get -> Axiotypic.Modeling.IssueScope
+Axiotypic.Modeling.RunIssueCode.PlanChanged = 18 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ReuseNotChecked = 21 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.SameStudy = 19 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.StreamOverlap = 22 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.SuspectedReuse = 20 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunRecord
 Axiotypic.Modeling.RunRecord.Effect(string! methodId, string! estimandId) -> Axiotypic.Modeling.ReportedEffect!
 Axiotypic.Modeling.RunRecord.MethodSucceeded(string! methodId) -> bool
@@ -61,6 +81,7 @@ Axiotypic.Modeling.RunRecord.RowFingerprint.get -> string!
 Axiotypic.Modeling.RunRecord.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Modeling.RunRecord.Status.get -> Axiotypic.Modeling.RunStatus
 Axiotypic.Modeling.RunRecord.StudyId.get -> string!
+Axiotypic.Modeling.RunRequest.Parent.get -> Axiotypic.Modeling.ParentRun?
 Axiotypic.Modeling.RunStatus
 Axiotypic.Modeling.RunStatus.Partial = 1 -> Axiotypic.Modeling.RunStatus
 Axiotypic.Modeling.RunStatus.Succeeded = 2 -> Axiotypic.Modeling.RunStatus
@@ -74,3 +95,4 @@ static Axiotypic.Modeling.MethodSpec.Create(string! id, string! kind, int versio
 static Axiotypic.Modeling.MethodValues.Empty.get -> Axiotypic.Modeling.MethodValues!
 static Axiotypic.Modeling.ReportedEffect.Create(string! estimandId, Axiotypic.Modeling.EstimateKind kind, double estimate, double level, double lower, double upper, Axiotypic.Modeling.MethodValues? details = null) -> Axiotypic.Modeling.ReportedEffect!
 static Axiotypic.Modeling.RunRecord.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.RunRecord!
+static Axiotypic.Modeling.RunRequest.Replicate(Axiotypic.Modeling.RunRecord! original, ulong seed, string! evidence) -> Axiotypic.Modeling.RunRequest!

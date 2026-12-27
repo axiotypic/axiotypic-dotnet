@@ -67,8 +67,7 @@ internal static class RunFormat
         writer.WriteEndObject();
         writer.WriteStartObject("request");
 
-        // Many tools hold a JSON number as a double, which would change a large seed.
-        writer.WriteString("seed", record.Request.Seed.ToString(CultureInfo.InvariantCulture));
+        WriteSeed(record.Request.Seed);
         if (record.Request.ExpectedGrid is { } grid)
         {
             writer.WriteStartObject("grid");
@@ -90,6 +89,25 @@ internal static class RunFormat
             writer.WriteEndObject();
         }
 
+        if (record.Request.Parent is { } parent)
+        {
+            writer.WriteStartObject("parent");
+            writer.WriteString("study", parent.StudyId);
+            writer.WriteString("revision", parent.Revision);
+            WriteSeed(parent.Seed);
+            writer.WriteString("rowFingerprint", parent.RowFingerprint);
+            WriteText("observedCellFingerprint", parent.ObservedCellFingerprint);
+            writer.WriteStartArray("randomizedMethods");
+            foreach (var method in parent.RandomizedMethodIds)
+            {
+                writer.WriteStringValue(method);
+            }
+
+            writer.WriteEndArray();
+            writer.WriteString("evidence", parent.Evidence);
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
         writer.WriteStartArray("notes");
         foreach (var note in record.Notes)
@@ -99,6 +117,7 @@ internal static class RunFormat
             writer.WriteString("message", note.Message);
             WriteText("column", note.Column);
             WriteText("estimand", note.EstimandId);
+            WriteText("method", note.MethodId);
             writer.WriteEndObject();
         }
 
@@ -131,6 +150,9 @@ internal static class RunFormat
 
         writer.WriteEndArray();
         writer.WriteEndObject();
+
+        // Many tools hold a JSON number as a double, which would change a large seed.
+        void WriteSeed(ulong seed) => writer.WriteString("seed", seed.ToString(CultureInfo.InvariantCulture));
 
         void WriteText(string name, string? text)
         {
@@ -183,7 +205,17 @@ internal static class RunFormat
         }
 
         var cellFingerprint = cellField is { } cells ? ReadFingerprint(cells, isRows: false) : null;
-        var notes = ReadNotes(root.Required("notes"), plan);
+        var studyIdField = study.Required("id");
+        var studyId = studyIdField.NonblankText();
+        if (studyId == request.Parent?.StudyId)
+        {
+            throw studyIdField.Invalid("another name than the study that it replicates");
+        }
+
+        var notesField = root.Required("notes");
+        var notes = ReadNotes(notesField, plan);
+        CheckParentNotes(notesField, notes, plan, request, rowFingerprint, cellFingerprint);
+        var blocked = notes.Where(note => note.IsBlocking && note.MethodId is not null).Select(note => note.MethodId!).ToHashSet(StringComparer.Ordinal);
         var outcomesField = root.Required("outcomes");
         if (outcomesField.Count() != plan.Methods.Count)
         {
@@ -191,8 +223,8 @@ internal static class RunFormat
         }
 
         var position = 0;
-        var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed));
-        return new RunRecord(plan, study.Required("id").NonblankText(), study.Required("revision").NonblankText(), rows, request,
+        var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed, blocked));
+        return new RunRecord(plan, studyId, study.Required("revision").NonblankText(), rows, request,
             rowFingerprint, cellFingerprint, notes, outcomes);
     }
 
@@ -201,15 +233,9 @@ internal static class RunFormat
 
     private static RunRequest ReadRequest(SavedField field, AnalysisPlan plan, SampleRule sample)
     {
-        field.CheckObject("seed", "grid");
-        var seedField = field.Required("seed");
-        if (!ulong.TryParse(seedField.Text(), NumberStyles.None, CultureInfo.InvariantCulture, out var seed) ||
-            seed.ToString(CultureInfo.InvariantCulture) != seedField.Text())
-        {
-            throw seedField.Invalid("a whole number from 0 to 2^64 - 1 as text");
-        }
-
-        var request = RunRequest.Original(seed);
+        field.CheckObject("seed", "grid", "parent");
+        var request = RunRequest.Create(ReadSeed(field.Required("seed")),
+            field.Optional("parent") is { } parentField ? ReadParent(parentField, plan, sample) : null);
         if (field.Optional("grid") is not { } gridField)
         {
             return request;
@@ -237,23 +263,70 @@ internal static class RunFormat
         return request.WithExpectedGrid(Valid(gridField, () => BinomialGrid.Create(groups, values, trials)));
     }
 
+    private static ulong ReadSeed(SavedField field) =>
+        ulong.TryParse(field.Text(), NumberStyles.None, CultureInfo.InvariantCulture, out var seed) &&
+        seed.ToString(CultureInfo.InvariantCulture) == field.Text() ? seed : throw field.Invalid("a whole number from 0 to 2^64 - 1 as text");
+
+    /// <summary>Reads the earlier run. A study can only replicate a run of its own plan, so the file does not repeat the plan.</summary>
+    private static ParentRun ReadParent(SavedField field, AnalysisPlan plan, SampleRule sample)
+    {
+        field.CheckObject("study", "revision", "seed", "rowFingerprint", "observedCellFingerprint", "randomizedMethods", "evidence");
+        var cells = field.Optional("observedCellFingerprint");
+        if (cells is not null != sample.GroupColumn is not null)
+        {
+            throw field.Invalid("a fingerprint of the observed cells if the plan has a grid, and none if it does not");
+        }
+
+        var namesField = field.Required("randomizedMethods");
+        var names = namesField.Items(item => item.NonblankText());
+        var known = names.ToHashSet(StringComparer.Ordinal);
+        var methods = plan.Methods.Where(method => method.IsRandomized && known.Contains(method.Id)).ToArray();
+        return methods.Select(method => method.Id).SequenceEqual(names, StringComparer.Ordinal)
+            ? new ParentRun(plan, field.Required("study").NonblankText(), field.Required("revision").NonblankText(), ReadSeed(field.Required("seed")),
+                ReadFingerprint(field.Required("rowFingerprint"), isRows: true), cells is { } text ? ReadFingerprint(text, isRows: false) : null,
+                methods, field.Required("evidence").NonblankText())
+            : throw namesField.Invalid("methods of the plan that draw random numbers, in the order of the plan");
+    }
+
+    /// <summary>Requires the issues that the binder gives for this earlier run, because the file has all that it compares.</summary>
+    private static void CheckParentNotes(SavedField field, RunIssue[] notes, AnalysisPlan plan, RunRequest request, string rowFingerprint,
+        string? cellFingerprint)
+    {
+        var parent = request.Parent;
+        if (parent?.RowFingerprint == rowFingerprint && parent.ObservedCellFingerprint != cellFingerprint)
+        {
+            throw SavedFileError.Load(SavedFileError.InvalidValue, "The earlier run has the same rows as the study, and other observed cells.");
+        }
+
+        var overlaps = parent?.FindOverlaps(plan, request.Seed).Select(overlap => overlap.Method.Id) ?? [];
+        var reuse = parent?.FindReuse(rowFingerprint, cellFingerprint);
+        if (!notes.Where(note => note.Scope == IssueScope.Method).Select(note => note.MethodId).SequenceEqual(overlaps, StringComparer.Ordinal) ||
+            !notes.Where(note => note.Scope == IssueScope.Comparison).Select(note => note.Code).SequenceEqual(reuse is { } code ? [code] : []))
+        {
+            throw field.Invalid("the notes that a comparison with the earlier run gives, and no others about it");
+        }
+    }
+
     /// <summary>Reads the notes, and accepts only those that the binder can give for this plan.</summary>
     private static RunIssue[] ReadNotes(SavedField field, AnalysisPlan plan)
     {
         var estimands = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
         var notes = field.Items(item =>
         {
-            item.CheckObject("code", "message", "column", "estimand");
-            var note = new RunIssue(SavedWord.Read<RunIssueCode>(item.Required("code")), item.Required("message").NonblankText(), isBlocking: false)
+            item.CheckObject("code", "message", "column", "estimand", "method");
+            var code = SavedWord.Read<RunIssueCode>(item.Required("code"));
+            var note = new RunIssue(code, item.Required("message").NonblankText(), code is RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap)
             {
                 Column = item.Optional("column")?.NonblankText(),
                 EstimandId = item.Optional("estimand")?.NonblankText(),
+                MethodId = item.Optional("method")?.NonblankText(),
             };
             var number = note.Column is { } column ? plan.Description.Find(column) as PlanNumber : null;
-            var isPossible = note.Code switch
+            var isPossible = (note.MethodId is not null) == (note.Scope == IssueScope.Method) && note.Code switch
             {
                 RunIssueCode.TransformLearned => number is { IsLearned: true } && note.EstimandId is null,
                 RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && estimands.Contains(id) && (note.Column is null || number is not null),
+                RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap => note is { Column: null, EstimandId: null },
                 _ => false,
             };
             return isPossible ? note : throw item.Invalid("a note that a study can have under this plan");
@@ -265,7 +338,7 @@ internal static class RunFormat
             ? notes : throw field.Invalid("one note for each input that learns a center or a divisor, in the order of the plan");
     }
 
-    private static MethodOutcome ReadOutcome(SavedField field, MethodSpec method, ulong seed)
+    private static MethodOutcome ReadOutcome(SavedField field, MethodSpec method, ulong seed, HashSet<string> blocked)
     {
         field.CheckObject("method", "status", "reason", "effects", "details");
         var name = field.Required("method");
@@ -275,6 +348,11 @@ internal static class RunFormat
         }
 
         var status = SavedWord.Read<MethodStatus>(field.Required("status"));
+        if (blocked.Contains(method.Id) && status is not (MethodStatus.Blocked or MethodStatus.NotAttempted))
+        {
+            throw field.Invalid("a method that did not run, because a note blocks it");
+        }
+
         var reason = field.Optional("reason")?.NonblankText();
         var effects = field.Required("effects").Items(ReadEffect);
         var details = ReadDetails(field.Required("details"));

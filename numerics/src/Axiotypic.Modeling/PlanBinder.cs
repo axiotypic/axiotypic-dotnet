@@ -31,9 +31,9 @@ internal sealed class PlanBinder
 
     private PlanFormula Formula => _plan.Description;
 
-    private bool IsBlocked => _issues.Exists(issue => issue.IsBlocking);
+    private bool IsBlocked => _issues.Exists(issue => issue.StopsBinding);
 
-    /// <returns>The check, and the binding if the check found no blocking issue.</returns>
+    /// <returns>The check, and the binding if no issue stops it.</returns>
     public static (PlanCheck Check, BoundAnalysis? Bound) Evaluate(AnalysisPlan plan, StudyData data, RunRequest request)
     {
         ArgumentNullException.ThrowIfNull(data);
@@ -47,6 +47,7 @@ internal sealed class PlanBinder
     {
         CheckPlan();
         CheckRequest();
+        CheckParent();
         ReadColumns();
         CheckUnits();
         CheckKeys();
@@ -60,8 +61,13 @@ internal sealed class PlanBinder
 
         ReportTransforms(specification);
         var estimands = ResolveEstimands(specification);
-        return IsBlocked ? null
-            : new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, [.. _issues]);
+        if (IsBlocked)
+        {
+            return null;
+        }
+
+        CheckReuse();
+        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, [.. _issues]);
     }
 
     private void CheckPlan()
@@ -96,6 +102,59 @@ internal sealed class PlanBinder
         {
             Add(new RunIssue(RunIssueCode.ExpectedGridUnused,
                 "The request has a grid, and the plan has no rule that uses it. Add RequireBinomialGrid to the plan, or remove the grid."));
+        }
+    }
+
+    /// <summary>Compares the plan, the name of the study and the random streams with those of the earlier run.</summary>
+    private void CheckParent()
+    {
+        if (_request.Parent is not { } parent)
+        {
+            return;
+        }
+
+        if (!PlanFormat.AreEqual(_plan, parent.Plan))
+        {
+            Add(new RunIssue(RunIssueCode.PlanChanged,
+                $"The study '{parent.StudyId}' that this one replicates had another plan, '{parent.Plan.Id}'. Use the plan in its record. " +
+                "For a changed plan, use RunRequest.Original."));
+        }
+
+        if (_data.StudyId == parent.StudyId)
+        {
+            Add(new RunIssue(RunIssueCode.SameStudy,
+                $"The study has the same name as the one that it replicates, '{parent.StudyId}'. Give a new study its own name. " +
+                "For another version of the same study, use RunRequest.Original."));
+        }
+
+        foreach (var (method, earlier) in parent.FindOverlaps(_plan, _request.Seed))
+        {
+            Add(new RunIssue(RunIssueCode.StreamOverlap, Invariant(
+                $"The method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for '{parent.StudyId}', because both have the seed {parent.Seed}. Use another seed."))
+            { MethodId = method.Id });
+        }
+    }
+
+    /// <summary>Compares the counts with those of the earlier study.</summary>
+    private void CheckReuse()
+    {
+        if (_request.Parent is not { } parent)
+        {
+            return;
+        }
+
+        switch (parent.FindReuse(StudyFingerprint.OfRows(_plan, _data), StudyFingerprint.OfObservedCells(_plan, _data)))
+        {
+            case RunIssueCode.SuspectedReuse:
+                Add(new RunIssue(RunIssueCode.SuspectedReuse,
+                    $"The study has the same counts as '{parent.StudyId}', which it replicates. It can be a copy, or the counts " +
+                    "can be equal by chance. Find out which before you compare the two as independent studies."));
+                break;
+            case RunIssueCode.ReuseNotChecked:
+                Add(new RunIssue(RunIssueCode.ReuseNotChecked,
+                    $"The plan has no grid, so the check cannot find a copy of '{parent.StudyId}' that has other row keys or another order.",
+                    isBlocking: false));
+                break;
         }
     }
 
