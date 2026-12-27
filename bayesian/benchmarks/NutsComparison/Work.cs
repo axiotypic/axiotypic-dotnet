@@ -34,10 +34,10 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
     // The driver records every start, the completed warm-ups and every retained step. It does not timestamp the
     // boundary. Replay the same warm-ups separately, with the stream immediately after each chain's random starts.
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        CancellationToken token) => Measure(target, record, sample, totalCalls, useFisher: false, token);
+        CancellationToken token) => Measure(target, record, sample, totalCalls, MassAdaptationMode.Position, token);
 
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        bool useFisher, CancellationToken token, StepTrial? trial = null)
+        MassAdaptationMode mode, CancellationToken token, StepTrial? trial = null)
     {
         var options = record.Options;
         var counter = new Counter(target);
@@ -45,6 +45,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
         var zero = new double[counter.CoordinateCount];
         var starts = 0;
         var updates = 0;
+        var restarts = 0;
         long warmCalls = 0;
         long warmSteps = 0;
         long sampleSteps = 0;
@@ -73,8 +74,8 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             var before = counter.Calls;
             List<WarmupStep>? path = trial is null ? null : new(options.Warmup);
             var clock = Stopwatch.GetTimestamp();
-            var warm = NutsWarmup.RunChain(start, rng, options, useFisher, token, trial?.Optimizer,
-                path is null ? null : path.Add);
+            var warm = NutsWarmup.RunChain(start, rng, options, mode, out var chainRestarts, token,
+                trial?.Optimizer, path is null ? null : path.Add);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;
             if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize
@@ -92,6 +93,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             }
 
             updates += warm.MassUpdates;
+            restarts += chainRestarts;
             warmSteps += warm.LeapfrogSteps;
             divergences += warm.Divergences;
             hits += warm.MaximumDepthHits;
@@ -104,7 +106,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
 
         // A metric change reevaluates one position. A divergent step can overflow before Evaluate, at most
         // once per divergent trajectory. Bound the search share instead of counting such a step as a call.
-        var searches = updates + (options.InitialStepSize.HasValue ? 0 : options.Chains);
+        var searches = restarts + (options.InitialStepSize.HasValue ? 0 : options.Chains);
         var residual = warmCalls - updates - warmSteps;
         var samplingCalls = totalCalls - starts - warmCalls;
         if (samplingCalls > sampleSteps || samplingCalls < sampleSteps - retainedDivergences
