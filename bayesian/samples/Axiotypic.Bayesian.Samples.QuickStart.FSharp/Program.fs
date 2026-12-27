@@ -30,26 +30,49 @@ let model =
     }
     |> build
 
-// A new group has no data, so its deviation comes from the prior. Each draw pairs a new deviation with the average and
-// the spread of one draw from the fit. The result covers both what the fit does not know and how groups differ.
-let predictNewGroup (fit: Posterior) =
-    let next = fit.BeginUpdate()
+// Use the same calculation before and after fitting. No new observations change the weights of the draws.
+let predict (draws: ParameterDraws) =
+    let next = draws.BeginUpdate()
+    let average = next.Fitted "average"
+    let spread = next.Fitted "spread"
+    next.Deterministic("zeroRate", Functions.Logistic average) |> ignore
+
+    // One fresh deviation per joint draw. The interval includes the variation between groups.
     let deviation = next.Parameter("newDeviation", Normal(0., 1.))
-    let logOdds = next.Fitted "average" + next.Fitted "spread" * deviation
-    next.Deterministic("newRate", Functions.Logistic logOdds) |> ignore
+    next.Deterministic("newRate", Functions.Logistic(average + spread * deviation)) |> ignore
+
+    // Integrate within each draw. On this evenly spaced grid the weights are proportional to the normal
+    // density. The interval for the resulting mean reflects uncertainty about the population alone.
+    let grid = [| for i in -80 .. 80 -> float i / 10. |]
+    let z = Expr.Constant(ReadOnlySpan<float> grid)
+    let density = Functions.Exp(-0.5 * z * z)
+    let weights = density / Functions.Sum density
+    let p = Functions.Logistic(average + spread * z)
+    next.Deterministic("populationRate", Functions.Sum(weights * p)) |> ignore
+
+    // All ten trials share one group. Compute p^10 + (1-p)^10 before averaging over groups.
+    let all = Functions.Exp(10. * Functions.Log p)
+    let none = Functions.Exp(10. * Functions.Log(1. - p))
+    next.Deterministic("allOrNone", Functions.Sum(weights * (all + none))) |> ignore
     next.Update()
 
 let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
 
+// SamplePrior ignores the observed counts.
+let prior = model.SamplePrior(20_000, seed = 2UL)
+
 // A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
 let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95))
 
-let prediction = predictNewGroup fit
+// Compare rate[0], which uses the first group's fitted deviation, with three rates based on average and spread.
+let prediction = predict fit
+let rates =
+    [ prediction["zeroRate"].Summary(); prediction["newRate"].Summary(); prediction["populationRate"].Summary() ]
 
 // R-hat compares the chains, and should be close to 1. Draws from an update have none.
 printfn "variable           mean       sd       5%%      95%%      ess   r-hat"
 
-for row in rows fit @ [ prediction["newRate"].Summary() ] do
+for row in rows fit @ rates do
     printfn
         "%-14s %8.4f %8.4f %8.4f %8.4f %8.0f %7.3f"
         row.Name
@@ -62,6 +85,13 @@ for row in rows fit @ [ prediction["newRate"].Summary() ] do
 
 printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
 
+// Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
+let before = (predict prior).["allOrNone"].Summary().Mean
+let after = prediction["allOrNone"].Summary().Mean
+printfn "Probability of zero or ten successes in ten trials in one new group"
+printfn "prior %.4f" before
+printfn "posterior %.4f" after
+
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 let loaded =
     let path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
@@ -71,5 +101,5 @@ let loaded =
     file.Position <- 0L
     ParameterDraws.Load<Posterior> file
 
-let same = rows loaded = rows fit && rows (predictNewGroup loaded) = rows prediction
+let same = rows loaded = rows fit && rows (predict loaded) = rows prediction
 printfn $"Same answers from the saved file: {same}"

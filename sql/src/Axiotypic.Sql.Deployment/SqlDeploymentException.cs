@@ -7,7 +7,7 @@ namespace Axiotypic.Sql.Deployment;
 /// Work that could not be done: bad input, a sqlpackage failure or a document that cannot be read. A gate that
 /// refuses a deployment is a result, not an exception.
 /// </summary>
-/// <remarks>The message reaches the verdict and the log, so it never carries a secret.</remarks>
+/// <remarks>Keep secrets out of the message. It can appear in the verdict and the log.</remarks>
 public sealed class SqlDeploymentException : Exception
 {
     /// <summary>Initializes an exception with a default message.</summary>

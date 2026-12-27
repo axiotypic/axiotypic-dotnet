@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Bayesian;
@@ -154,6 +155,7 @@ public closed partial class ParameterDraws : DrawSet
         Parameters = parameters;
         MoveCount = checked((source?.MoveCount ?? 0) + moves);
         Lineage = source?.Lineage;
+        AppliedUpdates = source?.AppliedUpdates ?? ImmutableStack<object>.Empty;
         Sampler = source?.Sampler;
         Import = source?.Import;
         IsReloaded = source?.IsReloaded == true;
@@ -162,6 +164,10 @@ public closed partial class ParameterDraws : DrawSet
         // or a variable selection keeps the identity of each existing row.
         RowIds = source?.Parameters.Count == parameters.Count ? source.RowIds : null;
     }
+
+    // Share only the identities of applied batches, so predictions can check earlier updates
+    // without keeping their draw buffers alive. A saved file cannot identify a live batch.
+    internal ImmutableStack<object> AppliedUpdates { get; private protected init; } = ImmutableStack<object>.Empty;
 
     // Whether these draws, or those that they were made from, came from a file.
     internal bool IsReloaded { get; private protected init; }

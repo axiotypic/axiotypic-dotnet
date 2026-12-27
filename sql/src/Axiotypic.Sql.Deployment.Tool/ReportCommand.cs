@@ -27,8 +27,7 @@ internal static class ReportCommand
         server.AddTo(command);
         command.SetAction(async (parsed, cancellationToken) =>
         {
-            var directory = Path.GetFullPath(
-                parsed.GetValue(output) ?? Path.Combine("artifacts", "sql-report", $"{parsed.GetValue(database)}-{parsed.GetValue(environment)}"));
+            var directory = OutputDirectory.Resolve(parsed.GetValue(output), command.Name, $"{parsed.GetValue(database)}-{parsed.GetValue(environment)}");
             var deployer = new SqlDeployer(
                 await server.SettingsAsync(parsed, cancellationToken).ConfigureAwait(false), parsed.InvocationConfiguration.Output);
             var verdict = await deployer.ReportAsync(

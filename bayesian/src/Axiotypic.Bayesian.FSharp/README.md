@@ -42,7 +42,12 @@ printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average ex
 `SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
 Check [sampling diagnostics][core-convergence] before using the draws. The posterior mean probability is 7/11. The
 expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
-observation noise. See the [executable checks][globe-tests] and the [multilevel QuickStart][quickstart].
+observation noise. See the [executable checks][globe-tests].
+
+The [multilevel QuickStart][quickstart] compares [four success rates][group-rates]. Compare the first fitted group's
+`rate[0]` with `zeroRate` at the average log odds. For `newRate`, draw one new group per posterior draw. For
+`populationRate`, average over groups within each draw before taking the interval. The program also compares the
+prior and posterior chances of zero or ten successes in ten trials in the same new group.
 
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit.
@@ -360,6 +365,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.QuickStart.FSharp/Program.fs
+[group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.GrowthCurve.FSharp/Program.fs
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Axiotypic.Bayesian.Samples.Updating.FSharp/Program.fs
 [core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
