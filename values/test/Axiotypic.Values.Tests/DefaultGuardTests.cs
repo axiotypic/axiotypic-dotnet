@@ -12,6 +12,48 @@ namespace Axiotypic.Values;
 public class DefaultGuardTests
 {
     [Fact]
+    public void Guarded_code_still_converts_implicitly()
+    {
+        var code = GuardedCode.FromValue((AsciiChar3)"usd");
+        AsciiChar3 previous = code;
+        Assert.True(code.TryGetValue(out var raw));
+        Assert.Equal((AsciiChar3)"USD", raw);
+        Assert.Equal(previous, raw);
+
+        Assert.False(GuardedCode.TryFromValue((AsciiChar3)"ZZZ", out var invalid));
+        Assert.False(invalid.TryGetValue(out raw));
+        Assert.Equal(default, raw);
+        AssertCodeSerialization(code);
+    }
+
+    [Fact]
+    public void Guarded_code_with_explicit_conversion_uses_the_same_checks()
+    {
+        var code = ExplicitCode.FromValue((AsciiChar3)"usd");
+        Assert.True(code.TryGetValue(out var raw));
+        Assert.Equal((AsciiChar3)"USD", raw);
+        Assert.Equal((AsciiChar3)code, raw);
+        Assert.Null(typeof(ExplicitCode).GetMethod("op_Implicit"));
+
+        Assert.False(ExplicitCode.TryFromValue((AsciiChar3)"ZZZ", out var invalid));
+        Assert.False(invalid.TryGetValue(out raw));
+        Assert.Equal(default, raw);
+        AssertCodeSerialization(code);
+    }
+
+    private static void AssertCodeSerialization<T>(T code)
+        where T : struct, IComparableValue<T, AsciiChar3>, IUtf8SpanSerializable<T>
+    {
+        Assert.Equal("\"USD\"", JsonSerializer.Serialize(code));
+        Assert.Equal(code, JsonSerializer.Deserialize<T>("\"usd\""));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<T>("\"ZZZ\""));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => T.FromValue((AsciiChar3)"ZZZ"));
+        _ = Assert.Throws<InvalidOperationException>(() => T.ConvertTo(default));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(default(T)));
+        _ = Assert.Throws<InvalidOperationException>(() => JsonSerializer.Serialize(new Dictionary<T, int> { [default] = 1 }));
+    }
+
+    [Fact]
     public void Opted_in_type_refuses_to_read_its_invalid_default()
     {
         var uninitialized = default(OneBasedIndex);

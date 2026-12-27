@@ -412,6 +412,11 @@ public sealed partial class ValueTypesGenerator : IIncrementalGenerator
         spec.EmitImplicitConversionToContainedTypeMethod = emitImplicitDowncast;
         spec.EmitAsciiStringConversion = emitAsciiStringConversion;
         spec.RejectDefault = rejectDefault;
+        // C# cannot overload on ref versus out, return type or static versus instance.
+        spec.EmitTryGetValue = rejectDefault && namedTypeSymbol.Name != "TryGetValue"
+            && !namedTypeSymbol.GetMembers("TryGetValue").Any(member => member is not IMethodSymbol method
+                || (method.Arity == 0 && method.Parameters.Length == 1 && method.Parameters[0].RefKind != RefKind.None
+                    && SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, containedTypeSymbol)));
 
         jsonDiagnostic = jsonForm == JsonForm.None ? null : SetJsonConverter(
             spec, jsonForm, namedTypeSymbol, containedTypeSymbol, supportsUtf8, parent, syntax.Identifier.GetLocation());
