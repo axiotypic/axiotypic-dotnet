@@ -196,12 +196,17 @@ let ``A fitted snapshot still predicts after another observation changes the mod
     let response = (Step.toFunc program).Invoke(model.Root)
     let original = model.Compile()
     let fit = original.Sample(NutsOptions(12UL, Chains = 2, Warmup = 100, Draws = 50))
+    let weighted = fit.Reweight(fun _ -> 0.)
+    let selected = weighted.Resample()
     model.Outcome("future", response, 1)
     Assert.Equal<float>(fit["mu"].Draws(), model.PredictExpectedResponse(fit).["future"].Draws())
 
     model.Observe("second", response, ReadOnlySpan<float>([| 9. |]))
     Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(fit) |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("source", (fun () -> model.Simulate(weighted, 42UL) |> ignore)) |> ignore
+    Assert.Throws<ArgumentException>("source", (fun () -> model.PredictExpectedResponse(selected) |> ignore)) |> ignore
     Assert.Equal<float>(fit["mu"].Draws(), original.PredictExpectedResponse(fit).["first"].Draws())
+    Assert.Equal<float>(selected["mu"].Draws(), original.PredictExpectedResponse(selected).["first"].Draws())
 
 [<Fact>]
 let ``Update predictions follow applied evidence through reweighting and later batches`` () =
@@ -214,7 +219,8 @@ let ``Update predictions follow applied evidence through reweighting and later b
         batch
     let first = observe draws
     let reject (source: ParameterDraws) =
-        Assert.Throws<ArgumentException>("source", (fun () -> first.PredictExpectedResponse(source) |> ignore)) |> ignore
+        Assert.Throws<ArgumentException>("source", (fun () -> first.PredictExpectedResponse(source) |> ignore))
+        |> ignore
         Assert.Throws<ArgumentException>("source", (fun () -> first.Simulate(source, 42UL) |> ignore)) |> ignore
     reject draws
     reject ((observe draws).Update())

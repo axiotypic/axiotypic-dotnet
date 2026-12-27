@@ -1407,8 +1407,9 @@ declare again in the same way. A prediction cannot be supplied as new parameter 
 
 Adding `Deterministic`, `Outcome` or `OutcomeWithNewGroups` leaves the fitted density unchanged. Adding data with
 `Observe` or a factor with `AddLogDensity` changes it. After such a change, `PredictExpectedResponse`,
-`PredictExpectedResponseWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with `ArgumentException`.
-`Keep` preserves this check. To predict from the original fit, keep the compiled model that you fitted.
+`PredictExpectedResponseWithNewGroups` and `Simulate` reject the earlier in-memory `Posterior` with
+`ArgumentException` for `source`. The same check rejects a newer fit on an older snapshot. `Keep` preserves this
+check. To predict from the original fit, keep the compiled model that you fitted.
 
 For example, with a standard normal prior on the mean and unit observation variance, observing 0 gives a posterior
 mean of 0 and variance of 1/2. Observing 9 as well gives a posterior mean of 3 and variance of 1/3. Prediction alone
@@ -1424,6 +1425,7 @@ var earlier = original.Sample(new NutsOptions(12));
 experiment.Observe("second", response, [9d]);
 var firstOnly = original.PredictExpectedResponse(earlier);
 var both = experiment.Sample(new NutsOptions(13));
+var current = experiment.PredictExpectedResponse(both);
 ```
 
 ```fsharp
@@ -1436,11 +1438,17 @@ let earlier = original.Sample(NutsOptions(12UL))
 experiment.Observe("second", response, System.ReadOnlySpan<float>([| 9. |]))
 let firstOnly = original.PredictExpectedResponse(earlier)
 let both = experiment.Sample(NutsOptions(13UL))
+let current = experiment.PredictExpectedResponse(both)
 ```
 
-Prior draws ignore observations. For [updated draws](#update-a-posterior-with-new-evidence) and resampled draws,
-prediction uses the supplied rows and weights. Check which evidence the update included. A saved file cannot establish
-that you used the same training data. [After reloading](#save-and-reload-draws), check the data and priors yourself.
+The same check now applies to [updated draws](#update-a-posterior-with-new-evidence) and resampled draws whenever
+`OriginalFit` identifies a live fit. Predict on the original snapshot with the new weights or selected rows. Use the
+update graph for outcomes declared there. Even adding the same observation separately to the base model and the update
+changes the base density. The library cannot tell whether the two batches agree.
+
+Prior draws and updates that started from the prior have no fitted density to check. A
+[saved file](#save-and-reload-draws) loses the density identity. After a reload the parameter and schema checks still
+apply, including to later updates. Check the priors, formulas and training data yourself.
 
 ### Predict at new rows
 

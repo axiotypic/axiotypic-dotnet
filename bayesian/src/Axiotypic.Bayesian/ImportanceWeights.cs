@@ -43,6 +43,13 @@ public closed partial class ParameterDraws
         _ => Import?.UpdateCount ?? 0,
     };
 
+    internal Posterior? GetOriginalFit() => this switch
+    {
+        UpdatedPosterior updated => updated.OriginalFit,
+        ResampledPosterior resampled => resampled.OriginalFit,
+        _ => this as Posterior,
+    };
+
     /// <summary>Begins a graph for new observations and optional new conditional parameters.</summary>
     public UpdateModel BeginUpdate() => new(this);
 
@@ -125,12 +132,7 @@ public sealed partial class UpdatedPosterior : ParameterDraws
             AppliedUpdates = AppliedUpdates.Push(evidence);
         }
 
-        OriginalFit = source switch
-        {
-            UpdatedPosterior updated => updated.OriginalFit,
-            ResampledPosterior resampled => resampled.OriginalFit,
-            _ => source as Posterior,
-        };
+        OriginalFit = source.GetOriginalFit();
         UpdateDiagnostics = new(checked(source.UpdateCount + 1), Importance!.OriginalDraws, source.Draws, Draws, seed, Importance.Check)
         {
             EarlierWeightFailure = source switch

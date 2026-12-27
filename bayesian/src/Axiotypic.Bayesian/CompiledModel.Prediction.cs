@@ -51,7 +51,7 @@ public sealed partial class CompiledModel
 
     /// <summary>Returns named calculations and expected responses, including expected successes, per joint draw.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions PredictExpectedResponse(ParameterDraws source, CancellationToken cancellationToken = default)
         => Generate(source, null, cancellationToken);
@@ -59,7 +59,7 @@ public sealed partial class CompiledModel
     /// <summary>Returns expected responses conditional on seeded draws of previously unseen group effects.</summary>
     /// <remarks>Use the same seed as Simulate to reuse the group draws without adding observation noise.</remarks>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions PredictExpectedResponseWithNewGroups(ParameterDraws source, ulong seed,
         CancellationToken cancellationToken = default)
@@ -67,7 +67,7 @@ public sealed partial class CompiledModel
 
     /// <summary>Simulates each outcome conditional on a joint draw, preserving within-process covariance.</summary>
     /// <exception cref="ArgumentException">
-    /// The draws do not match the model, or the density changed since an in-memory <see cref="Posterior"/> was fitted.
+    /// The draws do not match the model, or the original in-memory fit belongs to a different density.
     /// </exception>
     public Predictions Simulate(ParameterDraws source, ulong seed, CancellationToken cancellationToken = default)
         => Generate(source, seed, cancellationToken);
@@ -98,15 +98,25 @@ public sealed partial class CompiledModel
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
         }
 
-        if (update?.EvidenceId is { } evidence &&
+        // Check the original fit only for ordinary model predictions. An update has its own evidence.
+        VariableDraws[]? inputs = null;
+        if (update is null)
+        {
+            inputs = Bind(source, cancellationToken);
+            if (source.GetOriginalFit()?.DensityId is { } fittedDensity && fittedDensity != DensityId)
+            {
+                throw new ArgumentException("The original fit and this model have different densities. Use the original " +
+                    "compiled model or declare prediction rows with Outcome. To include new evidence, update or refit.",
+                    nameof(source));
+            }
+        }
+        else if (update.EvidenceId is { } evidence &&
             !source.AppliedUpdates.Contains(evidence, ReferenceEqualityComparer.Instance))
         {
             throw new ArgumentException("Call Update on this batch after adding evidence. Use its result or draws " +
                 "derived from it. To predict without that evidence, declare an Outcome in a separate batch.", nameof(source));
         }
 
-        // Reject an incompatible fit before allocating a result for every row of every draw.
-        var inputs = update is null ? Bind(source, cancellationToken) : null;
         var variables = new VariableDraws[outputCount + _outcomes.Length];
         if (!seed.HasValue)
         {
@@ -299,13 +309,6 @@ public sealed partial class CompiledModel
             }
 
             CheckSavedOutputs(source, inputs, token);
-        }
-        else if (source is Posterior posterior && posterior.DensityId != DensityId)
-        {
-            // Adding evidence changes the density even when every parameter block is still the same.
-            throw new ArgumentException("The posterior and the model have different densities. Use the original " +
-                "compiled model or declare prediction rows with Outcome. To include new evidence, update or refit.",
-                nameof(source));
         }
 
         return inputs;
