@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using static Axiotypic.Sql.EntityFrameworkCore.Testing.SqlProjectSchema;
 
 namespace Axiotypic.Sql.EntityFrameworkCore.Testing;
 
@@ -46,7 +47,7 @@ internal static class ContextModelComparer
 
         foreach (var column in table.Columns)
         {
-            var columnName = $"{name}.{column.Name}";
+            var columnName = $"{name}.{NamePart(column.Name)}";
 
             CompareCollection(column, columnName, differences);
 
@@ -57,7 +58,7 @@ internal static class ContextModelComparer
             }
 
             // SQL Server refuses a value for a computed column, and nothing fills a column that only EF Core takes for one.
-            if (sqlColumn.Type is null ? column.PropertyMappings.Any(mapping => IsWritten(mapping.Property)) : column.ComputedColumnSql is not null)
+            if (sqlColumn.IsComputed ? IsWritten(column) : column.ComputedColumnSql is not null)
             {
                 differences.Add(new(ModelDifferenceRule.Computed, columnName,
                     sqlColumn.Type is null ? "EF writes it, SQL computed" : "EF computed, SQL not computed"));
@@ -102,9 +103,15 @@ internal static class ContextModelComparer
             }
         }
 
-        CompareForeignKeys(table, name, sqlTable, schema.NameComparer, differences);
-
         var mapped = table.Columns.Select(column => column.Name).ToHashSet(schema.NameComparer);
+        CompareForeignKeys(table, name, sqlTable, schema.NameComparer, mapped, differences);
+
+        // A keyless mapping is read-only, so EF Core never attempts an insert.
+        if (table.PrimaryKey is null)
+        {
+            return;
+        }
+
         foreach (var sqlColumn in sqlTable.Columns.Values)
         {
             if (!mapped.Contains(sqlColumn.Name)
@@ -115,16 +122,18 @@ internal static class ContextModelComparer
                 && !sqlColumn.IsIdentity
                 && !sqlColumn.IsGeneratedAlways)
             {
-                differences.Add(new(ModelDifferenceRule.UnmappedRequiredColumn, $"{name}.{sqlColumn.Name}",
+                differences.Add(new(ModelDifferenceRule.UnmappedRequiredColumn, $"{name}.{NamePart(sqlColumn.Name)}",
                     $"SQL {type} not null with no default, not mapped by EF"));
             }
         }
     }
 
-    // EF Core never saves a type without a key.
-    private static bool IsWritten(IProperty property) =>
-        property.DeclaringType.ContainingEntityType.FindPrimaryKey() is not null
-        && (property.GetBeforeSaveBehavior() is PropertySaveBehavior.Save || property.GetAfterSaveBehavior() is PropertySaveBehavior.Save);
+    // A column containing a whole JSON object has no individual property mappings.
+    private static bool IsWritten(IColumn column) =>
+        column.Table.PrimaryKey is not null
+        && (column.PropertyMappings.Count == 0 || column.PropertyMappings.Any(mapping =>
+            mapping.Property.GetBeforeSaveBehavior() is PropertySaveBehavior.Save
+            || mapping.Property.GetAfterSaveBehavior() is PropertySaveBehavior.Save));
 
     // EF Core leaves a column nullable when only some of the types in a table-per-hierarchy mapping have
     // it, even if each of them requires a value. It never writes the column for the other types' rows, so a
@@ -185,6 +194,7 @@ internal static class ContextModelComparer
         string name,
         SqlTableSchema sqlTable,
         StringComparer names,
+        HashSet<string> mapped,
         List<ModelDifference> differences)
     {
         var compared = new HashSet<SqlForeignKeySchema>(ReferenceEqualityComparer.Instance);
@@ -232,8 +242,9 @@ internal static class ContextModelComparer
 
             if (!SamePairs(sqlKey, foreignKey, names))
             {
+                var sqlColumns = sqlKey.Columns.ToList();
                 var referenced = columns.Select(column => sqlKey.PrincipalColumns.ElementAtOrDefault(
-                    sqlKey.Columns.ToList().FindIndex(sqlColumn => names.Equals(sqlColumn, column))) ?? "?");
+                    sqlColumns.FindIndex(sqlColumn => names.Equals(sqlColumn, column))) ?? "?");
                 differences.Add(new(ModelDifferenceRule.ForeignKey, keyName,
                     $"EF references {principal}({Join(foreignKey.PrincipalColumns.Select(column => column.Name))}), "
                     + $"SQL references {sqlKey.PrincipalTable}({Join(referenced)})"));
@@ -251,7 +262,6 @@ internal static class ContextModelComparer
             }
         }
 
-        var mapped = table.Columns.Select(column => column.Name).ToHashSet(names);
         foreach (var sqlKey in sqlTable.ForeignKeys)
         {
             if (sqlKey.Columns.All(mapped.Contains)
@@ -297,11 +307,12 @@ internal static class ContextModelComparer
 
         foreach (var column in view.Columns)
         {
-            CompareCollection(column, $"{name}.{column.Name}", differences);
+            var columnName = $"{name}.{NamePart(column.Name)}";
+            CompareCollection(column, columnName, differences);
 
             if (!sqlView.Columns.ContainsKey(column.Name))
             {
-                differences.Add(new(ModelDifferenceRule.MissingColumn, $"{name}.{column.Name}",
+                differences.Add(new(ModelDifferenceRule.MissingColumn, columnName,
                     $"EF {column.StoreType}, no SQL column"));
             }
         }
@@ -384,9 +395,9 @@ internal static class ContextModelComparer
     private static bool SameColumns(IEnumerable<string> first, IEnumerable<string> second, StringComparer names) =>
         first.ToHashSet(names).SetEquals(second);
 
-    private static string Name(ITableBase table) => $"{table.Schema ?? "dbo"}.{table.Name}";
+    private static string Name(ITableBase table) => $"{NamePart(table.Schema ?? "dbo")}.{NamePart(table.Name)}";
 
-    private static string Join(IEnumerable<string> columns) => string.Join(", ", columns);
+    private static string Join(IEnumerable<string> columns) => string.Join(", ", columns.Select(NamePart));
 
     private static string Nullability(bool isNullable) => isNullable ? "null" : "not null";
 

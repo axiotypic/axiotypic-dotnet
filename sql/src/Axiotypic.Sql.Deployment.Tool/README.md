@@ -1,7 +1,7 @@
 # Axiotypic.Sql.Deployment.Tool
 
-Review and publish SQL Server DACPACs from the command line. The tool refuses a deployment that would lose data, move
-a database backward or differ from what was reviewed, and it records each release in the database. The
+Review and publish SQL Server DACPACs from the command line. The tool checks for data loss and older releases,
+compares the publish script with the one you reviewed, and records each release in the database. The
 [`Axiotypic.Sql.Deployment`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/sql/src/Axiotypic.Sql.Deployment/README.md)
 library describes each refusal, the journal, release bundles and the settings file.
 
@@ -46,12 +46,17 @@ List the releases and once-only steps that a database has applied:
 axiotypic-sql status --server sql.example.com --database-name shop --azure-cli
 ```
 
-`axiotypic-sql <command> --help` describes every option.
+`axiotypic-sql <command> --help` describes every option. An argument such as `@options.txt` reads more arguments
+from a file. Use only trusted response files and settings, since they can choose the target and the program to run.
+
+Use a separate output directory for each run you want to keep. A run can replace earlier results in its directory.
+By default, `report` and `publish` use the database id and environment as one directory name. If the environment
+contains a path separator or colon, supply `--output` explicitly.
 
 ## Sign in
 
-Give one of these with each command. A secret is always read from an environment variable that you name, so it is
-never on the command line.
+Choose one sign-in method. Pass the name of an environment variable for a connection string or token.
+With `--azure-cli`, the tool requests a token from the Azure CLI before each action.
 
 | Option | Signs in with |
 | --- | --- |
@@ -65,12 +70,13 @@ never on the command line.
 | --- | --- |
 | 0 | Permitted, or published and recorded. |
 | 1 | Refused. The output and `verdict.json` say which check refused it and why. |
-| 2 | Failed. The check could not finish, or a publish stopped. The verdict says how far it got. |
+| 2 | Invalid command line, failed check or interrupted publish. A publish verdict says how far it got. |
 
 `report`, `publish` and `upgrade-check` end with a summary. Each gate, stage and note has one line there, and control
-characters in a name are shown as escapes such as `\n`. A failure goes to standard error and starts with `Failure:`. The
-output of sqlpackage comes before the summary and stays as it is. A pipeline should read the exit code or `verdict.json`,
-not the text.
+characters in a name are shown as escapes such as `\n`. A verdict's failure goes to standard error and starts with
+`Failure:`. Earlier output from sqlpackage can include scripts and database values. Protect the logs and output
+directory. For automation, read the exit code and `verdict.json` when available. A publish can finish even if its
+verdict cannot be saved.
 
 ## Settings
 

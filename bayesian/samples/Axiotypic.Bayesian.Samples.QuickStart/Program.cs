@@ -8,6 +8,7 @@
 
 using System.Globalization;
 using Axiotypic.Bayesian;
+using Axiotypic.Bayesian.Samples;
 using Axiotypic.Modeling;
 
 int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
@@ -24,11 +25,23 @@ var deviation = model.Parameter("deviation", new Normal(0, 1), new Dimension("gr
 var rate = model.Deterministic("rate", Functions.Logistic(average + (spread * deviation)));
 model.Observe("successes", new Binomial(rate), Response.Binomial(successes, trials));
 
+// SamplePrior ignores the observed counts.
+var prior = model.SamplePrior(20_000, seed: 2);
 // A higher target acceptance makes the sampler take smaller steps, which can prevent divergences.
 var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.95 });
-var prediction = PredictNewGroup(fit);
-Print([.. fit.Summary(), prediction["newRate"].Summary()]);
+
+// Compare rate[0], which uses the first group's fitted deviation, with three rates based on average and spread.
+var prediction = GroupPrediction.Predict(fit);
+Print([.. fit.Summary(), prediction["zeroRate"].Summary(), prediction["newRate"].Summary(),
+    prediction["populationRate"].Summary()]);
 Console.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
+
+// Summary takes the weighted mean across draws after GroupPrediction has averaged over groups within each draw.
+var before = GroupPrediction.Predict(prior)["allOrNone"].Summary().Mean;
+var after = prediction["allOrNone"].Summary().Mean;
+Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+    $"Probability of zero or ten successes in ten trials in one new group{Environment.NewLine}" +
+    $"prior {before:F4}{Environment.NewLine}posterior {after:F4}"));
 
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -38,18 +51,8 @@ using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite,
     file.Position = 0;
     var loaded = ParameterDraws.Load<Posterior>(file);
     var same = loaded.Summary().SequenceEqual(fit.Summary())
-        && PredictNewGroup(loaded).Summary().SequenceEqual(prediction.Summary());
+        && GroupPrediction.Predict(loaded).Summary().SequenceEqual(prediction.Summary());
     Console.WriteLine($"Same answers from the saved file: {same}");
-}
-
-// A new group has no data, so its deviation comes from the prior. Each draw pairs a new deviation with the average and
-// the spread of one draw from the fit. The result covers both what the fit does not know and how groups differ.
-static UpdatedPosterior PredictNewGroup(Posterior fit)
-{
-    var next = fit.BeginUpdate();
-    var deviation = next.Parameter("newDeviation", new Normal(0, 1));
-    next.Deterministic("newRate", Functions.Logistic(next.Fitted("average") + (next.Fitted("spread") * deviation)));
-    return next.Update();
 }
 
 // R-hat compares the chains, and should be close to 1. Draws from an update have none.

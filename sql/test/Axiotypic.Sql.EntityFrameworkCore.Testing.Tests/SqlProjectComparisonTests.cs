@@ -11,7 +11,7 @@ public class SqlProjectComparisonTests
 {
     private static readonly ModelDifference s_length = new(ModelDifferenceRule.Length, "shop.order.reference", "EF varchar(max), SQL varchar(20)");
 
-    private static readonly ModelDifference s_deleteBehavior = new(ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id)", "EF Cascade, SQL NoAction");
+    private static readonly ModelDifference s_deleteBehavior = new(ModelDifferenceRule.DeleteBehavior, "shop.order(customer_id) -> shop.customer", "EF Cascade, SQL NoAction");
 
     [Fact]
     public void A_context_is_compared_with_a_DACPAC_without_a_connection()
@@ -117,6 +117,16 @@ public class SqlProjectComparisonTests
     }
 
     [Fact]
+    public void Control_characters_cannot_start_new_report_lines_or_terminal_commands()
+    {
+        var comparison = Create([s_length with { ObjectName = "shop.order.\nreference", Detail = "value\u001b[0m" }]);
+
+        var exception = Assert.Throws<SqlProjectMismatchException>(comparison.ThrowIfDifferent);
+
+        Assert.Contains(@"Length shop.order.\u000Areference: value\u001B[0m", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_caller_chooses_which_rules_are_only_reported()
     {
         var options = new SqlProjectComparisonOptions { ReportedRules = new HashSet<ModelDifferenceRule> { ModelDifferenceRule.Length } };
@@ -157,6 +167,8 @@ public class SqlProjectComparisonTests
 
         Assert.False(comparison.Matches);
         Assert.Single(comparison.Duplicates);
+        Assert.Throws<NotSupportedException>(() => ((IList<KnownDifference>)comparison.Duplicates).Clear());
+        Assert.False(comparison.Matches);
     }
 
     [Theory]

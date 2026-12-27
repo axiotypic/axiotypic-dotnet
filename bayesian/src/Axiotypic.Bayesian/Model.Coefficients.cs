@@ -66,7 +66,7 @@ public sealed partial class Model
             AddFactor(ordered[i].LogDensity(coordinate, values[i]));
         }
 
-        return new CoefficientExpr(schema, mixed ? Pack(values) : FromCoordinates(coordinates, transform));
+        return new CoefficientExpr(schema, mixed ? Functions.Concat(values) : FromCoordinates(coordinates, transform));
     }
 
     internal static Expr FittedColumns(Expr coordinates, ParameterTransform[] transforms)
@@ -77,6 +77,6 @@ public sealed partial class Model
             values[i] = FromCoordinates(Functions.Gather(coordinates, [i]), transforms[i]);
         }
 
-        return Pack(values);
+        return Functions.Concat(values);
     }
 }
