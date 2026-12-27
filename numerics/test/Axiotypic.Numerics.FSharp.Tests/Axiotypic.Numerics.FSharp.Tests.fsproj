@@ -12,6 +12,7 @@
     <Compile Include="DistributionTests.fs" />
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="InterpolationTests.fs" />
+    <Compile Include="KernelDensityTests.fs" />
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
     <Compile Include="ResamplingTests.fs" />

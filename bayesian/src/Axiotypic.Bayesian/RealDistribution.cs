@@ -9,6 +9,7 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>A distribution of independent real values, such as <see cref="Normal"/> or <see cref="Beta"/>.</summary>
 /// <remarks>
+/// To supply your own density, use <see cref="CustomDistribution"/>.
 /// A model uses the same distribution as a prior, for data and for predictions. Pass it to
 /// <see cref="Model.Parameter(string, RealDistribution, Dimension?)"/>,
 /// <see cref="Model.Observe(string, RealDistribution, ReadOnlySpan{double})"/> or
@@ -24,7 +25,7 @@ public abstract class RealDistribution
 {
     private readonly (string Name, Expr Value)[] _named;
 
-    // Only this library derives from the type for now, so the members below can still change.
+    // CustomDistribution exposes expressions on the declared scale. Coordinate operations stay internal.
     private protected RealDistribution(params (string Name, Expr Value)[] inputs)
         : this(Array.ConvertAll(inputs, input => input.Value), inputs)
     {
@@ -67,8 +68,10 @@ public abstract class RealDistribution
     /// <summary>Gets the possible values. The model chooses the unconstrained coordinate from them.</summary>
     internal abstract Support Support { get; }
 
-    /// <summary>Gets the expected value, common to all elements or one for each.</summary>
-    internal abstract Expr Mean { get; }
+    /// <summary>Gets the expected value, common to all elements or one for each, when supplied.</summary>
+    internal abstract Expr? Mean { get; }
+
+    internal virtual bool CanDraw => true;
 
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>
     internal abstract string InputName { get; }

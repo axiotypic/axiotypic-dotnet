@@ -121,6 +121,36 @@ public sealed partial class Model
         where T : struct, INumberBase<T> =>
         Observe(name, distribution, NumericValues.ToDoubles(observed, nameof(observed)));
 
+    /// <summary>Adds one log probability or log density per observation to the target and to pointwise scores.</summary>
+    /// <param name="name">The response name for scoring and comparison.</param>
+    /// <param name="logLikelihoods">One term per row in order, including all normalizing constants.</param>
+    /// <param name="kind">What each term measures. Log probabilities must be nonpositive.</param>
+    /// <param name="observed">The finite responses in row order. The model copies them for comparison.</param>
+    /// <param name="trials">For successes in known trials, the number of trials per row. The model copies them.</param>
+    /// <remarks>
+    /// The caller supplies the complete expression, including its dependence on the data. Each row is one scoring
+    /// unit. Prior sampling remains available. Simulation and expected responses require a distribution and will
+    /// throw <see cref="InvalidOperationException"/> naming this response. See <see cref="CustomDistribution"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The name, kind, expression, responses or trial counts are invalid.</exception>
+    public void ObserveLogLikelihoods(string name, Expr logLikelihoods, LikelihoodKind kind, ReadOnlySpan<double> observed,
+        ReadOnlySpan<int> trials = default)
+    {
+        ArgumentNullException.ThrowIfNull(logLikelihoods);
+        if (logLikelihoods.Owner is not null && logLikelihoods.Owner != _owner || logLikelihoods.Length != observed.Length)
+        {
+            throw new ArgumentException("Supply one log likelihood from this model for each observation.", nameof(logLikelihoods));
+        }
+
+        PointwiseLogLikelihood.CheckObservations(kind, observed, trials);
+        var factor = new ObservedFactor(name, "Custom", kind, logLikelihoods, observed.ToArray(),
+            trials.IsEmpty ? null : trials.ToArray());
+        Reserve(name);
+        _observations.Add(factor);
+        _outcomes.Add(new(name, observed.Length, null, ScoresOnly: true));
+        AddFactor(Functions.Sum(logLikelihoods));
+    }
+
     /// <summary>Copies counts of successes and adds their independent log likelihoods, with every constant.</summary>
     /// <remarks>
     /// One count is one observation whatever its number of trials. The same <paramref name="counts"/> with another
