@@ -23,6 +23,7 @@ internal enum RowOrder
 public closed class DrawSet
 {
     private readonly Dictionary<string, VariableDraws> _lookup;
+    private IReadOnlyList<ElementDraws>? _quantities;
 
     internal ImportanceWeights? Importance { get; }
 
@@ -50,8 +51,28 @@ public closed class DrawSet
     public int Draws => Variables[0].DrawsPerChain;
     /// <summary>Gets the variables in declaration order within each kind.</summary>
     public IReadOnlyList<VariableDraws> Variables { get; }
+    /// <summary>Gets each element of each variable, in the order of <see cref="Summary"/>.</summary>
+    /// <remarks>
+    /// Choose some of them with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
+    /// same objects.
+    /// </remarks>
+    public IReadOnlyList<ElementDraws> Quantities => LazyInitializer.EnsureInitialized(ref _quantities, ListQuantities);
     /// <summary>Gets a named variable using ordinal matching.</summary>
     public VariableDraws this[string name] => _lookup[name];
+
+    private IReadOnlyList<ElementDraws> ListQuantities()
+    {
+        var quantities = new List<ElementDraws>(Variables.Sum(variable => variable.Length));
+        foreach (var variable in Variables)
+        {
+            for (var element = 0; element < variable.Length; element++)
+            {
+                quantities.Add(new ElementDraws(this, variable, element));
+            }
+        }
+
+        return quantities.AsReadOnly();
+    }
 
     internal VariableDraws? FindVariable(string name) => _lookup.GetValueOrDefault(name);
 

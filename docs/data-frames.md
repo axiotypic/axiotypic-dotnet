@@ -1,0 +1,443 @@
+# Load, prepare and model data frames
+
+[Implementation plan](data-frames-plan.md) · [Missing decimal values](data-frames-decimal.md) ·
+[Learning with named data](machine-learning-api.md#named-data)
+
+**Proposal.** Keep the [Numerics frames and series](../numerics/src/Axiotypic.Numerics/README.md#data-frames).
+Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
+The examples under "Use the current libraries" work today. The other examples show proposed calls.
+
+A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
+score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
+A blank fee means that nobody recorded it. A zero fee means the participant paid nothing. The distinction must survive
+import, grouping and export.
+
+| Case | Site as received | Hours | Fee | Score |
+| --- | --- | ---: | ---: | ---: |
+| 001 | `" A "` | 0 | 0.00 | 5 |
+| 002 | `" B "` | 2 | 12.50 | 8 |
+| 003 | `"B"` | 0 | missing | 6 |
+| 004 | `"A"` | 2 | 7.50 | 7 |
+| 005 | `"A"` | missing | 0.00 | 6 |
+
+After trimming the names, site A has three participants and two recorded durations. Site B has two participants and
+two durations. Both means are 1 hour. The mean of the four recorded fees is 5.00. Filling the gap with zero would
+give 4.00 and understate the mean of the known fees.
+
+## Use the current libraries
+
+[Modeling](../numerics/src/Axiotypic.Modeling/FrameExtensions.cs) can already find one named series of an exact type.
+[Plot](../plot/src/Axiotypic.Plot/Source.cs) checks the same conditions when it takes a column for a figure.
+
+```csharp
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+ReadOnlyDataFrame frame =
+[
+    ReadOnlySeries.Create(["001", "002"], name: "case"),
+    ReadOnlySeries.Create([0d, 2d], name: "hours")
+];
+var times = frame.RequireUniqueSeries<double>("hours");
+double mean = times.Mean(); // 1
+```
+
+```fsharp
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+
+let frame =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| "001"; "002" |], name = "case"),
+        ReadOnlySeries.Create([| 0.; 2. |], name = "hours")
+    )
+
+let times = frame.RequireUniqueSeries<float>("hours")
+let mean = times.Mean<float>() // 1
+```
+
+The proposed common lookup belongs in Numerics so that a reader need not depend on a modeling library. Keep
+`RequireUniqueSeries` as a forwarding method in Modeling. Adding another extension with that name in Numerics would
+make existing imports ambiguous. Plot can share the name check and keep its own rules for copying columns.
+
+## Name the data once
+
+Use `frame.Column<double>("hours")` for one calculation. For repeated work, name each requirement once. A column
+reference says what to look for. It holds no data, so another frame can supply the same column in another position.
+The examples below share these declarations. They assume the [proposed packages](data-frames-plan.md#where-the-code-belongs).
+
+```csharp
+var caseId = Col.Named<string>("case");
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+var fee = Col.Named<NaValue<decimal>>("fee");
+var score = Col.Named<double>("score");
+
+var schema = FrameSchema.Create(caseId, site, hours.NullAs(double.NaN), fee, score);
+```
+
+```fsharp
+let caseId = Col.Named<string>("case")
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let fee = Col.Named<NaValue<decimal>>("fee")
+let score = Col.Named<float>("score")
+
+let schema = FrameSchema.Create(caseId, site, hours.NullAs(nan), fee, score)
+```
+
+Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `double`. A case number is text so that
+`"001"` stays distinct from `"1"`. Neither a case number nor a fee becomes a predictor merely because the frame has it.
+
+| Proposed type or call | Contract |
+| --- | --- |
+| `ColumnRef<T>` from `Col.Named<T>` | An immutable name and supported series type. Reject a blank name or an unsupported type at construction. |
+| `frame.Column(reference)` | Return an `IReadOnlySeries<T>`. Check the name with ordinal, case-sensitive equality, then check the type. Never convert. |
+| `frame.Column<T>(index)` | Use a zero-based position for unnamed or repeated columns. Give the result a unique name before saving a recipe. |
+| `FrameSchema.Create(params IFrameField[] fields)` | An ordered set of unique output fields. A reference reads a field of the same name. A mapping can specify another source name, conversion and missing rules. |
+| `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. `frame.Profile()` also scans for missing counts and summaries. |
+| `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
+
+Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the
+requested type. On a type error, report actual and expected types. Keep existing indexers, which select the first
+match. Check lengths when accepting a third-party `IReadOnlyDataFrame`. Keep a binding local to the operation because
+a mutable frame can replace a column.
+
+## Read from .NET sources
+
+The application owns the connection, query, parameters and transaction. Push projections, joins and filters into the
+query when the store can perform them economically. The [ADO.NET reader][reader] already handles the provider.
+Start with its current result set, before the first row. A successful read leaves the reader open after the last row.
+Do not call `NextResult`. After failure, leave the reader open without promising a position. The caller also owns
+a supplied stream. Here `ct` is a cancellation token.
+
+```csharp
+await using var reader = await command.ExecuteReaderAsync(ct);
+var train = await reader.ReadFrameAsync(schema, ct);
+
+var csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA");
+var import = await Csv.ReadWithReportAsync(stream, schema, csv, ct);
+var accepted = import.Frame;
+var rejected = import.RejectedCount;
+```
+
+```fsharp
+let readBoth (command: System.Data.Common.DbCommand) (stream: System.IO.Stream) (ct: System.Threading.CancellationToken) =
+    task {
+        use! reader = command.ExecuteReaderAsync(ct)
+        let! train = reader.ReadFrameAsync(schema, ct)
+        let csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA")
+        let! result = Csv.ReadWithReportAsync(stream, schema, csv, ct)
+        return train, result.Frame, result.RejectedCount
+    }
+```
+
+Use either result as `train` in the examples below. Appending the two frames would count everyone twice.
+An adapter resolves column positions and types before reading. It may have to read fields in source order, even
+when the output columns follow a different order. Read the source once. Validate a record before adding its values
+to the column buffers. A zero-row result still has typed columns.
+
+### Records and column buffers
+
+For records from an application or a query, specify selectors. Each selector identifies a source property and
+the target column without reflection. Here the C# source is a record with a string case identifier and nullable hours.
+
+```csharp
+var mapping = FrameRows.For<Attendance>()
+    .Column(caseId, row => row.CaseId)
+    .Column(hours, row => row.Hours ?? double.NaN);
+
+ReadOnlyDataFrame visits = mapping.Read(records);
+var later = await mapping.ReadAsync(asyncRecords, ct);
+```
+
+```fsharp
+type Attendance = { CaseId: string; Hours: float option }
+
+let mapping =
+    FrameRows.For<Attendance>()
+        .Column(caseId, fun row -> row.CaseId)
+        .Column(hours, fun row -> defaultArg row.Hours nan)
+
+let visits = mapping.Read(records)
+let later = mapping.ReadAsync(asyncRecords, ct)
+```
+
+In C#, `Attendance.Hours` is a `double?`. The two sources implement `IEnumerable<Attendance>` and
+`IAsyncEnumerable<Attendance>`. Let the application decide when to leave a database query and begin enumeration.
+
+For arrays already held by the caller, use `ReadOnlySeries.Create` and `ReadOnlyDataFrame.Create`. The array overload
+shares storage. The span overload copies values. A columnar adapter should fill whole buffers directly. Never force
+a columnar source through one object per cell.
+
+### Missing fields, bad fields and failed reads
+
+| Input | Rule |
+| --- | --- |
+| Database null or a declared missing token | Use the requested NA type. For a plain type require an explicit rule such as `hours.NullAs(double.NaN)`. Reject a missing required field. |
+| Empty text or `"NA"` in a string column | Preserve the text unless the caller declared it missing for this column. An empty field is present in the record. A short record has too few fields and fails the width check. |
+| A valid decimal outside the exact range or precision | Report the loss. Never convert through `double`. See [decimal input](data-frames-decimal.md#read-exact-values). |
+| A value outside a declared category set | Report the key as invalid. Keep a declared but unused category. Do not change the set. |
+| Missing header, repeated requested header, unsupported source type | Fail before returning rows. Require an alias or explicit conversion. |
+| Broken quoting with no reliable next record, I/O error, cancellation or a throwing selector | Stop the read. Propagate the cause. Never report the prefix as a complete import. |
+
+`ReadFrameAsync` stops on the first bad record. `ReadWithReportAsync` can skip a whole recoverable record. Its result
+carries the accepted frame, source indices, total counts by reason, a bounded sample of issues and a flag for omitted
+examples. Count a rejected record once even if two fields failed. Each issue gives the source, zero-based record
+index, input column when known, expected type and reason. In CSV, index the first data record as zero, excluding
+the header. Also report the starting line, counted from one including the header. A quoted newline does not start
+another record. Do not include raw values or connection strings by default.
+
+CSV owns delimiter, quoting, encoding, culture and date formats. Require explicit time zone rules for conversion.
+Make schema inference an opt-in preview. Return the sampled record count and fields with conflicting types. Retain
+the sampled prefix for a non-seekable source or state that the preview consumes it. Never change an agreed type after
+yielding a batch. Bound rows, columns, field length, bytes and error samples before allocating buffers.
+
+Use [tagged frame JSON](../numerics/src/Axiotypic.Numerics/README.md#json) for supported types, categories and
+value labels. It omits custom comparers and the order flag on an empty category set. It excludes 128-bit integers.
+Reject a request for an exact round trip if the format cannot preserve the input. A JSON array of row objects
+needs its own adapter. CSV output needs explicit missing tokens, escaping and collision checks. Keep types, labels
+and category definitions in a companion schema.
+
+## Work on the frame
+
+`DataFrame` and `ReadOnlyDataFrame` enumerate columns. LINQ's `Select` and `Where` already operate on those columns.
+Use `SelectColumns` for columns and `FilterRows` for rows. Calls that produce a frame run immediately and return
+a `ReadOnlyDataFrame`. A rule such as `site.Trim()` also works when preparing data for prediction.
+
+```csharp
+var bySite = train
+    .SelectColumns(site, hours)
+    .WithColumn(site.Trim())
+    .GroupByColumns(site)
+    .Summarize(
+        Rows.Count().As("participants"),
+        hours.CountPresent().As("recorded"),
+        hours.Mean(Missing.Omit).As("mean_hours"));
+```
+
+```fsharp
+let bySite =
+    train
+    |> Frame.selectColumns [ site; hours ]
+    |> Frame.withColumn (site.Trim())
+    |> Frame.groupByColumns [ site ]
+    |> Frame.summarize [
+        Rows.Count().As("participants")
+        hours.CountPresent().As("recorded")
+        hours.Mean(Missing.Omit).As("mean_hours")
+    ]
+```
+
+| `site` | `participants` | `recorded` | `mean_hours` |
+| --- | ---: | ---: | ---: |
+| A | 3 | 2 | 1 |
+| B | 2 | 2 | 1 |
+
+Each participant has one row in this example. For repeated visits, count distinct participant identifiers instead.
+`CountPresent` and the mean use only recorded durations. Filtering first would remove case 005 from the participant
+count and lose any site with no recorded hours. Grouping first keeps that site with a positive participant count,
+zero recorded durations and a missing mean.
+
+The F# functions take the frame last. Give `Frame.selectColumns` a list of the common, non-generic reference type.
+F# then knows the expected type of both items. Retain `ColumnRef<T>` for calculations. Provide array overloads for
+calls that otherwise require a span. The functions should delegate to the same C# operations.
+
+### How operations change rows and columns
+
+| Operation | Observable behavior |
+| --- | --- |
+| `SelectColumns`, `DropColumns`, `RenameColumn` | Respect the requested order. Reject output name collisions. Rename locally, without changing a shared series. Reject dropping the last column of a nonempty frame because it would lose the row count. |
+| `WithColumn` | Replace a unique column in place in the output order, or append a new name. Accept a named expression or a typed series of matching length. Evaluate against the input. Chain calls to refer to earlier results. |
+| `TakeRows`, `FilterRows`, `SortRows` | Apply one index array to every column. Taking rows permits repeats. Filtering keeps input order. Sorting is stable and takes an explicit missing placement. |
+| `DropMissing`, `FillMissing`, `Recode` | Name the columns and supply any replacement. A constant fill runs immediately. A mean learned for prediction belongs in a fitted recipe. |
+| `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
+| `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
+| `Join` | Name both keys and the expected relationship. Check uniqueness before building output. Missing keys do not match by default. For a left join retain left order, then right order within a match. Require a missing representation for unmatched fields. |
+| `AppendRows`, `PivotLonger`, `PivotWider` | Check types, labels and category rules before appending. Require an explicit aggregation for repeated pivot cells. Check the output width before allocating. |
+
+For example, a left join of visits to a site table should require at most one site row per key. Two entries for A
+would otherwise turn three visits into six. Report the duplicate before calculating a mean. An intentional
+many-to-many join needs explicit permission to multiply rows and a bound on the output size.
+
+`FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
+reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.
+Use the [existing missing test](../numerics/src/Axiotypic.Numerics/CategorySet.cs) for NA and floating NaN.
+Infinity counts as present. Check finiteness when an estimator requires it.
+
+### Keep rows aligned
+
+A user may keep weights, identifiers or observation contexts outside the frame. Expose the positions as an alternative
+to filtering immediately.
+
+```csharp
+var kept = train.SelectRows(hours.IsPresent());
+var known = train.TakeRows(kept);
+var knownWeights = kept.Apply(weights);
+var sourceRows = kept.Apply(sourceIndices);
+```
+
+```fsharp
+let kept = train.SelectRows(hours.IsPresent())
+let known = train.TakeRows(kept)
+let knownWeights = kept.Apply(weights)
+let sourceRows = kept.Apply(sourceIndices)
+```
+
+Here `weights` and `sourceIndices` are arrays aligned to `train`. The selection contains `[0, 1, 2, 3]` and expects
+five inputs. A second selection indexes the result of the first. Compose the mappings to recover original positions.
+A selection checks length. It cannot detect two unrelated frames of equal length. Match by a stable key across
+sources. A join needs two positions per output row, including an absent side. A group needs its member positions.
+
+[Measured columns](../measurements/src/Axiotypic.Measurements.Numerics/README.md#select-observations) already retain
+source indices, presence and exclusions. Preserve that information with the same selection. A frame's NA alone
+cannot distinguish "declined" from "not recorded". Keep the observation batch when that distinction matters.
+
+### Ownership and metadata
+
+A read-only series can still share writable storage. Reuse unchanged columns on projection. A rename shares values
+but owns its name. A contiguous slice can share a range. A general row selection copies into typed arrays.
+`Snapshot()` copies values, category membership and labels. Follow the [series rules][storage] for comparers.
+The caller must keep borrowed data stable during a call. A fitted transform owns its state after the call.
+
+Selection preserves category keys, declared order, unused levels, equality and value labels. A computed column
+gets a new type and no inherited labels unless the operation defines how to translate them. Reject a recode that
+merges incompatible labeled keys without a new definition. Numeric storage alone does not make a category continuous.
+
+## Fit a recipe on training rows
+
+Take the idea of [separate transformations for different columns][compose]. Use [Learning's fitted transforms][learn]
+and [Modeling's design schema][model] to implement it. The plan contains instructions. Only `Fit` reads training
+values. A fitted object can transform other rows without changing what it learned.
+
+```csharp
+ReadOnlyDataFrame newVisits =
+[
+    ReadOnlySeries.Create([" A ", "B"], name: "site"),
+    ReadOnlySeries.Create([double.NaN, 2d], name: "hours")
+];
+var features = Features.Combine(
+    hours.ImputeMean().Standardize(),
+    site.Trim().Treatment(reference: "A", levels: ["A", "B"]));
+
+var plan = features.Then(Regressors.Ridge(penalty: 1));
+var report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5),
+    Metrics.RootMeanSquaredError);
+var fitted = plan.Fit(train, target: score);
+var predictions = fitted.Predict(newVisits);
+```
+
+```fsharp
+let newVisits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " A "; "B" |], name = "site"),
+        ReadOnlySeries.Create([| nan; 2. |], name = "hours")
+    )
+
+let features =
+    Features.Combine(
+        hours.ImputeMean().Standardize(),
+        site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |])
+    )
+
+let plan = features.Then(Regressors.Ridge(penalty = 1.))
+let rmse = RegressionMetric(fun y p -> Metrics.RootMeanSquaredError(y, p))
+let report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5), rmse)
+let fitted = plan.Fit(train, target = score)
+let predictions = fitted.Predict(newVisits)
+```
+
+`newVisits` needs just `site` and `hours`, in either order. The fitted model repeats the trim. It fills missing
+hours with the training mean and applies the training scale. Site A has indicator 0 and site B has 1. Ridge supplies
+the intercept. Selecting B as a reference instead would change the interpretation of the coefficient.
+
+For the fit on all five rows, the observed hours are 0, 2, 0, 2. Their mean is 1. After filling, the sum of squared
+distances from 1 is 4. The population variance is 4/5 because five values reach the scaler. The rows
+`(" A ", missing)` and `("B", 2)` must therefore yield `[0, 0]` and `[1 / sqrt(0.8), 1]`. These are checks of the
+feature matrix. They say nothing about predictive accuracy on five observations.
+
+### What a recipe promises
+
+1. **Bind roles.** Name predictors explicitly. The first version rejects a target, split key or weight reused as
+   a predictor. Reject missing or nonfinite targets before splitting. A caller who wants to omit these rows can
+   first [select them out](#keep-rows-aligned) and keep the source positions. Never fill a target.
+2. **Fit independently.** Split rows before fitting anything, including learning category levels or registering a
+   `DesignMatrixBuilder`. For each fold, fit a fresh recipe and estimator on training rows. Apply both to held-out
+   rows and restore predictions to source order. This prevents [information from the test set affecting training][leak].
+3. **Apply in order.** Steps in one branch run in declaration order. Branches read the same input rows. Combine
+   their outputs in branch order. Keep a source name, step and category key for each output. Preserve one output
+   row per input row. Reject a learned transformation that tries to sort, filter or duplicate rows.
+4. **Keep the fitted rules.** Freeze the means, scales, category order, reference keys and comparison rules.
+   Use user-declared levels even if a fold lacks one. Infer undeclared levels from training rows only. Reject unseen
+   keys by default. If the user requests a separate indicator for unknown keys, allocate it at fit time. Never
+   encode an unseen or missing key as the reference. Reject a changed comparer or input type.
+5. **Expose the result.** `features.Fit(train).Transform(newVisits)` works without an estimator. Return the encoded
+   matrix with ordered feature descriptions. Provide `TransformInto` for a caller's buffer. Check the shape first.
+   Use dense doubles for the first implementation. A sparse branch must never silently allocate a dense matrix.
+
+The summary omits missing hours from its mean. The model fills them with the training mean. This reduces the
+population variance here from 1 to 0.8. It cannot tell us why an observation is missing.
+
+### Inspect a transformation without a model
+
+Use the same recipe to create a [design matrix](../numerics/src/Axiotypic.Modeling/DesignMatrix.cs) for another
+consumer. For this example, `newVisits` contains the two rows above. Use the fitted recipe on both frames. Pass
+the original plan to cross-validation so each split still fits its own recipe.
+
+```csharp
+var encoder = features.Fit(train);
+var matrix = encoder.Transform(newVisits);
+var name = matrix.Schema.Columns[1].DisplayName;
+var indicator = matrix[1, 1]; // 1
+```
+
+```fsharp
+let encoder = features.Fit(train)
+let matrix = encoder.Transform(newVisits)
+let name = matrix.Schema.Columns[1].DisplayName
+let indicator = matrix[1, 1] // 1.
+```
+
+The matrix schema sees prepared inputs. Calling `matrix.Schema.Transform` directly on raw observations would skip
+trimming, filling and scaling. Save the complete encoder with the predictor. Use the column's components and
+position to identify it. A display name can coincide with a literal name in the source.
+
+### Add a step
+
+Use a typed series operation for a fixed rule, such as converting minutes to hours. It can be called immediately
+or stored in a recipe. The rule declares its input and output types and how it treats missing values and metadata.
+Users can supply the result of their own series calculation to `WithColumn` without implementing a transformer.
+
+A learned step has two objects. A reusable plan describes its inputs and options. Its `Fit` method returns an
+immutable object with the learned values and output fields. That object exposes `Transform` and may offer
+`TransformInto`. When fitting a chain, apply each fitted step to the training rows before fitting the next step.
+Expose a user-defined fitted step first through a typed adapter once two built-in steps share this contract.
+Keep the initial interface independent of estimators, file formats and data providers.
+
+### Fit, save and reuse
+
+Put `Features` and `FrameValidation` in the proposed `Axiotypic.Learning.Modeling` adapter. It can call both families
+without giving Learning a dependency on Modeling. If Learning standardizes a column, pass those standardized values
+to Modeling with centering and scaling disabled. Pass the category keys and coding explicitly. At prediction, apply
+the fitted steps before `DesignSchema.Transform`.
+
+Respect the [different scale conventions](machine-learning-api.md#named-data). For 0 and 2, Learning uses 1 and
+Modeling's sample standard deviation is √2. A recipe that requests both must fail before fitting.
+
+The first recipe supports unweighted regression. Reject weights until every learned step defines its weighted
+behavior, including the treatment of zero weights. Reject an all-missing training column for mean filling.
+Keep the scaler's rule for a constant column. Use the existing split and metric types. Give an error the fold,
+step, column and source position when available. One failed fold fails the evaluation.
+
+Save supported fixed steps, learned state, input requirements, output order, the embedded design schema and estimator
+as one prediction file under the [saved file rules](saved-files.md). Preserve the scaler's full state, including
+rounding corrections. Keep training rows out. Check support before writing any bytes. A custom delegate may work
+in memory but cannot be saved as code. Record built-in step names and versions, and reject unknown versions.
+The adapter should never load a provider, open a connection or run a query to predict.
+
+[reader]: https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbdatareader
+[storage]: ../numerics/src/Axiotypic.Numerics/README.md#series-storage
+[compose]: https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html
+[leak]: https://scikit-learn.org/stable/common_pitfalls.html#data-leakage
+[learn]: ../learning/src/Axiotypic.Learning/README.md
+[model]: ../numerics/src/Axiotypic.Modeling/README.md#predict-on-new-rows

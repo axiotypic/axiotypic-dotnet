@@ -38,10 +38,32 @@ There are two ways to describe a kernel. They are separate types, and neither co
 If you use this package alone, choose by the kernel and the inputs that you need. Use `Kernels` for several features or
 a sum of kernels. Use `StationaryCovariance` for a Matérn kernel, or to read the parameters later.
 
-Every variance is a variance, not a standard deviation. Square a standard deviation or an amplitude before you pass it.
+## Name the variance and length scale
 
-Name the arguments, as the examples do. `Kernels.SquaredExponential` takes the variance first, and
-`StationaryCovariance` takes the length scale first. Both are `double`, so the compiler cannot tell if you swap them.
+For a squared exponential kernel, the variance is the covariance of a point with itself. Square a standard deviation or
+an amplitude before you pass it. The length scale controls how quickly covariance falls as points move apart.
+
+`Kernels.SquaredExponential` takes the variance first, and `StationaryCovariance` takes the length scale first. Name
+both arguments to get the same squared exponential kernel for one feature.
+
+```csharp
+using Axiotypic.Numerics.GaussianProcesses;
+
+var smooth = Kernels.SquaredExponential(variance: 2, lengthScale: 3);
+var stationary = new StationaryCovariance(lengthScale: 3, variance: 2);
+```
+
+```fsharp
+open Axiotypic.Numerics.GaussianProcesses
+
+let smooth = Kernels.SquaredExponential(variance = 2., lengthScale = 3.)
+let stationary = StationaryCovariance(lengthScale = 3., variance = 2.)
+```
+
+Both give covariance 2 at equal points and about 1.21306 at distance 3. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-processes.md#name-the-variance-and-length-scale)
+shows how to check both values. With zero variance, `Kernels.SquaredExponential` gives zero for every pair.
+`StationaryCovariance` requires a positive variance.
 
 ## Fill a matrix from rows of features
 
@@ -54,11 +76,11 @@ using Axiotypic.Numerics.GaussianProcesses;
 double[] values = [0, 0, 1, 0, 1, 2];
 var rows = new ReadOnlyTensorSpan<double>(values, [3, 2]);
 var kernel = Kernels.Constant(variance: 2) + Kernels.Linear(variance: 0.5)
-    + Kernels.SquaredExponential(variance: 2, lengthScale: 2);
+    + Kernels.SquaredExponential(variance: 2, lengthScale: 3);
 
 var covariance = new double[9];
 kernel.Symmetric(rows, covariance);
-// covariance[1] is the covariance of the first two rows, about 3.765.
+// covariance[1] is the covariance of the first two rows, about 3.892.
 ```
 
 ```fsharp
@@ -69,7 +91,7 @@ open Axiotypic.Numerics.GaussianProcesses
 let values = [| 0.; 0.; 1.; 0.; 1.; 2. |]
 let kernel =
     Kernels.Constant(variance = 2.) + Kernels.Linear(variance = 0.5)
-    + Kernels.SquaredExponential(variance = 2., lengthScale = 2.)
+    + Kernels.SquaredExponential(variance = 2., lengthScale = 3.)
 
 let fill () =
     let rows = ReadOnlyTensorSpan<float>(values, ReadOnlySpan [| 3n; 2n |])
@@ -97,7 +119,7 @@ write your own `Kernel` class.
 
 ```csharp
 double[] inputs = [0, 1, 3];
-var matern = new StationaryCovariance(lengthScale: 2, variance: 3, GaussianProcessKernel.Matern52);
+var matern = new StationaryCovariance(lengthScale: 2, variance: 3, kernel: GaussianProcessKernel.Matern52);
 
 var one = matern.Evaluate(0, 1); // about 2.486
 var matrix = new double[9];

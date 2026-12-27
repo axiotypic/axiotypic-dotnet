@@ -77,6 +77,8 @@ public sealed class RowBlockTests
     [InlineData("events, logarithm by row")]
     [InlineData("negative binomial, mean by row")]
     [InlineData("negative binomial, log mean by row")]
+    [InlineData("negative binomial ranges, precision by row")]
+    [InlineData("negative binomial ranges, log mean by row")]
     [InlineData("gamma data")]
     [InlineData("student data")]
     [InlineData("half student prior")]
@@ -101,6 +103,7 @@ public sealed class RowBlockTests
         var shares = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => (i + 0.5) / Rows)]);
         var counts = Response.Binomial([.. Enumerable.Range(0, Rows).Select(i => i % 7)], 9);
         var events = Response.Poisson([.. Enumerable.Range(0, Rows).Select(i => i % 7)]);
+        var upper = Enumerable.Range(0, Rows).Select(i => (i % 7) + (i % 5)).ToArray();
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));
@@ -127,6 +130,10 @@ public sealed class RowBlockTests
                 "events, logarithm by row" => new Poisson(Exp(row)).LogTerms(events),
                 "negative binomial, mean by row" => new NegativeBinomial(positive + 1, Exp(a)).LogTerms(events),
                 "negative binomial, log mean by row" => new NegativeBinomial(positive, Exp(a)).LogTerms(events),
+                "negative binomial ranges, precision by row" =>
+                    new NegativeBinomial(Exp(a) + 1, positive).LogTerms(events, upper),
+                "negative binomial ranges, log mean by row" =>
+                    new NegativeBinomial(positive, Exp(a)).LogTerms(events, upper),
                 "gamma data" => new Gamma(Exp(a), 2).ObservedTerms(shares),
                 "student data" => new StudentT(Exp(a), a, 2).ObservedTerms(shares),
                 "half student prior" => new HalfStudentT(3, Exp(a)).PriorTerms(row, positive).Target.Left!,

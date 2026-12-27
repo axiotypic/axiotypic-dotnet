@@ -142,10 +142,9 @@ var byDistrict = model.CrossValidate("y", folds: district, new NutsOptions(6));
 ```
 
 Here `pooled` and `pooledFit` are a second model of the same data, and `district` has a number for the district of each
-school. `ModelRanking`, `RefitFlagged` and `CrossValidate` are **new**. `RefitFlagged` fits the model again without each
-observation whose approximate score has a warning. `CrossValidate` leaves out all rows with the same number together, so
-it needs no type for the folds. Learning [already has one](machine-learning-api.md), and Bayesian does not depend on
-Learning.
+school. `RefitFlagged` and `CrossValidate` are **new**. `RefitFlagged` fits the model again without each observation
+whose approximate score has a warning. `CrossValidate` leaves out all rows with the same number together, so it needs no
+type for the folds. Learning [already has one](machine-learning-api.md), and Bayesian does not depend on Learning.
 
 ### Start from draws made elsewhere
 
