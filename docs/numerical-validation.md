@@ -91,10 +91,11 @@ Correct code gives uniform ranks ([Talts et al.](https://arxiv.org/abs/1804.0678
 sampler together and needs no external data.
 
 It can miss a wrong gradient. The leapfrog steps [stay reversible and preserve volume](../proofs/README.md) whatever
-gradient they use, and the log density decides which states to keep, so the long-run distribution of the draws does not
-change. The chains mix more slowly, and the check fails only if they mix too slowly for its length. In two trials, an
-error of 1 in one derivative passed with 500 datasets and took 12 times as long, and an error of 100 failed with no
-divergences. Finite differences are the direct test of the gradients.
+gradient they use, if it depends only on the position. The log density decides which states to keep. So draws that
+already follow the posterior still follow it after another transition. That does not mean that chains from elsewhere
+reach the posterior. With a wrong gradient they can mix more slowly, or not at all, and the check fails only if they mix
+too slowly for its length. In two trials, an error of 1 in one derivative passed with 500 datasets and took 12 times as
+long, and an error of 100 failed with no divergences. Finite differences are the direct test of the gradients.
 
 - Use varying intercepts and slopes under an LKJ prior, with Gaussian data and an unknown residual scale, then with
   binomial and Poisson data.

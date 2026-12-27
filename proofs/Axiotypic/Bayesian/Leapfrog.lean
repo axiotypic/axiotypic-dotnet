@@ -40,6 +40,12 @@ noncomputable def drift (w : Vec ι) (h : ℝ) (s : Vec ι × Vec ι) : Vec ι �
 noncomputable def step (g : Vec ι → Vec ι) (w : Vec ι) (h : ℝ) (s : Vec ι × Vec ι) : Vec ι × Vec ι :=
   kick g h (drift w h (kick g h s))
 
+/-- The model takes the step that the C# test `OneStepUsesTwoHalfMomentumUpdatesAndOneNewTargetEvaluation` takes, with
+the same numbers. The theorems below would also hold for some wrong steps, such as one that doubles both kicks. -/
+example : step (fun q => -q) ![0.5, 2] 0.25 (![1, -2], ![0.5, 1]) =
+    (![1.046875, -1.375], ![0.244140625, 1.421875]) := by
+  ext i <;> fin_cases i <;> norm_num [step, kick, drift, Matrix.vecHead, Matrix.vecTail]
+
 /-- A step of size `-h` undoes a step of size `h`, for any function `g`. -/
 theorem step_neg_step (g : Vec ι → Vec ι) (w : Vec ι) (h : ℝ) (s : Vec ι × Vec ι) :
     step g w (-h) (step g w h s) = s := by

@@ -13,13 +13,17 @@ Measurable is a weak condition. Every continuous function meets it, for example.
 ## What the proofs do not show
 
 - **They do not read the C#.** Someone wrote each Lean model by hand from the code. If the model has a mistake, or the
-  code changes and the model does not, the proof still passes.
+  code changes and the model does not, the proof can still pass. For example, both theorems about leapfrog also hold for
+  a step that doubles its two changes to the momentum. So Leapfrog also checks its model against the numbers in a C#
+  test of one step.
 - **Leapfrog uses exact real numbers.** The code uses `double`, which rounds, so a step back need not return exactly to
   the start. The model also leaves out the steps that the code rejects because a value is not finite.
 - **BoundedRandom models one draw of 32 bits.** It uses the same wrapping 32-bit and 64-bit integers as the code. It does
   not model the loop that draws again after a rejected word, or the shortcut for a `maxExclusive` of 1.
-  `NextUInt64(maxExclusive)` uses the same method with 64-bit words. The theorem `card_hits` covers its count, but nothing
-  here models its arithmetic on machine integers.
+- **BoundedRandom covers only part of `NextUInt64(maxExclusive)`.** Below 2³² it calls `NextUInt32(maxExclusive)`, so the
+  proof covers that part. At exactly 2³² it returns one 32-bit word. Only above 2³² does it use the same method with
+  64-bit words. The theorem `card_hits` covers the count for those, but nothing here models their arithmetic on machine
+  integers.
 
 ## Check the proofs
 
