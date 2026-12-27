@@ -308,6 +308,37 @@ public sealed class ModelRankingTests
     }
 
     [Fact]
+    public void AnUnnamedPredictionCannotHideConflictingElementOrders()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
+        {
+            ["first"] = Score([0, 0]),
+            ["second"] = Score([-1, -1]),
+            ["third"] = Score([-2, -2]),
+        });
+        var predictions = new Dictionary<string, Predictions>
+        {
+            ["first"] = PredictRows(new Dimension("place", 2)),
+            ["second"] = PredictRows(new Dimension("place", ["a", "b"])),
+            ["third"] = PredictRows(new Dimension("place", ["b", "a"])),
+        };
+
+        var error = Assert.Throws<ArgumentException>("predictions", () => ranking.MixPredictions(predictions, 1, token));
+        Assert.Contains("'second'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'third'", error.Message, StringComparison.Ordinal);
+        predictions["third"] = predictions["second"];
+        Assert.Equal(2, ranking.MixPredictions(predictions, 1, token)["z"].Length);
+
+        Predictions PredictRows(Dimension place)
+        {
+            var model = new Model();
+            model.Deterministic("z", model.Parameter("mu", new Normal(0, 1), place) * 2, place);
+            return model.PredictExpectedResponse(model.SamplePrior(20, 1, token), token);
+        }
+    }
+
+    [Fact]
     public void AMixRefusesPredictionsThatDoNotMatch()
     {
         var token = TestContext.Current.CancellationToken;
