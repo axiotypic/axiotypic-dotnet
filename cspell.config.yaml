@@ -271,6 +271,7 @@ words:
   - irank
   - irfft
   - isneginf
+  - isokinetic
   - isposinf
   - itemsize
   - jacobians
@@ -405,6 +406,7 @@ words:
   - nstr
   - nullability
   - nullness
+  - Nutpie
   - Nychka
   - Olsson
   - opset
@@ -516,6 +518,7 @@ words:
   - sdcb
   - Sealy
   - semidefinite
+  - Seyboldt
   - sfnt
   - shadda
   - shampine
@@ -585,6 +588,7 @@ words:
   - unpenalized
   - unpivoted
   - unprofiled
+  - unregularized
   - unsmoothed
   - unstored
   - upem
@@ -597,6 +601,7 @@ words:
   - volterra
   - Wahba
   - Wallin
+  - Walnutpie
   - wampler
   - warmups
   - warnaserror

@@ -10,8 +10,8 @@ namespace Axiotypic.Bayesian.Samples;
 public sealed class UpdatingTests
 {
     [Theory]
-    [InlineData("Axiotypic.Bayesian.Samples.Updating")]
-    [InlineData("Axiotypic.Bayesian.Samples.Updating.FSharp")]
+    [InlineData("Updating.cs")]
+    [InlineData("Updating.fsx")]
     public async Task NewChildAgreesWithNetMCAndJointRefit(string sample)
     {
         var lines = await SampleProgram.OutputAsync(sample);

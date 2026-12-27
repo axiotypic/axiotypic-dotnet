@@ -22,7 +22,7 @@ public sealed class SampleProgramTests
     public async Task AProgramThatHangsIsStoppedAtTheLimit()
     {
         var timeout = await Assert.ThrowsAsync<ProcessTimeoutException>(
-            () => SampleProgram.RunAsync(TestProgram.Name, s_startup, Token, s_hang));
+            () => SampleProgram.RunAsync(TestProgram.FullPath, s_startup, Token, s_hang));
 
         await AssertAllEndedAsync(timeout.Result);
     }
@@ -34,7 +34,7 @@ public sealed class SampleProgramTests
         cancellation.CancelAfter(s_startup);
 
         var canceled = await Assert.ThrowsAsync<ProcessCanceledException>(
-            () => SampleProgram.RunAsync(TestProgram.Name, TimeSpan.FromMinutes(2), cancellation.Token, s_hang));
+            () => SampleProgram.RunAsync(TestProgram.FullPath, TimeSpan.FromMinutes(2), cancellation.Token, s_hang));
 
         await AssertAllEndedAsync(canceled.Result);
     }
@@ -45,7 +45,7 @@ public sealed class SampleProgramTests
         // More than a pipe holds, which is 65,536 bytes on Linux and less on Windows. The program cannot go on until
         // something reads them. Windows limits a command to 32,767 characters.
         var steps = Enumerable.Repeat("error:" + new string('x', 1000), OperatingSystem.IsWindows() ? 20 : 100);
-        var result = await SampleProgram.RunAsync(TestProgram.Name, TimeSpan.FromMinutes(2), Token, [.. steps, "out:done"]);
+        var result = await SampleProgram.RunAsync(TestProgram.FullPath, TimeSpan.FromMinutes(2), Token, [.. steps, "out:done"]);
 
         Assert.Equal("done", result.StandardOutput);
     }
