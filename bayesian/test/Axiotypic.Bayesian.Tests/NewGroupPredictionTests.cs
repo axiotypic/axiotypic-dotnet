@@ -117,8 +117,8 @@ public sealed class NewGroupPredictionTests
         var school = model.GroupEffects("school", spec.Varying[0], prior);
         var site = model.GroupEffects("site", spec.Varying[1], prior);
         var draws = model.SamplePrior(100, 463, token);
-        var a = school.ForPrediction<string>(design, ["X", "x", "A"]);
-        var b = site.ForPrediction<int>(design, [3, 1, 3]);
+        var a = school.ForPrediction<string>(design, ["D", "A", "D"]);
+        var b = site.ForPrediction<int>(design, [3, 3, 1]);
         int[] trials = binomial ? [4, 8, 12] : [];
         Assert.Throws<ArgumentException>(() => model.OutcomeWithNewGroups("y", spec, design, beta, [b, a], offset, trials));
         model.OutcomeWithNewGroups("y", spec, design, beta, [a, b], offset, trials);
@@ -127,18 +127,19 @@ public sealed class NewGroupPredictionTests
         for (var d = 0; d < draws.Draws; d++)
         {
             var rng = InferenceStreams.Create(78, InferenceOperation.NewGroup, 0, d);
+            var noise = InferenceStreams.Create(78, InferenceOperation.NewGroupObservation, 0, d);
             var source = draws.GetDraw(0, d);
             var u = NormalDistribution.Standard.Sample(rng) * source["school.intercept.scale", 0];
             var v = NormalDistribution.Standard.Sample(rng) * source["site.intercept.scale", 0];
             for (var i = 0; i < 3; i++)
             {
-                var eta = source["beta", 0] + (i == 2 ? source["school.intercept.effect", 0] : u)
-                    + (i == 1 ? source["site.intercept.effect", 0] : v) + offset.Values[i];
+                var eta = source["beta", 0] + (i == 1 ? source["school.intercept.effect", 0] : u)
+                    + (i == 2 ? source["site.intercept.effect", 0] : v) + offset.Values[i];
                 var expected = binomial ? trials[i] / (1 + Math.Exp(-eta)) : Math.Exp(eta);
-                Assert.Equal(expected, means.GetDraw(0, d)["y", i], 11);
-                var value = replicated.GetDraw(0, d)["y", i];
-                Assert.Equal(Math.Truncate(value), value);
-                Assert.InRange(value, 0, binomial ? trials[i] : int.MaxValue);
+                var mean = means.GetDraw(0, d)["y", i];
+                Assert.Equal(expected, mean, 11);
+                var count = binomial ? noise.NextBinomial(trials[i], mean / trials[i]) : noise.NextPoisson(mean);
+                Assert.Equal(count, replicated.GetDraw(0, d)["y", i]);
             }
         }
     }
