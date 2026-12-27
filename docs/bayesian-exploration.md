@@ -2,13 +2,14 @@
 
 **Proposal.** Let a C# or F# program answer the questions that [ArviZ](https://www.arviz.org/) answers for Python: did
 the sampler work, what did the model learn, does it predict data like ours, and which model predicts best? The
+[review](bayesian-exploration-review.md) compares the two function by function, and the
 [plan](bayesian-exploration-plan.md) divides the work into tasks. The types and methods marked **new** below do not
 exist yet.
 
 ArviZ 1.4.0 has 59 functions for statistics and 38 for plots, apart from its classes and helpers. Match its range of
 questions and do not copy its functions one by one. Some answer the same question twice, some serve Python's data
-structures, and a few give results that are easy to misread. The [coverage tables](#what-each-arviz-function-becomes)
-account for every one.
+structures, and a few give results that are easy to misread. The [review](bayesian-exploration-review.md#statistics)
+accounts for every one.
 
 - **Much of the calculation exists.** `Axiotypic.Bayesian` already has convergence checks, leave-one-out scores,
   calibration values and prior sensitivity. The largest gaps are a readable summary, a single check of the sampler,
@@ -73,8 +74,8 @@ Console.WriteLine(chosen.Summary());
 ```
 
 `CheckSampling` and `Quantities` are **new**, and so is a summary that prints as a table. Today
-`Console.WriteLine(fit.Summary()[0])` prints one line of 397 characters, with up to 16 digits for each number. The
-same numbers should print like this. They come from a run of the model above with 4 chains of 1,000 draws:
+`Console.WriteLine(fit.Summary()[0])` prints one line of 397 characters, with up to 16 digits for each number. The same
+numbers should print like this. They come from a run of the model above with 4 chains of 1,000 draws:
 
 ```text
              mean     sd      5%     95%   mcse  ess bulk  ess tail   rhat
@@ -160,8 +161,8 @@ has no divergences, energy or model. It therefore has no `CheckSampling`, and a 
 
 ## The same session in F#
 
-F# uses the same types, and starts here from the same `model`, `fit` and second model. The Bayesian and Plot modules that
-exist today cover the pipelines, so this needs no new F# package.
+F# uses the same types, and starts here from the same `model`, `fit` and second model. The Bayesian and Plot modules
+that exist today cover the pipelines, so this needs no new F# package.
 
 ```fsharp
 open System.IO
@@ -219,21 +220,21 @@ let stan =
 printfn $"{stan.Quantities.Summary()}"
 ```
 
-Both sessions [compile against stand-ins](bayesian-exploration-plan.md#what-the-trials-showed) for the new types. That
+Both sessions [compile against stand-ins](bayesian-exploration-review.md#what-the-trials-showed) for the new types. That
 checks the calls and not the results.
 
 ## The design
 
 ### Choose quantities with ordinary code
 
-ArviZ passes text such as `var_names=["theta"]`, `filter_vars="like"` and `coords={"school": "A"}` to every function.
-C# has LINQ and F# has `Seq`, so one **new** property is enough:
+ArviZ passes text such as `var_names=["theta"]`, `filter_vars="like"` and `coords={"school": "A"}` to every function. C#
+has LINQ and F# has `Seq`, so one **new** property is enough:
 
 ```csharp
-IReadOnlyList<DrawQuantity> DrawSet.Quantities { get; }
+IReadOnlyList<ElementDraws> DrawSet.Quantities { get; }
 ```
 
-A `DrawQuantity` is one number that varies across the draws, such as `theta[A]`. It has its variable, its position, the
+An `ElementDraws` is one number that varies across the draws, such as `theta[A]`. It has its variable, its position, the
 name of its element and its draws. It also has the statistics that need one quantity: `Density`, `MonteCarloError` and
 `Autocorrelation`. Every table and figure takes a sequence of quantities.
 
@@ -289,6 +290,11 @@ say so.
 | Bulk and tail ESS | At least 100 for each chain, so 400 for four | The default of ArviZ. The same paper asks for more than 400 in all, and advises four chains or more. |
 | E-BFMI | At least 0.3 for each chain | The default of ArviZ |
 
+A warning often means only that the run was too short. In a
+[simulation](bayesian-exploration-review.md#how-often-the-limits-warn-about-a-good-sampler) of correct but slow chains
+with a true ESS of 1,000, the R-hat of about 1 quantity in 100 passed the limit. So each finding says what to do next,
+and for a high R-hat that starts with a longer run.
+
 The Bayesian guide says today that E-BFMI has no limit and gives no warning. A limit there is a change of policy, so it
 is one of the [decisions](#decisions) below.
 
@@ -315,78 +321,24 @@ Python users often explore a model in a notebook. The usual .NET notebook is no 
 deprecated in March 2026, and its [engine is archived](https://github.com/dotnet/interactive). Design for F# scripts and
 for C# apps in one file. That is why the summary must print well as text, and why a figure must take one line to save.
 
-## What each ArviZ function becomes
-
-The counts come from the public functions of ArviZ 1.4.0. "On request" means that the function is worth adding when a
-user needs it, and the plan reserves no time for it.
-
-### Statistics
-
-| Group | Number | ArviZ functions | In .NET |
-| --- | ---: | --- | --- |
-| **Available** | 13 | `mean`, `std`, `var`, `median`, `eti`, `rhat`, `bfmi`, `get_log_likelihood`, `loo`, `loo_i`, `loo_pit`, `psense`, `psense_summary` | `Summary`, `Quantile`, `Ebfmi`, `LogLikelihood`, `Loo`, `LooPit` and `Sensitivity`. The variance is the square of the standard deviation. |
-| **Extend** | 6 | `summary` | The table above, with options |
-| | | `mcse`, `ess` | Add errors for a quantile, a probability, the median and the standard deviation, and the ESS that they need. Share this with the [replication plan](statistical-replication-plan.md#phase-4-broaden-the-supported-models). |
-| | | `hdi` | `ShortestInterval` gives one interval. Add the version that can give several, for a posterior with more than one peak. |
-| | | `compare` | `ModelRanking`, for any number of models, with weights |
-| | | `reloo` | `RefitFlagged`. Today the caller refits and passes the scores to `WithExactRefits`. |
-| **Add** | 24 | `diagnose` | `CheckSampling` |
-| | | `kde`, `histogram`, `ecdf`, `qds`, `mode`, `mad`, `iqr` | Numerics |
-| | | `text_ppc_pit`, `text_loo_pit` | A test that PIT values are spread evenly, with a result that prints as a sentence |
-| | | `metrics`, `loo_metrics`, `loo_score`, `loo_expectations`, `bayesian_r2`, `residual_r2`, `loo_r2` | Methods on `PredictiveCheck` and on the LOO result. Learning has the plain errors of point predictions. |
-| | | `kaplan_meier`, `generate_survival_curves` | A survival curve in Numerics, applied to the observed and the simulated data |
-| | | `loo_kfold`, `lfo_cv`, `lfo_score` | `CrossValidate`, and a method that predicts later rows from earlier ones |
-| | | `loo_moment_match` | An option of `RefitFlagged` that repairs a score without a new fit where it can |
-| | | `weight_predictions` | A mix of predictions by the weights of a `ModelRanking` |
-| **On request** | 15 | `loo_subsample`, `update_subsample`, `loo_approximate_posterior`, `log_lik_nonfactorized` | For very large data, approximate fits and dependent outcomes |
-| | | `rhat_nested`, `thin`, `loo_influence`, `loo_resample` | For many short chains, and for a closer look at LOO |
-| | | `kde2d`, `histogram2d`, `hexbin`, `wasserstein`, `kl_divergence` | A scatter plot with see-through points covers most uses of the first three |
-| | | `ci_in_rope` | The share of an interval inside a region that counts as no effect. `fit["mu"].Probability(value => Math.Abs(value) < 0.1)` already answers a clearer question: how probable is that region? |
-| | | `bayes_factor` | See the [decisions](#decisions) |
-| **Leave out** | 1 | `get_function` | It finds a function by its name |
-
-### Plots
-
-The groups depend on what Plot must learn to draw first.
-
-| Group | Number | ArviZ functions |
-| --- | ---: | --- |
-| **Marks that Plot has**, for one quantity in each figure | 9 | `plot_trace`, `plot_energy`, `plot_khat`, `plot_dist`, `plot_prior_posterior`, `plot_ess`, `plot_ess_evolution`, `plot_mcse`, `plot_ppc_tstat` |
-| **Steps and bands** | 13 | `plot_rank`, `plot_ecdf_pit`, `plot_ppc_pit`, `plot_loo_pit`, `plot_dgof`, `plot_convergence_dist`, `plot_autocorr`, `plot_ppc_pava`, `plot_ppc_pava_residuals`, `plot_loo_pava`, `plot_lm`, `plot_psense_quantities`, `plot_ppc_censored` |
-| **Ranges beside a list of names** | 4 | `plot_forest`, `plot_compare`, `plot_ppc_interval`, `plot_loo_interval` |
-| **See-through lines, filled areas and a square root scale** | 4 | `plot_ppc_dist`, `plot_parallel`, `plot_ridge`, `plot_ppc_rootogram` |
-| **A grid of panels** | 7 | `plot_trace_dist`, `plot_rank_dist`, `plot_dgof_dist`, `plot_ppc_dist_pit`, `plot_pair`, `plot_pair_focus`, `plot_psense_dist` |
-| **On request** | 1 | `plot_bf` |
-
-`combine_plots`, `PlotCollection` and `PlotMatrix` arrange several plots, and the grid does that work. `add_lines` and
-`add_bands` add a layer to a plot. `Panel.Add` already does that for any mark that Plot has.
-
-### Data and settings
-
-| ArviZ | In .NET |
-| --- | --- |
-| `from_dict`, `from_cmdstanpy`, `from_emcee`, `from_numpyro` and similar | `ExternalDraws.Create`, from arrays. Read the CSV files of Stan on request. |
-| `from_netcdf`, `from_zarr` | None. Use the [saved format](saved-files.md) between .NET programs, and the ArviZ export for Python. |
-| `dataset_to_dataframe`, `extract` | `ToDataFrame` on a table, and `Quantities` |
-| `SamplingWrapper`, which lets ArviZ refit a model of another library | None. The model can refit itself. |
-| Accessors, plotting backends, `rc_context`, example data and citations | None. They serve Python's data structures and its choice of plotting libraries. |
-
 ## Decisions
 
-Each one has a recommendation. The first three hold up work.
+Each one has a recommendation. The first two hold up work.
 
 1. **Should `CheckSampling` have default limits?** Yes, with the values above, visible in `SamplingCheckOptions`. People
-   who need this method most are the least likely to know what limits to choose. The risk is that a pass looks like
-   proof, so the result says which checks ran.
+   who need this method most are the least likely to know what limits to choose. There are two risks. A pass can look
+   like proof, so the result says which checks ran. And a model with many quantities will often give a warning when
+   nothing is wrong, so each finding gives the value and what to do next. A looser limit has a cost too. In the [funnel
+   trial](https://github.com/axiotypic/axiotypic-dotnet/issues/666), all 20 fits that rarely or never reached one tail
+   had an R-hat above 1.01, and 5 of them were at or below 1.05.
 
 2. **May `fit.Summary()` return a new type?** It returns `IReadOnlyList<ElementSummary>` today. A `SummaryTable` that
    implements the same interface keeps nearly all source code working, and prints as a table. Compiled callers must be
    rebuilt, so this is a [breaking change](versioning.md#version-numbers). The alternative is a second method with a
    similar name, which would leave the unreadable one as the obvious choice.
 
-3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes, if [the rename of the `Plot`
-   class](https://github.com/axiotypic/axiotypic-dotnet/issues/602) comes first. In a trial, a file in the namespace
-   `Axiotypic.Bayesian.Reports` could not call `Plot.Points`, because the compiler read `Plot` as the new namespace.
+3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to
+   clash with a class named `Plot`, which is now [`Plots`](https://github.com/axiotypic/axiotypic-dotnet/issues/602).
 
 4. **Should we calculate a Bayes factor?** Not at first. A Bayes factor compares how well two models predicted the data
    before seeing them. The method in ArviZ divides the posterior density at one point by the prior density there. The
@@ -395,8 +347,9 @@ Each one has a recommendation. The first three hold up work.
    more common question, which model predicts better.
 
 5. **Is the full range the right target?** Only as a map. The first release needs the summary, the sampler check, the
-   predictive check, the ranking, and figures for ranks, forests, simulated data and PIT values. Use of those should
-   decide what comes next. The on-request list is there so that nobody builds a function only because ArviZ has it.
+   predictive check, the ranking, and figures for ranks, forests, rankings, simulated data and PIT values. Use of those
+   should decide what comes next. The on-request list is there so that nobody builds a function only because ArviZ has
+   it.
 
 ## Sources
 
@@ -407,7 +360,7 @@ the numbers. If anyone does copy code, keep its notice.
 | --- | --- |
 | R-hat, ESS and rank plots | [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221) |
 | E-BFMI | [Betancourt 2016](https://arxiv.org/abs/1604.00695) |
-| Bands for ranks and PIT values | [Säilynoja et al. 2022](https://doi.org/10.1007/s11222-022-10090-6) |
+| Bands for the ranks of several chains, and for independent PIT values | [Säilynoja et al. 2022](https://doi.org/10.1007/s11222-022-10090-6) |
 | Tests of LOO-PIT values, which depend on each other | [Tesso et al. 2026](https://arxiv.org/abs/2603.02928) |
 | Which predictive check suits which data | [Säilynoja et al. 2026](https://doi.org/10.54337/jovi.v1i1.11478) |
 | Calibration curves | [Dimitriadis et al. 2021](https://doi.org/10.1073/pnas.2016191118) |
