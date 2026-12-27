@@ -58,6 +58,63 @@ public sealed class ArithmeticOperatorGenerationTests : ValueTypeGenerationTests
     {
     }
 
+    [Fact]
+    public void A_previous_consumer_runs_against_a_regenerated_wrapper_without_recompilation()
+    {
+        // Compile the caller against an external implementation of the original arithmetic contract.
+        // Only the comparable members come from the generator in this reference assembly.
+        var name = "External" + Guid.NewGuid().ToString("N");
+        var previous = CompilationHelper.RunValuesSourceGenerator(CompilationHelper.CreateCompilation("""
+            using Axiotypic.Values;
+
+            [ComparableValue(MaxSerializedCharLength = 11)]
+            public readonly partial struct Delta : IAddableValue<Delta, int>
+            {
+                public static bool IsValidValue(int value) => true;
+                public static Delta operator +(Delta a, Delta b) => (Delta)(a._value + b._value);
+                public static Delta operator -(Delta a, Delta b) => (Delta)(a._value - b._value);
+                public static Delta operator ++(Delta value) => (Delta)(value._value + 1);
+                public static Delta operator --(Delta value) => (Delta)(value._value - 1);
+                public static Delta operator +(Delta value) => value;
+                public static Delta operator -(Delta value) => (Delta)(-value._value);
+            }
+            """, assemblyName: name));
+        Assert.Empty(previous.Diagnostics);
+        Assert.Empty(previous.NewCompilation.GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var consumer = CompilationHelper.CreateCompilation("""
+            using Axiotypic.Values;
+
+            public static class Consumer
+            {
+                private static T Negate<T>(T value) where T : struct, IAddableValue<T, int> => -value;
+
+                public static int Run()
+                {
+                    Delta sum = (Delta)5 + (Delta)2;
+                    int result = Negate(sum) + -(Delta)1;
+                    return result;
+                }
+            }
+            """, [previous.NewCompilation.ToMetadataReference()]);
+        var caller = CompilationHelper.EmitAndLoad(consumer);
+
+        var current = CompilationHelper.RunValuesSourceGenerator(CompilationHelper.CreateCompilation("""
+            using Axiotypic.Values;
+
+            [AddableValue(RejectDefault = true, MaxSerializedCharLength = 11)]
+            public readonly partial struct Delta : IAddableValue<Delta, int>, INegatableValue<Delta>
+            {
+                public static bool IsValidValue(int value) => true;
+            }
+            """, assemblyName: name));
+        Assert.Empty(current.Diagnostics);
+        var library = CompilationHelper.EmitAndLoad(current.NewCompilation);
+
+        Assert.Equal(-8, caller.GetType("Consumer")!.GetMethod("Run")!.Invoke(null, null));
+        GC.KeepAlive(library);
+    }
+
     [Theory]
     [InlineData("Step", "5", "15", "-5", "-5")]
     [InlineData("BigInteger", "5", "6", "4", "-5")]
