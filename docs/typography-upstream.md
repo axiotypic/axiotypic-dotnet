@@ -81,6 +81,34 @@ change a reference value merely to match a new implementation. A change in glyph
 Explain such changes to users even if the public signatures are unchanged. Roll back a regression by reverting the
 commit and releasing the next shared version.
 
+## Maintenance guide and test
+
+One person maintains the fork for now. Before the first release, write down what that person knows in
+`typography/Maintenance.md`, and test that the guide is enough.
+
+The guide covers:
+
+- which file decides each step from text to placed glyphs
+- how to find what we changed since the fork, why, and which tests protect it. `git log` holds this, so do not copy it
+- how to build, run the tests and read a case that fails
+- how to [check and update the reference values](../typography/test/Axiotypic.Typography.Tests/ReferenceValues/README.md#check-or-update-the-values)
+- how to [take an upstream change](#taking-an-upstream-change), move to a new Unicode version and carry on if an upstream
+  project ends
+
+The owner then tests it in a fresh clone, with only the guide and no copy of the upstream source:
+
+1. Build the family, run its tests and check the reference values.
+2. Pick one reference case and explain which file decides each step of its result.
+3. Make a small change that the guide does not describe. Say which cases will change before running the tests, and
+   compare.
+4. Add to the guide whatever was missing, and repeat the step that needed it.
+
+Record the date, the commit, the change from step 3 and what the guide lacked in the pull request that publishes the
+packages.
+
+This shows that the guide is complete enough to work from. It does not show that another person could take over. If a
+second maintainer joins, ask that person to run the same test.
+
 ## Notices and distribution
 
 Review [SharpAstro's license at the pinned revision](https://github.com/SharpAstro/Fonts.Lib/blob/65775137a7d716babd806a7e3e2272225644741b/LICENSE)
