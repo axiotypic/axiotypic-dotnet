@@ -4,7 +4,8 @@ This library composes statistical figures from [Numerics][numerics] data and dra
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
 Use the bundled DejaVu Sans face or supply a text style. Load only trusted fonts. Labels use one horizontal line.
-The preview declines right-to-left text, paragraph layout and color fonts. Export supports SVG and excludes PNG.
+The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
+[Axiotypic.Drawing.Raster][raster] for [pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the proposed C# and F#
 calls.
@@ -267,6 +268,34 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
+## Export a PNG
+
+Add the `Axiotypic.Drawing.Raster` package to the application. Reuse the `layout` from the successful branch
+of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from the 640 × 480 page, keeping
+the same ticks, labels and margins.
+
+```csharp
+using Axiotypic.Drawing.Raster;
+
+static void WritePng(PlotLayout layout)
+{
+    using var png = File.Create("dose.png");
+    PngWriter.Write(layout.Picture, png, scale: 2);
+}
+```
+
+```fsharp
+open Axiotypic.Drawing.Raster
+
+let writePng (layout: PlotLayout) =
+    use png = File.Create "dose.png"
+    PngWriter.Write(layout.Picture, png, scale = 2.)
+```
+
+`PngWriter.Write` leaves the stream open. For pixels in memory, call `Rasterizer.Render(layout.Picture)` and
+dispose the bitmap after reading its rows. [Raster][raster] also accepts a caller-owned buffer. For interactive
+figures in the browser, use SVG to avoid rendering a dense bitmap on the UI thread.
+
 ## Count observations and draw intervals
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
@@ -513,5 +542,6 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
 [drawing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md
+[raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
 [typography]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md
 [plot.fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.FSharp/README.md

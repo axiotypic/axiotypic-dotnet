@@ -27,10 +27,10 @@ internal static class CoverageJson
     private static readonly Dictionary<string, CoverageJsonTypeCase> s_cases =
         CreateCases().ToDictionary(c => c.Tag, StringComparer.Ordinal);
 
-    /// <summary>Gets the sample of each of the 35 element types.</summary>
+    /// <summary>Gets the sample of each element type supported by JSON.</summary>
     public static IReadOnlyCollection<CoverageJsonTypeCase> Cases => s_cases.Values;
 
-    /// <summary>Gets the 35 type tags.</summary>
+    /// <summary>Gets the type tags supported by JSON.</summary>
     public static TheoryData<string> Tags
     {
         get
@@ -46,7 +46,7 @@ internal static class CoverageJson
         }
     }
 
-    /// <summary>Gets each of the 35 type tags with each of the two shared option sets.</summary>
+    /// <summary>Gets each supported type tag with each of the two shared option sets.</summary>
     public static TheoryData<string, string> TagsWithOptions
     {
         get
@@ -252,6 +252,14 @@ internal static class CoverageJson
                 ("line\nbreak\ttab", "\"line\\nbreak\\ttab\""),
                 ("\u00e9<>&'+", "\"\u00e9<>&'+\""),
                 ("\uD83D\uDE00", "\"\\uD83D\\uDE00\"")),
+            new CoverageJsonTypeCase<NaValue<decimal>>(
+                SeriesDataTypeLabel.NaDecimal,
+                (0m, "0"),
+                (NaValue<decimal>.Na, "null"),
+                (12.50m, "12.50"),
+                (1.0000000000000001m, "1.0000000000000001"),
+                (decimal.MinValue, "-79228162514264337593543950335"),
+                (decimal.MaxValue, "79228162514264337593543950335")),
             new CoverageJsonTypeCase<NaFloat<double>>(
                 SeriesDataTypeLabel.NaFloat64,
                 (1.5, "1.5"),

@@ -10,6 +10,9 @@ The trial changes only the weighting of observations and when the sampler instal
 use [diagonal Fisher adaptation](Fisher.md), the same initial search and dual averaging. The public sampler still
 estimates position variance in expanding windows. The original comparison and `--fisher` retain their previous modes.
 
+Use `--schedules` for this six-seed trial. The [three-seed trial](Schedule.md) uses `--schedule`, a slower discount
+of exp(−2/t) and a first refresh at the end of the first window. Compare each trial with its own windowed control.
+
 ## Weighting
 
 Start with zero weight after the initial step-only buffer. Number eligible transitions t from one. Pair each selected

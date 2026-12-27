@@ -9,21 +9,32 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Modeling;
 
 /// <summary>Writes and reads the <c>axiotypic.run-record</c> format.</summary>
-/// <remarks>The plan is an array of bytes, which are the text that the plan has in a file of its own.</remarks>
+/// <remarks>Each plan is an array of bytes, which are the text that the plan has in a file of its own.</remarks>
 internal static class RunFormat
 {
     private const string PlanArray = "plan";
+    private const string EarlierPlanArray = "earlierPlan";
 
     private static readonly SavedFormat s_format = new("axiotypic.run-record", 1, SavedElementType.UInt8);
 
     public static void Save(Stream destination, RunRecord record, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
-        using var plan = new MemoryStream();
-        record.Plan.Save(plan, limits);
-        var bytes = plan.ToArray();
-        SavedFile.Write(destination, s_format, SavedTrainingData.Derived, writer => Write(writer, record),
-            [SavedArray.Create<byte>(PlanArray, bytes, bytes.Length)], limits);
+        List<SavedArray> plans = [CreateArray(PlanArray, record.Plan)];
+        if (record.Request.Parent is { PlanChange: not null } parent)
+        {
+            plans.Add(CreateArray(EarlierPlanArray, parent.Plan));
+        }
+
+        SavedFile.Write(destination, s_format, SavedTrainingData.Derived, writer => Write(writer, record), plans, limits);
+
+        SavedArray CreateArray(string name, AnalysisPlan plan)
+        {
+            using var text = new MemoryStream();
+            plan.Save(text, limits);
+            var bytes = text.ToArray();
+            return SavedArray.Create<byte>(name, bytes, bytes.Length);
+        }
     }
 
     public static RunRecord Load(Stream source, SavedFileLimits limits)
@@ -36,16 +47,20 @@ internal static class RunFormat
             throw SavedFileError.Load(SavedFileError.InvalidValue, "A record holds values from the rows, but this file says otherwise.");
         }
 
-        var planField = root.Required("plan");
-        if (file.Array(planField) is not SavedArray<byte> { Shape.Count: 1 } bytes)
-        {
-            throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The array at {planField.Path} has the wrong shape.");
-        }
+        return Read(root, ReadPlan(root.Required("plan")), ReadPlan);
 
-        // A plan of its own can be incomplete, but no study can be bound to one.
-        var plan = PlanFormat.Load(bytes.Values.Span, limits);
-        return plan.Sample is { } sample && plan.Methods.Count > 0 && !plan.InputsWithoutUnit.Any() ? Read(root, plan, sample)
-            : throw planField.Invalid("a plan with a sample rule, a method and a unit for each number");
+        AnalysisPlan ReadPlan(SavedField field)
+        {
+            if (file.Array(field) is not SavedArray<byte> { Shape.Count: 1 } bytes)
+            {
+                throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The array at {field.Path} has the wrong shape.");
+            }
+
+            // A plan of its own can be incomplete, but no study can be bound to one.
+            var plan = PlanFormat.Load(bytes.Values.Span, limits);
+            return plan is { Sample: not null, Methods.Count: > 0 } && !plan.InputsWithoutUnit.Any() ? plan
+                : throw field.Invalid("a plan with a sample rule, a method and a unit for each number");
+        }
     }
 
     private static void Write(Utf8JsonWriter writer, RunRecord record)
@@ -105,6 +120,15 @@ internal static class RunFormat
 
             writer.WriteEndArray();
             writer.WriteString("evidence", parent.Evidence);
+            if (parent.PlanChange is { } change)
+            {
+                writer.WriteStartObject("planChange");
+                SavedJson.WriteReference(writer, "plan", EarlierPlanArray);
+                writer.WriteString("kind", SavedWord.Of(change.Kind));
+                writer.WriteString("reason", change.Reason);
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -179,13 +203,14 @@ internal static class RunFormat
         }
     }
 
-    private static RunRecord Read(SavedField root, AnalysisPlan plan, SampleRule sample)
+    private static RunRecord Read(SavedField root, AnalysisPlan plan, Func<SavedField, AnalysisPlan> readPlan)
     {
+        var sample = plan.Sample!;
         var study = root.Required("study");
         study.CheckObject("id", "revision", "rows", "rowFingerprint", "observedCellFingerprint");
         var rowsField = study.Required("rows");
         var rows = rowsField.Integer<int>();
-        var request = ReadRequest(root.Required("request"), plan, sample);
+        var request = ReadRequest(root.Required("request"), plan, readPlan);
         var hasGrid = sample.GroupColumn is not null;
         if ((request.ExpectedGrid is not null) != hasGrid)
         {
@@ -231,17 +256,17 @@ internal static class RunFormat
     private static string ReadFingerprint(SavedField field, bool isRows) => field.Text() is var text && StudyFingerprint.IsValid(text, isRows)
         ? text : throw field.Invalid("a fingerprint from a rule that this version knows");
 
-    private static RunRequest ReadRequest(SavedField field, AnalysisPlan plan, SampleRule sample)
+    private static RunRequest ReadRequest(SavedField field, AnalysisPlan plan, Func<SavedField, AnalysisPlan> readPlan)
     {
         field.CheckObject("seed", "grid", "parent");
         var request = RunRequest.Create(ReadSeed(field.Required("seed")),
-            field.Optional("parent") is { } parentField ? ReadParent(parentField, plan, sample) : null);
+            field.Optional("parent") is { } parentField ? ReadParent(parentField, plan, readPlan) : null);
         if (field.Optional("grid") is not { } gridField)
         {
             return request;
         }
 
-        if (sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
+        if (plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
         {
             throw gridField.Invalid("no grid, because the plan has no rule that uses one");
         }
@@ -267,41 +292,70 @@ internal static class RunFormat
         ulong.TryParse(field.Text(), NumberStyles.None, CultureInfo.InvariantCulture, out var seed) &&
         seed.ToString(CultureInfo.InvariantCulture) == field.Text() ? seed : throw field.Invalid("a whole number from 0 to 2^64 - 1 as text");
 
-    /// <summary>Reads the earlier run. A study can only replicate a run of its own plan, so the file does not repeat the plan.</summary>
-    private static ParentRun ReadParent(SavedField field, AnalysisPlan plan, SampleRule sample)
+    /// <summary>Reads the earlier run. The file has its plan only if that differs from the plan of the study.</summary>
+    private static ParentRun ReadParent(SavedField field, AnalysisPlan plan, Func<SavedField, AnalysisPlan> readPlan)
     {
-        field.CheckObject("study", "revision", "seed", "rowFingerprint", "observedCellFingerprint", "randomizedMethods", "evidence");
-        var cells = field.Optional("observedCellFingerprint");
-        if (cells is not null != sample.GroupColumn is not null)
+        field.CheckObject("study", "revision", "seed", "rowFingerprint", "observedCellFingerprint", "randomizedMethods", "evidence", "planChange");
+        var earlier = plan;
+        PlanChange? change = null;
+        if (field.Optional("planChange") is { } changeField)
         {
-            throw field.Invalid("a fingerprint of the observed cells if the plan has a grid, and none if it does not");
+            changeField.CheckObject("plan", "kind", "reason");
+            earlier = readPlan(changeField.Required("plan"));
+            change = new PlanChange(SavedWord.Read<PlanChangeKind>(changeField.Required("kind")), changeField.Required("reason").NonblankText());
+        }
+
+        var cells = field.Optional("observedCellFingerprint");
+        if (cells is not null != earlier.Sample!.GroupColumn is not null)
+        {
+            throw field.Invalid("a fingerprint of the observed cells if the earlier plan has a grid, and none if it does not");
         }
 
         var namesField = field.Required("randomizedMethods");
         var names = namesField.Items(item => item.NonblankText());
         var known = names.ToHashSet(StringComparer.Ordinal);
-        var methods = plan.Methods.Where(method => method.IsRandomized && known.Contains(method.Id)).ToArray();
+        var methods = earlier.Methods.Where(method => method.IsRandomized && known.Contains(method.Id)).ToArray();
         return methods.Select(method => method.Id).SequenceEqual(names, StringComparer.Ordinal)
-            ? new ParentRun(plan, field.Required("study").NonblankText(), field.Required("revision").NonblankText(), ReadSeed(field.Required("seed")),
+            ? new ParentRun(earlier, field.Required("study").NonblankText(), field.Required("revision").NonblankText(), ReadSeed(field.Required("seed")),
                 ReadFingerprint(field.Required("rowFingerprint"), isRows: true), cells is { } text ? ReadFingerprint(text, isRows: false) : null,
-                methods, field.Required("evidence").NonblankText())
-            : throw namesField.Invalid("methods of the plan that draw random numbers, in the order of the plan");
+                methods, field.Required("evidence").NonblankText(), change)
+            : throw namesField.Invalid("methods of the earlier plan that draw random numbers, in the order of that plan");
     }
 
     /// <summary>Requires the issues that the binder gives for this earlier run, because the file has all that it compares.</summary>
     private static void CheckParentNotes(SavedField field, RunIssue[] notes, AnalysisPlan plan, RunRequest request, string rowFingerprint,
         string? cellFingerprint)
     {
-        var parent = request.Parent;
-        if (parent?.RowFingerprint == rowFingerprint && parent.ObservedCellFingerprint != cellFingerprint)
+        IEnumerable<string> overlaps = [];
+        var comparison = new List<RunIssueCode>();
+        if (request.Parent is { } parent)
         {
-            throw SavedFileError.Load(SavedFileError.InvalidValue, "The earlier run has the same rows as the study, and other observed cells.");
+            var differences = PlanDifference.Find(parent.Plan, plan);
+            if (parent.PlanChange is not null != differences.Count > 0)
+            {
+                throw SavedFileError.Load(SavedFileError.InvalidValue, "The file has a reason for a change of plan, and the two plans are the same.");
+            }
+
+            var canCompareCells = ParentRun.CanCompareCells(plan, differences);
+            if (canCompareCells && parent.RowFingerprint == rowFingerprint && parent.ObservedCellFingerprint != cellFingerprint)
+            {
+                throw SavedFileError.Load(SavedFileError.InvalidValue, "The earlier run has the same rows as the study, and other observed cells.");
+            }
+
+            overlaps = parent.FindOverlaps(plan, request.Seed).Select(overlap => overlap.Method.Id);
+            if (differences.Count > 0)
+            {
+                comparison.Add(RunIssueCode.PlanChanged);
+            }
+
+            if (parent.FindReuse(rowFingerprint, cellFingerprint, canCompareCells) is { } reuse)
+            {
+                comparison.Add(reuse);
+            }
         }
 
-        var overlaps = parent?.FindOverlaps(plan, request.Seed).Select(overlap => overlap.Method.Id) ?? [];
-        var reuse = parent?.FindReuse(rowFingerprint, cellFingerprint);
         if (!notes.Where(note => note.Scope == IssueScope.Method).Select(note => note.MethodId).SequenceEqual(overlaps, StringComparer.Ordinal) ||
-            !notes.Where(note => note.Scope == IssueScope.Comparison).Select(note => note.Code).SequenceEqual(reuse is { } code ? [code] : []))
+            !notes.Where(note => note.Scope == IssueScope.Comparison).Select(note => note.Code).SequenceEqual(comparison))
         {
             throw field.Invalid("the notes that a comparison with the earlier run gives, and no others about it");
         }
@@ -315,7 +369,8 @@ internal static class RunFormat
         {
             item.CheckObject("code", "message", "column", "estimand", "method");
             var code = SavedWord.Read<RunIssueCode>(item.Required("code"));
-            var note = new RunIssue(code, item.Required("message").NonblankText(), code is RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap)
+            var note = new RunIssue(code, item.Required("message").NonblankText(),
+                code is RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap)
             {
                 Column = item.Optional("column")?.NonblankText(),
                 EstimandId = item.Optional("estimand")?.NonblankText(),
@@ -326,7 +381,8 @@ internal static class RunFormat
             {
                 RunIssueCode.TransformLearned => number is { IsLearned: true } && note.EstimandId is null,
                 RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && estimands.Contains(id) && (note.Column is null || number is not null),
-                RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap => note is { Column: null, EstimandId: null },
+                RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap =>
+                    note is { Column: null, EstimandId: null },
                 _ => false,
             };
             return isPossible ? note : throw item.Invalid("a note that a study can have under this plan");

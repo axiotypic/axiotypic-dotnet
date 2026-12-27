@@ -95,7 +95,7 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 | --- | --- |
 | `Axiotypic.Numerics` | Series, data frames, matrices, linear algebra, random numbers, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
 | `Axiotypic.Numerics.Distributions` | [Probability distributions](#distributions) |
-| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
 | `Axiotypic.Numerics.Integration` | [Numerical integration](#numerical-integration) |
 | `Axiotypic.Numerics.DifferentialEquations` | [Ordinary differential equations](#ordinary-differential-equations) |
@@ -166,7 +166,7 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 
 Mode requires at least one value. A missing value makes the mode missing too. For example, the mode of 1, 2, 2 and
 NaN is NaN. A missing value is one that the element type reports as `IsNaN`, which covers floating NaN and the NA of
-`NaInt<T>` and `NaFloat<T>`. `NaValue<T>` is not a numeric type, so it has no mode here. Other values are compared with
+`NaInt<T>` and `NaFloat<T>`. `Mode` needs `INumberBase<T>`, which `NaValue<T>` lacks. Other values are compared with
 `EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins. The result
 is converted only after the mode is chosen. The input is read at most once, stopping at the first missing value, and
 the count map uses memory proportional to its distinct values. Above 1,000 distinct values the map uses hash codes
@@ -241,6 +241,113 @@ same has neither, and gives NaN.
 
 `Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A statistic
 that needs more values than the sample has is NaN. A missing value makes every statistic except the count NaN.
+
+## Shape of a sample
+
+These statistics are for figures and summaries. They are in `Axiotypic.Numerics.Statistics`, and each accepts a span,
+a rank-one tensor or a series.
+
+| Call | Result |
+| --- | --- |
+| `EmpiricalDistribution.Create(sample)` | The share of the values at or below each point |
+| `SampleShape.QuantileDots(sample, count)` | Positions of dots that each stand for an equal share of the values |
+| `SampleShape.BinEdges(sample)` | Edges for the bins of a histogram |
+| `SampleShape.MedianAbsoluteDeviation(sample)` | The median distance of the values from their median |
+| `SampleShape.InterquartileRange(sample)` | The distance between the quantiles at 0.25 and 0.75 |
+
+```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Statistics;
+
+double[] sample = [3, 1, 2, 3, 3];
+var distribution = EmpiricalDistribution.Create(sample);
+// Points: 1, 2, 3. Probabilities: 0.2, 0.4, 1.
+var share = distribution.CumulativeProbability(2.5);                       // 0.4
+var weighted = EmpiricalDistribution.Create([5, 1, 5], [1.0, 2.0, 1.0]);   // 0.5 at 1, and 1 at 5
+var dots = SampleShape.QuantileDots([4, 1, 3, 2], 4);                      // 1.375, 2.125, 2.875, 3.625
+var edges = SampleShape.BinEdges(sample);                                  // 0.5, 1.5, 2.5, 3.5
+
+double[] skewed = [1, 2, 3, 4, 100];
+var deviation = SampleShape.MedianAbsoluteDeviation(skewed);               // 1
+var likeSigma = SampleShape.MedianAbsoluteDeviation(skewed, matchNormal: true); // 1.4826
+var range = SampleShape.InterquartileRange(skewed);                        // 4 - 2 = 2
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Statistics
+
+let sample = [| 3.0; 1.0; 2.0; 3.0; 3.0 |]
+let distribution = EmpiricalDistribution.Create(ReadOnlySpan sample)
+let share = distribution.CumulativeProbability 2.5
+let dots = SampleShape.QuantileDots(ReadOnlySpan sample, 20)
+let edges = SampleShape.BinEdges(ReadOnlySpan sample)
+let likeSigma = SampleShape.MedianAbsoluteDeviation(ReadOnlySpan sample, matchNormal = true)
+let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.Weibull)
+```
+
+**Empirical distribution.** Equal values make one point with one larger step. Each weight must be finite and not
+negative, and only the ratios between weights matter. A missing value throws an exception.
+
+**Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
+of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
+
+**Bins.** The bins hold every value of the sample. In Plot, pass the edges to `Bins.Edges`. If every value is a whole
+number, each bin is one wide with that number in its middle, unless this needs more than 1,000 bins. Other values get
+bins of equal width, and their number follows `bins="auto"` in NumPy 2.5, up to 1,000. A missing or infinite value
+throws an exception.
+
+**Median absolute deviation.** It is not scaled unless you set `matchNormal`. The result then estimates the standard
+deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the same factor with more digits.
+
+**Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
+default. A missing value makes this, the median absolute deviation and every dot NaN.
+
+## Density curves
+
+`KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal
+curve centered on it, and averages them. The area under the result is 1 to within 0.0001.
+
+```csharp
+using Axiotypic.Numerics.Statistics;
+
+double[] deviations = [0.2, 0.4, 0.5, 0.9, 1.1, 1.6, 2.5];
+var curve = KernelDensity.Estimate(deviations, new KernelDensityOptions { Lower = 0 });
+ReadOnlyMemory<double> x = curve.Points;   // 512 points from 0 to about 4.14
+ReadOnlyMemory<double> y = curve.Heights;
+var bandwidth = curve.Bandwidth;           // 0.4096
+var mode = curve.Mode;                     // 0.1975, the position of the highest peak
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Statistics
+
+let deviations = [| 0.2; 0.4; 0.5; 0.9; 1.1; 1.6; 2.5 |]
+let curve = KernelDensity.Estimate(ReadOnlySpan deviations, KernelDensityOptions(Lower = 0.0))
+let mode = curve.Mode // 0.1975
+```
+
+- **Limits.** Set `Lower` or `Upper` if the quantity has a limit, such as zero for a standard deviation. Without one, the
+  curve goes past the limit and shows values that cannot occur. With one, the part of each normal curve that would
+  fall outside is [reflected back inside](https://doi.org/10.1080/03610928508828965). The curve is then flat at the limit,
+  so it is less accurate there if the true density is steep.
+- **Bandwidth.** This is the standard deviation of each normal curve. A larger one gives a smoother result and hides
+  more detail. The default, `BandwidthRule.Silverman`, is equation 3.31 of
+  [Silverman (1986)](https://doi.org/10.1201/9781315140919), which R calls `nrd0`. `BandwidthRule.NormalReference` is best
+  for a normal population, and is wider.
+- **Separate peaks.** Both rules choose a bandwidth that is too wide for them. For 1,000 values from two normal
+  populations whose means are 8 standard deviations apart, the default drew the peaks 25% too low in one trial. Set
+  `Bandwidth` to a smaller value and compare the curves.
+- **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
+  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
+  the number of independent values that the sample is worth.
+- **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
+  So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
+- **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
+  long stretches without values, where its height is zero. Join the points with straight lines, and do not assume equal
+  steps.
 
 ## Correlation
 
@@ -1685,8 +1792,9 @@ Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results
 
 ## Missing values
 
-`NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA, and `NaValue<T>` is for
-types that are not numbers, such as `string` and `bool`. `NaValue<T>`, `Trilean` and `DateTime64` come from
+`NaInt<T>`, `NaFloat<T>` and `NaValue<T>` hold a value or NA. `NaFloat<T>` uses NaN for NA. `NaValue<T>` stores
+a separate flag, so a [decimal series](#series-storage) can use the full decimal range. It also works for types
+such as `string` and `bool`. `NaValue<T>`, `Trilean` and `DateTime64` come from
 [Axiotypic.Core](https://github.com/axiotypic/axiotypic-dotnet/blob/main/core/src/Axiotypic.Core/README.md),
 in the `Axiotypic` namespace.
 
@@ -1801,13 +1909,13 @@ uses this distinction to preserve missing rows and reject previously unseen leve
 
 ## Series storage
 
-A series holds one of the 39 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
+A series holds one of the 40 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
 cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation path throws
 `ArgumentException` for any other type before it allocates or copies.
 
-A `decimal` series stores ordinary .NET decimals, including zero and both extrema. It has no missing sentinel and
-`NaValue<decimal>` has no series tag. Typed spans and arrays keep the values unboxed. Reading a decimal through
-`SeriesValue` or a frame row boxes the cell. Use the typed column for repeated calculations.
+A `decimal` series stores ordinary .NET decimals, including zero and both extrema. Use `NaValue<decimal>` when
+a value can be missing. Its default value is NA. Both forms store present decimals unboxed in arrays and spans.
+Reading a present decimal through `SeriesValue` or a frame row boxes it. Use the typed column for repeated calculations.
 
 ```csharp
 var amounts = Series.Create([1m, 1.0000000000000001m]);
@@ -1820,6 +1928,46 @@ including division in a mean. Checked accumulation can overflow even if the fina
 require an explicit binary floating-point result such as `amounts.Quantile<decimal, double>(0.25)`. Conversion can round
 distinct decimals to the same value. The same rules apply to tensor reductions. For F# arrays with units of measure, use
 `Axiotypic.Numerics.FSharp` and `Measured.meanDecimal`.
+
+In this example, one participant paid nothing and the next has no recorded fee. The frame keeps that distinction
+and the two decimal places in `12.50` when it passes through JSON.
+
+```csharp
+using System.Text.Json;
+using Axiotypic;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Serialization;
+
+NaValue<decimal>[] fees = [0m, NaValue<decimal>.Na, 12.50m];
+DataFrame frame = [Series.Create(fees, name: "fee")];
+var options = NumericsJsonSharedOptions.SourceGenerated;
+var json = JsonSerializer.Serialize(frame, options);
+var copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options)!;
+bool missing = copy.Rows[1][0].ToNaDecimal().IsNa;      // true
+byte scale = copy.Rows[2][0].ToNaDecimal().Value.Scale; // 2
+```
+
+```fsharp
+open System.Text.Json
+open Axiotypic
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Serialization
+
+let present (value: decimal) = NaValue<decimal>.op_Implicit(value)
+let fees = [| present 0M; NaValue<decimal>.Na; present 12.50M |]
+let frame = DataFrame.Create(Series.Create(fees, name = "fee"))
+let options = NumericsJsonSharedOptions.SourceGenerated
+let json = JsonSerializer.Serialize(frame, options)
+let copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options) |> nonNull
+let missing = (copy.Rows[1][0]).ToNaDecimal().IsNa // true
+let scale = (copy.Rows[2][0]).ToNaDecimal().Value.Scale // 2
+```
+
+Use `ToDecimal()` for a plain decimal cell and `ToNaDecimal()` for a cell that allows NA. Each rejects the other
+tag. Check `HasValue` before reading `Value`. The series reports numeric data, but `NaValue<decimal>` does not
+implement generic arithmetic. Before calling `Mean` or `SumChecked`, decide how to handle missing values and
+extract the decimals. Here the two recorded fees have a mean of 6.25. Replacing the missing fee with zero
+would count a third fee and lower the mean.
 
 Choose what to share when creating a series or taking a slice. Both mutable and read-only series offer these slices.
 
@@ -1955,12 +2103,17 @@ its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
 be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
 
-The `decimal` tag carries JSON numbers. Series, categories and labels accept only exact decimal values, including
-exponent notation. The reader keeps the scale after applying the exponent, so `12.50` and `1250e-2` both read as
-`12.50`. It drops trailing zeros only when needed to fit the 28-place scale limit or the 96-bit coefficient. An
-out-of-range coefficient, a required scale above 28, a string or a null raises `JsonException`. Use a decimal-aware
-reader when exchanging these numbers with other systems. A `decimal` coordinate of a data point need not be
-exact. The reader rounds it to fit.
+The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
+decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying
+the exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when needed to fit the
+28-place scale limit or the 96-bit coefficient. It accepts `10e-29` as `1e-28` and rejects `1e-29`. A number that
+would require rounding, a quoted number or `"NA"` raises `JsonException`. A `decimal` vector also rejects `null`.
+
+For a bare JSON array of numbers and nulls, call `SeriesValuesJsonReader.ReadNaDecimalValues` on the opening
+bracket. Pass the expected length or `-1` if it is unknown. This reader checks the same precision limits.
+
+Use a decimal-aware reader when exchanging these numbers with other systems. A standalone `NaValue<decimal>` uses
+the configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
 
 Every reader rejects a number outside the declared type's range with `JsonException`. For a whole-number type it also
 rejects a number with a fractional part. A whole number written as `1.0` or `1e3` is accepted and is read from its

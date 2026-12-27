@@ -1,0 +1,31 @@
+<Project>
+  <PropertyGroup>
+    <!-- xUnit limits concurrency through the synchronization context, so keep it in the sample tests. -->
+    <NoWarn>$(NoWarn);CA2007</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Axiotypic.Testing" />
+    <Compile Include="../../../eng/test/SampleProgram.cs" Link="SampleProgram.cs" />
+    <ProjectReference Include="@(SampleLibrary)" ReferenceOutputAssembly="false" />
+    <!-- Keep the same relative paths as the checkout so the scripts can use the same #load directives. -->
+    <Content Include="../../../eng/samples/Sample.fs" Link="eng/samples/Sample.fs" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Build.fsx;../../samples/References.fsx;../../samples/**/*.fs"
+             Link="programs/samples/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="@(Sample)" Link="programs/samples/%(Filename)/%(Filename).fsx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Use Release even for Debug tests. GrowthCurve takes about five times as long with Debug libraries.
+       The last two properties keep a solution build from switching the library dependencies back to Debug. -->
+  <Target Name="StagePrograms" AfterTargets="Build">
+    <PropertyGroup>
+      <FromRelease>Configuration=Release;CurrentSolutionConfigurationContents=;ShouldUnsetParentConfigurationAndPlatform=false</FromRelease>
+    </PropertyGroup>
+    <!-- The Debug build has already run the analyzers. -->
+    <MSBuild Condition=" '$(Configuration)' != 'Release' " Projects="@(SampleLibrary)"
+             Properties="$(FromRelease);RunAnalyzers=false" />
+    <MSBuild Projects="@(SampleLibrary)" Targets="Publish"
+             Properties="$(FromRelease);NoBuild=true;PublishDir=$(TargetDir)programs/samples/bin/" />
+    <!-- The CLI reads file-based apps. Publish for the same runtime as dotnet run. -->
+    <Exec Command='dotnet publish "%(Sample.RelativeDir)%(Sample.Filename).cs" -c Release -p:PublishAot=false -p:RunAnalyzers=$(RunAnalyzers) -o "$(TargetDir)programs/samples/%(Sample.Filename)"' />
+  </Target>
+</Project>

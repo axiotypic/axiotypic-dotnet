@@ -2,7 +2,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#load "../Build.fs"
+#load "../Build.fsx"
 #load "../References.fsx"
 
 // Can a model predict the spread of batch counts and still miss the difference between processes?
@@ -28,45 +28,66 @@ let batches =
             Balanced = fields[4]
         })
 
-let compareScores pair (reference: PredictiveScore option) (candidate: PredictiveScore option) =
+let compareScores predictors pair (reference: PredictiveScore option) (candidate: PredictiveScore option) =
     match reference, candidate with
     | Some first, Some second ->
         let comparison = ModelComparison.Compare(first, second)
         printfn "%s | %.5f | %.5f" pair comparison.ElpdDifference comparison.StandardError
         if comparison.HasWarnings then printfn "Inspect the flagged units before interpreting this comparison."
+        printfn "Batch | Process | Count | Reference ELPD | Candidate ELPD | Change | Reference k | Candidate k"
+        for struct (row, (processName, count)) in comparison.ByUnit<string * int>(predictors) do
+            printfn
+                "%s | %s | %d | %.5f | %.5f | %.5f | %.4f | %.4f"
+                row.RowKeys[0]
+                processName
+                count
+                row.Reference.Elpd
+                row.Candidate.Elpd
+                row.ElpdDifference
+                row.Reference.ParetoK.Value
+                row.Candidate.ParetoK.Value
     | _ -> printfn "%s | unavailable" pair
 
 let run assignment label =
     let group = batches |> Array.map (fun row -> if label row = "A" then 0 else 1)
     let successes = batches |> Array.map _.Successes
     let trials = batches |> Array.map _.Trials
+    let rowKeys = batches |> Array.map _.Key
+    let groups = PredictionGroups(ReadOnlySpan rowKeys, ReadOnlySpan(batches |> Array.map label))
+    let target =
+        ObservationTarget("y", ReadOnlySpan rowKeys, "successes per batch", $"known process with {assignment} labels")
     let counts = Response.Binomial(ReadOnlySpan<int> successes, ReadOnlySpan<int> trials)
 
-    // For two groups of ten, integer multiples of the variance and mean gap preserve ties exactly.
-    let statistics value =
-        let mutable sum, squares, difference = 0., 0., 0.
-        for i in 0 .. group.Length - 1 do
-            let x = value i
-            sum <- sum + x
-            squares <- squares + x * x
-            difference <- difference + (if group[i] = 1 then x else -x)
-        float group.Length * squares - sum * sum, abs difference
-
-    let observedSpread, observedGap = statistics (fun i -> float successes[i])
+    let observedGap =
+        batches |> Array.sumBy (fun row -> if label row = "B" then row.Successes else -row.Successes) |> abs
     let keys = batches |> Array.filter (fun row -> label row = "A") |> Array.map _.Key
     printfn ""
-    printfn "%s | observed gap %.1f | A batches %s" assignment (observedGap / 10.) (String.concat " " keys)
+    printfn "%s | observed gap %.1f | A batches %s" assignment (float observedGap / 10.) (String.concat " " keys)
     printfn
-        "Model | Purpose | Priors | Seed | Prior spread gap | Divergences Depth E-BFMI R-hat Bulk Tail | Posterior spread gap | Expected B-A | LOO ELPD | Warnings"
+        "Model | Purpose | Priors | Seed | Prior spread gap-high gap-low | Divergences Depth E-BFMI R-hat Bulk Tail | Posterior spread gap-high gap-low | Expected B-A | LOO ELPD | Warnings"
 
-    let check (draws: Predictions) =
-        let spread = draws.Probability(fun d -> fst (statistics (fun i -> d["y", i])) >= observedSpread)
-        let gap = draws.Probability(fun d -> snd (statistics (fun i -> d["y", i])) >= observedGap)
-        sprintf "%.5f %.5f" spread gap
+    let check (check: PredictiveCheck) =
+        // Equal group sizes let us compare totals. Integer multiples of the variance and gap keep ties exact.
+        let spread =
+            check.Statistic(fun values ->
+                let mutable sum, squares = 0., 0.
+                for x in values do
+                    sum <- sum + x
+                    squares <- squares + x * x
+                float values.Length * squares - sum * sum)
+        let totals =
+            check.ByGroup(fun values ->
+                let mutable total = 0.
+                for x in values do
+                    total <- total + x
+                total)
+        let gap = totals.Contrast("B", "A", fun b a -> abs (b - a))
+        sprintf "%.5f %.5f %.5f" spread.AtLeastObserved gap.AtLeastObserved gap.AtMostObserved
 
     let examine name purpose priors seed maxDepth (builder: Model) =
+        builder.IdentifyObservations target
         let model = builder.Compile()
-        let prior = check (model.Simulate(model.SamplePrior(8000, seed), seed + 1UL))
+        let prior = check (model.CheckPredictions(model.SamplePrior(8000, seed), "y", seed + 1UL, groups))
         let options =
             NutsOptions(seed + 2UL, Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8, MaxDepth = maxDepth)
         let fit = model.Sample options
@@ -97,7 +118,7 @@ let run assignment label =
             printfn "unavailable | unavailable | unavailable | failed sampling check"
             None
         else
-            let posterior = check (model.Simulate(fit, seed + 3UL))
+            let posterior = check (model.CheckPredictions(fit, "y", seed + 3UL, groups))
             let expected =
                 if name = "separate" then sprintf "%.5f" (fit["difference"].Summary().Mean) else "0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
@@ -136,8 +157,9 @@ let run assignment label =
     separateModel () |> examine "separate" "pilot" "2 x Beta(2,2)" 40UL 1 |> ignore
     let separate = separateModel () |> examine "separate" "candidate" "2 x Beta(2,2)" 30UL 10
 
-    compareScores "varying - common" baseline flexible
-    compareScores "separate - varying" flexible separate
+    let predictors = batches |> Array.map (fun row -> row.Key, (label row, row.Successes)) |> readOnlyDict
+    compareScores predictors "varying - common" baseline flexible
+    compareScores predictors "separate - varying" flexible separate
 
     // The baseline helps explain the change. Only the two candidates are considered for averaging.
     let eligible =
@@ -150,7 +172,7 @@ let run assignment label =
     printfn "Candidates for averaging in ELPD order | %s" (String.concat " " eligible)
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
-printfn "Each batch has ten trials. Spread and gap are inclusive upper-tail shares."
+printfn "Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails)."
 printfn "Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions."
 printfn "4 chains, 500 warm-up steps, 2000 draws per chain, target acceptance 0.8."
 printfn "R-hat is the maximum. E-BFMI and effective sample sizes are minima."

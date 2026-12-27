@@ -479,10 +479,12 @@ Each issue has a `Scope`, which says what it stops.
 | Code | Scope | What it means |
 | --- | --- | --- |
 | `SameStudy` | `Plan` | The new study has the name of the first one. `Bind` throws. |
-| `PlanChanged` | `Plan` | The first study had another plan. `Bind` throws. |
+| `PlanChangeUnexplained` | `Plan` | The first study had another plan, and the request does not say why. `Bind` throws. |
+| `PlanUnchanged` | `Plan` | The request says why the plan was changed, and it was not. `Bind` throws. |
 | `StreamOverlap` | `Method` | The method would draw some of the random numbers of the first run again. Use another seed. The other methods can run. |
+| `PlanChanged` | `Comparison` | The two studies have different plans, and the request says why. Every method can run. |
 | `SuspectedReuse` | `Comparison` | The two studies have the same counts. Every method can run. Find out why before you compare the studies as independent. |
-| `ReuseNotChecked` | `Comparison` | The plan has no grid, so a copy with other keys or another order would not be found. This is a note and blocks nothing. |
+| `ReuseNotChecked` | `Comparison` | The plan has no grid, or the first plan did not describe the same one. The check can miss a copy, such as one with other keys or another order. This is a note and blocks nothing. |
 
 - **Equal counts do not prove a copy, and other counts do not prove independence.** Two small studies can have equal
   counts by chance. The check does not find a copy with one count changed, or a person who took part in both studies.
@@ -490,7 +492,47 @@ Each issue has a `Scope`, which says what it stops.
   both. A comparison that treats them as independent then states the wrong uncertainty.
 - **The check looks at one earlier run.** If that run was itself a replication, compare with the first study separately.
 - **The new record says what it replicates.** `record.Request.Parent` has the name, the fingerprints and the streams of
-  the first study, and your statement. It has none of the estimates. Nothing checks the statement.
+  the first study, its plan, and your statement. It has none of the estimates. Nothing checks the statement.
+
+### Change the plan of a replication
+
+A replication normally has the plan of the first study. If you have to change the plan, for example to use a wider prior,
+say why with `WithPlanChange`. Without a reason, `Bind` throws, so that nobody uses the wrong plan by accident.
+
+```csharp
+var request = RunRequest.Replicate(original, 9203, "Other schools, and no pupil took part in both")
+    .WithPlanChange(PlanChangeKind.PlannedAmendment, "The first prior was too narrow")
+    .WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [10, 12, 14], 20));
+var bound = plan.Bind(data, request);
+foreach (var difference in PlanDifference.Find(original.Plan, plan))
+{
+    Console.WriteLine(difference); // method 'nuts', settings.priorStandardDeviation: changed from 1 to 2
+}
+```
+
+```fsharp
+let request =
+    RunRequest
+        .Replicate(original, 9203UL, "Other schools, and no pupil took part in both")
+        .WithPlanChange(PlanChangeKind.PlannedAmendment, "The first prior was too narrow")
+        .WithExpectedGrid grid
+
+let bound = plan.Bind(data, request)
+
+for difference in PlanDifference.Find(original.Plan, plan) do
+    printfn $"{difference}"
+```
+
+- **Every method can run, and the comparison is held back.** The issue `PlanChanged` lists the first five differences.
+  Two estimates from different plans can differ because the plans do. Find out whether both still answer the same
+  question before you compare them.
+- **`PlanDifference.Find` lists everything that differs.** Each difference has the `Part` of the plan, the `Name` of
+  the input, estimand or method, the `Field`, and both values as JSON. A new name for the plan is also a difference,
+  and so is another order. The list does not say which differences matter.
+- **Say when the plan was changed.** Use `PlannedAmendment` only if nobody had seen an outcome of the new study.
+  Otherwise use `ExploratoryAnalysis`. Nothing checks this choice.
+- **The new record holds both plans.** `record.Request.Parent.Plan` is the first one.
+  `record.Request.Parent.PlanChange` has your reason.
 
 ## Gaussian responses and offsets
 

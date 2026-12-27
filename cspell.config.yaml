@@ -125,6 +125,7 @@ words:
   - coeffs
   - configfile
   - corrcoef
+  - Correia
   - counterfactuals
   - covariates
   - Cramér
@@ -269,6 +270,7 @@ words:
   - interpolants
   - interpolators
   - interquartile
+  - interventional
   - intraclass
   - irank
   - irfft
@@ -279,6 +281,7 @@ words:
   - jacobians
   - Joffrain
   - jsonlite
+  - Jørgensen
   - kahan
   - Kallioinen
   - KaTeX
@@ -287,6 +290,7 @@ words:
   - kenward
   - kidiq
   - kidscore
+  - Kingma
   - Kleene
   - Kleiber
   - Koehler
@@ -334,6 +338,7 @@ words:
   - Margossian
   - marquardt
   - Marsaglia
+  - Marschner
   - Mathlib
   - mathml
   - matérn
@@ -377,6 +382,7 @@ words:
   - ncdf
   - ndraws
   - nedev
+  - Nelder
   - netcore
   - netmc
   - netstandard
@@ -417,6 +423,7 @@ words:
   - nullness
   - Nutpie
   - Nychka
+  - Ogita
   - Olsson
   - opset
   - opsets
@@ -455,6 +462,7 @@ words:
   - prespecify
   - printfn
   - proba
+  - probit
   - Pryce
   - pscustomobject
   - pseudoinverse
@@ -517,6 +525,7 @@ words:
   - rtol
   - Rutishauser
   - rvalue
+  - Silvapulle
   - Säilynoja
   - samp
   - satterthwaite
@@ -537,6 +546,7 @@ words:
   - shapley
   - shellcheck
   - significands
+  - Silverman
   - skia
   - slnf
   - slnx
@@ -611,6 +621,7 @@ words:
   - vanzee
   - vectorizer
   - vehtari
+  - Verbeek
   - Veselić
   - volterra
   - Wahba
@@ -621,6 +632,7 @@ words:
   - warnaserror
   - watanabe
   - webassembly
+  - Wedderburn
   - weibull
   - wilk
   - winkler

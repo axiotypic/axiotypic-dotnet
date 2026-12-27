@@ -15,25 +15,25 @@ public sealed class SmoothFisherTests
     {
         double[] q = [3, 3, -1, 8, 0, 0, 0, -2, 10, -1, 2, 2];
         double[] g = [-5, -5, -5, -5, 2, 7, 2, 0, -1, 6, 4, 4];
-        var weights = new DiscountedWeights();
+        var weights = new MomentWeights();
         Assert.Equal(0, weights.EffectiveCount);
-        Assert.Equal(0, weights.Divisor);
+        Assert.Equal(0, weights.VarianceDivisor);
         var positions = new FisherMoments.Variation();
         var gradients = new FisherMoments.Variation();
         var pair = new FisherMoments();
         for (var i = 0; i < q.Length; i++)
         {
-            weights.Advance();
-            positions.Add(offset + q[i], weights.Total, weights.Decay);
-            gradients.Add(g[i] - offset, weights.Total, weights.Decay);
-            pair.Add(offset + q[i], g[i] - offset, weights.Total, weights.Decay);
+            weights = weights.Discount(i + 1, strong: true);
+            positions.Add(offset + q[i], weights);
+            gradients.Add(g[i] - offset, weights);
+            pair.Add(offset + q[i], g[i] - offset, weights);
             var w = DirectWeights(i + 1);
             var total = w.Sum();
             var squares = w.Sum(x => x * x);
             var divisor = total - squares / total;
             Assert.Equal(total, weights.Total, 12);
             Assert.Equal(total * total / squares, weights.EffectiveCount, 12);
-            Assert.Equal(divisor, weights.Divisor, 12);
+            Assert.Equal(divisor, weights.VarianceDivisor, 12);
             var meanQ = w.Select((x, j) => x * q[j]).Sum() / total;
             var meanG = w.Select((x, j) => x * g[j]).Sum() / total;
             Assert.Equal(offset + meanQ, positions.Mean, 10);
@@ -45,9 +45,9 @@ public sealed class SmoothFisherTests
 
             var varQ = Variance(w, q);
             var varG = Variance(w, g);
-            Assert.Equal(varQ, positions.Variance(weights.Divisor), 10);
-            Assert.Equal(varG, gradients.Variance(weights.Divisor), 10);
-            Assert.Equal(varG == 0 ? varQ : Math.Sqrt(varQ / varG), pair.EstimateWithDivisor(weights.Divisor), 10);
+            Assert.Equal(varQ, positions.Variance(weights.VarianceDivisor), 10);
+            Assert.Equal(varG, gradients.Variance(weights.VarianceDivisor), 10);
+            Assert.Equal(varG == 0 ? varQ : Math.Sqrt(varQ / varG), pair.EstimateWithDivisor(weights.VarianceDivisor), 10);
         }
     }
 
@@ -65,8 +65,8 @@ public sealed class SmoothFisherTests
     [Fact]
     public void ChangingScaleCarriesHistoryAcrossRestartsAndTracksTheNewScale()
     {
-        var smooth = new MassAdaptation(3, 200, MassSchedule.Smooth);
-        var discounted = new MassAdaptation(3, 200, MassSchedule.Discounted);
+        var smooth = new MassAdaptation(3, 200, MassAdaptationMode.EarlySmoothFisher);
+        var discounted = new MassAdaptation(3, 200, MassAdaptationMode.StrongDiscountFisher);
         var q = new double[75];
         var g = new double[75];
         for (var i = 0; i < q.Length; i++)
@@ -105,20 +105,20 @@ public sealed class SmoothFisherTests
     [Fact]
     public void LongDiscountedHistoryTakesConstantStorageEvenAtExtremeScale()
     {
-        var weights = new DiscountedWeights();
+        var weights = new MomentWeights();
         var pair = new FisherMoments();
         var start = AllocationCounter.Start();
         for (var i = 0; i < 100_000; i++)
         {
-            weights.Advance();
+            weights = weights.Discount(i + 1, strong: true);
             var q = Math.ScaleB(i % 2 == 0 ? 1 : -1, 900);
-            pair.Add(q, -q / 16, weights.Total, weights.Decay);
+            pair.Add(q, -q / 16, weights);
         }
 
         var bytes = GC.GetAllocatedBytesForCurrentThread() - start;
         Assert.Equal(0, bytes);
         Assert.InRange(weights.EffectiveCount, 43_750, 43_752);
-        Assert.Equal(16, pair.EstimateWithDivisor(weights.Divisor), 12);
+        Assert.Equal(16, pair.EstimateWithDivisor(weights.VarianceDivisor), 12);
     }
 
     [Theory]
@@ -128,7 +128,7 @@ public sealed class SmoothFisherTests
     [InlineData(500, 85, 450)]
     public void SmoothRefreshesOnlyBetweenTheBuffers(int iterations, int first, int last)
     {
-        var mass = new MassAdaptation(1, iterations, MassSchedule.Smooth);
+        var mass = new MassAdaptation(1, iterations, MassAdaptationMode.EarlySmoothFisher);
         var restarts = new List<int>();
         for (var i = 1; i <= iterations; i++)
         {
@@ -154,15 +154,17 @@ public sealed class SmoothFisherTests
         var target = new Counter(Target.Gaussian(false).Model);
         var start = new LeapfrogIntegrator(target).CreateState([0.1, 0.5], [0, 0]);
         var options = Fit.Options(513) with { Warmup = iterations, InitialStepSize = supplyStep ? 0.1 : null };
-        foreach (var schedule in new[] { MassSchedule.Windowed, MassSchedule.Discounted, MassSchedule.Smooth })
+        foreach (var schedule in new[] { MassAdaptationMode.WindowedFisher, MassAdaptationMode.StrongDiscountFisher,
+            MassAdaptationMode.EarlySmoothFisher })
         {
             var rng = new Philox(513);
             var audit = new SearchAudit(target);
             var before = target.Calls;
-            var warm = NutsWarmup.RunChain(start, rng, options, schedule, audit, token);
+            var warm = NutsWarmup.RunChain(start, rng, options, schedule, out var restarts, token, searches: audit);
             int[] searches = iterations switch { 19 => [0], 20 => [18], _ => [0, 100, 150, 250, 450] };
             Assert.Equal(searches, audit.Iterations);
-            var refreshes = schedule == MassSchedule.Smooth
+            Assert.Equal(searches.Length - (supplyStep ? 0 : 1), restarts);
+            var refreshes = schedule == MassAdaptationMode.EarlySmoothFisher
                 ? iterations switch { 19 => 0, 20 => 6, _ => 366 }
                 : searches.Length - (supplyStep ? 0 : 1);
             Assert.Equal(refreshes, warm.MassUpdates);
@@ -190,7 +192,7 @@ public sealed class SmoothFisherTests
         var token = TestContext.Current.CancellationToken;
         var options = Fit.Options(153) with { AdaptMass = adapt, Warmup = iterations, Draws = 20 };
         var baseline = NutsSampler.Sample(target, options, cancellationToken: token);
-        foreach (var schedule in new[] { MassSchedule.Discounted, MassSchedule.Smooth })
+        foreach (var schedule in new[] { MassAdaptationMode.StrongDiscountFisher, MassAdaptationMode.EarlySmoothFisher })
         {
             var trial = NutsSampler.SampleRecordedCore(target, options, null, schedule, token);
             Assert.True(trial.Succeeded);
@@ -204,12 +206,12 @@ public sealed class SmoothFisherTests
         var target = Target.Gaussian(true);
         var token = TestContext.Current.CancellationToken;
         var options = Fit.Options(119) with { Warmup = 100, Draws = 20 };
-        var one = NutsSampler.SampleRecordedCore(target.Model, options, null, MassSchedule.Smooth, token);
+        var one = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.EarlySmoothFisher, token);
         var many = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
-            null, MassSchedule.Smooth, token);
+            null, MassAdaptationMode.EarlySmoothFisher, token);
         Assert.True(one.Succeeded && many.Succeeded);
         Assert.True(Fit.SameChains(one.Sample, many.Sample));
-        var fit = Fit.Measure(target, options, MassSchedule.Smooth, token);
+        var fit = Fit.Measure(target, options, MassAdaptationMode.EarlySmoothFisher, token);
         Assert.NotNull(fit.Results);
         var work = fit.Results.Work;
         Assert.Equal(66 * options.Chains, work.MetricRefreshes);

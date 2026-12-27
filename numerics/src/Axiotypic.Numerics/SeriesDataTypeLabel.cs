@@ -101,4 +101,7 @@ public static class SeriesDataTypeLabel
 
     /// <summary>The label for the <see cref="SeriesDataType.Decimal"/> data type.</summary>
     public const string Decimal = "decimal";
+
+    /// <summary>The label for the <see cref="SeriesDataType.NaDecimal"/> data type.</summary>
+    public const string NaDecimal = "na_decimal";
 }

@@ -82,12 +82,16 @@ jobs:
           Configuration: Release
           RunAnalyzers: ${{ inputs.analyzers }}
         run: |
-          for fsharp in bayesian/samples/*/*.fsx causal/samples/*/*.fsx; do
+          for fsharp in */samples/*/*.fsx; do
+            args=()
+            if [[ $fsharp == commandline/samples/CountLines/* ]]; then
+              args=(count README.md)
+            fi
             for script in "$fsharp" "${fsharp%.fsx}.cs"; do
               echo "Running $script"
               checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
               git worktree add --quiet --detach "$checkout" HEAD
-              (cd "$checkout" && "./$script")
+              (cd "$checkout" && "./$script" "${args[@]}")
               git worktree remove "$checkout"
             done
           done
@@ -128,6 +132,5 @@ jobs:
         if: inputs.fsharp-scripts
         run: >
           printf 'docs/%s.fsx\n'
-          design-graph gaussian-regression logistic-regression poisson-regression
-          lkj-reference plotting-reference drawing-typography-reference machine-learning-reference
+          design-graph lkj-reference plotting-reference drawing-typography-reference machine-learning-reference
           | xargs -P 4 -I {} dotnet fsi --warnaserror+ --exec {}

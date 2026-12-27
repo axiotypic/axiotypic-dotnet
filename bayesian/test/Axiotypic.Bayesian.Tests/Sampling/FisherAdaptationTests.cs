@@ -72,7 +72,7 @@ public sealed class FisherAdaptationTests
     [Fact]
     public void EveryMetricUpdateDiscardsBothHistories()
     {
-        var mass = new MassAdaptation(1, 200, MassSchedule.Windowed);
+        var mass = new MassAdaptation(1, 200, MassAdaptationMode.WindowedFisher);
         for (var i = 76; i <= 150; i++)
         {
             var first = i <= 100;
@@ -93,7 +93,7 @@ public sealed class FisherAdaptationTests
     [Fact]
     public void DegenerateCoordinatesUsePositionVarianceAndTheUsualShrinkage()
     {
-        var mass = new MassAdaptation(3, 20, MassSchedule.Windowed);
+        var mass = new MassAdaptation(3, 20, MassAdaptationMode.WindowedFisher);
         for (var i = 4; i <= 18; i++)
         {
             var result = mass.Observe(i, [i, 7, 2], [1, i, 0]);
@@ -113,7 +113,7 @@ public sealed class FisherAdaptationTests
     {
         var target = new Counter(Target.Gaussian(rotated: false).Model);
         var integrator = new LeapfrogIntegrator(target);
-        var mass = new MassAdaptation(2, 500, MassSchedule.Windowed);
+        var mass = new MassAdaptation(2, 500, MassAdaptationMode.WindowedFisher);
         int[] ends = [100, 150, 250, 450];
         var previous = 75;
         for (var i = 1; i <= 500; i++)
@@ -153,7 +153,7 @@ public sealed class FisherAdaptationTests
         var options = Fit.Options(892) with { Warmup = iterations, InitialStepSize = 0.1 };
         var rng = new Philox(892);
         var token = TestContext.Current.CancellationToken;
-        var warm = NutsWarmup.RunChain(start, rng, options, MassSchedule.Windowed, null, token);
+        var warm = NutsWarmup.RunChain(start, rng, options, MassAdaptationMode.WindowedFisher, out _, token);
         Assert.Equal(updates, warm.MassUpdates);
         var frozen = warm.Trajectory.Integrator;
         var metric = frozen.InverseMass.ToArray();
@@ -185,15 +185,15 @@ public sealed class FisherAdaptationTests
         var token = TestContext.Current.CancellationToken;
         var options = Fit.Options(78) with { Warmup = 40, Draws = 20 };
         var ordinary = NutsSampler.SampleRecorded(target.Model, options, cancellationToken: token);
-        var off = NutsSampler.SampleRecordedCore(target.Model, options, null, MassSchedule.Variance, token);
-        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, MassSchedule.Windowed, token);
+        var off = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.Position, token);
+        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, MassAdaptationMode.WindowedFisher, token);
         var parallel = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
-            null, MassSchedule.Windowed, token);
+            null, MassAdaptationMode.WindowedFisher, token);
         Assert.True(ordinary.Succeeded && off.Succeeded && serial.Succeeded && parallel.Succeeded);
         Assert.True(Fit.SameChains(ordinary.Sample, off.Sample));
         Assert.True(Fit.SameChains(serial.Sample, parallel.Sample));
         Assert.False(ordinary.Sample.Chains[0].InverseMass.SequenceEqual(serial.Sample.Chains[0].InverseMass));
-        var fit = Fit.Measure(target, options, MassSchedule.Windowed, token);
+        var fit = Fit.Measure(target, options, MassAdaptationMode.WindowedFisher, token);
         var result = Assert.IsType<Assessment>(fit.Results);
         Assert.Equal(options.Chains, result.Work.MetricRefreshes);
         Assert.Equal(fit.CountedCalls, fit.StartAttempts + result.Work.WarmupCalls + result.Work.SamplingCalls);
@@ -208,7 +208,7 @@ public sealed class FisherAdaptationTests
         var options = Fit.Options(78) with { AdaptMass = adapt, Warmup = warmup, Draws = 10 };
         var token = TestContext.Current.CancellationToken;
         var ordinary = NutsSampler.Sample(target, options, cancellationToken: token);
-        var trial = NutsSampler.SampleRecordedCore(target, options, null, MassSchedule.Windowed, token);
+        var trial = NutsSampler.SampleRecordedCore(target, options, null, MassAdaptationMode.WindowedFisher, token);
         Assert.True(trial.Succeeded);
         Assert.True(Fit.SameChains(ordinary, trial.Sample));
     }

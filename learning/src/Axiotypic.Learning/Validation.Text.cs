@@ -59,7 +59,7 @@ public static partial class Validation
             FitAndPredict, keepModels: false, cancellationToken);
 
         (TModel, double[]) FitAndPredict(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
-            FitOptions fitOptions)
+            FitOptions fitOptions, FoldMeasurements? measurements)
         {
             var model = plan.Fit(Select(trainRows), trainTargets, fitOptions, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
