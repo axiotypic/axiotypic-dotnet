@@ -515,15 +515,28 @@ internal static partial class PosteriorFormat
             var field = _content.Required("parameters");
             var blocks = ReadItems(field, item =>
             {
-                item.CheckObject("name", "length", "dimension", "schema", "transform");
+                item.CheckObject("name", "length", "dimension", "schema", "transform", "lower", "upper");
                 var transform = item.Required("transform");
                 var block = ReadShape(item, dimensions, transform.Text() switch
                 {
                     Identity => ParameterTransform.Identity,
                     Log => ParameterTransform.Log,
                     Logit => ParameterTransform.Logit,
+                    ScaledLogit => ParameterTransform.ScaledLogit,
                     _ => throw Unknown(transform, "transform"),
                 });
+                if (block.Transform == ParameterTransform.ScaledLogit)
+                {
+                    var lower = item.Required("lower").FiniteNumber();
+                    var upper = item.Required("upper").FiniteNumber();
+                    block = lower < upper ? block with { Bounds = new Interval(lower, upper) }
+                        : throw item.Invalid("an upper bound greater than the lower bound");
+                }
+                else if (item.Optional("lower") is not null || item.Optional("upper") is not null)
+                {
+                    throw item.Invalid("bounds only for the transform 'scaledLogit'");
+                }
+
                 if (item.Optional("schema") is { } reference)
                 {
                     var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");
@@ -590,7 +603,7 @@ internal static partial class PosteriorFormat
                 int[] shape = [_chains, _draws, block.Length];
                 var valuesField = item.Required("values");
                 var values = file.Values<double>(valuesField, shape).Span;
-                CheckDraws(valuesField, values, block.Transform);
+                CheckDraws(valuesField, values, block.Transform, block.Bounds);
                 if (block.Transform == ParameterTransform.Identity)
                 {
                     return item.Optional("coordinates") is { } unused
@@ -675,7 +688,8 @@ internal static partial class PosteriorFormat
                 : throw column.Invalid("an intercept or a continuous input, for a variable with one value per group");
         }
 
-        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ParameterTransform transform)
+        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ParameterTransform transform,
+            Interval? bounds = null)
         {
             var length = values.Length / _chains / _draws;
             for (var i = 0; i < values.Length; i++)
@@ -693,7 +707,8 @@ internal static partial class PosteriorFormat
                 }
 
                 if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value <= 0) ||
-                    (transform == ParameterTransform.Logit && value is < 0 or > 1))
+                    (transform == ParameterTransform.Logit && value is < 0 or > 1) ||
+                    (bounds is { } interval && (value < interval.Lower || value > interval.Upper)))
                 {
                     throw field.Invalid("finite numbers in the range of the parameter");
                 }
