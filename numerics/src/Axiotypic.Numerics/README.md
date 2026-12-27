@@ -232,6 +232,10 @@ integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
 `Stats.Quantiles` writes results in the order of the probabilities. The destination may overlap
 the sample or the probabilities. A shifted overlap with the probabilities needs a temporary copy.
 
+For a `double` midpoint between wide integers or decimals of opposite signs, `Median`, `Quantile` and `Describe`
+add the values before conversion. For example, `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives
+−0.5. Converting the two values first would give zero.
+
 ## Skewness, kurtosis and Describe
 
 `Skewness` and `Kurtosis` are the sample forms, as `Variance` is. They need at least three and four values.
@@ -287,16 +291,16 @@ let likeSigma = SampleShape.MedianAbsoluteDeviation(ReadOnlySpan sample, matchNo
 let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.Weibull)
 ```
 
-**Empirical distribution.** Equal values make one point with one larger step. Each weight must be finite and not
-negative, and only the ratios between weights matter. A missing value throws an exception.
+**Empirical distribution.** Equal values make one point with one larger step. Weights must be finite and nonnegative,
+with at least one positive weight. Only their ratios matter. A missing value throws an exception.
 
 **Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
 of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
 
-**Bins.** The bins hold every value of the sample. In Plot, pass the edges to `Bins.Edges`. If every value is a whole
-number, each bin is one wide with that number in its middle, unless this needs more than 1,000 bins. Other values get
-bins of equal width, and their number follows `bins="auto"` in NumPy 2.5, up to 1,000. A missing or infinite value
-throws an exception.
+**Bins.** The bins hold every value of the sample. In Plot, pass the edges to `Bins.Edges`. If all values are whole
+numbers with magnitude below 2⁵¹, the bins are one wide and centered on whole numbers. If this needs more than 1,000
+bins, the width increases to a larger whole number. Other samples get equally spaced edges following `bins="auto"` in
+NumPy 2.5, up to 1,000 bins. A missing or infinite value throws an exception.
 
 **Median absolute deviation.** It is not scaled unless you set `matchNormal`. The result then estimates the standard
 deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the same factor with more digits.
@@ -760,9 +764,9 @@ read, as in `SymmetricEigenDecomposition.Create(symmetric, Triangle.Lower)`. Whe
 
 Use `Interpolation.Linear` for straight segments, `Interpolation.CubicSpline` for a twice continuously differentiable
 curve, or `Interpolation.Pchip` to preserve monotone intervals and plateaus. `Interpolation.Step` holds each value until
-the next knot, `Interpolation.Akima` bends little beside an outlier and `Interpolation.CubicHermite` takes a known slope
-at each knot. Supply at least two finite pairs with strictly increasing knots. Each curve owns its samples and accepts
-queries in any order.
+the next knot. `Interpolation.Akima` limits the influence of an outlier to nearby intervals. Use
+`Interpolation.CubicHermite` if you know the slope at each knot. Supply at least two finite pairs with strictly
+increasing knots. Each curve owns its samples and accepts queries in any order.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -775,9 +779,9 @@ double area = curve.Integral(3, 4); // 5
 double start = curve.Solve(2)[0].Start; // 1, where the curve reaches 2
 ```
 
-The default result outside the samples is NaN, unlike SciPy's cubic interpolators, which continue the end polynomial.
-Use `Extrapolation.Extend` for that, `Extrapolation.Clamp` to hold the nearest endpoint or `Extrapolation.Tangent` for a
-straight line with the slope at the nearest endpoint. `Start` and `End` give the first and last knots. Cubic splines use
+The default result outside the samples is NaN. Use `Extrapolation.Extend` to continue the end polynomial,
+`Extrapolation.Clamp` to hold the nearest endpoint or `Extrapolation.Tangent` to follow the slope there.
+`Start` and `End` give the first and last knots. Cubic splines use
 not-a-knot conditions by default. Pass `SplineBoundaryCondition.Natural` for zero curvature at both ends, or two numbers
 for the slopes there. For data that repeat, such as those by time of day, use `SplineBoundaryCondition.Periodic` with
 `Extrapolation.Periodic`. `Solve` lists each range of points where the curve has a value.
@@ -920,7 +924,7 @@ then depends on the supplied implementation and runtime. Use these APIs for simu
 | `NextUInt32(max)`, `NextUInt64(max)` | Uniform in [0, max) |
 | `Fill(destination)` | Consecutive words or uniforms in a span or tensor span of `ulong`, `uint`, `double` or `float` |
 | `Shuffle(span)` | In-place Fisher–Yates shuffle |
-| `distribution.Sample(destination, rng)` | Consecutive samples in a span or tensor span of doubles |
+| `distribution.Sample(destination, rng)` | Consecutive samples in a span or tensor span of `double` for continuous distributions or `int` for counts |
 
 ### Reproducing a stream
 
@@ -942,8 +946,8 @@ across platforms. `NextBinomial` uses a different method from NumPy, so its draw
 
 ## Bootstrap, jackknife and permutation tests
 
-Supply a statistic that accepts read-only spans and returns a `double`. Each randomized
-operation takes an explicit generator. Use the same seed and stream to replay a run.
+Supply a statistic that accepts read-only spans and returns a `double`. For randomized operations, pass a generator
+or a seed and worker count. To replay a run, use the same overload, seed and stream.
 
 ```csharp
 using Axiotypic.Numerics;
@@ -1648,16 +1652,16 @@ var corrected = Array.ConvertAll(share, s => ((4_000 * s) + rng.NextDouble()) / 
 
 ### Ranks of several chains
 
-`RankBand.Create` simulates samples that share a distribution, and finds the band that holds all of their rank curves
-together with the chosen probability. The band depends only on the number and size of the samples, so create it once and
-use it for every quantity. `Compare` ranks the draws and gives a curve for each sample.
+`RankBand.Create` simulates samples from a common distribution and estimates simultaneous limits for all their rank
+curves. The limits depend on the simulation settings and random draws. Reuse a band for quantities with the same
+number and size of samples. `Compare` ranks the draws and gives a curve for each sample.
 
 ```csharp
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 
 var rng = new Philox(42);
-var band = RankBand.Create(sampleCount: 4, sampleSize: 250, rng); // holds every curve with probability 0.95
+var band = RankBand.Create(sampleCount: 4, sampleSize: 250, rng); // targets 95% simultaneous coverage
 
 // 250 draws of the first chain, then 250 of the second, and so on. The third chain is out of place.
 var draws = new double[1_000];
@@ -2003,7 +2007,8 @@ let colors = Series.Repeat("red", 2)
 string slots before writing JSON.
 
 Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, tensor, collection expression,
-length, scalar or JSON input gives a series its own array. `AsReadOnly` and the `With` methods share storage.
+length, scalar or JSON input gives a series its own array. `AsReadOnly` and the `With` methods share the elements.
+`AsReadOnly` shares the categories of a categorical series and takes a snapshot of its value labels.
 Writes through the array bypass the indexer's category check and remain visible to read-only views.
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
