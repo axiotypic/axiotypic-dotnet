@@ -10,7 +10,7 @@ https://doi.org/10.7717/peerj-cs.1516
 Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 
-ReferenceValues/coal.json contains the annual counts transcribed on 2026-12-27.
+../../samples/ChangeYear/coal.json contains the annual counts transcribed on 2026-12-27.
 The first year and nulls for missing counts replace the year sequence and missing-value markers.
 
 ================================================================================

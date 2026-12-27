@@ -89,6 +89,9 @@ saved draws. Replace `QuickStart` in both the folder and file names to run eithe
 
 The [Mediation example](#simulate-a-mediator-and-an-outcome) follows a change in one input through two responses.
 
+Two samples show how to sum over a small set of possibilities. [ChangeYear][change-year] estimates when the rate
+of coal mining accidents changed. [NormalMixture][normal-mixture] estimates which instrument gave each reading.
+
 ## Compile Gaussian regression
 
 ```csharp
@@ -1415,114 +1418,63 @@ before summing the rows. NUTS samples only the continuous parameters in both cas
 
 ### When did the rate change?
 
-Suppose three years have counts 3, 1 and 0. The change year is the first year at the new rate. Give each of the three
-years equal prior probability and each rate an independent exponential prior with mean one.
-
-Start with every year at the late rate. Moving the change one year later replaces one late term with an early term.
-The running total of those differences gives all the adjustments in one pass. Start it at zero, so the first candidate
-has no earlier rows. `earlier[i]` counts the observed rows before candidate `i`. For a missing count, omit the row
-from `observed` and keep the year as a candidate. Two candidates can then use the same adjustment.
+The [ChangeYear sample][change-year] fits two accident rates with one change year shared by all observations.
+The [C# model][change-csharp] and [F# script][change-fsharp] use `Poisson.LogProbabilities` twice to score each
+observed year at both rates. A running total gives the log likelihood for each possible split. Add the log prior
+probability of each year to get `joint`, then combine years.
 
 ```csharp
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using static Axiotypic.Bayesian.Functions;
-
-int[] observed = [3, 1, 0];
-int[] earlier = [0, 1, 2];
-var model = new Model();
-var before = model.Parameter("before", new Exponential(1));
-var after = model.Parameter("after", new Exponential(1));
-var counts = Response.Poisson(observed);
-var early = new Poisson(before).LogProbabilities(counts);
-var late = new Poisson(after).LogProbabilities(counts);
-var changes = CumulativeSum(Concat(0, early - late));
-var joint = Sum(late) + Gather(changes, earlier) - Math.Log(earlier.Length);
-var total = LogSumExp(joint);
+var total = Functions.LogSumExp(joint);
 model.AddLogDensity(total);
-model.Deterministic("year", Exp(joint - total));
-
-var fit = model.Sample(new NutsOptions(279));
-var probability = fit["year"].Summaries().Select(s => s.Mean).ToArray();
+model.Deterministic("year", Functions.Exp(joint - total));
 ```
 
 ```fsharp
-open System
-open Axiotypic.Modeling
-open Axiotypic.Bayesian
-open type Axiotypic.Bayesian.Functions
-
-let observed = [| 3; 1; 0 |]
-let earlier = [| 0; 1; 2 |]
-let model = Model()
-let before = model.Parameter("before", Exponential(1.))
-let after = model.Parameter("after", Exponential(1.))
-let counts = Response.Poisson(ReadOnlySpan<int> observed)
-let early = Poisson(before).LogProbabilities(counts)
-let late = Poisson(after).LogProbabilities(counts)
-let changes = CumulativeSum(Concat(Expr.FromDouble 0., early - late))
-let joint = Sum late + Gather(changes, ReadOnlySpan earlier) - log (float earlier.Length)
-let total = LogSumExp joint
-model.AddLogDensity(total)
-model.Deterministic("year", Exp(joint - total)) |> ignore
-
-let fit = model.Sample(NutsOptions(279UL))
-let probability = fit["year"].Summaries() |> Seq.map _.Mean |> Seq.toArray
+let total = Functions.LogSumExp joint
+do! addLogDensity total
+let! _ = deterministic "year" (Functions.Exp(joint - total))
 ```
 
-At each draw, subtracting `total` from each joint log probability and exponentiating gives the conditional
-probability of each year. These probabilities sum to one. `Summaries()` averages each element with the draw weights,
-which are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
-
-The [C# test][change-csharp] and [F# test][change-fsharp] use all 111 candidate years from the
-[coal mining example](https://doi.org/10.7717/peerj-cs.1516). The counts for 1890 and 1934 are missing. For a given
-change year, a segment with n observed years and s events gives a gamma posterior with shape s + 1 and rate n + 1.
-Integrating out both rates gives an exact check on the fit. The mean change year is 1890.78 with standard deviation
-2.44 years. The mean rates before and after are 3.087 and 0.932 events per year.
+At each draw, subtracting `total` and exponentiating gives the conditional probabilities of all 111 years.
+They sum to one. After fitting, `fit["year"].Summaries()` averages each probability with the draw weights, which
+are equal for NUTS and can differ after reweighting. Normalize within each draw before averaging.
 
 ### Which instrument gave each reading?
 
-Each reading independently comes from a precise instrument with probability p, otherwise from a coarse one. Both
-measure a known zero. Their standard deviations are 1 and 5. Give p a uniform prior. Fit this example separately,
-with the same imports as above.
+In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
+independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Bayesian.Functions` in scope,
+combine the two sources within each row.
 
 ```csharp
-double[] readings = [0.1, -0.2, 4.0];
-var model = new Model();
-var p = model.Parameter("p", new Beta(1, 1));
 var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
 var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
 var rows = LogAddExp(precise, coarse);
 model.AddLogDensity(Sum(rows));
 model.Deterministic("precise", Exp(precise - rows));
-
-var fit = model.Sample(new NutsOptions(279));
-var probability = fit["precise"].Summaries().Select(s => s.Mean).ToArray();
 ```
 
 ```fsharp
-let readings = [| 0.1; -0.2; 4. |]
-let model = Model()
-let p = model.Parameter("p", Beta(1., 1.))
 let precise = Log p + Normal(0., 1.).LogDensities(readings)
 let coarse = Log(1. - p) + Normal(0., 5.).LogDensities(readings)
 let rows = LogAddExp(precise, coarse)
-model.AddLogDensity(Sum rows)
-model.Deterministic("precise", Exp(precise - rows)) |> ignore
-
-let fit = model.Sample(NutsOptions(279UL))
-let probability = fit["precise"].Summaries() |> Seq.map _.Mean |> Seq.toArray
+do! addLogDensity (Sum rows)
+let! _ = deterministic "precise" (Exp(precise - rows))
 ```
 
-Here `probability[i]` is the chance that the precise instrument gave reading `i`. The chance for the coarse
-instrument is one minus that value. Each row has its own denominator. The probabilities across rows need not sum to
-one. [Check convergence](#check-convergence-and-sampling-precision) before using either fit.
+Here `fit["precise"].Summary(i).Mean` is the chance that the precise instrument gave reading `i`. The chance for
+the coarse instrument is one minus that value. Each row has its own denominator. The probabilities across rows need
+not sum to one. [Check convergence](#check-convergence-and-sampling-precision) before using either fit.
 
 `AddLogDensity` supplies a custom factor. It prevents prior sampling and does not register a named observation for
 prediction, simulation or leave-one-out scoring.
 
-[change-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/MarginalizationTests.cs
-[change-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/MarginalizationTests.fs
+[change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
+[change-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYearModel.cs
+[change-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
+[normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
+[mixture-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixtureModel.cs
+[mixture-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
 
 ### Limits of sums on the log scale
 

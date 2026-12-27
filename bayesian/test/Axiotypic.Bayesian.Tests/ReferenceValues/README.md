@@ -16,7 +16,7 @@ The [NetMC files](netmc/README.md) have their own page.
 
 ## Coal mining counts
 
-[`coal.json`](coal.json) records the 111 annual counts in Code 1 of
+[`coal.json`](../../../samples/ChangeYear/coal.json) records the 111 annual counts in Code 1 of
 [Abril-Pla et al. (2023)](https://doi.org/10.7717/peerj-cs.1516), published September 1, 2023. We transcribed the
 measurements on December 27, 2026 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 See the [notice](../THIRD-PARTY-NOTICES.txt). The code's year range excludes 1962. The two missing counts in 1890 and

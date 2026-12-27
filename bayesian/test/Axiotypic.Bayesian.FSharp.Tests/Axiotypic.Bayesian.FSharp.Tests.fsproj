@@ -9,9 +9,6 @@
     <Compile Include="NumericInputTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="GlobeTests.fs" />
-    <Compile Include="MarginalizationTests.fs" />
-    <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/coal.json"
-             Link="ReferenceValues/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="SensitivityTests.fs" />
     <Compile Include="ReplicationTests.fs" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/replication.csv"

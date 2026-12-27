@@ -172,3 +172,20 @@ approximation, including for the refit and the tails, for which the baseline giv
   for their mean and standard deviation, using the predictive standard deviation divided by √4000 for each.
   For a normal distribution the standard deviation needs only about 1/√2 as much margin as the mean.
   The larger margin allows for skew in the counts. Allow 0.001 more for printed values.
+
+## Change year and normal mixture
+
+[`MarginalizationTests`](../MarginalizationTests.cs) runs both languages with seed 279 and compares the printed
+results. For [ChangeYear](../../../samples/ChangeYear/), use the [exact posterior over years][years] and the same bounds
+as the model tests. The leading three years have probabilities 0.220803 for 1892 and 0.170341 each for 1890 and 1891.
+
+For [NormalMixture](../../../samples/NormalMixture/), enumerate the eight assignments of the three readings.
+For each assignment multiply the three normal densities at their assigned scales. If k readings use the precise
+instrument, integrating the uniform mixing fraction p multiplies the product by k! (3 − k)! / 4!. Normalize the
+eight products. Sum the weights of the assignments that use the precise instrument for a given reading to get its
+probability. The conditional mean of p given an assignment is (k + 1) / 5. Average it with the same weights.
+
+Allow 0.04 for the estimated mean of p and the first two probabilities. For the last reading the exact probability
+is only 0.005183, so use 0.002. These bounds cover Monte Carlo error and exclude zero for all three probabilities.
+
+[years]: ../../Axiotypic.Bayesian.Tests/ReferenceValues/README.md#coal-mining-counts

@@ -2,36 +2,17 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json;
-using Axiotypic.Modeling;
+using Axiotypic.Bayesian.Samples;
 using Axiotypic.Numerics;
-using static Axiotypic.Bayesian.Functions;
 
 namespace Axiotypic.Bayesian;
 
 public sealed class MarginalizationTests
 {
-    // earlier[i] counts the observed years strictly before candidate i. Starting with all rows at the
-    // late rate, each step replaces one late log probability with the corresponding early one.
-    private static Model ChangeYear(int[] observed, int[] earlier)
-    {
-        var model = new Model();
-        var before = model.Parameter("before", new Exponential(1));
-        var after = model.Parameter("after", new Exponential(1));
-        var counts = Response.Poisson(observed);
-        var early = new Poisson(before).LogProbabilities(counts);
-        var late = new Poisson(after).LogProbabilities(counts);
-        var changes = CumulativeSum(Concat(0, early - late));
-        var joint = Sum(late) + Gather(changes, earlier) - Math.Log(earlier.Length);
-        var total = LogSumExp(joint);
-        model.AddLogDensity(total);
-        model.Deterministic("year", Exp(joint - total));
-        return model;
-    }
-
     [Fact]
     public void OneChangeYearIsSharedByAllRows()
     {
-        var target = ChangeYear([3, 1, 0], [0, 1, 2]).Compile();
+        var target = ChangeYearModel.Build([3, 1, 0]).Compile();
         var gradient = new double[2];
         const double Early = 3, Late = 0.5;
         var actual = target.Evaluate([Math.Log(Early), Math.Log(Late)], gradient);
@@ -60,21 +41,10 @@ public sealed class MarginalizationTests
         var start = data.GetProperty("firstYear").GetInt32();
         int?[] annual = [.. data.GetProperty("counts").EnumerateArray()
             .Select(x => x.ValueKind == JsonValueKind.Null ? (int?)null : x.GetInt32())];
-        var observed = new List<int>();
-        var earlier = new int[annual.Length];
-        for (var i = 0; i < annual.Length; i++)
-        {
-            earlier[i] = observed.Count;
-            if (annual[i] is int count)
-            {
-                observed.Add(count);
-            }
-        }
-
         Assert.Equal(111, annual.Length);
-        Assert.Equal(109, observed.Count);
-        Assert.Equal(188, observed.Sum());
-        var model = ChangeYear([.. observed], earlier);
+        Assert.Equal(109, annual.Count(x => x.HasValue));
+        Assert.Equal(188, annual.Sum());
+        var model = ChangeYearModel.Build(annual);
         var fit = model.Sample(new NutsOptions(279), cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(0, fit.Divergences);
         foreach (var rate in new[] { "before", "after" })
@@ -123,22 +93,10 @@ public sealed class MarginalizationTests
         return (evidence, (events + 1) / rate);
     }
 
-    private static Model Instruments(double[] readings)
-    {
-        var model = new Model();
-        var p = model.Parameter("p", new Beta(1, 1));
-        var precise = Log(p) + new Normal(0, 1).LogDensities(readings);
-        var coarse = Log(1 - p) + new Normal(0, 5).LogDensities(readings);
-        var rows = LogAddExp(precise, coarse);
-        model.AddLogDensity(Sum(rows));
-        model.Deterministic("precise", Exp(precise - rows));
-        return model;
-    }
-
     [Fact]
     public void EachReadingChoosesItsOwnInstrument()
     {
-        var target = Instruments([0, 4]).Compile();
+        var target = NormalMixtureModel.Build([0, 4]).Compile();
         var gradient = new double[1];
         const double P = 0.25;
         var actual = target.Evaluate([Math.Log(P / (1 - P))], gradient);
@@ -162,7 +120,7 @@ public sealed class MarginalizationTests
     {
         var token = TestContext.Current.CancellationToken;
         double[] readings = [0.1, -0.2, 4];
-        var fit = Instruments(readings).Sample(new NutsOptions(279) { Chains = 2, Draws = 300 }, cancellationToken: token);
+        var fit = NormalMixtureModel.Build(readings).Sample(new NutsOptions(279) { Chains = 2, Draws = 300 }, cancellationToken: token);
         var weighted = fit.Reweight(draw => Math.Log(draw["p"]), smooth: false, cancellationToken: token);
         var weights = weighted.Weights();
         var p = weighted["p"].Draws();
