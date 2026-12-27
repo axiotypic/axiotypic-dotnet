@@ -215,7 +215,50 @@ public sealed class ResourceParsingRegressionTests
         List<Diagnostic> diagnostics = [];
         Assert.True(ResourceValueParser.TryParseValue(value, "test.restext", line, 0, diagnostics.Add, out var holes));
         Assert.Empty(diagnostics);
-        Assert.Equal(2, holes.Count);
+        var parameter = Assert.Single(holes);
+        Assert.Equal("int", parameter.Type);
+        Assert.Equal("0", parameter.TokenName);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(256)]
+    public void RepeatedParametersKeepTheirFirstPositionAndAllDistinctSpellings(int count)
+    {
+        var names = Enumerable.Range(0, count).Select(static i => $"p{i}").ToArray();
+        var value = string.Concat(names.Select(static name => $"{{{name}:int}}"))
+            + "{P0:INT} {@p0:int} {P0:int} " + $"{{{names[^1]}:int}}";
+        var line = SourceText.From(value).Lines[0];
+        List<Diagnostic> diagnostics = [];
+
+        Assert.True(ResourceValueParser.TryParseValue(value, "test.restext", line, 0, diagnostics.Add, out var holes));
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(names, holes.Select(static h => h.Name));
+        Assert.Equal("p0", holes[0].TokenName);
+        Assert.Equal<string>(["P0", "@p0"], holes[0].Aliases);
+    }
+
+    [Theory]
+    [InlineData("p0")]
+    [InlineData("p4")]
+    [InlineData("p5")]
+    public void TypeConflictsAreReportedForParametersAddedBeforeAndAfterIndexing(string name)
+    {
+        var conflict = $"{{{name}:int}}";
+        var value = "{p0}{p1}{p2}{p3}{p4}{p5}" + conflict;
+        var line = SourceText.From(value).Lines[0];
+        List<Diagnostic> diagnostics = [];
+
+        Assert.False(ResourceValueParser.TryParseValue(value, "test.restext", line, 0, diagnostics.Add, out var holes));
+
+        Assert.Empty(holes);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("AXRG0009", diagnostic.Id);
+        Assert.Equal(conflict, line.Text!.ToString(diagnostic.Location.SourceSpan));
     }
 
     [Fact]
@@ -314,7 +357,7 @@ public sealed class ResourceParsingRegressionTests
         Assert.Empty(diagnostics);
         Assert.NotNull(item);
 
-        var parameters = item.Holes.Select(ParameterDefinition.FromHole).Distinct().ToArray();
+        var parameters = item.Holes.Select(ParameterDefinition.FromHole).ToArray();
         Assert.Equal(4, parameters.Length);
         Assert.Equal("foo", parameters[0].Name);
         Assert.Equal("cultureInfo", parameters[1].Name);

@@ -561,6 +561,21 @@ public sealed class ResourceProviderOptionsTests
     }
 
     [Fact]
+    public void GeneratedLocalsAvoidParametersWithTrailingUnderscores()
+    {
+        const string text = "Total = {cultureInfo}{cultureInfo_}{__format}{__format_}{__found0}{__found0_}{CultureInfo}";
+        var run = Run(Provider, text, new Dictionary<string, string>());
+
+        Assert.Empty(run.Result.Diagnostics);
+        var method = Assert.IsAssignableFrom<IMethodSymbol>(Assert.Single(
+            run.Compilation.GetTypeByMetadataName("App.Messages")!.GetMembers("Total")));
+        Assert.Equal<string>(
+            ["cultureInfo", "cultureInfo_", "__format", "__format_", "__found0", "__found0_", "cultureInfo__"],
+            method.Parameters.Select(static p => p.Name));
+        AssertCompiles(run.Compilation);
+    }
+
+    [Fact]
     public void FormattingCharactersStayInResourcesButNotInGeneratedIdentifiers()
     {
         const string text = "First\u200DName = {culture\u200BInfo}";

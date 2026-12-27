@@ -94,14 +94,18 @@ internal static class ResourceProviderEmitter
             return;
         }
 
-        // Groups follow the first occurrence of each parameter. Keep every spelling for the translation.
-        var groups = item.Holes.ToLookup(static h => h.Name, StringComparer.Ordinal);
-        var parameters = groups.Select(static group => ParameterDefinition.FromHole(group.First())).ToArray();
-        var names = new HashSet<string>(parameters.Select(p => p.Name), StringComparer.Ordinal);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var parameters = new ParameterDefinition[item.Holes.Count];
+        _ = builder.Append("    public string ").Append(item.MethodName).Append('(');
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var parameter = ParameterDefinition.FromHole(item.Holes[i]);
+            parameters[i] = parameter;
+            _ = names.Add(parameter.Name);
+            _ = builder.Append(parameter.Type).Append(' ').Append(parameter.Name).Append(", ");
+        }
         var culture = AvailableName("cultureInfo", names);
-        var methodParameters = parameters.Select(p => p.ToString())
-            .Append($"{GlobalTypes.CultureInfo}? {culture} = null");
-        _ = builder.AppendLine($"    public string {item.MethodName}({string.Join(", ", methodParameters)})");
+        _ = builder.Append(GlobalTypes.CultureInfo).Append("? ").Append(culture).AppendLine(" = null)");
         _ = builder.AppendLine("    {");
 
         var format = AvailableName("__format", names);
@@ -111,15 +115,16 @@ internal static class ResourceProviderEmitter
         var separator = AvailableName("__separator", names);
         var type = AvailableName("__type", names);
         var name = AvailableName("__name", names);
-        var found = parameters.Select((_, i) => AvailableName($"__found{i}", names)).ToArray();
+        var found = new string[parameters.Length];
 
         _ = builder.AppendLine($"        var {format} = GetString({key}, {culture});");
         _ = builder.AppendLine($"        var {result} = new global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler({format}.Length, {parameters.Length}, {culture} ?? PresentationCulture);");
         _ = builder.AppendLine("        try");
         _ = builder.AppendLine("        {");
-        foreach (var flag in found)
+        for (var i = 0; i < found.Length; i++)
         {
-            _ = builder.AppendLine($"            var {flag} = false;");
+            found[i] = AvailableName($"__found{i}", names);
+            _ = builder.Append("            var ").Append(found[i]).AppendLine(" = false;");
         }
         _ = builder.AppendLine($"            var {tokens} = new {enumeratorName}(global::System.MemoryExtensions.AsSpan({format}), {key});");
         _ = builder.AppendLine($"            while ({tokens}.MoveNext())");
@@ -138,12 +143,13 @@ internal static class ResourceProviderEmitter
         for (var i = 0; i < parameters.Length; i++)
         {
             var parameter = parameters[i];
-            var holes = groups[parameter.Name];
-            foreach (var tokenName in holes.Select(static h => h.TokenName).Distinct(StringComparer.Ordinal))
+            var placeholder = item.Holes[i];
+            EmitCase(placeholder.TokenName, builder);
+            foreach (var alias in placeholder.Aliases)
             {
-                _ = builder.AppendLine($"                    case {SymbolDisplay.FormatLiteral(tokenName, quote: true)}:");
+                EmitCase(alias, builder);
             }
-            var expectedType = holes.First().Type;
+            var expectedType = placeholder.Type;
             var typeCheck = expectedType is null
                 ? $"{separator} >= 0"
                 : $"{separator} >= 0 && !global::System.MemoryExtensions.Equals({type}, {SymbolDisplay.FormatLiteral(expectedType, quote: true)}, global::System.StringComparison.OrdinalIgnoreCase)";
@@ -161,7 +167,12 @@ internal static class ResourceProviderEmitter
         _ = builder.AppendLine($"                        throw new global::System.FormatException(\"Resource '\" + {key} + \"' has an unknown placeholder.\");");
         _ = builder.AppendLine("                }");
         _ = builder.AppendLine("            }");
-        _ = builder.AppendLine($"            if ({string.Join(" || ", found.Select(flag => "!" + flag))})");
+        _ = builder.Append("            if (!").Append(found[0]);
+        for (var i = 1; i < found.Length; i++)
+        {
+            _ = builder.Append(" || !").Append(found[i]);
+        }
+        _ = builder.AppendLine(")");
         _ = builder.AppendLine("            {");
         _ = builder.AppendLine($"                throw new global::System.FormatException(\"Resource '\" + {key} + \"' is missing a required placeholder.\");");
         _ = builder.AppendLine("            }");
@@ -175,9 +186,16 @@ internal static class ResourceProviderEmitter
         _ = builder.AppendLine();
     }
 
+    private static void EmitCase(string tokenName, StringBuilder builder)
+    {
+        _ = builder.Append("                    case ").Append(SymbolDisplay.FormatLiteral(tokenName, quote: true)).AppendLine(":");
+    }
+
     private static string AvailableName(string candidate, HashSet<string> used)
     {
-        while (!used.Add(candidate))
+        // Generated names have distinct stems and no trailing underscores. Appending underscores
+        // can only collide with a user name, so the set need not grow as we emit locals.
+        while (used.Contains(candidate))
         {
             candidate += "_";
         }

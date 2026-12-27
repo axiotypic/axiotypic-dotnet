@@ -158,7 +158,27 @@ internal static class ResourceValueParser
         int Position(int index) => offset + (positions?[index] ?? index);
 
         List<Hole> parsed = [];
-        Dictionary<string, string?>? types = null;
+        Dictionary<string, Hole>? byName = null;
+
+        Hole? FindParameter(string name)
+        {
+            // A short scan avoids allocating an index for small messages. Bound the scan for large ones.
+            if (parsed.Count <= 4)
+            {
+                foreach (var parameter in parsed)
+                {
+                    if (parameter.Name == name)
+                    {
+                        return parameter;
+                    }
+                }
+                return null;
+            }
+
+            byName ??= parsed.ToDictionary(static parameter => parameter.Name, StringComparer.Ordinal);
+            return byName.TryGetValue(name, out var match) ? match : null;
+        }
+
         var anyErrors = false;
         var index = 0;
         while (index < source.Length)
@@ -237,21 +257,22 @@ internal static class ResourceValueParser
                 continue;
             }
 
-            // Only messages with multiple placeholders need a lookup for conflicts.
-            if (parsed.Count != 0)
+            var previous = FindParameter(name);
+            if (previous is null)
             {
-                types ??= new Dictionary<string, string?>(StringComparer.Ordinal) { [parsed[0].Name] = parsed[0].Type };
-                if (types.TryGetValue(name, out var previous) && !string.Equals(previous, type, StringComparison.OrdinalIgnoreCase))
-                {
-                    reportDiagnostic(diagnostics.ConflictingTypeConstraint(path, line, start, end, name));
-                    anyErrors = true;
-                    continue;
-                }
-
-                types[name] = type;
+                var hole = new Hole(name, rawName, type);
+                byName?.Add(name, hole);
+                parsed.Add(hole);
             }
-
-            parsed.Add(new Hole(name, rawName, type));
+            else if (!string.Equals(previous.Type, type, StringComparison.OrdinalIgnoreCase))
+            {
+                reportDiagnostic(diagnostics.ConflictingTypeConstraint(path, line, start, end, name));
+                anyErrors = true;
+            }
+            else
+            {
+                previous.AddAlias(rawName);
+            }
         }
 
         holes = anyErrors ? new ReadOnlyCollection<Hole>([]) : parsed.AsReadOnly();
