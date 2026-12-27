@@ -99,10 +99,12 @@ words:
   - bluestein
   - bobyqa
   - bogacki
+  - Bolin
   - Bowdler
   - brentq
   - brms
   - broyden
+  - Bürkner
   - Businger
   - bvls
   - byref
@@ -148,6 +150,7 @@ words:
   - dgecon
   - dgetrf
   - diag
+  - Dimitriadis
   - dismissable
   - docfx
   - dois
@@ -220,6 +223,7 @@ words:
   - givens
   - glmer
   - gmean
+  - Gneiting
   - golay
   - goldfarb
   - Golub
@@ -281,6 +285,7 @@ words:
   - kidiq
   - kidscore
   - Kleene
+  - Kleiber
   - Koehler
   - krmodcomp
   - kron
@@ -318,6 +323,7 @@ words:
   - longley
   - lotka
   - lstsq
+  - Margossian
   - marquardt
   - Marsaglia
   - mathml
@@ -330,6 +336,7 @@ words:
   - maxls
   - maxsteps
   - McElreath
+  - McLatchie
   - mcmc
   - mcse
   - meziantou
@@ -405,6 +412,7 @@ words:
   - Orthodont
   - orthogonalizes
   - overfit
+  - Paananen
   - parameterization
   - parameterizations
   - parameterless
@@ -446,6 +454,7 @@ words:
   - pytestmark
   - pᵀaᵀr
   - quadpack
+  - Raftery
   - ranef
   - rankdata
   - rasterizer
@@ -478,6 +487,8 @@ words:
   - rhoend
   - Riutort
   - Rizzo
+  - rootogram
+  - rootograms
   - rosen
   - rosenbrock
   - roszman
@@ -491,6 +502,7 @@ words:
   - rtol
   - Rutishauser
   - rvalue
+  - Säilynoja
   - samp
   - satterthwaite
   - savgol
@@ -541,6 +553,7 @@ words:
   - Székely
   - Talts
   - temme
+  - Tesso
   - tetrachoric
   - tibshirani
   - toarray
@@ -581,6 +594,7 @@ words:
   - Veselić
   - volterra
   - Wahba
+  - Wallin
   - wampler
   - warmups
   - warnaserror
@@ -599,6 +613,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Zeileis
   - zenodo
   - zhang
   - zotero
