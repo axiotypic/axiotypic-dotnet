@@ -18,10 +18,11 @@ public static partial class DataFrameExtensions
         IReadOnlySeries? match = null;
         var first = -1;
         int? length = null;
-        var count = frame.Count;
+        var count = FrameColumnIndex.GetColumnCount(frame);
+        var validate = NeedsColumnValidation(frame);
         for (var i = 0; i < count; i++)
         {
-            var series = FrameColumnIndex.Read(frame, i, ref length);
+            var series = validate ? FrameColumnIndex.Read(frame, i, ref length) : frame[i];
             if (!string.Equals(series.Name, name, StringComparison.Ordinal))
             {
                 continue;
@@ -58,20 +59,22 @@ public static partial class DataFrameExtensions
     {
         ArgumentNullException.ThrowIfNull(frame);
         ArgumentOutOfRangeException.ThrowIfNegative(index);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, frame.Count);
+        var count = FrameColumnIndex.GetColumnCount(frame);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, count);
         Series.ThrowIfNotSupported<T>();
-        if (frame is DataFrame or ReadOnlyDataFrame)
+        if (!NeedsColumnValidation(frame))
         {
             return RequireColumn<T>(frame[index], index, nameof(frame));
         }
 
         int? length = null;
-        var selected = FrameColumnIndex.Read(frame, index, ref length);
-        for (var i = 0; i < frame.Count; i++)
+        var selected = FrameColumnIndex.Read(frame, 0, ref length);
+        for (var i = 1; i < count; i++)
         {
-            if (i != index)
+            var series = FrameColumnIndex.Read(frame, i, ref length);
+            if (i == index)
             {
-                _ = FrameColumnIndex.Read(frame, i, ref length);
+                selected = series;
             }
         }
 
@@ -80,11 +83,11 @@ public static partial class DataFrameExtensions
 
     /// <summary>Lists column metadata in frame order without reading cells. Category sets remain shared.</summary>
     /// <exception cref="ArgumentNullException">The frame is null.</exception>
-    /// <exception cref="ArgumentException">A custom frame has unequal lengths or an unsupported column type.</exception>
+    /// <exception cref="ArgumentException">The frame has an invalid column count, unequal lengths or an unsupported column type.</exception>
     public static IReadOnlyList<ColumnDescription> DescribeColumns(this IReadOnlyDataFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        var columns = new ColumnDescription[frame.Count];
+        var columns = new ColumnDescription[FrameColumnIndex.GetColumnCount(frame)];
         int? length = null;
         for (var i = 0; i < columns.Length; i++)
         {
@@ -99,7 +102,7 @@ public static partial class DataFrameExtensions
     /// <param name="schema">The names and types to require, in any column order.</param>
     /// <param name="exact">Also report every column outside the schema, including unnamed columns.</param>
     /// <exception cref="ArgumentNullException">The frame or schema is null.</exception>
-    /// <exception cref="ArgumentException">A custom frame has unequal lengths or an unsupported column type.</exception>
+    /// <exception cref="ArgumentException">The frame has an invalid column count, unequal lengths or an unsupported column type.</exception>
     public static FrameCheck Check(this IReadOnlyDataFrame frame, FrameSchema schema, bool exact = false)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -120,8 +123,13 @@ public static partial class DataFrameExtensions
         var index = new FrameColumnIndex(frame);
         var columns = new IReadOnlySeries[schema.Fields.Count];
         Match(index, schema, exact, static issue => throw new ArgumentException(issue.ToString(), nameof(frame)), columns);
-        return new(schema, columns, index.Count == 0 ? 0 : index[0].Series.Length);
+        return new(schema, columns, index.RowCount);
     }
+
+    // When the frame owns its column list it enforces equal lengths. A direct lookup then needs to
+    // check only the selected type. A shared list or third-party frame can change outside that contract.
+    private static bool NeedsColumnValidation(IReadOnlyDataFrame frame) =>
+        frame is not (ReadOnlyDataFrame or DataFrame { SharesColumnList: false });
 
     private static IReadOnlySeries<T> RequireColumn<T>(IReadOnlySeries series, int index, string parameter)
         where T : IEquatable<T>

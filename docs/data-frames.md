@@ -105,8 +105,8 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 
 Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the
 requested type. On a type error, report actual and expected types. Keep existing indexers, which select the first
-match. Check lengths when accepting a third-party `IReadOnlyDataFrame`. Keep a binding local to the operation because
-a mutable frame can replace a column.
+match. Check column lengths when a frame shares its column list or implements `IReadOnlyDataFrame` outside Numerics.
+Keep a binding local to the operation because a mutable frame can replace a column.
 
 ## Read from .NET sources
 

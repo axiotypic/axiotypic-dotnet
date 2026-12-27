@@ -5,6 +5,7 @@ module Axiotypic.Numerics.FSharp.Tests.FrameBindingTests
 
 open System
 open Axiotypic
+open Axiotypic.Collections.Generic
 open Axiotypic.Numerics
 open Axiotypic.Numerics.FSharp
 open Xunit
@@ -34,6 +35,26 @@ let ``a mixed list binds the same references in either order`` () =
     frame["hours"] <- Series.Create([| 5.; 6. |])
     Assert.Equal(9., values[0])
     Assert.Equal(5., (frame |> Frame.column hours)[0])
+
+[<Fact>]
+let ``a shared list can change the length of a column between bindings`` () =
+    let hours = Col.Named<float>("hours")
+    let schema = Frame.schema [ hours ]
+    let columns = ListCollection<Series>()
+    columns.Add(Series.Create([| 1; 2 |], "id"))
+    columns.Add(Series.Create([| 2.; 4. |], "hours"))
+    let frame = DataFrame(columns, "visits")
+    let original = frame |> Frame.bind schema
+
+    columns[1] <- Series.Create([| 5. |], "hours")
+    Assert.Throws<ArgumentException>("frame", fun () -> frame |> Frame.check schema |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("frame", fun () -> frame |> Frame.bind schema |> ignore) |> ignore
+    Assert.Equal(4., original.Column(hours)[1])
+
+    columns[0] <- Series.Create([| 1 |], "id")
+    let updated = frame |> Frame.bind schema
+    Assert.Equal(1, updated.RowCount)
+    Assert.Equal(5., updated.Column(hours)[0])
 
 [<Fact>]
 let ``name ambiguity comes before type and positions still work`` () =

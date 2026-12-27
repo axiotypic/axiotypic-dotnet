@@ -37,7 +37,7 @@ public sealed class Source
 
     /// <summary>Makes a source from the columns that a frame has now. It copies no values yet.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="frame"/> is null.</exception>
-    /// <exception cref="ArgumentException">A custom frame has unequal column lengths or an unsupported element type.</exception>
+    /// <exception cref="ArgumentException">The frame has an invalid column count, unequal lengths or an unsupported element type.</exception>
     public static Source FromFrame(IReadOnlyDataFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -91,9 +91,16 @@ public sealed class Source
         where T : IEquatable<T>
     {
         var entry = _columns[index];
-        if (entry.Series is not IReadOnlySeries<T> series)
+        if (entry.Series.ItemType != typeof(T) || entry.Series is not IReadOnlySeries<T> series)
         {
             var name = entry.Name is null ? "" : $", '{Preparation.Shorten(entry.Name)}',";
+            if (entry.Series.ItemType == typeof(T))
+            {
+                throw new ArgumentException(
+                    $"Column {index} of the frame{name} reports {ScalePreparation.Describe(typeof(T))} values but does not supply a typed series for them.",
+                    parameter);
+            }
+
             throw new ArgumentException(
                 $"Column {index} of the frame{name} holds {ScalePreparation.Describe(entry.Series.ItemType)} values and not " +
                 $"{ScalePreparation.Describe(typeof(T))} values.",

@@ -2122,9 +2122,13 @@ comparison. If two columns are called `hours`, the exception gives both position
 holds `double`. The name indexer still returns the first match. Use a zero-based position for an unnamed or
 repeated column. A lookup never converts values. For example, a `decimal` column cannot supply `NaValue<decimal>`.
 
-For a single lookup, `Column` scans names without building an index. When you need many columns, `Bind`
+For a lookup by name, `Column` scans names without building an index. When you need many columns, `Bind`
 indexes the names in one pass. The binding shares the selected series, so later edits to their values are
 visible. Bind again after replacing a column or changing a name.
+
+A caller can replace a series through a shared `ListCollection<Series>` without going through the frame.
+For these frames and custom frames, even a lookup by position checks all column lengths. Unequal lengths
+cause an `ArgumentException`. A binding made before the replacement keeps the original series and row count.
 
 Call `DescribeColumns()` for the names, positions, types and category sets. It reads no cells.
 The category sets remain shared.

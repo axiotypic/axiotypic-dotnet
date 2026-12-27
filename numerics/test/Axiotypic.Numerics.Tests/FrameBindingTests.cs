@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using Axiotypic.Collections.Generic;
 
 namespace Axiotypic.Numerics;
 
@@ -265,6 +266,55 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void ACallerCanChangeColumnLengthsThroughTheSharedList()
+    {
+        var times = Series.Create([1.0, 2.0], "hours");
+        ListCollection<Series> columns = [Series.Create([1, 2], "id"), times];
+        var frame = DataFrame.Create(columns);
+        var hours = Col.Named<double>("hours");
+        var schema = FrameSchema.Create(hours);
+        var original = frame.Bind(schema);
+
+        columns[0] = Series.Create([1], "id");
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(schema));
+        Assert.Throws<ArgumentException>("frame", () => frame.Check(schema));
+        Assert.Throws<ArgumentException>("frame", () => frame.DescribeColumns());
+        Assert.Throws<ArgumentException>("frame", () => frame.Column(hours));
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<double>(1));
+        Assert.Equal(2, original.RowCount);
+        Assert.Same(times, original.Column(hours));
+
+        columns[0] = null!;
+        Assert.Throws<ArgumentNullException>("frame", () => frame.Bind(schema));
+        columns[0] = Series.Create([1, 2], "id");
+        Assert.Same(times, frame.Bind(schema).Column(hours));
+    }
+
+    [Fact]
+    public void AnUnsupportedSeriesIsRejectedEvenInsideABuiltInFrame()
+    {
+        var unsupported = new Serialization.CoverageJsonOpaqueReadOnlySeries(SeriesDataType.Int32);
+        var frame = ReadOnlyDataFrame.Create(unsupported);
+        Assert.Throws<ArgumentException>("frame", () => frame.DescribeColumns());
+        Assert.Throws<ArgumentException>("frame", () => frame.Check(FrameSchema.Create()));
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(FrameSchema.Create()));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(int.MaxValue)]
+    public void AnInvalidColumnCountIsRejectedBeforeAllocatingOrReading(int count)
+    {
+        var frame = new CountingFrame { Count = count };
+        Assert.Throws<ArgumentException>("frame", () => frame.Check(FrameSchema.Create()));
+        Assert.Throws<ArgumentException>("frame", () => frame.Bind(FrameSchema.Create()));
+        Assert.Throws<ArgumentException>("frame", () => frame.DescribeColumns());
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<int>(0));
+        Assert.Throws<ArgumentException>("frame", () => frame.Column<int>("id"));
+        Assert.Equal(0, frame.Reads);
+    }
+
+    [Fact]
     public void AShortUnrequestedColumnAlsoInvalidatesACustomFrame()
     {
         var frame = new CountingFrame(ReadOnlySeries.Create([1, 2], "id"), ReadOnlySeries.Create([3], "other"));
@@ -286,7 +336,7 @@ public sealed class FrameBindingTests
     {
         public int Reads { get; private set; }
         public string? Name => null;
-        public int Count => columns.Length;
+        public int Count { get; init; } = columns.Length;
 
         public IReadOnlySeries this[int index]
         {

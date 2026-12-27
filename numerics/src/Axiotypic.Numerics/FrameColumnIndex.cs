@@ -11,7 +11,7 @@ internal sealed class FrameColumnIndex
 
     internal FrameColumnIndex(IReadOnlyDataFrame frame)
     {
-        var count = frame.Count;
+        var count = GetColumnCount(frame);
         _columns = new (string?, IReadOnlySeries)[count];
         _positions = new(count, StringComparer.Ordinal);
         int? length = null;
@@ -25,35 +25,45 @@ internal sealed class FrameColumnIndex
                 _positions[name] = (found.First, i);
             }
         }
+
+        RowCount = length.GetValueOrDefault();
     }
 
     internal int Count => _columns.Length;
+    internal int RowCount { get; }
     internal int NameCount => _positions.Count;
     internal (string? Name, IReadOnlySeries Series) this[int index] => _columns[index];
     internal bool TryFind(string name, out (int First, int? Second) match) => _positions.TryGetValue(name, out match);
 
+    internal static int GetColumnCount(IReadOnlyDataFrame frame)
+    {
+        var count = frame.Count;
+        return count < 0 || count > Array.MaxLength
+            ? throw new ArgumentException($"The frame reports an invalid column count of {count}.", nameof(frame))
+            : count;
+    }
+
     internal static IReadOnlySeries Read(IReadOnlyDataFrame frame, int index, ref int? length)
     {
+        // DataFrame can share a caller's list. Even a built-in frame can contain a custom series.
         var series = frame[index];
-        if (frame is not (DataFrame or ReadOnlyDataFrame))
+        ArgumentNullException.ThrowIfNull(series, nameof(frame));
+        var actual = series.Length;
+        if (actual < 0)
         {
-            ArgumentNullException.ThrowIfNull(series, nameof(frame));
-            var actual = series.Length;
-            if (actual < 0)
-            {
-                throw new ArgumentException($"Column {index} has negative length {actual}.", nameof(frame));
-            }
+            throw new ArgumentException($"Column {index} has negative length {actual}.", nameof(frame));
+        }
 
-            length ??= actual;
-            if (length != actual)
-            {
-                throw new ArgumentException($"Column {index} has length {actual}. Expected {length} rows.", nameof(frame));
-            }
+        length ??= actual;
+        if (length != actual)
+        {
+            throw new ArgumentException($"Column {index} has length {actual}. Expected {length} rows.", nameof(frame));
+        }
 
-            if (!Series.TryGetDataType(series.ItemType, out _))
-            {
-                throw new ArgumentException($"Column {index} has unsupported element type {series.ItemType}.", nameof(frame));
-            }
+        var type = series.ItemType;
+        if (type is null || !Series.TryGetDataType(type, out _))
+        {
+            throw new ArgumentException($"Column {index} has unsupported element type {type}.", nameof(frame));
         }
 
         return series;

@@ -20,12 +20,12 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     private readonly ListCollection<Series> _columns;
 
     /// <summary>Creates an empty, unnamed data frame.</summary>
-    public DataFrame() : this([], null)
+    public DataFrame() : this(new OwnedColumns(0), null)
     {
     }
 
     /// <summary>Creates an empty data frame with the given <paramref name="name"/>.</summary>
-    public DataFrame(string name) : this([], name)
+    public DataFrame(string name) : this(new OwnedColumns(0), name)
     {
     }
 
@@ -169,6 +169,9 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// Gets the number of columns in the data frame.
     /// </summary>
     public int Count => _columns.Count;
+
+    // Only a caller with the original list can bypass the frame's length checks.
+    internal bool SharesColumnList => _columns is not OwnedColumns;
 
     /// <summary>Gets the number of columns, the same as <see cref="Count"/>.</summary>
     public int ColumnCount => Count;
@@ -394,7 +397,8 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     /// </summary>
     public static DataFrame Create(ReadOnlySpan<Series> columns)
     {
-        return new DataFrame([with(columns.Length), .. columns]);
+        OwnedColumns copy = [with(columns.Length), .. columns];
+        return new DataFrame(copy);
     }
 
     /// <summary>
@@ -411,4 +415,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame
     {
         return Create((ReadOnlySpan<Series>)columns);
     }
+
+    // Mark the lists that never leave the frame without adding a field to every frame.
+    private sealed class OwnedColumns(int capacity) : ListCollection<Series>(capacity);
 }
