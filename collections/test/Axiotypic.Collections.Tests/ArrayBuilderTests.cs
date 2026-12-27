@@ -3,10 +3,46 @@
 
 namespace Axiotypic.Collections.Memory;
 
-#pragma warning disable AXIOTYPIC001 // ArrayBuilder ref struct warning
+#pragma warning disable AXIOTYPIC001 // These tests exercise the experimental builder itself.
 
 public class ArrayBuilderTests
 {
+    [Fact]
+    public void Memory_CopiesTheCallersBuffer()
+    {
+        Span<int> source = stackalloc int[2];
+        using var builder = new ArrayBuilder<int>(source);
+        builder.Add(1);
+        var memory = builder.ToMemory();
+        var readOnly = builder.ToReadOnlyMemory();
+        source[0] = 2;
+
+        Assert.Equal(2, builder[0]);
+        Assert.Equal([1], memory.ToArray());
+        Assert.Equal([1], readOnly.ToArray());
+    }
+
+    [Fact]
+    public void AddRange_KeepsItemsReadBeforeEnumerationFailed()
+    {
+        using var builder = new ArrayBuilder<string>(capacity: 0, rentFromPool: true);
+        try
+        {
+            builder.AddRange(Items());
+            Assert.Fail("The sequence should throw.");
+        }
+        catch (FormatException)
+        {
+            Assert.Equal(["first"], builder.Buffer.ToArray());
+        }
+
+        static IEnumerable<string> Items()
+        {
+            yield return "first";
+            throw new FormatException();
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

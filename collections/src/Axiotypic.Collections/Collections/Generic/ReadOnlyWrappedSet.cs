@@ -7,7 +7,7 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// Provides factory methods for creating <see cref="ReadOnlyWrappedSet{T}"/> instances.
+/// Creates <see cref="ReadOnlyWrappedSet{T}"/> instances.
 /// </summary>
 public static class ReadOnlyWrappedSet
 {
@@ -16,8 +16,6 @@ public static class ReadOnlyWrappedSet
     /// </summary>
     public static ReadOnlyWrappedSet<T> Create<T>(IReadOnlySet<T> set)
     {
-        ArgumentNullException.ThrowIfNull(set);
-
         return new ReadOnlyWrappedSet<T>(set);
     }
 
@@ -64,7 +62,8 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     public ReadOnlyWrappedSet(IEnumerable<T> set)
     {
         ArgumentNullException.ThrowIfNull(set);
-        _inner = set is IReadOnlyCollection<T> { Count: 0 } ? Empty : new HashSet<T>(BackingSet.Unwrap(set));
+        var items = BackingSet.Unwrap(set);
+        _inner = items is IReadOnlyCollection<T> { Count: 0 } ? Empty : new HashSet<T>(items);
     }
 
     /// <summary>
@@ -124,7 +123,7 @@ public class ReadOnlyWrappedSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public bool Overlaps(IEnumerable<T> other)
     {
-        return _inner.Overlaps(other);
+        return _inner.Overlaps(BackingSet.UnwrapFor(_inner, other));
     }
 
     /// <inheritdoc/>

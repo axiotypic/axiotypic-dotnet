@@ -6,12 +6,12 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Collections.Generic;
 
 /// <summary>
-/// Formats collections and key/value sequences for display. Values use the current culture,
-/// and quotes and control characters are not escaped. Use a JSON serializer for interchange.
+/// Formats items or key/value pairs for display using the current culture. Nulls produce empty text.
+/// Quotes and control characters pass through unchanged. Escape untrusted text before logging it.
 /// </summary>
 /// <remarks>
-/// Writing a collection that contains itself, or that is nested too deeply for the stack, throws
-/// <see cref="InsufficientExecutionStackException"/>.
+/// Formatting throws <see cref="InsufficientExecutionStackException"/> if nested calls exhaust the available
+/// stack space. This can happen when a collection includes itself.
 /// </remarks>
 public static class CollectionWriter
 {
@@ -99,7 +99,7 @@ public static class CollectionWriter
         }
         finally
         {
-            // Returns a rented buffer if enumeration or formatting threw; a no-op after ToStringAndClear.
+            // Return a rented buffer if enumeration or formatting threw. ToStringAndClear already did so on success.
             output.Clear();
         }
     }

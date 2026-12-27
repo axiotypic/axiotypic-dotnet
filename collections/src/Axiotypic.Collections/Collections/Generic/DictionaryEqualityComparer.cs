@@ -263,12 +263,23 @@ public sealed class DictionaryEqualityComparer<TKey, TValue>
     private int GetHashCodeCore(IEnumerable<KeyValuePair<TKey, TValue>> dictionary, int count)
     {
         NestingGuard.EnsureStack<KeyValuePair<TKey, TValue>>(count);
-        var hashCode = 0;
 
-        foreach (var kvp in dictionary)
+        // Keep the dictionary's struct enumerator unboxed. Derived types can expose different entries.
+        return BackingDictionary.Find(dictionary) is { } source
+            ? HashEntries(source.GetEnumerator(), count)
+            : HashEntries(dictionary.GetEnumerator(), count);
+    }
+
+    private int HashEntries<TEnumerator>(TEnumerator entries, int count) where TEnumerator : IEnumerator<KeyValuePair<TKey, TValue>>
+    {
+        var hashCode = 0;
+        using (entries)
         {
-            // Addition is order-independent and preserves repeated entries that XOR would cancel.
-            hashCode = unchecked(hashCode + _entryComparer.GetHashCode(kvp));
+            while (entries.MoveNext())
+            {
+                // Addition is order-independent and preserves repeated entries that XOR would cancel.
+                hashCode = unchecked(hashCode + _entryComparer.GetHashCode(entries.Current));
+            }
         }
 
         return HashCode.Combine(count, hashCode);

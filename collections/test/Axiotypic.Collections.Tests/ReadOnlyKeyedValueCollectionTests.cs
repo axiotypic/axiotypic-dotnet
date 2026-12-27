@@ -89,6 +89,8 @@ public class ReadOnlyKeyedValueCollectionTests
         Assert.True(copy.ContainsKey("F"));
         Assert.False(copy.ContainsKey("12"));
         Assert.Contains(15, copy);
+        Assert.True(source.Equals(copy));
+        Assert.Equal(source.GetHashCode(), copy.GetHashCode());
     }
 
     private sealed class HexCollection(IEnumerable<int> items) : ReadOnlyKeyedValueCollection<string, int>(items)

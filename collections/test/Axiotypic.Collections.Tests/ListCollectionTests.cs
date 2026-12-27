@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using Axiotypic.Testing;
 
 namespace Axiotypic.Collections.Generic;
 
@@ -108,6 +109,175 @@ public class ListCollectionTests
     }
 
     private sealed class WrappedList(List<int> items) : ListCollection<int>(items);
+
+    private sealed class WrappedValues(List<int> items) : ReadOnlyValueCollection<int>(items, noCopy: true);
+
+    [Fact]
+    public void InsertRange_HandlesAValueCollectionOverTheSameList()
+    {
+        var shared = new List<int>(4) { 1, 2, 3, 4 };
+        var list = new WrappedList(shared);
+
+        list.InsertRange(1, new WrappedValues(shared));
+
+        Assert.Equal([1, 1, 2, 3, 4, 2, 3, 4], list);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(16)]
+    public void InsertRange_ReadsTheOriginalItemsOfALiveView(int capacity)
+    {
+        var list = new ListCollection<int>(capacity) { 1, 2, 3, 4 };
+
+        list.InsertRange(1, new System.Collections.ObjectModel.ReadOnlyCollection<int>(list));
+
+        Assert.Equal([1, 1, 2, 3, 4, 2, 3, 4], list);
+    }
+
+    [Fact]
+    public void InsertRange_PreservesBothPartsOfTheListForEveryPosition()
+    {
+        string[] original = ["a", "b", "c", "d", "e"];
+        string[] values = ["f", "g", "h", "i", "j", "k", "l"];
+        for (var length = 0; length <= values.Length; length++)
+        {
+            var view = Array.AsReadOnly(values[..length]);
+            for (var index = 0; index <= original.Length; index++)
+            {
+                var list = new ListCollection<string>(original);
+                list.InsertRange(index, view);
+                Assert.Equal([.. original[..index], .. view, .. original[index..]], list);
+            }
+        }
+    }
+
+    [Fact]
+    public void InsertRange_OfALiveViewUsesTheReservedCapacity()
+    {
+        var list = new ListCollection<int>(2048);
+        list.AddRange(Enumerable.Range(0, 1024).ToArray());
+        var view = new System.Collections.ObjectModel.ReadOnlyCollection<int>(list);
+        var allocated = AllocationCounter.Allocated(() =>
+        {
+            list.InsertRange(100, view);
+            list.RemoveRange(100, 1024);
+            return list;
+        });
+
+        Assert.Equal(0, allocated);
+        list.InsertRange(100, view);
+        Assert.Equal(2048, list.Count);
+        Assert.Equal(0, list[100]);
+        Assert.Equal(100, list[1124]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RangeMethods_ReuseStorageForAnIterator(bool append)
+    {
+        var list = new ListCollection<int>(2051) { -1, -2 };
+        // Create the iterator before each measurement so only the range method's allocations count.
+        var allocated = AllocationCounter.Allocated(Items, source =>
+        {
+            if (append)
+            {
+                list.AddRange(source);
+            }
+            else
+            {
+                list.InsertRange(1, source);
+            }
+
+            list.RemoveRange(append ? 2 : 1, 2049);
+            return list;
+        });
+
+        Assert.Equal(0, allocated);
+        Assert.Equal([-1, -2], list);
+
+        static IEnumerable<int> Items()
+        {
+            for (var i = 0; i < 2049; i++)
+            {
+                yield return i;
+            }
+        }
+    }
+
+    [Fact]
+    public void RangeMethods_ReadAQueryBeforeChangingItsSource()
+    {
+        ListCollection<int> list = [1, 2, 3, 4];
+        list.InsertRange(1, list.Take(3));
+        Assert.Equal([1, 1, 2, 3, 2, 3, 4], list);
+
+        list.AddRange(list.Where(item => item > 2));
+        Assert.Equal([1, 1, 2, 3, 2, 3, 4, 3, 3, 4], list);
+    }
+
+    [Fact]
+    public void InsertRange_KeepsTheOriginalListVisibleAsTheBufferGrows()
+    {
+        var source = Enumerable.Range(0, 4097).ToArray();
+        var list = new ListCollection<int>(source);
+        list.InsertRange(1, Items());
+
+        Assert.Equal([0, .. source, .. source[1..]], list);
+
+        IEnumerable<int> Items()
+        {
+            foreach (var value in list)
+            {
+                yield return value;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FailedEnumeration_LeavesTheListUnchanged(bool append)
+    {
+        ListCollection<int> list = [1, 2, 3];
+
+        if (append)
+        {
+            _ = Assert.Throws<FormatException>(() => list.AddRange(Items()));
+        }
+        else
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>("index", () => list.InsertRange(4, Items()));
+            _ = Assert.Throws<FormatException>(() => list.InsertRange(1, Items()));
+        }
+
+        Assert.Equal([1, 2, 3], list);
+
+        static IEnumerable<int> Items()
+        {
+            yield return 4;
+            throw new FormatException();
+        }
+    }
+
+    [Fact]
+    public void InsertRange_MatchesTheEnumeratedItemsForEachListType()
+    {
+        int[] items = [2, 3];
+        IEnumerable<int>[] sources =
+        [
+            items, new List<int>(items), new ListCollection<int>(items), new ValueCollection<int>(items),
+            new ReadOnlyListCollection<int>(items), new ReadOnlyValueCollection<int>(items),
+        ];
+
+        foreach (var source in sources)
+        {
+            ListCollection<int> list = [1, 4];
+            list.InsertRange(1, source);
+            Assert.Equal([1, 2, 3, 4], list);
+        }
+    }
 
     [Fact]
     public void InsertRange_And_AddRange_KeepTheOrderOfTheirItems()

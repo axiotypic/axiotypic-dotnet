@@ -43,7 +43,8 @@ public class CollectionOutputOptions
     }
 
     /// <summary>
-    /// Gets or sets the maximum number of elements to include in the output. Must be non-negative.
+    /// Gets or sets how many items or entries to write. Zero skips enumeration. This does not limit the length
+    /// of an individual item or the total output.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
     /// <exception cref="InvalidOperationException">This is <see cref="Default"/>.</exception>

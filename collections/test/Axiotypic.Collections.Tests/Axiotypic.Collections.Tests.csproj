@@ -3,6 +3,7 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <ProjectReference Include="../../src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

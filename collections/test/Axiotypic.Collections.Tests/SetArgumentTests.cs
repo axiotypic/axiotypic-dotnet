@@ -16,7 +16,6 @@ public sealed class SetArgumentTests
 
     private static readonly StringComparer[] s_comparers = [StringComparer.Ordinal, StringComparer.OrdinalIgnoreCase];
 
-    // Without a cast, the constructors would choose the overload that copies.
     private static readonly Func<HashSet<string>, IEnumerable<string>>[] s_wrappers =
     [
         set => new ValueSet<string>(new CustomValueSet(set)),
@@ -124,7 +123,11 @@ public sealed class SetArgumentTests
     [Fact]
     public void Operations_NameANullArgument()
     {
-        ISet<string>[] sets = [new Set<string>(), new Set<string>(new SortedSet<string>()), new ValueSet<string>(), new ReadOnlyValueSet<string>()];
+        ISet<string>[] sets =
+        [
+            new Set<string>(), new Set<string>(new SortedSet<string>()), new ValueSet<string>(), new ReadOnlyValueSet<string>(),
+            new Set<string>(DispatchProxy.Create<ISet<string>, RecordingProxy>()),
+        ];
 
         foreach (var set in sets)
         {
@@ -146,6 +149,19 @@ public sealed class SetArgumentTests
     }
 
     [Fact]
+    public void ReadOnlyWrapper_RejectsNullEvenWhenTheInnerSetAcceptsIt()
+    {
+        var set = new ReadOnlyWrappedSet<string>(DispatchProxy.Create<IReadOnlySet<string>, RecordingProxy>());
+
+        Assert.Throws<ArgumentNullException>("other", () => set.IsProperSubsetOf(null!));
+        Assert.Throws<ArgumentNullException>("other", () => set.IsProperSupersetOf(null!));
+        Assert.Throws<ArgumentNullException>("other", () => set.IsSubsetOf(null!));
+        Assert.Throws<ArgumentNullException>("other", () => set.IsSupersetOf(null!));
+        Assert.Throws<ArgumentNullException>("other", () => set.SetEquals(null!));
+        Assert.Throws<ArgumentNullException>("other", () => set.Overlaps(null!));
+    }
+
+    [Fact]
     public void Operations_UseTheItemsThatAWrappedSubclassEnumerates()
     {
         ISet<string>[] inner = [new ProjectedHashSet { "hidden" }, new ProjectedSortedSet { "hidden" }];
@@ -164,6 +180,48 @@ public sealed class SetArgumentTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Queries_UseTheItemsThatAFrameworkSetSubclassEnumerates(bool sorted)
+    {
+        IEnumerable<string> other = sorted ? new ProjectedSortedSet { "hidden" } : new ProjectedHashSet { "hidden" };
+        var set = new Set<string>(sorted ? new SortedSet<string> { "visible" } : new HashSet<string> { "visible" });
+        string[] items = ["visible"];
+        var expected = Answers((ISet<string>)set, items);
+
+        Assert.Equal(expected, Answers((ISet<string>)set, other));
+        Assert.Equal(expected, Answers((IReadOnlySet<string>)set.AsReadOnly(), other));
+        Assert.Equal(expected, Answers((ISet<string>)new ValueSet<string>(items), other));
+        Assert.Equal(expected, Answers((IReadOnlySet<string>)new ReadOnlyValueSet<string>(items), other));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Changes_UseTheItemsThatAFrameworkSetSubclassEnumerates(bool sorted)
+    {
+        IEnumerable<string> other = sorted ? new ProjectedSortedSet { "hidden" } : new ProjectedHashSet { "hidden" };
+        ISet<string>[] sets = [new Set<string>(sorted ? new SortedSet<string>() : new HashSet<string>()), new ValueSet<string>()];
+        foreach (var set in sets)
+        {
+            set.UnionWith(other);
+            Assert.Equal(["visible"], set);
+            set.IntersectWith(other);
+            Assert.Equal(["visible"], set);
+            set.SymmetricExceptWith(other);
+            Assert.Empty(set);
+        }
+    }
+
+    [Fact]
+    public void Conversions_UseTheItemsThatAHashSetSubclassEnumerates()
+    {
+        HashSet<string> source = new ProjectedHashSet { "hidden" };
+        Assert.Equal(["visible"], (ReadOnlyValueCollection<string>)source);
+        Assert.Equal(["visible"], (ReadOnlyValueSet<string>)source);
+    }
+
     [Fact]
     public void Copies_HoldTheItemsThatASubclassEnumerates()
     {
@@ -172,6 +230,12 @@ public sealed class SetArgumentTests
         Assert.Equal(["visible"], new Set<string>((ISet<string>)readOnly));
         Assert.Equal(["visible"], new ReadOnlyValueSet<string>(readOnly));
         Assert.Equal(["visible"], new ValueSet<string>(new ProjectedValueSet { "hidden" }));
+
+        IEnumerable<string> source = new ProjectedHashSet { "hidden" };
+        Assert.Equal(["visible"], new Set<string>(source));
+        Assert.Equal(["visible"], new ReadOnlyWrappedSet<string>(source));
+        Assert.Equal(["visible"], new ValueSet<string>(source));
+        Assert.Equal(["visible"], new ReadOnlyValueSet<string>(source));
     }
 
     [Theory]
@@ -192,6 +256,8 @@ public sealed class SetArgumentTests
     {
         Func<int[], IEnumerable<int>>[] wrappers =
         [
+            items => new SortedSet<int>(items),
+            items => new SortedSet<int>(items).GetViewBetween(0, 3),
             items => new Set<int>(new SortedSet<int>(items)),
             items => new Set<int>(new SortedSet<int>(items).GetViewBetween(0, 3)),
             items => new Set<int>(new SortedSet<int>(items)).AsReadOnly(),
@@ -208,6 +274,11 @@ public sealed class SetArgumentTests
 
             foreach (var items in Subsets())
             {
+                var other = new Set<int>(new SortedSet<int>(items));
+                var reverse = Answers((ISet<int>)new HashSet<int>(items), expected);
+                Assert.Equal(reverse, Answers((ISet<int>)other, range));
+                Assert.Equal(reverse, Answers((IReadOnlySet<int>)other.AsReadOnly(), range));
+
                 var answers = Answers((ISet<int>)expected, items);
                 foreach (var wrap in wrappers)
                 {
