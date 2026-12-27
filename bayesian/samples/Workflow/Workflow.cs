@@ -31,6 +31,7 @@ const double TargetAcceptance = 0.8;
 Console.WriteLine($"""
     Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails).
     Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions.
+    Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time.
     {Chains} chains, {Warmup} warm-up steps, {Draws} draws per chain, target acceptance {TargetAcceptance}.
     R-hat is the maximum. E-BFMI and effective sample sizes are minima.
     Expected B-A is signed. The observed gap is absolute. Structural means zero by construction.
@@ -146,10 +147,15 @@ void Run(string assignment, Func<Batch, string> label)
             return null;
         }
 
-        var posterior = Check(model.CheckPredictions(fit, "y", seed + 3, groups));
+        var predictions = model.CheckPredictions(fit, "y", seed + 3, groups);
+        var posterior = Check(predictions);
         var expected = name == "separate" ? $"{fit["difference"].Summary().Mean:F5}" : "0 structural";
         var score = model.LogLikelihood(fit, "y").Loo();
         Console.WriteLine($"{posterior} | {expected} | {score.Elpd:F5} | {score.WarningCount}");
+        var first = predictions.Intervals()[0];
+        var pit = predictions.Pit(seed + 4);
+        Console.WriteLine($"Batch {batches[0].Key} | {name} | observed {predictions.Observed[0]:F0} | " +
+            $"90% interval [{first.Lower:F0}, {first.Upper:F0}] | PIT {pit[0]:F5}");
         return score;
     }
 }

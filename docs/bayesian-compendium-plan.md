@@ -22,8 +22,10 @@ The examples follow Marcel van Oijen, [*Bayesian Compendium*, second edition](ht
 | 4 | Decide which specialized methods justify separate designs | Each needs an application, an independent check and an example where a simpler method fails |
 
 Keep the existing [monthly forecast task](https://github.com/axiotypic/axiotypic-dotnet/issues/235) focused on its
-original users. A general matrix API and spatial models can follow separately. Examples that use existing APIs can
-proceed independently.
+original users. The averaging comparison, owner decision and independent references can proceed in parallel. Integrate
+the monthly model after the finite update passes its checks. Coordinate shared Numerics edits with the
+[regression task](https://github.com/axiotypic/axiotypic-dotnet/issues/236). A general matrix API and spatial models can
+follow separately.
 
 ## Condition a Gaussian vector
 
@@ -41,28 +43,60 @@ observation covariance directly from the joint distribution.
 | Conditional mean and covariance | `m + Kv` and `P − KCᵀ` |
 | Normalized log density for d observed components | `−(d log(2π) + log det S + vᵀ solve(S, v)) / 2` |
 
-Reuse the factor for solves and the log determinant. For a linear observation compare the Joseph covariance update
-`(I − KH)P(I − KH)ᵀ + KRKᵀ` with the block result. Guard against cancellation, loss of symmetry and negative variance. A
-sensor design should be able to ask for covariance alone.
+The table gives the exact result. Factor `S` once for solves and the log determinant. For a linear measurement keep `R`
+separate and use the Joseph form `(I − KH)P(I − KH)ᵀ + KRKᵀ` or a square-root update verified against it. For a joint
+input use the supplied blocks. A covariance-only query needs no means or measured values. It must return the same
+covariance as the full calculation without computing a density.
 
-Check dimensions, symmetry, finite entries and valid covariance blocks. Allow positive semidefinite state covariance and
-noiseless observations when the innovation covariance is positive definite. Report a singular observation system
-explicitly. Do not add jitter or take a pseudoinverse silently. Keep exact diffuse initialization separate from finite
-conditioning.
+### Valid inputs and failures
 
-**First check.** Start with zero mean and covariance `[[4, 1], [1, 2]]`. Observe the first coordinate as 5 with error
-variance 1. The gain is `[4/5, 1/5]`, the new mean is `[4, 1]`, the covariance is `[[0.8, 0.2], [0.2, 1.8]]` and the log
-density is `−(log(10π) + 5)/2`. Check all entries to absolute tolerance `1e−12`. The reference uses the posterior
-precision instead of the gain.
+- Require compatible dimensions, finite entries and symmetric covariance inputs. Check both triangles before factoring.
+  For a linear measurement require positive semidefinite `P` and `R` independently. For a joint input require the
+  **whole** matrix `[[P, C], [Cᵀ, S]]` to be positive semidefinite. A zero variance requires a zero row and column.
+- Test rank after scaling each positive diagonal to one by the same change of units on rows and columns. For a scaled
+  matrix `A` of order `n`, use `τ = 64 n 2⁻⁵³ max(1, ‖A‖∞)` as the proposed roundoff bound. An eigenvalue below `−τ`
+  fails the covariance check. Allow numerical zero modes in a prior, noise or joint block. Test equivalent units and
+  cases on either side of the bound.
+- Require a positive definite innovation. Report an exactly singular `S` separately from a positive pivot too small to
+  resolve reliably. Use the same scaled bound on the smallest eigenvalue for the precision check. Allow noiseless
+  measurements when `S` remains usable. Keep exact diffuse initialization separate.
+- Distinguish malformed inputs, invalid covariances, singular innovations and loss of numerical precision. Check finite
+  results, symmetry and the full posterior covariance. Average only roundoff-sized discrepancies between computed
+  triangles. On failure return no partial result and leave inputs untouched. Never silently add jitter, take a
+  pseudoinverse, floor variances or project onto the positive semidefinite cone.
 
-Permute coordinates and undo the permutation. Split independent observations into scalar updates and compare with one
-block. For correlated errors use a joint update or whiten the observations and the design together. Include a case in
-which treating correlated errors as independent gives a different answer.
+### Numerical checks
+
+Use absolute tolerance `1e−12` for the following small examples unless specified otherwise. Test both representations
+when they carry the same information.
+
+1. **Two coordinates.** Start with zero mean and covariance `[[4, 1], [1, 2]]`. Observe the first coordinate as 5 with
+   error variance 1. The gain is `[4/5, 1/5]`, mean `[4, 1]`, covariance `[[0.8, 0.2], [0.2, 1.8]]` and log density
+   `−(log(10π) + 5)/2`. The reference uses posterior precision. Undo a coordinate permutation and compare every entry.
+   Compare a block of independent observations with successive updates, including the sum of log densities.
+2. **Cancellation.** With `P = 1e16`, `H = 1` and `R = 1`, binary64 rounds `S` to `P`. Subtracting the gain term gives
+   zero. Joseph and the scalar precision calculation `1 / (1/P + 1/R)` give 1 to working precision. The
+   supplied joint blocks `P = C = S = 1e16` describe a deterministic relation with zero conditional variance. They
+   cannot recover lost noise.
+3. **Rank and exact data.** With zero mean, two identical unit-variance coordinates, `H = [1, 0]` and `R = 0`, observing
+   3 gives mean `[3, 3]` and zero covariance. Observing the same coordinate exactly again makes `S` singular. With
+   `P = I₂`, `C = [0.8, 0.8]ᵀ` and `S = 1`, reject the joint block. The implied posterior has diagonal entries 0.36 but
+   the variance of the sum is −0.56.
+4. **Correlated errors.** Take scalar `m = P = 1`, `H = [1, 1]ᵀ`, `b = [1, −1]ᵀ`, `y = [3, −1]ᵀ` and
+   `R = [[4, 1], [1, 3]]`. The residual is `[1, −1]ᵀ`, `S = [[5, 2], [2, 4]]` and `K = [2, 3] / 16`. Check mean `15/16`,
+   variance `11/16` and log density `−3.630421427529236`. Dropping the correlation gives variance `12/19`. Changing `y`
+   to `[2, 0]ᵀ` gives mean 1 with the same covariance.
+
+For positive definite `R = LLᵀ`, whiten `y`, `H` and `b` by solving with `L`. Update one independent row at a time. To
+compare densities in the original units, subtract `sumᵢ log Lᵢᵢ` from the sum of whitened predictive log densities. In
+the correlated case the whitened log density is `−2.431473791130051`. Omitting the correction overstates it by
+`log(11)/2`. Permute rows and both covariance axes together and repeat.
 
 ## Forecast a monthly series
 
 Use one Kalman filter. Separate prediction, observation, parameter fitting and simulation so a fixed model can be
-verified before optimizing anything.
+verified before optimizing anything. Reuse the internal Numerics update for finite observations. Keep the diffuse phase
+in Forecasting and switch only when its diffuse rank reaches zero.
 
 1. **Changing level.** Predict with `Fm + a` and `FPFᵀ + Q`, then condition on the components observed in that period.
    Specify whether the initial state is already the first prediction. Keep a complete calendar. A missing period
@@ -110,12 +144,15 @@ offsets, process covariance, observation matrices and observation error covarian
 optional histories of predictions, updates, residuals and their log densities.
 
 - **Static regression, Chapter 14.** Use an identity transition and zero process variance. Compare the precision
-  equations, the affine Gaussian process and sequential observations under the same coefficient prior. With independent
-  prior variances 10,000 and observation variance 3, the example gives 3.947243788 and 0.2286180744 within `1e−8`.
-  Ordinary least squares gives 3.95 and 0.2285. Check covariance and density too.
+  equations, the affine Gaussian process and sequential observations. Use the
+  [three line observations](#reproduce-the-gaussian-process-predictions) with independent errors of variance 3. With
+  independent priors of mean zero and variance 10,000 the intercept and slope are 3.947243788 and 0.2286180744 within
+  `1e−8`. Ordinary least squares gives 3.95 and 0.2285. Check covariance and density too.
 - **Autoregression, Chapter 22.** Set `α = exp(−Δt / range)` and innovation variance `v(1 − α²)` with stationary
   starting variance `v`. Compare a 31-point path with the exponential covariance factor using the same innovations
   within `1e−10`. Include a measurement that averages components, correlated errors and partially missing observations.
+  Select observed rows of `y`, `b` and `H` and the corresponding principal submatrix of `R` before whitening. Check the
+  log density in the original units using only observed components.
 - **Full history.** Compare each filtered state and cumulative log density with a joint solve using only the
   observations so far. A later smoother should match conditioning on the complete history. Changing a future observation
   can affect smoothing while leaving earlier filtered states unchanged.
@@ -145,9 +182,9 @@ assumes that tie rule.
 
 The batch check starts over for every candidate. Set `q₀ = 80` and `qₜ = 0.81qₜ₋₁ + 20`. The unconditional covariance
 between times t and s is `0.9^abs(t − s) q_min(t,s) D`. Form the covariance of all measurements including the candidate
-and add 10 to its diagonal. Solve for the conditional variance at each current site. Compare the optimum with the table
-within half a unit in the last decimal place. A future implementation should also compare every candidate and show that
-changing a reading changes the mean while leaving the design scores fixed.
+and add 10 to its diagonal. Solve for the conditional variance at each current site. Compare all 392 batch scores with
+the sequential calculation to absolute tolerance `1e−10`. Check the ties separately and the rounded optima within
+`5e−6`. Changing a reading should change the mean while leaving all design scores fixed.
 
 ## Regression and spatial predictions
 
@@ -160,15 +197,29 @@ changing a reading changes the mean while leaving the design scores fixed.
    at coincident inputs. Keep the two published parameter orders and the [exact solver checks](gaussian-processes.md).
    Require accuracy and performance evidence before replacing specialized factors.
 3. **Uncertain trend, Chapters 15 and 16.** Include the Gaussian coefficient mean and `X Σβ Xᵀ` terms in training, cross
-   and query blocks. Distinguish a latent signal from a noisy new measurement. At 10.1 and 15 check means 6.117023 and
-   7.437081 and variances 0.05926102 and 1.410466 within `1e−5`. For the fourth site check mean 1.862632 and variance
-   1.387985 within `1e−6`.
+   and query blocks. Distinguish a latent signal from a noisy new measurement. Check both examples below.
 4. **Emulation.** Cross nine Latin hypercube settings with five times. Verify every stratum. Hold out complete settings
    separately from times. Propagate uncertainty to calibration and explain what independent output fits lose.
 5. **Spatial uncertainty, Chapters 23 and 24.** First integrate a common variance with a scaled inverse chi-squared
    prior. Check Student t predictions against quadrature. Then vary the range on a discrete grid with prior masses and
    mix joint draws. Distinguish fitted settings from integrated predictions. Compare a product kernel on separate space
    and time columns with a Kronecker reference, then remove observations.
+
+### Reproduce the Gaussian process predictions
+
+The inputs are the constructed examples in Sections 15.3 and 16.9 of the cited second edition, consulted on December 27,
+2026. The book credits the authors under exclusive license to Springer Nature Switzerland AG. Only the numerical facts
+are used here. Use Euclidean distance and no additional measurement noise. The reported variances are for latent values.
+In each case form training covariance `A`, cross-covariance `c` and query variance `d`. Solve `Aw = c`. Check
+`m(query) + wᵀ(y − m)` and `d − wᵀc` before rounding.
+
+- **Uncertain line, Section 15.3.** At `x = [10, 20, 30]` observe `[6.09, 8.81, 10.66]`. The intercept and slope have
+  independent zero-mean normal priors with variance 10,000. Add residual covariance `3 exp(−|x − z| / 10)` to
+  `10000(1 + xz)` in all three blocks. At 10.1 and 15 the respective mean and variance pairs are
+  `(6.117023, 0.05926102)` and `(7.437081, 1.410466)` within `1e−5`.
+- **Fourth site, Section 16.9.** Use constant mean 2 and covariance `1.47 exp(−distance / 1.9115)`. One placement
+  realizing the given distances is `(0, 3), (4, 0), (4, 3)` with observations `[0.7, 3.1, 2.2]`. The query `(0, 0)` has
+  distances 3, 4 and 5 to those sites. Check mean 1.862632 and variance 1.387985 within `1e−6`.
 
 ## Model comparison and inference
 
@@ -222,8 +273,15 @@ dotnet test --project eng/test/Axiotypic.Engineering.Tests --filter-class Axioty
 ```
 
 The [calculations](GaussianExamples.cs) use fixed examples and existing linear algebra. The tests check the
-two-coordinate posterior, the forecast total, exact model odds and all eight sensor choices. They establish reference
-values. Future product tests must call the proposed APIs independently.
+two-coordinate posterior, cancellation, whitening, the invalid joint block, the three Gaussian process predictions, the
+forecast total, exact model odds and every sensor score. Future product tests must call the proposed APIs independently.
+
+Export the full batch reference as CSV with one header and 392 rows. The columns are `step`, `cell` and `meanVariance`.
+The first two are one-based. The last uses invariant round-trip precision. Compare by both indices.
+
+```shell
+dotnet run --file docs/bayesian-compendium-reference.cs -c Release -- --scores
+```
 
 Follow the [validation plan](numerical-validation.md) for provenance, independent reference programs and tolerances. Use
 synthetic or permitted primary data. Keep external tools out of the .NET tests, record seeds and failures, and separate

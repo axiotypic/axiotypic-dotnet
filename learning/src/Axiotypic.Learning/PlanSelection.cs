@@ -17,7 +17,11 @@ public sealed class PlanSelection<TModel>
         FoldAssignments = best.FoldAssignments;
         Predictions = best.Predictions;
         Scores = Array.AsReadOnly(scores);
+        FoldModels = best is CrossValidationResult<TModel> kept ? kept.FoldModels : [];
     }
+
+    /// <summary>Gets the winner's fold models, in fold order, or an empty list if not requested.</summary>
+    public IReadOnlyList<TModel> FoldModels { get; }
 
     /// <summary>Gets the best plan's model, fitted to all rows.</summary>
     public TModel Model { get; }

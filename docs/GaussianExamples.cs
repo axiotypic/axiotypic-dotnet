@@ -20,6 +20,81 @@ internal static class GaussianExamples
         return (mean, [first[0], second[0], first[1], second[1]], -0.5 * (Math.Log(10 * Math.PI) + 5));
     }
 
+    public static (double Subtraction, double Joseph, double Precision) LargePrior()
+    {
+        const double Prior = 1e16;
+        const double Noise = 1;
+        var gain = Prior / (Prior + Noise);
+        var remaining = 1 - gain;
+        return (Prior - gain * Prior, remaining * remaining * Prior + gain * gain * Noise, 1 / (1 / Prior + 1 / Noise));
+    }
+
+    public static (double Mean, double Variance, double LogDensity) CorrelatedPair(double first, double second)
+    {
+        // Mean 1, variance 1, design [1, 1]ᵀ and offsets [1, -1]ᵀ. Include both error covariances.
+        double[] residual = [first - 2, second];
+        var factor = Factor([5, 2, 2, 4], 2);
+        var weights = factor.Solve(residual);
+        var gain = factor.Solve([1, 1]);
+        var square = residual[0] * weights[0] + residual[1] * weights[1];
+        var logDensity = -0.5 * (2 * Math.Log(2 * Math.PI) + factor.LogDeterminant() + square);
+        return (1 + weights[0] + weights[1], 1 - gain[0] - gain[1], logDensity);
+    }
+
+    public static (double Mean, double Variance, double LogDensity, double LogJacobian) WhitenedPair()
+    {
+        // Solve L z = input for the Cholesky factor of [[4, 1], [1, 3]].
+        static double[] Whiten(double first, double second) => [first / 2, (2 * second - first / 2) / Math.Sqrt(11)];
+
+        var y = Whiten(3, -1);
+        var offset = Whiten(1, -1);
+        var design = Whiten(1, 1);
+        var precision = 1.0;
+        var information = 1.0;
+        var logDensity = 0.0;
+        for (var i = 0; i < 2; i++)
+        {
+            var value = y[i] - offset[i];
+            var residual = value - design[i] * information / precision;
+            var variance = 1 + design[i] * design[i] / precision;
+            logDensity -= 0.5 * (Math.Log(2 * Math.PI * variance) + residual * residual / variance);
+            precision += design[i] * design[i];
+            information += design[i] * value;
+        }
+
+        return (information / precision, 1 / precision, logDensity, -Math.Log(2) - Math.Log(Math.Sqrt(11) / 2));
+    }
+
+    public static (double Mean, double Variance) UncertainTrend(double query)
+    {
+        // Section 15.3. Integrate the two independent coefficient priors into every block.
+        static double Kernel(double x, double z) => 10000 * (1 + x * z) + 3 * Math.Exp(-Math.Abs(x - z) / 10);
+
+        double[] x = [10, 20, 30];
+        double[] y = [6.09, 8.81, 10.66];
+        var training = x.SelectMany(left => x.Select(right => Kernel(left, right))).ToArray();
+        var cross = x.Select(site => Kernel(site, query)).ToArray();
+        var weights = Factor(training, 3).Solve(cross);
+        return (Dot(weights, y), Kernel(query, query) - Dot(weights, cross));
+    }
+
+    public static (double Mean, double Variance) FourthSite()
+    {
+        // Section 16.9. Distances between the three observed sites are 5, 4 and 3.
+        static double Kernel(double distance) => 1.47 * Math.Exp(-distance / 1.9115);
+
+        var factor = Factor([
+            Kernel(0), Kernel(5), Kernel(4),
+            Kernel(5), Kernel(0), Kernel(3),
+            Kernel(4), Kernel(3), Kernel(0),
+        ], 3);
+        double[] cross = [Kernel(3), Kernel(4), Kernel(5)];
+        var weights = factor.Solve(cross);
+        return (2 + Dot(weights, [0.7 - 2, 3.1 - 2, 2.2 - 2]), Kernel(0) - Dot(weights, cross));
+    }
+
+    private static double Dot(double[] left, double[] right) => left.Zip(right, (a, b) => a * b).Sum();
+
     public static (double[] Levels, double SquaredError, double[] Variances, double TotalVariance) ChangingLevel()
     {
         double[] observations = [10, 12, 11, 13];
@@ -56,7 +131,7 @@ internal static class GaussianExamples
         return first / (first + second);
     }
 
-    public static IEnumerable<(int[] Cells, double MeanVariance)> SensorChoices()
+    public static IEnumerable<(int[] Cells, double MeanVariance, double[] Scores)> SensorChoices()
     {
         const int CellCount = 49;
         const int Steps = 8;
@@ -76,7 +151,7 @@ internal static class GaussianExamples
             var best = scores.Min();
             var cells = Enumerable.Range(0, CellCount).Where(i => scores[i] - best <= 1e-10).ToArray();
             sites[time - 1] = cells[0];
-            yield return (cells.Select(i => i + 1).ToArray(), best);
+            yield return (cells.Select(i => i + 1).ToArray(), best, scores);
         }
 
         // Rebuild the joint covariance of all measurements for every candidate. No filter state is reused.

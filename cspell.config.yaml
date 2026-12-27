@@ -379,6 +379,7 @@ words:
   - multilabel
   - multinomial
   - multioutput
+  - multiscale
   - multiword
   - mvvm
   - nbinom
@@ -481,6 +482,7 @@ words:
   - pytestmark
   - pᵀaᵀr
   - quadpack
+  - Rabee
   - Raftery
   - ranef
   - rankdata
@@ -566,11 +568,13 @@ words:
   - standardizer
   - Stata
   - statespace
+  - stationarity
   - statsforecast
   - strang
   - strd
   - subinterval
   - subintervals
+  - submatrix
   - submodel
   - subpaths
   - subpicture

@@ -1,0 +1,105 @@
+# Draw a causal graph
+
+`Axiotypic.Causal.Plot` turns a [causal graph](../Axiotypic.Causal/README.md) into a
+[Drawing picture](../../../drawing/src/Axiotypic.Drawing/README.md) and a plain text summary.
+The library is in development and has no package yet.
+
+## Follow a common cause
+
+Suppose interest affects both study time and the result of an exam. We cannot measure interest. Its node has a
+dashed outline. The two observed variables have solid outlines.
+
+The trail from study time to the result runs backward along the first arrow. Highlighting makes both arrows thicker
+and leaves their tips at the effects. The summary gives the same information in text.
+
+### C#
+
+```csharp
+using Axiotypic.Causal;
+using Axiotypic.Causal.Plot;
+using Axiotypic.Drawing;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+var builder = new DagBuilder();
+var interest = builder.Latent("interest");
+var study = builder.Observed("study");
+var result = builder.Observed("result");
+var graph = builder.Arrow(interest, study).Arrow(interest, result).Build();
+
+var layout = DagLayout.Layered(graph).Pin(interest, x: 160, y: 40);
+var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time");
+if (!graph.IsDSeparated(study, result, [], out var trail))
+{
+    diagram = diagram.Highlight(trail);
+}
+
+var view = diagram.Layout(new SizeD(320, 180), new TextStyle(DejaVuSans.Regular, 14));
+Console.Write(view.Summary);
+using var file = File.Create("interest.svg");
+SvgWriter.Write(view.Picture, file);
+```
+
+### F\#
+
+```fsharp
+open System.IO
+open Axiotypic.Causal
+open Axiotypic.Causal.Plot
+open Axiotypic.Drawing
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let builder = DagBuilder()
+let interest = builder.Latent "interest"
+let study = builder.Observed "study"
+let result = builder.Observed "result"
+let graph = builder.Arrow(interest, study).Arrow(interest, result).Build()
+
+let layout = DagLayout.Layered(graph).Pin(interest, x = 160., y = 40.)
+let diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time")
+let mutable trail: OpenTrail | null = null
+
+let highlighted =
+    if graph.IsDSeparated(study, result, [||], &trail) then
+        diagram
+    else
+        diagram.Highlight(nonNull trail)
+
+let view = highlighted.Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
+printf "%s" view.Summary
+
+let save () =
+    use file = File.Create "interest.svg"
+    SvgWriter.Write(view.Picture, file)
+
+save ()
+```
+
+Both programs print the same summary.
+
+```text
+Variables
+interest [latent]
+study (Study time) [observed]
+result [observed]
+Arrows
+interest -> study
+interest -> result
+Highlighted trail
+study <- interest -> result
+```
+
+## Place the nodes
+
+- Each variable starts with its ID as the label. Use `WithLabel` to supply a single line. The diagram measures the
+  glyphs in your `TextStyle`, including overhangs. The picture contains their outlines, so readers need no font files.
+- Causes go above their effects. The longest path to a variable determines its layer. Free nodes keep declaration
+  order within a layer. Arrows that skip layers run around the outside of the intervening nodes.
+- `Pin` fixes a center in page units from the top left. Leave horizontal space between nodes in a layer and
+  vertical space between layers for arrows. If the pins cause an overlap or the page is too small, `Layout`
+  throws an `InvalidOperationException`. Enlarge the page, shorten a label or move a pin.
+- Save `view.Positions` to reuse the centers. Pass `DagLayout.Layered(graph).WithPositions(view.Positions)` to
+  `WithLayout`. The layout copies the positions and matches IDs exactly, including case.
+- `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from
+  the lower edge of the cause to the upper edge of the effect. Display `view.Summary` alongside the picture.
