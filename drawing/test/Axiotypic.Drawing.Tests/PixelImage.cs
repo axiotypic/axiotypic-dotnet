@@ -128,7 +128,7 @@ internal sealed class PixelImage
                     var point = new PointD(
                         x + (((i % PointsAcross) + 0.5) / PointsAcross),
                         y + (((i / PointsAcross) + 0.5) / PointsAcross));
-                    if (Array.TrueForAll(clips, clip => clip.Shows(point)) && shape.Covers(toShape.Transform(point)))
+                    if (IsVisible(point, clips) && shape.Covers(toShape.Transform(point)))
                     {
                         covered++;
                     }
@@ -139,6 +139,19 @@ internal sealed class PixelImage
                 pixel = paint + (pixel * (1 - paint.W));
             }
         }
+    }
+
+    private static bool IsVisible(PointD point, Clip[] clips)
+    {
+        foreach (var clip in clips)
+        {
+            if (!clip.Shows(point))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static Affine2D Inverse(Affine2D transform)

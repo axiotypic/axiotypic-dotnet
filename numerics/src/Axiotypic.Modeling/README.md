@@ -280,6 +280,14 @@ Use `spec.PredictMean(beta)` to get all the probabilities in one call. For new r
 and `PredictMean` take the rows, coefficients and any fresh offsets. Multiply each probability by the new trial
 count for expected successes. For a probability difference, apply the inverse link before subtracting.
 
+## Count several categories per row
+
+`Response.Multinomial([[3, 4, 3], [0, 0, 0]])` copies two observations of three categories each. The resulting
+`MultinomialResponse` stores the six `Counts` in row order and gives `Trials` of 10 and 0. Use the same two or more
+categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
+[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
+A `RegressionSpec` takes one response value per row and cannot take the table.
+
 ## Model event counts and exposure
 
 ```csharp

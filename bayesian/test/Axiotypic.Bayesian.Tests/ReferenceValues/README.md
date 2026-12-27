@@ -44,6 +44,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `dirichletMultinomial` | Joint log probability and derivatives for all shapes | Three or four categories, empty cells, a row with no trials and up to 2,147,483,647 trials |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
@@ -71,6 +72,9 @@ these symbols:
   zero elsewhere. `r` is `e + α y t`.
 - For the beta-binomial, `k` is the successes, `m` is the failures, `n` is `k + m` and `N` is `α + β + n`. `E` is the
   count that would make the observed rate and the prior rate agree, such as `(α + k)(α + β) / N` for `α`.
+- For the Dirichlet-multinomial, `K` is the number of categories, `A` the sum of the shapes and `L` the log probability.
+  The derivative for shape `α` with count `k` is the gain `ψ(α + k) - ψ(α)` less the loss `ψ(A + n) - ψ(A)` for the
+  whole row of `n` trials. Allow for rounding at each split. With no trials every tolerance is zero.
 - For the derivatives, `q(z)` is `(1 + |ln min(z, 1)|) / (1 + z)`, the size of `ln z - ψ(z) - 1 / z`. The reciprocals in
   the digamma values can be huge and nearly equal, and `c` is the size of what is left of them. It is `β / (α (α + β))`,
   or `n / ((α + β) N)` without successes.
@@ -90,6 +94,8 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Dirichlet-multinomial | `K (1 + \|L\| + ln(1 + n))` plus the sum of `\|ln α\|` over categories |
+| Dirichlet-multinomial, derivative for `α` | `K (gain + loss)` |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
 | Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
 | Poisson | `1 + k \|ln λ\| + λ + F` |
