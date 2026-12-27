@@ -178,7 +178,14 @@ public sealed class MultivariateNormalTests
         var grouped = likelihood.ByGroup([7, 7, 8]);
         Assert.Equal(2, grouped.Loo(token).Pointwise.Count);
         var terms = likelihood.AsTensorSpan();
-        var prediction = model.PredictExpectedResponse(fit, token)["y"].ChainValues(0);
+        var expected = model.PredictExpectedResponse(fit, token);
+        foreach (var predictions in new[] { expected, model.Simulate(fit, 121, token) })
+        {
+            Assert.Equal(["y[0, 0]", "y[0, 1]", "y[1, 0]", "y[1, 1]", "y[2, 0]", "y[2, 1]"],
+                predictions.Summary().Select(element => element.Name));
+        }
+
+        var prediction = expected["y"].ChainValues(0);
         for (var d = 0; d < fit.Draws; d++)
         {
             var location = fit.GetDraw(0, d)["mu"];
