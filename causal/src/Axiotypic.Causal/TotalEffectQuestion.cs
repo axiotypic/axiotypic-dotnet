@@ -1,0 +1,117 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Causal;
+
+/// <summary>One treatment and outcome on an immutable graph, checked by the adjustment criterion.</summary>
+/// <remarks>
+/// Only the endpoints and adjustment variables must be observed. Latent variables remain in all graph searches.
+/// See Shpitser, VanderWeele and Robins (2010), https://arxiv.org/abs/1203.3515.
+/// </remarks>
+public sealed partial class TotalEffectQuestion
+{
+    private readonly Dag _backDoor;
+    private readonly Variable?[] _fromTreatment;
+    private readonly Variable?[] _toOutcome;
+    private readonly Variable?[] _fromOutcome;
+    private readonly Variable?[] _fromMediator;
+
+    internal TotalEffectQuestion(Dag graph, Variable treatment, Variable outcome)
+    {
+        Graph = graph;
+        Treatment = treatment;
+        Outcome = outcome;
+        _fromTreatment = Routes([treatment], graph.Children);
+        _toOutcome = Routes([outcome], graph.Parents);
+        _backDoor = graph.WithoutCausalArrows(treatment, _toOutcome);
+
+        // With no directed path even a descendant of the outcome can be necessary for adjustment.
+        _fromOutcome = Routes(HasCausalPath ? [outcome] : [], graph.Children);
+        _fromMediator = Routes(graph.Variables.Where(IsMediator), graph.Children);
+
+        List<AdjustmentDiagnostic> diagnostics = [];
+        foreach (var endpoint in new[] { treatment, outcome })
+        {
+            if (endpoint.IsLatent)
+            {
+                diagnostics.Add(new(graph, AdjustmentCode.LatentEndpoint, [endpoint],
+                    "Choose an observed endpoint. Adjustment needs both treatment and outcome measurements."));
+            }
+        }
+
+        if (diagnostics.Count == 0 && !HasCausalPath)
+        {
+            diagnostics.Add(new(graph, AdjustmentCode.NoCausalPath, [treatment, outcome],
+                "The graph implies zero total effect. Check the arrow directions before interpreting the comparison."));
+        }
+
+        Report = new([.. diagnostics]);
+    }
+
+    /// <summary>Gets the original graph with all arrows intact.</summary>
+    public Dag Graph { get; }
+
+    /// <summary>Gets the treatment whose total effect is in question.</summary>
+    public Variable Treatment { get; }
+
+    /// <summary>Gets the outcome of interest.</summary>
+    public Variable Outcome { get; }
+
+    /// <summary>Gets whether both endpoints are observed, independently of whether adjustment is possible.</summary>
+    public bool IsSupported => Report.Passed;
+
+    /// <summary>Gets the endpoint diagnostics, including any advisory about the absence of a causal path.</summary>
+    public AdjustmentReport Report { get; }
+
+    private bool HasCausalPath => _toOutcome[Treatment.Index] is not null;
+
+    private bool IsMediator(Variable v) => v != Treatment && v != Outcome
+        && _fromTreatment[v.Index] is not null && _toOutcome[v.Index] is not null;
+
+    private bool Forbidden(Variable v) => _fromOutcome[v.Index] is not null || _fromMediator[v.Index] is not null;
+
+    // Each root points to itself. Sharing route prefixes keeps even a long chain linear in space.
+    private Variable?[] Routes(IEnumerable<Variable> roots, Func<Variable, IReadOnlyList<Variable>> neighbors)
+    {
+        var previous = new Variable?[Graph.Variables.Count];
+        Queue<Variable> queue = new();
+        foreach (var root in roots)
+        {
+            previous[root.Index] = root;
+            queue.Enqueue(root);
+        }
+
+        while (queue.TryDequeue(out var current))
+        {
+            foreach (var next in neighbors(current))
+            {
+                if (previous[next.Index] is null)
+                {
+                    previous[next.Index] = current;
+                    queue.Enqueue(next);
+                }
+            }
+        }
+
+        return previous;
+    }
+
+    private static IEnumerable<Variable> Route(Variable start, Variable?[] towardRoot)
+    {
+        var current = start;
+        while (true)
+        {
+            yield return current;
+            var next = towardRoot[current.Index]!;
+            if (next == current)
+            {
+                yield break;
+            }
+
+            current = next;
+        }
+    }
+
+    private IReadOnlyList<Variable> CausalPath(Variable mediator) =>
+        [.. Route(mediator, _fromTreatment).Reverse(), .. Route(mediator, _toOutcome).Skip(1)];
+}

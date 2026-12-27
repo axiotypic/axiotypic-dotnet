@@ -38,14 +38,16 @@ public static class NutsWarmup
 
     internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
         MassAdaptationMode mode, out int restarts, CancellationToken cancellationToken,
-        StepFactory? optimizer = null, Action<WarmupStep>? observe = null)
+        StepFactory? optimizer = null, Action<WarmupStep>? observe = null,
+        NutsProgress.Writer? writer = null)
         => RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
-            options.MaxEnergyIncrease, options.AdaptMass, mode, out restarts, cancellationToken, optimizer, observe);
+            options.MaxEnergyIncrease, options.AdaptMass, mode, out restarts, cancellationToken, optimizer, observe, writer);
 
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
         bool adaptMass, MassAdaptationMode mode, out int restarts, CancellationToken cancellationToken,
-        StepFactory? optimizer = null, Action<WarmupStep>? observe = null)
+        StepFactory? optimizer = null, Action<WarmupStep>? observe = null,
+        NutsProgress.Writer? writer = null)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -81,6 +83,7 @@ public static class NutsWarmup
         for (var i = 0; i < iterations; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            writer?.Warmup(i, sampler.StepSize, mass?.Updates ?? 0, divergences);
             var transition = sampler.Transition(state, rng, cancellationToken);
             state = transition.State;
             acceptance += transition.MeanAcceptance;

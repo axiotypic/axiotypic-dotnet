@@ -1,7 +1,7 @@
 # Causal graphs
 
-`Axiotypic.Causal` builds a directed acyclic graph and checks conditional independence from its arrows. It uses only
-the base .NET libraries. The library is in development and has no package yet.
+`Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
+total effect. It uses only the base .NET libraries. The library is in development and has no package yet.
 
 ## Ask what the graph implies
 
@@ -61,6 +61,92 @@ if not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail)) then
 ```
 
 [Run both examples](../../samples/Graph/README.md) from a checkout.
+
+## Check adjustment for a total effect
+
+Does tutoring help students pass? Prior attainment affects both who gets tutoring and who passes. Tutoring can
+help directly and through practice. Tutoring and passing can also affect who replies to a survey.
+
+Adjusting for prior attainment blocks `tutoring <- prior -> passed`. Adding practice would hold part of the effect
+fixed. Adding survey reply would open `tutoring -> reply <- passed`.
+
+### Check the tutoring graph in C#
+
+```csharp
+using Axiotypic.Causal;
+
+var builder = new DagBuilder();
+var prior = builder.Observed("prior");
+var tutoring = builder.Observed("tutoring");
+var practice = builder.Observed("practice");
+var passed = builder.Observed("passed");
+var reply = builder.Observed("reply");
+var dag = builder.Arrow(prior, tutoring).Arrow(prior, passed)
+    .Arrow(tutoring, practice).Arrow(practice, passed).Arrow(tutoring, passed)
+    .Arrow(tutoring, reply).Arrow(passed, reply).Build();
+
+var question = dag.TotalEffect(tutoring, passed);
+var check = question.CheckAdjustment(prior);
+var choices = question.MinimalAdjustmentSets(maxResults: 1);
+var selection = question.CheckAdjustment(prior, reply);
+foreach (var finding in selection.Report.Diagnostics)
+{
+    Console.WriteLine(finding.Code); // OutcomeDescendant, then OpenedCollider
+}
+```
+
+### Check the tutoring graph in F\#
+
+```fsharp
+open Axiotypic.Causal
+
+let builder = DagBuilder()
+let prior = builder.Observed "prior"
+let tutoring = builder.Observed "tutoring"
+let practice = builder.Observed "practice"
+let passed = builder.Observed "passed"
+let reply = builder.Observed "reply"
+
+let dag =
+    builder
+        .Arrow(prior, tutoring)
+        .Arrow(prior, passed)
+        .Arrow(tutoring, practice)
+        .Arrow(practice, passed)
+        .Arrow(tutoring, passed)
+        .Arrow(tutoring, reply)
+        .Arrow(passed, reply)
+        .Build()
+
+let question = dag.TotalEffect(tutoring, passed)
+let check = question.CheckAdjustment [| prior |]
+let choices = question.MinimalAdjustmentSets(maxResults = 1)
+let selection = question.CheckAdjustment [| prior; reply |]
+
+for finding in selection.Report.Diagnostics do
+    printfn "%A" finding.Code
+```
+
+### Read the result
+
+`check.Report.Passed` is true. The adjustment formula averages the outcome distribution at each tutoring level over
+the population distribution of prior attainment. The check uses the graph alone. It does not fit a model or check
+whether each group has data. A failed check has a null `Formula`. Inspect each diagnostic's `Code`, `Variables` and
+`Arrows` to see why. For an opened collider, `Trail.OpeningRoute` shows which input opens it.
+
+- `HasAdjustmentSet()` tests whether any observed set works. An empty set can work. A latent common cause of
+  tutoring and passing would leave an open path that no observed set can block.
+- `FindAdjustmentSet()` returns one minimal set. Removing any member would break the check. Other minimal sets
+  may have different sizes.
+- `MinimalAdjustmentSets(maxResults)` reports `HasAdjustmentSet` and `IsComplete` separately. Here both are true
+  because prior attainment alone is the only minimal set. A limit of zero checks existence without listing sets.
+- `OptimalAdjustmentSet()` checks the parent set described in the [adjustment guide](../../../docs/causal-modeling.md#paths-and-adjustment).
+  Its variance guarantee applies to least squares in a fully observed linear model. Look for a non-null `Formula`.
+  A latent member or the absence of a causal path leaves this choice unavailable.
+
+Use distinct endpoints and keep them out of the adjustment set. A latent endpoint makes `IsSupported` false.
+If no directed path leads from treatment to outcome, the graph implies zero total effect. The `NoCausalPath`
+advisory leaves adjustment checks available.
 
 ## Build and edit
 

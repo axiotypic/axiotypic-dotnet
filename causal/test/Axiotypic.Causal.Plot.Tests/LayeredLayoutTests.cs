@@ -1,0 +1,196 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Drawing;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+namespace Axiotypic.Causal.Plot;
+
+public sealed class LayeredLayoutTests
+{
+    private static readonly TextStyle Style = new(DejaVuSans.Regular, 16);
+    private static readonly SizeD Page = new(500, 300);
+
+    [Fact]
+    public void EqualRanksUseVariableDeclarationOrderEvenWhenArrowsWereAddedInReverse()
+    {
+        var builder = new DagBuilder();
+        var outcome = builder.Observed("outcome");
+        var left = builder.Observed("z");
+        var right = builder.Observed("a");
+        var cause = builder.Latent("cause");
+        var graph = builder.Arrow(right, outcome).Arrow(left, outcome).Arrow(cause, right).Arrow(cause, left).Build();
+        var diagram = CausalPlot.Diagram(graph);
+        var view = diagram.Layout(Page, Style);
+        var repeat = diagram.Layout(Page, Style);
+
+        Assert.Equal([outcome, left, right, cause], view.Nodes.Select(node => node.Variable));
+        Assert.Equal(Page.Width / 2, view.Positions["cause"].X);
+        Assert.Equal(150, view.Positions["z"].Y, 10);
+        Assert.Equal(view.Positions["z"].Y, view.Positions["a"].Y);
+        Assert.True(view.Positions["z"].X < view.Positions["a"].X);
+        Assert.True(view.Nodes[1].Bounds.Right < view.Nodes[2].Bounds.X);
+        Assert.Equal(view.Nodes.Select(node => node.Bounds), repeat.Nodes.Select(node => node.Bounds));
+        Assert.Equal(view.Arrows.SelectMany(arrow => arrow.Points), repeat.Arrows.SelectMany(arrow => arrow.Points));
+        Assert.Equal(DiagramTests.Svg(view), DiagramTests.Svg(repeat));
+
+        Assert.Equal(4, view.Arrows.Length);
+        foreach (var arrow in view.Arrows)
+        {
+            var source = view.Nodes.Single(node => node.Variable == arrow.From).Bounds;
+            var target = view.Nodes.Single(node => node.Variable == arrow.To).Bounds;
+            Assert.True(source.Bottom < target.Y);
+            Assert.Equal(source.Bottom, arrow.Points[0].Y);
+            Assert.InRange(arrow.Points[0].X, source.X, source.Right);
+            Assert.Equal(target.Y, arrow.Points[^1].Y);
+            Assert.InRange(arrow.Points[^1].X, target.X, target.Right);
+        }
+
+        Assert.Equal(2, view.Arrows.Where(arrow => arrow.To == outcome).Select(arrow => arrow.Points[^1]).Distinct().Count());
+    }
+
+    [Fact]
+    public void LongLabelsKeepTheirFullAdvanceAndScaleWithTheCallersFont()
+    {
+        var builder = new DagBuilder();
+        var first = builder.Observed("x");
+        builder.Observed("y");
+        const string Label = "Time spent on independent practice";
+        var diagram = CausalPlot.Diagram(builder.Build()).WithLabel(first, Label);
+        var small = diagram.Layout(Page, Style);
+        var large = diagram.Layout(new SizeD(1000, 600), new TextStyle(DejaVuSans.Regular, 32));
+
+        var measured = TextLayout.SingleLine(Label, Style, TestContext.Current.CancellationToken);
+        Assert.True(small.Nodes[0].Bounds.Width >= measured.Advance);
+        Assert.True(small.Nodes[0].Bounds.Right < small.Nodes[1].Bounds.X);
+        Assert.Equal(2 * small.Nodes[0].Bounds.Width, large.Nodes[0].Bounds.Width, 10);
+        Assert.Equal(2 * small.Nodes[0].Bounds.Height, large.Nodes[0].Bounds.Height, 10);
+        Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(100, 300), Style));
+        Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(500, 10), Style));
+        Assert.Throws<TypographyException>(() => diagram.WithLabel(first, "Two\nlines").Layout(Page, Style));
+    }
+
+    [Fact]
+    public void LongArrowsPassOutsideIntermediateNodesAndUseDifferentLanes()
+    {
+        var builder = new DagBuilder();
+        var prior = builder.Observed("prior");
+        var study = builder.Observed("study");
+        var practice = builder.Observed("practice");
+        var result = builder.Observed("result");
+        var graph = builder.Arrow(prior, study).Arrow(study, practice).Arrow(practice, result)
+            .Arrow(prior, result).Arrow(study, result).Build();
+        var view = CausalPlot.Diagram(graph).Layout(Page, Style);
+        var direct = view.Arrows.Single(arrow => arrow.From == prior && arrow.To == result);
+        var other = view.Arrows.Single(arrow => arrow.From == study && arrow.To == result);
+        Assert.NotEqual(direct.Points[2].X, other.Points[2].X);
+        foreach (var middle in view.Nodes[1..3])
+        {
+            var entry = direct.Points[2];
+            var exit = direct.Points[3];
+            Assert.True(entry.Y < middle.Bounds.Y && exit.Y > middle.Bounds.Bottom);
+            Assert.Equal(entry.X, exit.X);
+            Assert.True(entry.X < middle.Bounds.X || entry.X > middle.Bounds.Right);
+        }
+    }
+
+    [Fact]
+    public void SavedPositionsAreCopiedAndMatchByOrdinalIdAcrossBuilders()
+    {
+        var builder = new DagBuilder();
+        var root = builder.Observed("A");
+        var leaf = builder.Observed("a");
+        var graph = builder.Arrow(root, leaf).Build();
+        var automatic = DagLayout.Layered(graph);
+        var fixedRoot = automatic.Pin(root, x: 160, y: 40);
+        var view = CausalPlot.Diagram(graph).WithLayout(fixedRoot).Layout(Page, Style);
+        Assert.Equal(new PointD(160, 40), view.Positions["A"]);
+        Assert.NotEqual(view.Positions["A"], CausalPlot.Diagram(graph).WithLayout(automatic).Layout(Page, Style).Positions["A"]);
+
+        var copy = new DagBuilder();
+        var next = copy.Arrow(copy.Observed("A"), copy.Observed("a")).Build();
+        var saved = new Dictionary<string, PointD>(view.Positions, StringComparer.Ordinal);
+        var restored = DagLayout.Layered(next).WithPositions(saved);
+        saved.Clear();
+        var repeat = CausalPlot.Diagram(next).WithLayout(restored).Layout(new SizeD(800, 600), Style);
+        Assert.Equal(view.Nodes.Select(node => node.Center), repeat.Nodes.Select(node => node.Center));
+        Assert.Equal(view.Arrows[0].Points, repeat.Arrows[0].Points);
+        saved.Add("unknown", new PointD(10, 10));
+        Assert.Throws<ArgumentException>(() => restored.WithPositions(saved));
+    }
+
+    [Fact]
+    public void PinsReserveSpaceAndConflictsAreReportedInsteadOfMovingNodes()
+    {
+        var builder = new DagBuilder();
+        var left = builder.Observed("left");
+        var right = builder.Observed("right");
+        var graph = builder.Build();
+        var layout = DagLayout.Layered(graph).Pin(left, 250, 150);
+        var diagram = CausalPlot.Diagram(graph);
+        var view = diagram.WithLayout(layout).Layout(Page, Style);
+        Assert.Equal(new PointD(250, 150), view.Nodes[0].Center);
+        Assert.True(view.Nodes[1].Bounds.Right < view.Nodes[0].Bounds.X || view.Nodes[1].Bounds.X > view.Nodes[0].Bounds.Right);
+        var conflict = diagram.WithLayout(layout.Pin(right, 251, 150));
+        var error = Assert.Throws<InvalidOperationException>(() => conflict.Layout(Page, Style));
+        Assert.Contains("overlap", error.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => diagram.WithLayout(layout.Pin(right, 0, 40)).Layout(Page, Style));
+        Assert.Throws<ArgumentOutOfRangeException>(() => layout.Pin(left, double.NaN, 0));
+
+        var connected = builder.Arrow(left, right).Build();
+        var reversed = DagLayout.Layered(connected).Pin(left, 100, 200).Pin(right, 200, 100);
+        Assert.Throws<InvalidOperationException>(() => CausalPlot.Diagram(connected).WithLayout(reversed).Layout(Page, Style));
+    }
+
+    [Fact]
+    public void EveryGraphOnFourOrderedVariablesFitsWithoutOverlap()
+    {
+        // Six possible forward arrows give 64 graphs, including the complete graph and four isolated nodes.
+        for (int mask = 0; mask < 64; mask++)
+        {
+            var builder = new DagBuilder();
+            Variable[] variables = [builder.Observed("A"), builder.Observed("B"), builder.Observed("C"), builder.Observed("D")];
+            int bit = 1;
+            for (int i = 0; i < variables.Length; i++)
+            {
+                for (int j = i + 1; j < variables.Length; j++)
+                {
+                    if ((mask & bit) != 0)
+                    {
+                        builder.Arrow(variables[i], variables[j]);
+                    }
+
+                    bit <<= 1;
+                }
+            }
+
+            var graph = builder.Build();
+            var view = CausalPlot.Diagram(graph).Layout(Page, Style);
+            Assert.Equal(variables, view.Nodes.Select(node => node.Variable));
+            foreach (var node in view.Nodes)
+            {
+                var box = node.Bounds;
+                Assert.True(box.X >= 0 && box.Right <= Page.Width && box.Y >= 0 && box.Bottom <= Page.Height);
+                foreach (var other in view.Nodes)
+                {
+                    var next = other.Bounds;
+                    Assert.True(node == other || box.Right < next.X || next.Right < box.X || box.Bottom < next.Y || next.Bottom < box.Y);
+                }
+            }
+
+            var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+            var restored = CausalPlot.Diagram(graph).WithLayout(saved).Layout(Page, Style);
+            Assert.Equal(view.Nodes.Select(node => node.Center), restored.Nodes.Select(node => node.Center));
+        }
+    }
+
+    [Fact]
+    public void AnEmptyGraphHasNoInk()
+    {
+        var view = CausalPlot.Diagram(new DagBuilder().Build()).Layout(Page, Style);
+        Assert.Empty(view.Nodes);
+        Assert.Empty(view.Arrows);
+        Assert.Null(view.Picture.InkBounds);
+    }
+}

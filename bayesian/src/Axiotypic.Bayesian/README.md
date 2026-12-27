@@ -2290,6 +2290,50 @@ draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memo
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
 
+### Check each observed response
+
+Does the model predict a plausible range for each observation? Call `CheckPredictions` with prior draws before
+fitting, or with posterior draws after checking the fit. For example, for a model with an observed response
+named `y`, compare the first observation with its central 90% predictive interval.
+
+```csharp
+var prior = model.SamplePrior(1000, 91);
+var check = model.CheckPredictions(prior, "y", 92);
+var intervals = check.Intervals(0.90);
+var pit = check.Pit(93);
+var first = intervals[0];
+Console.WriteLine($"{check.Observed[0]} in [{first.Lower}, {first.Upper}]? PIT {pit[0]}");
+```
+
+```fsharp
+let prior = model.SamplePrior(1000, 91UL)
+let check = model.CheckPredictions(prior, "y", 92UL)
+let intervals = check.Intervals(0.90)
+let pit = check.Pit(93UL)
+let first = intervals[0]
+printfn "%g in [%g, %g]? PIT %g" check.Observed[0] first.Lower first.Upper pit[0]
+```
+
+Both methods reuse the same replications. Each result follows `check.Observed` in row order. For a multivariate
+response or a table of category counts, each cell gets a marginal check. A 90% interval for each cell does
+not give 90% simultaneous coverage. Use [a statistic](#check-a-statistic-within-and-across-groups) to check
+relationships between cells.
+
+- `Intervals` takes the two equal-tail quantiles. At the default level of 0.9 these are the 5th and 95th
+  percentiles. Ordinary continuous draws use linear interpolation. For counts and weighted draws each endpoint
+  is the first simulated value whose cumulative probability reaches the requested percentile. `CoveredMass`
+  gives the actual share between the endpoints, including ties. This can exceed 90% for counts.
+- The probability integral transform (PIT) places each observation in its predictive distribution. For a
+  continuous outcome it gives the share of replications at or below the observation. For a count it picks a
+  uniform point in the step between the shares strictly below and at or below the count. For example, if 20%
+  fall below and 30% tie, the PIT lies between 0.2 and 0.5. The seed supplies one Philox uniform per count
+  in row order. Repeating the seed reproduces those values. It has no effect on continuous outcomes.
+
+Both methods use the simulation weights and ignore zero-weight draws. A posterior check uses the observations
+twice, for fitting and for checking, so the model can look better calibrated than it is. Use
+[`LooPit`](#check-calibration-with-loo) to check held-out predictions. A [saved file](#save-and-reload-draws)
+omits the observations. Rebuild the model after a reload and verify the responses and row order yourself.
+
 ### Check a statistic within and across groups
 
 Can a model reproduce the overall spread and still miss a difference between processes? Give the observed rows

@@ -1,0 +1,189 @@
+---
+title: Dependent columns and estimable contrasts
+description: Find the columns of a design that repeat others, and the comparisons that the data can still estimate.
+apis:
+  - Axiotypic.Numerics.Regression.DesignRank
+  - Axiotypic.Numerics.Regression.EstimableFit
+  - Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitEstimable(Axiotypic.Modeling.RegressionSpec,System.Double)
+  - Axiotypic.Numerics.Regression.RankDeficient
+---
+
+## Definition
+
+The *design* $X$ of a regression has a row for each observation and a column for each coefficient. The coefficients
+$\beta$ affect the responses only through $X \beta$. If one column is a combination of others, different coefficients
+give the same $X \beta$, so the data cannot tell them apart. The code calls such a column *aliased*.
+
+For example, take an intercept and a column for each of three groups, which is 1 for the rows in that group and 0 for the
+others. The three group columns add up to the intercept. If the intercept rises by 1 and each group coefficient falls by
+1, no mean changes. The data therefore cannot give a value for any single coefficient. They can give the difference
+between two groups, because the same change leaves it as it was.
+
+A *contrast* here is any combination $c^\top \beta$ of the coefficients. It has an entry $c_j$ for each column. It is
+*estimable* if some combination of the responses has $c^\top \beta$ as its mean, whatever $\beta$ is. This is true if and
+only if $c$ is a combination of the rows of $X$ [@sas2015, "Estimability"].
+
+@majumdar1980 [abstract] says that Bose, in 1944, was the first to study designs with dependent columns, and that he gave
+this definition. We did not read Bose. Of Majumdar's thesis, we read only the abstract.
+
+### From columns to contrasts
+
+Let $K$ be a set of independent columns from which all the others can be built. For each aliased column $x_j$ there are
+then weights $w_{jk}$ with
+
+$$ x_j = \sum_{k \in K} w_{jk} \, x_k . $$ {#eq-rank-combination}
+
+Every row of $X$ meets this equation, so every combination of the rows does too. The contrast is therefore estimable if
+and only if
+
+$$ c_j = \sum_{k \in K} w_{jk} \, c_k $$ {#eq-rank-contrast}
+
+for each aliased column. @sas2015 [table 15.4] shows this for a design in which $x_3 = 2 x_1 + 3 x_2$. The contrast then
+needs $c_3 = 2 c_1 + 3 c_2$.
+
+## Algorithm
+
+With exact numbers, these two equations would be enough. The code has to allow for rounding, in the data and in its own
+calculations. Below, the *size* $\lVert x \rVert$ of a column is the square root of its sum of squares, and $t$ is the
+tolerance, which is $10^{-13}$ by default.
+
+### Dependent columns
+
+The code takes the columns in the order of the design. For each column $x$, it finds the weights $w_k$ that bring a
+combination of the columns kept so far as close to $x$ as possible. Let $r$ be what is left. The column is a combination
+of the others if
+
+$$ \lVert r \rVert \le t S , \qquad S = \lVert x \rVert + \sum_k \lvert w_k \rvert \lVert x_k \rVert . $$ {#eq-rank-rule}
+
+Otherwise the code keeps it.
+
+The rule has a direct meaning. If it holds, a change of each column by at most $t$ times its own size makes $x$ an exact
+combination with the same weights. Take $r \lVert x \rVert / S$ from $x$, and add $r \lVert x_k \rVert / S$ to each $x_k$,
+with the sign of $w_k$. Together these changes account for all of $r$. The units of a predictor cancel in
+@eq-rank-rule, and the number of rows does not enter.
+
+The source code names no source for this rule. [Issue 50](https://github.com/axiotypic/axiotypic-dotnet/issues/50)
+records how it was chosen.
+
+### What is left of a column
+
+The code uses the *Gram–Schmidt* method. It keeps a set of vectors of length 1, at right angles to each other, from which
+the columns kept so far can be built. It subtracts from $x$ its part along each vector in turn. This gives $r$. If the
+code keeps the column, $r$ divided by its length is the next vector. The kept columns are then $Q R$, as on
+[the page on QR](../linear-algebra/qr.qmd), and the weights solve $R w = Q^\top x$.
+
+Rounding leaves a small part along each vector behind, so the code does the subtraction twice. @giraud2005a [theorem 2]
+prove that two passes are enough. The vectors then stay at right angles almost to the working precision, if the columns
+are far enough from dependent. We read the report of that paper, not the version in the journal. The report is
+[free to read](https://hpcg.icl.utk.edu/files/publications/2005/icl-utk-250-2005.pdf).
+
+We checked the need for a second pass with the .NET functions that the library uses. The design had a million rows, with
+an intercept, a year, its square, a random number and the sum of the year and that number. After one pass, between
+$10^{-13}$ and $10^{-12}$ of $S$ was left of the sum, depending on the instructions of the processor. That is more than
+the tolerance allows. After two passes, $2 \times 10^{-17}$ was left.
+
+### Contrasts
+
+For each aliased column, the code compares the entry $c_j$ with the value from @eq-rank-contrast. Let $d$ be the
+difference, and let $T$ be $\lvert c_j \rvert$ plus the sum of the $\lvert w_{jk} c_k \rvert$. The contrast is estimable
+if $d$ is within two limits for each aliased column. The source code names no source for these limits. Issue 50 has the
+simulations behind them.
+
+**The first limit** is
+
+$$ d \le t \, ( T + S \sigma_c ) , $$ {#eq-rank-first}
+
+where $\sigma_c$ is the standard error of the contrast in a least-squares fit to the kept columns, if the errors have
+variance 1. The first part allows for rounding in the terms. The second allows for the rounding in $x_j$. If $x_j$
+changes by a vector of length $t S$, the value from @eq-rank-contrast changes by at most $t S \sigma_c$.
+
+**The second limit** is
+
+$$ d \le \max ( 0.01 \, T , \; t \, \lVert x_j \rVert \, m ) , $$ {#eq-rank-second}
+
+where $m$ is the largest of the $\lvert c_i \rvert / \lVert x_i \rVert$ over all the columns that are not zero.
+This limit matters if two kept columns nearly repeat each other. Then $\sigma_c$ can be so large that the first limit
+accepts anything. The second part of @eq-rank-second allows for rounding if the terms cancel.
+
+For the second limit, $d$ and $T$ use a combination with only the columns that it needs. Without this step, two columns
+that nearly repeat each other could have large weights that cancel. Leaving out column $k$ raises
+$\lVert r \rVert^2$ by $w_k^2 / g_k$, where $g_k$ is entry $k$ on the diagonal of $(X_K^\top X_K)^{-1}$, and $X_K$ holds
+the kept columns. The code tries the columns with the smallest increase first. It leaves a column out if what is then left
+is at most $t S$, and also at most $10 \lVert r \rVert$ or $0.003 \, t S$, whichever is larger. It finds the weights and
+$S$ again for the columns that remain. The code leaves out no column if every candidate has a piece
+$\lvert w_k \rvert \lVert x_k \rVert$ of at most $t \lVert x_j \rVert$.
+
+There are two special cases:
+
+- **A column of zeros.** Its entry in the contrast must be zero.
+- **The difference between two rows of data.** If the rows are almost equal, their difference can be smaller than the
+  rounding in $x_j$. A contrast from `Contrast.Difference` can therefore miss the first limit if each of its two rows is
+  estimable. It must still meet the second.
+
+### Estimates
+
+`FitEstimable` fits the model to the kept columns only. Its coefficient for column $k$ then stands for
+$\beta_k + \sum_j w_{jk} \beta_j$, where the sum is over the aliased columns. With @eq-rank-contrast, this gives
+
+$$ c^\top \beta = \sum_{k \in K} c_k \Big( \beta_k + \sum_j w_{jk} \beta_j \Big) . $$ {#eq-rank-estimate}
+
+The code puts the estimated coefficients in place of the brackets. Another choice of $K$ would give the same estimate,
+apart from rounding. In a Gaussian model, no other unbiased combination of the responses has a smaller variance
+[@sas2015, "Estimability"]. The degrees of freedom are the number of rows less the number of kept columns.
+
+### Ordinary fits
+
+`FitGaussian` applies @eq-rank-rule with the default tolerance. If it finds a dependent column, it returns
+`RankDeficient`, which names the first one unless there are more columns than rows. It uses the factor $R$ of the design
+in place of the design, because the columns of $R$ have the same lengths and angles. It first compares simple bounds,
+which show for most designs that no column is near the limit. The solver then applies
+[its own check](../linear-algebra/qr.qmd).
+
+`FitBinomial` and `FitPoisson` use the [singular values](../linear-algebra/svd.qmd) of the design instead, and do not name
+a column. `CountFitOptions.RankTolerance` adds the check on this page.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @sas2015 ["General Form of an Estimable Function"] works from $X^\top X$. The code works from the columns of $X$. | Not recorded in the source code. The condition number of $X^\top X$ is the square of that of $X$, so rounding does more harm. |
+| The SAS chapter gives its rules for exact numbers. The code adds the limits above. | Without them, rounding could make the code refuse an estimable contrast. |
+| @giraud2005a study the *classical* method, which finds the part along every vector from the same $x$. The code uses the *modified* one, which finds each part from what is left so far. | Not recorded in the source code. The theorem does not cover this version. The source code cites another paper by three of the authors, @giraud2005, which we did not read. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The order of the columns decides which one is named.** It is the later one of a set that repeat each other. A kept
+  column can also have a coefficient that is not estimable, as in the example with three groups.
+- **The data need about 15 correct digits.** The default tolerance misses a combination that was rounded to 12 digits or
+  stored in single precision. Use a larger tolerance for such data.
+- **Columns that hardly differ can count as the same.** Examples are a start and an end time about 100 µs apart, in
+  microseconds since 1970. Use the duration in place of the end time.
+- **A small part of a contrast can go unnoticed.** If two kept columns nearly repeat each other, the code can accept a
+  contrast that breaks @eq-rank-contrast by up to 1% of its terms.
+- **The code can refuse a small difference that you calculate yourself.** `Contrast.Linear` gets only the result, not the
+  rows behind it. Use `Contrast.Difference` for the difference between two rows.
+
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design)
+has examples in C# and F#, and describes more cases of this kind.
+
+## Validation
+
+| Problems | Reference | Agreement required |
+| --- | --- | --- |
+| 500 random designs of whole numbers, with 12 contrasts each | Exact calculations with whole numbers | The same rank and the same answer for each contrast |
+| The design for three factors in @sas2015 [table 15.1] | Table 15.2 and the text of that chapter | The same dependent columns and the same answers |
+| 14 designs of the kinds in issue 50 | The rank recorded there for this rule | The same rank |
+| Six kinds of design with 12 to 5,000 rows, also in other units | The answers that follow from how each was built | The same answers |
+| Up to 3,000 random designs, many with a column that nearly repeats another, except those within 5% of the limit | `DesignRank` for the full design | `FitGaussian` names the same column |
+| A Gaussian fit with a column for every group | A calculation by hand, and the fit without the repeated column | $10^{-12}$ in an estimate and its standard error |
+| Logistic and Poisson fits with a column for every group | The fits without the repeated column | $10^{-9}$ in an estimate and its standard error |
+
+: Comparisons with known answers {tbl-colwidths="[40,30,30]"}
+
+See the tests for the [rank and the contrasts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/DesignRankTests.cs),
+the [estimates](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/EstimableFitTests.cs)
+and [ordinary fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianRankTests.cs).
+
+## References {.unnumbered}

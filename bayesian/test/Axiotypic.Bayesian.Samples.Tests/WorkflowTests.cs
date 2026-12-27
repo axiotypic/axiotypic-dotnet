@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Text.Json;
+
 namespace Axiotypic.Bayesian.Samples;
 
 /// <summary>Check the two experiments separately against the references and bounds in ReferenceValues/README.md.</summary>
@@ -57,34 +59,33 @@ public sealed class WorkflowTests
         CheckContributions(table, "varying - common", common, varying, balanced);
         CheckContributions(table, "separate - varying", varying, separate, balanced);
 
-        var prior = Numbers(separate[4]);
-        Assert.InRange(prior[0], 0.12, 0.24);
-        Assert.InRange(Numbers(varying[4])[0], 0.38, 0.51);
-        Assert.InRange(Numbers(common[4])[0], 0, 0.002);
-        Assert.InRange(Numbers(common[6])[0], 0, 0.002);
-        Assert.Equal(0.411, Numbers(varying[6])[0], 0.04);
+        var shares = WorkflowReferenceTests.Exact.GetProperty("assignments").GetProperty(balanced ? "balanced" : "original")
+            .GetProperty("shares");
+        CheckShares(common, shares.GetProperty("common"));
+        CheckShares(varying, shares.GetProperty("varying"));
+        CheckShares(separate, shares.GetProperty("separate"));
         if (balanced)
         {
-            Assert.InRange(Numbers(separate[6])[0], 0, 0.002);
-            foreach (var row in new[] { common, varying, separate })
-            {
-                foreach (var field in new[] { row[4], row[6] })
-                {
-                    var tails = Numbers(field);
-                    Assert.Equal(1, tails[1]);
-                    // With a zero observed gap, the lower tail is exactly the mass of ties.
-                    Assert.InRange(tails[2], 0.00001, 0.25);
-                }
-            }
+            // No absolute gap is below zero, so every simulation counts.
+            Assert.All([common, varying, separate], row => Assert.Equal((1, 1), (Numbers(row[4])[1], Numbers(row[6])[1])));
         }
-        else
+    }
+
+    private static void CheckShares(string[] row, JsonElement exact)
+    {
+        Check(Numbers(row[4]), exact.GetProperty("prior"));
+        Check(Numbers(row[6]), exact.GetProperty("posterior"));
+
+        static void Check(double[] printed, JsonElement exact)
         {
-            Assert.InRange(prior[1], 0.13, 0.26);
-            Assert.InRange(Numbers(common[6])[1], 0, 0.002);
-            Assert.InRange(Numbers(varying[6])[1], 0, 0.002);
-            Assert.Equal(0.413, Numbers(separate[6])[0], 0.04);
-            Assert.Equal(0.455, Numbers(separate[6])[1], 0.04);
+            Near(exact.GetProperty("spread").GetDouble(), printed[0]);
+            Near(exact.GetProperty("gapAtLeast").GetDouble(), printed[1]);
+            Near(exact.GetProperty("gapAtMost").GetDouble(), printed[2]);
         }
+
+        // ReferenceValues/README.md explains the allowance.
+        static void Near(double exact, double printed) =>
+            Assert.Equal(exact, printed, (5 * Math.Sqrt(Math.Max(0, exact * (1 - exact)) / 5000)) + (2.0 / 8000));
     }
 
     private static void CheckContributions(string[] table, string pair, string[] reference, string[] candidate, bool balanced)
