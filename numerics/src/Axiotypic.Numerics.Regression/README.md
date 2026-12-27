@@ -29,6 +29,9 @@ shows how.
 
 ## Fit a Gaussian model
 
+The [Gaussian regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/GaussianRegression)
+shows how to fit a line with known offsets in C# and F#. Both versions run from a clean checkout.
+
 The builder, series formula and named frame formula all return a `RegressionSpec`.
 The same specification can be used in the [Bayesian graph](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md).
 
@@ -413,7 +416,7 @@ coefficients, so expanding counts to binary observations changes its constant.
 ### Check against R
 
 The [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs)
-and [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/logistic-regression.fsx)
+and the tests of the [logistic regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/LogisticRegression)
 run without R. They compare this example with
 [R's glm](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/glm.html).
 [A script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.R)
@@ -425,6 +428,9 @@ Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and lik
 0.82390 and 0.82585.
 
 ## Fit Poisson regression
+
+The [Poisson regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/PoissonRegression)
+shows how to compare event rates in C# and F#.
 
 ```csharp
 var events = Series.Create([0, 2, 4, 3, 1, 5, 7, 10], name: "events");
@@ -783,7 +789,7 @@ time. If you know that the columns are independent, you can also call `FitEstima
   from it. Call `DesignRank.Find` first if you are not sure of the columns.
 
 Requesting Gaussian variance-based inference without residual degrees of freedom throws `InvalidOperationException`.
-Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/gaussian-regression.fsx)
+Use the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/samples/GaussianRegression/GaussianRegression.fsx)
 or [C# tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/GaussianFitTests.cs)
 for executable checks.
 

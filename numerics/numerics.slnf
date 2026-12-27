@@ -3,6 +3,7 @@
     "path": "../Axiotypic.slnx",
     "projects": [
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "numerics/src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj",
       "numerics/test/Axiotypic.Forecasting.Tests/Axiotypic.Forecasting.Tests.csproj",
@@ -19,6 +20,7 @@
       "numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj",
       "numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj",
       "numerics/test/Axiotypic.Numerics.Regression.FSharp.Tests/Axiotypic.Numerics.Regression.FSharp.Tests.fsproj",
+      "numerics/test/Axiotypic.Numerics.Samples.Tests/Axiotypic.Numerics.Samples.Tests.csproj",
       "numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj",
       "numerics/test/Axiotypic.Numerics.FSharp.Tests/Axiotypic.Numerics.FSharp.Tests.fsproj",
       "numerics/benchmarks/Axiotypic.Numerics.Benchmarks/Axiotypic.Numerics.Benchmarks.csproj"

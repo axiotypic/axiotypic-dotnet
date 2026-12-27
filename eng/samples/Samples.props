@@ -1,0 +1,12 @@
+<Project>
+
+  <Import Project="../../Directory.Build.props" />
+
+  <!-- Samples are programs to read and copy. They never become packages. -->
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>
