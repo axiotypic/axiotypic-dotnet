@@ -61,7 +61,7 @@ public sealed class StatisticalResamplingReferenceTests
         var rng = Create(entry, 811);
         var values = Bootstrap.Replicates(sample, Statistic(entry), entry.GetProperty("iterations").GetInt32(), rng);
         Assert.Equal(first, values[..first.Length]);
-        Assert.Equal(entry.GetProperty("standardError").GetDouble(), SpanPrimitives.StandardDeviation(values), 1e-12);
+        Assert.Equal(entry.GetProperty("standardError").GetDouble(), Stats.StandardDeviation(values), 1e-12);
         Assert.Equal(entry.GetProperty("trailing").GetUInt32(), rng.NextUInt32());
     }
 
@@ -167,7 +167,7 @@ public sealed class StatisticalResamplingReferenceTests
 
         double Evaluate(ReadOnlySpan<double> a, ReadOnlySpan<double> b)
         {
-            var value = statistic is null ? SpanPrimitives.PearsonCorrelation(a, b) : statistic(a) - statistic(b);
+            var value = statistic is null ? Stats.PearsonCorrelation(a, b) : statistic(a) - statistic(b);
             if (calls > 0 && calls <= expected.Length)
             {
                 Assert.Equal(expected[calls - 1], value, 1e-14);
@@ -189,9 +189,9 @@ public sealed class StatisticalResamplingReferenceTests
     private static Func<ReadOnlySpan<double>, double> Statistic(JsonElement entry) =>
         entry.GetProperty("statistic").GetString() switch
         {
-            "mean" => SpanPrimitives.Mean,
-            "median" => sample => SpanPrimitives.Median(sample),
-            "var" => sample => SpanPrimitives.PopulationVariance(sample),
+            "mean" => Stats.Mean,
+            "median" => sample => Stats.Median(sample),
+            "var" => sample => Stats.PopulationVariance(sample),
             _ => throw new ArgumentOutOfRangeException(nameof(entry)),
         };
 

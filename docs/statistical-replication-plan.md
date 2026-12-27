@@ -9,6 +9,11 @@ Phases 0 through 3 form the first release. After the reference checks in phase 0
 can proceed in parallel. Phase 3 needs both. The test harness estimates Monte Carlo standard errors (MCSEs) from
 repeated fits in phases 0 and 3. Public estimates from one run follow in phase 4.
 
+The [Bayesian workflow plan](bayesian-workflow-plan.md#what-to-build-together) sets out the shared work with
+[exploration](bayesian-exploration-plan.md). Keep the first independent study small. Graph experiments, grouped
+predictive checks, automated refits and figures can be developed separately. A comparison across studies never
+requires the analysts to rank models on pooled observations.
+
 | Phase | Deliverable | Depends on | Size |
 | --- | --- | --- | --- |
 | [0](#phase-0-establish-reference-cases-and-sampling-checks) | Reference data and test estimators | Existing source APIs | Medium |
@@ -100,6 +105,11 @@ Keep the short arithmetic and analytic checks in routine CI. Mark the full repea
 Mark tests that start an external program as functional. Ordinary builds can read committed reference values offline.
 Persist both the per-repeat values and aggregate decision so another implementation can recompute it.
 
+Keep the [repeated-fit reference](../bayesian/test/Axiotypic.Bayesian.Tests/ReplicationSimulation.cs) independent of
+the public MCSE calculation and the
+[simulation experiments](bayesian-workflow-plan.md#test-the-analysis-on-constructed-data).
+A repeated fit holds data fixed. A recovery experiment changes the data. Calibration varies truth and data together.
+
 ## Phase 1. Capture settings at the source
 
 **Depends on phase 0.** Extend `PhiloxStreams`, regression fit and refit paths, `NutsSampler` and `Posterior`
@@ -119,6 +129,9 @@ projection.
 generator, seed, operation, run and child range, including rejected starts within each chain. Recorded custom controls
 survive a private round trip and are either reused on refit or explicitly superseded. A regression fixture that fails
 under default controls must preserve that failure in the record.
+
+Use these assignments for [refits and simulations](bayesian-workflow-plan.md#schedule-fits-and-retain-failures).
+Check the assignments actually used by each engine. Preserve the original stream mapping for ordinary fits and replay.
 
 ## Phase 2. Bind a portable scientific question
 
@@ -156,10 +169,22 @@ estimand using different recorded grids. A missing row or offsetting denominator
 Replay refuses a changed grid. Changing the age rule from fixed 10 to per-study mean produces a recorded difference in
 prior scale. A reordered column label alone cannot redirect a contrast.
 
+Pass [the ordered keys](bayesian-workflow-plan.md#share-the-observation-keys) from `BoundAnalysis.RowKeys` to the
+adapter. Keep check labels separate from predictors. Different predictors can describe the same scoring units.
+A valid reordering at binding time does not authorize guessing a pairing later. Test tied counts with swapped keys.
+
 ## Phase 3. Ship the independent replication workflow
 
 **Depends on phases 1 and 2.** Implement the two adapters, run records, private artifact verification, replay checks and
 independent comparisons. This phase produces the first complete public example.
+
+- For a same-study comparison verify the private scoring target and row membership before comparing paired scores.
+  Use the [checks in exploration 4.6](bayesian-workflow-plan.md#explain-a-predictive-comparison) when available.
+  Until then the adapter checks both bindings and calls `ModelComparison`. Reject a pair from different cohorts.
+  Keep a refusal scoped to the affected comparison.
+- Store the actual diagnostics, unavailable reasons and study limits. When exploration 1.4 is available, map its
+  findings to the run record. Keep the prespecified release checks independent of library defaults. Verify the
+  original target before invoking `SamplingRecord.Replay`. A matching parameter count alone is insufficient.
 
 - Run C# to F# and F# to C# in fresh processes. Verify the normal case at seeds 4101 and 9203. Reuse 4101 and test
   partial chain overlap for `StreamOverlap`. Remove the parent stream history for `StreamIdentityUnknown`. In both
@@ -208,6 +233,14 @@ across repeats. Include failure reasons for unresolved tails and validate indepe
 Keep the release harness as an independent check. Add sequential histories, predictive summaries, weighted comparisons
 where justified and Monte Carlo uncertainty for randomization p-values. Reject unsupported combinations explicitly.
 
+- Use [exploration 1.2](bayesian-exploration-plan.md#stage-1-summaries-and-sampler-checks) for single-fit MCSEs.
+  Validate against the phase 0 spread. A comparison across independent posteriors still needs its own error estimate.
+- For [population targets](bayesian-workflow-plan.md#compare-the-same-population-quantity), check the reference grid
+  in Modeling, then evaluate it within each adapter. Test unequal cell counts and unequal posterior weights together.
+- Keep a predictive refit inside its study. Record the training split, deletion unit, target, seeds and failures for
+  [influence checks](bayesian-workflow-plan.md#measure-influence-by-refitting). Keep the history of a sequential
+  update separate from both deletion and replication.
+
 **Exit test for each extension.** Check an independent numerical example in both languages, round-trip all added
 settings and exercise at least one unsupported comparison. For a single-run error estimate, verify its calibration
 across repeated fits and its failure behavior when the relevant tail is unresolved.
@@ -218,6 +251,18 @@ across repeated fits and its failure behavior when the relevant tail is unresolv
 simulation, prior calibration, registry-ready methods text, machine-readable result tables and optional RO-Crate and
 ArviZ links. Preserve the full set of alternatives and their statuses. Keep external registration and publication
 explicit user actions.
+
+Divide the [workflow extensions](bayesian-workflow-plan.md#preserve-what-changed-and-why) into independent changes.
+
+1. Link attempts to their parent records and declared alternatives. Compare prior scales 0.5, 1 and 2 at the original
+   age-12 profiles. Preserve a failed fit and an extra exploratory revision, with the reason for each.
+2. Use the [simulation examples](bayesian-workflow-plan.md#test-the-analysis-on-constructed-data) to specify a design
+   experiment with a known answer. Require its generator, schedule, decision rule, failures and uncertainty in the
+   measured rate. Adopt a shared runner only after testing a second model.
+3. Produce the private table and redacted report from the same facts. Check that the public output omits row keys,
+   per-unit scores, private digests, simulation truth and sampler starts. Test both directions of language exchange.
+
+Only an extension that uses a phase 4 method needs that method. The basic history and disclosure work needs phase 3.
 
 **Exit test.** A controlled-access example publishes a redacted report with enough metadata to locate the code and
 request the data. A public synthetic example can be reproduced independently from the deposit. An external reader can

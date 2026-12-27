@@ -6,7 +6,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Gets the median (middle value) of a non-empty sequence.
@@ -19,7 +19,7 @@ public static partial class SpanPrimitives
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="median"/> is unknown.</exception>
     public static T Median<T>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
         where T : struct, INumber<T>
     {
@@ -39,7 +39,7 @@ public static partial class SpanPrimitives
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="median"/> is unknown.</exception>
     public static TResult Median<T, TResult>(
-        ReadOnlySpan<T> span,
+        this ReadOnlySpan<T> span,
         MedianMethod median = MedianMethod.MeanOfMiddleTwo)
         where T : struct, INumber<T>
         where TResult : struct, INumberBase<TResult>

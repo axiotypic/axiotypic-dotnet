@@ -7,10 +7,9 @@ using System.Numerics;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Span kernels that .NET does not provide: descriptive statistics with stated tie-breaking, divisor
-/// and result-type rules, checked sums, and element-wise equality by operator. A result goes to a
-/// caller's span or comes back as a scalar. For element-wise math over spans, call
-/// <see cref="System.Numerics.Tensors.TensorPrimitives"/> directly.
+/// Element-wise equality of spans by operator. A result goes to a caller's span or comes back as a
+/// <see cref="bool"/>. For statistics and checked sums, call <see cref="Stats"/>. For element-wise math over spans, call
+/// <see cref="System.Numerics.Tensors.TensorPrimitives"/>.
 /// </summary>
 /// <remarks>
 /// The equality members use <see cref="IEqualityOperators{TSelf,TOther,Boolean}"/> rather than

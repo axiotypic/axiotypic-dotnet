@@ -9,8 +9,8 @@
     <ProjectReference Include="@(SampleLibrary)" ReferenceOutputAssembly="false" />
     <!-- Keep the same relative paths as the checkout so the scripts can use the same #load directives. -->
     <Content Include="../../../eng/samples/Sample.fs" Link="eng/samples/Sample.fs" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../samples/Build.fsx;../../samples/References.fsx"
-             Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Build.fsx;../../samples/References.fsx;../../samples/**/*.fs"
+             Link="programs/samples/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="@(Sample)" Link="programs/samples/%(Filename)/%(Filename).fsx" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

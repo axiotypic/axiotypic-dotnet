@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SpanPrimitives
+public static partial class Stats
 {
     /// <summary>
     /// Writes the sample variance of each value and the ones just before it, as type <typeparamref name="TResult"/>.
@@ -36,7 +36,7 @@ public static partial class SpanPrimitives
     // Inlining this into a caller, or the checks into this, could bring the compiler to its limit. The additions for
     // each window would then be a call.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static void RollingVariance<T, TResult>(ReadOnlySpan<T> values, int window, Span<TResult> destination)
+    public static void RollingVariance<T, TResult>(this ReadOnlySpan<T> values, int window, Span<TResult> destination)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
@@ -83,7 +83,7 @@ public static partial class SpanPrimitives
     /// <paramref name="destination"/> is shorter than they are or overlaps one of them without being the same
     /// memory.</exception>
     public static void RollingCorrelation<TX, TY, TResult>(
-        ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, int window, Span<TResult> destination)
+        this ReadOnlySpan<TX> x, ReadOnlySpan<TY> y, int window, Span<TResult> destination)
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
         where TResult : struct, IFloatingPointIeee754<TResult>

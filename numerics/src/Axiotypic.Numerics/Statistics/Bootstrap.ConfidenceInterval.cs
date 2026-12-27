@@ -155,7 +155,7 @@ public static partial class Bootstrap
         var upper = double.NaN;
         if (double.IsFinite(estimate) && !values.ContainsAnyExceptInRange(double.MinValue, double.MaxValue))
         {
-            error = SpanPrimitives.StandardDeviation(values);
+            error = Stats.StandardDeviation(values);
             var twoSided = alternative == AlternativeHypothesis.TwoSided;
             // Work from the nearer end. Forming 1 - tail can round to one
             // even when the upper limit is distinct from the maximum.
@@ -304,7 +304,7 @@ public static partial class Bootstrap
 
     // The influence values are proportional to the negated jackknife deviations.
     private static double Acceleration(ReadOnlySpan<double> jackknife) =>
-        -SpanPrimitives.PopulationSkewness(jackknife) / (6.0 * Math.Sqrt(jackknife.Length));
+        -Stats.PopulationSkewness(jackknife) / (6.0 * Math.Sqrt(jackknife.Length));
 
     private static (Tail Left, Tail Right) AdjustProbabilities(double bias, double acceleration, double z)
     {

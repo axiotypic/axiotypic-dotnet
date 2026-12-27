@@ -96,12 +96,12 @@ public sealed class PredictiveScore
     }
 
     internal static double Error(ReadOnlySpan<double> values) => values.Length < 2 ? double.NaN
-        : Math.Sqrt(values.Length) * SpanPrimitives.StandardDeviation<double>(values);
+        : Math.Sqrt(values.Length) * Stats.StandardDeviation<double>(values);
 
     internal static double Total(ReadOnlySpan<double> values)
     {
         // Model differences often have canceling terms. Accumulate their rounding errors too.
-        var result = SpanPrimitives.SumChecked<double, double>(values, SummationCompensation.KahanBabushkaNeumaier);
+        var result = Stats.SumChecked<double, double>(values, SummationCompensation.KahanBabushkaNeumaier);
         return double.IsFinite(result) ? result : throw new OverflowException("The predictive score overflowed.");
     }
 }
