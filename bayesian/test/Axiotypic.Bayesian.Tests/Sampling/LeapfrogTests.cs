@@ -42,6 +42,22 @@ public sealed class LeapfrogTests
     }
 
     [Fact]
+    public void AFiniteStepAndKineticEnergyCanHaveAnOverflowingVelocity()
+    {
+        // With p = 3/2 and inverse mass (3/2) × 2^1023, the velocity overflows.
+        // The kinetic energy is (27/16) × 2^1023 and the displacement at h = 2^-1022 is 9/2.
+        var integrator = new LeapfrogIntegrator(new Oscillator(1), [Math.ScaleB(1.5, 1023)]);
+        var state = integrator.CreateState([0], [1.5]);
+        Assert.Equal(Math.ScaleB(27.0 / 16, 1023), state.KineticEnergy);
+        var start = state.Copy();
+        var step = Math.ScaleB(1, -1022);
+        Assert.True(integrator.TryStep(state, step));
+        Assert.Equal(4.5, state.Position[0]);
+        Assert.True(integrator.TryStep(state, -step));
+        AssertSame(start, state);
+    }
+
+    [Fact]
     public void RefreshingMomentumReusesTheEndpointAndRecomputesOnlyTheEnergies()
     {
         var target = new Oscillator(2);
