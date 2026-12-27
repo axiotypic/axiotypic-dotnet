@@ -1,0 +1,155 @@
+---
+title: Permutation tests of nested models
+description: Test whether terms improve a regression by shuffling its rows, without a normal distribution for the errors.
+apis:
+  - Axiotypic.Numerics.Regression.RegressionPermutationTest
+  - Axiotypic.Numerics.Regression.PermutationScheme
+---
+
+## Definition
+
+Two regression models are *nested* if the larger one has all the terms of the smaller one and some more. For a Gaussian
+response, write the larger model as [@winkler2014, equation 2]
+
+$$ y = Z \gamma + X \beta + \varepsilon , $$ {#eq-perm-model}
+
+where $y$ holds the $n$ responses, $Z$ holds the columns of the smaller model, $X$ holds the columns that only the
+larger model has, and $\varepsilon$ holds the errors. The hypothesis to test is $\beta = 0$, so that the extra terms do
+nothing. Many texts call it the *null hypothesis*, and the terms in $Z$ *nuisance variables*.
+
+The test measures how much the larger model improves the fit. It then shuffles the rows in a way that would not matter
+if the hypothesis were true, and measures again. If few orders of the rows give an improvement as large as the original
+order, the data are unusual under the hypothesis.
+
+This needs an assumption about the errors in place of a normal distribution. They must be *exchangeable*, which means
+that every order of them is equally likely. Independent errors with one distribution are exchangeable. An experiment
+that assigns its rows to treatments at random can also justify the shuffle. The caller can divide the rows into
+*blocks*, and the errors must then be exchangeable only within each block. A logistic or Poisson model has no separate
+errors, so its responses must be exchangeable instead.
+
+Let $t_0$ be the statistic of the original order and $t_1, \dots, t_K$ the statistics of all the allowed orders, which
+include the original one. The *p-value* $P$ is the share of them that is at least as large as $t_0$:
+
+$$ P = \frac{\#\{ j : t_j \ge t_0 \}}{K} . $$ {#eq-perm-exact}
+
+@winkler2014 [section "p-Values"] say that the orders should include the original one, so the smallest possible p-value
+is $1/K$ and not zero.
+
+## Algorithm
+
+### Statistic
+
+For a Gaussian response, the code uses the partial $F$ statistic. Let $S_0$ and $S_1$ be the sums of squared residuals
+of the smaller and the larger model, $q$ the number of extra coefficients and $p$ the number of coefficients of the
+larger model:
+
+$$ F = \frac{(S_0 - S_1) / q}{S_1 / (n - p)} . $$ {#eq-perm-f}
+
+@winkler2014 [equation 3] write the same number in terms of the coefficients.
+
+For a logistic or Poisson fit, the code uses Rao's score statistic. It needs only the smaller model. Let $r$ be the
+vector of the residuals of that fit, $W$ the diagonal matrix of the variances that it gives the responses, and $A$ the
+matrix with the columns of $Z$ and $X$:
+
+$$ T = r^\top A \, (A^\top W A)^{-1} A^\top r . $$ {#eq-perm-score}
+
+@winkler2014 do not cover these models. The source code names Rao, but no publication.
+
+### What moves
+
+`PermutationScheme` gives two ways to shuffle. Both move values only within a block. @winkler2014 [section "Within-block
+exchangeability"] describe this restriction.
+
+**Exchangeable responses**, the default, shuffles the responses. All rows of a block must have the same values in $Z$,
+the same offset and, for a binomial response, the same number of trials. The code throws if they do not, because the
+responses would then have different distributions even if $\beta = 0$. For a logistic or Poisson response, the fit of the
+smaller model is the same for each order. The code calculates $(A^\top W A)^{-1}$ once, and shuffles $r$.
+
+**Freedman–Lane** allows any values in $Z$. It needs a Gaussian response, and follows the six steps that @winkler2014
+[section "Unrestricted exchangeability"] list:
+
+1. Fit the larger model, and calculate $F$ for the original order.
+2. Fit the smaller model, and keep its fitted values and residuals.
+3. Shuffle the residuals, and add them to the fitted values.
+4. Fit both models to these new responses, and calculate $F$.
+5. Repeat steps 3 and 4 for each order.
+6. Count how many of the statistics are at least as large as the first one.
+
+They credit the method to @freedman1983. We did not read that paper. @winkler2014 [section "Permutation strategies"]
+compared ten methods in simulations. This one and one other controlled the rate of false positives best.
+
+Neither scheme changes $Z$ or $X$. For a Gaussian response, the code factors each design once and solves for each order,
+as on [the page on least squares](../linear-algebra/least-squares.qmd).
+
+### Which orders
+
+If block $g$ has $n_g$ rows, there are
+
+$$ K = \prod_g n_g! $$ {#eq-perm-count}
+
+orders [@winkler2014, table 4]. If $K$ is at most the number of permutations that the caller asks for, the code
+evaluates every order once and @eq-perm-exact gives the p-value. `IsExact` is then true.
+
+Otherwise the code draws the $m$ orders that the caller asks for at random. Each draw is independent, and every order is
+equally likely. If $b$ of the draws have a statistic at least as large as the original one, the p-value is
+
+$$ P = \frac{b + 1}{m + 1} . $$ {#eq-perm-random}
+
+This is the p-value $p_u$ of @phipson2010 [section 5]. We read their
+[corrected version of 2011](https://arxiv.org/abs/1603.05766v1). The share $b / m$ could be zero, and a test that uses it
+rejects a true hypothesis too often [@phipson2010, section 2].
+
+### Ties
+
+Two orders with the same statistic on paper can differ after rounding. A statistic therefore counts as at least as large
+as $t_0$ if it is at least $t_0 - 10^{-10} \max(1, t_0)$.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The draws are independent, so an order can come up twice, and the original order can come up too. @eq-perm-random is exact for draws that never repeat [@phipson2010, section 5]. With independent draws, the exact p-value is slightly smaller [@phipson2010, section 6]. | Not recorded in the source code. @phipson2010 call the larger value valid but conservative, which means that the test rejects a true hypothesis less often than its level says. |
+| $K$ counts every order of the rows, even if two rows are identical. @winkler2014 [table 4] also give the number of different arrangements, which can be far smaller. | Not recorded in the source code. The p-value from all the orders is the same, because each arrangement comes up equally often. The code needs a larger number of permutations before it evaluates them all. |
+| If the fitted values or the offset are so large that rounding could break ties, the code shuffles the residuals alone, in both schemes. | Both models contain these, so $F$ is the same without them. @winkler2014 say that adding the fitted values back is not strictly necessary. |
+| The $F$ statistic assumes one variance, also if there are blocks. @winkler2014 [equation 6] use another statistic if the variance differs between blocks. | Not recorded in the source code. |
+| Logistic and Poisson responses use the score statistic. | The larger model needs no fit. The test also works if that fit has no finite estimates. |
+| If the statistic of an order is undefined, or if rounding could decide whether it is as large as $t_0$, the p-value is NaN. `LowerBound` and `UpperBound` give the p-values if none or all of these orders count. | The count would otherwise depend on rounding. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The caller must know that the errors are exchangeable.** The code cannot check it. Errors with different variances
+  are not exchangeable. If several rows come from one person, they are usually not exchangeable with the rows of other
+  people.
+- **Freedman–Lane is approximate** if the smaller model has predictors, even if the code evaluates every order. The
+  residuals depend on each other even if the errors do not [@winkler2014, sections "Model and notation" and
+  "Unrestricted exchangeability"].
+- **Few rows give coarse p-values.** For two groups of three rows and no other predictor, 72 of the 720 orders keep each
+  group whole. These all have the same statistic, so the p-value cannot be below 0.1.
+- **Random draws can be conservative if the statistic has few different values.** If it has $D$ different values that
+  are equally likely, the p-value is too large by less than $1/D$, which follows from a formula for the exact one
+  [@phipson2010, equation 1]. The excess matters most for small p-values. It is zero if the number of permutations is at
+  least $K$, because the code then evaluates every order.
+- **A p-value from random draws varies with the seed.** It varies less with more permutations. The same seed gives the
+  same result.
+
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#permutation-tests-of-nested-models)
+has examples and says more about ties and large means.
+
+## Validation
+
+| Problem | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Freedman–Lane with a predictor in the smaller model, an offset and three blocks of two rows. All 8 orders | $F$ from `lm` and `anova` in R 4.6.2, after the same steps | $5 \times 10^{-11}$ in each $F$, and none in the p-value of 5/8 |
+| A Gaussian response in two groups of two rows. All 24 orders, with both schemes | A count by hand: 8 orders are as extreme | None |
+| A logistic response that separates two groups of three rows. All 720 orders | A count by hand: a statistic of 6, and 72 orders as extreme | 11 decimal places in the statistic, and none in the count |
+| Gaussian, logistic and Poisson responses with ties, some with values far from zero. All 720 orders | Counts from whole-number arithmetic | None |
+| 199 random orders | @eq-perm-random, and the same result from one thread and from three | None |
+
+: Comparisons with other calculations {tbl-colwidths="[45,30,25]"}
+
+See the [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/RegressionPermutationTests.cs)
+and the [script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.R).
+
+## References {.unnumbered}

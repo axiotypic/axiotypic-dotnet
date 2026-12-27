@@ -11,7 +11,7 @@ namespace Axiotypic.Bayesian;
 /// For mean μ and precision r, the variance is μ + μ² / r. As r increases the distribution approaches a
 /// <see cref="Poisson"/> with the same mean. Use <see cref="Functions.Exp"/> of a log mean to keep its logarithm
 /// in the likelihood even where the mean rounds to zero. A mean of zero gives only zero counts.
-/// Observations must be exact counts.
+/// Each observation can be an exact count or an inclusive <see cref="CountRange"/>.
 /// </remarks>
 public sealed class NegativeBinomial : CountDistribution
 {
@@ -39,11 +39,6 @@ public sealed class NegativeBinomial : CountDistribution
 
     internal override Expr LogTerms(PoissonResponse counts, int[]? upper = null)
     {
-        if (upper is not null)
-        {
-            throw new ArgumentException("A negative binomial observation needs an exact count.", nameof(counts));
-        }
-
         var (logit, logarithm) = Functions.ProbabilityInputs(Mean);
         var log = logit is null ? logarithm : Functions.LogLogistic(logit);
         var data = new double[checked(2 * counts.Count)];
@@ -51,12 +46,11 @@ public sealed class NegativeBinomial : CountDistribution
         {
             var k = counts.Counts[i];
             data[i] = k;
-            // log(k!) - k log(k) + k, independent of the parameters.
-            data[counts.Count + i] = k == 0 ? 0 : GammaFunctions.LogGammaRemainder(k) + Math.Log(k);
+            data[counts.Count + i] = NegativeBinomialKernels.FactorialTerm(k);
         }
 
         return new Expr(log is null ? Operation.NegativeBinomial : Operation.NegativeBinomialLog,
-            counts.Count, log ?? Mean, Inputs[1], data);
+            counts.Count, log ?? Mean, Inputs[1], data, indices: upper);
     }
 
     internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] >= 0 && inputs[1] > 0;
@@ -79,17 +73,25 @@ public sealed class NegativeBinomial : CountDistribution
     }
 }
 
-internal static class NegativeBinomialKernels
+internal static partial class NegativeBinomialKernels
 {
+    // log(k!) - k log(k) + k, independent of the parameters.
+    internal static double FactorialTerm(double k) => k == 0 ? 0 : GammaFunctions.LogGammaRemainder(k) + Math.Log(k);
+
     // At count k the two powers in the mass function are k and r. Combine each with the corresponding
     // log gamma term as in BetaDensity. Their expected values are (k+r)μ/(μ+r) and (k+r)r/(μ+r).
     // These differ from k and r by the same amount with opposite signs.
-    internal static void Evaluate(bool log, ReadOnlySpan<double> counts, ReadOnlySpan<double> terms,
+    internal static void Evaluate(bool log, ReadOnlySpan<double> counts, ReadOnlySpan<double> terms, ReadOnlySpan<int> upper,
         ReadOnlySpan<double> means, ReadOnlySpan<double> precisions, Span<double> output,
         ReadOnlySpan<double> upstream = default, Span<double> dm = default, Span<double> dr = default)
     {
         for (var i = 0; i < counts.Length; i++)
         {
+            if (!upstream.IsEmpty && upstream[i] == 0)
+            {
+                continue;
+            }
+
             var j = means.Length == 1 ? 0 : i;
             var h = precisions.Length == 1 ? 0 : i;
             var m = log ? Math.Exp(means[j]) : means[j];
@@ -102,54 +104,90 @@ internal static class NegativeBinomialKernels
             }
 
             var logMean = log ? means[j] : Math.Log(m);
-            var total = k + r;
             var p = m > r ? (r / m) / (1 + (r / m)) : 1 / (1 + (m / r));
-            // When μ dwarfs r, p can underflow while μ p is close to r.
-            var excess = m > r && m > 2 * k ? ((1 - (k / m)) / (1 + (r / m))) * r : (m - k) * p;
-            var ratio = Math.Abs(excess) <= 0.5 * r ? GammaFunctions.LogOnePlus(-excess / r)
-                : double.IsFinite(m + r) ? BetaDensity.LogRatio(m + r, k - m, total)
-                : Math.Log(total) - logMean - GammaFunctions.LogOnePlus(r / m);
-
-            if (upstream.IsEmpty)
+            double meanSlope, precisionSlope;
+            if (!upper.IsEmpty && upper[i] != k)
             {
-                if (k == 0)
+                var range = Range(k, upper[i], m, logMean, r, p, log, !dr.IsEmpty);
+                if (upstream.IsEmpty)
                 {
-                    // Here log P(0) = -r log(1 + μ/r). The ratio can underflow even when μ fits.
-                    output[i] = m / r < 1e-16 ? -m : r * ratio;
+                    output[i] = range.Value;
                     continue;
                 }
 
-                // Take the difference of two logs only when at least one is small. For instance, if
-                // r dominates both k and μ, the two log(1 + r/x) terms would almost cancel.
-                var countRatio = Math.Abs(excess) <= 0.5 * k ? GammaFunctions.LogOnePlus(excess / k)
-                    : r >= k && r >= m ? LogMeanRatio(m, logMean, k) + ratio
-                    : GammaFunctions.LogOnePlus(r / k) - (double.IsFinite(r / m)
-                        ? GammaFunctions.LogOnePlus(r / m) : Math.Log(r) - logMean);
-                output[i] = GammaFunctions.LogGammaRemainder(total) - GammaFunctions.LogGammaRemainder(r) - terms[i]
-                    - BetaDensity.Misfit(k, excess, countRatio) - BetaDensity.Misfit(r, -excess, ratio);
-                continue;
+                meanSlope = range.Mean;
+                precisionSlope = range.Precision;
             }
-
-            if (upstream[i] == 0)
+            else
             {
-                continue;
+                var (excess, ratio) = Deviations(k, m, logMean, r, p);
+                if (upstream.IsEmpty)
+                {
+                    output[i] = LogMass(k, terms[i], m, logMean, r, excess, ratio);
+                    continue;
+                }
+
+                meanSlope = log ? -excess : k == 0 ? -p : -excess / m;
+                precisionSlope = dr.IsEmpty ? 0 : PrecisionSlope(k, m, r, excess, ratio);
             }
 
             if (!dm.IsEmpty)
             {
-                dm[j] += upstream[i] * (log ? -excess : k == 0 ? -p : -excess / m);
+                dm[j] += upstream[i] * meanSlope;
             }
 
             if (!dr.IsEmpty)
             {
-                // ψ(r+k) - ψ(r) - log(1 + μ/r) + (μ-k)/(μ+r).
-                var relative = -excess / r;
-                var difference = Math.Abs(relative) <= 0.5 ? -GammaFunctions.Deviance(relative, 1 + relative)
-                    : ratio - relative;
-                var correction = k == 0 ? 0 : GammaFunctions.DigammaErrorDifference(r, k);
-                dr[h] += upstream[i] * (difference + correction);
+                dr[h] += upstream[i] * precisionSlope;
             }
         }
+    }
+
+    private static (double Excess, double Ratio) Deviations(double k, double m, double logMean, double r, double p)
+    {
+        var total = k + r;
+        // When μ dwarfs r, p can underflow while μ p is close to r.
+        var excess = m > r && m > 2 * k ? ((1 - (k / m)) / (1 + (r / m))) * r : (m - k) * p;
+        var ratio = Math.Abs(excess) <= 0.5 * r ? GammaFunctions.LogOnePlus(-excess / r)
+            : double.IsFinite(m + r) ? BetaDensity.LogRatio(m + r, k - m, total)
+            : Math.Log(total) - logMean - GammaFunctions.LogOnePlus(r / m);
+
+        return (excess, ratio);
+    }
+
+    private static double LogMass(double k, double term, double m, double logMean, double r, double excess, double ratio)
+    {
+        if (k == 0)
+        {
+            // Here log P(0) = -r log(1 + μ/r). The ratio can underflow even when μ fits.
+            return m / r < 1e-16 ? -m : r * ratio;
+        }
+
+        // Take the difference of two logs only when at least one is small. For instance, if
+        // r dominates both k and μ, the two log(1 + r/x) terms would almost cancel.
+        var countRatio = Math.Abs(excess) <= 0.5 * k ? GammaFunctions.LogOnePlus(excess / k)
+            : r >= k && r >= m ? LogMeanRatio(m, logMean, k) + ratio
+            : GammaFunctions.LogOnePlus(r / k) - (double.IsFinite(r / m)
+                ? GammaFunctions.LogOnePlus(r / m) : Math.Log(r) - logMean);
+        return GammaFunctions.LogGammaRemainder(k + r) - GammaFunctions.LogGammaRemainder(r) - term
+            - BetaDensity.Misfit(k, excess, countRatio) - BetaDensity.Misfit(r, -excess, ratio);
+    }
+
+    private static double PrecisionSlope(double k, double m, double r, double excess, double ratio)
+    {
+        // ψ(r+k) - ψ(r) - log(1 + μ/r) + (μ-k)/(μ+r).
+        if (k == 1 && m <= r)
+        {
+            // ψ(r+1) - ψ(r) = 1/r. Combine it with the last term before a tiny μ rounds out of μ-1.
+            var q = (m / r) / (1 + (m / r));
+            return (q / r) - GammaFunctions.Deviance(-q, 1 - q);
+        }
+
+        var relative = -excess / r;
+        var difference = Math.Abs(relative) <= 0.5 ? -GammaFunctions.Deviance(relative, 1 + relative)
+            : ratio - relative;
+        var correction = k == 0 ? 0 : GammaFunctions.DigammaErrorDifference(r, k);
+        return difference + correction;
     }
 
     private static double LogMeanRatio(double mean, double logMean, double count) =>

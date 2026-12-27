@@ -113,7 +113,7 @@ public sealed class PublishedPosteriorTests
             "eight_schools-eight_schools_noncentered" => EightSchools(data, tauScale: 5),
             "sblrc-blr" => LinearRegression(data),
             "kidiq-kidscore_momiq" => KidScore(data),
-            "radon_mn-radon_pooled" => Radon(data),
+            PublishedRadon.Name => PublishedRadon.Build(data),
             "wells_data-wells_dist100_model" => Logistic(data, "switched", "dist", 100),
             "nes_logit_data-nes_logit_model" => Logistic(data, "vote", "income", 1),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No model for this posterior."),
@@ -201,17 +201,6 @@ public sealed class PublishedPosteriorTests
         }
     }
 
-    private static Model Radon(JsonElement data)
-    {
-        var model = new Model();
-        var alpha = model.Parameter("alpha", new Normal(0, 10));
-        var beta = model.Parameter("beta", new Normal(0, 10));
-        var sigma = model.Parameter("sigma_y", new HalfNormal(1));
-        var mean = alpha + (beta * Expr.Constant(Doubles(data.GetProperty("floor_measure"))));
-        model.Observe("log_radon", new Normal(mean, sigma), Doubles(data.GetProperty("log_radon")));
-        return model;
-    }
-
     // Logistic regression on one predictor, with flat priors.
     private static Model Logistic(JsonElement data, string response, string predictor, double unit)
     {
@@ -242,9 +231,9 @@ public sealed class PublishedPosteriorTests
             {
                 double[] all = [.. values.SelectMany(c => c)];
                 var size = ChainDiagnostics.EffectiveSampleSize(values);
-                var ours = SpanPrimitives.StandardDeviation<double>(all) / Math.Sqrt(size);
+                var ours = Stats.StandardDeviation<double>(all) / Math.Sqrt(size);
                 var theirs = reference.GetProperty(error)[i].GetDouble();
-                var difference = SpanPrimitives.Mean<double>(all) - reference.GetProperty(mean)[i].GetDouble();
+                var difference = Stats.Mean<double>(all) - reference.GetProperty(mean)[i].GetDouble();
                 quantities.Add(new(quantity, difference / Math.Sqrt((ours * ours) + (theirs * theirs)), size,
                     ChainDiagnostics.RankNormalizedRHat(values)));
             }

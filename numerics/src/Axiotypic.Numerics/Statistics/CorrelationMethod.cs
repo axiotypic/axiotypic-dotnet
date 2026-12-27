@@ -8,13 +8,13 @@ public enum CorrelationMethod
 {
     /// <summary>
     /// How close the pairs lie to a straight line, as
-    /// <see cref="SpanPrimitives.PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/> gives.
+    /// <see cref="Stats.PearsonCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/> gives.
     /// </summary>
     Pearson,
 
     /// <summary>
     /// How consistently one column rises with the other, as
-    /// <see cref="SpanPrimitives.SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/> gives.
+    /// <see cref="Stats.SpearmanCorrelation{TX, TY, TResult}(ReadOnlySpan{TX}, ReadOnlySpan{TY})"/> gives.
     /// </summary>
     Spearman,
 }

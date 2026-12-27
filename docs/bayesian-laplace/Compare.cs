@@ -6,6 +6,9 @@
 #:include Screen.cs
 #:include Quadrature.cs
 #:include Tails.cs
+#:include LaplaceFit.cs
+#:include AnalyticCases.cs
+#:include Trial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -25,6 +28,12 @@ if (args is ["tails"])
 if (args is ["tails", "models"])
 {
     Logistic.ModelTails();
+    return;
+}
+
+if (args is ["trial", ..])
+{
+    Logistic.Trial(args[1..]);
     return;
 }
 
@@ -130,7 +139,7 @@ internal static class Report
 
     private static IEnumerable<double> Medians(List<double[]> rows) =>
         Enumerable.Range(0, rows[0].Length)
-            .Select(i => SpanPrimitives.Median<double>(rows.Select(r => r[i]).ToArray()));
+            .Select(i => Stats.Median<double>(rows.Select(r => r[i]).ToArray()));
 
     internal static void TimeIntegration(Logistic model, Logistic.Prediction expected)
     {
@@ -152,7 +161,7 @@ internal static class Report
             }
         }
 
-        Console.WriteLine($"Integrated Gaussian median ms {SpanPrimitives.Median<double>(times)}");
+        Console.WriteLine($"Integrated Gaussian median ms {Stats.Median<double>(times)}");
     }
 
     internal static void Fresh()

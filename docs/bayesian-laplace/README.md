@@ -2,11 +2,12 @@
 
 Can we change a model and quickly see what happens to its predictions? In the larger of two synthetic regressions,
 Laplace gave mean probabilities about 64 times as fast as NUTS. Asking for intervals reduced the advantage to 15 times.
-The [recommendation](../bayesian-laplace.md) is limited to exploration. Both examples have a single peak, independent
-normal priors and well scaled predictors. The [stress tests](stress.md) vary the event rate, class overlap and
-predictor correlation and check predictions for a hierarchical model. A [diagnostic comparison](screen.md) tests
-whether a Laplace fit can warn about inaccurate predictions before running NUTS. The [tail checks](tails.md)
-test symmetric posteriors and mixtures with several peaks.
+After a later trial, the [recommendation](../bayesian-laplace.md) is to stop. Both examples have a single peak,
+independent normal priors and well scaled predictors. The [stress tests](stress.md) vary the event rate, class overlap
+and predictor correlation and check predictions for a hierarchical model. A [diagnostic comparison](screen.md) tests
+whether a Laplace fit can warn about inaccurate predictions before running NUTS. The [tail checks](tails.md) test
+symmetric posteriors and mixtures with several peaks. The [opt-in trial](trial.md) puts both warnings into one method
+and tests it with other priors and with predictors beyond the training data.
 
 ## What counted as useful
 

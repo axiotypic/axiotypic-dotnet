@@ -8,6 +8,7 @@
           "files": [
             "Axiotypic.Numerics.dll",
             "Axiotypic.Numerics.FSharp.dll",
+            "Axiotypic.Numerics.Regression.dll",
             "Axiotypic.Bayesian.dll"
           ]
         }

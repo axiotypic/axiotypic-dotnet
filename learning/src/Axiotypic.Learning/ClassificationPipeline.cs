@@ -20,11 +20,25 @@ public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClas
         _classifier = classifier;
     }
 
+    internal override object Last => _classifier is BinaryClassifier<TModel> plan ? plan.Last : _classifier;
+
+    /// <summary>Whether the final classifier can use row weights. Standardization always can.</summary>
+    public override bool AcceptsWeights => _classifier is IWeightedBinaryClassifier<TModel> { AcceptsWeights: true };
+
     /// <inheritdoc/>
     protected override FittedClassificationPipeline<TModel> FitCore(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, FitOptions options, CancellationToken cancellationToken)
+        => FitPipeline(features, targets, [], options, cancellationToken);
+
+    /// <inheritdoc/>
+    protected override FittedClassificationPipeline<TModel> FitWeightedCore(in ReadOnlyTensorSpan<double> features,
+        ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
+        => FitPipeline(features, targets, weights, options, cancellationToken);
+
+    private FittedClassificationPipeline<TModel> FitPipeline(in ReadOnlyTensorSpan<double> features,
+        ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
-        var transform = _standardizer.FitValidated(features, []);
+        var transform = _standardizer.FitValidated(features, weights);
         cancellationToken.ThrowIfCancellationRequested();
         var data = new double[checked(targets.Length * transform.FeatureCount)];
         transform.TransformValidated(features, data);
@@ -36,7 +50,11 @@ public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClas
             labels[i] = targets[i] == 1 ? LabelRule.PositiveLabel : LabelRule.NegativeLabel;
         }
 
-        var model = _classifier.Fit(Tensor.Create(data, features.Lengths), labels, options, cancellationToken);
+        var transformed = Tensor.Create(data, features.Lengths);
+        var model = weights.IsEmpty
+            ? _classifier.Fit(transformed, labels, options, cancellationToken)
+            : ((IWeightedBinaryClassifier<TModel>)_classifier).FitWeighted(transformed, labels, weights.ToArray(), options,
+                cancellationToken);
         return new FittedClassificationPipeline<TModel>(transform, model);
     }
 }

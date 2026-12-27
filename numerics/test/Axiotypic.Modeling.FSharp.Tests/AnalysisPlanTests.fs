@@ -25,6 +25,25 @@ let private createPlan () =
         .WithUnit("age", "year")
         .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
         .WithEstimand(Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A")))
+        .WithMethod(
+            MethodSpec
+                .Create("wald", "wald-logit", 1, "B-A-at-12")
+                .WithSettings(MethodValues.Empty.With("level", 0.95).With("maxIterations", 50).With("tolerance", 1e-9))
+        )
+        .WithMethod(
+            MethodSpec
+                .Create("nuts", "nuts-logit", 1, "B-A-at-12")
+                .WithSettings(
+                    MethodValues.Empty
+                        .With("chains", 4)
+                        .With("warmup", 1000)
+                        .With("draws", 2000)
+                        .With("level", 0.95)
+                        .With("priorMean", 0)
+                        .With("priorStandardDeviation", 1)
+                )
+                .WithStreams(RandomStreamOperation.BayesianFit, 4)
+        )
 
 let private frame prefix (groups: string) ages (successes: int array) trials =
     let frame = DataFrame()
@@ -119,6 +138,81 @@ let ``A fixed center gives an estimand the same prior in each study`` () =
         let effect = createPlan().Bind(data, request).Resolve "B-A-at-12"
         Assert.Equal(5.0, effect.UnitPriorVariance)
 
+/// The record that the C# half also makes: rounded estimates for the first study, and a method that failed.
+let private createRecord (plan: AnalysisPlan) =
+    let data, request = List.head (studies ())
+    let bound = plan.Bind(data, request)
+    let run = bound.StartRun()
+    let details = MethodValues.Empty.With("standardError", 0.863)
+
+    let effect = ReportedEffect.Create("B-A-at-12", EstimateKind.MaximumLikelihood, 1.239, 0.95, -0.452, 2.930, details)
+
+    run.Record(MethodOutcome.Succeeded(bound, "wald", [| effect |]))
+    run.Record(MethodOutcome.Failed(bound, "nuts", "No start had a finite density."))
+    run.Finish()
+
+/// The second study as a replication of the first, with a seed. The C# half does the same.
+let private replicate (original: RunRecord) seed =
+    let data, request = List.last (studies ())
+
+    let request =
+        RunRequest
+            .Replicate(original, seed, "Other schools and other pupils")
+            .WithExpectedGrid(nonNull request.ExpectedGrid)
+
+    original.Plan.Bind(data, request)
+
+/// The same seed as the first study, so the second method must not run.
+let private createReplication original =
+    let bound = replicate original 4101UL
+    let run = bound.StartRun()
+    run.Record(MethodOutcome.Blocked(bound, "nuts", "StreamOverlap"))
+    run.Finish()
+
+let private saveRecord (record: RunRecord) =
+    use stream = new MemoryStream()
+    record.Save stream
+    stream.ToArray()
+
+[<Fact>]
+let ``A record gives an estimate only for a method that succeeded`` () =
+    let record = createRecord (createPlan ())
+    Assert.Equal(RunStatus.Partial, record.Status)
+
+    let estimates =
+        [
+            for outcome in record.Outcomes do
+                match outcome.Status with
+                | MethodStatus.Succeeded ->
+                    outcome.MethodId, Some(record.Effect(outcome.MethodId, "B-A-at-12").Estimate)
+                | _ -> outcome.MethodId, None
+        ]
+
+    Assert.Equal<(string * float option) list>([ "wald", Some 1.239; "nuts", None ], estimates)
+    Assert.Equal(Some "No start had a finite density.", Option.ofObj record.Outcomes[1].Reason)
+    Assert.True((Option.ofObj record.Outcomes[0].Streams).IsNone)
+
+[<Fact>]
+let ``A replication with the seed of the first study blocks only the random method`` () =
+    let original = createRecord (createPlan ())
+    Assert.Empty((replicate original 9203UL).Notes)
+    let bound = replicate original 4101UL
+    let note = Assert.Single bound.Notes
+    Assert.Equal((RunIssueCode.StreamOverlap, IssueScope.Method), (note.Code, note.Scope))
+    Assert.Equal(Some "nuts", Option.ofObj note.MethodId)
+    Assert.True(bound.IsBlocked "nuts")
+    Assert.False(bound.IsBlocked "wald")
+
+[<Fact>]
+let ``A setting is found by its name and type`` () =
+    let settings = createPlan().Methods[0].Settings
+
+    match settings.TryGetNumber "maxIterations" with
+    | true, limit -> Assert.Equal(50.0, limit)
+    | _ -> failwith "no limit"
+
+    Assert.False(fst (settings.TryGetText "maxIterations"))
+
 let private inFolder test =
     match Option.ofObj (Environment.GetEnvironmentVariable FolderVariable) with
     | Some folder -> test folder true
@@ -134,6 +228,8 @@ let private saveAll folder =
     let plan = createPlan ()
     File.WriteAllBytes(Path.Combine(folder, "study.plan.json"), save plan)
     File.WriteAllBytes(Path.Combine(folder, "study.bits"), bits plan)
+    File.WriteAllBytes(Path.Combine(folder, "original.run"), saveRecord (createRecord plan))
+    File.WriteAllBytes(Path.Combine(folder, "replication.run"), saveRecord (createReplication (createRecord plan)))
 
 [<Fact>]
 let Save () = inFolder (fun folder _ -> saveAll folder)
@@ -148,7 +244,18 @@ let Load () =
         // The same plan has the same bytes, whichever language wrote it.
         Assert.Equal<byte>(bytes, save plan)
         Assert.Equal<byte>(bytes, save (createPlan ()))
-        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "study.bits")), bits plan))
+        Assert.Equal<byte>(File.ReadAllBytes(Path.Combine(folder, "study.bits")), bits plan)
+
+        // The fingerprints in the record come from rows that each language made for itself.
+        let bytes = File.ReadAllBytes(Path.Combine(folder, "original.run"))
+        use stream = new MemoryStream(bytes)
+        Assert.Equal<byte>(bytes, saveRecord (RunRecord.Load stream))
+        Assert.Equal<byte>(bytes, saveRecord (createRecord plan))
+
+        // The replication starts from the record in the file, which the other language can have made.
+        use stream = new MemoryStream(bytes)
+        let bytes = File.ReadAllBytes(Path.Combine(folder, "replication.run"))
+        Assert.Equal<byte>(bytes, saveRecord (createReplication (RunRecord.Load stream))))
 
 [<Theory>]
 [<Trait("Tier", "Functional")>]
@@ -160,7 +267,7 @@ let ``a plan saved in one language binds in a new process of the other`` writer 
 
         try
             do! ExchangeProcess.run writer (writerClass + ".Save") FolderVariable folder.FullName
-            Assert.Equal(2, folder.GetFiles().Length)
+            Assert.Equal(4, folder.GetFiles().Length)
             do! ExchangeProcess.run reader (readerClass + ".Load") FolderVariable folder.FullName
         finally
             folder.Delete true

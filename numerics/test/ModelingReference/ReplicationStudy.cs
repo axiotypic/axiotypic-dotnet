@@ -9,6 +9,8 @@ namespace Axiotypic.Modeling;
 internal static class ReplicationStudy
 {
     internal const string Effect = "B-A-at-12";
+    internal const string Wald = "wald";
+    internal const string Nuts = "nuts";
 
     /// <summary>One row, which holds the trials of one group at one age.</summary>
     internal sealed record Cell(string Id, string Group, double Age, int Successes, int Trials);
@@ -32,11 +34,20 @@ internal static class ReplicationStudy
     internal static RunRequest ReplicationRequest => Request(9203, [10, 12, 14], 20);
 
     /// <summary>The plan of the example, or one that differs from it in the center or in the estimand.</summary>
-    internal static AnalysisPlan Plan(Center? center = null, Estimand? effect = null) =>
-        AnalysisPlan.Create("task-success-v1", Formula(center ?? Center.At(10)))
+    internal static AnalysisPlan Plan(Center? center = null, Estimand? effect = null)
+    {
+        effect ??= Estimand.LogOddsRatio(Effect, At(12, "B"), At(12, "A"));
+        return AnalysisPlan.Create("task-success-v1", Formula(center ?? Center.At(10)))
             .WithUnit("age", "year")
             .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
-            .WithEstimand(effect ?? Estimand.LogOddsRatio(Effect, At(12, "B"), At(12, "A")));
+            .WithEstimand(effect)
+            .WithMethod(MethodSpec.Create(Wald, "wald-logit", 1, effect.Id)
+                .WithSettings(MethodValues.Empty.With("level", 0.95).With("maxIterations", 50).With("tolerance", 1e-9)))
+            .WithMethod(MethodSpec.Create(Nuts, "nuts-logit", 1, effect.Id)
+                .WithSettings(MethodValues.Empty.With("chains", 4).With("warmup", 1000).With("draws", 2000).With("level", 0.95)
+                    .With("priorMean", 0).With("priorStandardDeviation", 1))
+                .WithStreams(RandomStreamOperation.BayesianFit, 4));
+    }
 
     internal static RegressionFormula Formula(Center center)
     {

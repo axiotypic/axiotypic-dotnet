@@ -173,7 +173,7 @@ public sealed class PairsBootstrap
             var estimate = original.Values[j];
             var rounding = Math.Max(original.Errors[j], Math.Max(CopyColumn(sampleDifferences, j, differences),
                 CopyColumn(jackknifeDifferences, j, deletedDifferences)));
-            var error = SpanPrimitives.StandardDeviation(differences);
+            var error = Stats.StandardDeviation(differences);
             var weights = new double[fit.Rank];
             if (contrast is null)
             {
@@ -200,7 +200,7 @@ public sealed class PairsBootstrap
                 deletedDifferences.CopyTo(keptDeleted);
                 var moved = HaveMoved(keptEstimate, [origin], origin, error, allowance) |
                     HaveMoved(kept, column, origin, error, allowance) |
-                    HaveMoved(keptDeleted, deleted, origin, bca ? SpanPrimitives.StandardDeviation(deletedDifferences) : 0,
+                    HaveMoved(keptDeleted, deleted, origin, bca ? Stats.StandardDeviation(deletedDifferences) : 0,
                         allowance);
                 if (!moved || IsNear(intervals[j], Bootstrap.ConfidenceIntervalFromReplicates(keptEstimate[0], kept, level,
                     method, alternative, keptDeleted), origin, allowance))

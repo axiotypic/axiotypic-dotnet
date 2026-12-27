@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
@@ -53,7 +54,9 @@ public sealed class BinomialGrid
             throw new ArgumentException("Supply one or more different groups.", nameof(groups));
         }
 
-        if (ownValues.Length == 0 || !ownValues.All(double.IsFinite) || ownValues.Distinct().Count() != ownValues.Length)
+        // The values can come from a file, which could list many that share the default hash of a double.
+        if (ownValues.Length == 0 || !ownValues.All(double.IsFinite) ||
+            ownValues.Distinct(SeededEqualityComparer<double>.Instance).Count() != ownValues.Length)
         {
             throw new ArgumentException("Supply one or more different finite values.", nameof(values));
         }

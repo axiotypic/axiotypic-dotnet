@@ -47,8 +47,9 @@ observation noise. See the [executable checks][globe-tests].
 
 The [multilevel QuickStart][quickstart] compares [four success rates][group-rates]. Compare the first fitted group's
 `rate[0]` with `zeroRate` at the average log odds. For `newRate`, draw one new group per posterior draw. For
-`populationRate`, average over groups within each draw before taking the interval. The program also compares the
-prior and posterior chances of zero or ten successes in ten trials in the same new group.
+`populationRate`, average over groups within each draw before taking the interval. The program also averages the rates
+over [a population of trials that you choose][reference-population]. Last, it compares the prior and posterior chances
+of zero or ten successes in ten trials in the same new group.
 
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
 score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates
@@ -335,7 +336,7 @@ let detections (strength: Expr) (counts: PoissonResponse) =
     }
 ```
 
-For exact counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
+For counts that vary more than a Poisson model allows, use `NegativeBinomial(mean, precision)` with the same
 counts. Its variance is `mean + mean² / precision`.
 
 ```fsharp
@@ -347,15 +348,15 @@ let visits (events: PoissonResponse) =
     }
 ```
 
-When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson`. A single argument to `CountRange`
-gives an exact count. Each row contributes one log likelihood.
+When a table hides counts from 1 through 9, use `observeCountRanges` with `Poisson` or `NegativeBinomial`. A single
+argument to `CountRange` gives an exact count. Each row contributes one log likelihood.
 
 ```fsharp
 let hidden = CountRange(1, 9)
 let districts =
     bayes {
         let! rate = parameter "rate" (LogNormal(1., 1.))
-        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+        do! observeCountRanges "cases" (NegativeBinomial(rate, 2.)) [| CountRange 0; hidden; CountRange 12 |]
     }
     |> build
 ```
@@ -529,6 +530,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
 [group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
+[reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx

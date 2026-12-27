@@ -144,7 +144,7 @@ internal sealed partial class Logistic
             }
         }
 
-        return (values, SpanPrimitives.Median<double>(elapsed));
+        return (values, Stats.Median<double>(elapsed));
     }
 
     // Give the analytic cases a known marginal along one direction, with independent

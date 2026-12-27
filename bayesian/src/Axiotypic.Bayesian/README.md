@@ -628,6 +628,51 @@ In [brms][brms-groups], `re_formula = NA` omits group effects. Allowing new leve
 replication][stan-mixed] also keeps each draw's population parameters, draws new group effects and simulates
 observations, as `Simulate` does for school D above.
 
+### Average over a reference population
+
+Suppose we plan 200 more trials: 60 in group 2, 40 in group 4 and 100 in groups that we have not seen. What share do we
+expect to succeed? The answer depends on the mix of groups, so describe the population first. In QuickStart the unit is
+one trial, and each cell is a group with its number of trials. The [C# calculation][reference-population] and its
+[F# counterpart][reference-population-fsharp] then use two kinds of weight.
+
+1. **Cell counts apply within a draw.** Use the inverse link to get the rate in each group. Multiply each rate by the
+   group's share of the trials, then add them up. This gives one probability per draw.
+2. **Draw weights apply across draws.** `Summary()` uses them for the mean and quantiles of those probabilities. They
+   are equal after `Sample` and can differ after [an update](#update-a-posterior-with-new-evidence).
+
+You can check this by hand with two draws of the rates in two groups. The groups have 1 trial and 3 trials.
+
+| Draw | Draw weight | Rate in group 0 | Rate in group 1 | Average over the four trials |
+| --- | ---: | ---: | ---: | --- |
+| First | 3 | 0.2 | 0.8 | (0.2 + 3 × 0.8) / 4 = 0.65 |
+| Second | 1 | 0.8 | 0.2 | (0.8 + 3 × 0.2) / 4 = 0.35 |
+
+The posterior mean is (3 × 0.65 + 0.35) / 4 = 0.575. Both programs print these three numbers. If you average the log
+odds in each draw and then apply the inverse link, you get about 0.583, which is not the mean probability.
+
+QuickStart does the same with the fitted rates.
+
+| Row | Population | What does it describe? | Posterior mean |
+| --- | --- | --- | ---: |
+| `studyRate` | The 296 trials in the data, in the same eight groups | Probability per trial | About 0.47 |
+| `planRate` | The 200 planned trials | Probability per trial | About 0.39 |
+| `planCount` | The 200 planned trials | Expected number of successes, 200 times `planRate` | About 78 |
+
+- **A new population is a new question.** The first two rows use the same draws of the same fit. They differ only
+  because the plan has another mix of groups, so neither one corrects the other. Report the population with the result.
+- **An expected count is not a future count.** These intervals leave out the binomial variation in the trials
+  themselves. Use `Simulate` to predict the number that you will observe.
+- **Fitted groups need no integration.** Each uses its own deviation from the same draw.
+- **New groups do.** The draws hold no deviation for them. QuickStart uses `populationRate`, the average over z in each
+  draw. Setting z to zero would give the rate at the average log odds, which differs because the inverse link is
+  nonlinear. This assumes that the new groups come from the same population as the eight in the data.
+- **One new group needs a fresh draw.** The interval for `planRate` suits trials spread over many new groups. If all 100
+  were in a single one, use `newRate` for that cell. The mean is the same apart from sampling error, but the interval
+  then also includes the variation between groups.
+
+The calculation refuses a negative count, a population with no trials and a group that the model did not fit. To allow
+the last, pass the rate to use for it. The program prints how many of the planned trials depend on that choice.
+
 ## Compose a varying intercept
 
 Use the same design with a new model. The first and last observations belong to group 1. The middle
@@ -1401,7 +1446,7 @@ let detector =
   regression with the same logarithm.
 
 `Poisson` and `NegativeBinomial` both derive from `CountDistribution` and take a `PoissonResponse` for exact counts.
-`Poisson` also accepts [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
+Both also accept [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
 from `SuccessDistribution` and take a `BinomialResponse`, which holds the number of trials of each row. A distribution
 with the other kind of data does not compile.
 
@@ -1438,7 +1483,12 @@ let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
 ```
 
 Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
-limit. The model treats the rows as independent given the rate. It does not enforce a published total across districts.
+limit. The model treats the rows as independent given the parameters. It does not enforce a published total across
+districts.
+
+If counts vary more than a Poisson model allows, use a [negative binomial](#fit-counts-that-vary-more-than-a-poisson)
+with the same observations. For example, to set the precision to 2, replace `new Poisson(rate)` with
+`new NegativeBinomial(rate, 2)` in C# or `Poisson rate` with `NegativeBinomial(rate, 2.)` in F#.
 
 `Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
 often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
@@ -1881,6 +1931,40 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - A saved file keeps the names and the keys.
 - If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
   in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
+
+### Choose quantities
+
+`Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
+in F#. This example uses the model above.
+
+```csharp
+var prior = labeled.SamplePrior(draws: 100, seed: 7);
+var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").ToArray();
+var south = prior.Quantities.Single(q => q.Name == "rate[South]");
+double firstDraw = south.ChainValues(0)[0];
+double average = south.Draws().Average();
+```
+
+```fsharp
+let prior = labeled.SamplePrior(draws = 100, seed = 7UL)
+
+let chosen =
+    prior.Quantities
+    |> Seq.filter (fun q -> List.contains q.Variable.Name [ "rate"; "effect" ])
+    |> Seq.toArray
+
+let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
+let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
+let average = south.Draws() |> Array.average
+```
+
+Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
+took it from. Prior draws, posteriors, updated draws and predictions all have the list.
+
+`ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain. The
+average above counts each draw equally. After an update, multiply each draw by its weight from `Source.Weights()`, which
+has the same order as `Draws()`, and add the products. Leave out any draw with a weight of zero. Its value can be NaN,
+and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
 
@@ -2826,7 +2910,7 @@ conditioning data when one unit of this response is held out. Check that they do
 
 `AsTensorSpan()` borrows the stored values in **[chain, draw, observation]** order. `CopyTo(destination)` accepts a
 writable view of that shape, including strided storage. The tensor needs eight bytes per value. The posterior's equal
-weights remain separate in `Source`. Each continuous value, exact count or Poisson range is one observation. A binomial
+weights remain separate in `Source`. Each continuous value, exact count or count range is one observation. A binomial
 or beta-binomial count includes all trials in its row.
 
 To leave out a participant with several visits, score `observed.ByGroup(participantIds).Loo()`. This sums the log
@@ -3030,6 +3114,8 @@ exact and published posteriors. The [validation page][validation] says what thes
 [quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.cs
 [unequal-spread]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs
 [group-prediction]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/GroupPrediction.cs
+[reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/ReferencePopulation.cs
+[reference-population-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/ReferencePopulation.fs
 [prior-sensitivity]: https://github.com/axiotypic/axiotypic-dotnet/issues/435
 [held-out-group]: https://github.com/axiotypic/axiotypic-dotnet/issues/437
 [brms-groups]: https://github.com/paul-buerkner/brms/blob/79e84a3b592f01d541d4f735d11228fadf7f002a/man/prepare_predictions.Rd#L44-L63

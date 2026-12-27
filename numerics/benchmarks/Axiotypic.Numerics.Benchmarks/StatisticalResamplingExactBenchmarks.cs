@@ -25,7 +25,7 @@ public class StatisticalResamplingExactBenchmarks
     [Arguments(32)]
     [Arguments(256)]
     public JackknifeResult JackknifeMean(int observations) =>
-        Jackknife.Estimate(_x.AsSpan(0, observations), SpanPrimitives.Mean);
+        Jackknife.Estimate(_x.AsSpan(0, observations), Stats.Mean);
 
     [Benchmark]
     public PermutationTestResult Independent() =>
@@ -37,8 +37,8 @@ public class StatisticalResamplingExactBenchmarks
 
     [Benchmark]
     public PermutationTestResult Pairings() =>
-        PermutationTest.Pairings(_x.AsSpan(0, 6), _y.AsSpan(0, 6), SpanPrimitives.PearsonCorrelation, 720, _rng);
+        PermutationTest.Pairings(_x.AsSpan(0, 6), _y.AsSpan(0, 6), Stats.PearsonCorrelation, 720, _rng);
 
     private static double Difference(ReadOnlySpan<double> x, ReadOnlySpan<double> y) =>
-        SpanPrimitives.Mean(x) - SpanPrimitives.Mean(y);
+        Stats.Mean(x) - Stats.Mean(y);
 }

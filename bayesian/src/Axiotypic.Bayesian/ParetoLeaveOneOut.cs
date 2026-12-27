@@ -153,7 +153,7 @@ internal static class ParetoLeaveOneOut
     {
         if (theta == 0)
         {
-            return (0, Axiotypic.Numerics.SpanPrimitives.Mean<double>(excess));
+            return (0, Axiotypic.Numerics.Stats.Mean<double>(excess));
         }
 
         // The mean of log(1 − θx) over the excesses.

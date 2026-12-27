@@ -6,8 +6,8 @@ namespace Axiotypic.Modeling;
 /// <summary>The C# half of a check that a plan saved in one language binds in the same way in the other.</summary>
 /// <remarks>
 /// AnalysisPlanTests.fs in the F# test project starts each test here in a new process, and gives both languages one folder.
-/// It holds the plan, and <c>study.bits</c> for the design and the weights of each study as they were before the plan was
-/// saved. Run alone, each test uses its own folder and does both halves.
+/// It holds the plan, <c>study.bits</c> for the design and the weights of each study as they were before the plan was
+/// saved, a record of the first study, and a record of the second as its replication. Run alone, each test uses its own folder and does both halves.
 /// </remarks>
 public sealed class PlanExchangeTests
 {
@@ -32,6 +32,16 @@ public sealed class PlanExchangeTests
         Assert.Equal(bytes, Bytes(plan));
         Assert.Equal(bytes, Bytes(ReplicationStudy.Plan()));
         Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "study.bits")), Bits(plan));
+
+        // The fingerprints in the record come from rows that each language made for itself.
+        var recordBytes = File.ReadAllBytes(Path.Combine(folder, "original.run"));
+        using var recordStream = new MemoryStream(recordBytes);
+        Assert.Equal(recordBytes, RecordBytes(RunRecord.Load(recordStream)));
+        Assert.Equal(recordBytes, RecordBytes(Record(plan)));
+
+        // The replication starts from the record in the file, which the other language can have made.
+        recordStream.Position = 0;
+        Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "replication.run")), RecordBytes(Replicate(RunRecord.Load(recordStream))));
     });
 
     private static void SaveAll(string folder)
@@ -39,6 +49,29 @@ public sealed class PlanExchangeTests
         var plan = ReplicationStudy.Plan();
         File.WriteAllBytes(Path.Combine(folder, "study.plan.json"), Bytes(plan));
         File.WriteAllBytes(Path.Combine(folder, "study.bits"), Bits(plan));
+        File.WriteAllBytes(Path.Combine(folder, "original.run"), RecordBytes(Record(plan)));
+        File.WriteAllBytes(Path.Combine(folder, "replication.run"), RecordBytes(Replicate(Record(plan))));
+    }
+
+    private static RunRecord Record(AnalysisPlan plan)
+    {
+        var bound = plan.Bind(ReplicationStudy.Data(ReplicationStudy.Original, "original"), ReplicationStudy.OriginalRequest);
+        return RunRecordTests.Finish(bound, MethodOutcome.Succeeded(bound, ReplicationStudy.Wald, [RunRecordTests.WaldEffect()]),
+            MethodOutcome.Failed(bound, ReplicationStudy.Nuts, "No start had a finite density."));
+    }
+
+    // The same seed as the first study, so the second method must not run.
+    private static RunRecord Replicate(RunRecord original)
+    {
+        var bound = original.Plan.Bind(ReplicationStudy.Data(ReplicationStudy.Replication, "replication"), ReplicateTests.Replicate(original, 4101));
+        return RunRecordTests.Finish(bound, MethodOutcome.Blocked(bound, ReplicationStudy.Nuts, "StreamOverlap"));
+    }
+
+    private static byte[] RecordBytes(RunRecord record)
+    {
+        using var stream = new MemoryStream();
+        record.Save(stream);
+        return stream.ToArray();
     }
 
     private static byte[] Bytes(AnalysisPlan plan)

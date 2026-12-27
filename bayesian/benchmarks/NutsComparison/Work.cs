@@ -1,0 +1,114 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Diagnostics;
+using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Bayesian.Comparison;
+
+// Only used on a single worker, outside the end-to-end timings. Count before calling even if the target throws.
+internal sealed class Counter(ILogDensity target) : ILogDensity
+{
+    public int CoordinateCount => target.CoordinateCount;
+    internal long Calls { get; private set; }
+    internal long NonfiniteCalls { get; private set; }
+
+    public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+    {
+        Calls++;
+        var value = target.Evaluate(position, gradient);
+        if (!double.IsFinite(value) || gradient.ContainsAnyExceptInRange(-double.MaxValue, double.MaxValue))
+        {
+            NonfiniteCalls++;
+        }
+
+        return value;
+    }
+}
+
+internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingCalls,
+    long WarmupSteps, long SamplingSteps, int MetricRefreshes, int Searches, long MinSearchCalls, long MaxSearchCalls,
+    int WarmupDivergences, int WarmupDepthHits, double WarmupReplayMs)
+{
+    // The driver records every start, the completed warm-ups and every retained step. It does not timestamp the
+    // boundary. Replay the same warm-ups separately, with the stream immediately after each chain's random starts.
+    internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
+        CancellationToken token)
+    {
+        var options = record.Options;
+        var counter = new Counter(target);
+        var integrator = new LeapfrogIntegrator(counter);
+        var zero = new double[counter.CoordinateCount];
+        var starts = 0;
+        var updates = 0;
+        long warmCalls = 0;
+        long warmSteps = 0;
+        long sampleSteps = 0;
+        var retainedDivergences = 0;
+        var divergences = 0;
+        var hits = 0;
+        var elapsed = TimeSpan.Zero;
+        foreach (var chain in sample.Chains)
+        {
+            var history = record.Chains[chain.Index];
+            var attempts = history.Attempts;
+            starts += attempts.Length;
+            var rng = PhiloxStreams.Create(options.Seed, RandomStreamOperation.BayesianFit, job: chain.Index);
+            foreach (var attempt in attempts)
+            {
+                foreach (var coordinate in attempt.Position)
+                {
+                    if (coordinate != 2 * ((2 * rng.NextDouble()) - 1))
+                    {
+                        throw new InvalidOperationException("The initialization stream changed.");
+                    }
+                }
+            }
+
+            var start = integrator.CreateState(attempts[^1].Position.AsSpan(), zero);
+            var before = counter.Calls;
+            var clock = Stopwatch.GetTimestamp();
+            var warm = options.AdaptMass
+                ? NutsWarmup.RunAdaptive(start, rng, options.Warmup, options.TargetAcceptance,
+                    options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token)
+                : NutsWarmup.Run(start, rng, options.Warmup, options.TargetAcceptance,
+                    options.InitialStepSize, options.MaxDepth, options.MaxEnergyIncrease, token);
+            elapsed += Stopwatch.GetElapsedTime(clock);
+            warmCalls += counter.Calls - before;
+            if (history.Warmup is not { } saved || warm.InitialStepSize != saved.InitialStepSize
+                || warm.Trajectory.StepSize != chain.StepSize || warm.LeapfrogSteps != saved.LeapfrogSteps
+                || warm.Divergences != chain.WarmupDivergences || warm.MaximumDepthHits != chain.WarmupMaximumDepthHits
+                || warm.MassUpdates != chain.MassUpdates || warm.MeanAcceptance != chain.WarmupMeanAcceptance
+                || !warm.Trajectory.Integrator.InverseMass.SequenceEqual(chain.InverseMass))
+            {
+                throw new InvalidOperationException("The warm-up replay changed the tuning or step count.");
+            }
+
+            updates += warm.MassUpdates;
+            warmSteps += warm.LeapfrogSteps;
+            divergences += warm.Divergences;
+            hits += warm.MaximumDepthHits;
+            foreach (var draw in chain.Diagnostics)
+            {
+                sampleSteps += draw.LeapfrogSteps;
+                retainedDivergences += draw.Termination == NutsTermination.Divergence ? 1 : 0;
+            }
+        }
+
+        // A metric change reevaluates one position. A divergent step can overflow before Evaluate, at most
+        // once per divergent trajectory. Bound the search share instead of counting such a step as a call.
+        var searches = updates + (options.InitialStepSize.HasValue ? 0 : options.Chains);
+        var residual = warmCalls - updates - warmSteps;
+        var samplingCalls = totalCalls - starts - warmCalls;
+        if (samplingCalls > sampleSteps || samplingCalls < sampleSteps - retainedDivergences
+            || residual + divergences < 0 || (searches == 0 && residual > 0))
+        {
+            throw new InvalidOperationException("The recorded steps cannot account for the observed calls.");
+        }
+
+        return new(starts - options.Chains, warmCalls, samplingCalls, warmSteps, sampleSteps,
+            updates, searches, Math.Max(0, residual), searches == 0 ? 0 : residual + divergences,
+            divergences, hits, elapsed.TotalMilliseconds);
+    }
+}

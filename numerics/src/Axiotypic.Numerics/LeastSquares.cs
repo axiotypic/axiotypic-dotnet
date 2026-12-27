@@ -658,7 +658,7 @@ public sealed class LeastSquares
             }
         }
 
-        var mean = restore ? SpanPrimitives.Mean<double, double>(fitted.AsSpan(0, _observations)) : scale.MeanOffset;
+        var mean = restore ? Stats.Mean<double, double>(fitted.AsSpan(0, _observations)) : scale.MeanOffset;
 
         var step = new double[ColumnCount];
         var weights = SolveAndRefine(fitted, step);
@@ -721,8 +721,8 @@ public sealed class LeastSquares
         double smallMean = 0;
         if (_intercept && small is not null)
         {
-            mean = SpanPrimitives.Mean<double, double>(fitted);
-            smallMean = SpanPrimitives.Mean<double, double>(small);
+            mean = Stats.Mean<double, double>(fitted);
+            smallMean = Stats.Mean<double, double>(small);
         }
 
         if (small is not null)

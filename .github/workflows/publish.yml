@@ -1,11 +1,11 @@
 name: Publish
 
 # Publishes every package to the Axiotypic feed on feedz.io when a release tag, v<version>, is pushed. The tag
-# must be on main and match eng/Version.props, as docs/versioning.md describes. Only the publish job can push,
-# because the release environment holds the feed's token and accepts only v* tags. Only the release job can write
-# to the repository. Nothing is pushed until the full checks and the long calibration pass on the tagged commit. A
-# manual run from main rehearses the release: it makes the same checks, packs every package and compares the
-# packages with the feed, but pushes nothing.
+# must match eng/Version.props and be on main or, for a fix to an older line, on that line's branch, as
+# docs/versioning.md describes. Only the publish job can push, because the release environment holds the feed's token
+# and accepts only v* tags. Only the release job can write to the repository. Nothing is pushed until the full checks
+# and the long calibration pass on the tagged commit. A manual run from either branch rehearses the release: it makes
+# the same checks, packs every package and compares the packages with the feed, but pushes nothing.
 
 on:
   push:
@@ -35,9 +35,11 @@ jobs:
     if: github.repository == 'axiotypic/axiotypic-dotnet' && !github.event.deleted
     runs-on: ubuntu-26.04
     outputs:
+      latest: ${{ steps.version.outputs.latest }}
+      previous: ${{ steps.version.outputs.previous }}
       version: ${{ steps.version.outputs.version }}
     steps:
-      # The whole history, to check that the commit is on main and that the version advances.
+      # The whole history and every branch, to check which branch the commit is on and that the version advances.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -152,6 +154,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          LATEST: ${{ needs.version.outputs.latest }}
+          PREVIOUS: ${{ needs.version.outputs.previous }}
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
@@ -159,7 +163,11 @@ jobs:
             echo "The release $TAG exists."
             exit 0
           fi
-          options=(--verify-tag --generate-notes --title "$VERSION")
+          # GitHub would otherwise mark the newest release as the latest, and could start the notes at another line.
+          options=(--verify-tag --generate-notes --title "$VERSION" --latest="$LATEST")
+          if [[ -n "$PREVIOUS" ]]; then
+            options+=(--notes-start-tag "$PREVIOUS")
+          fi
           if [[ "$VERSION" == *-* ]]; then
             options+=(--prerelease)
           fi
