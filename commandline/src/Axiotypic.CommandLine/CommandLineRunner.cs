@@ -55,7 +55,7 @@ public sealed class CommandLineRunner
     /// </summary>
     /// <remarks>
     /// After a cancellation this gets the <see cref="OperationCanceledException"/> too. If it is expected, its message is
-    /// shown in place of "Canceled."
+    /// shown in place of "Canceled." If this function throws, its exception reaches the caller of <see cref="RunAsync(IReadOnlyList{string})"/>.
     /// </remarks>
     public Func<Exception, bool> IsExpected
     {
@@ -69,7 +69,7 @@ public sealed class CommandLineRunner
 
     /// <summary>
     /// Whether to show the whole of an exception that was not expected, with its stack trace. It can read an option of
-    /// the tool. The default never does.
+    /// the tool. The default never does. If this function throws, its exception reaches the caller.
     /// </summary>
     public Func<ParseResult, bool> ShowsStackTrace
     {
@@ -89,7 +89,8 @@ public sealed class CommandLineRunner
     /// If a command runs other programs, give it longer than they have to end. Otherwise it cannot say which of them is
     /// still running.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative or longer than about 24 days.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The value exceeds <see cref="int.MaxValue"/> milliseconds or is
+    /// negative and differs from <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
     public TimeSpan CancellationTimeout
     {
         get;

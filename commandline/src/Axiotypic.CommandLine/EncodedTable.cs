@@ -14,7 +14,9 @@ internal sealed class EncodedTable : Table
         EmptyMessage = table.EmptyMessage is { } message ? DisplayText.In(encoding, message) : null;
         Notes = [.. table.Notes.Select(note => DisplayText.In(encoding, note))];
         Columns = [.. table.Columns.Select(column => new Column(DisplayText.In(encoding, column.Heading)) { Alignment = column.Alignment })];
-        Rows = [.. table.Rows.Select(row => row.Select(value => DisplayText.In(encoding, value)).ToArray())];
+        Rows = [.. table.Rows.Select(EncodeRow)];
+
+        IReadOnlyList<string> EncodeRow(IReadOnlyList<string> row) => [.. row.Select(value => DisplayText.In(encoding, value))];
     }
 
     public override IReadOnlyList<TableColumn> Columns { get; }

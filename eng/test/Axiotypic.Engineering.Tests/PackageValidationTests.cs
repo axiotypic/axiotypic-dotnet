@@ -71,6 +71,54 @@ public sealed class PackageValidationTests : IDisposable
                 "Passed Greeting.Tests"));
     }
 
+    /// <summary>The packages workflow runs this command. The widgets list a consumer for both checks of the forms.</summary>
+    [Fact(Skip = Reason, SkipUnless = nameof(IsEnabled))]
+    public async Task ChecksAFamilyInEveryFormWithOneBuildOfItsPackages()
+    {
+        var checkout = new SampleRepository(_directory.Path).Checkout;
+
+        await CheckAsync(
+            checkout,
+            "check-family",
+            "widgets",
+            exitCode: 0,
+            "Compared Axiotypic.Widgets with 1.0.0",
+            "Passed Drafts.Tests",
+            "Passed Labels.Tests (Trimmed, ",
+            "Passed Labels.Tests (Native AOT, ",
+            "Passed Labels.Tests (Browser, ");
+
+        var work = Assert.Single(checkout.Match("artifacts", "widgets", "*"));
+        Assert.All(FormCheck.All, check => Assert.True(Directory.Exists(Path.Combine(work, check.Setting))));
+        var summary = await File.ReadAllLinesAsync(SummaryOf(checkout), TestContext.Current.CancellationToken);
+        Assert.Equal(
+            FormCheck.All.Count,
+            summary.Count(line => line.StartsWith("### Published sizes: ", StringComparison.Ordinal)));
+    }
+
+    /// <summary>The starter lists no consumer for either check of the forms, so its packages and consumers are all.</summary>
+    [Fact(Skip = Reason, SkipUnless = nameof(IsEnabled))]
+    public async Task ChecksAFamilyWithoutConsumersToPublish()
+    {
+        var checkout = new SampleRepository(_directory.Path).Checkout;
+
+        await CheckAsync(checkout, "check-family", "starter", exitCode: 0, "Passed Greeting.Tests");
+
+        Assert.False(File.Exists(SummaryOf(checkout)));
+    }
+
+    /// <summary>The new text keeps the API and fails a consumer, so nothing more is published.</summary>
+    [Fact(Skip = Reason, SkipUnless = nameof(IsEnabled))]
+    public async Task ReportsAFaultInAFamilyBeforeItPublishesTheForms()
+    {
+        var checkout = new SampleRepository(_directory.Path, library =>
+            SampleRepository.Replace(Path.Combine(library, "WidgetLabel.cs"), "x{count}", "{count} pcs")).Checkout;
+
+        await CheckAsync(checkout, "check-family", "widgets", exitCode: 1, "Drafts.Tests failed with exit code");
+
+        Assert.Empty(checkout.Match("artifacts", "widgets", "*", FormCheck.Trimming.Setting));
+    }
+
     /// <summary>
     /// The new parameter type breaks callers that are already compiled, but the consumers would still build and pass.
     /// </summary>

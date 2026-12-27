@@ -602,9 +602,9 @@ let priors =
     }
 ```
 
-`Binomial`, `BetaBinomial`, `Poisson` and `NegativeBinomial` describe counts, so they cannot be a prior. To
-give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one,
-such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+`Binomial`, `BetaBinomial`, `DirichletMultinomial`, `Poisson` and `NegativeBinomial` describe counts, so they cannot be
+priors. To give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`.
+A positive prior such as `LogNormal` makes every coefficient positive, including the intercept.
 
 ### Choose a rate or a scale
 
@@ -1001,6 +1001,46 @@ row the two models are the same, so the data cannot tell you α + β.
 - If the rate can be very close to 1, replace `1 - rate` with `Functions.Exp(Functions.Log(1 - rate))`, as
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
+
+## Divide a total among categories
+
+Suppose each child knows some words in sign alone, some in speech alone and some in both. Count each word once. A
+Dirichlet-multinomial model lets the proportions vary from child to child. Each row below gives one child's counts in
+that order. The row total is the number of words the child knows.
+
+```csharp
+var words = new Model();
+var counts = Response.Multinomial([[3, 4, 3], [7, 0, 0], [0, 0, 0], [1, 7, 2]]);
+var size = words.Parameter("size", new LogNormal(1, 0.5));
+var law = new DirichletMultinomial(0.3 * size, 0.4 * size, 0.3 * size);
+words.Observe("words", law, counts);
+words.Outcome("next", law, trials: [20]);
+```
+
+```fsharp
+let rows = [| [| 3; 4; 3 |]; [| 7; 0; 0 |]; [| 0; 0; 0 |]; [| 1; 7; 2 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let words =
+    bayes {
+        let! size = parameter "size" (LogNormal(1., 0.5))
+        let law = dirichletMultinomial [| 0.3 * size; 0.4 * size; 0.3 * size |]
+        do! observeCategories "words" law counts
+        do! outcomeCategories "next" law [| 20 |]
+    }
+    |> build
+```
+
+Give each category a positive shape. The shapes sum to the concentration, here `size`. To set the mean proportions,
+choose positive values that sum to one and multiply each by the concentration. With 20 words the expected counts are
+6, 8 and 6. A smaller concentration lets the proportions vary more. Each shape can be common to all rows or have one
+value per row. The sum must be finite. With two categories, the first count follows a `BetaBinomial` with those shapes.
+
+- `LogLikelihood` gives one log probability per row. [Leave-one-out scoring](#compare-predictive-accuracy) holds out
+  all the counts of one child together. A row with no trials has log probability and score 0. It still needs valid shapes.
+- `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
+  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. After each
+  simulated category, the next one uses the trials left by that draw. The counts always add up to the row total, even
+  if all the observed words fell in one category.
 
 ## Fit counts with any rate
 

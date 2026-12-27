@@ -46,6 +46,19 @@ BETA_BINOMIAL = [
     (0, 1, 1e-20, 1e-40), (4, 9, 1e-20, 1e-40), (0, LARGEST_COUNT, 1e-300, 1e-305), (3, 10, 2.0, 1e305),
 ]  # fmt: skip
 
+# Category counts and their shapes.
+DIRICHLET_MULTINOMIAL = [
+    ([3, 4, 2, 1], [1.95, 2.6, 1.3, 0.65]),
+    ([10, 0, 0, 0], [1.95, 2.6, 1.3, 0.65]),
+    ([0, 0, 5, 2], [1.95, 2.6, 1.3, 0.65]),
+    ([0, 0, 0, 0], [1.95, 2.6, 1.3, 0.65]),
+    ([1, 7, 0, 9], [1.95, 2.6, 1.3, 0.65]),
+    ([0, 1, 0], [0.1, 0.6, 0.3]),
+    ([0, 3, 2], [1e-300, 1e-10, 0.5]),
+    ([3, 2, 5], [3e299, 1e299, 6e299]),
+    ([1, LARGEST_COUNT - 3, 2], [0.25, 1.5, 2.0]),
+]
+
 # Successes, trials and the probability.
 BINOMIAL_PROBABILITY = [
     (3, 10, 0.3), (0, 10, 0.3), (10, 10, 0.3), (0, 1, 0.5), (1, 1, 0.5), (3, 10, 1e-300), (0, 10, 1e-300),
@@ -207,6 +220,33 @@ def beta_binomial_case(successes, trials, alpha, beta):
             r + remainder_size(o) + excess / o + fabs(log(e / o))
             for r, (o, e) in zip(reciprocals, cells[:2], strict=True)
         ],
+    )
+
+
+def dirichlet_multinomial_case(counts, shapes):
+    # The joint mass, without splitting a row into conditional counts.
+    n = sum(counts)
+    alpha = list(map(mpf, shapes))
+    total = sum(alpha)
+    value = loggamma(n + 1) + (loggamma(total) - loggamma(total + n))
+    loss = psi(0, total + n) - psi(0, total)
+    gains = []
+    for k, a in zip(counts, alpha, strict=True):
+        value += (loggamma(a + k) - loggamma(a)) - loggamma(k + 1)
+        gains.append(psi(0, a + k) - psi(0, a))
+    name = f"counts={counts} shapes={shapes}"
+    if 0 < n <= 1e4 and max(shapes) <= 1e4 and min(shapes) >= 1e-3:
+        check(name, value, stats.dirichlet_multinomial.logpmf(counts, shapes, n))
+    width = len(counts)
+    scale = width * (1 + fabs(value) + log1p(n)) + sum(fabs(log(a)) for a in alpha)
+    return case(
+        name,
+        shapes,
+        value,
+        scale if n else 0,
+        [gain - loss for gain in gains],
+        [width * (gain + loss) for gain in gains],
+        counts=counts,
     )
 
 
@@ -414,6 +454,7 @@ def main():
         "logGamma": [gamma_case(z) for z in GAMMA],
         "beta": [beta_case(*c) for c in BETA],
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
+        "dirichletMultinomial": [dirichlet_multinomial_case(*c) for c in DIRICHLET_MULTINOMIAL],
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
         "poissonRate": [poisson_case(*c, is_log=False) for c in POISSON_RATE],

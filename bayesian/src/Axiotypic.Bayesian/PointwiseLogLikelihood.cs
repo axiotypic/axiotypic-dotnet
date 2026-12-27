@@ -34,7 +34,7 @@ public sealed partial class CompiledModel
     internal object DensityId { get; }
 
     /// <summary>Evaluates only the selected likelihood in [chain, draw, observation] order.</summary>
-    /// <remarks>Use the fitted density and retain its parameters. One grouped binomial count is one observation.</remarks>
+    /// <remarks>Use the fitted density and retain its parameters. A whole row of counts is one observation.</remarks>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default)
     {
@@ -121,8 +121,8 @@ public sealed partial class PointwiseLogLikelihood
     public string Name => _target.Name;
     /// <summary>Gets the name of the distribution of the response, for display.</summary>
     /// <remarks>
-    /// For example, Poisson and NegativeBinomial can describe the same counts.
     /// Do not use the name to decide whether two models can be compared.
+    /// For example, Poisson and NegativeBinomial can describe the same counts.
     /// </remarks>
     public string Distribution { get; }
     /// <summary>Gets whether each term is the logarithm of a probability or of a density.</summary>

@@ -114,15 +114,7 @@ public static class TTest
     {
         StudentTInference.Validate(alternative);
 
-        if (x.Length != y.Length)
-        {
-            NumericsArgumentException.Throw("Samples must be the same length.");
-        }
-
-        if (x.Length < 2)
-        {
-            NumericsArgumentException.Throw("A paired t-test needs at least two pairs.");
-        }
+        ValidatePairs(x.Length, y.Length);
 
         using var buffer = new PooledBuffer<double>(x.Length);
         var differences = buffer.Values;
@@ -150,6 +142,7 @@ public static class TTest
         where TX : struct, INumberBase<TX>
         where TY : struct, INumberBase<TY>
     {
+        ValidatePairs(TensorViews.VectorLength(x), TensorViews.VectorLength(y));
         using var first = new TensorSample<TX>(x);
         using var second = new TensorSample<TY>(y);
         return Paired(first.Values, second.Values, difference, alternative);
@@ -289,6 +282,19 @@ public static class TTest
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
         return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), difference, alternative, equalVariances);
+    }
+
+    private static void ValidatePairs(int xLength, int yLength)
+    {
+        if (xLength != yLength)
+        {
+            NumericsArgumentException.Throw("Samples must be the same length.");
+        }
+
+        if (xLength < 2)
+        {
+            NumericsArgumentException.Throw("A paired t-test needs at least two pairs.");
+        }
     }
 
     /// <summary>Creates a result from a distance and its standard error, each divided by a power of two.</summary>

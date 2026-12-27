@@ -5,6 +5,21 @@ namespace Axiotypic.Language.Annotations;
 
 public class AttributeValueSerializerTests
 {
+    [Fact]
+    public void SerializeToString_RejectsANullItem()
+    {
+        AttributeValue[] items = [AttributeValue.ParseInvariant("Gloss=a"), null!];
+        Assert.Throws<ArgumentException>("features", () => AttributeValueSerializer.SerializeToString(items));
+    }
+
+    [Fact]
+    public void TrySerialize_RejectsANullItem()
+    {
+        AttributeValue[] items = [AttributeValue.ParseInvariant("Gloss=a"), null!];
+        var buffer = new char[32];
+        Assert.Throws<ArgumentException>("features", () => AttributeValueSerializer.TrySerialize(buffer, items, out _));
+    }
+
     [Theory]
     [InlineData("Case=Acc")]
     [InlineData("Case=Acc|Gender=Masc")]

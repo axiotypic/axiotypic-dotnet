@@ -6,8 +6,11 @@ uses, and can write it as netCDF. The .NET build and tests do not need it.
 
 ## Run it
 
-Install [uv](https://docs.astral.sh/uv/), then run the script from this directory. The first command lists the
-variables, and the second also writes a netCDF file:
+Install [uv](https://docs.astral.sh/uv/) and Git. To include the [ImageMath fix](https://github.com/python-pillow/Pillow/pull/10641),
+uv builds Pillow from a pinned commit. Install the [Pillow build prerequisites](https://pillow.readthedocs.io/en/stable/installation/building-from-source.html)
+for your platform. On Ubuntu, install `build-essential`, `libjpeg-dev` and `zlib1g-dev`.
+
+Run the script from this directory. The first command lists the variables, and the second also writes a netCDF file:
 
 ```shell
 uv run --locked saved_draws.py schools.axiotypic

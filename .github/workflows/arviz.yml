@@ -1,13 +1,15 @@
 name: ArviZ
 
-# Tests the Python script that opens saved draws in ArviZ. The tests read files that .NET wrote earlier and that are in
-# the repository, so this needs no .NET. It cannot notice that the format has changed until someone writes the files
-# again. See bayesian/arviz-export/README.md.
+# Check the ArviZ exporter and the Pareto reference values in their separate Python environments.
+# The exporter tests read committed files, so they see a format change only after .NET writes new fixtures.
 
 on:
   pull_request:
     paths:
       - 'bayesian/arviz-export/**'
+      - 'bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/pyproject.toml'
+      - 'bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/uv.lock'
+      - 'bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/pareto_smoothing.*'
       - '.github/workflows/arviz.yml'
   workflow_dispatch:
 
@@ -29,6 +31,15 @@ jobs:
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Test
+      - name: Install build tools and headers for Pillow
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libjpeg-dev zlib1g-dev
+
+      - name: Test the exporter
         working-directory: bayesian/arviz-export
         run: uv run --locked pytest
+
+      - name: Check the Pareto reference values
+        working-directory: bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues
+        run: uv run --locked --group arviz pareto_smoothing.py --check
