@@ -191,7 +191,8 @@ the date of the first plotting release.
   runtime-only baseline. Require identical label results and no additional native font, graphics, codec or platform
   dependencies. Verify operation without OS fonts or platform discovery, including invariant globalization. Publish a
   browser WebAssembly client without the `wasm-tools` workload and compare its label results.
-* **Ownership readiness.** A second maintainer must build, explain and change the forked files with no upstream tree
-  to hand. Check each pin against the [aging rule](#adopting-means-owning). Record the fork revision, package versions,
-  Unicode version, supported scripts and intentional metric changes in the package README. All packages share one page
-  of release notes, so summarize there only what a user must act on.
+* **Ownership readiness.** Write the maintenance guide for the forked files and pass
+  [its test](typography-upstream.md#maintenance-guide-and-test), with no upstream tree to hand. Check each pin
+  against the [aging rule](#adopting-means-owning). Record the fork revision, package versions, Unicode version,
+  supported scripts and intentional metric changes in the package README. All packages share one page of release notes,
+  so summarize there only what a user must act on.

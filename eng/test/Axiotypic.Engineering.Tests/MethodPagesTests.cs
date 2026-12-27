@@ -179,4 +179,25 @@ public class MethodPagesTests
             ["page.html links to ../code.cs, which does not exist."],
             MethodPages.FindBrokenLinks(Path.Combine(directory.Path, "site")));
     }
+
+    [Fact]
+    public void HidesEveryPageFromSearchEngines()
+    {
+        using var directory = new TemporaryDirectory();
+        directory.Write("index.html", "<html><head>\n<title>Home</title></head></html>");
+        directory.Write("api/page.html", "<html>\n  <head>\n  </head></html>");
+        directory.Write("api/toc.html", "<div></div>");
+        directory.Write("api/part.html", "<div></div>");
+
+        Assert.Equal(
+            ["api/part.html has no <head> for the robots tag."],
+            MethodPages.HideFromSearch(directory.Path));
+
+        const string Tag = "<head><meta name=\"robots\" content=\"noindex\">\n";
+        Assert.StartsWith($"<html>{Tag}<title>", Read("index.html"), StringComparison.Ordinal);
+        Assert.StartsWith($"<html>\n  {Tag}  </head>", Read("api/page.html"), StringComparison.Ordinal);
+        Assert.Equal("<div></div>", Read("api/toc.html"));
+
+        string Read(string path) => File.ReadAllText(Path.Combine(directory.Path, path));
+    }
 }
