@@ -8,10 +8,11 @@ using System.Runtime.InteropServices;
 namespace Axiotypic.Numerics;
 
 // Decomposes a symmetric matrix in much less time than the Jacobi method. Reflections reduce the matrix to tridiagonal
-// form, A = Q T Qᵀ, and rotations then make T diagonal. See Parlett (1998), The Symmetric Eigenvalue Problem, chapters 7
-// and 8, https://doi.org/10.1137/1.9781611971163. The reduction works in blocks, so that matrix products do half of the
-// work. See Dongarra, Sorensen and Hammarling (1989), Block Reduction of Matrices to Condensed Forms for Eigenvalue
-// Computations, https://doi.org/10.1016/0377-0427(89)90367-1.
+// form, A = Q T Qᵀ, and rotations then make T diagonal. See Martin, Reinsch and Wilkinson (1968), Householder's
+// Tridiagonalization of a Symmetric Matrix, https://doi.org/10.1007/BF02161841, and Bowdler, Martin, Reinsch and
+// Wilkinson (1968), The QR and QL Algorithms for Symmetric Matrices, https://doi.org/10.1007/BF02166681. The reduction
+// works in blocks, so that matrix products do half of the work. See Dongarra, Sorensen and Hammarling (1989), Block
+// Reduction of Matrices to Condensed Forms for Eigenvalue Computations, https://doi.org/10.1016/0377-0427(89)90367-1.
 //
 // The errors are small next to the largest eigenvalue. The Jacobi method can do better if the variables have different
 // scales, such as a covariance matrix in mixed units: it keeps the error of each entry small next to the scales of its
@@ -336,8 +337,9 @@ internal static partial class TridiagonalEigen
         }
     }
 
-    // See Schreiber and Van Loan (1989), A Storage-Efficient WY Representation for Products of Householder
-    // Transformations, https://doi.org/10.1137/0910005.
+    // See Joffrain, Low, Quintana-Ortí, van de Geijn and Van Zee (2006), Accumulating Householder Transformations,
+    // Revisited, Theorem 1, https://doi.org/10.1145/1141885.1141886. They name Schreiber and Van Loan (1989),
+    // https://doi.org/10.1137/0910005, as the source of this form.
     private static void GetTriangle(ReadOnlySpan<double> v, int count, int size, ReadOnlySpan<double> factors,
         Span<double> triangle)
     {
