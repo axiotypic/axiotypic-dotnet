@@ -4,6 +4,61 @@
 [F#](../../../samples/QuickStart/QuickStart.fsx) samples and compares what they print with `quickstart.json`. The .NET
 build and tests only read the file, so they do not need NetMC. All the data are made up.
 
+## Workflow
+
+[WorkflowReferenceTests](../WorkflowReferenceTests.cs) checks the [batch fixture](../../../samples/Workflow/Batches.csv)
+and calculates the references using only .NET arithmetic. These are invented data, version 1, December 27, 2026,
+under the repository's MIT license. The [C#](../../../samples/Workflow/Workflow.cs) and
+[F#](../../../samples/Workflow/Workflow.fsx) examples read the same rows. [WorkflowTests](../WorkflowTests.cs)
+checks their output separately for each assignment.
+
+### Independent scores
+
+Leave out all ten trials of one batch. For a common rate, add the remaining successes and failures to the two prior
+shapes of 2. For separate rates, use only the remaining batches with the same process label. If the two shapes are
+a and b, the probability of the omitted count k is
+
+`choose(10, k) × rising(a, k) × rising(b, 10 − k) / rising(a + b, 10)`.
+
+Here `rising(a, k)` is the product of the k consecutive factors starting at a. Sum logarithms of the factors. For
+the varying rate take a = p × c and b = (1 − p) × c, where c = exp(1 + z). Integrate the product of all batch
+probabilities against 6p(1 − p) and a standard normal density for z. Divide by the same integral omitting just one
+batch. Equal counts have the same score. Sum the log ratios once per batch, including repeats.
+
+The midpoint grid has 120 cells in p over (0, 1) and 240 in z over (−8, 8). Halve each resolution separately, then
+reduce the limits to ±7 at fixed spacing. Check every log score to 1e−10. This measures sensitivity to these choices.
+It gives no formal error bound. A second calculation multiplying the factors on a 240 by 480 grid out to ±9 supplied
+the constants. The paired standard error is the sample standard deviation of the 20 differences times √20.
+Changing labels leaves the common and varying scores unchanged.
+
+### Simulation allowances
+
+Before testing the programs, run the three models at the sample settings with 100 × r added to each seed, for
+r from 1 through 32. Use the same seed schedule for the two label assignments. The following are between-run
+standard deviations on Windows x64 with .NET SDK 11.0.101, Release JIT. The tests use about six times the larger
+relevant deviation, rounded up. The bounds measure run-to-run variation, separately from the paired standard error.
+
+| Quantity | Original | Balanced | Allowance |
+| --- | ---: | ---: | ---: |
+| Common log score | 0.04327 | 0.04327 | 0.30 |
+| Varying log score | 0.02827 | 0.02827 | 0.20 |
+| Separate log score | 0.04200 | 0.08132 | 0.30 or 0.50 |
+| Varying minus common | 0.05229 | 0.05229 | 0.35 |
+| Its paired standard error | 0.01140 | 0.01140 | 0.07 |
+| Separate minus varying | 0.04897 | 0.09448 | 0.30 or 0.60 |
+| Its paired standard error | 0.01351 | 0.01611 | 0.10 |
+| Estimated B minus A | 0.00664 | 0.00975 | 0.06 |
+
+For the original labels, the average posterior shares were 0.411 and 0.413 for spread under the varying and
+separate models and 0.455 for the separate gap. Their largest between-run standard deviation was 0.00562.
+Allow 0.04 for each. The rare posterior events had averages at most 0.00026 and standard deviations at most
+0.00017. Use an upper bound of 0.002. The balanced gap is zero, so every inclusive upper share is exactly one.
+
+Prior checks are broad model checks. A share among 8,000 independent simulations has standard error at most
+0.0056. Check that substantial spread is plausible under both richer priors and that only separate rates routinely
+produce the original gap. The samples also keep a failed depth-one pilot out of both comparisons and the list of
+candidates for averaging.
+
 ## QuickStart
 
 ### Origin
@@ -75,6 +130,19 @@ draws and a standard deviation of 0.075, about a quarter of the spread of the fi
 posterior event use 0.055 and the same effective size. For one random group use the between-run error in
 `quickstart.json`. The [fixed-parameter tests](../../Axiotypic.Bayesian.Tests/GroupRateTests.cs) check the inner
 integrals separately against adaptive quadrature.
+
+### Averages over a population of trials
+
+Two draws of the rates in two groups are (0.2, 0.8) and (0.8, 0.2). The groups have 1 trial and 3 trials. By hand, the
+average in the first draw is (1 × 0.2 + 3 × 0.8) / 4 = 0.65, and in the second (1 × 0.8 + 3 × 0.2) / 4 = 0.35. With
+weights 3 and 1 on the draws, the mean is (3 × 0.65 + 1 × 0.35) / 4 = 0.575. Both samples must print these numbers to
+four decimal places.
+
+For the fitted model, the mean of a weighted average equals the weighted average of the means, because all the rows use
+the same draws. So `studyRate` must equal the sum of the printed means of the eight rates, each multiplied by its share
+of the 296 trials. `planRate` must equal 0.3 `rate[2]` + 0.2 `rate[4]` + 0.5 `populationRate`. Allow 0.0001: up to
+0.00005 for rounding the average, and as much for rounding the means. The checks above compare those means with NetMC
+and with quadrature. `planCount` must be 200 times `planRate` in each column. Allow 200 × 0.00005 + 0.00005 for rounding.
 
 ### The program
 
@@ -172,3 +240,20 @@ approximation, including for the refit and the tails, for which the baseline giv
   for their mean and standard deviation, using the predictive standard deviation divided by √4000 for each.
   For a normal distribution the standard deviation needs only about 1/√2 as much margin as the mean.
   The larger margin allows for skew in the counts. Allow 0.001 more for printed values.
+
+## Change year and normal mixture
+
+[`MarginalizationTests`](../MarginalizationTests.cs) runs both languages with seed 279 and compares the printed
+results. For [ChangeYear](../../../samples/ChangeYear/), use the [exact posterior over years][years] and the same bounds
+as the model tests. The leading three years have probabilities 0.220803 for 1892 and 0.170341 each for 1890 and 1891.
+
+For [NormalMixture](../../../samples/NormalMixture/), enumerate the eight assignments of the three readings.
+For each assignment multiply the three normal densities at their assigned scales. If k readings use the precise
+instrument, integrating the uniform mixing fraction p multiplies the product by k! (3 − k)! / 4!. Normalize the
+eight products. Sum the weights of the assignments that use the precise instrument for a given reading to get its
+probability. The conditional mean of p given an assignment is (k + 1) / 5. Average it with the same weights.
+
+Allow 0.04 for the estimated mean of p and the first two probabilities. For the last reading the exact probability
+is only 0.005183, so use 0.002. These bounds cover Monte Carlo error and exclude zero for all three probabilities.
+
+[years]: ../../Axiotypic.Bayesian.Tests/ReferenceValues/README.md#coal-mining-counts

@@ -56,6 +56,7 @@ overrides:
       - /\$[^$\n]+\$/g
       - /\{[#.\w][^}\n]*\}/g
 words:
+  - Abril
   - Akima
   - alef
   - Alefeld
@@ -167,6 +168,7 @@ words:
   - ecdf
   - eckerle
   - efron
+  - Eicker
   - eigenpairs
   - eigenproblems
   - eigensolver
@@ -304,6 +306,7 @@ words:
   - levenberg
   - Lewandowski
   - lfilter
+  - liang
   - libjpeg
   - licence
   - liga
@@ -327,6 +330,7 @@ words:
   - longley
   - lotka
   - lstsq
+  - mackinnon
   - marginaleffects
   - Margossian
   - marquardt
@@ -443,8 +447,10 @@ words:
   - polyval
   - posteriordb
   - posteriori
+  - poststratification
   - Potra
   - precomposed
+  - predeclare
   - PreliZ
   - prespecified
   - prespecify
@@ -529,6 +535,7 @@ words:
   - shadda
   - shampine
   - shanno
+  - shapley
   - shellcheck
   - significands
   - skia
@@ -544,6 +551,7 @@ words:
   - sqlpackage
   - squareform
   - standardizer
+  - Stata
   - statespace
   - statsforecast
   - strang
@@ -589,6 +597,7 @@ words:
   - unidata
   - unimodal
   - unitless
+  - unkeyed
   - unlist
   - unlisting
   - unpenalized
@@ -626,6 +635,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - Zeger
   - Zeileis
   - zenodo
   - zhang

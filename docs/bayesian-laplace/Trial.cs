@@ -665,11 +665,11 @@ internal sealed partial class Logistic
         {
             var runs = group.ToArray();
             string Middle(params int[] columns) => string.Join(' ', columns.Select(c =>
-                SpanPrimitives.Median<double>(runs.Select(r => Value(r[c])).ToArray()).ToString("F2", CultureInfo.InvariantCulture)));
+                Stats.Median<double>(runs.Select(r => Value(r[c])).ToArray()).ToString("F2", CultureInfo.InvariantCulture)));
             string Ratio(int nuts, int laplace)
             {
                 var ratios = runs.Select(r => Value(r[nuts]) / Value(r[laplace])).ToArray();
-                return $"{SpanPrimitives.Median<double>(ratios):F1} (lowest {ratios.Min():F1})";
+                return $"{Stats.Median<double>(ratios):F1} (lowest {ratios.Min():F1})";
             }
 
             Console.WriteLine($"Times {group.Key}: NUTS {Middle(3, 4, 5)}, Laplace {Middle(6, 7, 8, 9)}; speedup " +

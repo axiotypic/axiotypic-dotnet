@@ -5,7 +5,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
-using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -103,9 +102,7 @@ public sealed partial class Model
     public void Observe(string name, RealDistribution distribution, ReadOnlySpan<double> observed)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        distribution.Validate(_owner, observed.Length, nameof(distribution));
-        var data = Expr.Constant(observed, nameof(observed));
-        distribution.CheckObserved(data.Data!, nameof(observed));
+        var data = distribution.Observations(observed, _owner, nameof(distribution));
         var terms = distribution.ObservedTerms(data);
         Reserve(name);
         _outcomes.Add(new(name, observed.Length, distribution.Mean, Distribution: distribution));
@@ -135,9 +132,7 @@ public sealed partial class Model
     public void Observe(string name, SuccessDistribution distribution, BinomialResponse counts)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        ArgumentNullException.ThrowIfNull(counts);
-        distribution.Validate(_owner, counts.Count, nameof(distribution));
-        CheckComplete(counts);
+        distribution.ValidateCounts(counts, _owner, nameof(distribution));
         AddSuccesses(name, distribution, counts);
     }
 
@@ -152,14 +147,7 @@ public sealed partial class Model
     public void Observe(string name, DirichletMultinomial distribution, MultinomialResponse counts)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        ArgumentNullException.ThrowIfNull(counts);
-        if (distribution.Inputs.Length != counts.CategoryCount)
-        {
-            throw new ArgumentException("Supply one shape per category.", nameof(distribution));
-        }
-
-        distribution.Validate(_owner, counts.Count, nameof(distribution));
-        var terms = distribution.LogTerms(counts);
+        var terms = distribution.LogProbabilities(counts, _owner, nameof(distribution));
         var trials = counts.Trials.ToArray();
         CategoryOutcome(name, distribution, trials);
         AddProbabilities(name, nameof(DirichletMultinomial), terms, counts.Counts, trials);
@@ -177,57 +165,28 @@ public sealed partial class Model
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        ArgumentNullException.ThrowIfNull(counts);
-        distribution.Validate(_owner, counts.Count, nameof(distribution));
-        var missing = counts.Missing.IndexOf(true);
-        if (missing >= 0)
-        {
-            throw new ArgumentException($"Missing count at row {missing}.", nameof(counts));
-        }
-
+        distribution.ValidateCounts(counts, _owner, nameof(distribution));
         AddCounts(name, distribution, counts);
     }
 
     /// <summary>Copies exact counts and inclusive ranges and adds one log probability per row.</summary>
     /// <remarks>
-    /// For a Poisson range, the probability is the sum over all counts from the lower through the upper limit.
-    /// A <see cref="NegativeBinomial"/> requires exact counts.
+    /// For <see cref="Poisson"/> and <see cref="NegativeBinomial"/>, the probability is the sum over all counts
+    /// from the lower through the upper limit.
     /// Predictions describe the count before reporting. Use <see cref="CountRange.Contains"/> to apply a reporting
     /// rule to simulated counts. Models compared with <see cref="ModelComparison"/> must have the same limits.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The distribution is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
     /// <exception cref="ArgumentException">
-    /// The name is invalid or in use, the distribution does not fit the rows or model,
-    /// or a negative binomial count has different lower and upper limits.
+    /// The name is invalid or in use, or the distribution does not fit the rows or model.
     /// </exception>
     [OverloadResolutionPriority(-1)]
     public void Observe(string name, CountDistribution distribution, ReadOnlySpan<CountRange> counts)
     {
         ArgumentNullException.ThrowIfNull(distribution);
-        ArgumentOutOfRangeException.ThrowIfZero(counts.Length, nameof(counts));
-        distribution.Validate(_owner, counts.Length, nameof(distribution));
-        var lower = new int[counts.Length];
-        var upper = new int[counts.Length];
-        for (var i = 0; i < counts.Length; i++)
-        {
-            lower[i] = counts[i].Lower;
-            upper[i] = counts[i].Upper;
-        }
-
-        // All singletons have the same graph and scoring target as ordinary counts.
-        AddCounts(name, distribution, Response.Poisson(lower), lower.AsSpan().SequenceEqual(upper) ? null : upper);
-    }
-
-    private static void CheckComplete(BinomialResponse counts)
-    {
-        for (var i = 0; i < counts.Count; i++)
-        {
-            if (counts.MissingSuccesses[i] || counts.MissingTrials[i])
-            {
-                throw new ArgumentException($"Missing count at row {i}.", nameof(counts));
-            }
-        }
+        var (lower, upper) = distribution.Limits(counts, _owner, nameof(distribution));
+        AddCounts(name, distribution, lower, upper);
     }
 
     private void AddSuccesses(string name, SuccessDistribution distribution, BinomialResponse counts)

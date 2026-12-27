@@ -134,8 +134,8 @@ public sealed class StepAdaptationTests
         var logged = new Philox(options.Seed);
         var plain = new Philox(options.Seed);
         var path = new List<WarmupStep>();
-        var result = NutsWarmup.RunChain(start, logged, options, factory, token, path.Add);
-        var control = adam ? NutsWarmup.RunChain(start, plain, options, factory, token)
+        var result = NutsWarmup.RunChain(start, logged, options, useFisher: false, token, factory, path.Add);
+        var control = adam ? NutsWarmup.RunChain(start, plain, options, useFisher: false, token, factory)
             : NutsWarmup.RunAdaptive(start, plain, options.Warmup, options.TargetAcceptance, cancellationToken: token);
         Assert.Equal(200, path.Count);
         Assert.Equal(2, result.MassUpdates);
@@ -173,16 +173,16 @@ public sealed class StepAdaptationTests
         var token = TestContext.Current.CancellationToken;
         var trial = new StepTrial(adam, includePaths: true);
         var control = NutsSampler.SampleRecorded(target.Model, options, cancellationToken: token);
-        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, trial.Optimizer, token);
+        var serial = NutsSampler.SampleRecordedCore(target.Model, options, null, useFisher: false, token, trial.Optimizer);
         var parallel = NutsSampler.SampleRecordedCore(target.Model, options with { MaxDegreeOfParallelism = 4 },
-            null, trial.Optimizer, token);
+            null, useFisher: false, token, trial.Optimizer);
         Assert.True(control.Succeeded);
         Assert.True(serial.Succeeded);
         Assert.True(parallel.Succeeded);
         Assert.Equal(!adam, Fit.SameChains(control.Sample, serial.Sample));
         Assert.True(Fit.SameChains(serial.Sample, parallel.Sample));
 
-        var fit = Fit.Measure(target, options, token, trial);
+        var fit = Fit.Measure(target, options, useFisher: false, token, trial);
         Assert.NotNull(fit.Results);
         Assert.Equal(options.Chains, trial.Chains.Count);
         foreach (var chain in trial.Chains)

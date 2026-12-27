@@ -29,10 +29,12 @@ using Axiotypic.Numerics;
 double[] before = [12.1, 11.4, 13.0, 12.6, 11.9];
 double[] after = [13.2, 12.0, 13.9, 13.1, 12.7];
 
-Console.WriteLine(SpanPrimitives.Mean<double>(before));                      // 12.2
-Console.WriteLine(SpanPrimitives.StandardDeviation<double>(before));         // 0.6204836822995426
-Console.WriteLine(SpanPrimitives.PearsonCorrelation<double>(before, after)); // 0.9410934867759008
+Console.WriteLine(before.Mean());                           // 12.2
+Console.WriteLine(before.StandardDeviation());              // 0.6204836822995426
+Console.WriteLine(Stats.PearsonCorrelation(before, after)); // 0.9410934867759008
 ```
+
+`Stats` holds these methods, so `Stats.Mean(before)` is the same as `before.Mean()`.
 
 All packages share one version. If you use several, give them all the same version. Only the latest release is supported.
 The [versioning policy](docs/versioning.md) says what a new version can change. It also shows a
@@ -75,6 +77,7 @@ package yet, but you can build it from source.
 | Directory | Family |
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions for the models](bayesian/src/Axiotypic.Bayesian.FSharp/README.md) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
+| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |

@@ -34,7 +34,10 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
     // The driver records every start, the completed warm-ups and every retained step. It does not timestamp the
     // boundary. Replay the same warm-ups separately, with the stream immediately after each chain's random starts.
     internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
-        CancellationToken token, StepTrial? trial = null)
+        CancellationToken token) => Measure(target, record, sample, totalCalls, useFisher: false, token);
+
+    internal static Work Measure(ILogDensity target, SamplingRecord record, NutsSample sample, long totalCalls,
+        bool useFisher, CancellationToken token, StepTrial? trial = null)
     {
         var options = record.Options;
         var counter = new Counter(target);
@@ -70,7 +73,7 @@ internal sealed record Work(int RejectedStarts, long WarmupCalls, long SamplingC
             var before = counter.Calls;
             List<WarmupStep>? path = trial is null ? null : new(options.Warmup);
             var clock = Stopwatch.GetTimestamp();
-            var warm = NutsWarmup.RunChain(start, rng, options, trial?.Optimizer, token,
+            var warm = NutsWarmup.RunChain(start, rng, options, useFisher, token, trial?.Optimizer,
                 path is null ? null : path.Add);
             elapsed += Stopwatch.GetElapsedTime(clock);
             warmCalls += counter.Calls - before;

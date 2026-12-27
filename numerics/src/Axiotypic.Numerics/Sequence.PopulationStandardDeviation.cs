@@ -22,6 +22,6 @@ public static partial class Sequence
         where TResult : struct, IRootFunctions<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return SpanPrimitives.PopulationStandardDeviation<T, TResult>(AsSpanOrCopy(sequence));
+        return Stats.PopulationStandardDeviation<T, TResult>(AsSpanOrCopy(sequence));
     }
 }

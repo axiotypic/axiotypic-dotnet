@@ -11,6 +11,10 @@ dependencies = [
     "scipy==1.18.1",
 ]
 
+[dependency-groups]
+# Only uniformity.py needs ArviZ Stats.
+arviz = ["arviz-stats==1.4.0"]
+
 [tool.uv]
 # A script to run, not a package to build.
 package = false

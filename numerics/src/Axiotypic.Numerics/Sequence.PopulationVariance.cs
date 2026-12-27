@@ -18,7 +18,7 @@ public static partial class Sequence
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return SpanPrimitives.PopulationVarianceAsDouble(AsSpanOrCopy(sequence), mean);
+        return Stats.PopulationVarianceAsDouble(AsSpanOrCopy(sequence), mean);
     }
 
     /// <summary>
@@ -44,6 +44,6 @@ public static partial class Sequence
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        return SpanPrimitives.PopulationVariance<T, TResult>(AsSpanOrCopy(sequence), mean);
+        return Stats.PopulationVariance<T, TResult>(AsSpanOrCopy(sequence), mean);
     }
 }

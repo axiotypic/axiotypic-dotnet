@@ -770,6 +770,46 @@ public sealed class KernelTests
         Assert.Equal(new double[] { 3, near, far, near, 3, near }, cross);
     }
 
+    [Fact]
+    public void SquaredExponentialTakesVarianceFirstAndStationaryCovarianceTakesLengthScaleFirst()
+    {
+        var kernel = Kernels.SquaredExponential(2, 3);
+        var stationary = new StationaryCovariance(2, 3);
+        var matrix = new double[4];
+        kernel.Symmetric(new([0, 3], [2, 1]), matrix);
+
+        Assert.Equal(2, matrix[0]);
+        Assert.Equal(2 * Math.Exp(-0.5), matrix[1], 1e-15);
+        Assert.Equal(3, stationary.Evaluate(0, 0));
+        Assert.Equal(2, stationary.LengthScale);
+    }
+
+    [Fact]
+    public void NamedArgumentsGiveBothSquaredExponentialKernelsTheSameCovariance()
+    {
+        var kernel = Kernels.SquaredExponential(variance: 2, lengthScale: 3);
+        var stationary = new StationaryCovariance(lengthScale: 3, variance: 2);
+        var matrix = new double[4];
+        kernel.Symmetric(new([0, 3], [2, 1]), matrix);
+
+        Assert.Equal(2, matrix[0]);
+        Assert.Equal(matrix[0], stationary.Evaluate(0, 0));
+        Assert.Equal(2 * Math.Exp(-0.5), matrix[1], 1e-15);
+        Assert.Equal(matrix[1], stationary.Evaluate(0, 3), 1e-15);
+    }
+
+    [Fact]
+    public void SquaredExponentialAllowsZeroVarianceAndStationaryCovarianceRejectsIt()
+    {
+        var kernel = Kernels.SquaredExponential(variance: 0, lengthScale: 3);
+        double[] matrix = [1, 1, 1, 1];
+        kernel.Symmetric(new([0, 3], [2, 1]), matrix);
+
+        Assert.Equal<double[]>([0, 0, 0, 0], matrix);
+        Assert.Throws<ArgumentOutOfRangeException>("variance",
+            () => new StationaryCovariance(lengthScale: 3, variance: 0));
+    }
+
     [Theory]
     [InlineData(1e-300)]
     [InlineData(1e200)]

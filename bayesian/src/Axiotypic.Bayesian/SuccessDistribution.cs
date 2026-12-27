@@ -34,6 +34,30 @@ public abstract class SuccessDistribution
         Inputs = inputs;
     }
 
+    /// <summary>Returns one log probability per row of trials, including all constants, without adding evidence.</summary>
+    /// <exception cref="ArgumentNullException">The counts are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A count or its number of trials is missing, or the inputs do not fit the rows or each other.
+    /// </exception>
+    public Expr LogProbabilities(BinomialResponse counts)
+    {
+        ValidateCounts(counts, null, nameof(counts));
+        return LogTerms(counts);
+    }
+
+    internal void ValidateCounts(BinomialResponse counts, object? owner, string parameter)
+    {
+        ArgumentNullException.ThrowIfNull(counts);
+        DistributionInputs.Validate(owner, counts.Count, null, parameter, _named);
+        for (var i = 0; i < counts.Count; i++)
+        {
+            if (counts.MissingSuccesses[i] || counts.MissingTrials[i])
+            {
+                throw new ArgumentException($"Missing count at row {i}.", nameof(counts));
+            }
+        }
+    }
+
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>
     internal Expr[] Inputs { get; }
 

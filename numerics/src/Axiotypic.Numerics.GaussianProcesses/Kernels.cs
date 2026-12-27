@@ -29,6 +29,12 @@ public static class Kernels
     /// Returns a squared exponential kernel with a positive length scale shared across columns.
     /// For distance d and length scale ℓ the covariance is variance × exp(−½(d/ℓ)²).
     /// </summary>
+    /// <param name="variance">The covariance of a row with itself. Zero gives zero covariance for every pair.</param>
+    /// <param name="lengthScale">The distance scale in feature units.</param>
+    /// <remarks>
+    /// Name both arguments, as in <c>Kernels.SquaredExponential(variance: 2, lengthScale: 3)</c>.
+    /// The <see cref="StationaryCovariance"/> constructor takes the length scale first.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The variance is not finite or is negative, or the length
     /// scale is not finite and positive.</exception>
     public static Kernel SquaredExponential(double variance, double lengthScale)

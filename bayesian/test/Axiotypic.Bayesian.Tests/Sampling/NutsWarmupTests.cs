@@ -254,7 +254,7 @@ public sealed class NutsWarmupTests
     /// </remarks>
     internal static void CheckMean(double[] averages, int draws, double expected, double variance)
     {
-        var standardError = SpanPrimitives.StandardDeviation<double>(averages) / Math.Sqrt(averages.Length);
+        var standardError = Stats.StandardDeviation<double>(averages) / Math.Sqrt(averages.Length);
         Assert.InRange(standardError, 0, Math.Sqrt(variance / (0.1 * averages.Length * draws)));
         Assert.InRange(Math.Abs(averages.Average() - expected), 0, 6 * standardError);
     }

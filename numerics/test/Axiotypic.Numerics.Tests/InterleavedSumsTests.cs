@@ -69,10 +69,10 @@ public sealed class InterleavedSumsTests
         }
 
         AssertSameBits(ReferenceSum(values) / length, mean);
-        AssertSameBits(ReferenceSum(values) / length, SpanPrimitives.Mean<double>(values));
-        AssertSameBits(SpanPrimitives.Mean<double>(values), Sequence.Mean(values.Select(v => v)));
+        AssertSameBits(ReferenceSum(values) / length, Stats.Mean<double>(values));
+        AssertSameBits(Stats.Mean<double>(values), Sequence.Mean(values.Select(v => v)));
         AssertSameBits(
-            SpanPrimitives.Mean<double>(values),
+            Stats.Mean<double>(values),
             (double)Sequence.Mean<NaFloat<double>, NaFloat<double>>(values.Select(v => (NaFloat<double>)v)));
     }
 

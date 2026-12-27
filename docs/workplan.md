@@ -95,8 +95,11 @@ Keep changes to them small and merge them quickly.
 
 | Topic | Plan |
 | --- | --- |
+| Data frames and fitted transformations | [Design](data-frames.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
+| Bayesian workflow across models | [Implementation plan](bayesian-workflow-plan.md) and [worked comparison](bayesian-workflow.md) |
+| Independent studies | [Replication plan](statistical-replication-plan.md) and [proposal](statistical-replication.md) |
 | Learning and Gaussian processes | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md) and [Gaussian processes](gaussian-processes.md) |
 | Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |

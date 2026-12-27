@@ -387,7 +387,7 @@ public static partial class ColumnStatistics
 
             using var ranks = new PooledBuffer<double>(length);
 
-            if (SpanPrimitives.TryGetMeanRanks(source, ranks.Values))
+            if (Stats.TryGetMeanRanks(source, ranks.Values))
             {
                 Center<double>(column, ranks.Values);
             }

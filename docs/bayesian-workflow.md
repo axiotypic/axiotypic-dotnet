@@ -1,0 +1,361 @@
+# Bayesian workflow in Axiotypic
+
+**Recommendation.** Give an analyst a way to carry the same question, checks and observations across several fits.
+Start with grouped predictive checks and a table showing where two models disagree. Then make it easy to simulate data
+and measure what each model recovers. All three changes can build on the existing sampler.
+
+Gelman and colleagues describe [Bayesian workflow](https://arxiv.org/pdf/2011.01808) as a series of decisions. A good
+fit can reveal a bad assumption. A failed fit can reveal which assumption to investigate. The
+[exploration proposal](bayesian-exploration.md) covers much of the work on an individual fit and on ranking models.
+The opportunity across fits is to show **why a model changed and what difference it made to the answer**.
+
+The [implementation plan](bayesian-workflow-plan.md) gives the order, dependencies and tests. It separates changes
+to the exploration API from work on replication, validation and the examples.
+
+## A check that changes the model
+
+Consider 20 independent batches of ten trials each. The first ten come from process A and the rest from B. For another
+batch from each known process, how many more successes should we expect from B? The counts are invented to illustrate
+[Figure 14, panels B to D](https://arxiv.org/pdf/2011.01808#page=31). They are a test of the software and the checks,
+with no evidence about a real process.
+
+| Process | Successes in each batch | Mean |
+| --- | --- | ---: |
+| A | 1, 1, 2, 2, 2, 3, 3, 4, 5, 5 | 2.8 |
+| B | 5, 5, 6, 7, 7, 8, 8, 8, 9, 9 | 7.2 |
+
+Choose two checks. Can a replicated dataset have as much spread across batches as we saw (sample standard deviation
+2.68)? Can it have as large an absolute gap between the two process means (4.4 successes)? Keep the design fixed and
+simulate **whole datasets** under each model, once from the prior and again from the posterior. Apply exactly the same
+calculation to each dataset, including the observed one.
+
+1. **Common rate.** Start with one binomial probability, with a Beta(2, 2) prior. Even before fitting, the model
+   rarely generates this much variation across batches.
+2. **Varying rate.** Let each batch draw its own probability. Use a beta-binomial with the same prior on the mean
+   probability and a LogNormal(1, 1) prior on the concentration. This allows extra variation for any batch.
+3. **Separate rates.** Try another explanation of the spread. Give A and B independent Beta(2, 2) probabilities and
+   use binomial sampling within each process.
+
+The [program below](#repeat-the-comparison) reports the share of 8,000 simulations at or above each observed statistic.
+A zero means no such simulation in this run. The final column gives the posterior mean of the signed difference in
+expected counts, B minus A.
+
+| Model | Prior spread | Prior gap | Posterior spread | Posterior gap | Expected difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Common rate | 0 | 0 | 0 | 0 | 0 by construction |
+| Varying rate | 44.42% | 0.26% | 41.01% | 0.04% | 0 by construction |
+| Separate rates | 17.59% | 19.33% | 41.03% | 45.17% | 4.23 |
+
+**The two richer models look almost identical on spread.** Only three posterior simulations from the varying-rate model
+had a gap as large as 4.4. A check using a variable omitted from the model exposed the problem. If we had compared only
+the overall mean, all three models would have looked reasonable. Posterior checks use the same data for fitting and
+checking. Treat the shares as descriptions of what the model can generate. They have no universal pass mark.
+
+### Which batches became easier to predict?
+
+Predict ten trials together, with the process label known. Use Pareto-smoothed importance sampling to approximate
+[leaving out one batch at a time][compare]. A positive change in expected log predictive density (ELPD) favors the
+second model. The paired standard error (SE) estimates uncertainty across batches.
+
+| Change | ELPD change | Paired SE | Where the change came from |
+| --- | ---: | ---: | --- |
+| Common to varying | +9.02 | 4.36 | About +2 per batch with one or nine successes, but −0.67 at five |
+| Varying to separate | +10.97 | 2.48 | About +0.98 at two or eight, but a loss on all four batches with five |
+
+As in [Figure 17](https://arxiv.org/pdf/2011.01808#page=33), the individual scores reveal a pattern hidden in the total.
+The prediction question also matters. These scores say little about a new process C, for which the separate model
+specifies no probability.
+
+**Change only the labels.** Put pairs of batches with complementary counts in the same process, alternating processes.
+Each now averages five. The varying model sees exactly the same counts and still reproduces the spread. The separate
+model now misses it in all 8,000 posterior simulations. Its advantage over the varying model reverses to −11.00
+(paired SE 4.64). With a gap of zero, every simulation meets the threshold. This upper-tail check cannot tell us whether
+zero is unusually small. Keep the simulated distribution so the analyst can see both tails.
+
+**Check the calculations.** Across both runs there were no divergences, depth hits or Pareto warnings. The largest
+rank-normalized R-hat was 1.0022, the smallest bulk and tail effective sample sizes were 3,206 and 3,177, and the lowest
+chain E-BFMI was 0.85. All three models sampled well by those measures, including the ones that missed the pattern.
+
+Two independent calculations are available for the original labels.
+
+- The separate posteriors are Beta(30, 74) and Beta(74, 30). The exact expected difference is `10 × (74 − 30) / 104`,
+  about 4.23. The sampled 90% interval of 3.16 to 5.22 describes the difference in expected counts. A difference between
+  two future counts includes more variation.
+- For each omitted batch, add the remaining successes and failures to the two prior shapes, using the relevant process
+  for separate rates. Score the batch under the resulting beta-binomial. Summing log probabilities gives −56.53 for
+  common and −36.65 for separate. The approximate scores were −56.63 and −36.64. These are useful reference cases for
+  refits. The paired SE above measures a different uncertainty from Monte Carlo error.
+
+## What the libraries can do
+
+The middle column describes code in the repository. The last column gives recommendations, including changes to the
+[exploration plan](bayesian-exploration-plan.md). Its proposed APIs are still designs.
+
+| Question from the paper | Available now | What would help |
+| --- | --- | --- |
+| What assumptions did we change? [Sections 2 and 7](https://arxiv.org/pdf/2011.01808#page=8) | [Modeling][plan] checks units, row keys, formulas and contrasts for a limited class of binomial plans. [Scopes][scope] and [F# fragments][fragments] compose larger graphs. `Compile` takes a snapshot. | Build variants with small functions. Keep the outcome, prediction rows and reported contrast fixed. Try one change at a time. Go back to the simplest working version when a larger model fails. |
+| Could the model generate plausible observations? [Sections 2.3–2.5](https://arxiv.org/pdf/2011.01808#page=9) | [`SamplePrior` and `Simulate`][simulate] preserve joint draws. `Outcome` permits new designs. A free parameter or `AddLogDensity` prevents direct prior sampling. | Show checks on the measurement scale as predictors or groups are added. Report which inputs stay fixed, which are simulated and any missing generative law. Let a caller supply an independent simulator. |
+| Should we spend more time fitting? [Sections 3 and 5](https://arxiv.org/pdf/2011.01808#page=12) | [Recorded NUTS runs][record] capture starts and warm-up summaries. `Posterior.Statistics` and [draw summaries][diagnose] expose problems by chain and quantity. | Distinguish a short exploratory run from a fit used for reporting. Relate diagnostics to predictions by chain. Let a caller set the Monte Carlo error they can tolerate for their quantity. |
+| Can we recover a known answer? [Section 4](https://arxiv.org/pdf/2011.01808#page=16) | [Calibration tests][calibration] already generate data independently and exercise faulty fits. | Make the experiment usable on an analyst's own model. Separate recovery at fixed truth, calibration over the prior and stress under different assumptions. |
+| What did the model miss? [Section 6](https://arxiv.org/pdf/2011.01808#page=30) | `DrawSet.Probability` evaluates joint events. [`LooPit`][pit] checks held-out calibration. [`Sensitivity`][sensitivity] perturbs prior and likelihood powers. | Retain replicated statistics and group labels. Show prediction errors, changes in the target and unreliable weights separately. |
+| Which conclusions survive a change? [Sections 7 and 8](https://arxiv.org/pdf/2011.01808#page=36) | [`ModelComparison`][comparison] supplies paired scores by unit. `Deterministic` records a common quantity in each model. [Updates][update] can add evidence. | Put the quantity, uncertainty and checks side by side across versions, including unsuccessful attempts. Distinguish a change in assumptions from an update with new data. |
+| Could someone reproduce this judgment? [Section 9](https://arxiv.org/pdf/2011.01808#page=45) | Saved [draws][save], [random streams][streams] and [sampling records][replay] cover parts of the run. | Associate the code, data version, model choices, results and reason for each revision. Reuse the [replication proposal](statistical-replication.md) for exchange. |
+
+## Changes worth making first
+
+### 1. Let one check explain several fits
+
+Extend the planned [predictive check](bayesian-exploration-plan.md#stage-3-predictions-against-data) with an example
+like the one above before adding a specialized test. Its proposed `Statistic` can already use a function that captures
+the labels. The missing pieces are a way to check their alignment and a result that can be reused for comparisons.
+
+- Accept labels from outside the design. Keep the observation keys and ordering with the check, and reject a missing or
+  repeated key. Use [`BoundAnalysis.RowKeys`][bound] where available. A model can omit a predictor precisely because
+  the analyst has yet to discover its importance.
+- Return the observed value, the statistic at each joint draw and the tail convention. For a difference, compute both
+  group means in the same draw before subtracting. Preserve chain, draw and weight information. For large data, let the
+  caller retain the statistics without storing every simulated response.
+- Distinguish a conditional mean from a simulated observation. Show the trials, exposure and treatment of group effects
+  in the result. A check on new groups needs [fresh effects][groups] shared by rows of the same new group. A count
+  reported as a range needs the same reporting rule on simulated counts, or a clear reason to skip the check.
+- Give the planned `Axiotypic.Bayesian.Plot` adapter the same numbers as the text table. Start with a distribution of
+  the replicated statistic and a marker at the observation. Keep Plot optional. C# and F# should use the same result.
+
+**Test.** Match `Predictions.Probability` for the example and a reweighted fit. Permuting rows and their keys together
+must preserve the statistic on fixed draws. Swapping two rows of the label table, keys included, must trigger a mismatch
+even when the two counts are identical. Changing the assignment as above must change the gap.
+
+### 2. Show where the answer changed
+
+Add a table to [comparison and refitting](bayesian-exploration-plan.md#stage-4-compare-and-refit). Start by joining
+`ModelComparison.PointwiseDifferences` to the two `PredictiveScore.Pointwise` lists. Keep the existing checks on
+responses, trials, grouping and criterion. Require matching ordered unit keys when supplied. Values alone cannot tell
+which of the four batches with five successes was left out.
+
+| Question | Report per unit |
+| --- | --- |
+| Which observations are hard to predict? | Each model's held-out log score and the paired difference, with the predictor or group the caller wants to examine |
+| Is the approximation dependable? | Pareto k, warning and refit status for each model. Keep the original warning alongside any replacement. |
+| Which observations change the conclusion? | Change in a named posterior quantity after leaving the unit out. Use a refit as the reference. |
+
+These questions can give different answers. In the separate model, removing a batch from A with five successes changes
+the mean probability for A from 30/104 to 25/94. The expected gap **increases by 0.225** successes per ten, even though
+the approximation raised no warning. Whether that matters depends on the precision the analyst needs.
+
+Keep three safeguards.
+
+1. Choose the unit from the question. For a [new participant][heldout], integrate a shared new effect over the joint
+   likelihood of all visits. `ByGroup` sums terms at the fitted effect and can have unstable weights. For a future
+   value, follow [Forecasting][forecast] and train only on the past. As in [Learning][learn], fit transformations inside
+   each training split. Also remove the held-out information from other responses and derived inputs.
+2. Use [`WithExactRefits`][heldout] for corrected scores. A replacement log score cannot correct a predictive percentile
+   or an effect estimate. Those require predictions or draws from the refit. Keep the planned refusal of automatic row
+   deletion for opaque factors and joint Gaussian process observations.
+3. Use the planned stacking weights for combining predictions from credible alternatives on the same target. Retain
+   the simple baselines and failed fits for explanation. Exclude them from averaging by default. Repeatedly choosing
+   the largest score can overfit the comparison. For a large search, investigate projection from a well-checked
+   reference model separately ([Sections 8.2–8.3](https://arxiv.org/pdf/2011.01808#page=44)). If the data suggested
+   the changes, reserve fresh data to assess the chosen procedure where possible. See the
+   [discussion of selection](https://arxiv.org/pdf/2011.01808#page=64).
+
+**Test.** Check both analytic scores and the change of 0.225 above. Change a held-out response. The training design and
+fit should stay fixed while the score can change. Report failed refits, skipped checks and any uncertain unit matches.
+
+### 3. Make simulation experiments reusable
+
+Start with a sample in `bayesian/`. Let the caller supply a generator of truth and data, a function building a fresh
+model from those data and a function extracting the quantities of interest. Run the same generated data through each
+candidate. Keep three purposes distinct.
+
+| Experiment | Draw truth from | What to look for |
+| --- | --- | --- |
+| Recovery | Fixed values, including difficult cases | Bias, interval width and how much the data teach us. One miss can occur even with correct code. |
+| Simulation-based calibration (SBC) | The fitted model's joint prior, then data conditional on that draw | Ranks of truth among posterior draws over repeated experiments, including a quantity that depends on the data |
+| Stress test | A deliberately different mechanism | How much a wrong likelihood, missingness rule or assignment process moves the answer |
+
+For a quick check, allow `SamplePrior` and `Simulate`. For validation, keep the independent generation strategy in
+[`CalibrationTests`][tests]. Shared mistakes can cancel, and a procedure that ignores data can still give uniform
+parameter ranks. Check for uniform ranks across datasets. Include the log likelihood, account for correlated draws
+and randomize ties. Keep finite-difference gradient checks. A rank check can miss a gradient error.
+
+Record a seed and stream for each dataset, fit and prediction. Preserve failures and the data generation settings so a
+single case can be replayed. Bound parallelism across fits and chains. Separate a small fixed-seed test from repeated
+runs measuring coverage. Consider a companion library only after the same code works for two substantially different
+models, such as this one and the [tutoring example](causal-modeling.md#check-the-calculation-with-existing-libraries).
+
+**Test.** Reproduce the existing calibration failures for an omitted Jacobian and ignored data. Repeat with a different
+worker count. For the stress test, vary assignment and outcome curvature independently as in
+[Section 4.3](https://arxiv.org/pdf/2011.01808#page=20). Report the error in the estimated effect separately from
+predictive accuracy.
+
+## When to change the computation or the model
+
+The paper's two case studies suggest different next steps. Both are worth illustrating with the planned checks.
+
+**The sampler struggles.** In the [planetary motion example](https://arxiv.org/pdf/2011.01808#page=56), a chain can
+explain some observations by completing extra orbits. Pair a trace of an intermediate `Deterministic` quantity with
+`PredictExpectedResponse` by chain and mark divergent transitions. Show the [recorded starts and tuning][record]
+separately. This is a useful addition to the first figures even before Plot has a grid. For draws selected by
+importance sampling, respect the [restrictions on time order][order].
+
+Try simpler components on simulated data and vary the starts. Compare centered and noncentered forms of a hierarchy
+on the same reported effects, or compare a latent curve with the [integrated Gaussian process][gp]. If prior knowledge
+rules out a region, document it and check what that constraint implies for predictions. Avoid automatically dropping
+chains. The exploratory chain weighting in Section 5.5 cannot demonstrate that the posterior was explored correctly.
+
+A short fit can expose trouble early. The [Laplace trials](bayesian-laplace.md) show why any faster approximation
+needs checking on the actual quantity, especially a tail probability. For the final fit, complement the planned
+`CheckSampling` with Monte Carlo error for that quantity. Use the existing mean error now and the
+[planned errors](bayesian-exploration-plan.md#stage-1-summaries-and-sampler-checks) for quantiles and probabilities.
+
+**The data reveal a missing assumption.** In the [putting example](https://arxiv.org/pdf/2011.01808#page=49), new
+distances exposed a limitation of the model for direction alone. Compare residuals against distance, then show how the
+estimate of angular error moves when speed also varies. In Axiotypic, predict the new observations before updating.
+If the mechanism changed, rebuild and refit the alternatives. Recheck the joint prior as the number of predictors
+grows. For a planned contrast, `BoundEstimand.UnitPriorVariance` can reveal a change of scale. For a fitted model,
+inspect all four [sensitivity weight checks][sensitivity] and refit for a substantially different prior.
+
+When the goal is a [population prediction](https://arxiv.org/pdf/2011.01808#page=66), add a poststratification example
+to [QuickStart][rates]. At each joint draw, average cell probabilities using target population counts, then summarize
+those averages across draws. Keep population weights separate from posterior weights. Require the analyst to account
+for cells absent from the sample. Predictive accuracy alone cannot establish a causal effect or justify extrapolation.
+
+## What to keep with each fit
+
+Start with a table in the analysis script, under version control. Give each attempt a name, any parent attempts,
+what changed and why, its role (exploration, sensitivity or reporting), the data and code versions, the target and
+its units, prediction rows, split rules, resolved priors, options and streams. Link the findings, skipped checks,
+failures and figures. For estimates from different fits, show intervals side by side. Matching draw numbers across
+fits does not give a joint distribution for their difference.
+
+Keep this record separate from the posterior format. A [saved posterior][save] omits the training data, and
+[`SamplingRecord.Replay`][replay] checks the dimension without verifying target identity. Protect the private starts.
+Check the original inputs and target before replay. Distinguish replay, a revised analysis after seeing the data and
+an independent replication. A script plus the [proposed run record](statistical-replication.md) should suffice until
+examples demonstrate a need for more infrastructure.
+
+## Repeat the comparison
+
+Save this example as `docs/Workflow.cs` and run both commands from the repository root with the SDK in `global.json`.
+The example sets target acceptance to 0.8 to reproduce the original run. The library default is now 0.9.
+The second run changes only the assignment of batches to processes.
+
+```shell
+dotnet run --file docs/Workflow.cs -c Release --
+dotnet run --file docs/Workflow.cs -c Release -- balanced
+```
+
+```csharp
+#:property IsPackable=false
+#:project ../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Bayesian;
+using Axiotypic.Modeling;
+
+int[] y = [1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 5, 5, 6, 7, 7, 8, 8, 8, 9, 9];
+bool balanced = args is ["balanced"];
+int[] group = Enumerable.Range(0, y.Length)
+    .Select(i => balanced ? Math.Min(i, 19 - i) % 2 : i / 10).ToArray();
+var observed = Statistics(i => y[i]);
+var counts = Response.Binomial(y, 10);
+
+var common = new Model();
+var p = common.Parameter("p", new Beta(2, 2));
+common.Observe("y", new Binomial(p), counts);
+
+var varying = new Model();
+var mean = varying.Parameter("mean", new Beta(2, 2));
+var size = varying.Parameter("size", new LogNormal(1, 1));
+varying.Observe("y", BetaBinomial.FromMeanAndConcentration(mean, size), counts);
+
+var separate = new Model();
+var a = separate.Parameter("a", new Beta(2, 2));
+var b = separate.Parameter("b", new Beta(2, 2));
+separate.Deterministic("difference", 10 * (b - a));
+separate.Observe("y", new Binomial(Functions.Gather(Functions.Concat(a, b), group)), counts);
+
+var first = Examine("Common", common.Compile(), 10);
+var second = Examine("Varying", varying.Compile(), 20);
+var third = Examine("Separate", separate.Compile(), 30);
+Compare(first, second);
+Compare(second, third);
+
+(double Spread, double Gap) Statistics(Func<int, double> value)
+{
+    double sum = 0, squares = 0, difference = 0;
+    for (int i = 0; i < y.Length; i++)
+    {
+        double x = value(i);
+        sum += x;
+        squares += x * x;
+        difference += group[i] == 1 ? x : -x;
+    }
+
+    // For these equal groups, compare integer multiples of sample variance and mean difference.
+    return (y.Length * squares - sum * sum, Math.Abs(difference));
+}
+
+void Check(Predictions draws)
+{
+    var spread = draws.Probability(d => Statistics(i => d["y", i]).Spread >= observed.Spread);
+    var gap = draws.Probability(d => Statistics(i => d["y", i]).Gap >= observed.Gap);
+    Console.WriteLine($"spread {spread:F4}, gap {gap:F4}");
+}
+
+PredictiveScore Examine(string name, CompiledModel model, ulong seed)
+{
+    Console.WriteLine(name);
+    Console.Write("Prior ");
+    Check(model.Simulate(model.SamplePrior(8000, seed), seed + 1));
+    var fit = model.Sample(new NutsOptions(seed + 2) { Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8 });
+    Console.WriteLine($"Divergences {fit.Divergences}, depth hits {fit.MaximumDepthHits}, " +
+        $"minimum E-BFMI {Enumerable.Range(0, fit.Chains).Min(fit.Ebfmi):F2}");
+    foreach (var row in fit.Summary())
+        Console.WriteLine($"{row.Name} mean {row.Mean:F4} [{row.Lower:F3}, {row.Upper:F3}], " +
+            $"R-hat {row.RankNormalizedRHat:F4}, bulk ESS {row.BulkEffectiveSampleSize:F0}, " +
+            $"tail ESS {row.TailEffectiveSampleSize:F0}");
+
+    Console.Write("Posterior ");
+    Check(model.Simulate(fit, seed + 3));
+    var score = model.LogLikelihood(fit, "y").Loo();
+    Console.WriteLine($"ELPD {score.Elpd:F2}, warnings {score.WarningCount}");
+    return score;
+}
+
+void Compare(PredictiveScore reference, PredictiveScore candidate)
+{
+    var comparison = ModelComparison.Compare(reference, candidate);
+    if (comparison.HasWarnings)
+        Console.WriteLine("Inspect the flagged units before interpreting the comparison.");
+    Console.WriteLine($"Change {comparison.ElpdDifference:F2}, paired SE {comparison.StandardError:F2}");
+    for (int i = 0; i < y.Length; i++)
+        Console.WriteLine($"Group {group[i]}, count {y[i]}, change {comparison.PointwiseDifferences[i]:F2}");
+}
+```
+
+[compare]: ../bayesian/src/Axiotypic.Bayesian/README.md#compare-predictive-accuracy
+[plan]: ../numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies
+[scope]: ../bayesian/src/Axiotypic.Bayesian/ModelScope.cs
+[fragments]: ../bayesian/src/Axiotypic.Bayesian.FSharp/README.md#compose-model-fragments
+[simulate]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes
+[record]: ../bayesian/src/Axiotypic.Bayesian/README.md#record-starts-and-tuning
+[diagnose]: ../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
+[calibration]: numerical-validation.md#1-simulation-based-calibration
+[pit]: ../bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
+[sensitivity]: ../bayesian/src/Axiotypic.Bayesian/README.md#how-much-does-the-prior-matter
+[comparison]: ../bayesian/src/Axiotypic.Bayesian/ModelComparison.cs
+[update]: ../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence
+[save]: ../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
+[streams]: ../bayesian/src/Axiotypic.Bayesian/README.md#random-streams
+[replay]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
+[bound]: ../numerics/src/Axiotypic.Modeling/BoundAnalysis.cs
+[groups]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups
+[heldout]: ../bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[forecast]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
+[learn]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
+[tests]: ../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs
+[order]: bayesian-exploration.md#respect-weights-and-the-order-of-the-draws
+[gp]: ../bayesian/src/Axiotypic.Bayesian/README.md#integrate-out-a-gaussian-curve
+[rates]: ../bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe

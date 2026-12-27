@@ -8,13 +8,17 @@
     <!-- Each sample has a .cs app and an .fsx script with the same name. Only the scripts need References.fsx. -->
     <Sample Include="../../samples/*/*.fsx" />
     <Content Include="@(Sample)" Link="programs/%(Filename)/%(Filename).fsx" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../../samples/Build.fs;../../samples/References.fsx"
-             Link="programs/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Workflow/Batches.csv" Link="programs/Workflow/Batches.csv"
+             CopyToOutputDirectory="PreserveNewest" />
+    <!-- A script loads the .fs files by their paths, so keep each one in the folder of its sample. -->
+    <Content Include="../../samples/**/*.fs;../../samples/References.fsx"
+             Link="programs/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <FSharpLibrary Include="../../src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
     <ProjectReference Include="@(FSharpLibrary)" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../../commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Compile Include="../../../commandline/test/Axiotypic.Processes.Tests/TestProgram.cs" Link="TestProgram.cs" />
+    <Content Include="../../samples/ChangeYear/coal.json" Link="programs/ChangeYear/coal.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

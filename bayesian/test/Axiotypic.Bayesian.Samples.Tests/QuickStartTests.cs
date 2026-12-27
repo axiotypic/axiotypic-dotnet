@@ -73,6 +73,51 @@ public sealed class QuickStartTests
     [Theory]
     [InlineData(CSharp)]
     [InlineData(FSharp)]
+    public async Task PopulationAveragesWeightTheGroupsByTheirTrials(string sample)
+    {
+        var lines = await SampleProgram.OutputAsync(sample);
+        int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
+        var plan = Numbers(lines, "planRate");
+        var count = Numbers(lines, "planCount");
+        Check(Numbers(lines, "studyRate"), [.. trials.Select((n, group) => (n / 296.0, $"rate[{group}]"))]);
+        Check(plan, [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "populationRate")]);
+
+        // The expected count is 200 times the probability per trial in every column. Allow for rounding both numbers.
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal(200 * plan[i], count[i], (200 * 0.00005) + 0.00005 + 1e-9);
+        }
+
+        Assert.Contains("100 of the 200 planned trials are in groups that the model did not fit", lines);
+
+        // All rows use the same draws, so the mean of an average is the average of the means. The other tests compare
+        // those means with NetMC and quadrature. Each printed number is rounded by at most 0.00005.
+        void Check(double[] average, (double Share, string Name)[] cells)
+        {
+            var rows = cells.Select(cell => (cell.Share, Row: Numbers(lines, cell.Name))).ToArray();
+            Assert.Equal(rows.Sum(cell => cell.Share * cell.Row[0]), average[0], 0.0001 + 1e-9);
+
+            // Averaging within each draw lets errors in different groups offset each other. Averaging the standard
+            // deviations of the groups would not.
+            Assert.True(average[1] < rows.Sum(cell => cell.Share * cell.Row[1]));
+            Assert.True(average[2] < average[0] && average[0] < average[3]);
+        }
+    }
+
+    [Theory]
+    [InlineData(CSharp)]
+    [InlineData(FSharp)]
+    public async Task CellCountsAndDrawWeightsDoDifferentJobs(string sample)
+    {
+        // ReferenceValues/README.md works these out by hand.
+        var lines = await SampleProgram.OutputAsync(sample);
+        Assert.Contains("Cell counts 1 and 3 within each draw 0.6500 0.3500", lines);
+        Assert.Contains("Draw weights 3 and 1 across draws 0.5750", lines);
+    }
+
+    [Theory]
+    [InlineData(CSharp)]
+    [InlineData(FSharp)]
     public async Task SavedDrawsGiveTheSameAnswers(string sample) =>
         Assert.Equal("Same answers from the saved file: True", (await SampleProgram.OutputAsync(sample))[^1]);
 

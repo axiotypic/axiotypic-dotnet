@@ -40,7 +40,7 @@ public static partial class Metrics
         var errors = new double[targets.Length];
         TensorPrimitives.Subtract(targets, predictions, errors);
         TensorPrimitives.Abs(errors, errors);
-        var median = SpanPrimitives.Median<double>(errors);
+        var median = Stats.Median<double>(errors);
         if (double.IsFinite(median))
         {
             return median;
@@ -53,7 +53,7 @@ public static partial class Metrics
             errors[i] = Math.Abs(targets[i] / 2 - predictions[i] / 2);
         }
 
-        return 2 * SpanPrimitives.Median<double>(errors);
+        return 2 * Stats.Median<double>(errors);
     }
 
     /// <summary>
@@ -110,7 +110,7 @@ public static partial class Metrics
     {
         var (meanSquare, scale) = ScaledError(targets, predictions, squared: true);
         var rms = Math.Sqrt(meanSquare);
-        var spread = SpanPrimitives.PopulationStandardDeviation(targets);
+        var spread = Stats.PopulationStandardDeviation(targets);
         if (spread == 0 || double.IsSubnormal(spread))
         {
             if (!targets.ContainsAnyExcept(targets[0]))
@@ -123,7 +123,7 @@ public static partial class Metrics
             var shift = Math.ScaleB(1, 80);
             var shifted = new double[targets.Length];
             TensorPrimitives.Multiply(targets, shift, shifted);
-            spread = SpanPrimitives.PopulationStandardDeviation<double>(shifted);
+            spread = Stats.PopulationStandardDeviation<double>(shifted);
             rms *= shift;
         }
 
