@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="MeasuredTests.fs" />
     <Compile Include="DataFrameTests.fs" />
+    <Compile Include="NaDecimalSeriesTests.fs" />
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />
     <Compile Include="DistributionTests.fs" />
@@ -16,6 +17,8 @@
     <Compile Include="ResamplingTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />
     <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Numerics.Tests/Serialization/Fixtures/na-decimal.json"
+             Link="Serialization/Fixtures/na-decimal.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

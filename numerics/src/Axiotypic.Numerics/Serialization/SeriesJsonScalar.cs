@@ -31,6 +31,11 @@ internal static class SeriesJsonScalar
         throw new JsonException("Expected number value.");
     }
 
+    public static NaValue<decimal> ReadNaDecimal(ref Utf8JsonReader reader)
+    {
+        return reader.TokenType == JsonTokenType.Null ? NaValue<decimal>.Na : ReadNumber<decimal>(ref reader);
+    }
+
     public static TSelf ReadNaNumber<TSelf, T>(ref Utf8JsonReader reader)
         where T : struct, INumber<T>, IMinMaxValue<T>
         where TSelf : struct, INaNumber<TSelf, T>

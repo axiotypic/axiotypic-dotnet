@@ -44,12 +44,11 @@ public sealed class SeriesElementTypeTests
     [Fact]
     public void EveryTagHasAType()
     {
-        Assert.Equal(39, Enum.GetValues<SeriesDataType>().Length);
+        Assert.Equal(40, Enum.GetValues<SeriesDataType>().Length);
         Assert.All(Enum.GetValues<SeriesDataType>(), t => Assert.True(Series.TryGetType(t, out _)));
     }
 
     [Theory]
-    [InlineData(typeof(NaValue<decimal>))]
     [InlineData(typeof(Guid))]
     [InlineData(typeof(DateOnly))]
     [InlineData(typeof(TimeOnly))]
@@ -85,7 +84,7 @@ public sealed class SeriesElementTypeTests
 
         Assert.Contains("System.IntPtr", exception.Message, StringComparison.Ordinal);
         Assert.Contains("IsSupported", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("39", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("40", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
