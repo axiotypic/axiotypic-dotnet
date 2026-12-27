@@ -16,14 +16,14 @@ namespace Axiotypic.Language.Annotations;
 [JsonConverter(typeof(JsonKeyedCollectionConverter<ReadOnlyAttributeValueCollection, AttributeValue, JsonStringAttributeValueConverter>))]
 public sealed class ReadOnlyAttributeValueCollection
     : ReadOnlyKeyedValueCollection<CharSequence, AttributeValue>,
+      IKeyedCollectionFactory<ReadOnlyAttributeValueCollection, AttributeValue>,
       ISpanParsable<ReadOnlyAttributeValueCollection>,
       ISpanFormattable
 {
     /// <summary>
-    /// A shared empty <see cref="ReadOnlyAttributeValueCollection"/> that rejects changes. Use <c>[]</c> for one to edit
-    /// through <see cref="ICollection{T}"/>.
+    /// A shared empty <see cref="ReadOnlyAttributeValueCollection"/>.
     /// </summary>
-    public static readonly ReadOnlyAttributeValueCollection Empty = new(isReadOnly: true);
+    public static readonly ReadOnlyAttributeValueCollection Empty = new();
 
     /// <summary>
     /// Initializes a new empty <see cref="ReadOnlyAttributeValueCollection"/>.
@@ -32,9 +32,7 @@ public sealed class ReadOnlyAttributeValueCollection
     {
     }
 
-    private ReadOnlyAttributeValueCollection(bool isReadOnly) : base(isReadOnly)
-    {
-    }
+    ReadOnlyAttributeValueCollection IKeyedCollectionFactory<ReadOnlyAttributeValueCollection, AttributeValue>.FromItems(IEnumerable<AttributeValue> items) => new(items);
 
     /// <summary>
     /// Initializes a new <see cref="ReadOnlyAttributeValueCollection"/> with the items in <paramref name="list"/>.
@@ -106,7 +104,8 @@ public sealed class ReadOnlyAttributeValueCollection
         IFormatProvider? provider,
         [MaybeNullWhen(false)] out ReadOnlyAttributeValueCollection result)
     {
-        return ConlluText.TryReadKeyedItems(s, trimEnd: false, (AttributeValue a) => a.Name, out result);
+        return ConlluText.TryReadKeyedItems(s, trimEnd: false, (AttributeValue a) => a.Name,
+            static items => new ReadOnlyAttributeValueCollection(items), out result);
     }
 
     /// <summary>

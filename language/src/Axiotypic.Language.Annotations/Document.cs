@@ -29,12 +29,12 @@ public record Document : IRepeatableHash64, IJsonOnSerializing
     /// <summary>
     /// The sentences in document order. The document keeps the supplied collection.
     /// </summary>
-    /// <remarks>JSON serialization and repeatable hashing throw a <see cref="FormatException"/> if an edit
-    /// through <see cref="ICollection{T}"/> adds a null sentence.</remarks>
+    /// <remarks>JSON serialization and repeatable hashing throw a <see cref="FormatException"/> if a derived
+    /// collection later contains a null sentence.</remarks>
     [JsonPropertyName("sentences")]
     public required ReadOnlyValueCollection<Sentence> Sentences { get; init => field = NonNullItems.OrEmpty(value); } = [];
 
-    // Edits through ICollection bypass the initializer. Do not write a document that cannot be read back.
+    // A derived collection can reflect changes to its backing list after initialization.
 #pragma warning disable CA1033 // Only the serializer calls this, so a derived type does not need it.
     void IJsonOnSerializing.OnSerializing()
     {

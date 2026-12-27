@@ -55,7 +55,7 @@ public class SetTests
     [Fact]
     public void Constructor_CopiesAReadOnlyValueSet()
     {
-        var source = new CaseInsensitiveValueSet { "a" };
+        var source = new CaseInsensitiveValueSet(["a"]);
         Assert.All(
             [new Set<string>(source), new Set<string>((ISet<string>)source), Set.Create(source)],
             set =>
@@ -70,10 +70,8 @@ public class SetTests
         Assert.True(new Set<int>(ReadOnlyValueSet<int>.Empty).Add(1));
     }
 
-    private sealed class CaseInsensitiveValueSet() : ReadOnlyValueSet<string>(new(StringComparer.OrdinalIgnoreCase), noCopy: true)
-    {
-        public void Add(string item) => ((ICollection<string>)this).Add(item);
-    }
+    private sealed class CaseInsensitiveValueSet(IEnumerable<string> items)
+        : ReadOnlyValueSet<string>(new(items, StringComparer.OrdinalIgnoreCase), noCopy: true);
 
     [Fact]
     public void IsReadOnly_ReflectsMutableBackingSet()

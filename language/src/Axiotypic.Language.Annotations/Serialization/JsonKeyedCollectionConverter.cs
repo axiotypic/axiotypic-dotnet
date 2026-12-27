@@ -6,6 +6,12 @@ using System.Text.Json.Serialization;
 
 namespace Axiotypic.Language.Annotations.Serialization;
 
+// Read-only types build a new value from the array. The public converter also serves mutable collections.
+internal interface IKeyedCollectionFactory<TCollection, TItem>
+{
+    TCollection FromItems(IEnumerable<TItem> items);
+}
+
 /// <summary>
 /// Reads and writes a collection as a JSON array. Throws a <see cref="JsonException"/> for an item that the
 /// collection refuses, such as one with a repeated name.
@@ -25,15 +31,30 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
         }
 
         var collection = new TCollection();
+        var factory = collection as IKeyedCollectionFactory<TCollection, TItem>;
+        var items = factory is null ? null : new List<TItem>();
 
         while (reader.Read())
         {
             if (reader.TokenType == JsonTokenType.EndArray)
             {
-                return collection;
+                try
+                {
+                    return factory is null ? collection : factory.FromItems(items!);
+                }
+                catch (ArgumentException)
+                {
+                    throw InvalidItem();
+                }
             }
 
             var item = s_itemConverter.Read(ref reader, typeof(TItem), options)!;
+
+            if (items is not null)
+            {
+                items.Add(item);
+                continue;
+            }
 
             try
             {
@@ -41,12 +62,14 @@ public sealed class JsonKeyedCollectionConverter<TCollection, TItem, TItemConver
             }
             catch (ArgumentException)
             {
-                // The dictionary exception can include an entire attribute name from the input.
-                throw new JsonException($"Could not add a {typeof(TItem).Name} value.");
+                throw InvalidItem();
             }
         }
 
         throw new JsonException($"Expected the end of the array of {typeof(TItem).Name} values.");
+
+        // The dictionary exception can include an entire attribute name from the input.
+        static JsonException InvalidItem() => new($"Could not add a {typeof(TItem).Name} value.");
     }
 
     /// <inheritdoc/>

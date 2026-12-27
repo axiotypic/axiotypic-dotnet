@@ -31,6 +31,16 @@ public class RepeatedKeyTests
     }
 
     [Fact]
+    public void Json_can_reject_repeated_keys_in_both_kinds_of_dictionary()
+    {
+        const string Json = """{"a":1,"a":2}""";
+        var options = new JsonSerializerOptions { AllowDuplicateProperties = false };
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyValueDictionary<string, int>>(Json, options));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlySortedValueDictionary<string, int>>(Json, options));
+    }
+
+    [Fact]
     public void Json_keeps_the_last_value_in_a_dictionary_and_is_rejected_by_a_keyed_collection()
     {
         const string Json = """{"a":1,"a":2}""";
