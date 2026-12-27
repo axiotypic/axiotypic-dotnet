@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text.Json.Serialization;
+using CommunityToolkit.Diagnostics;
 using Microsoft.OpenApi;
 
 namespace Axiotypic.OpenApi;
@@ -28,18 +29,28 @@ public sealed class ValueTypeSchemaOptions
     /// Sets the schema of a type, in place of any that this package has for it.
     /// </summary>
     /// <remarks>
+    /// Register the underlying type once for both nullable and non-nullable properties and collection items.
     /// The schema is not used where the type is written by a known converter whose schema has another
     /// <see cref="OpenApiSchema.Type"/>.
     /// </remarks>
     /// <typeparam name="T">The type, which is not a <see cref="Nullable{T}"/>.</typeparam>
     /// <param name="createSchema">Creates the schema. Each call must return a new instance.</param>
     /// <returns>These options.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="createSchema"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><typeparamref name="T"/> is a nullable value type.</exception>
     public ValueTypeSchemaOptions MapType<T>(Func<OpenApiSchema> createSchema)
     {
         ArgumentNullException.ThrowIfNull(createSchema);
 
-        _types[typeof(T)] = createSchema;
-        _ = _mappedTypes.Add(typeof(T));
+        var type = typeof(T);
+        if (Nullable.GetUnderlyingType(type) is { } underlying)
+        {
+            var name = underlying.IsGenericType ? underlying.ToTypeString() : underlying.Name;
+            throw new ArgumentException($"MapType does not accept nullable value types. Use MapType<{name}>(createSchema).");
+        }
+
+        _types[type] = createSchema;
+        _ = _mappedTypes.Add(type);
         return this;
     }
 

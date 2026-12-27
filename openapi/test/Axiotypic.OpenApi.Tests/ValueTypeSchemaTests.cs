@@ -389,6 +389,75 @@ public sealed class ValueTypeSchemaTests
     }
 
     [Fact]
+    public async Task Nullable_registration_fails_without_replacing_the_underlying_mapping()
+    {
+        var called = false;
+        var document = await OpenApiDocuments.CreateAsync<Model>(options => options.AddValueTypeSchemas(schemas =>
+        {
+            schemas.MapType<CurrencyCode>(() => new() { Type = JsonSchemaType.String, Format = "currency" });
+
+            var error = Assert.Throws<ArgumentException>(() => schemas.MapType<CurrencyCode?>(() =>
+            {
+                called = true;
+                return new() { Type = JsonSchemaType.String, Format = "unused" };
+            }));
+            Assert.Contains("MapType<CurrencyCode>", error.Message, StringComparison.Ordinal);
+        })).ConfigureAwait(true);
+
+        Assert.False(called);
+        AssertSchema("""{"type":"string","format":"currency"}""", document.Resolve(document.GetProperty<Model>("currency")));
+    }
+
+    [Fact]
+    public void Nullable_registration_names_the_type_arguments_of_a_generic_value()
+    {
+        new OpenApiOptions().AddValueTypeSchemas(schemas =>
+        {
+            var error = Assert.Throws<ArgumentException>(() => schemas.MapType<KeyValuePair<int, string>?>(CreateTicks));
+            Assert.Contains("KeyValuePair<int, string>", error.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Null_factory_is_rejected_before_the_nullable_type()
+    {
+        new OpenApiOptions().AddValueTypeSchemas(schemas =>
+            Assert.Throws<ArgumentNullException>("createSchema", () => schemas.MapType<CurrencyCode?>(null!)));
+    }
+
+    [Fact]
+    public async Task Underlying_mapping_allows_null_only_for_nullable_properties_and_items()
+    {
+        var document = await CreateInPlaceAsync<CurrencyModel>(schemas => schemas
+            .MapType<CurrencyCode>(() => new() { Type = JsonSchemaType.String, Format = "currency" }))
+            .ConfigureAwait(true);
+
+        const string currency = """{"type":"string","format":"currency"}""";
+        const string optional = """{"type":["null","string"],"format":"currency"}""";
+        AssertSchema(currency, document.GetProperty<CurrencyModel>("currency"));
+        AssertSchema(optional, document.GetProperty<CurrencyModel>("optionalCurrency"));
+        AssertSchema(currency, document.GetProperty<CurrencyModel>("currencies")["items"]);
+        AssertSchema(optional, document.GetProperty<CurrencyModel>("optionalCurrencies")["items"]);
+        AssertSchema(
+            """{"type":["null","string"],"format":"currency","minLength":3}""",
+            document.GetProperty<CurrencyModel>("limited"));
+        AssertSchema(
+            """{"type":["null","string"],"format":"currency-code","maxLength":3}""",
+            document.GetProperty<CurrencyModel>("converted"));
+    }
+
+    [Fact]
+    public async Task Mapping_a_reference_type_preserves_property_nullability()
+    {
+        var document = await CreateInPlaceAsync<NullableModel>(schemas => schemas
+            .MapType<WordFeature>(() => new() { Type = JsonSchemaType.String, Format = "feature" }))
+            .ConfigureAwait(true);
+
+        AssertSchema("""{"type":"string","format":"feature"}""", document.GetProperty<NullableModel>("feature"));
+        AssertSchema("""{"type":["null","string"],"format":"feature"}""", document.GetProperty<NullableModel>("optionalFeature"));
+    }
+
+    [Fact]
     public async Task Mapped_type_is_not_used_where_its_converter_writes_another_type()
     {
         var document = await OpenApiDocuments.CreateAsync<Model>(options => options.AddValueTypeSchemas(schemas => schemas
@@ -485,6 +554,14 @@ public sealed class ValueTypeSchemaTests
         WordFeature? OptionalFeature,
         ReadOnlyWordFeatureValueCollection Features,
         ReadOnlyWordFeatureValueCollection? OptionalFeatures);
+
+    private sealed record CurrencyModel(
+        CurrencyCode Currency,
+        CurrencyCode? OptionalCurrency,
+        CurrencyCode[] Currencies,
+        CurrencyCode?[] OptionalCurrencies,
+        [property: MinLength(3)] CurrencyCode? Limited,
+        [property: JsonConverter(typeof(JsonStringAsciiCharNConverter<CurrencyCode>))] CurrencyCode? Converted);
 
     private sealed record PriceModel(
         Money Price,

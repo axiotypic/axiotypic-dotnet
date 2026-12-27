@@ -64,3 +64,15 @@ builder.Services.AddOpenApi(options => options.AddValueTypeSchemas(schemas => sc
 
 Each call to the function must return a new schema, and the schema needs a type. Its description is added after the one
 that the type or property already has.
+
+### Nullable value types
+
+Register the underlying type once. For example, `MapType<CurrencyCode>` covers both `CurrencyCode` and `CurrencyCode?`.
+Keep the `?` on each property or collection item that allows JSON `null`.
+
+| Language | Throws `ArgumentException` during configuration | Use instead |
+| --- | --- | --- |
+| C# | `schemas.MapType<CurrencyCode?>(factory)` | `schemas.MapType<CurrencyCode>(factory)` |
+| F# | `schemas.MapType<Nullable<CurrencyCode>>(factory)` | `schemas.MapType<CurrencyCode>(factory)` |
+
+If you registered both types, keep the factory you want for both uses and remove the duplicate registration.

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
     <!-- NuGet passes on this package's source generator but not, by default, the build settings that it needs.
          Without them, an application that references only Axiotypic.OpenApi does not compile (CS9137). -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" PrivateAssets="none" />
