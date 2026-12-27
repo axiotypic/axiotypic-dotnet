@@ -99,8 +99,10 @@ internal sealed record CountSolution(int Iterations)
     internal required double LogLikelihood { get; init; }
 }
 
-// Fisher scoring for canonical count models. See Nelder and Wedderburn (1972),
-// Generalized Linear Models, https://doi.org/10.2307/2344614.
+// Fisher scoring for canonical count models. See sections 2.1 and 2.2 of Nelder and Wedderburn (1972),
+// Generalized Linear Models, https://doi.org/10.2307/2344614. For the least-squares problem of each step, see section 2.5
+// of Green (1984), Iteratively Reweighted Least Squares for Maximum Likelihood Estimation, and Some Robust and Resistant
+// Alternatives, https://doi.org/10.1111/j.2517-6161.1984.tb01288.x.
 internal sealed class CountSolver
 {
     private const int MinVectorColumns = 8;
@@ -600,6 +602,8 @@ internal sealed class CountSolver
     // For Poisson data a separating direction lowers at least one zero-count
     // mean while preserving every positive-count mean. In a binomial model
     // pure rows can improve, while rows with both outcomes must stay fixed.
+    // See proposition 1 of Correia, Guimarães and Zylkin (2026), Verifying the existence of maximum likelihood estimates
+    // for generalized linear models, https://doi.org/10.1080/07474938.2026.2673989.
     private bool Separates(ReadOnlySpan<double> direction)
     {
         var tolerance = 32 * _p * DoubleConstants.MachineEpsilon * Math.Abs(TensorPrimitives.MaxMagnitude(direction));

@@ -1,0 +1,123 @@
+---
+title: Separation
+description: Recognize data for which a logistic or Poisson regression has no finite estimate.
+apis:
+  - Axiotypic.Numerics.Regression.Separated
+---
+
+## Definition
+
+[Logistic and Poisson regression](logistic-poisson.qmd) choose the coefficients that give the data the highest
+probability. For some data there are no such coefficients. The probability keeps rising as a coefficient grows, and never
+reaches its limit. The data are then said to have *separation*.
+
+For example, take three rows with $x = -1, 0, 1$ and two trials each, and suppose that 0, 1 and 2 trials succeed. By
+symmetry, the best intercept is 0. The middle row then has a probability of one half for any slope. In the other two
+rows, a larger slope always gives a higher probability to what happened:
+
+| Slope | Probability of success at $x = -1$ | Log-likelihood of the first and last rows |
+| --- | --- | --- |
+| 1 | 0.27 | $-1.25$ |
+| 5 | 0.0067 | $-0.027$ |
+| 10 | 0.000045 | $-0.00018$ |
+
+: The fit improves without end {tbl-colwidths="[20,40,40]"}
+
+The limit is a log-likelihood of 0, which no finite slope reaches. In a Poisson regression, the same happens if a group
+has no events. The fit improves as the rate of that group falls toward zero, and the logarithm of the rate then has no
+finite value.
+
+### Conditions
+
+Suppose that the coefficients change in the direction $\gamma$, so that the linear predictor of row $i$ changes in
+proportion to $z_i = x_i^\top \gamma$. If no column of the design is a combination of the others, there is no finite
+estimate if and only if some $\gamma \ne 0$ meets three conditions [@correia2026, proposition 1]:
+
+| Condition | Rows that must meet it |
+| --- | --- |
+| $z_i = 0$ | Rows with both successes and failures, and Poisson counts above zero |
+| $z_i \ge 0$ | Rows in which every trial succeeds |
+| $z_i \le 0$ | Rows in which no trial succeeds, and Poisson counts of zero |
+
+: Conditions for separation {tbl-colwidths="[25,75]"}
+
+A move in such a direction makes no row less probable, and at least one row more probable. In any other direction, some
+row becomes less and less probable, without a limit.
+
+It follows that a Poisson regression without a zero count always has a finite estimate. Every $z_i$ would have to be
+zero, and with independent columns only $\gamma = 0$ does that. @nelder1972 [section 3.2] already state this result.
+
+The authors of that proposition say that their proof follows one by Verbeek from 1989, and draws on one by
+@silvapulle1981 for outcomes with two values. They take the words for separation from work on such outcomes, and refer
+to @albert1984. We did not read these three works. We read version 10 of the
+[authors' copy](https://arxiv.org/abs/1903.01633v10) of their paper, whose section and proposition numbers this page uses.
+
+The proposition is about outcomes on a scale from 0 to 1. For a row with $n_i$ trials, use the share $y_i / n_i$. The
+row has the same likelihood as $n_i$ rows with one trial each, apart from a constant.
+
+## Algorithm
+
+The fit moves in steps. At each step, the code takes the change $d$ of the coefficients that it has just calculated, and
+tests whether $\gamma = d$ meets the conditions. If it does, the fit stops, and the result is `Separated` with the number
+of steps so far.
+
+The calculated $z_i$ have rounding errors, so the code accepts small differences from the conditions. In the basis $Q$ of
+the [fit](logistic-poisson.qmd#the-whole-fit), let $q_i$ be row $i$ and $d$ the step. A row opposes the direction if its
+$z_i$ breaks a condition by more than
+
+$$ 32 \, p \, \varepsilon \, \max_j |d_j| \, \max_j |q_{ij}| + s_i , $$ {#eq-separation-slack}
+
+where $p$ is the number of coefficients and $\varepsilon = 2^{-52}$. One row that opposes the direction is enough to
+reject it. The number $s_i$ allows for predictors that were already rounded before the fit, such as 2000.1, which has no
+exact binary form. It is the change of $z_i$ if each such value moves by $\varepsilon$ times its size. Whole numbers up
+to $2^{53}$ are exact and add nothing.
+
+The source code names no source for this test or for the number 32.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| The code tests only the steps of the fit. @correia2026 [section 3.3] search for a separating direction with repeated weighted regressions. Their section 3.2 describes linear programming for the same purpose. | Not recorded in the source code. The test costs little beside a step, but it can miss separation. |
+| The conditions allow for rounding. | A row on the boundary has $z_i = 0$, and rounding can move it to the wrong side. |
+| Separation gives no estimates. @correia2026 [proposition 3] show that some coefficients can still have finite estimates, which a fit without the separated rows gives. | Not recorded in the source code. |
+
+: Differences from the source {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **`Separated` means that there is no finite estimate**, apart from the allowance for rounding. More steps or another
+  tolerance would not help.
+- **`NotConverged` can also mean separation.** The code can miss it, because no step has to meet the conditions. The
+  coefficients then grow until the step limit, or until the weights are too small to give independent columns.
+- **One row can prevent separation.** If a single row opposes every direction that separates the others, the estimate is
+  finite, however large. A row that opposes a direction by less than the allowance for rounding does not count.
+- **To find the cause, look for rows with only one outcome.** Common causes are a category without any events, and a
+  predictor with a value above which every trial succeeds. A combination of predictors can also separate the data, and is
+  harder to see.
+- **Other coefficients can still be of interest.** A fit without the separated rows can give them, as in the table above.
+  Then also leave out any column that has become a combination of the others.
+
+[The guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#handle-a-failed-fit)
+shows how to read the result of a failed fit.
+
+## Validation
+
+The tests use problems for which the answer is known from the conditions. They do not compare with other software.
+
+| Problems | Expected result |
+| --- | --- |
+| The example above, a design in which $x$ splits the outcomes, and outcomes that are all the same | `Separated` |
+| Groups without events, in 20,000 rows and with counts of about a million | `Separated` |
+| 300 random logistic problems, with the predictor near zero and moved by $10^6$ and $10^8$ | The same result at each origin |
+| Four rows on the boundary, whose predictors are stored rounded | `Separated` |
+| One row that opposes the direction weakly | A finite estimate. For the weakest rows, any result but `Separated` |
+| Problems whose separation the steps can miss | `Separated` or `NotConverged`, never a fit |
+
+: Problems with known answers {tbl-colwidths="[65,35]"}
+
+See the tests for [predictors far from zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/CountOriginTests.cs),
+[large counts](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/LargeCountTests.cs)
+and [logistic fits](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/BinomialFitTests.cs).
+
+## References {.unnumbered}

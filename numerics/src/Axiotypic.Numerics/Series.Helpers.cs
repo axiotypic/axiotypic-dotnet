@@ -51,6 +51,7 @@ public partial class Series
             [SeriesDataType.NaInt128] = new(typeof(NaInt<Int128>), SeriesDataTypeLabel.NaInt128, IsNumeric: true),
             [SeriesDataType.NaUInt128] = new(typeof(NaInt<UInt128>), SeriesDataTypeLabel.NaUInt128, IsNumeric: true),
             [SeriesDataType.Decimal] = new(typeof(decimal), SeriesDataTypeLabel.Decimal, IsNumeric: true),
+            [SeriesDataType.NaDecimal] = new(typeof(NaValue<decimal>), SeriesDataTypeLabel.NaDecimal, IsNumeric: true),
         }.ToFrozenDictionary();
 
     private static readonly FrozenDictionary<string, SeriesDataType> s_dataTypeByLabel =
@@ -227,10 +228,11 @@ public partial class Series
     /// </summary>
     public static bool IsNullableType(SeriesDataType dataType)
     {
-        // The NA tags are one run, plus the two 128-bit ones that were added after it.
+        // The 128-bit and decimal NA tags lie outside the original range.
         return dataType is (>= SeriesDataType.NaFloat64 and <= SeriesDataType.NaString)
             or SeriesDataType.NaInt128
-            or SeriesDataType.NaUInt128;
+            or SeriesDataType.NaUInt128
+            or SeriesDataType.NaDecimal;
     }
 
     /// <summary>

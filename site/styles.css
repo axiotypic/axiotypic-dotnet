@@ -3,3 +3,8 @@
 #refs {
   display: block !important;
 }
+
+/* The address of a work is one long word. Let it wrap, so that the page fits a narrow screen. */
+#refs a {
+  overflow-wrap: anywhere;
+}
