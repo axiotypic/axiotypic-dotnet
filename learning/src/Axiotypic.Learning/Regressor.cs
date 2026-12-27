@@ -17,9 +17,6 @@ public abstract class Regressor<TModel> : IWeightedRegressor<TModel> where TMode
     /// <remarks>To support them, override this and <see cref="FitWeightedCore"/>.</remarks>
     public virtual bool AcceptsWeights => false;
 
-    // The regressor to name in an error, which a pipeline replaces with its last step.
-    internal virtual object Last => this;
-
     /// <inheritdoc/>
     public TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -60,7 +57,7 @@ public abstract class Regressor<TModel> : IWeightedRegressor<TModel> where TMode
         cancellationToken.ThrowIfCancellationRequested();
         if (!AcceptsWeights)
         {
-            throw RowWeights.NotSupported(Last);
+            throw RowWeights.NotSupported(this);
         }
 
         var run = FitOptions.Resolve(options);

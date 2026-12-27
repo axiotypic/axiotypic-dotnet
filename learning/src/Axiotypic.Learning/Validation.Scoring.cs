@@ -39,6 +39,8 @@ public static partial class Validation
             }
 
             Scores = scores;
+            FitWeights = scores.FitWeights;
+            ScoreWeights = scores.ScoreWeights;
             Best = scores.Primary.Best;
             Compared = scores.Primary.Compared;
         }
@@ -50,6 +52,27 @@ public static partial class Validation
         internal RowMetric? Single { get; }
 
         internal ValidationScores? Scores { get; }
+
+        internal double[]? FitWeights { get; private init; }
+
+        internal double[]? ScoreWeights { get; private init; }
+
+        internal void CheckRows(int rows)
+        {
+            if ((FitWeights ?? ScoreWeights) is { } weights)
+            {
+                RowWeights.CheckLength(weights, rows);
+            }
+        }
+
+        // Inner splits index the outer training rows locally. Keep one copy if fits and scores share weights.
+        internal Scoring ForRows(int[] rows)
+        {
+            var fit = FitWeights is null ? null : RowWeights.Select(FitWeights, rows);
+            var score = ScoreWeights is null ? null
+                : ScoreWeights == FitWeights ? fit : RowWeights.Select(ScoreWeights, rows);
+            return this with { FitWeights = fit, ScoreWeights = score };
+        }
 
         internal bool KeepModels => Scores?.KeepModels == true;
     }
@@ -66,16 +89,19 @@ public static partial class Validation
         internal FoldMeasurements? StartFold(int fold) =>
             Timings is null && _training is null ? null : new FoldMeasurements(this, fold, _training is not null);
 
-        internal double Measure(double[] targets, double[] predictions, int? fold, bool training,
+        internal double Measure(double[] targets, double[] predictions, double[]? weights, int? fold, bool training,
             CancellationToken cancellationToken)
         {
+            var noWeight = weights is not null && !weights.AsSpan().ContainsAnyExcept(0);
             ScoreRanking? ranking = null;
             var values = new ScoreValue[scores.All.Count];
             for (var i = 0; i < values.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var score = scores.All[i];
-                values[i] = score.Measure(targets, predictions, ref ranking);
+                values[i] = noWeight
+                    ? new ScoreValue(double.NaN, targets.Length, "Every row being scored has weight 0.")
+                    : score.Measure(targets, predictions, weights, ref ranking);
                 if (i == 0 && comparing && !training && values[i].UndefinedReason is { } reason)
                 {
                     throw new InvalidOperationException($"The primary score '{score.Name}' is undefined. {reason}");

@@ -112,7 +112,9 @@ one. `Validation.CrossValidate` accepts the plan and learns the words inside eac
   few of them with invariant globalization. The counter uses `Meziantou.Framework.Unicode`, which has its own data.
 
 Dense plans declare support for row weights through `IWeightedRegressor<TModel>` or
-`IWeightedBinaryClassifier<TModel>`. These extend the interfaces that applications already implement.
+`IWeightedBinaryClassifier<TModel>`. Sparse plans use `IWeightedSparseRegressor<TModel>` or
+`IWeightedSparseBinaryClassifier<TModel>`. Each extends the corresponding plan interface. A plan can support
+weights for one kind of input only. For example, logistic regression accepts fitting weights for dense inputs.
 
 ```csharp
 public interface IWeightedRegressor<out TModel> : IRegressor<TModel> where TModel : IRegressionModel
@@ -124,9 +126,9 @@ public interface IWeightedRegressor<out TModel> : IRegressor<TModel> where TMode
 ```
 
 `AcceptsWeights` can differ between two plans of one type. `Regressor<TModel>` and `BinaryClassifier<TModel>` answer
-`false` by default, and a pipeline gives the answer of its last step. Both base classes check every row and leave out
-rows with weight zero before calling `FitWeightedCore`. If every other weight is one, they call `FitCore`, so those
-weights give the same bits as none.
+`false` by default. A dense pipeline that standardizes its inputs follows its last step. Both base classes validate
+all rows and omit rows with weight zero before calling `FitWeightedCore`. If every other weight is one, they call
+`FitCore`, so those weights give the same bits as none.
 
 `FitWeighted` and `CrossValidateWeighted` have names of their own. An overload of `Fit` would make the existing call
 `Fit(x, y, null)` ambiguous between the weights and the options. F# also cannot choose between two overloads when a
@@ -202,12 +204,13 @@ public interface IBinaryClassificationModel
   a `SparseMatrix<double>` in place of the tensor. One classifier can implement both contracts, and so can its model.
   `Classifiers.Logistic` does, so the kind of features does not decide the name of the plan or of the model.
 * **One label.** Both labels must occur among the training rows that count toward the fit. The logistic and positive
-  share classifiers accept dense row weights. Each label then needs positive total weight. Validation checks every fold
-  before the first fit and names the first fold that fails.
+  share classifiers accept dense row weights. Positive share accepts sparse fitting weights too. Each label needs
+  positive total weight. Validation checks every fold before the first fit and names the first fold that fails.
 * **Validation.** `CrossValidate` returns held-out probabilities. Metrics get 1 and 0 as targets, whatever the labels are,
   so a `RegressionMetric` can score a classifier. `CrossValidateWeighted` uses a `WeightedRegressionMetric` and the same
   weights for fitting and scoring. `WeightUse.FitOnly` gives each held-out row weight one, and `WeightUse.ScoreOnly`
-  permits any dense plan. Neither the weights nor their use changes the split.
+  permits any dense plan. For named scores or sparse inputs, use [`WithWeights`](#weight-fits-and-scores).
+  Neither the weights nor their use changes the split.
 * **Overloads.** `CrossValidate` has optional parameters for a classifier but not for a regressor. If an F# 11 function
   passes on a plan without a type, the compiler prefers an overload that leaves no parameter out, so most such functions
   still get the one for a regressor.
@@ -400,6 +403,20 @@ Training scores, timings and fold models are optional. Training sets overlap, so
 fold. The clocks exclude scoring and training predictions. Fold models follow the returned predictions, so only
 the winner's models survive selection. For nested validation, the optional models and times in `Outer` refer to
 the outer refits. The inner reports keep scores and any requested times.
+
+### Weight fits and scores
+
+[`ValidationScores.WithWeights`](../learning/src/Axiotypic.Learning/README.md#choose-a-plan-with-row-weights)
+copies the weights in source order and retains all score and reporting options. Before a weighted fit, validation
+checks every candidate and identifies the step that cannot use weights. For `ScoreOnly`, no candidate needs a
+weighted fitting method. For `FitOnly`, ranking measures use whole rows. When scoring weights are present, even
+unit weights let a share divide a row. Custom measures can supply both delegates with `ValidationScore.FromMetrics`.
+
+The split still uses the original rows. In nested validation the inner split numbers the outer training rows from
+zero. The inner scores use weights in that same order. Fits select features, labels and fitting weights by source
+index. This also applies to the outer refit. The final fit in `SelectBest` uses all development rows and any fitting
+weights. A training fold with zero total fitting weight fails before fitting. A test fold with zero total scoring
+weight has undefined scores. It cannot be dropped from a comparison.
 
 ### Test the selection procedure
 

@@ -781,8 +781,7 @@ If two scores are equal, the plan earlier in the list wins, so put the simplest 
 differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
 `IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. If the plans give models of different types, use a list of
 `IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
-`SelectBest` takes no [row weights](#weight-the-rows). To compare plans with weights, call `CrossValidateWeighted` for
-each with the same seed.
+To [compare plans with row weights](#choose-a-plan-with-row-weights), pass a `ValidationScores` request with weights.
 
 **What you get.** `Model` is the best plan fitted to all rows, and `BestIndex` is its position, counted from 0. `Scores`
 has the scores of every plan. `Predictions` holds the held-out predictions of the best plan only, to save memory. `Seed`
@@ -1087,21 +1086,33 @@ which names the row. The features and the target of a row with weight 0 must sti
 weight has the same effect as halving the penalty. To use only the ratios, divide the weights by their mean first.
 The mean, least squares and positive share models use only the ratios.
 
-**Which plans accept weights.** For dense features, `AcceptsWeights` is true for the mean, least squares and ridge
-regressors and the logistic and positive share classifiers. `Standardize` uses a weighted mean and standard deviation.
-If a step cannot use weights, such as a Gaussian process, the fit raises `NotSupportedException`. Sparse fits take no
-weights. To support weights in your own plan, derive it from `Regressor<TModel>` or `BinaryClassifier<TModel>` and
-override `AcceptsWeights` and `FitWeightedCore`, or implement `IWeightedRegressor<TModel>` or
-`IWeightedBinaryClassifier<TModel>`.
+**Which plans accept weights.** Every plan in the table can use scoring weights. For a weighted fit, every step
+must support weights. The search checks all candidates before the first fit. If a step cannot use weights, the
+search throws `NotSupportedException` and names the step.
 
-**In validation.** `CrossValidateWeighted` uses one set of weights for both the fits and the scores. Pass
-`WeightUse.FitOnly` or `WeightUse.ScoreOnly` to use them in one place. Any plan works with `ScoreOnly`. The weights do
-not change the folds. If every held-out row of a fold has weight 0, the score of that fold is `NaN`, and so is
-`MeanFoldScore`. If every training row of a fold has weight 0, the run fails and names the fold.
+| Plan or step | Dense fitting | Sparse fitting |
+| --- | --- | --- |
+| Mean and ordinary least squares | Yes | No sparse plan |
+| Ridge and logistic regression | Yes | No |
+| Positive share | Yes | Yes |
+| Standardization and sparse scaling | Yes, weighted means and scales | No |
+| Boosted regression trees, including early stopping | Yes | No sparse plan |
+| Single regression tree and exact Gaussian process | No | No sparse plan |
 
-For a classifier, each label needs positive total weight in every weighted fit. Validation checks this before fitting
-any fold. The metric scores the probabilities against 1 for the positive label and 0 for the other label. In a weighted
-logistic fit, `ErrorBound` applies to the weighted root mean square difference from the exact probabilities.
+A pipeline with `Standardize` accepts fitting weights if its final plan does. A pipeline with `ScaleSparse` cannot
+fit with weights, even with a positive share classifier. To support weights in a dense plan, implement
+`IWeightedRegressor<TModel>` or `IWeightedBinaryClassifier<TModel>`, or override `AcceptsWeights` and `FitWeightedCore`
+in a derived plan. For sparse features use `IWeightedSparseRegressor<TModel>` or `IWeightedSparseBinaryClassifier<TModel>`.
+
+**In validation.** `CrossValidateWeighted` takes a dense plan and one metric. For several measures, sparse data or
+a search, use `ValidationScores.WithWeights` as shown [below](#choose-a-plan-with-row-weights).
+To fit the positive share classifier directly on sparse features, call `FitWeighted` through
+`IWeightedSparseBinaryClassifier<PositiveShareClassificationModel>`.
+
+Weights do not change the split. If all training weights in a weighted fit are zero, the run
+fails and names the fold. For a classifier, both labels need positive weight in every weighted fit. Validation
+checks all training folds before fitting. In a weighted logistic fit, `ErrorBound` applies to the weighted root
+mean square difference from the exact probabilities.
 
 **In a ranking.** Every metric takes the weights as its last argument, and so does `Rank`. `Top(100)` still selects 100
 rows, and its precision and recall use their weights. `TopWeight(100)` selects the first rows with a total weight of
@@ -1130,6 +1141,64 @@ let byCount = Metrics.Rank(actual, rawScores).TopShare(0.5).Precision // 1/2
 let byWeight = weighted.TopShare(0.5).Precision // 2/3
 let halves = weighted.Divide(2) // Each group has weight 1.5.
 ```
+
+### Choose a plan with row weights
+
+Here we compare two ridge penalties. Rows 0 and 1 train each model. Rows 2 and 3 test it. Suppose the last row
+represents seven people and the other test row represents one. Give the last row weight 7 when scoring, so an error
+on that row counts seven times as much. We want to keep the fits the same for this comparison.
+
+```csharp
+var x = Tensor.Create(new double[] { 0, 1, 0, 1 }, [4, 1]);
+double[] y = [0, 4, 0, 2];
+double[] weights = [1, 1, 1, 7];
+var plans = new[] { Regressors.Ridge(0.5), Regressors.Ridge(1.5) };
+var split = Splits.FromAssignments([-1, -1, 0, 0]);
+var scores = new ValidationScores(ValidationScore.RootMeanSquaredError);
+var usual = Validation.SelectBest(scores, plans, x, y, split);
+var weighted = scores.WithWeights(weights, WeightUse.ScoreOnly);
+var choice = Validation.SelectBest(weighted, plans, x, y, split);
+```
+
+```fsharp
+let x = column [| 0.; 1.; 0.; 1. |]
+let y = [| 0.; 4.; 0.; 2. |]
+let weights = [| 1.; 1.; 1.; 7. |]
+let plans: IRegressor<_> list = [ Regressors.Ridge 0.5; Regressors.Ridge 1.5 ]
+let split = Splits.FromAssignments [| -1; -1; 0; 0 |]
+let scores = ValidationScores(ValidationScore.RootMeanSquaredError)
+let usual = Validation.SelectBest(scores, plans, x, y, split)
+let weighted = scores.WithWeights(weights, WeightUse.ScoreOnly)
+let choice = Validation.SelectBest(weighted, plans, x, y, split)
+```
+
+| Penalty | Predictions for test targets 0 and 2 | RMSE with equal weights | RMSE with weights 1 and 7 |
+| --- | --- | --- | --- |
+| 0.5 | 1 and 3 | 1.000 | 1.000 |
+| 1.5 | 1.5 and 2.5 | 1.118 | 0.707 |
+
+With equal weights, the smaller penalty wins (`usual.BestIndex` is 0). The larger penalty makes a smaller error
+on the last row, so it wins the weighted comparison (`choice.BestIndex` is 1). `SelectBest` refits that plan on
+all four rows. With `ScoreOnly` the refit gives each row equal weight.
+
+`WithWeights` copies one weight per source row and returns a new request. Pass it first to `CrossValidate`,
+`SelectBest` or `EvaluateSelection`. In nested validation each inner search uses only the weights of its outer
+training rows. The table shows which steps use weights.
+
+| `WeightUse` | Training, fitted transforms and refits | Test scores and optional training scores |
+| --- | --- | --- |
+| `FitAndScore` (default) | Weighted | Weighted |
+| `FitOnly` | Weighted | Unweighted |
+| `ScoreOnly` | Unweighted | Weighted |
+
+The pooled score uses the weights of all held-out rows. The mean of the fold scores still gives each fold equal
+weight. If every weight in a scored set is zero, each score is `NaN` with a reason. A search stops if any primary
+test score is undefined. An undefined training or secondary score stays in the report. `SampleCount` counts rows
+supplied, including those with zero weight.
+
+All built-in measures accept scoring weights. For a custom measure, use `ValidationScore.FromMetrics` with an
+unweighted and a weighted delegate. A measure made with `FromRanking` shares the ranking for those weights.
+A measure with only an unweighted delegate can still use `FitOnly`.
 
 ## Save and load a pipeline
 

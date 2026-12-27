@@ -168,7 +168,7 @@ public sealed class Column<T>
 
     private static bool IsMissing(T value)
     {
-        // A series cannot hold the last two types, so Numerics does not look for their NaN.
+        // The type patterns also catch these NaNs when the column holds boxed values.
         return CategorySet.IsMissing(value)
             || (value is BFloat16 small && BFloat16.IsNaN(small))
             || (value is NFloat native && NFloat.IsNaN(native));

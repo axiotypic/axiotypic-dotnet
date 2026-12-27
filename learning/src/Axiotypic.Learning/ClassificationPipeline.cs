@@ -7,7 +7,8 @@ namespace Axiotypic.Learning;
 
 /// <summary>Fits standardization and a classifier together on the same training rows.</summary>
 /// <remarks>It uses the labels and the threshold of the classifier.</remarks>
-public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClassificationPipeline<TModel>>
+public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClassificationPipeline<TModel>>,
+    IWeightCheck
     where TModel : IBinaryClassificationModel
 {
     private readonly Standardizer _standardizer;
@@ -20,7 +21,7 @@ public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClas
         _classifier = classifier;
     }
 
-    internal override object Last => _classifier is BinaryClassifier<TModel> plan ? plan.Last : _classifier;
+    object IWeightCheck.Step => _classifier;
 
     /// <summary>Whether the final classifier can use row weights. Standardization always can.</summary>
     public override bool AcceptsWeights => _classifier is IWeightedBinaryClassifier<TModel> { AcceptsWeights: true };

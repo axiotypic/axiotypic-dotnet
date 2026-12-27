@@ -8,13 +8,13 @@ namespace Axiotypic.Learning;
 
 /// <summary>Fits a constant baseline from the share of training rows with the positive label.</summary>
 public sealed class PositiveShareClassifier : BinaryClassifier<PositiveShareClassificationModel>,
-    ISparseBinaryClassifier<PositiveShareClassificationModel>
+    IWeightedSparseBinaryClassifier<PositiveShareClassificationModel>
 {
     internal PositiveShareClassifier(LabelRule? labelRule) : base(labelRule)
     {
     }
 
-    /// <summary>Dense fits accept row weights.</summary>
+    /// <summary>Dense and sparse fits accept row weights.</summary>
     public override bool AcceptsWeights => true;
 
     /// <inheritdoc/>
@@ -27,6 +27,27 @@ public sealed class PositiveShareClassifier : BinaryClassifier<PositiveShareClas
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features);
         return CreateModel(features.ColumnCount, BinaryTargets.EncodeTraining(LabelRule, targets));
+    }
+
+    // Keep the dense FitWeighted unambiguous when F# infers its argument types.
+    PositiveShareClassificationModel IWeightedSparseBinaryClassifier<PositiveShareClassificationModel>.FitWeighted(
+        SparseMatrix<double> features, ReadOnlySpan<double> targets, ReadOnlySpan<double> weights,
+        FitOptions? options, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
+        _ = FitOptions.Resolve(options);
+        DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
+        SparseData.CheckFeatures(features);
+        RowWeights.Check(weights, targets.Length);
+        var rows = RowWeights.FindPositive(weights);
+        var encoded = BinaryTargets.EncodeTraining(LabelRule, targets, rows);
+        if (rows is not null)
+        {
+            weights = RowWeights.Select(weights, rows);
+        }
+
+        return CreateModel(features.ColumnCount, encoded, weights.ContainsAnyExcept(1) ? weights : default);
     }
 
     /// <inheritdoc/>

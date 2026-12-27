@@ -128,13 +128,14 @@ public static partial class Validation
     }
 
     private static FoldFit<TModel> FoldFitOf<TModel>(ISparseRegressor<TModel> plan, SparseMatrix<double> features,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : ISparseRegressionModel
         => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
             var training = SelectRows(features, trainRows, cancellationToken);
+            var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
             measurements?.StartFit();
-            var model = plan.Fit(training, trainTargets, fitOptions, cancellationToken);
+            var model = FitPlan(plan, training, trainTargets, weights, fitOptions, cancellationToken);
             measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
             var estimates = new double[testRows.Length];

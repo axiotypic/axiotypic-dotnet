@@ -119,6 +119,42 @@ public class FactoryTests
     }
 
     [Fact]
+    public void BarFactoriesNameTheMissingArgument()
+    {
+        string[] categories = ["low"];
+        int[] heights = [1];
+        Assert.Throws<ArgumentNullException>("categories", () => Mark.Bars((string[])null!, heights));
+        Assert.Throws<ArgumentNullException>("heights", () => Mark.Bars(categories, (int[])null!));
+        Assert.Throws<ArgumentNullException>("categories", () => Mark.Bars((Column<string>)null!, Column.Copy(heights)));
+        Assert.Throws<ArgumentNullException>("heights", () => Mark.Bars(Column.Copy(categories), (Column<int>)null!));
+        Assert.Throws<ArgumentNullException>("categories", () => Plots.Bars((string[])null!, heights));
+        Assert.Throws<ArgumentNullException>("heights", () => Plots.Bars(categories, (int[])null!));
+    }
+
+    [Fact]
+    public void BarFactoriesReportBothLengthsAndNameTheHeights()
+    {
+        string[] categories = ["low", "high"];
+        int[] heights = [1];
+        Func<object>[] calls =
+        [
+            () => Mark.Bars(categories, heights),
+            () => Mark.Bars(Column.Copy(categories), Column.Copy(heights)),
+            () => Plots.Bars(categories, heights),
+            () => FSharp.Mark.bars(categories, heights),
+            () => FSharp.Plots.bars(categories, heights),
+        ];
+
+        Assert.All(calls, call =>
+        {
+            var error = Assert.Throws<ArgumentException>("heights", call);
+            Assert.Contains("categories", error.Message, StringComparison.Ordinal);
+            Assert.Contains("2", error.Message, StringComparison.Ordinal);
+            Assert.Contains("1", error.Message, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void EmptyDataIsAccepted()
     {
         // Preparing the figure decides what to show for it.

@@ -316,6 +316,13 @@ public class SourceTests
         AssertTitles("dose", null, panel.Add(Mark.Points(dose, dose)));
         AssertTitles("dose", null, panel.Add(Mark.Points(dose, dose)).Add(Mark.Points(dose, response)));
 
+        // A histogram takes its horizontal title from the observations, even when none falls in a bin.
+        var histogram = Mark.Histogram(dose, Bins.Edges<int>([0, 10]), HistogramScale.Count);
+        AssertTitles("dose", null, Panel.Create(histogram));
+        AssertTitles("Dose (mg)", null, Panel.Create(histogram).WithX(Axis.Linear().WithTitle("Dose (mg)")));
+        AssertTitles(null, "dose", Plots.Points(response, dose).Add(histogram));
+        AssertTitles("dose", null, Panel.Create(Mark.Histogram(dose, Bins.Edges<int>([11, 12]), HistogramScale.Density)));
+
         // A column with no text in its name does not name an axis.
         AssertTitles(null, null, Plots.Line(new Series<int>([1]).WithName(" "), new Series<int>([1])));
 

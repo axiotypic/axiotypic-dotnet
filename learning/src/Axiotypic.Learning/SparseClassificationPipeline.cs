@@ -7,11 +7,14 @@ namespace Axiotypic.Learning;
 
 /// <summary>Fits column scales and a classifier together on the same sparse training rows.</summary>
 /// <remarks>It uses the labels and the threshold of the classifier.</remarks>
-public sealed class SparseClassificationPipeline<TModel> : ISparseBinaryClassifier<FittedSparseClassificationPipeline<TModel>>
+public sealed class SparseClassificationPipeline<TModel> : ISparseBinaryClassifier<FittedSparseClassificationPipeline<TModel>>,
+    IWeightCheck
     where TModel : ISparseBinaryClassificationModel
 {
     private readonly SparseScaler _scaler;
     private readonly ISparseBinaryClassifier<TModel> _classifier;
+
+    object IWeightCheck.Step => _scaler;
 
     internal SparseClassificationPipeline(SparseScaler scaler, ISparseBinaryClassifier<TModel> classifier)
     {

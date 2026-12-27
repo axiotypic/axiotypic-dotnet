@@ -61,7 +61,7 @@ public sealed class Axis
         return new(Domain, title, Reversed, Categorical);
     }
 
-    /// <summary>Says whether another axis has the same title and the same limits, in the same number type.</summary>
+    /// <summary>Says whether another axis has the same kind, direction, title and typed limits.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
