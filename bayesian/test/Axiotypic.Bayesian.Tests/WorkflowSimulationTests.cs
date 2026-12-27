@@ -47,7 +47,7 @@ public sealed class WorkflowSimulationTests(ITestOutputHelper output)
             // least the standard error that its exact value gives. One more draw allows for even rarer events.
             const double Total = Runs * Chains * Draws;
             var error = deviation / Math.Sqrt(Runs);
-            if (name.EndsWith(" spread", StringComparison.Ordinal) || name.EndsWith(" gap", StringComparison.Ordinal))
+            if (name.Contains(" prior ", StringComparison.Ordinal) || name.Contains(" posterior ", StringComparison.Ordinal))
             {
                 error = Math.Max(error, Math.Sqrt(Math.Max(0, exact * (1 - exact)) / Total));
             }
@@ -141,8 +141,10 @@ public sealed class WorkflowSimulationTests(ITestOutputHelper output)
             var exact = shares.GetProperty(stage);
             Add($"{stage} spread", draws.Probability(d => Statistics(i => d["y", i]).Spread >= observed.Spread),
                 exact.GetProperty("spread"));
-            Add($"{stage} gap", draws.Probability(d => Statistics(i => d["y", i]).Gap >= observed.Gap),
-                exact.GetProperty("gap"));
+            Add($"{stage} gapAtLeast", draws.Probability(d => Statistics(i => d["y", i]).Gap >= observed.Gap),
+                exact.GetProperty("gapAtLeast"));
+            Add($"{stage} gapAtMost", draws.Probability(d => Statistics(i => d["y", i]).Gap <= observed.Gap),
+                exact.GetProperty("gapAtMost"));
         }
 
         // Whole-number multiples of the variance and of the gap between the means keep ties exact.

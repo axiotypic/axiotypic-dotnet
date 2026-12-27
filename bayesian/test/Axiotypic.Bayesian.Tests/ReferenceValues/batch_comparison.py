@@ -144,7 +144,7 @@ def transforms(mass, weight, rows, frequencies):
 
 
 def shares(groups, observed_gaps):
-    """The chances of at least the observed spread and of at least each observed gap.
+    """The chance of at least the observed spread, and the chances of at least and at most each observed gap.
 
     `groups` has the probabilities of the counts and the weights of a grid, once for a rate that both processes share
     and once each for two independent rates.
@@ -181,7 +181,8 @@ def shares(groups, observed_gaps):
     distance = np.minimum(np.arange(gaps), gaps - np.arange(gaps))
     return {
         "spread": float(table[index >= observed].sum()),
-        "gap": {name: float(gap[distance >= limit].sum()) for name, limit in observed_gaps.items()},
+        "gapAtLeast": {name: float(gap[distance >= limit].sum()) for name, limit in observed_gaps.items()},
+        "gapAtMost": {name: float(gap[distance <= limit].sum()) for name, limit in observed_gaps.items()},
     }
 
 

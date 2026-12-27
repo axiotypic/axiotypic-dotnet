@@ -435,6 +435,9 @@ public class CoverageJsonSeriesValuesReaderTests
         Assert.Equal(
             [1L, -2L],
             CoverageJson.Read("[1,-2]", (ref reader) => SeriesValuesJsonReader.ReadNumberValues<long>(ref reader, 2)).ToArray());
+        Assert.Equal<NaValue<decimal>>(
+            [0m, NaValue<decimal>.Na, 1e-28m],
+            CoverageJson.Read("[0,null,10e-29]", (ref reader) => SeriesValuesJsonReader.ReadNaDecimalValues(ref reader, -1)).ToArray());
         Assert.Equal<NaInt<int>>(
             [1, NaInt<int>.Na],
             CoverageJson.Read("[1,null]", (ref reader) => SeriesValuesJsonReader.ReadNaNumberValues<NaInt<int>, int>(ref reader, -1)).ToArray());
@@ -468,6 +471,15 @@ public class CoverageJsonSeriesValuesReaderTests
         Assert.Equal<NaValue<bool>>(
             [true, NaValue<bool>.Na, false],
             CoverageJson.Read("[true,null,false]", (ref reader) => SeriesValuesJsonReader.ReadNaBooleanValues(ref reader, 3)).ToArray());
+    }
+
+    [Fact]
+    public void DecimalArrayReaderRejectsRoundingAndWrongLengths()
+    {
+        _ = Assert.Throws<JsonException>(
+            () => CoverageJson.Read("[null,1e-29]", (ref reader) => SeriesValuesJsonReader.ReadNaDecimalValues(ref reader, 2)));
+        _ = Assert.Throws<JsonException>(
+            () => CoverageJson.Read("[null,0]", (ref reader) => SeriesValuesJsonReader.ReadNaDecimalValues(ref reader, 1)));
     }
 
     [Fact]

@@ -27,7 +27,7 @@ internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
         typeof(T) == typeof(double) || typeof(T) == typeof(NaFloat<double>)
         || typeof(T) == typeof(float) || typeof(T) == typeof(NaFloat<float>)
         || typeof(T) == typeof(Half) || typeof(T) == typeof(NaFloat<Half>)
-        || typeof(T) == typeof(decimal)
+        || typeof(T) == typeof(decimal) || typeof(T) == typeof(NaValue<decimal>)
         || typeof(T) == typeof(DateTime) || typeof(T) == typeof(NaValue<DateTime>)
         || typeof(T) == typeof(DateTimeOffset) || typeof(T) == typeof(NaValue<DateTimeOffset>)
             ? new ExactEqualityComparer<T>()
@@ -54,13 +54,20 @@ internal sealed class ExactEqualityComparer<T> : IEqualityComparer<T>
             NaFloat<double> number => BitConverter.DoubleToInt64Bits(number),
             NaFloat<float> number => BitConverter.SingleToInt32Bits(number),
             NaFloat<Half> number => BitConverter.HalfToInt16Bits(number),
-            decimal number => decimal.IsNegative(number) ? ~number.Scale : number.Scale,
+            decimal number => GetDetail(number),
+            NaValue<decimal> { HasValue: true } number => GetDetail(number.Value),
             DateTime date => GetDetail(date),
             NaValue<DateTime> { HasValue: true } date => GetDetail(date.Value),
             DateTimeOffset date => date.Offset.Ticks,
             NaValue<DateTimeOffset> { HasValue: true } date => date.Value.Offset.Ticks,
             _ => 0,
         };
+    }
+
+    // Equal decimals can differ in scale, and zero can have either sign.
+    private static long GetDetail(decimal number)
+    {
+        return decimal.IsNegative(number) ? ~number.Scale : number.Scale;
     }
 
     // Kind does not tell apart the two passes of an hour that the local clock repeats, but the binary form does.

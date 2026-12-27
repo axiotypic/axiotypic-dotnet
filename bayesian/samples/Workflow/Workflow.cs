@@ -29,7 +29,7 @@ const int Draws = 2000;
 const double TargetAcceptance = 0.8;
 
 Console.WriteLine($"""
-    Each batch has ten trials. Spread and gap are inclusive upper-tail shares.
+    Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails).
     Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions.
     {Chains} chains, {Warmup} warm-up steps, {Draws} draws per chain, target acceptance {TargetAcceptance}.
     R-hat is the maximum. E-BFMI and effective sample sizes are minima.
@@ -43,14 +43,16 @@ void Run(string assignment, Func<Batch, string> label)
 {
     var group = batches.Select(row => label(row) == "A" ? 0 : 1).ToArray();
     var counts = Response.Binomial(batches.Select(row => row.Successes).ToArray(), batches.Select(row => row.Trials).ToArray());
-    var target = new ObservationTarget("y", batches.Select(row => row.Key).ToArray(),
+    var rowKeys = batches.Select(row => row.Key).ToArray();
+    var groups = new PredictionGroups(rowKeys, batches.Select(label).ToArray());
+    var target = new ObservationTarget("y", rowKeys,
         "successes per batch", $"known process with {assignment} labels");
-    var observed = Statistics(i => batches[i].Successes);
+    var observedGap = Math.Abs(batches.Sum(row => label(row) == "B" ? row.Successes : -row.Successes));
     Console.WriteLine();
-    Console.WriteLine($"{assignment} | observed gap {observed.Gap / 10:F1} | A batches " +
+    Console.WriteLine($"{assignment} | observed gap {observedGap / 10.0:F1} | A batches " +
         string.Join(" ", batches.Where(row => label(row) == "A").Select(row => row.Key)));
-    Console.WriteLine("Model | Purpose | Priors | Seed | Prior spread gap | Divergences Depth E-BFMI R-hat Bulk Tail " +
-        "| Posterior spread gap | Expected B-A | LOO ELPD | Warnings");
+    Console.WriteLine("Model | Purpose | Priors | Seed | Prior spread gap-high gap-low | Divergences Depth E-BFMI R-hat Bulk Tail " +
+        "| Posterior spread gap-high gap-low | Expected B-A | LOO ELPD | Warnings");
 
     // Reuse seeds across assignments to isolate the change of labels. Fit fresh models each time.
     var common = new Model();
@@ -89,33 +91,39 @@ void Run(string assignment, Func<Batch, string> label)
         return model;
     }
 
-    (double Spread, double Gap) Statistics(Func<int, double> value)
+    static string Check(PredictiveCheck check)
     {
-        // For two groups of ten, integer multiples of the variance and mean gap preserve ties exactly.
-        double sum = 0, squares = 0, difference = 0;
-        for (var i = 0; i < group.Length; i++)
+        // Equal group sizes let us compare totals. Integer multiples of the variance and gap keep ties exact.
+        var spread = check.Statistic(values =>
         {
-            var x = value(i);
-            sum += x;
-            squares += x * x;
-            difference += group[i] == 1 ? x : -x;
-        }
+            double sum = 0, squares = 0;
+            foreach (var value in values)
+            {
+                sum += value;
+                squares += value * value;
+            }
 
-        return ((group.Length * squares) - (sum * sum), Math.Abs(difference));
-    }
+            return (values.Length * squares) - (sum * sum);
+        });
+        var totals = check.ByGroup(values =>
+        {
+            double total = 0;
+            foreach (var value in values)
+            {
+                total += value;
+            }
 
-    string Check(Predictions draws)
-    {
-        var spread = draws.Probability(d => Statistics(i => d["y", i]).Spread >= observed.Spread);
-        var gap = draws.Probability(d => Statistics(i => d["y", i]).Gap >= observed.Gap);
-        return $"{spread:F5} {gap:F5}";
+            return total;
+        });
+        var gap = totals.Contrast("B", "A", (b, a) => Math.Abs(b - a));
+        return $"{spread.AtLeastObserved:F5} {gap.AtLeastObserved:F5} {gap.AtMostObserved:F5}";
     }
 
     PredictiveScore? Examine(string name, string purpose, string priors, ulong seed, Model builder, int maxDepth = 10)
     {
         builder.IdentifyObservations(target);
         var model = builder.Compile();
-        var prior = Check(model.Simulate(model.SamplePrior(Chains * Draws, seed), seed + 1));
+        var prior = Check(model.CheckPredictions(model.SamplePrior(Chains * Draws, seed), "y", seed + 1, groups));
         var fit = model.Sample(new NutsOptions(seed + 2)
         {
             Chains = Chains,
@@ -138,7 +146,7 @@ void Run(string assignment, Func<Batch, string> label)
             return null;
         }
 
-        var posterior = Check(model.Simulate(fit, seed + 3));
+        var posterior = Check(model.CheckPredictions(fit, "y", seed + 3, groups));
         var expected = name == "separate" ? $"{fit["difference"].Summary().Mean:F5}" : "0 structural";
         var score = model.LogLikelihood(fit, "y").Loo();
         Console.WriteLine($"{posterior} | {expected} | {score.Elpd:F5} | {score.WarningCount}");

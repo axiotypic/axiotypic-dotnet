@@ -351,8 +351,8 @@ midpoints for z from −9 to 9. The
 calculate the same scores in C# with other grids. The two agree within 1e-10.
 
 **Shares.** `shares` has the exact probabilities that the sample estimates by simulation, before and after the fit.
-`spread` is the chance that new counts vary at least as much as the data. `gap` is the chance of at least the observed
-gap between the means of A and B, ignoring its sign.
+`spread` is the chance that new counts vary at least as much as the data. `gapAtLeast` and `gapAtMost` are the chances
+of at least and at most the observed gap between the means of A and B, ignoring its sign. Both include ties.
 
 At fixed rates the batches are independent. The script takes the characteristic function of the counts of one batch,
 raises it to the number of batches, averages over the prior or the posterior, and inverts the result with a fast Fourier
