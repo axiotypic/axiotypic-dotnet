@@ -50,12 +50,11 @@ flowchart LR
 | `Axiotypic.Drawing.Text` | Record a Typography layout into a picture, preserving text and reusable glyph geometry | A labeled diagram exported to SVG |
 | `Axiotypic.Drawing.Raster` | CPU coverage, compositing, owned or borrowed pixel buffers and PNG writing. Second increment | A headless thumbnail, with no font dependency for a pre-recorded picture |
 
-The three Drawing packages live in `drawing/`. The font package lives in `typography/`. Every Axiotypic package shares
-[one version](versioning.md#one-version) and they all release together. Keep SVG in the core while it needs only
-framework APIs. The text bridge uses only the public Typography API. Typography never returns a Drawing path. It exposes
-glyph contours in font units. The bridge converts those contours once per distinct face and glyph in a picture. Raster
-and SVG consume the same recording. Keep command storage internal across the version-matched Drawing assemblies. Expose
-a new renderer interface only after implementing another backend demonstrates which operations need to be public.
+The `drawing/` family contains Drawing and Drawing.Text. Drawing.Raster belongs to the bitmap increment. The font
+package lives in `typography/`. The packages share [one version](versioning.md#one-version). Keep SVG in the core
+while it needs only framework APIs. The text bridge uses the public Typography API to get glyph contours in font units.
+It caches one path per face and glyph ID across pictures. Keep command storage internal to the Drawing assemblies.
+Consider a public renderer interface once another renderer shows which operations it needs.
 
 This costs one small bridge but avoids a cycle and keeps a font parser out of geometry-only apps.
 A single Drawing → Typography reference would be simpler if all callers needed text. Test a text-free
@@ -185,8 +184,8 @@ calculations. Neither implements the proposed libraries.
 
 ### Managed package review
 
-No dependency has been added. The [typography results](typography-evaluation.md) include
-executed comparisons. The drawing and compression entries below are metadata reviews.
+Typography uses Meziantou.Framework.Unicode for Unicode properties. The [typography results](typography-evaluation.md)
+include comparisons with other libraries. The drawing and compression entries below are metadata reviews.
 
 | Candidate | What the inspection established | Decision and next test |
 | --- | --- | --- |
