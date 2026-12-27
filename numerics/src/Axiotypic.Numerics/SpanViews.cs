@@ -25,6 +25,12 @@ internal static class SpanViews
             return values.Overlaps(destination) && !Unsafe.AreSame(in values[0], in destination[0]);
         }
 
+        return Overlaps(input, destination);
+    }
+
+    /// <summary>Checks for shared bytes, even when the elements have different sizes.</summary>
+    internal static bool Overlaps<T, TResult>(ReadOnlySpan<T> input, ReadOnlySpan<TResult> destination)
+    {
         return !input.IsEmpty && !destination.IsEmpty
             && !MatrixOutput.Before(in input[^1], in destination[0])
             && !MatrixOutput.Before(in destination[^1], in input[0]);

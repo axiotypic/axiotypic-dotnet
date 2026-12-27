@@ -89,6 +89,15 @@ public class CoverageDataMatrixCreateTests
     }
 
     [Fact]
+    public void Create_FromRows_RejectsNullRowsBeforeSizingTheMatrix()
+    {
+        var rows = new IReadOnlyList<int>[50_000];
+        rows[0] = new int[50_000];
+
+        Assert.Throws<ArgumentException>("source", () => Matrix.Create<int>(rows));
+    }
+
+    [Fact]
     public void Create_FromRowsOfEqualLength_FillsEveryCell()
     {
         IReadOnlyList<int> first = [1, 2, 3];

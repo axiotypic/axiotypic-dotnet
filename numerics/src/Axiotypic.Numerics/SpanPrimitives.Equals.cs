@@ -35,6 +35,7 @@ public static partial class SpanPrimitives
     /// the result of <see cref="IEqualityOperators{TSelf, TOther, Boolean}"/> may be different from the result
     /// of <see cref="IEquatable{T}.Equals(T)"/> provided by the type.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">The lengths differ or the destination overlaps an input span.</exception>
     public static void Equals<T>(
         scoped in ReadOnlySpan<T> x,
         scoped in ReadOnlySpan<T> y,
@@ -42,6 +43,8 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == y.Length && y.Length == destination.Length);
+        CheckDestination(x, destination);
+        CheckDestination(y, destination);
         for (var i = ComparisonKernels.Compare<T, ComparisonKernels.Equal>(x, y, destination); i < x.Length; i++)
         {
             destination[i] = x[i] == y[i];
@@ -56,6 +59,7 @@ public static partial class SpanPrimitives
     /// the result of <see cref="IEqualityOperators{TSelf, TOther, Boolean}"/> may be different from the result
     /// of <see cref="IEquatable{T}.Equals(T)"/> provided by the type.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">The lengths differ or the destination overlaps the input span.</exception>
     public static void Equals<T>(
         scoped in ReadOnlySpan<T> x,
         in T y,
@@ -63,10 +67,19 @@ public static partial class SpanPrimitives
         where T : IEqualityOperators<T, T, bool>
     {
         NumericsArgumentException.ThrowIfNot(x.Length == destination.Length);
+        CheckDestination(x, destination);
         var scalar = y;
         for (var i = ComparisonKernels.Compare<T, ComparisonKernels.Equal>(x, scalar, destination); i < x.Length; i++)
         {
             destination[i] = x[i] == scalar;
+        }
+    }
+
+    private static void CheckDestination<T>(ReadOnlySpan<T> input, ReadOnlySpan<bool> destination)
+    {
+        if (SpanViews.Overlaps(input, destination))
+        {
+            throw new NumericsArgumentException("The destination overlaps an input.", nameof(destination));
         }
     }
 

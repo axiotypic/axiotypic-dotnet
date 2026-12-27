@@ -6,6 +6,18 @@ namespace Axiotypic.Numerics;
 public sealed class ReadOnlyDataFrameExtensionsTests
 {
     [Fact]
+    public void AFailedLookupEscapesAndShortensTheNameOnlyInTheMessage()
+    {
+        var name = "line\nbreak\u2028" + new string('x', 80);
+        var column = ReadOnlySeries.Create([1], name);
+        Assert.Same(column, ReadOnlyDataFrame.Create(column).GetRequiredNamedSeries(name));
+
+        var error = Assert.Throws<KeyNotFoundException>(() => ReadOnlyDataFrame.Empty.GetRequiredNamedSeries(name));
+        Assert.Contains(@"line\u000abreak\u2028", error.Message, StringComparison.Ordinal);
+        Assert.Contains("...'", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void GetRequiredNamedSeriesWithElementType_WithValidSeries_ShouldReturnTypedSeries()
     {
         // Arrange
