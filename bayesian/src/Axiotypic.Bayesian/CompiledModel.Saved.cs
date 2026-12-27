@@ -53,9 +53,14 @@ public sealed partial class CompiledModel
             throw Mismatch($"'{block.Name}' has the transform {block.Transform} in the model and {saved.Transform} in the file.");
         }
 
-        if (!block.ColumnTransforms.AsSpan().SequenceEqual(saved.ColumnTransforms))
+        if (saved.Bounds != block.Bounds)
         {
-            throw Mismatch($"The columns of '{block.Name}' have different transforms in the file.");
+            throw Mismatch($"'{block.Name}' has different bounds in the model and the file.");
+        }
+
+        if (!block.ColumnSupports.AsSpan().SequenceEqual(saved.ColumnSupports))
+        {
+            throw Mismatch($"The columns of '{block.Name}' have different transforms or bounds in the file.");
         }
 
         if (!SameSchema(block.Schema, saved.Schema))

@@ -43,8 +43,8 @@ public sealed partial class UpdateModel
         {
             var variable = _source[name];
             var node = _graph.UpdateInput(variable.Length, variable.Dimension);
-            // A beta value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
-            var value = variable.ColumnTransforms is { } transforms ? Model.FittedColumns(node, transforms)
+            // A unit interval value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
+            var value = variable.ColumnSupports is { } supports ? Model.FittedColumns(node, supports)
                 : variable.KeepsLogOdds ? Functions.Logistic(node) : node;
             input = (value, node.Offset);
             _inputs.Add(name, input);

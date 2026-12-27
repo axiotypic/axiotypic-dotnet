@@ -874,7 +874,8 @@ Use separate `Parameter` declarations when one coefficient needs to depend on an
 The sampler coordinates here are the intercept and the **log** slope. The density includes each change of variables.
 `model.Compile().Parameters[0].TransformAt(1)` gives `ParameterTransform.Log`. In prior and posterior draws,
 `draws["beta"].Draws(1)` gives the positive slope. A saved mixed block keeps the transforms in column order and the
-original coordinates. After loading, use the schema from `FittedCoefficients("beta")` for new rows.
+original coordinates. For a `Uniform(2, 5)` slope, `LowerBoundAt(1)` and `UpperBoundAt(1)` give 2 and 5 even when the
+intercept has different bounds. After loading, use the schema from `FittedCoefficients("beta")` for new rows.
 
 ### Which prediction do you need?
 

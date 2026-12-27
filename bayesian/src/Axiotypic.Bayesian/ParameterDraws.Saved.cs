@@ -119,7 +119,7 @@ public sealed partial class VariableDraws
         _values = values;
         _positions = coordinates;
         KeepsLogOdds = block.Transform == ParameterTransform.Logit;
-        ColumnTransforms = block.ColumnTransforms;
+        ColumnSupports = block.ColumnSupports;
     }
 
     internal double[] PackValues() => Pack(_values, DrawsPerChain * Length);

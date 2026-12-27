@@ -47,7 +47,7 @@ public sealed partial class Posterior : ParameterDraws
                 for (var j = 0; j < model.Parameters.Count; j++)
                 {
                     var block = model.Parameters[j];
-                    variables[j].Store(chain.Index, draw, position.Slice(block.Offset, block.Length), block.Transform);
+                    variables[j].Store(chain.Index, draw, position.Slice(block.Offset, block.Length), block.Transform, block.Bounds);
                 }
 
                 model.EvaluateOutputs(position, scratch, variables, chain.Index, draw, model.Parameters.Count);

@@ -145,6 +145,50 @@ public sealed class ColumnPriorTests
         }
     }
 
+    [Theory]
+    [InlineData(2, 5)]
+    [InlineData(-4, -1)]
+    public void UniformPriorsKeepEachColumnsBounds(double lower, double upper)
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
+        var schema = design.Schema;
+        Model Regression(double end)
+        {
+            var model = new Model();
+            var beta = model.CoefficientsByColumn("beta", schema,
+                [(schema.Columns[1], new Uniform(lower, end))], new Uniform(2, 5));
+            model.Deterministic("means", Functions.Dot(design, beta));
+            return model;
+        }
+
+        var model = Regression(upper);
+        var block = Assert.Single(model.Compile().Parameters);
+        Assert.Equal(lower == 2 ? ParameterTransform.ScaledLogit : ParameterTransform.Mixed, block.Transform);
+        Assert.Equal(ParameterTransform.ScaledLogit, block.TransformAt(1));
+        Assert.Equal(2, block.LowerBoundAt(0));
+        Assert.Equal(5, block.UpperBoundAt(0));
+        Assert.Equal(lower, block.LowerBoundAt(1));
+        Assert.Equal(upper, block.UpperBoundAt(1));
+
+        var saved = Reload(model.SamplePrior(16, 8, Token));
+        var intercepts = saved["beta"].Draws(0);
+        var slopes = saved["beta"].Draws(1);
+        Assert.All(intercepts, value => Assert.InRange(value, 2, 5));
+        Assert.All(slopes, value => Assert.InRange(value, lower, upper));
+        var means = model.PredictExpectedResponse(saved, Token)["means"];
+        Assert.Equal(intercepts, means.Draws(0));
+        Assert.Equal(intercepts.Zip(slopes, (a, b) => a + b), means.Draws(1));
+        var changed = Regression(upper + 1);
+        Assert.Throws<ArgumentException>(() => changed.PredictExpectedResponse(saved, Token));
+
+        var batch = saved.BeginUpdate();
+        var fitted = batch.FittedCoefficients("beta");
+        batch.Deterministic("slope", Functions.Gather(fitted.Values, [1]));
+        batch.Observe("y", new Normal(Functions.Gather(fitted.Values, [0]), 1), [3d]);
+        var updated = batch.Update(smooth: false, cancellationToken: Token);
+        Assert.Equal(slopes, updated["slope"].Draws());
+    }
+
     [Fact]
     public void ACategoryWithARoundedProbabilityRetainsItsLogOddsAfterReload()
     {

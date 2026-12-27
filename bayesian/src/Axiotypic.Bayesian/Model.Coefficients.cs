@@ -47,34 +47,33 @@ public sealed partial class Model
         }
 
         // Finish checking the entire block before reserving its name or adding any factors.
-        var transforms = new ParameterTransform[ordered.Length];
+        var supports = new Support[ordered.Length];
         for (var i = 0; i < ordered.Length; i++)
         {
             ordered[i] ??= defaultPrior ?? throw new ArgumentException($"Column {i} has no prior.", nameof(priors));
-            transforms[i] = TransformOf(ordered[i].Support);
+            supports[i] = ordered[i].Support;
         }
 
-        var mixed = transforms.AsSpan().ContainsAnyExcept(transforms[0]);
-        var transform = mixed ? ParameterTransform.Mixed : transforms[0];
-        var coordinates = Declare(name, dimension, transform, new ParameterPrior(Columns: ordered), schema,
-            mixed ? transforms : null);
+        var mixed = supports.AsSpan().ContainsAnyExcept(supports[0]);
+        var coordinates = Declare(name, dimension, new ParameterPrior(Columns: ordered), schema,
+            mixed ? supports : null);
         var values = new Expr[ordered.Length];
         for (var i = 0; i < ordered.Length; i++)
         {
             var coordinate = Functions.Gather(coordinates, [i]);
-            values[i] = FromCoordinates(coordinate, transforms[i]);
+            values[i] = supports[i].Values(coordinate);
             AddFactor(ordered[i].LogDensity(coordinate, values[i]));
         }
 
-        return new CoefficientExpr(schema, mixed ? Functions.Concat(values) : FromCoordinates(coordinates, transform));
+        return new CoefficientExpr(schema, mixed ? Functions.Concat(values) : supports[0].Values(coordinates));
     }
 
-    internal static Expr FittedColumns(Expr coordinates, ParameterTransform[] transforms)
+    internal static Expr FittedColumns(Expr coordinates, Support[] supports)
     {
-        var values = new Expr[transforms.Length];
+        var values = new Expr[supports.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            values[i] = FromCoordinates(Functions.Gather(coordinates, [i]), transforms[i]);
+            values[i] = supports[i].Values(Functions.Gather(coordinates, [i]));
         }
 
         return Functions.Concat(values);

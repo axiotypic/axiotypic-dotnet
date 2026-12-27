@@ -219,10 +219,10 @@ public sealed partial class CompiledModel
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
                     {
-                        var transform = Model.TransformOf(distribution.Support);
+                        var support = distribution.Support;
                         foreach (ref var value in values)
                         {
-                            value = VariableDraws.FromCoordinate(value, transform);
+                            value = VariableDraws.FromCoordinate(value, support.Transform, support.Bounds);
                         }
                     }
 
@@ -438,7 +438,7 @@ public sealed partial class CompiledModel
             law.Law!.Generate(position, workspace, values, rng, chain, draw);
         }
 
-        variable.Store(chain, draw, values, block.Transform);
+        variable.Store(chain, draw, values, block.Transform, block.Bounds);
     }
 
     // A forward-only plan. It never evaluates the likelihood or allocates gradient storage.
