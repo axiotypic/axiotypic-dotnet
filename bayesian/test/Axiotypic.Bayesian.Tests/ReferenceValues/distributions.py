@@ -46,6 +46,21 @@ BETA_BINOMIAL = [
     (0, 1, 1e-20, 1e-40), (4, 9, 1e-20, 1e-40), (0, LARGEST_COUNT, 1e-300, 1e-305), (3, 10, 2.0, 1e305),
 ]  # fmt: skip
 
+# Counts, then one shape for each.
+DIRICHLET_MULTINOMIAL = [
+    ((4, 1, 2, 5), (2.0, 3.0, 0.5, 1.5)), ((0, 3, 0, 4), (0.7, 0.2, 1.1, 4.0)), ((3, 7), (2.0, 3.0)),
+    ((12, 0, 0, 0), (2.0, 3.0, 0.5, 1.5)), ((0, 0, 0, 12), (2.0, 3.0, 0.5, 1.5)), ((0, 1, 0), (0.7, 0.2, 1.1)),
+    ((0, 1, 0, 0, 2, 0, 0, 1), (0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3)),
+    ((0, 0, 0, 0), (2.0, 3.0, 0.5, 1.5)), ((0, 0, 0), (1e-300, 1.5, 1e300)),
+    ((1, 0, 3), (1e-10, 2.0, 1e-5)), ((0, 0, 3), (1e-10, 1e-10, 1e-10)), ((2, 1, 3), (1e-300, 1.5, 1.0)),
+    ((2, 4, 0), (1.0, 1e-200, 1e-200)), ((5, 1, 0, 2), (1e-200, 1e-200, 1e-200, 1e-200)),
+    ((1, 2, 3), (1.0, 1e-20, 1e20)), ((1000, 0, 0, 0), (0.01, 1e6, 1.0, 1.0)), ((3, 2, 1), (1e100, 2e100, 1e99)),
+    ((300, 200, 500), (40.0, 30.0, 90.0)), ((300, 200, 500), (1e15, 3e15, 2e15)),
+    ((1_000_000, 2_000_000, 500_000), (1e12, 2e12, 5e11)),
+    ((LARGEST_COUNT // 3, LARGEST_COUNT // 3, LARGEST_COUNT // 3), (0.4, 0.9, 2.0)),
+    ((LARGEST_COUNT // 3, 0, LARGEST_COUNT // 2), (1e9, 2e9, 1e9)),
+]  # fmt: skip
+
 # Successes, trials and the probability.
 BINOMIAL_PROBABILITY = [
     (3, 10, 0.3), (0, 10, 0.3), (10, 10, 0.3), (0, 1, 0.5), (1, 1, 0.5), (3, 10, 1e-300), (0, 10, 1e-300),
@@ -176,13 +191,10 @@ def beta_case(alpha, beta, logit):
     )
 
 
-def beta_binomial_case(successes, trials, alpha, beta):
-    a, b, k, m = mpf(alpha), mpf(beta), mpf(successes), mpf(trials - successes)
+def beta_binomial_scales(a, b, k, m):
+    """The scales of the log probability and of its derivatives for both shapes."""
     shapes, n = a + b, k + m
     total = shapes + n
-    value = loggamma(n + 1) - loggamma(k + 1) - loggamma(m + 1)
-    value += loggamma(a + k) + loggamma(b + m) - loggamma(total)
-    value += loggamma(shapes) - loggamma(a) - loggamma(b)
     cells = [
         (a, (a + k) * shapes / total),
         (b, (b + m) * shapes / total),
@@ -190,23 +202,62 @@ def beta_binomial_case(successes, trials, alpha, beta):
         (m, (b + m) * n / total),
     ]
     excess = fabs(k * b - m * a) / total
+    logs = sum(fabs(log(z)) for z in (a, b, shapes, a + k, b + m, total, n))
+    # What is left of the reciprocals in the digamma values after the large ones cancel.
+    reciprocals = [b / (a * shapes) if k else n / (shapes * total), a / (b * shapes) if m else n / (shapes * total)]
+    return 1 + logs + sum(misfit(o, e) for o, e in cells), [
+        r + remainder_size(o) + excess / o + fabs(log(e / o)) for r, (o, e) in zip(reciprocals, cells[:2], strict=True)
+    ]
+
+
+def beta_binomial_case(successes, trials, alpha, beta):
+    a, b, k, m = mpf(alpha), mpf(beta), mpf(successes), mpf(trials - successes)
+    shapes, n = a + b, k + m
+    total = shapes + n
+    value = loggamma(n + 1) - loggamma(k + 1) - loggamma(m + 1)
+    value += loggamma(a + k) + loggamma(b + m) - loggamma(total)
+    value += loggamma(shapes) - loggamma(a) - loggamma(b)
     name = f"successes={successes} trials={trials} alpha={alpha!r} beta={beta!r}"
     if max(alpha, beta, trials) <= 1e4 and min(alpha, beta) >= 1e-3:
         check(name, value, stats.betabinom.logpmf(successes, trials, alpha, beta))
-    logs = sum(fabs(log(z)) for z in (a, b, shapes, a + k, b + m, total, n))
     common = psi(0, shapes) - psi(0, total)
-    # What is left of the reciprocals in the digamma values after the large ones cancel.
-    reciprocals = [b / (a * shapes) if k else n / (shapes * total), a / (b * shapes) if m else n / (shapes * total)]
+    scale, scales = beta_binomial_scales(a, b, k, m)
     return case(
         name,
         [successes, trials, alpha, beta],
         value,
-        1 + logs + sum(misfit(o, e) for o, e in cells),
+        scale,
         [psi(0, a + k) - psi(0, a) + common, psi(0, b + m) - psi(0, b) + common],
-        [
-            r + remainder_size(o) + excess / o + fabs(log(e / o))
-            for r, (o, e) in zip(reciprocals, cells[:2], strict=True)
-        ],
+        scales,
+    )
+
+
+def dirichlet_multinomial_case(counts, shapes):
+    k, a = [mpf(count) for count in counts], [mpf(shape) for shape in shapes]
+    n, total = sum(k), sum(a)
+    value = loggamma(n + 1) + loggamma(total) - loggamma(total + n)
+    value += sum(loggamma(s + c) - loggamma(s) - loggamma(c + 1) for c, s in zip(k, a, strict=True))
+    common = psi(0, total) - psi(0, total + n)
+    name = f"counts={list(counts)} shapes={list(shapes)}"
+    if n and max(*shapes, n) <= 1e4 and min(shapes) >= 1e-3:
+        check(name, value, stats.dirichlet_multinomial.logpmf(counts, shapes, sum(counts)))
+    # Each category against all the later ones is a beta-binomial. A derivative adds up those of its own pair and of
+    # every earlier one. A pair with no counts adds exactly zero.
+    scale, scales = mpf(0), [mpf(0)] * len(a)
+    for j in range(len(a) - 1):
+        rest = sum(k[j + 1 :])
+        if k[j] + rest == 0:
+            continue
+        pair, (first, later) = beta_binomial_scales(a[j], sum(a[j + 1 :]), k[j], rest)
+        scale += pair
+        scales = [s + (0 if i < j else first if i == j else later) for i, s in enumerate(scales)]
+    return case(
+        name,
+        [*counts, *shapes],
+        value,
+        scale,
+        [psi(0, s + c) - psi(0, s) + common for c, s in zip(k, a, strict=True)],
+        scales,
     )
 
 
@@ -336,6 +387,7 @@ def main():
         "logGamma": [gamma_case(z) for z in GAMMA],
         "beta": [beta_case(*c) for c in BETA],
         "betaBinomial": [beta_binomial_case(*c) for c in BETA_BINOMIAL],
+        "dirichletMultinomial": [dirichlet_multinomial_case(*c) for c in DIRICHLET_MULTINOMIAL],
         "binomialProbability": [binomial_case(*c, is_logit=False) for c in BINOMIAL_PROBABILITY],
         "binomialLogit": [binomial_case(*c, is_logit=True) for c in BINOMIAL_LOGIT],
         "poissonRate": [poisson_case(*c, is_log=False) for c in POISSON_RATE],

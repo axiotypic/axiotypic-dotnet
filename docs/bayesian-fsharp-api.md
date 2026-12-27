@@ -285,9 +285,11 @@ observeValues             : string -> RealDistribution -> float array -> Step<un
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeSuccesses          : string -> SuccessDistribution -> BinomialResponse -> Step<unit>
 observeCounts             : string -> CountDistribution -> PoissonResponse -> Step<unit>
+observeCategories         : string -> CategoryDistribution -> CountTable -> Step<unit>
 outcomeValues             : string -> RealDistribution -> int -> Step<unit>
 outcomeSuccesses          : string -> SuccessDistribution -> int array -> Step<unit>
 outcomeCounts             : string -> CountDistribution -> int -> Step<unit>
+outcomeCategories         : string -> CategoryDistribution -> string seq -> int array -> Step<unit>
 outcome                   : string -> RegressionSpec -> DesignMatrix -> CoefficientExpr -> OutcomeOptions -> Step<unit>
 
 gaussianProcess           : string -> float array -> Expr -> Expr -> Step<GaussianProcess>
@@ -335,6 +337,10 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   [counts that vary more](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
 - `observeCounts` takes any `CountDistribution`, such as a `Poisson` whose rate is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
+- `observeCategories` takes a `DirichletMultinomial`, for [known totals that are divided among
+  categories](../bayesian/src/Axiotypic.Bayesian/README.md#divide-totals-among-categories). Give it a list of shapes. F#
+  does not convert arithmetic to a `DistributionInput`, but a list of expressions can hold it. `outcomeCategories` copies
+  its names and totals when the step is created.
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).

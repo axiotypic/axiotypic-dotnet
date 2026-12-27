@@ -11,6 +11,7 @@ Axiotypic.Bayesian.BetaBinomial
 Axiotypic.Bayesian.BetaBinomial.BetaBinomial(Axiotypic.Bayesian.DistributionInput alpha, Axiotypic.Bayesian.DistributionInput beta) -> void
 Axiotypic.Bayesian.Binomial
 Axiotypic.Bayesian.Binomial.Binomial(Axiotypic.Bayesian.DistributionInput probability) -> void
+Axiotypic.Bayesian.CategoryDistribution
 Axiotypic.Bayesian.ChainDiagnostics
 Axiotypic.Bayesian.CholeskyExpr
 Axiotypic.Bayesian.CholeskyExpr.Order.get -> int
@@ -61,6 +62,9 @@ Axiotypic.Bayesian.Dimension.Groups.get -> Axiotypic.Modeling.GroupIndex?
 Axiotypic.Bayesian.Dimension.Kernel.get -> Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel?
 Axiotypic.Bayesian.Dimension.Length.get -> int
 Axiotypic.Bayesian.Dimension.Name.get -> string!
+Axiotypic.Bayesian.DirichletMultinomial
+Axiotypic.Bayesian.DirichletMultinomial.DirichletMultinomial(params Axiotypic.Bayesian.DistributionInput[]! shapes) -> void
+Axiotypic.Bayesian.DirichletMultinomial.DirichletMultinomial(System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.Expr!>! shapes) -> void
 Axiotypic.Bayesian.DistributionInput
 Axiotypic.Bayesian.DistributionInput.DistributionInput() -> void
 Axiotypic.Bayesian.DistributionInput.Equals(Axiotypic.Bayesian.DistributionInput other) -> bool
@@ -181,12 +185,14 @@ Axiotypic.Bayesian.Model.GaussianProcess(string! name, System.ReadOnlySpan<doubl
 Axiotypic.Bayesian.Model.GroupEffects(string! name, Axiotypic.Modeling.VaryingBlock! block, Axiotypic.Bayesian.GaussianGroupPrior! prior) -> Axiotypic.Bayesian.GroupEffect!
 Axiotypic.Bayesian.Model.LogLikelihood(Axiotypic.Bayesian.Posterior! source, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 Axiotypic.Bayesian.Model.Model() -> void
+Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CategoryDistribution! distribution, Axiotypic.Modeling.CountTable! counts) -> void
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, Axiotypic.Modeling.PoissonResponse! counts) -> void
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<double> observed) -> void
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Bayesian.SuccessDistribution! distribution, Axiotypic.Modeling.BinomialResponse! counts) -> void
 Axiotypic.Bayesian.Model.Observe(string! name, Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Bayesian.CoefficientExpr! coefficients, Axiotypic.Bayesian.Expr? standardDeviation = null, Axiotypic.Bayesian.Expr? additionalPredictor = null, System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.GroupEffect!>? varying = null) -> void
 Axiotypic.Bayesian.Model.Observe<T>(string! name, Axiotypic.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<T> observed) -> void
 Axiotypic.Bayesian.Model.ObserveGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, System.ReadOnlySpan<double> observed, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance, Axiotypic.Bayesian.Expr! noiseVariance, Axiotypic.Bayesian.Expr? mean = null, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential, double jitter = 0) -> void
+Axiotypic.Bayesian.Model.Outcome(string! name, Axiotypic.Bayesian.CategoryDistribution! distribution, System.ReadOnlySpan<int> totals, System.Collections.Generic.IReadOnlyList<string!>! categories) -> void
 Axiotypic.Bayesian.Model.Outcome(string! name, Axiotypic.Bayesian.CountDistribution! distribution, int count) -> void
 Axiotypic.Bayesian.Model.Outcome(string! name, Axiotypic.Bayesian.RealDistribution! distribution, int count) -> void
 Axiotypic.Bayesian.Model.Outcome(string! name, Axiotypic.Bayesian.SuccessDistribution! distribution, System.ReadOnlySpan<int> trials) -> void
@@ -233,12 +239,14 @@ Axiotypic.Bayesian.ModelScope.Deterministic(string! name, Axiotypic.Bayesian.Exp
 Axiotypic.Bayesian.ModelScope.FreeParameter(string! name, Axiotypic.Bayesian.Dimension? dimension = null) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.ModelScope.GaussianProcess(string! name, System.ReadOnlySpan<double> inputs, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential, double jitter = 0) -> Axiotypic.Bayesian.GaussianProcess!
 Axiotypic.Bayesian.ModelScope.GroupEffects(string! name, Axiotypic.Modeling.VaryingBlock! block, Axiotypic.Bayesian.GaussianGroupPrior! prior) -> Axiotypic.Bayesian.GroupEffect!
+Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CategoryDistribution! distribution, Axiotypic.Modeling.CountTable! counts) -> void
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, Axiotypic.Modeling.PoissonResponse! counts) -> void
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<double> observed) -> void
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Bayesian.SuccessDistribution! distribution, Axiotypic.Modeling.BinomialResponse! counts) -> void
 Axiotypic.Bayesian.ModelScope.Observe(string! name, Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Bayesian.CoefficientExpr! coefficients, Axiotypic.Bayesian.Expr? standardDeviation = null, Axiotypic.Bayesian.Expr? additionalPredictor = null, System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.GroupEffect!>? varying = null) -> void
 Axiotypic.Bayesian.ModelScope.Observe<T>(string! name, Axiotypic.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<T> observed) -> void
 Axiotypic.Bayesian.ModelScope.ObserveGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, System.ReadOnlySpan<double> observed, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance, Axiotypic.Bayesian.Expr! noiseVariance, Axiotypic.Bayesian.Expr? mean = null, Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel kernel = Axiotypic.Numerics.GaussianProcesses.GaussianProcessKernel.SquaredExponential, double jitter = 0) -> void
+Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.CategoryDistribution! distribution, System.ReadOnlySpan<int> totals, System.Collections.Generic.IReadOnlyList<string!>! categories) -> void
 Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.CountDistribution! distribution, int count) -> void
 Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.RealDistribution! distribution, int count) -> void
 Axiotypic.Bayesian.ModelScope.Outcome(string! name, Axiotypic.Bayesian.SuccessDistribution! distribution, System.ReadOnlySpan<int> trials) -> void
@@ -585,11 +593,13 @@ Axiotypic.Bayesian.UpdateModel.Fitted(string! name) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.UpdateModel.FittedCoefficients(string! name) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.UpdateModel.FittedCurve(string! name, System.ReadOnlySpan<double> inputs) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
 Axiotypic.Bayesian.UpdateModel.FittedCurve<T>(string! name, System.ReadOnlySpan<T> inputs) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
+Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CategoryDistribution! distribution, Axiotypic.Modeling.CountTable! counts) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.CountDistribution! distribution, Axiotypic.Modeling.PoissonResponse! counts) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<double> observed) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Bayesian.SuccessDistribution! distribution, Axiotypic.Modeling.BinomialResponse! counts) -> void
 Axiotypic.Bayesian.UpdateModel.Observe(string! name, Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Bayesian.CoefficientExpr! coefficients, Axiotypic.Bayesian.Expr? standardDeviation = null, Axiotypic.Bayesian.Expr? additionalPredictor = null) -> void
 Axiotypic.Bayesian.UpdateModel.Observe<T>(string! name, Axiotypic.Bayesian.RealDistribution! distribution, System.ReadOnlySpan<T> observed) -> void
+Axiotypic.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Bayesian.CategoryDistribution! distribution, System.ReadOnlySpan<int> totals, System.Collections.Generic.IReadOnlyList<string!>! categories) -> void
 Axiotypic.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Bayesian.CountDistribution! distribution, int count) -> void
 Axiotypic.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Bayesian.RealDistribution! distribution, int count) -> void
 Axiotypic.Bayesian.UpdateModel.Outcome(string! name, Axiotypic.Bayesian.SuccessDistribution! distribution, System.ReadOnlySpan<int> trials) -> void

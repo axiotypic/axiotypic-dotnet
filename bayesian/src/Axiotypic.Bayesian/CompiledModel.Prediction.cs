@@ -93,7 +93,7 @@ public sealed partial class CompiledModel
         ArgumentNullException.ThrowIfNull(source);
         cancellationToken.ThrowIfCancellationRequested();
         var outputCount = seed.HasValue ? 0 : Outputs.Count;
-        var variables = new VariableDraws[outputCount + _outcomes.Length];
+        var variables = new VariableDraws[outputCount + _outcomes.Sum(outcome => outcome.Variables.Length)];
         if (variables.Length == 0)
         {
             throw new InvalidOperationException("Declare outcomes or observations before simulation, or outputs for prediction.");
@@ -109,14 +109,18 @@ public sealed partial class CompiledModel
         var laws = new Law[_outcomes.Length];
         var size = seed.HasValue ? 0 : OutputWorkspaceLength;
         var length = 0;
+        var next = outputCount;
         for (var i = 0; i < laws.Length; i++)
         {
             var outcome = _outcomes[i];
             laws[i] = new Law(outcome, seed.HasValue);
             size = Math.Max(size, laws[i].Size);
-            length = Math.Max(length, outcome.Length);
-            variables[outputCount + i] = new VariableDraws(source.Chains, source.Draws, outcome.Name,
-                outcome.Length, new Dimension("observation", outcome.Length), null, !seed.HasValue);
+            length = Math.Max(length, checked(outcome.Length * outcome.Variables.Length));
+            foreach (var name in outcome.Variables)
+            {
+                variables[next++] = new VariableDraws(source.Chains, source.Draws, name,
+                    outcome.Length, new Dimension("observation", outcome.Length), null, !seed.HasValue);
+            }
         }
 
         var groupCount = laws.Length == 0 ? 0 : laws.Max(law => law.GroupSlots);
@@ -194,10 +198,10 @@ public sealed partial class CompiledModel
                     EvaluateOutputs(position, workspace, variables, chain, draw, 0);
                 }
 
+                next = outputCount;
                 for (var i = 0; i < laws.Length; i++)
                 {
-                    var variable = variables[outputCount + i];
-                    var values = buffer.AsSpan(0, variable.Length);
+                    var values = buffer.AsSpan(0, _outcomes[i].Length * _outcomes[i].Variables.Length);
                     var noise = _outcomes[i].UseDrawStream ? future : rng;
                     laws[i].Generate(position, workspace, values, noise, chain, draw, innovations);
                     if (noise is not null && _outcomes[i].Distribution is { } distribution)
@@ -209,7 +213,10 @@ public sealed partial class CompiledModel
                         }
                     }
 
-                    variable.Store(chain, draw, values, ParameterTransform.Identity);
+                    for (; !values.IsEmpty; values = values[_outcomes[i].Length..])
+                    {
+                        variables[next++].Store(chain, draw, values[.._outcomes[i].Length], ParameterTransform.Identity);
+                    }
                 }
             }
         }
@@ -416,16 +423,20 @@ public sealed partial class CompiledModel
         private readonly Step[] _plan;
         private readonly int[] _offsets;
         private readonly double[] _inputs;
+        private readonly double[] _row;
 
         internal Law(OutcomeSpec spec, bool draws)
         {
             _spec = spec;
             _inputs = new double[spec.Inputs.Length];
+            _row = new double[spec.Categories?.CategoryCount ?? 0];
             // A random value needs no mean, which can overflow on its own. The mean of a count must fit an integer.
+            // Categories calculate their means from the inputs.
             // Only compile the process hyperparameters, never its observed residuals.
-            Expr[] inputs = spec.Inputs.Length != 0
-                    ? draws && spec.Counts is null ? spec.Inputs : [.. spec.Inputs, spec.Mean]
-                : spec.ProcessTerms?.Right is { } parameters ? [spec.Mean, parameters] : [spec.Mean];
+            Expr[] inputs = spec.Mean is not { } mean ? spec.Inputs
+                : spec.Inputs.Length != 0
+                    ? draws && spec.Counts is null ? spec.Inputs : [.. spec.Inputs, mean]
+                : spec.ProcessTerms?.Right is { } parameters ? [mean, parameters] : [mean];
             _plan = CompileSteps(inputs, out var size, out _, out _offsets);
             Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? 0));
             foreach (var step in _plan)
@@ -471,7 +482,7 @@ public sealed partial class CompiledModel
 
             if (_spec.ProcessTerms?.Process is { } process)
             {
-                var mean = workspace.Slice(_offsets[0], _spec.Mean.Length);
+                var mean = workspace.Slice(_offsets[0], _spec.Mean!.Length);
                 if (mean.Length == 1)
                 {
                     values.Fill(mean[0]);
@@ -499,6 +510,12 @@ public sealed partial class CompiledModel
             if (_spec.Successes is { } successes)
             {
                 GenerateSuccesses(successes, _spec.Trials!, workspace, values, rng, chain, draw);
+                return;
+            }
+
+            if (_spec.Categories is { } categories)
+            {
+                GenerateCategories(categories, _spec.Trials!, workspace, values, rng, chain, draw);
                 return;
             }
 
@@ -535,6 +552,34 @@ public sealed partial class CompiledModel
             }
         }
 
+        // The values hold every row of the first category, then every row of the next.
+        private void GenerateCategories(CategoryDistribution distribution, int[] totals, ReadOnlySpan<double> workspace,
+            Span<double> values, IRandomSource? rng, int chain, int draw)
+        {
+            for (var i = 0; i < totals.Length; i++)
+            {
+                ReadInputs(distribution.Inputs, workspace, _offsets, _inputs, i);
+                if (!distribution.Accepts(_inputs))
+                {
+                    throw Refused(distribution.InputName, _spec.Name, chain, draw, i);
+                }
+
+                if (rng is null)
+                {
+                    distribution.Expect(_inputs, totals[i], _row);
+                }
+                else
+                {
+                    distribution.Draw(_inputs, totals[i], rng, _row);
+                }
+
+                for (var j = 0; j < _row.Length; j++)
+                {
+                    values[(j * totals.Length) + i] = _row[j];
+                }
+            }
+        }
+
         private void GenerateCounts(CountDistribution distribution, ReadOnlySpan<double> workspace, Span<double> values,
             IRandomSource? rng, int chain, int draw)
         {
@@ -559,6 +604,6 @@ public sealed partial class CompiledModel
 
         // The mean comes after the inputs of the distribution.
         private double Mean(ReadOnlySpan<double> workspace, int row) =>
-            workspace[_offsets[^1] + (_spec.Mean.Length == 1 ? 0 : row)];
+            workspace[_offsets[^1] + (_spec.Mean!.Length == 1 ? 0 : row)];
     }
 }

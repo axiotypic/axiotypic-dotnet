@@ -596,9 +596,9 @@ let priors =
     }
 ```
 
-`Binomial`, `BetaBinomial` and `Poisson` describe counts, so they cannot be a prior. That mistake does not compile. To
-give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one,
-such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+`Binomial`, `BetaBinomial`, `DirichletMultinomial` and `Poisson` describe counts, so they cannot be a prior. That mistake
+does not compile. To give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as
+`Parameter`. A positive one, such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
 
 ### Pair the inputs of a distribution
 
@@ -886,6 +886,47 @@ row the two models are the same, so the data cannot tell you α + β.
   [explained above](#use-log-normal-and-beta-priors). The same form works for `spec.PredictMean(beta)`.
 - Use [leave-one-out scores](#compare-predictive-accuracy) to compare this model with a binomial model.
 
+## Divide totals among categories
+
+Some counts divide a known total among more than two categories. `DirichletMultinomial` extends the beta-binomial to them.
+It gives each row its own shares from a Dirichlet distribution, and then removes those shares from the model by
+integration.
+
+In this example a child knows some words on each of four visits. The child signs a word, says it, or does both. The two
+parameters `signs` and `speech` are the log odds of the first two categories against the third.
+
+```csharp
+var words = CountTable.FromColumns(["sign", "speech", "both"], [4, 3, 2, 0], [1, 5, 12, 0], [2, 4, 9, 0]);
+var vocabulary = new Model();
+var signs = vocabulary.Parameter("signs", new Normal(0, 1));
+var speech = vocabulary.Parameter("speech", new Normal(0, 1));
+var concentration = vocabulary.Parameter("concentration", new LogNormal(1, 1));
+var each = concentration / (Functions.Exp(signs) + Functions.Exp(speech) + 1);
+var shapes = new DirichletMultinomial(Functions.Exp(signs) * each, Functions.Exp(speech) * each, each);
+vocabulary.Observe("words", shapes, words);
+vocabulary.Outcome("next", shapes, totals: [20], words.Categories);
+```
+
+For a total n and shapes α₁, α₂, … with the sum A, the mean count of category j is nαⱼ/A. With p = αⱼ/A, its variance is
+n p (1 − p)(A + n)/(A + 1). As A grows, the counts approach a multinomial distribution. To set the mean shares and A
+separately, multiply each share by A, as here.
+
+- Give one shape for each category, in the order of the table. Each has one value for all rows or one per row. The checks
+  are those of `Beta`. To use the elements of one vector as the shapes, select each with `Functions.Gather`.
+- The shapes can also be a list of expressions, such as one that a program builds.
+- `CountTable` comes from Modeling. It refuses a missing count. The total of a row can be up to 2,147,483,647.
+- **Results.** One row is one observation. `LogLikelihood("words")` therefore has one term per row, and
+  [leave-one-out scores](#compare-predictive-accuracy) leave out whole rows. The log probability includes every constant.
+- **Predictions.** `PredictExpectedResponse` and `Simulate` return one variable for each category, with one element per
+  row. Its name is that of the observations, a dot and the category, such as `words.both`. The simulated counts of a row
+  always add up to its total. These names must be free when you call `Observe` or `Outcome`.
+- **Rows with a total of zero.** The log probability is exactly 0, so such a row changes neither the density nor the
+  gradient. Its shapes must still be positive. The simulated counts are 0.
+- **Fewer categories.** Leave out the counts and the shape of one category to describe how the rest of the total is
+  divided among the others. The other shapes stay the same. This is useful if a category was not recorded in some rows.
+- With two categories, the density and the simulated counts are those of `BetaBinomial`. `ModelComparison` cannot compare
+  the two, because their data have different forms. Fit both models with a `DirichletMultinomial` instead.
+
 ## Fit counts with any rate
 
 Some counts have no known upper limit, such as the calls in an hour. A
@@ -957,8 +998,9 @@ let detector =
   regression with the same logarithm.
 
 `Poisson` is a `CountDistribution`, and its data are a `PoissonResponse`. `Binomial` and `BetaBinomial` are a
-`SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row. A distribution
-with the other kind of data does not compile.
+`SuccessDistribution`. Their data are a `BinomialResponse`, which holds the number of trials of each row.
+`DirichletMultinomial` is a `CategoryDistribution`, and its data are a `CountTable`. A distribution with another kind of
+data does not compile.
 
 ## Add up probabilities stored as logarithms
 
@@ -1388,10 +1430,12 @@ double replicatedValue = after["y"].ChainValues(0)[20, 2];
 - `PredictExpectedResponse` returns deterministic calculations and the conditional mean of each response on its
   observed scale. For binomial and beta-binomial data this is trials times mean probability. Use `spec.PredictMean(beta)`
   in a named deterministic calculation for the probability per trial. A half-normal, log-normal or beta response has the
-  mean of [its distribution](#fit-continuous-data).
+  mean of [its distribution](#fit-continuous-data). For [totals divided among categories](#divide-totals-among-categories)
+  there is one mean for each category.
 - `Simulate` draws each response once per joint draw. Gaussian process responses preserve the joint covariance.
   Other continuous outcomes are independent between rows, given the parameters. Binomial and beta-binomial outcomes
-  use their own trial counts and Poisson outcomes use their exposure-adjusted means. Count generation uses Numerics'
+  use their own trial counts and Poisson outcomes use their exposure-adjusted means. The counts of all categories in a
+  row are drawn together, so they add up to its total. Count generation uses Numerics'
   `NextBinomial` and `NextPoisson`. An invalid scale, non-finite predictor or unrepresentable count stops simulation.
   Observations and ordinary `Outcome` declarations share a stream per chain, so adding one can change later draws.
   `OutcomeWithNewGroups` uses a separate stream per joint draw, even when every key is fitted. Appending one preserves

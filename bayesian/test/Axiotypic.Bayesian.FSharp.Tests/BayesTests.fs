@@ -674,6 +674,50 @@ let ``A row without trials adds nothing to a density or a gradient`` () =
     Assert.Equal(expected[1], gradient[1], 1e-13)
 
 [<Fact>]
+let ``Totals divided among categories give the results of the C# interface`` () =
+    let names = [ "sign"; "speech"; "both" ]
+    let words = CountTable.FromColumns(ResizeArray names, [| 4; 0; 9 |], [| 1; 0; 0 |], [| 2; 0; 1 |])
+    let totals = [| 20; 0 |]
+    let program =
+        bayes {
+            let! size = parameter "size" (LogNormal(1., 0.5))
+            let! weights = parameterOn "weights" (Dimension("row", 3)) (LogNormal(0., 1.))
+            // A list can hold arithmetic.
+            let shares = [ 0.5 * size; weights * size; Expr.FromDouble 2. ]
+            do! scope "child" (observeCategories "words" (DirichletMultinomial shares) words)
+            // Every input here is an expression or a number, so the constructor needs no list.
+            do! outcomeCategories "next" (DirichletMultinomial(size, 1., 2.)) names totals
+        }
+    // The program copies the totals when it is built.
+    let actual = build program
+    totals[0] <- 1
+    let expected = Model()
+    let size = expected.Parameter("size", LogNormal(1., 0.5))
+    let weights = expected.Parameter("weights", LogNormal(0., 1.), Dimension("row", 3))
+    let shares = ResizeArray [ 0.5 * size; weights * size; Expr.FromDouble 2. ]
+    expected.Scope("child").Observe("words", DirichletMultinomial shares, words)
+    expected.Outcome("next", DirichletMultinomial(size, 1., 2.), ReadOnlySpan<int>([| 20; 0 |]), words.Categories)
+    let point = [| 0.4; -0.2; 0.3; 0.9 |]
+    let density, gradient = evaluate actual point
+    let coreDensity, coreGradient = evaluate expected point
+    Assert.Equal(coreDensity, density)
+    Assert.Equal<float>(coreGradient, gradient)
+
+    let draws = actual.SamplePrior(30, 7UL)
+    let simulated, core = actual.Simulate(draws, 8UL), expected.Simulate(expected.SamplePrior(30, 7UL), 8UL)
+    let variables = [ for name in names -> $"child.words.{name}" ] @ [ for name in names -> $"next.{name}" ]
+    Assert.Equal<string list>(variables, [ for v in simulated.Variables -> v.Name ])
+    for name in variables do
+        Assert.Equal<float>(core[name].Draws(0), simulated[name].Draws(0))
+    let sums = [| for d in 0..29 -> names |> List.sumBy (fun name -> simulated[$"next.{name}"].Draws(0)[d]) |]
+    Assert.All(sums, (fun sum -> Assert.Equal(20., sum)))
+
+    let fit = actual.Sample(NutsOptions(11UL, Chains = 2, Warmup = 100, Draws = 50))
+    let likelihood = actual.LogLikelihood(fit, "child.words")
+    Assert.Equal("DirichletMultinomial", likelihood.Distribution)
+    Assert.Equal<int>([ 0; 1; 2 ], likelihood.Units)
+
+[<Fact>]
 let ``Binomial counts take a logit or a probability in a fit and an update`` () =
     let hits = Response.Binomial(ReadOnlySpan<int>([| 3; 8 |]), 10)
     let program =

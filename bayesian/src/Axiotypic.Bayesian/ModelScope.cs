@@ -81,6 +81,17 @@ public sealed partial class ModelScope
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
         _model.Observe(Qualify(name), distribution, counts);
 
+    /// <summary>Adds known totals that are divided among categories in this scope.</summary>
+    /// <remarks>
+    /// Predictions have one variable for each category, such as <c>child.words.both</c> for the scope <c>child</c>, the
+    /// observations <c>words</c> and the category <c>both</c>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// A name is blank or in use, or the distribution does not fit the model or the numbers of rows and categories.
+    /// </exception>
+    public void Observe(string name, CategoryDistribution distribution, CountTable counts) =>
+        _model.Observe(Qualify(name), distribution, counts);
+
     /// <summary>Adds the likelihood of a regression in this scope.</summary>
     /// <param name="name">The name of the observations.</param>
     /// <param name="spec">The design, response, link and offset.</param>
@@ -106,6 +117,11 @@ public sealed partial class ModelScope
     /// <summary>Declares prediction rows for counts with no known upper limit in this scope.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) =>
         _model.Outcome(Qualify(name), distribution, count);
+
+    /// <summary>Declares totals to divide among categories in this scope. Each total can be zero.</summary>
+    public void Outcome(string name, CategoryDistribution distribution, ReadOnlySpan<int> totals,
+        IReadOnlyList<string> categories) =>
+        _model.Outcome(Qualify(name), distribution, totals, categories);
 
     /// <summary>Declares regression predictions for new rows in this scope without adding evidence.</summary>
     /// <remarks>

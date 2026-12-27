@@ -44,6 +44,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `logGamma` | Value and derivative | Arguments from 1e-300 to 1e300 |
 | `beta` | Density of the log odds, and derivatives for both shapes and the log odds | Shapes from 1e-300 to 1e300, and log odds from -1000 to 1000 |
 | `betaBinomial` | Log probability, and derivatives for both shapes | No successes, all successes, shapes from 1e-305 to 1e305, and up to 2,147,483,647 trials |
+| `dirichletMultinomial` | Log probability, and derivatives for every shape | Two to eight categories, categories and rows without counts, shapes from 1e-300 to 1e300, and totals up to 2,147,483,646 |
 | `binomialProbability` | Log probability, and the derivative for the probability | No successes, all successes, probabilities from 1e-300 to 1 - 2⁻⁵³, and up to 2,147,483,647 trials |
 | `binomialLogit` | Log probability, and the derivative for the log odds | The same counts, and log odds from -700 to 1000 |
 | `poissonRate` | Log probability, and the derivative for the rate | No events, rates from 1e-300 to 1e300, and up to 2,147,483,647 events |
@@ -90,6 +91,8 @@ these symbols:
 | Beta, derivative for the log odds | `r` |
 | Beta-binomial | `1`, plus `\|ln\|` of `α`, `β`, `α + β`, `α + k`, `β + m`, `N` and `n`, plus `d(O, E)` for `α`, `β`, `k` and `m` |
 | Beta-binomial, derivative for `α` | `c + q(α) + \|k β - m α\| / (N α) + \|ln(E / α)\|`, and the same for `β` |
+| Dirichlet-multinomial | The beta-binomial scale of each category against all the later ones, added up |
+| Dirichlet-multinomial, derivatives | The beta-binomial scale for `α` of the category against the later ones, plus that for `β` of every earlier one |
 | Binomial | `1 + C + k \|ln p\| + m \|ln q\|` |
 | Binomial, derivatives | `k / p + m / q` for the probability, `k q + m p` for the log odds |
 | Poisson | `1 + k \|ln λ\| + λ + F` |
@@ -102,6 +105,10 @@ these symbols:
 | Log-normal value, derivatives | `(\|z\| + \|v\| / σ) / σ` for `μ`, `(1 + z² + 2 \|z v\| / σ) / σ` for `σ` |
 | Beta value | The beta scale with a `t` of zero, plus `\|ln x\| + \|ln y\|` |
 | Beta value, derivatives | The beta scales with a `t` of zero |
+
+A Dirichlet-multinomial probability is a product of beta-binomial ones. The first category takes its count from the total,
+and each later one takes its count from what remains. A pair for which nothing remains adds exactly zero, so its scale is
+zero too. A row with a total of zero therefore has a tolerance of zero.
 
 The terms with `t` allow for the rounding of `ln(α / β)`. They matter only for large shapes close to the balance point.
 

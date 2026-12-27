@@ -129,7 +129,7 @@ shows the group keys. See [Name the elements in a summary][core-names].
   Give the argument a type, as in `let spread (scale: float) = HalfNormal scale`.
 - To choose between two kinds of prior, give the type of the result:
   `let prior: RealDistribution = if wide then HalfNormal 5. else LogNormal(0., 1.)`. The same applies to data.
-- A distribution of counts, such as `BetaBinomial`, cannot be a prior. That does not compile.
+- A distribution of counts, such as `BetaBinomial` or `DirichletMultinomial`, cannot be a prior. That does not compile.
 
 ## Log-normal and beta priors
 
@@ -150,6 +150,28 @@ let passes (counts: BinomialResponse) =
 
 See the core README for the [mean and variance][core-priors] of each prior and for the
 [beta-binomial][core-beta-binomial] distribution.
+
+## Totals divided among categories
+
+`observeCategories` divides a known total among two or more categories. The counts are a `CountTable`, with one column for
+each category. Give `DirichletMultinomial` a list of shapes, which can hold arithmetic.
+
+```fsharp
+let vocabulary (words: CountTable) =
+    bayes {
+        let! signs = parameter "signs" (Normal(0., 1.))
+        let! speech = parameter "speech" (Normal(0., 1.))
+        let! concentration = parameter "concentration" (LogNormal(1., 1.))
+        let each = concentration / (Functions.Exp signs + Functions.Exp speech + 1.)
+        let shapes = DirichletMultinomial [ Functions.Exp signs * each; Functions.Exp speech * each; each ]
+        do! observeCategories "words" shapes words
+        do! outcomeCategories "next" shapes words.Categories [| 20 |]
+    }
+```
+
+`outcomeCategories` takes the names of the categories and then the total of each new row. The predictions have one
+variable for each category, such as `next.both`. See the [core README][core-categories] for the mean, the variance and
+rows with a total of zero.
 
 ## Binomial counts with any probability
 
@@ -326,6 +348,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution
 [core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors
 [core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial
+[core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-totals-among-categories
 [core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md
 [core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate

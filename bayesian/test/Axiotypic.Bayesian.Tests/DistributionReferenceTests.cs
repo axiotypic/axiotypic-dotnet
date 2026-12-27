@@ -18,6 +18,7 @@ public sealed class DistributionReferenceTests
     public static TheoryData<string> LogGamma => ReferenceFile.Names(s_data.GetProperty("logGamma"));
     public static TheoryData<string> Beta => ReferenceFile.Names(s_data.GetProperty("beta"));
     public static TheoryData<string> BetaBinomial => ReferenceFile.Names(s_data.GetProperty("betaBinomial"));
+    public static TheoryData<string> DirichletMultinomial => ReferenceFile.Names(s_data.GetProperty("dirichletMultinomial"));
     public static TheoryData<string> BinomialProbability => ReferenceFile.Names(s_data.GetProperty("binomialProbability"));
     public static TheoryData<string> BinomialLogit => ReferenceFile.Names(s_data.GetProperty("binomialLogit"));
     public static TheoryData<string> PoissonRate => ReferenceFile.Names(s_data.GetProperty("poissonRate"));
@@ -67,6 +68,20 @@ public sealed class DistributionReferenceTests
         var distribution = new BetaBinomial(model.FreeParameter("alpha"), model.FreeParameter("beta"));
         model.Observe("hits", distribution, Response.Binomial([(int)inputs[0]], (int)inputs[1]));
         Check(test, model, inputs[2..]);
+    }
+
+    [Theory]
+    [MemberData(nameof(DirichletMultinomial))]
+    public void TheDirichletMultinomialLikelihoodMatches(string name)
+    {
+        var test = Find("dirichletMultinomial", name);
+        var inputs = ReferenceFile.Doubles(test.GetProperty("inputs"));
+        var categories = Enumerable.Range(0, inputs.Length / 2).Select(j => $"c{j}").ToArray();
+        var model = new Model();
+        Expr[] shapes = [.. categories.Select(category => model.FreeParameter(category))];
+        model.Observe("counts", new DirichletMultinomial(shapes), CountTable.FromColumns(categories,
+            [.. inputs[..categories.Length].Select(count => new[] { (int)count })]));
+        Check(test, model, inputs[categories.Length..]);
     }
 
     [Theory]

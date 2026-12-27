@@ -84,6 +84,9 @@ module ModelProgram =
     let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
+    let observeCategories name (distribution: CategoryDistribution) (counts: CountTable) =
+        Step(fun context -> context.Observe(name, distribution, counts))
+
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
     let designColumn design column = Functions.DesignColumn(design, column)
     let byRow groups effect = Functions.ByRow(groups, effect)
@@ -118,6 +121,11 @@ module ModelProgram =
 
     let outcomeCounts name (distribution: CountDistribution) count =
         Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcomeCategories name (distribution: CategoryDistribution) (categories: string seq) (totals: int array) =
+        let names = Seq.toArray categories
+        let totals = Array.copy totals
+        Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals), names))
 
     let outcome name spec rows beta (options: OutcomeOptions) =
         let trials = Array.copy options.Trials

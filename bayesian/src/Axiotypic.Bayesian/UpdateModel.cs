@@ -101,6 +101,13 @@ public sealed partial class UpdateModel
     public void Observe(string name, CountDistribution distribution, PoissonResponse counts) =>
         _graph.Observe(name, distribution, counts);
 
+    /// <summary>Adds new totals that are divided among categories.</summary>
+    /// <exception cref="ArgumentException">
+    /// A name is blank or in use, or the distribution does not fit this batch or the numbers of rows and categories.
+    /// </exception>
+    public void Observe(string name, CategoryDistribution distribution, CountTable counts) =>
+        _graph.Observe(name, distribution, counts);
+
     /// <summary>Adds a batch of regression rows, with optional deviations on the linear predictor.</summary>
     /// <param name="name">The name of the observations.</param>
     /// <param name="spec">The new rows, encoded with the training schema.</param>
@@ -130,6 +137,11 @@ public sealed partial class UpdateModel
 
     /// <summary>Declares future counts with no known upper limit, without adding evidence.</summary>
     public void Outcome(string name, CountDistribution distribution, int count) => _graph.Outcome(name, distribution, count);
+
+    /// <summary>Declares future totals to divide among categories, without adding evidence.</summary>
+    public void Outcome(string name, CategoryDistribution distribution, ReadOnlySpan<int> totals,
+        IReadOnlyList<string> categories) =>
+        _graph.Outcome(name, distribution, totals, categories);
 
     /// <summary>Declares future regression rows with the same schema and offset rules as the training data.</summary>
     public void Outcome(string name, RegressionSpec spec, DesignMatrix rows, CoefficientExpr coefficients,

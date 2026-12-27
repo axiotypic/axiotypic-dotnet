@@ -85,6 +85,10 @@ module ModelProgram =
     /// Register counts with no known upper limit. The distribution is a Poisson, whose rate is any expression.
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
+    /// Register known totals that are divided among categories. The distribution is a DirichletMultinomial. Give it a list
+    /// of shapes, which can hold arithmetic. Predictions have one variable per category, such as words.both.
+    val observeCategories: name: string -> distribution: CategoryDistribution -> counts: CountTable -> Step<unit>
+
     /// One coefficient for each column of a design, with any continuous prior.
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
     /// A constant expression for an encoded design column.
@@ -124,6 +128,10 @@ module ModelProgram =
 
     /// Predict counts with no known upper limit.
     val outcomeCounts: name: string -> distribution: CountDistribution -> count: int -> Step<unit>
+
+    /// Predict how totals divide among categories. The step copies the category names and the totals at creation.
+    val outcomeCategories:
+        name: string -> distribution: CategoryDistribution -> categories: string seq -> totals: int array -> Step<unit>
 
     /// Predict on rows encoded with the training schema. Supply trials for binomial rows, a standard deviation
     /// for Gaussian rows, and fresh offsets and mapped group effects when the specification uses them.

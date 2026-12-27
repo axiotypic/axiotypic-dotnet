@@ -280,6 +280,24 @@ Use `spec.PredictMean(beta)` to get all the probabilities in one call. For new r
 and `PredictMean` take the rows, coefficients and any fresh offsets. Multiply each probability by the new trial
 count for expected successes. For a probability difference, apply the inverse link before subtracting.
 
+## Divide totals among categories
+
+A `CountTable` holds counts that divide a known total among two or more named categories. Each row is one observation.
+
+```csharp
+var sign = Series.Create([4, 3, 2, 0], name: "sign");
+var speech = Series.Create([1, 5, 12, 0], name: "speech");
+var both = Series.Create([2, 4, 9, 0], name: "both");
+var words = CountTable.FromColumns(sign, speech, both);
+var same = CountTable.FromColumns(["sign", "speech", "both"], [4, 3, 2, 0], [1, 5, 12, 0], [2, 4, 9, 0]);
+```
+
+The name of a series is the name of its category. The table copies the counts and adds up `Totals`. A row can add up to
+zero. Counts must be whole numbers of zero or more, and none can be missing. Leave out incomplete rows first.
+
+A table is not a `Response`, so the regressions in this package do not accept one. A Bayesian model fits it with a
+[Dirichlet-multinomial distribution](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-totals-among-categories).
+
 ## Model event counts and exposure
 
 ```csharp

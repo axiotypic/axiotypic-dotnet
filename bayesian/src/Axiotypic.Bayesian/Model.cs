@@ -365,6 +365,37 @@ public sealed partial class Model
         AddCounts(name, distribution, counts);
     }
 
+    /// <summary>
+    /// Copies totals that are divided among categories and adds the log likelihood of each row, with every constant.
+    /// </summary>
+    /// <remarks>
+    /// One row is one observation, whatever its total and its number of categories. A log likelihood therefore has one
+    /// term for each row, and leave-one-out scoring leaves out whole rows. A row with a total of zero has a log
+    /// probability of exactly 0.
+    /// <para>
+    /// The log likelihood has the name of the observations. Predictions have one variable for each category, named after
+    /// the observations and the category with a dot between them, such as <c>words.both</c>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// A name is blank or in use, or the distribution does not fit this model or the numbers of rows and categories.
+    /// </exception>
+    public void Observe(string name, CategoryDistribution distribution, CountTable counts)
+    {
+        ArgumentNullException.ThrowIfNull(distribution);
+        ArgumentNullException.ThrowIfNull(counts);
+        distribution.Validate(_owner, counts.RowCount, counts.Categories.Count, nameof(distribution));
+        var terms = distribution.LogTerms(counts);
+        var data = new int[checked(counts.RowCount * counts.Categories.Count)];
+        for (var j = 0; j < counts.Categories.Count; j++)
+        {
+            counts.Column(j).CopyTo(data.AsSpan(j * counts.RowCount));
+        }
+
+        CategoryOutcome(name, distribution, counts.Totals, counts.Categories);
+        AddProbabilities(name, distribution.Name, terms, data, counts.Totals.ToArray());
+    }
+
     private static void CheckComplete(BinomialResponse counts)
     {
         for (var i = 0; i < counts.Count; i++)

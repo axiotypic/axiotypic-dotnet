@@ -70,6 +70,7 @@ public sealed class RowBlockTests
     [InlineData("counts, one expression for both shapes")]
     [InlineData("counts, fixed first shape")]
     [InlineData("counts, fixed second shape")]
+    [InlineData("counts in four categories")]
     [InlineData("events, rate by row")]
     [InlineData("events, common rate")]
     [InlineData("events, logarithm by row")]
@@ -91,6 +92,8 @@ public sealed class RowBlockTests
         var shares = Expr.Constant([.. Enumerable.Range(0, Rows).Select(i => (i + 0.5) / Rows)]);
         var counts = Response.Binomial([.. Enumerable.Range(0, Rows).Select(i => i % 7)], 9);
         var events = Response.Poisson([.. Enumerable.Range(0, Rows).Select(i => i % 7)]);
+        var table = CountTable.FromColumns(["a", "b", "c", "d"], [.. Enumerable.Range(2, 4)
+            .Select(divisor => Enumerable.Range(0, Rows).Select(i => i % divisor).ToArray())]);
         Compare(random, Rows, model =>
         {
             var a = model.Parameter("a", new Normal(0, 1));
@@ -109,6 +112,7 @@ public sealed class RowBlockTests
                 "counts, one expression for both shapes" => new BetaBinomial(positive, positive).LogTerms(counts),
                 "counts, fixed first shape" => new BetaBinomial(2, positive).LogTerms(counts),
                 "counts, fixed second shape" => new BetaBinomial(positive, 2).LogTerms(counts),
+                "counts in four categories" => new DirichletMultinomial(positive, Exp(a), 2, positive).LogTerms(table),
                 // A sum hides the exponential, which would otherwise give its logarithm.
                 "events, rate by row" => new Poisson(positive + 1).LogTerms(events),
                 "events, common rate" => new Poisson(Exp(a) + 1).LogTerms(events),
