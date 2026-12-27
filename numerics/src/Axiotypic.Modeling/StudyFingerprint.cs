@@ -1,0 +1,182 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Buffers;
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Security.Cryptography;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Modeling;
+
+/// <summary>Makes hashes that show whether two studies have the same rows.</summary>
+/// <remarks>
+/// <para>
+/// Each hash is SHA-256 of a list of values, after the name of its rule. A later rule needs a new name, so that two hashes
+/// from different rules never look like two different studies.
+/// </para>
+/// <para>
+/// All integers are little-endian. A count is 4 bytes. Text is its number of UTF-16 code units in 4 bytes and then those
+/// units. A binary floating-point number is the 8 bytes of a double, with one form for zero.
+/// </para>
+/// <para>
+/// A double can round a 64-bit integer or a decimal. The hash of the rows therefore has the digits of each whole number and
+/// decimal as text. The hash of the cells has doubles for every type, because the check of a grid compares those.
+/// </para>
+/// </remarks>
+internal static class StudyFingerprint
+{
+    private const string RowRule = "rows-v1";
+    private const string CellRule = "observed-cells-v1";
+
+    private static readonly SearchValues<char> s_digits = SearchValues.Create("0123456789abcdef");
+
+    /// <summary>Hashes the names of the columns, and then the key, the inputs, the successes and the trials of each row.</summary>
+    public static string OfRows(BoundAnalysis bound)
+    {
+        var formula = bound.Plan.Description;
+        using var hash = new Writer();
+        hash.Add(bound.RowKeys.Count);
+        hash.Add(formula.Inputs.Count);
+        hash.Add(bound.Plan.Sample!.KeyColumn);
+        var inputs = new List<Action<int>>();
+        foreach (var input in formula.Inputs)
+        {
+            hash.Add(input.Name);
+            if (input is PlanNumber)
+            {
+                if (Digits(bound, input.Name) is { } digits)
+                {
+                    inputs.Add(row => hash.Add(digits[row]));
+                }
+                else
+                {
+                    var numbers = Numbers(bound, input.Name);
+                    inputs.Add(row => hash.Add(numbers[row]));
+                }
+            }
+            else
+            {
+                var labels = Labels(bound, input.Name);
+                inputs.Add(row => hash.Add(labels[row]!));
+            }
+        }
+
+        var (successes, trials) = Counts(bound);
+        hash.Add(formula.Response.Successes.Name);
+        hash.Add(formula.Response.Trials.Name);
+        for (var row = 0; row < bound.RowKeys.Count; row++)
+        {
+            hash.Add(bound.RowKeys[row]);
+            foreach (var add in inputs)
+            {
+                add(row);
+            }
+
+            hash.Add(successes[row]);
+            hash.Add(trials[row]);
+        }
+
+        return hash.Finish(RowRule);
+    }
+
+    /// <summary>Hashes the group, number, trials and successes of each row, sorted by group and then by number.</summary>
+    /// <returns>The hash, or null if the plan has no grid. Without one, two rows can have the same group and number.</returns>
+    public static string? OfObservedCells(BoundAnalysis bound)
+    {
+        if (bound.Plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
+        {
+            return null;
+        }
+
+        var groups = Labels(bound, groupColumn);
+        var values = Numbers(bound, valueColumn);
+        var (successes, trials) = Counts(bound);
+        using var hash = new Writer();
+        hash.Add(groups.Length);
+        foreach (var row in Enumerable.Range(0, groups.Length).OrderBy(row => groups[row], StringComparer.Ordinal).ThenBy(row => values[row]))
+        {
+            hash.Add(groups[row]!);
+            hash.Add(values[row]);
+            hash.Add(trials[row]);
+            hash.Add(successes[row]);
+        }
+
+        return hash.Finish(CellRule);
+    }
+
+    /// <summary>Whether text has the form of a hash of rows, or of observed cells.</summary>
+    public static bool IsValid(string text, bool isRows)
+    {
+        var rule = isRows ? RowRule : CellRule;
+        return text.Length == rule.Length + 1 + (2 * SHA256.HashSizeInBytes) && text.StartsWith(rule, StringComparison.Ordinal) &&
+            text[rule.Length] == ':' && text.AsSpan(rule.Length + 1).IndexOfAnyExcept(s_digits) < 0;
+    }
+
+    // The study passed its checks, so each column is there once, has the right type and has no missing value.
+    private static double[] Numbers(BoundAnalysis bound, string column) =>
+        ((PlanNumber)bound.Plan.Description.Find(column)!).TryRead(bound.Data.Find(column).Single().Values!)!;
+
+    /// <summary>Gets the exact text of each whole number or decimal, or null for a type that a double holds exactly.</summary>
+    private static string[]? Digits(BoundAnalysis bound, string column)
+    {
+        var series = bound.Data.Find(column).Single().Values!;
+        return series is IReadOnlySeries<decimal> decimals ? [.. decimals.AsReadOnlySpan().ToArray().Select(Text)]
+            : SavedKeyType.TryReadLabels(series) is { } labels ? [.. labels.Select(label => label!)]
+            : null;
+
+        // 1.0 and 1.00 are equal and have different text, and so do the two signs of zero.
+        static string Text(decimal number)
+        {
+            var text = number == 0 ? "0" : number.ToString(CultureInfo.InvariantCulture);
+            return text.Contains('.', StringComparison.Ordinal) ? text.TrimEnd('0').TrimEnd('.') : text;
+        }
+    }
+
+    private static string?[] Labels(BoundAnalysis bound, string column) =>
+        SavedKeyType.TryReadLabels(bound.Data.Find(column).Single().Values!)!;
+
+    private static (int[] Successes, int[] Trials) Counts(BoundAnalysis bound)
+    {
+        var response = bound.Plan.Description.Response;
+        return (Read(response.Successes), Read(response.Trials));
+
+        int[] Read(CountColumn column) => column.TryRead(bound.Data.Find(column.Name).Single().Values!)!;
+    }
+
+    private sealed class Writer : IDisposable
+    {
+        private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+        public void Add(int value)
+        {
+            Span<byte> bytes = stackalloc byte[sizeof(int)];
+            BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
+            _hash.AppendData(bytes);
+        }
+
+        public void Add(double value)
+        {
+            Span<byte> bytes = stackalloc byte[sizeof(double)];
+            BinaryPrimitives.WriteDoubleLittleEndian(bytes, value + 0.0);
+            _hash.AppendData(bytes);
+        }
+
+        public void Add(string text)
+        {
+            // An encoder would replace half of a surrogate pair, and two keys could then look the same.
+            var bytes = new byte[sizeof(int) + (sizeof(char) * text.Length)];
+            BinaryPrimitives.WriteInt32LittleEndian(bytes, text.Length);
+            for (var i = 0; i < text.Length; i++)
+            {
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(sizeof(int) + (sizeof(char) * i)), text[i]);
+            }
+
+            _hash.AppendData(bytes);
+        }
+
+        public string Finish(string rule) => $"{rule}:{Convert.ToHexStringLower(_hash.GetHashAndReset())}";
+
+        public void Dispose() => _hash.Dispose();
+    }
+}

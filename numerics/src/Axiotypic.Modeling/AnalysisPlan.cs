@@ -14,7 +14,7 @@ namespace Axiotypic.Modeling;
 /// </para>
 /// <para>
 /// A plan never changes. Each <c>With</c> method returns a copy with one more part, and refuses to replace a part that the
-/// plan already has. Version 1 holds a binomial formula with named columns of successes and trials, a logit link, numeric
+/// plan already has. A plan holds a binomial formula with named columns of successes and trials, a logit link, numeric
 /// and categorical predictors and their interactions. It cannot hold an offset or effects that vary by group.
 /// </para>
 /// </remarks>
@@ -22,9 +22,10 @@ public sealed class AnalysisPlan
 {
     private readonly ImmutableSortedDictionary<string, string> _units;
     private readonly ImmutableArray<Estimand> _estimands;
+    private readonly ImmutableArray<MethodSpec> _methods;
 
     private AnalysisPlan(string id, RegressionFormula formula, PlanFormula description, ImmutableSortedDictionary<string, string> units,
-        SampleRule? sample, ImmutableArray<Estimand> estimands)
+        SampleRule? sample, ImmutableArray<Estimand> estimands, ImmutableArray<MethodSpec> methods)
     {
         Id = id;
         Formula = formula;
@@ -32,6 +33,7 @@ public sealed class AnalysisPlan
         Sample = sample;
         _units = units;
         _estimands = estimands;
+        _methods = methods;
     }
 
     /// <summary>Gets the name of the plan. Give a changed plan a new name.</summary>
@@ -49,7 +51,13 @@ public sealed class AnalysisPlan
     /// <summary>Gets the estimands in the order in which they were added.</summary>
     public IReadOnlyList<Estimand> Estimands => _estimands;
 
+    /// <summary>Gets the methods in the order in which they were added.</summary>
+    public IReadOnlyList<MethodSpec> Methods => _methods;
+
     internal PlanFormula Description { get; }
+
+    /// <summary>Gets the numeric inputs with no unit. No study can be bound to a plan that has one.</summary>
+    internal IEnumerable<PlanNumber> InputsWithoutUnit => Description.Inputs.OfType<PlanNumber>().Where(input => !_units.ContainsKey(input.Name));
 
     /// <summary>Starts a plan from a formula over named columns.</summary>
     /// <param name="id">The name of the plan.</param>
@@ -65,7 +73,7 @@ public sealed class AnalysisPlan
         var description = formula.Describe();
         PlanFormat.CheckNames(description);
         return new AnalysisPlan(id, formula, description,
-            ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal), null, []);
+            ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal), null, [], []);
     }
 
     /// <summary>Copies the plan with the unit of one numeric input.</summary>
@@ -85,7 +93,7 @@ public sealed class AnalysisPlan
 
         return _units.ContainsKey(column)
             ? throw new ArgumentException($"The input '{column}' has a unit already.", nameof(column))
-            : new AnalysisPlan(Id, Formula, Description, _units.Add(column, unit), Sample, _estimands);
+            : new AnalysisPlan(Id, Formula, Description, _units.Add(column, unit), Sample, _estimands, _methods);
     }
 
     /// <summary>Copies the plan with the rule for what each study must supply.</summary>
@@ -117,7 +125,7 @@ public sealed class AnalysisPlan
 
         return rule.TrialsColumn is { } trials && trials != Description.Response.Trials.Name
             ? throw new ArgumentException($"The formula does not read its trials from '{trials}'.", nameof(rule))
-            : new AnalysisPlan(Id, Formula, Description, _units, rule, _estimands);
+            : new AnalysisPlan(Id, Formula, Description, _units, rule, _estimands, _methods);
     }
 
     /// <summary>Copies the plan with one more quantity to estimate.</summary>
@@ -131,7 +139,7 @@ public sealed class AnalysisPlan
 
     /// <summary>Copies the plan with estimands that <see cref="CheckEstimand"/> accepted.</summary>
     internal AnalysisPlan WithChecked(Estimand[] quantities) =>
-        new(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities));
+        new(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities), _methods);
 
     /// <summary>Checks an estimand and returns it.</summary>
     /// <param name="quantity">The estimand.</param>
@@ -168,6 +176,32 @@ public sealed class AnalysisPlan
             }
         }
     }
+
+    /// <summary>Copies the plan with one more method.</summary>
+    /// <param name="method">A method whose estimands the plan has already.</param>
+    /// <exception cref="ArgumentException">The plan has a method with this name, or lacks an estimand that the method
+    /// reports.</exception>
+    public AnalysisPlan WithMethod(MethodSpec method)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        return WithChecked([CheckMethod(method, FindMethod(method.Id) is null, id => _estimands.Any(estimand => estimand.Id == id))]);
+    }
+
+    /// <summary>Copies the plan with methods that <see cref="CheckMethod"/> accepted.</summary>
+    internal AnalysisPlan WithChecked(MethodSpec[] methods) =>
+        new(Id, Formula, Description, _units, Sample, _estimands, _methods.AddRange(methods));
+
+    /// <summary>Checks a method and returns it.</summary>
+    /// <param name="method">The method.</param>
+    /// <param name="isNew">Whether its name is new.</param>
+    /// <param name="hasEstimand">Whether the plan has an estimand with a name.</param>
+    internal static MethodSpec CheckMethod(MethodSpec method, bool isNew, Func<string, bool> hasEstimand) =>
+        !isNew ? throw new ArgumentException($"The plan has a method '{method.Id}' already.", nameof(method))
+        : method.EstimandIds.FirstOrDefault(id => !hasEstimand(id)) is { } missing
+            ? throw new ArgumentException($"The plan has no estimand '{missing}'. Add it before the method.", nameof(method))
+        : method;
+
+    internal MethodSpec? FindMethod(string id) => _methods.FirstOrDefault(method => method.Id == id);
 
     /// <summary>Checks the rows of a study, and fits nothing.</summary>
     /// <remarks>

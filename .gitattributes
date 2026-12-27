@@ -29,6 +29,7 @@
 *.nupkg binary
 *.snupkg binary
 *.fit binary
+*.run binary
 
 # Generated files collapse in pull request diffs and stay out of the language statistics.
 *.g.cs linguist-generated=true

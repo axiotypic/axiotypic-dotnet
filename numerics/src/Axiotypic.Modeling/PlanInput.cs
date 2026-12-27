@@ -47,6 +47,9 @@ internal abstract class PlanNumber(string name, Center center, Scale scale) : Pl
 
     public Scale Scale { get; } = scale;
 
+    /// <summary>Whether each study gives the center or the divisor.</summary>
+    public bool IsLearned => Center.Learn || Scale.Learn;
+
     public override int ColumnCount => 1;
 
     /// <summary>Gets the value as the design reads it.</summary>
@@ -58,6 +61,9 @@ internal abstract class PlanNumber(string name, Center center, Scale scale) : Pl
     /// 10.5, so that number stays as it is and matches no row.
     /// </remarks>
     public abstract double Nearest(double number);
+
+    /// <summary>Whether the column can hold the result of <see cref="Nearest"/>. If not, that number matches no row.</summary>
+    public abstract bool CanHold(double number);
 
     /// <summary>Reads every number, with NaN for a missing one, or returns null for a column of another type.</summary>
     public abstract double[]? TryRead(IReadOnlySeries series);
@@ -154,6 +160,8 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
             return number;
         }
     }
+
+    public override bool CanHold(double number) => TryConvert(Nearest(number)) is not null;
 
     public override double[]? TryRead(IReadOnlySeries series)
     {

@@ -38,6 +38,45 @@ public sealed class AnalysisPlanFitTests
     }
 
     [Fact]
+    public void TwoSavedRecordsGiveTheChangeWithoutTheRows()
+    {
+        // The settings come from the plan, and the numbers from the files alone. The standard errors are in the test above.
+        // The interval of the change has the rounded values in docs/statistical-replication.md.
+        var original = Run(ReplicationStudy.Original, ReplicationStudy.OriginalRequest);
+        var replication = Run(ReplicationStudy.Replication, ReplicationStudy.ReplicationRequest);
+        Assert.Equal(RunStatus.Partial, original.Status);
+        Assert.NotEqual(original.ObservedCellFingerprint, replication.ObservedCellFingerprint);
+
+        var (first, second) = (original.Effect(ReplicationStudy.Wald, ReplicationStudy.Effect), replication.Effect(ReplicationStudy.Wald, ReplicationStudy.Effect));
+        Assert.Equal((-0.452, 2.930), (Math.Round(first.Lower, 3), Math.Round(first.Upper, 3)));
+        Assert.Equal((0.345, 1.927), (Math.Round(second.Lower, 3), Math.Round(second.Upper, 3)));
+        var change = second.Estimate - first.Estimate;
+        var margin = 1.959963984540054 * double.Hypot(StandardError(first), StandardError(second));
+        Assert.Equal((-0.103, -1.970, 1.764), (Math.Round(change, 3), Math.Round(change - margin, 3), Math.Round(change + margin, 3)));
+
+        static double StandardError(ReportedEffect effect) => effect.Details.TryGetNumber("standardError", out var error) ? error : double.NaN;
+
+        static RunRecord Run(ReplicationStudy.Cell[] cells, RunRequest request)
+        {
+            var bound = ReplicationStudy.Plan().Bind(ReplicationStudy.Data(cells), request);
+            var method = bound.Plan.Methods[0];
+            Assert.True(method.Settings.TryGetNumber("maxIterations", out var limit) & method.Settings.TryGetNumber("tolerance", out var tolerance) &
+                method.Settings.TryGetNumber("level", out var level));
+            var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, (int)limit, tolerance).GetFitOrThrow();
+            var estimate = fit.Estimate(bound.Resolve(ReplicationStudy.Effect).Contrast)[0];
+            var interval = estimate.GetConfidenceInterval(level);
+            var run = bound.StartRun();
+            run.Record(MethodOutcome.Succeeded(bound, method.Id, [ReportedEffect.Create(ReplicationStudy.Effect, EstimateKind.MaximumLikelihood,
+                estimate.Estimate, level, interval.Lower, interval.Upper, MethodValues.Empty.With("standardError", estimate.StandardError))]));
+
+            using var stream = new MemoryStream();
+            run.Finish().Save(stream);
+            stream.Position = 0;
+            return RunRecord.Load(stream);
+        }
+    }
+
+    [Fact]
     public void ACoefficientThatTheEstimandDoesNotNeedCanBeMissing()
     {
         // Nobody in C was observed, so its coefficients have no estimate. The A and B rows give the same effect with or

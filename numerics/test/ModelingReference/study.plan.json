@@ -1,6 +1,6 @@
 {
   "format": "axiotypic.analysis-plan",
-  "version": 1,
+  "version": 2,
   "id": "task-success-v1",
   "response": {
     "family": "binomial",
@@ -76,6 +76,42 @@
         "group": "A"
       },
       "allowExtrapolation": false
+    }
+  ],
+  "methods": [
+    {
+      "id": "wald",
+      "kind": "wald-logit",
+      "version": 1,
+      "estimands": [
+        "B-A-at-12"
+      ],
+      "settings": {
+        "level": 0.95,
+        "maxIterations": 50,
+        "tolerance": 1E-09
+      }
+    },
+    {
+      "id": "nuts",
+      "kind": "nuts-logit",
+      "version": 1,
+      "estimands": [
+        "B-A-at-12"
+      ],
+      "settings": {
+        "chains": 4,
+        "draws": 2000,
+        "level": 0.95,
+        "priorMean": 0,
+        "priorStandardDeviation": 1,
+        "warmup": 1000
+      },
+      "streams": {
+        "scheme": "philox4x64-10-v1",
+        "operation": "bayesianFit",
+        "count": 4
+      }
     }
   ]
 }

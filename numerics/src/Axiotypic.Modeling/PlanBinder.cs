@@ -9,6 +9,10 @@ namespace Axiotypic.Modeling;
 /// <summary>Checks one study against a plan, and binds it if nothing is wrong.</summary>
 internal sealed class PlanBinder
 {
+    // A grid can come from a file. Its cells are the product of two lists, and each message repeats a name, so a small file
+    // could ask for more text than the memory can hold. This is enough for about 2,000 cells with short names.
+    private const int MostListedText = 100_000;
+
     private readonly AnalysisPlan _plan;
     private readonly StudyData _data;
     private readonly RunRequest _request;
@@ -62,14 +66,11 @@ internal sealed class PlanBinder
 
     private void CheckPlan()
     {
-        foreach (var input in Formula.Inputs)
+        foreach (var input in _plan.InputsWithoutUnit)
         {
-            if (input is PlanNumber && !_plan.Units.ContainsKey(input.Name))
-            {
-                Add(new RunIssue(RunIssueCode.PlanIncomplete,
-                    $"The plan has no unit for '{input.Name}'. Add one with WithUnit, or \"1\" if the number has no unit.")
-                { Column = input.Name });
-            }
+            Add(new RunIssue(RunIssueCode.PlanIncomplete,
+                $"The plan has no unit for '{input.Name}'. Add one with WithUnit, or \"1\" if the number has no unit.")
+            { Column = input.Name });
         }
 
         if (_plan.Sample is null)
@@ -308,19 +309,33 @@ internal sealed class PlanBinder
 
         var category = (PlanCategory)Formula.Find(groupColumn)!;
         var groups = new Dictionary<int, int>();
+        var (listed, omitted) = (0L, 0);
         for (var i = 0; i < grid.Groups.Count; i++)
         {
             var level = category.FindText(grid.Groups[i]);
-            if (level < 0)
-            {
-                Add(new RunIssue(RunIssueCode.UnexpectedLevel,
-                    $"The expected grid has the group {PlanText.Show(grid.Groups[i])}, which is not a level of '{groupColumn}' in the plan.")
-                { Column = groupColumn });
-            }
-            else
+            if (level >= 0)
             {
                 groups.Add(level, i);
             }
+            else if (listed < MostListedText)
+            {
+                var issue = new RunIssue(RunIssueCode.UnexpectedLevel,
+                    $"The expected grid has the group {PlanText.Show(grid.Groups[i])}, which is not a level of '{groupColumn}' in the plan.")
+                { Column = groupColumn };
+                Add(issue);
+                listed += issue.Message.Length;
+            }
+            else
+            {
+                omitted++;
+            }
+        }
+
+        if (omitted > 0)
+        {
+            Add(new RunIssue(RunIssueCode.UnexpectedLevel, Invariant(
+                $"More groups of the expected grid are not levels of '{groupColumn}' in the plan. This list leaves out {omitted} of them."))
+            { Column = groupColumn });
         }
 
         if (!_levels.TryGetValue(groupColumn, out var levels) || !_numbers.TryGetValue(valueColumn, out var numbers))
@@ -331,7 +346,7 @@ internal sealed class PlanBinder
         // Compare with what the column can hold. If it holds the same number for two values of the grid, the first one takes
         // the rows and the second is a missing cell.
         var number = (PlanNumber)Formula.Find(valueColumn)!;
-        var values = new Dictionary<double, int>();
+        var values = new Dictionary<double, int>(SeededEqualityComparer<double>.Instance);
         for (var i = 0; i < grid.Values.Count; i++)
         {
             values.TryAdd(number.Nearest(grid.Values[i]), i);
@@ -369,14 +384,28 @@ internal sealed class PlanBinder
             }
         }
 
-        for (var i = 0; i < grid.Groups.Count; i++)
+        listed = 0;
+        var missing = ((long)grid.Groups.Count * grid.Values.Count) - firstRows.Count;
+        for (var i = 0; i < grid.Groups.Count && missing > 0; i++)
         {
-            for (var j = 0; j < grid.Values.Count; j++)
+            for (var j = 0; j < grid.Values.Count && missing > 0; j++)
             {
-                if (!firstRows.ContainsKey((i, j)))
+                if (firstRows.ContainsKey((i, j)))
                 {
-                    Add(new RunIssue(RunIssueCode.MissingCell, $"No row has {Cell(PlanText.Show(grid.Groups[i]), grid.Values[j])}."));
+                    continue;
                 }
+
+                if (listed >= MostListedText)
+                {
+                    Add(new RunIssue(RunIssueCode.MissingCell, Invariant(
+                        $"More cells of the expected grid have no row. This list leaves out {missing} of them.")));
+                    return;
+                }
+
+                var issue = new RunIssue(RunIssueCode.MissingCell, $"No row has {Cell(PlanText.Show(grid.Groups[i]), grid.Values[j])}.");
+                Add(issue);
+                listed += issue.Message.Length;
+                missing--;
             }
         }
 
@@ -405,7 +434,7 @@ internal sealed class PlanBinder
         var inputs = specification.Design.Schema.Inputs;
         for (var i = 0; i < inputs.Count; i++)
         {
-            if (Formula.Inputs[i] is not PlanNumber number || !(number.Center.Learn || number.Scale.Learn))
+            if (Formula.Inputs[i] is not PlanNumber { IsLearned: true } number)
             {
                 continue;
             }
