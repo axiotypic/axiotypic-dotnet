@@ -36,6 +36,8 @@ public class CoverageDataSeriesValueTests
         [SeriesDataType.Decimal] = Create(
             -1.0000000000000001m, 1m,
             SeriesValue.FromDecimal, static v => v.ToDecimal(), static v => v, "-1.0000000000000001"),
+        [SeriesDataType.NaDecimal] = Create<NaValue<decimal>>(
+            -12.50m, 0m, SeriesValue.FromNaDecimal, static v => v.ToNaDecimal(), static v => v, "-12.50"),
         [SeriesDataType.Int128] = Create(
             Int128.MinValue, Int128.MaxValue,
             SeriesValue.FromInt128, static v => v.ToInt128(), static v => v,
@@ -143,6 +145,8 @@ public class CoverageDataSeriesValueTests
             NaFloat<float>.Na, SeriesValue.FromNaFloat32, static v => v, static v => v.ToNaFloat32().IsNa),
         [SeriesDataType.NaFloat64] = CreateNa(
             NaFloat<double>.Na, SeriesValue.FromNaFloat64, static v => v, static v => v.ToNaFloat64().IsNa),
+        [SeriesDataType.NaDecimal] = CreateNa(
+            NaValue<decimal>.Na, SeriesValue.FromNaDecimal, static v => v, static v => v.ToNaDecimal().IsNa),
         [SeriesDataType.NaChar] = CreateNa(
             NaValue<char>.Na, SeriesValue.FromNaChar, static v => v, static v => v.ToNaChar().IsNa),
         [SeriesDataType.NaBool] = CreateNa(

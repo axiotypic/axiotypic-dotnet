@@ -30,14 +30,36 @@ model.Observe("water", new Binomial(p), Response.Binomial([6], 9));
 var prior = model.SamplePrior(20_000, 1);
 var before = model.Simulate(prior, 2)["water"].Draws();
 var fit = model.Sample(new NutsOptions(3) { Chains = 4, Draws = 2000 });
-var summary = fit["p"].Summary();
 var expected = model.PredictExpectedResponse(fit)["water"].Draws();
 var after = model.Simulate(fit, 4)["water"].Draws();
-Console.WriteLine($"Divergences {fit.Divergences}, rank-normalized R-hat {summary.RankNormalizedRHat}");
-Console.WriteLine($"Bulk ESS {summary.BulkEffectiveSampleSize}, tail ESS {summary.TailEffectiveSampleSize}");
-Console.WriteLine($"Mean p {summary.Mean}");
+Console.WriteLine($"Divergences {fit.Divergences}");
+Console.WriteLine(fit.Summary());
 Console.WriteLine($"Mean hits before observing the data {before.Average():F2}");
 Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicated hits {after.Average():F2}");
+```
+
+In F#, the same graph gives the same table.
+
+```fsharp
+open System
+open Axiotypic.Bayesian
+open Axiotypic.Modeling
+
+let model = Model()
+let p = model.Parameter("p", Beta(1., 1.))
+model.Observe("water", Binomial(p), Response.Binomial(ReadOnlySpan<int> [| 6 |], 9))
+let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
+printfn "Divergences %d" fit.Divergences
+printfn "%O" (fit.Summary())
+```
+
+One run gave this table. The draws of p had a standard deviation of 0.137. The Monte Carlo standard error of the
+estimated mean was much smaller, about 0.0026.
+
+```text
+90% central interval
+name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
+p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 ```
 
 - `Parameter` declares an unknown quantity and its prior. Here `Beta(1, 1)` is uniform. A prior can also depend on
@@ -52,7 +74,8 @@ Console.WriteLine($"Posterior mean of 9p {expected.Average():F2}, mean replicate
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
-See the [F# version][fsharp-globe] and the [checks against exact results][globe-tests].
+See the [F# version with predictions][fsharp-globe], [how to read the table](#read-a-summary-table) and the
+[checks against exact results][globe-tests].
 
 ## Start with a complete program
 
@@ -1984,6 +2007,21 @@ var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
 - If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
   in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
 
+### Read a summary table
+
+`fit.Summary()` prints one row per quantity. To limit the table to one variable, use `fit["rate"].Summaries()`.
+The default central 90% interval runs from the 5th to the 95th percentile. The table uses the draw weights after an
+update. It prints a dash for each unavailable statistic.
+
+- `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
+  error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
+- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
+  R-hat. See [convergence and sampling precision](#check-convergence-and-sampling-precision).
+
+The result is a `SummaryTable`. It still implements `IReadOnlyList<ElementSummary>`, so indexing and loops work as
+before. Rebuild compiled callers of `DrawSet.Summary` and `VariableDraws.Summaries` for the new return type. If you
+need an array, call `ToArray()` in C# or `Seq.toArray` in F#.
+
 ### Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
@@ -1992,6 +2030,9 @@ in F#. This example uses the model above.
 ```csharp
 var prior = labeled.SamplePrior(draws: 100, seed: 7);
 var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").ToArray();
+var table = chosen.Summary(new SummaryOptions(0.8, SummaryInterval.Shortest));
+Console.WriteLine(table);
+var frame = table.ToDataFrame();
 var south = prior.Quantities.Single(q => q.Name == "rate[South]");
 double firstDraw = south.ChainValues(0)[0];
 double average = south.Draws().Average();
@@ -2005,10 +2046,17 @@ let chosen =
     |> Seq.filter (fun q -> List.contains q.Variable.Name [ "rate"; "effect" ])
     |> Seq.toArray
 
+let table = chosen.Summary(SummaryOptions(0.8, SummaryInterval.Shortest))
+printfn "%O" table
+let frame = table.ToDataFrame()
 let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
 let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
 let average = south.Draws() |> Array.average
 ```
+
+This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
+the selection. `ToDataFrame()` copies every unrounded statistic, including the classic `rHat` and the effective sample
+size for the mean, into a new data frame. Unavailable values are `NaN`.
 
 Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
 took it from. Prior draws, posteriors, updated draws and predictions all have the list.
@@ -2241,6 +2289,82 @@ outputs keep its weights and joint indices. Use `ChainValues` for [draw, observa
 draw, observation]. Retain all parameter blocks when using `Keep`. Draws in memory work only with the model that made
 them, even if another model has the same names. [Reloaded draws](#save-and-reload-draws) also work with a model that you
 declare again in the same way. A prediction cannot be supplied as new parameter draws. Simulation never updates the fit.
+
+### Check a statistic within and across groups
+
+Can a model reproduce the overall spread and still miss a difference between processes? Give the observed rows
+their keys before compiling the model. A label column can describe a predictor the model ignores. Its keys must
+match the observation keys in order, even when two responses are equal. Group names may repeat. Keys and names
+use ordinal equality. Both constructors copy their inputs.
+
+For a response named `y`, start after `Observe`. Here each process has two rows. Use the same statistic on the
+observations and on each whole simulated dataset.
+
+```csharp
+string[] keys = ["01", "02", "03", "04"];
+model.IdentifyObservations(new ObservationTarget("y", keys, "successes", "known process"));
+var groups = new PredictionGroups(keys, ["B", "A", "B", "A"]);
+var compiled = model.Compile();
+var prior = compiled.SamplePrior(1000, 91);
+var check = compiled.CheckPredictions(prior, "y", 92, groups);
+var direct = check.Statistic(x => (x[0] + x[2] - x[1] - x[3]) / 2);
+var means = check.ByGroup(x => (x[0] + x[1]) / 2);
+var gap = means.Contrast("B", "A", (b, a) => b - a);
+Console.WriteLine($"{gap.Observed} {gap.AtLeastObserved} {gap.AtMostObserved}");
+```
+
+```fsharp
+let keys = [| "01"; "02"; "03"; "04" |]
+model.IdentifyObservations(ObservationTarget("y", ReadOnlySpan keys, "successes", "known process"))
+let groups = PredictionGroups(ReadOnlySpan keys, ReadOnlySpan [| "B"; "A"; "B"; "A" |])
+let compiled = model.Compile()
+let prior = compiled.SamplePrior(1000, 91UL)
+let check = compiled.CheckPredictions(prior, "y", 92UL, groups)
+let direct = check.Statistic(fun x -> (x[0] + x[2] - x[1] - x[3]) / 2.)
+let means = check.ByGroup(fun x -> (x[0] + x[1]) / 2.)
+let gap = means.Contrast("B", "A", fun b a -> b - a)
+printfn "%g %g %g" gap.Observed gap.AtLeastObserved gap.AtMostObserved
+```
+
+`direct` and `gap` give the same signed difference. For unequal groups, sum the values in each slice and divide
+by its length. `means.Names` follows first appearance. `means["A"]` gives the check for A alone. Each contrast pairs
+the two group statistics from the same chain and draw. A statistic must be finite, including for a singleton group.
+
+`gap.Replicated.ByChain()` gives the replicated differences. Its summaries and probabilities use the weights in
+`check.Simulations.Weights()`. The check skips zero-weight draws before reading a value. `AtLeastObserved` and
+`AtMostObserved` each include ties. Use `AboveObserved` and `BelowObserved` to exclude them. With discrete outcomes,
+subtracting one inclusive tail from one gives the opposite **strict** tail.
+
+Repeat with a fit in place of the prior. The posterior check uses the observations twice, for fitting and for
+checking. For calibration on held-out observations, see [LOO PIT](#check-calibration-with-loo). A saved file
+omits the observed data. Rebuild the model with the verified responses and row keys before checking.
+
+#### What was simulated?
+
+`CheckPredictions` uses `Simulate` with the original trial counts, offsets and fitted group structure. Inspect
+`Trials`, `Offset`, `Target` and `Simulations.Source` on the check. Slicing by a label never adds a group effect.
+A pooled statistic sees every cell of a joint response in row order. Grouping requires one scalar per row.
+For counts reported in ranges, the limits alone do not specify how to report each new count. Apply the reporting
+rule to the simulations before comparing them with those data.
+
+A prediction-only `Outcome` has no observations. If you have measured responses for its rows, declare their
+`ObservationTarget` with the outcome name and use the keys from the simulation design separately. For example,
+a caller with a custom likelihood can supply simulations from a separate model with an explicit draw function.
+
+```csharp
+var simulations = simulator.Simulate(source, 94);
+var supplied = PredictiveCheck.FromSimulations(target, measured, simulations, simulationKeys, groups);
+```
+
+```fsharp
+let simulations = simulator.Simulate(source, 94UL)
+let supplied = PredictiveCheck.FromSimulations(target, ReadOnlySpan measured, simulations, ReadOnlySpan simulationKeys, groups)
+```
+
+The caller verifies that the simulation design and measurement rule match the observations. `IsSupplied` records
+this pairing. For [new groups](#predict-for-previously-unseen-groups), declare `OutcomeWithNewGroups` first.
+`UsesNewGroups` records whether that outcome drew fresh effects. Rows for one new group share its effect within a
+draw and receive separate observation noise. A seeded conditional mean still lacks that noise, so the check refuses it.
 
 ### Simulate a mediator and an outcome
 
@@ -2994,8 +3118,71 @@ example, you can compare a binomial and a beta-binomial model of the same counts
 or both must give densities. `Kind` on the log likelihood says which. A comparison of a probability with a density is
 refused, because a density depends on the unit of measurement. `Distribution` names the distribution for display. Labels
 may differ if they group the same rows together. For example, `[0, 0, 1, 1]` and `[5, 5, 7, 7]` give the same two units.
-Each model retains its own keys for display. Keep both data sets in identical unit order. The comparison checks values,
-so it cannot detect swapped units with identical responses and denominators.
+Each model retains its own keys for display. Keep both data sets in identical unit order. Without observation keys,
+the comparison cannot detect swapped units with identical responses and denominators.
+
+### Explain a score difference by unit
+
+Declare an `ObservationTarget` on each model after `Observe` and before fitting. Use one distinct nonblank key per
+original row in observation order, even for several measurements on a row. Include the scale, what is known at
+prediction time and, for a forecast, the horizon with units. Use the same descriptions on both sides. Comparisons
+use ordinal equality. These declarations cannot prove that two fits came from the same study.
+
+In C#, for a response named `y` with three visits, declare the target before sampling either model.
+
+```csharp
+var target = new ObservationTarget("y", ["v1", "v2", "v3"], "height in cm", "new participant");
+first.IdentifyObservations(target);
+second.IdentifyObservations(target);
+```
+
+In F#, call the same method on the model returned by `build`.
+
+```fsharp
+let keys = [| "v1"; "v2"; "v3" |]
+let target = ObservationTarget("y", ReadOnlySpan keys, "height in cm", "new participant")
+first.IdentifyObservations target
+second.IdentifyObservations target
+```
+
+For independent rows, compare the `Loo()` or `Waic()` scores directly. To hold out whole participants, group each
+likelihood before scoring. Labels 7 and 34 both refer to visits v1 and v3. Use a model that scores the required
+[joint prediction](#score-an-entire-new-group).
+
+```csharp
+var reference = first.LogLikelihood(firstFit, "y").ByGroup([7, 9, 7]).Loo();
+var candidate = second.LogLikelihood(secondFit, "y").ByGroup([34, 22, 34]).Loo();
+var comparison = ModelComparison.Compare(reference, candidate);
+var ages = new Dictionary<string, double> { ["v3"] = 12, ["v1"] = 8, ["v2"] = 10 };
+foreach (var (pair, age) in comparison.ByUnit(ages, values => values.Min()))
+    Console.WriteLine($"{pair.Reference.Unit} {pair.Candidate.Unit} {age} {pair.ElpdDifference}");
+```
+
+```fsharp
+let reference = first.LogLikelihood(firstFit, "y").ByGroup(ReadOnlySpan [| 7; 9; 7 |]).Loo()
+let candidate = second.LogLikelihood(secondFit, "y").ByGroup(ReadOnlySpan [| 34; 22; 34 |]).Loo()
+let comparison = ModelComparison.Compare(reference, candidate)
+let ages = readOnlyDict [ "v3", 12.; "v1", 8.; "v2", 10. ]
+for struct (pair, age) in comparison.ByUnit(ages, fun values -> Seq.min values) do
+    printfn "%d %d %g %g" pair.Reference.Unit pair.Candidate.Unit age pair.ElpdDifference
+```
+
+`ByUnit()` gives each pair in first-appearance order with its member keys and both `PointwiseScore` values.
+The difference is candidate minus reference. The original unit keys identify which score to refit on each side.
+Check `IsExactRefit` and `HasWarning` separately. A WAIC warning concerns variance. Only a PSIS estimate has
+Pareto k. A single unit has no paired standard error.
+
+A predictor dictionary can be in any order and must contain exactly the observation keys. For several rows in
+a unit, choose a summary explicitly. Here it is the earliest age. For one row the original value is used.
+Predictors can differ between models. The
+[batch examples](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Workflow/README.md)
+explain a change in predictive accuracy with a predictor one model ignores.
+
+For terms computed outside the graph, use `PointwiseLogLikelihood.FromValues(fit, kind, target, values, observations)`.
+For groups, append their labels. For successes out of known trials, use
+`PointwiseLogLikelihood.FromValues(fit, target, values, counts, groups)` with a `BinomialResponse` and an empty
+span for ungrouped rows. Bind the keys to the original rows when computing the terms. Both models must supply
+keys or neither may. A reloaded file lacks the original observations. Verify the inputs and recompute before pairing.
 
 ### Rank several models
 

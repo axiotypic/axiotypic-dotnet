@@ -49,6 +49,11 @@ public abstract class SuccessDistribution
     {
         ArgumentNullException.ThrowIfNull(counts);
         DistributionInputs.Validate(owner, counts.Count, null, parameter, _named);
+        CheckComplete(counts);
+    }
+
+    internal static void CheckComplete(BinomialResponse counts)
+    {
         for (var i = 0; i < counts.Count; i++)
         {
             if (counts.MissingSuccesses[i] || counts.MissingTrials[i])

@@ -288,6 +288,17 @@ public static class SeriesValuesJsonReader
         return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaNumber<TSelf, T>);
     }
 
+    /// <summary>Reads an array of exact decimal numbers and JSON nulls. Each null becomes NA.</summary>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
+    /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>
+    public static Series<NaValue<decimal>> ReadNaDecimalValues(
+        ref Utf8JsonReader reader,
+        int length,
+        SeriesJsonFormat format = default)
+    {
+        return ReadValues(ref reader, length, format, SeriesJsonScalar.ReadNaDecimal);
+    }
+
     /// <summary>Reads a series of <see cref="string"/> from <paramref name="reader"/>.</summary>
     /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/param"/>
     /// <inheritdoc cref="ReadNumberValues{T}(ref Utf8JsonReader, int, SeriesJsonFormat)" path="/exception"/>

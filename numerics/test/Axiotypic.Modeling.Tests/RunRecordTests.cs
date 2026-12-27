@@ -12,7 +12,7 @@ public sealed class RunRecordTests
     // Python's hashlib gives these for the rules in StudyFingerprint and the cells in ReplicationStudy.
     internal const string OriginalRows = "rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2";
     internal const string OriginalCells = "observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b";
-    private const string ReplicationRows = "rows-v1:072c5cde2fa1d05c318f1efbe6b6c537e29ee18e410fad3b0c87e92175cfe52e";
+    internal const string ReplicationRows = "rows-v1:072c5cde2fa1d05c318f1efbe6b6c537e29ee18e410fad3b0c87e92175cfe52e";
     internal const string ReplicationCells = "observed-cells-v1:07ff6921c3ab85ddb365a000d6adf23c0463bb3f102dcebb7a9d93d81d1af672";
 
     [Fact]

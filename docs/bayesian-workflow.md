@@ -36,7 +36,7 @@ calculation to each dataset, including the observed one.
 3. **Separate rates.** Try another explanation of the spread. Give A and B independent Beta(2, 2) probabilities and
    use binomial sampling within each process.
 
-The [program below](#repeat-the-comparison) reports the share of 8,000 simulations at or above each observed statistic.
+Each [example](#repeat-the-comparison) reports the share of 8,000 simulations at or above each observed statistic.
 A zero means no such simulation in this run. The final column gives the posterior mean of the signed difference in
 expected counts, B minus A.
 
@@ -70,7 +70,8 @@ specifies no probability.
 Each now averages five. The varying model sees exactly the same counts and still reproduces the spread. The separate
 model now misses it in all 8,000 posterior simulations. Its advantage over the varying model reverses to −11.00
 (paired SE 4.64). With a gap of zero, every simulation meets the threshold. This upper-tail check cannot tell us whether
-zero is unusually small. Keep the simulated distribution so the analyst can see both tails.
+zero is unusually small. The lower tail counts exact ties at zero. The varying-rate model gives a tie in 3.3% of
+posterior simulations in this run. Both tails include ties, so they can sum to more than one.
 
 **Check the calculations.** Across both runs there were no divergences, depth hits or Pareto warnings. The largest
 rank-normalized R-hat was 1.0022, the smallest bulk and tail effective sample sizes were 3,206 and 3,177, and the lowest
@@ -105,30 +106,29 @@ The middle column describes code in the repository. The last column gives recomm
 
 ### 1. Let one check explain several fits
 
-Extend the planned [predictive check](bayesian-exploration-plan.md#stage-3-predictions-against-data) with an example
-like the one above before adding a specialized test. Its proposed `Statistic` can already use a function that captures
-the labels. The missing pieces are a way to check their alignment and a result that can be reused for comparisons.
+Use the [grouped check](../bayesian/src/Axiotypic.Bayesian/README.md#check-a-statistic-within-and-across-groups)
+with the same batch keys on every fit. Each example calls `CheckPredictions` once on prior draws and once on
+posterior draws that passed the sampling checks. The two statistics use the same replications.
 
-- Accept labels from outside the design. Keep the observation keys and ordering with the check, and reject a missing or
-  repeated key. Use [`BoundAnalysis.RowKeys`][bound] where available. A model can omit a predictor precisely because
-  the analyst has yet to discover its importance.
-- Return the observed value, the statistic at each joint draw and the tail convention. For a difference, compute both
-  group means in the same draw before subtracting. Preserve chain, draw and weight information. For large data, let the
-  caller retain the statistics without storing every simulated response.
-- Distinguish a conditional mean from a simulated observation. Show the trials, exposure and treatment of group effects
-  in the result. A check on new groups needs [fresh effects][groups] shared by rows of the same new group. A count
-  reported as a range needs the same reporting rule on simulated counts, or a clear reason to skip the check.
-- Give the planned `Axiotypic.Bayesian.Plot` adapter the same numbers as the text table. Start with a distribution of
-  the replicated statistic and a marker at the observation. Keep Plot optional. C# and F# should use the same result.
+- `Statistic` measures pooled spread. The programs use an integer multiple of sample variance to preserve ties.
+- `ByGroup` sums successes for each process. `Contrast` takes the absolute difference of those sums within each
+  draw. Both groups have ten rows, so comparing sums gives exactly the same tails as comparing means. For unequal
+  group sizes, compute the mean within each group first.
+- The model can omit the process label. Match the label column to the response by ordered observation keys before
+  simulation. Use [`BoundAnalysis.RowKeys`][bound] where available. A swap on the four batches with five successes
+  can change the interpretation without changing the observed values.
+- The target here is a new batch of ten trials from a known process. For a new process with a population model,
+  use [fresh effects][groups] shared by rows of that process. For a count reported as a range, the same reporting
+  rule must apply to the simulations.
 
-**Test.** Match `Predictions.Probability` for the example and a reweighted fit. Permuting rows and their keys together
-must preserve the statistic on fixed draws. Swapping two rows of the label table, keys included, must trigger a mismatch
-even when the two counts are identical. Changing the assignment as above must change the gap.
+Keep the joint draws, weights and both tail probabilities for further comparisons. A figure can mark the observed
+value on the distribution of its replications. A large-data implementation that retains only the statistics during
+generation would need separate measurements of memory use.
 
 ### 2. Show where the answer changed
 
-Add a table to [comparison and refitting](bayesian-exploration-plan.md#stage-4-compare-and-refit). Start by joining
-`ModelComparison.PointwiseDifferences` to the two `PredictiveScore.Pointwise` lists. Keep the existing checks on
+Add a table to [comparison and refitting](bayesian-exploration-plan.md#stage-4-compare-and-refit). Use
+`ModelComparison.ByUnit()` to read the two contributions and their difference. Keep the existing checks on
 responses, trials, grouping and criterion. Require matching ordered unit keys when supplied. Values alone cannot tell
 which of the four batches with five successes was left out.
 
@@ -236,104 +236,36 @@ examples demonstrate a need for more infrastructure.
 
 ## Repeat the comparison
 
-Save this example as `docs/Workflow.cs` and run both commands from the repository root with the SDK in `global.json`.
-The example sets target acceptance to 0.8 to reproduce the original run. The library default is now 0.9.
-The second run changes only the assignment of batches to processes.
+Run either file from the repository root with the SDK in `global.json`. The [C# program](../bayesian/samples/Workflow/Workflow.cs)
+and [F# script](../bayesian/samples/Workflow/Workflow.fsx) each run both assignments. They set target acceptance to
+0.8 to reproduce the original run. The library default is 0.9.
 
 ```shell
-dotnet run --file docs/Workflow.cs -c Release --
-dotnet run --file docs/Workflow.cs -c Release -- balanced
+dotnet run --file bayesian/samples/Workflow/Workflow.cs -c Release --
+dotnet fsi --exec bayesian/samples/Workflow/Workflow.fsx
 ```
 
-```csharp
-#:property IsPackable=false
-#:project ../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
-// Licensed to Indelvi under one or more agreements.
-// Indelvi licenses this file to you under the MIT license.
+Each fit declares the keys in the order of the [batch rows](../bayesian/samples/Workflow/Batches.csv). All three
+models predict successes per batch with the same process information available. Some models ignore that information.
+The second experiment changes the labels, so the programs declare a separate conditioning rule for that assignment.
 
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
+Read the separate-minus-varying table in batch order. Under the original assignment, look for losses on batches
+09 through 12, all with five successes. Under the balanced assignment the losses move toward the extremes. Within
+each table the changes sum to the reported difference, up to rounding. The
+[independent calculations](../bayesian/test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
+check the scores and paired standard errors.
 
-int[] y = [1, 1, 2, 2, 2, 3, 3, 4, 5, 5, 5, 5, 6, 7, 7, 8, 8, 8, 9, 9];
-bool balanced = args is ["balanced"];
-int[] group = Enumerable.Range(0, y.Length)
-    .Select(i => balanced ? Math.Min(i, 19 - i) % 2 : i / 10).ToArray();
-var observed = Statistics(i => y[i]);
-var counts = Response.Binomial(y, 10);
+### Verify the study before pairing scores
 
-var common = new Model();
-var p = common.Parameter("p", new Beta(2, 2));
-common.Observe("y", new Binomial(p), counts);
+The [keyed comparison](../bayesian/src/Axiotypic.Bayesian/README.md#explain-a-score-difference-by-unit)
+checks the declared question and ordered observations. It cannot establish which study supplied them. For
+[replication phase 3](statistical-replication-plan.md#phase-3-ship-the-independent-replication-workflow), verify
+the private binding, observations and scoring target first. Take the row keys and specification from the same
+snapshot. The adapter can delegate row alignment to `ModelComparison.Compare` when keyed scores are available.
+With unkeyed scores the adapter must verify ordered membership itself. Keep these comparisons within one study.
 
-var varying = new Model();
-var mean = varying.Parameter("mean", new Beta(2, 2));
-var size = varying.Parameter("size", new LogNormal(1, 1));
-varying.Observe("y", BetaBinomial.FromMeanAndConcentration(mean, size), counts);
-
-var separate = new Model();
-var a = separate.Parameter("a", new Beta(2, 2));
-var b = separate.Parameter("b", new Beta(2, 2));
-separate.Deterministic("difference", 10 * (b - a));
-separate.Observe("y", new Binomial(Functions.Gather(Functions.Concat(a, b), group)), counts);
-
-var first = Examine("Common", common.Compile(), 10);
-var second = Examine("Varying", varying.Compile(), 20);
-var third = Examine("Separate", separate.Compile(), 30);
-Compare(first, second);
-Compare(second, third);
-
-(double Spread, double Gap) Statistics(Func<int, double> value)
-{
-    double sum = 0, squares = 0, difference = 0;
-    for (int i = 0; i < y.Length; i++)
-    {
-        double x = value(i);
-        sum += x;
-        squares += x * x;
-        difference += group[i] == 1 ? x : -x;
-    }
-
-    // For these equal groups, compare integer multiples of sample variance and mean difference.
-    return (y.Length * squares - sum * sum, Math.Abs(difference));
-}
-
-void Check(Predictions draws)
-{
-    var spread = draws.Probability(d => Statistics(i => d["y", i]).Spread >= observed.Spread);
-    var gap = draws.Probability(d => Statistics(i => d["y", i]).Gap >= observed.Gap);
-    Console.WriteLine($"spread {spread:F4}, gap {gap:F4}");
-}
-
-PredictiveScore Examine(string name, CompiledModel model, ulong seed)
-{
-    Console.WriteLine(name);
-    Console.Write("Prior ");
-    Check(model.Simulate(model.SamplePrior(8000, seed), seed + 1));
-    var fit = model.Sample(new NutsOptions(seed + 2) { Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8 });
-    Console.WriteLine($"Divergences {fit.Divergences}, depth hits {fit.MaximumDepthHits}, " +
-        $"minimum E-BFMI {Enumerable.Range(0, fit.Chains).Min(fit.Ebfmi):F2}");
-    foreach (var row in fit.Summary())
-        Console.WriteLine($"{row.Name} mean {row.Mean:F4} [{row.Lower:F3}, {row.Upper:F3}], " +
-            $"R-hat {row.RankNormalizedRHat:F4}, bulk ESS {row.BulkEffectiveSampleSize:F0}, " +
-            $"tail ESS {row.TailEffectiveSampleSize:F0}");
-
-    Console.Write("Posterior ");
-    Check(model.Simulate(fit, seed + 3));
-    var score = model.LogLikelihood(fit, "y").Loo();
-    Console.WriteLine($"ELPD {score.Elpd:F2}, warnings {score.WarningCount}");
-    return score;
-}
-
-void Compare(PredictiveScore reference, PredictiveScore candidate)
-{
-    var comparison = ModelComparison.Compare(reference, candidate);
-    if (comparison.HasWarnings)
-        Console.WriteLine("Inspect the flagged units before interpreting the comparison.");
-    Console.WriteLine($"Change {comparison.ElpdDifference:F2}, paired SE {comparison.StandardError:F2}");
-    for (int i = 0; i < y.Length; i++)
-        Console.WriteLine($"Group {group[i]}, count {y[i]}, change {comparison.PointwiseDifferences[i]:F2}");
-}
-```
+Saved likelihoods omit the observations and row keys. Rebind the verified inputs and recompute the scores before
+comparing. A list of keys supplied after a reload cannot recover the original correspondence.
 
 [compare]: ../bayesian/src/Axiotypic.Bayesian/README.md#compare-predictive-accuracy
 [plan]: ../numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies

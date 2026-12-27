@@ -10,19 +10,28 @@ namespace Axiotypic.Learning;
 public class CrossValidationResult
 {
     internal CrossValidationResult(ulong seed, int[] assignments, double[] predictions, double[] foldScores,
-        double pooledScore)
+        double pooledScore, MetricScores[]? metrics = null, FoldTiming[]? timings = null)
     {
         Seed = seed;
         FoldAssignments = Array.AsReadOnly(assignments);
         Predictions = Array.AsReadOnly(predictions);
         FoldScores = Array.AsReadOnly(foldScores);
-        // TrainingMean recovers small terms after severe cancellation. A metric
-        // may also return NaN or infinity, which must propagate through the mean.
-        MeanFoldScore = TensorPrimitives.IsFiniteAll<double>(foldScores)
-            ? TrainingMean.Compute(foldScores).Mean
-            : Stats.Mean<double>(foldScores);
+        MeanFoldScore = Mean(foldScores);
         PooledScore = pooledScore;
+        Metrics = metrics is null ? [] : Array.AsReadOnly(metrics);
+        Timings = timings is null ? [] : Array.AsReadOnly(timings);
     }
+
+    // TrainingMean recovers small terms after severe cancellation. Preserve NaN and infinities too.
+    internal static double Mean(double[] values) => TensorPrimitives.IsFiniteAll<double>(values)
+        ? TrainingMean.Compute(values).Mean
+        : Stats.Mean<double>(values);
+
+    /// <summary>Gets the named measures, primary first, or an empty list for a single-metric delegate call.</summary>
+    public IReadOnlyList<MetricScores> Metrics { get; }
+
+    /// <summary>Gets timings in fold order, or an empty list if not requested.</summary>
+    public IReadOnlyList<FoldTiming> Timings { get; }
 
     /// <summary>Gets the run seed, including when generated automatically.</summary>
     public ulong Seed { get; }

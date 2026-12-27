@@ -91,3 +91,152 @@ let ``the best classifier gives a model with its own properties`` () =
         Assert.Equal(0, selection.BestIndex)
         Assert.Equal(0.5, selection.Model.PositiveShare)
         Assert.Equal(0.6, selection.Scores[0].PooledScore, 15)
+
+[<Fact>]
+let ``nested selection fits only the two training children and matches a manual search`` () =
+    let x = [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let y = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+    let child = [| 0; 1; 2; 0; 1; 2 |]
+    let ridge penalty = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge penalty)
+    let penalties = [| 1.; 10. |]
+    let mutable fits = 0
+
+    let plans =
+        [
+            for penalty in penalties ->
+                { new IRegressor<FittedPipeline<RidgeRegressionModel>> with
+                    member _.Fit(features, labels, options, token) =
+                        fits <- fits + 1
+                        (ridge penalty).Fit(features, labels, options, token)
+                }
+        ]
+
+    let result =
+        Validation.EvaluateSelection(
+            plans,
+            column x,
+            y,
+            Splits.GroupKFold(3, child, shuffle = false),
+            (fun rows ->
+                let groups = rows |> Seq.map (fun i -> child[i]) |> Seq.toArray
+                Splits.GroupKFold(2, groups, shuffle = false) :> ValidationSplit),
+            rootMeanSquaredError,
+            BestScore.Smallest,
+            options = FitOptions(Seed = 42UL)
+        )
+
+    Assert.Equal(15, fits)
+    let pair i = [| i; i + 3 |]
+    let features rows = rows |> Array.map (fun i -> x[i]) |> column
+    let labels rows = rows |> Array.map (fun i -> y[i])
+    let predictions = Array.zeroCreate 6
+
+    for outer in 0..2 do
+        let remaining =
+            [|
+                for i in 0..2 do
+                    if i <> outer then i
+            |]
+        let train = Array.append remaining (remaining |> Array.map ((+) 3))
+        let selection = result.Selections[outer]
+        let options = FitOptions(Seed = selection.Seed)
+
+        let score penalty =
+            let predicted = Array.zeroCreate 4
+            for inner in 0..1 do
+                let kept = pair remaining[1 - inner]
+                let model = (ridge penalty).Fit(features kept, labels kept, options)
+                let held = model.Predict(features (pair remaining[inner]))
+                predicted[inner] <- held[0]
+                predicted[inner + 2] <- held[1]
+
+            Metrics.RootMeanSquaredError(labels train, predicted)
+
+        let errors = Array.map score penalties
+        let best = if errors[0] <= errors[1] then 0 else 1
+        Assert.Equal(best, selection.BestIndex)
+        Assert.Equal(errors[best], selection.Scores[best].PooledScore)
+        let model = (ridge penalties[best]).Fit(features train, labels train, options)
+        let held = model.Predict(features (pair outer))
+        predictions[outer] <- held[0]
+        predictions[outer + 3] <- held[1]
+
+    Assert.Equal<double>(predictions, result.Outer.Predictions)
+    Assert.Equal(Metrics.RootMeanSquaredError(y, predictions), result.Outer.PooledScore)
+
+[<Theory>]
+[<InlineData(1)>]
+[<InlineData(3)>]
+let ``named measures preserve candidate and fold order with unequal folds`` (workers: int) =
+    let x = column [| 0.; 0.; 0.; 0. |]
+    let y = [| 0.; 10.; 10.; 10. |]
+    let split = Splits.FromAssignments [| 0; 1; 1; 1 |]
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = workers)
+
+    let plans =
+        [
+            for value in [ 12.; 0. ] ->
+                { new IRegressor<MeanRegressionModel> with
+                    member _.Fit(features, labels, settings, token) =
+                        Regressors.Mean().Fit(features, Array.create labels.Length value, settings, token)
+                }
+        ]
+
+    for comparison, expected in [ ComparedScore.Pooled, 0; ComparedScore.MeanOfFolds, 1 ] do
+        let primary = ValidationScore("error", rootMeanSquaredError, BestScore.Smallest, comparison)
+        let scores = ValidationScores(primary, ValidationScore.MeanAbsoluteError, ValidationScore.RSquared)
+        let result = Validation.SelectBest(scores, plans, x, y, split, options)
+        Assert.Equal(expected, result.BestIndex)
+        Assert.Equal<double>([ 7.; 5. ], result.Scores |> Seq.map (fun p -> p.Metrics[0].MeanFoldScore))
+
+        for plan in result.Scores do
+            Assert.Equal<ValidationScore>(scores.All, plan.Metrics |> Seq.map (fun m -> m.Score))
+            Assert.Equal<int>([ 1; 3 ], plan.Metrics[0].FoldScores |> Seq.map (fun f -> f.SampleCount))
+            Assert.True(Double.IsNaN plan.Metrics[2].MeanFoldScore)
+
+[<Theory>]
+[<InlineData(1)>]
+[<InlineData(3)>]
+let ``one search scores four measures of the same probabilities in nine fits`` (workers: int) =
+    let labels = [| 0.; 7.; 0.; 7.; 7.; 0.; 7.; 0. |]
+    let x = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8. |]
+    let rule = LabelRule(0., 7.)
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = workers)
+    let scores =
+        ValidationScores(
+            ValidationScore.LogLoss,
+            ValidationScore.BrierScore,
+            ValidationScore.AreaUnderRocCurve,
+            ValidationScore.AveragePrecision
+        )
+
+    let mutable fits = 0
+    let plan =
+        { new IBinaryClassifier<PositiveShareClassificationModel> with
+            member _.LabelRule = rule
+            member _.Fit(features, targets, settings, token) =
+                Interlocked.Increment(&fits) |> ignore
+                Classifiers.PositiveShare(rule).Fit(features, targets, settings, token)
+        }
+
+    let split = Splits.KFold(4, shuffle = false)
+    let result = Validation.SelectBest(scores, [ plan; plan ], x, labels, split, options)
+    Assert.Equal(9, fits)
+    Assert.Equal(0, result.BestIndex)
+    let report = Validation.CrossValidate(scores, plan, x, labels, split, options)
+    Assert.Equal<ValidationScore>(scores.All, report.Metrics |> Seq.map (fun m -> m.Score))
+    Assert.Equal<double>(report.Predictions, result.Predictions)
+    let nested =
+        Validation.EvaluateSelection(
+            scores,
+            [ plan; plan ],
+            x,
+            labels,
+            split,
+            (fun _ -> Splits.KFold(2, shuffle = false) :> ValidationSplit),
+            options
+        )
+    Assert.Equal<ValidationScore>(scores.All, nested.Outer.Metrics |> Seq.map (fun m -> m.Score))
+    for selection in nested.Selections do
+        Assert.Equal(0, selection.BestIndex)
+        Assert.Equal(4, selection.Scores[0].Metrics.Count)

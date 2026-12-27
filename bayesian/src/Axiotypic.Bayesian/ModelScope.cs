@@ -20,6 +20,13 @@ public sealed partial class ModelScope
     /// <summary>Creates a child scope without registering any parameters.</summary>
     public ModelScope Scope(string segment) => new(_model, Qualify(segment) + ".");
 
+    /// <summary>Identifies the rows of an observation named relative to this scope.</summary>
+    public void IdentifyObservations(ObservationTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        _model.IdentifyObservations(new ObservationTarget(Qualify(target.Name), target));
+    }
+
     /// <summary>Declares real values with a flat prior. A free parameter prevents prior sampling.</summary>
     public Expr FreeParameter(string name, Dimension? dimension = null) =>
         _model.FreeParameter(Qualify(name), dimension);

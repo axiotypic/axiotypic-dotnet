@@ -8,6 +8,9 @@
 #:include Scoring.cs
 #:include Work.cs
 #:include Comparison.cs
+#:include DiscountedAdam.cs
+#:include StepTrial.cs
+#:include ScheduleTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
@@ -19,13 +22,13 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"]))
+if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--adam"] or ["--adam", "--paths"]))
 {
-    Console.Error.WriteLine("Expected no arguments or --fisher.");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --adam [--paths]]");
     return 2;
 }
 
-var paired = args.Length != 0;
+var paired = args is ["--fisher"];
 var directory = (string)AppContext.GetData("EntryPointFileDirectoryPath")!;
 var fixture = Path.Combine(directory, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/published_posteriors.json");
 var info = new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true, UseShellExecute = false };
@@ -51,6 +54,92 @@ Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(f
 var exitCode = 0;
 foreach (var target in targets)
 {
+    if (args is ["--schedule"])
+    {
+        MassAdaptationMode[] modes = [MassAdaptationMode.WindowedFisher, MassAdaptationMode.DiscountedFisher,
+            MassAdaptationMode.SmoothFisher];
+        foreach (var iterations in new[] { 200, 500 })
+        {
+            var settings = Fit.Options(27000) with { Warmup = iterations };
+            foreach (var mode in modes)
+            {
+                var warm = NutsSampler.SampleRecordedCore(target.Model, settings, null, mode, CancellationToken.None);
+                if (!warm.Succeeded)
+                {
+                    Console.Error.WriteLine($"{target.Name} {mode} primer failed: {warm.Failure.GetBaseException().Message}");
+                    exitCode = 1;
+                }
+            }
+
+            // Each schedule runs first, second and third exactly once per target and budget.
+            for (var i = 0; i < modes.Length; i++)
+            {
+                var options = settings with { Seed = 27001UL + (ulong)i };
+                for (var j = 0; j < modes.Length; j++)
+                {
+                    var mode = modes[(i + j) % modes.Length];
+                    var trial = ScheduleTrial.Measure(target, options, mode, CancellationToken.None);
+                    if (trial.Fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, json));
+                }
+            }
+        }
+
+        continue;
+    }
+
+    if (args is ["--adam", ..])
+    {
+        foreach (var warmup in new[] { 200, 500 })
+        {
+            var settings = Fit.Options(26000) with { Warmup = warmup };
+            foreach (var adam in new[] { false, true })
+            {
+                var optimizer = new StepTrial(adam, includePaths: false).Optimizer;
+                var warm = NutsSampler.SampleRecordedCore(target.Model, settings, null, MassAdaptationMode.Position,
+                    CancellationToken.None, optimizer);
+                if (!warm.Succeeded)
+                {
+                    Console.Error.WriteLine($"{target.Name} primer (Adam={adam}) failed: {warm.Failure.GetBaseException().Message}");
+                    exitCode = 1;
+                }
+            }
+
+            for (ulong seed = 26001; seed <= 26003; seed++)
+            {
+                var first = seed % 2 == 0;
+                foreach (var adam in new[] { first, !first })
+                {
+                    var trial = new StepTrial(adam, includePaths: args.Length == 2);
+                    var fit = Fit.Measure(target, settings with { Seed = seed }, MassAdaptationMode.Position,
+                        CancellationToken.None, trial);
+                    if (fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    var optimizer = adam ? "DiscountedAdam" : "DualAveraging";
+                    double? acceptance = fit.Results is null ? null : trial.Chains.Average(c => c.RetainedAcceptance);
+                    Console.WriteLine(JsonSerializer.Serialize(new
+                    {
+                        Machine = machine,
+                        Optimizer = optimizer,
+                        Fit = fit,
+                        Tuning = trial.Chains,
+                        RetainedAcceptance = acceptance,
+                        Passed = fit.Passed && acceptance is double a && Math.Abs(a - settings.TargetAcceptance) <= 0.05,
+                    }, json));
+                }
+            }
+        }
+
+        continue;
+    }
+
     var firstSeed = paired ? 26900UL : 24000UL;
     WarmProcess(useFisher: false);
     if (paired)
@@ -76,7 +165,7 @@ foreach (var target in targets)
     void WarmProcess(bool useFisher)
     {
         var primer = NutsSampler.SampleRecordedCore(target.Model, Fit.Options(firstSeed), null,
-            useFisher, CancellationToken.None);
+            Estimator(useFisher), CancellationToken.None);
         if (!primer.Succeeded)
         {
             Console.Error.WriteLine($"{target.Name} primer failed: {primer.Failure.GetBaseException().Message}");
@@ -86,7 +175,7 @@ foreach (var target in targets)
 
     void Measure(NutsOptions options, bool useFisher)
     {
-        var fit = Fit.Measure(target, options, useFisher, CancellationToken.None);
+        var fit = Fit.Measure(target, options, Estimator(useFisher), CancellationToken.None);
         if (fit.Results is null)
         {
             exitCode = 1;
@@ -100,3 +189,6 @@ foreach (var target in targets)
 }
 
 return exitCode;
+
+static MassAdaptationMode Estimator(bool fisher) =>
+    fisher ? MassAdaptationMode.WindowedFisher : MassAdaptationMode.Position;

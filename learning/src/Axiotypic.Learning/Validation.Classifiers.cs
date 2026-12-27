@@ -121,31 +121,52 @@ public static partial class Validation
     private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
         double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IBinaryClassificationModel
-        => (_, trainRows, _, testRows, fitOptions) =>
+        => (_, trainRows, _, testRows, fitOptions, measurements) =>
         {
             var labels = RowWeights.Select(targets, trainRows);
             var training = SelectRows(features, trainRows, cancellationToken);
+            measurements?.StartFit();
             var model = fitWeights is null
                 ? plan.Fit(training, labels, fitOptions, cancellationToken)
                 : ((IWeightedBinaryClassifier<TModel>)plan).FitWeighted(training, labels,
                     RowWeights.Select(fitWeights, trainRows), fitOptions, cancellationToken);
+            measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];
             model.PredictProbabilitiesInto(
                 SelectRows(features, testRows, cancellationToken).AsReadOnlyTensorSpan(), probabilities);
+            measurements?.EndPrediction();
+            if (measurements is { IncludeTraining: true })
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                measurements.TrainingPredictions = new double[trainRows.Length];
+                model.PredictProbabilitiesInto(training.AsReadOnlyTensorSpan(), measurements.TrainingPredictions);
+            }
+
             return (model, probabilities);
         };
 
     private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
         double[] targets, CancellationToken cancellationToken)
         where TModel : ISparseBinaryClassificationModel
-        => (_, trainRows, _, testRows, fitOptions) =>
+        => (_, trainRows, _, testRows, fitOptions, measurements) =>
         {
             var labels = Array.ConvertAll(trainRows, row => targets[row]);
-            var model = plan.Fit(SelectRows(features, trainRows, cancellationToken), labels, fitOptions, cancellationToken);
+            var training = SelectRows(features, trainRows, cancellationToken);
+            measurements?.StartFit();
+            var model = plan.Fit(training, labels, fitOptions, cancellationToken);
+            measurements?.StartPrediction();
             cancellationToken.ThrowIfCancellationRequested();
             var probabilities = new double[testRows.Length];
             model.PredictProbabilitiesInto(SelectRows(features, testRows, cancellationToken), probabilities);
+            measurements?.EndPrediction();
+            if (measurements is { IncludeTraining: true })
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                measurements.TrainingPredictions = new double[trainRows.Length];
+                model.PredictProbabilitiesInto(training, measurements.TrainingPredictions);
+            }
+
             return (model, probabilities);
         };
 
@@ -159,7 +180,7 @@ public static partial class Validation
 
     // Finds the first fold whose training rows all have one label, before any fold is fitted.
     private static void CheckFoldLabels(LabelRule rule, double[] encoded, int[] assignments, ValidationSplit split,
-        double[]? weights = null)
+        double[]? weights = null, [CallerArgumentExpression(nameof(split))] string? parameter = null)
     {
         var heldOut = new int[split.Folds];
         var heldOutPositive = new int[split.Folds];
@@ -198,7 +219,7 @@ public static partial class Validation
 
                 throw new ArgumentException($"Every row that fold {fold} trains on has the label {label}, but a "
                     + "classifier needs rows with both labels. A split by class, such as Splits.StratifiedKFold, keeps "
-                    + "both in the training rows of every fold.", nameof(split));
+                    + "both in the training rows of every fold.", parameter);
             }
         }
     }

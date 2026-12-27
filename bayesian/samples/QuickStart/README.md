@@ -15,6 +15,14 @@ the mix of groups differs. The calculation is in [ReferencePopulation.cs](Refere
 [ReferencePopulation.fs](ReferencePopulation.fs). The
 [guide](../../src/Axiotypic.Bayesian/README.md#average-over-a-reference-population) works through a small example.
 
+The first table uses four decimal places to compare the rates and their averages. To see the fit directly, use
+`Console.WriteLine(fit.Summary())` in C# or `printfn "%O" (fit.Summary())` in F#. Both print a central 90% interval
+for each quantity.
+
+Near the end, both programs print a second table for `allOrNone`, the probability of zero or ten successes in a new
+group of ten. It shows the shortest interval covering at least 90% of the posterior weight. A dash marks each rank
+diagnostic that is unavailable after the update.
+
 ## Run the sample
 
 From the repository root, run [QuickStart.cs](QuickStart.cs) or [QuickStart.fsx](QuickStart.fsx) with the .NET SDK.

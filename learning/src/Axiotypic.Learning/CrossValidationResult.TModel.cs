@@ -8,14 +8,14 @@ namespace Axiotypic.Learning;
 public sealed class CrossValidationResult<TModel> : CrossValidationResult
 {
     internal CrossValidationResult(ulong seed, int[] assignments, double[] predictions, double[] foldScores,
-        double pooledScore, TModel[] foldModels)
-        : base(seed, assignments, predictions, foldScores, pooledScore)
+        double pooledScore, TModel[] foldModels, MetricScores[]? metrics = null, FoldTiming[]? timings = null)
+        : base(seed, assignments, predictions, foldScores, pooledScore, metrics, timings)
     {
         FoldModels = Array.AsReadOnly(foldModels);
     }
 
     /// <summary>Gets the models used for prediction, in the same order as <see cref="CrossValidationResult.FoldScores"/>.</summary>
     /// <remarks>For a held-out row, its entry in <see cref="CrossValidationResult.FoldAssignments"/> indexes this list.
-    /// The list is read-only. It holds the fitted models themselves, without copying them.</remarks>
+    /// The list is empty unless model retention was requested. It is read-only. It holds the fitted models themselves, without copying them.</remarks>
     public IReadOnlyList<TModel> FoldModels { get; }
 }

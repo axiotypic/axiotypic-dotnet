@@ -298,15 +298,16 @@ public sealed partial class Model
             }
 
             ObserveCounts(name, spec, coefficients, additionalPredictor, effects);
-            return;
+        }
+        else
+        {
+            Functions.CheckMissing(spec.Missing, nameof(spec));
+            CheckScale(standardDeviation);
+            var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
+            Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
         }
 
-        Functions.CheckMissing(spec.Missing, nameof(spec));
-
-        CheckScale(standardDeviation);
-        var mean = spec.Mean(spec.Design, coefficients, spec.Offset, additionalPredictor, effects, training: true);
-
-        Observe(name, RegressionResponse(mean, standardDeviation, response.Count), response.Values);
+        _outcomes[^1] = _outcomes[^1] with { Offset = spec.Offset };
     }
 
     private static void CheckScale([NotNull] Expr? standardDeviation)

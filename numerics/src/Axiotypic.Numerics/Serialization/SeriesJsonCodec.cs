@@ -62,6 +62,10 @@ internal abstract class SeriesJsonCodec
         NaNumber<NaInt<sbyte>, sbyte>(static value => value.ToNaInt8()),
         NaNumber<NaInt<byte>, byte>(static value => value.ToNaUInt8()),
         NaNumber<NaInt<DateTime64>, DateTime64>(static value => value.ToNaDateTime64()),
+        new SeriesJsonCodec<NaValue<decimal>>(
+            SeriesJsonScalar.ReadNaDecimal,
+            static value => value.ToNaDecimal(),
+            static (writer, value) => writer.WriteNullableNumberValue<NaValue<decimal>, decimal>(value)),
         new SeriesJsonCodec<NaValue<DateTime>>(
             SeriesJsonScalar.ReadNaDateTime,
             static value => value.ToNaDateTime(),
