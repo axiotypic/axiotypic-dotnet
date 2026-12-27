@@ -154,6 +154,32 @@ public static class Functions
             throw new ArgumentOutOfRangeException(nameof(indices));
         }
 
+        // A single coefficient can be an exponential or inverse logit inside a packed vector. Keep its
+        // argument available to Log and the count likelihoods even if the value rounded to an endpoint.
+        if (copy.Length == 1 && values.Operation == Operation.Concat)
+        {
+            var index = copy[0];
+            var part = values;
+            while (part.Operation == Operation.Concat)
+            {
+                var left = part.Left!;
+                if (index < left.Length)
+                {
+                    part = left;
+                }
+                else
+                {
+                    index -= left.Length;
+                    part = part.Right!;
+                }
+            }
+
+            if (part.Length == 1 && part.Operation is Operation.Exp or Operation.Logistic)
+            {
+                return part;
+            }
+        }
+
         return new Expr(Operation.Gather, copy.Length, values, indices: copy);
     }
 

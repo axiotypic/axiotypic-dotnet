@@ -87,6 +87,15 @@ module ModelProgram =
 
     /// One coefficient for each column of a design, with any continuous prior.
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
+    /// Assign scalar priors to columns from this schema in any order. Copies the assignments. A column can occur once.
+    /// Supply a default for all omitted columns or use None to require a prior for every column.
+    val coefficientsByColumn:
+        name: string ->
+        schema: DesignSchema ->
+        priors: (DesignColumn * RealDistribution) array ->
+        defaultPrior: RealDistribution option ->
+            Step<CoefficientExpr>
+
     /// A constant expression for an encoded design column.
     val designColumn: design: DesignMatrix -> column: DesignColumn -> Expr
     /// Gather fitted group effects into observation order.

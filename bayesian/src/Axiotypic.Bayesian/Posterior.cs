@@ -33,8 +33,7 @@ public sealed partial class Posterior : ParameterDraws
         var i = 0;
         foreach (var block in model.Parameters)
         {
-            variables[i++] = new VariableDraws(options.Chains, options.Draws, block.Name, block.Length,
-                block.Dimension, block.Schema, false);
+            variables[i++] = new VariableDraws(options.Chains, options.Draws, block);
         }
 
         CompiledModel.AllocateOutputs(model.Outputs, variables, i, options.Chains, options.Draws);

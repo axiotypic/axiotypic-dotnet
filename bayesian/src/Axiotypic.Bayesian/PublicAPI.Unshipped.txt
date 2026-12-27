@@ -173,6 +173,7 @@ Axiotypic.Bayesian.Model.AddLogDensity(Axiotypic.Bayesian.Expr! factor) -> void
 Axiotypic.Bayesian.Model.ApproximateGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
 Axiotypic.Bayesian.Model.ApproximateGaussianProcess<T>(string! name, System.ReadOnlySpan<T> inputs, Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
 Axiotypic.Bayesian.Model.Coefficients(string! name, Axiotypic.Modeling.DesignSchema! schema, Axiotypic.Bayesian.RealDistribution! prior) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.Model.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.Model.Compile() -> Axiotypic.Bayesian.CompiledModel!
 Axiotypic.Bayesian.Model.CorrelationMatrix(string! name, int order, Axiotypic.Bayesian.CorrelationPrior! prior) -> Axiotypic.Bayesian.CorrelationExpr!
 Axiotypic.Bayesian.Model.Deterministic(string! name, Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Dimension? dimension = null) -> Axiotypic.Bayesian.Expr!
@@ -223,11 +224,13 @@ Axiotypic.Bayesian.ModelParameter.Schema.get -> Axiotypic.Modeling.DesignSchema?
 Axiotypic.Bayesian.ModelParameter.Schema.init -> void
 Axiotypic.Bayesian.ModelParameter.Transform.get -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ModelParameter.Transform.init -> void
+Axiotypic.Bayesian.ModelParameter.TransformAt(int element) -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ModelScope
 Axiotypic.Bayesian.ModelScope.AddLogDensity(Axiotypic.Bayesian.Expr! factor) -> void
 Axiotypic.Bayesian.ModelScope.ApproximateGaussianProcess(string! name, System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
 Axiotypic.Bayesian.ModelScope.ApproximateGaussianProcess<T>(string! name, System.ReadOnlySpan<T> inputs, Axiotypic.Numerics.GaussianProcesses.HilbertSpaceBasis! basis, Axiotypic.Bayesian.Expr! lengthScale, Axiotypic.Bayesian.Expr! variance) -> Axiotypic.Bayesian.ApproximateGaussianProcess!
 Axiotypic.Bayesian.ModelScope.Coefficients(string! name, Axiotypic.Modeling.DesignSchema! schema, Axiotypic.Bayesian.RealDistribution! prior) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.ModelScope.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.ModelScope.CorrelationMatrix(string! name, int order, Axiotypic.Bayesian.CorrelationPrior! prior) -> Axiotypic.Bayesian.CorrelationExpr!
 Axiotypic.Bayesian.ModelScope.Deterministic(string! name, Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Dimension? dimension = null) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.ModelScope.FreeParameter(string! name, Axiotypic.Bayesian.Dimension? dimension = null) -> Axiotypic.Bayesian.Expr!
@@ -366,6 +369,7 @@ Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.Identity = 0 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.Log = 1 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.ParameterTransform.Logit = 2 -> Axiotypic.Bayesian.ParameterTransform
+Axiotypic.Bayesian.ParameterTransform.Mixed = 3 -> Axiotypic.Bayesian.ParameterTransform
 Axiotypic.Bayesian.PointwiseLogLikelihood
 Axiotypic.Bayesian.PointwiseLogLikelihood.AsTensorSpan() -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Bayesian.PointwiseLogLikelihood.ByGroup(System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
@@ -580,6 +584,7 @@ Axiotypic.Bayesian.UpdatedPosterior.UpdateDiagnostics.get -> Axiotypic.Bayesian.
 Axiotypic.Bayesian.UpdateModel
 Axiotypic.Bayesian.UpdateModel.AddLogLikelihood(Axiotypic.Bayesian.Expr! increment) -> void
 Axiotypic.Bayesian.UpdateModel.Coefficients(string! name, Axiotypic.Modeling.DesignSchema! schema, Axiotypic.Bayesian.RealDistribution! prior) -> Axiotypic.Bayesian.CoefficientExpr!
+Axiotypic.Bayesian.UpdateModel.CoefficientsByColumn(string! name, Axiotypic.Modeling.DesignSchema! schema, System.ReadOnlySpan<(Axiotypic.Modeling.DesignColumn! Column, Axiotypic.Bayesian.RealDistribution! Prior)> priors, Axiotypic.Bayesian.RealDistribution? defaultPrior = null) -> Axiotypic.Bayesian.CoefficientExpr!
 Axiotypic.Bayesian.UpdateModel.Deterministic(string! name, Axiotypic.Bayesian.Expr! value, Axiotypic.Bayesian.Dimension? dimension = null) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.UpdateModel.Fitted(string! name) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.UpdateModel.FittedCoefficients(string! name) -> Axiotypic.Bayesian.CoefficientExpr!

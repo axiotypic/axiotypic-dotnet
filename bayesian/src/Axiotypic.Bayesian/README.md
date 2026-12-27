@@ -598,7 +598,11 @@ let priors =
 
 `Binomial`, `BetaBinomial` and `Poisson` describe counts, so they cannot be a prior. That mistake does not compile. To
 give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`. A positive one,
-such as `LogNormal`, makes every coefficient positive, and this includes the intercept.
+such as `LogNormal`, makes every coefficient positive, and this includes the intercept. To give the intercept a normal
+prior and a slope a log-normal prior, use
+[`CoefficientsByColumn`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-modelling.md#assign-a-prior-to-a-design-column).
+It pairs scalar priors with columns from the design schema in any order. Assign each column once or supply a default
+for the remaining columns.
 
 ### Pair the inputs of a distribution
 

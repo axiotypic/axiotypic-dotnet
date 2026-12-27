@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Text.Json;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
@@ -509,6 +510,14 @@ internal static partial class PosteriorFormat
                 : throw list.Invalid("a different name for each element");
         }
 
+        private static ParameterTransform ReadTransform(SavedField transform) => transform.Text() switch
+        {
+            Identity => ParameterTransform.Identity,
+            Log => ParameterTransform.Log,
+            Logit => ParameterTransform.Logit,
+            _ => throw Unknown(transform, "transform"),
+        };
+
         private ModelParameter[] ReadParameters(ModelSchema[] schemas, Dimension[] dimensions)
         {
             var offset = 0L;
@@ -517,18 +526,29 @@ internal static partial class PosteriorFormat
             {
                 item.CheckObject("name", "length", "dimension", "schema", "transform");
                 var transform = item.Required("transform");
-                var block = ReadShape(item, dimensions, transform.Text() switch
-                {
-                    Identity => ParameterTransform.Identity,
-                    Log => ParameterTransform.Log,
-                    Logit => ParameterTransform.Logit,
-                    _ => throw Unknown(transform, "transform"),
-                });
+                var mixed = transform.Value.ValueKind == JsonValueKind.Array;
+                var block = ReadShape(item, dimensions, mixed ? ParameterTransform.Mixed : ReadTransform(transform));
                 if (item.Optional("schema") is { } reference)
                 {
                     var schema = Position(reference, schemas).Population ?? throw reference.Invalid("the position of a design");
                     block = schema.ColumnCount == block.Length ? block with { Schema = schema }
                         : throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The columns do not match the length at {item.Path}.");
+                }
+
+                if (mixed)
+                {
+                    if (block.Schema is null || transform.Value.GetArrayLength() != block.Length)
+                    {
+                        throw transform.Invalid("one transform per design column");
+                    }
+
+                    var columns = transform.Items(ReadTransform);
+                    if (columns.All(column => column == columns[0]))
+                    {
+                        throw transform.Invalid("a single name for a common transform");
+                    }
+
+                    block = block with { ColumnTransforms = columns };
                 }
 
                 // Only the order of the blocks matters after a reload, so the file does not hold their offsets.
@@ -590,7 +610,7 @@ internal static partial class PosteriorFormat
                 int[] shape = [_chains, _draws, block.Length];
                 var valuesField = item.Required("values");
                 var values = file.Values<double>(valuesField, shape).Span;
-                CheckDraws(valuesField, values, block.Transform);
+                CheckDraws(valuesField, values, block);
                 if (block.Transform == ParameterTransform.Identity)
                 {
                     return item.Optional("coordinates") is { } unused
@@ -605,7 +625,7 @@ internal static partial class PosteriorFormat
 
                 var coordinatesField = item.Required("coordinates");
                 var coordinates = file.Values<double>(coordinatesField, shape).Span;
-                CheckDraws(coordinatesField, coordinates, ParameterTransform.Identity);
+                CheckDraws(coordinatesField, coordinates);
                 return new VariableDraws(_chains, _draws, block, deterministic, values, coordinates);
             });
 
@@ -675,7 +695,7 @@ internal static partial class PosteriorFormat
                 : throw column.Invalid("an intercept or a continuous input, for a variable with one value per group");
         }
 
-        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ParameterTransform transform)
+        private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ModelParameter? block = null)
         {
             var length = values.Length / _chains / _draws;
             for (var i = 0; i < values.Length; i++)
@@ -692,6 +712,7 @@ internal static partial class PosteriorFormat
                     continue;
                 }
 
+                var transform = block?.ColumnTransforms?[i % length] ?? block?.Transform ?? ParameterTransform.Identity;
                 if (!double.IsFinite(value) || (transform == ParameterTransform.Log && value <= 0) ||
                     (transform == ParameterTransform.Logit && value is < 0 or > 1))
                 {

@@ -138,6 +138,8 @@ public enum ParameterTransform
     Log,
     /// <summary>The coordinate is the log odds of the parameter, which lies between 0 and 1.</summary>
     Logit,
+    /// <summary>The columns have different transforms. Use <see cref="ModelParameter.TransformAt"/> for each.</summary>
+    Mixed,
 }
 
 /// <summary>
@@ -145,7 +147,19 @@ public enum ParameterTransform
 /// schema and column labels.
 /// </summary>
 public sealed record ModelParameter(string Name, int Offset, int Length, Dimension? Dimension,
-    ParameterTransform Transform, DesignSchema? Schema);
+    ParameterTransform Transform, DesignSchema? Schema)
+{
+    internal ParameterTransform[]? ColumnTransforms { get; init; }
+
+    /// <summary>Returns the transform of one zero-based element, in schema order for coefficients.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The element is outside the block.</exception>
+    public ParameterTransform TransformAt(int element)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(element);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(element, Length);
+        return ColumnTransforms?[element] ?? Transform;
+    }
+}
 
 /// <summary>Symbolic coefficients tied to one design schema.</summary>
 public sealed class CoefficientExpr
@@ -260,15 +274,18 @@ public sealed partial class Model
         prior.Validate(_owner, dimension?.Length ?? 1, nameof(prior), dimension);
         var transform = TransformOf(prior.Support);
         var coordinates = Declare(name, dimension, transform, new ParameterPrior(prior), schema);
-        var values = transform switch
-        {
-            ParameterTransform.Log => Functions.Exp(coordinates),
-            ParameterTransform.Logit => Functions.Logistic(coordinates),
-            _ => coordinates,
-        };
+        var values = FromCoordinates(coordinates, transform);
         AddFactor(prior.LogDensity(coordinates, values));
         return values;
     }
+
+    private static Expr FromCoordinates(Expr coordinates, ParameterTransform transform) => transform switch
+    {
+        ParameterTransform.Identity => coordinates,
+        ParameterTransform.Log => Functions.Exp(coordinates),
+        ParameterTransform.Logit => Functions.Logistic(coordinates),
+        _ => throw new InvalidOperationException("Expected one transform."),
+    };
 
     internal static ParameterTransform TransformOf(Support support) => support switch
     {
@@ -577,7 +594,7 @@ public sealed partial class Model
     }
 
     private Expr Declare(string name, Dimension? dimension, ParameterTransform transform, ParameterPrior prior,
-        DesignSchema? schema = null)
+        DesignSchema? schema = null, ParameterTransform[]? columnTransforms = null)
     {
         var length = dimension?.Length ?? 1;
         var next = checked(_count + length);
@@ -585,7 +602,7 @@ public sealed partial class Model
         dimension = Dimension.ForOtherValues(dimension);
         var node = new Expr(Operation.Parameter, length, owner: _owner, offset: _count, dimension: dimension);
         _priors.Add(prior);
-        _parameters.Add(new ModelParameter(name, _count, length, dimension, transform, schema));
+        _parameters.Add(new ModelParameter(name, _count, length, dimension, transform, schema) { ColumnTransforms = columnTransforms });
         _count = next;
         return node;
     }
@@ -600,8 +617,9 @@ public sealed partial class Model
     }
 }
 
-/// <summary>How to draw a block. Neither value is set for a parameter without a prior.</summary>
-internal readonly record struct ParameterPrior(RealDistribution? Distribution = null, double[]? PartialShapes = null);
+/// <summary>How to draw a block. No value is set for a parameter without a prior.</summary>
+internal readonly record struct ParameterPrior(RealDistribution? Distribution = null, double[]? PartialShapes = null,
+    RealDistribution[]? Columns = null);
 
 internal sealed record NamedOutput(string Name, Expr Expression, Dimension? Dimension)
 {

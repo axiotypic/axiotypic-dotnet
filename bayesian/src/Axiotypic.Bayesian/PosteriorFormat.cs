@@ -357,18 +357,35 @@ internal static partial class PosteriorFormat
                     json.WriteNumber("schema", labels.PositionOf(schema));
                 }
 
-                json.WriteString("transform", block.Transform switch
+                json.WritePropertyName("transform");
+                if (block.ColumnTransforms is { } columns)
                 {
-                    ParameterTransform.Identity => Identity,
-                    ParameterTransform.Log => Log,
-                    ParameterTransform.Logit => Logit,
-                    _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
-                });
+                    json.WriteStartArray();
+                    foreach (var transform in columns)
+                    {
+                        WriteTransform(transform);
+                    }
+
+                    json.WriteEndArray();
+                }
+                else
+                {
+                    WriteTransform(block.Transform);
+                }
+
                 json.WriteEndObject();
             }
 
             json.WriteEndArray();
         }
+
+        private void WriteTransform(ParameterTransform transform) => json.WriteStringValue(transform switch
+        {
+            ParameterTransform.Identity => Identity,
+            ParameterTransform.Log => Log,
+            ParameterTransform.Logit => Logit,
+            _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A parameter transform cannot be saved."),
+        });
 
         private void WriteLogLikelihoods()
         {

@@ -21,6 +21,38 @@ let private evaluate (model: Model) (q: float array) =
 let private prior = Normal(0., 1.)
 
 [<Fact>]
+let ``A normal intercept and log-normal slope match separate parameters`` () =
+    let x = [| -2.; 0.; 1. |]
+    let heights = [| 152.; 155.; 157. |]
+    let design = DesignMatrixBuilder().Intercept().Continuous<float>("weight", x).Build()
+    let spec = RegressionSpec(design, Response.Gaussian(heights), Link.Identity)
+    let schema = design.Schema
+    let assignments: (DesignColumn * RealDistribution) array =
+        [| schema.Columns[1], LogNormal(0., 0.5); schema.Columns[0], Normal(155., 10.) |]
+    let block =
+        build (
+            bayes {
+                let! beta = coefficientsByColumn "beta" schema assignments None
+                do! observeGaussian "height" spec beta (Expr.FromDouble 3.)
+            }
+        )
+    let separate =
+        build (
+            bayes {
+                let! a = parameter "a" (Normal(155., 10.))
+                let! b = parameter "b" (LogNormal(0., 0.5))
+                let mean = a + b * Expr.Constant(x)
+                do! observeValues "height" (Normal(mean, 3.)) heights
+            }
+        )
+    let point = [| 154.; -0.4 |]
+    let expected, gradient = evaluate separate point
+    let actual, derivatives = evaluate block point
+    Assert.Equal(expected, actual, 11)
+    Array.iter2 (fun (a: float) b -> Assert.Equal(a, b, 11)) gradient derivatives
+    Assert.Equal(ParameterTransform.Log, block.Compile().Parameters[0].TransformAt(1))
+
+[<Fact>]
 let ``Declarations are delayed and a bound expression is shared once per build`` () =
     let mutable executions = 0
     let part =

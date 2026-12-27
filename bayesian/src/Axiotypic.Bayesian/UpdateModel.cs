@@ -34,7 +34,9 @@ public sealed partial class UpdateModel
             var variable = _source[name];
             var node = _graph.UpdateInput(variable.Length, variable.Dimension);
             // A beta value can round to 0 or 1. Start from its log odds, so that both logarithms stay finite.
-            input = (variable.KeepsLogOdds ? Functions.Logistic(node) : node, node.Offset);
+            var value = variable.ColumnTransforms is { } transforms ? Model.FittedColumns(node, transforms)
+                : variable.KeepsLogOdds ? Functions.Logistic(node) : node;
+            input = (value, node.Offset);
             _inputs.Add(name, input);
         }
 
@@ -72,6 +74,11 @@ public sealed partial class UpdateModel
     /// <summary>Draws a new coefficient for each column of a design from any continuous prior.</summary>
     public CoefficientExpr Coefficients(string name, DesignSchema schema, RealDistribution prior) =>
         _graph.Coefficients(name, schema, prior);
+
+    /// <inheritdoc cref="Model.CoefficientsByColumn"/>
+    public CoefficientExpr CoefficientsByColumn(string name, DesignSchema schema,
+        ReadOnlySpan<(DesignColumn Column, RealDistribution Prior)> priors, RealDistribution? defaultPrior = null) =>
+        _graph.CoefficientsByColumn(name, schema, priors, defaultPrior);
 
     /// <summary>Records a derived quantity on the updated draws.</summary>
     public Expr Deterministic(string name, Expr value, Dimension? dimension = null) => _graph.Deterministic(name, value, dimension);
@@ -231,7 +238,7 @@ public sealed partial class CompiledModel
         {
             var block = plan.Parameters[i];
             laws[i] = PriorLaw(block, plan.Priors[i]);
-            variables[start + i] = new VariableDraws(source.Chains, draws, block.Name, block.Length, block.Dimension, block.Schema, false);
+            variables[start + i] = new VariableDraws(source.Chains, draws, block);
         }
 
         var outputStart = start + laws.Length;

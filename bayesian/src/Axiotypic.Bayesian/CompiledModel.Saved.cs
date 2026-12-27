@@ -53,6 +53,11 @@ public sealed partial class CompiledModel
             throw Mismatch($"'{block.Name}' has the transform {block.Transform} in the model and {saved.Transform} in the file.");
         }
 
+        if (!block.ColumnTransforms.AsSpan().SequenceEqual(saved.ColumnTransforms))
+        {
+            throw Mismatch($"The columns of '{block.Name}' have different transforms in the file.");
+        }
+
         if (!SameSchema(block.Schema, saved.Schema))
         {
             throw Mismatch($"The design of '{block.Name}' has other columns, centers or scales in the file. " +
