@@ -279,7 +279,8 @@
     6.164348416357617e-06
    ],
    "silverman": 0.37554587185769,
-   "normalReference": 0.4833670655975746
+   "normalReference": 0.4833670655975746,
+   "sheatherJones": 0.3818513616259389
   },
   {
    "name": "far_from_zero",
@@ -556,7 +557,8 @@
     6.164348416359039e-06
    ],
    "silverman": 0.3755458718577501,
-   "normalReference": 0.4833670655975317
+   "normalReference": 0.4833670655975317,
+   "sheatherJones": 0.3818513616256397
   },
   {
    "name": "two_peaks",
@@ -853,7 +855,8 @@
     3.56348521618183e-06
    ],
    "silverman": 1.0088436303402541,
-   "normalReference": 1.1873235834962579
+   "normalReference": 1.1873235834962579,
+   "sheatherJones": 0.38533579801333123
   },
   {
    "name": "whole_numbers",
@@ -1120,7 +1123,8 @@
     2.156175257122983e-05
    ],
    "silverman": 1.0830028469568276,
-   "normalReference": 1.2746027060226774
+   "normalReference": 1.2746027060226774,
+   "sheatherJones": 0.9621460066469852
   },
   {
    "name": "weights",
@@ -1418,7 +1422,8 @@
     5.660295342782717e-06
    ],
    "silverman": 0.4550890698609728,
-   "normalReference": 0.7178613846406233
+   "normalReference": 0.7178613846406233,
+   "sheatherJones": 0.33263784354736176
   },
   {
    "name": "lower_limit",
@@ -1695,7 +1700,8 @@
     3.7175062712475187e-06
    ],
    "silverman": 0.6362077265712999,
-   "normalReference": 0.9566127649330521
+   "normalReference": 0.9566127649330521,
+   "sheatherJones": 0.409719521389373
   },
   {
    "name": "upper_limit",
@@ -1972,7 +1978,8 @@
     0.43041598517617835
    ],
    "silverman": 0.6362077265712999,
-   "normalReference": 0.9566127649330521
+   "normalReference": 0.9566127649330521,
+   "sheatherJones": 0.409719521389373
   },
   {
    "name": "two_limits",
@@ -2249,7 +2256,8 @@
     0.853732230585298
    ],
    "silverman": 0.10922246501213362,
-   "normalReference": 0.1285455987988574
+   "normalReference": 0.1285455987988574,
+   "sheatherJones": 0.13836293123928672
   },
   {
    "name": "two_limits_weights",
@@ -2587,7 +2595,8 @@
     0.9239742168149527
    ],
    "silverman": 0.10974065721252137,
-   "normalReference": 0.1291554671687421
+   "normalReference": 0.1291554671687421,
+   "sheatherJones": 0.11056864228806028
   }
  ]
 }

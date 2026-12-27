@@ -49,6 +49,12 @@ public sealed class KernelDensityReferenceTests
         Assert.Equal(
             entry.GetProperty("normalReference").GetDouble(),
             Estimate(entry, new KernelDensityOptions { Rule = BandwidthRule.NormalReference }).Bandwidth, Tolerance);
+
+        // This rule moves the values to a grid, and the script does not.
+        var expected = entry.GetProperty("sheatherJones").GetDouble();
+        Assert.Equal(
+            expected, Estimate(entry, new KernelDensityOptions { Rule = BandwidthRule.SheatherJones }).Bandwidth,
+            1e-5 * expected);
     }
 
     private static DensityCurve Estimate(JsonElement entry, KernelDensityOptions options)
