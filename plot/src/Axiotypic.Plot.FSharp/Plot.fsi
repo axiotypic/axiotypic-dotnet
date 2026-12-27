@@ -38,3 +38,9 @@ module Plot =
     /// A line through the pairs of values in two series, in order. Copies both, with their names and categories.
     val lineSeries:
         x: IReadOnlySeries<'X> -> y: IReadOnlySeries<'Y> -> Panel when 'X :> IEquatable<'X> and 'Y :> IEquatable<'Y>
+
+    /// Copies a series and counts each category.
+    val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>
+
+    /// Draws one bar per category from zero.
+    val bars: categories: 'T array -> heights: 'Y array -> Panel when 'T: not null and 'Y: not null

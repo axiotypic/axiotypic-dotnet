@@ -31,3 +31,9 @@ module Figure =
     /// title that does not fit and each axis that is too short.
     val tryLayout:
         size: SizeD -> style: TextStyle -> figure: PreparedFigure -> Result<PlotLayout, ImmutableArray<PlotDiagnostic>>
+
+    /// Sets the description for screen readers.
+    val withDescription: description: string -> figure: Figure -> Figure
+
+    /// Changes the colors without changing the data.
+    val withTheme: theme: PlotTheme -> figure: Figure -> Figure

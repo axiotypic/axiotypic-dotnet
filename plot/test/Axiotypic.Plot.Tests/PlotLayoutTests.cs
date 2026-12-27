@@ -30,6 +30,40 @@ public class PlotLayoutTests
     private static readonly SizeD _page = new(357, 263);
 
     [Fact]
+    public void ACategoryLabelMustFitEvenWhenItHasNoNeighbors()
+    {
+        var prepared = Figure.Single(Plot.Bars(["A single category"], [1])).Prepare();
+
+        // The 102-unit label needs a page of at least 118 units including the margins.
+        Assert.Null(FigureLayout.Create(prepared, new(117, 200), _text, out var faults));
+        var fault = Assert.Single(faults);
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
+        Assert.Equal("x", fault.Channel);
+        var page = new SizeD(118, 200);
+        var layout = FigureLayout.Create(prepared, page, _text, out _);
+        Assert.NotNull(layout);
+        CheckLabels(layout, page);
+    }
+
+    [Fact]
+    public void TheVerticalTitleLeavesRoomForTheLegendSample()
+    {
+        var panel = Panel.Create(Mark.RuleY(1).WithTitle("Target")).WithY(Axis.Linear().WithTitle("A long title"));
+        var prepared = Figure.Single(panel).Prepare();
+
+        // The vertical title needs 72 units, the two margins 16 and the legend 14.
+        Assert.Null(FigureLayout.Create(prepared, new(200, 101), _text, out var faults));
+        var fault = Assert.Single(faults);
+        Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
+        Assert.Equal("y", fault.Channel);
+        var layout = FigureLayout.Create(prepared, new(200, 102), _text, out _);
+        Assert.NotNull(layout);
+        var title = Assert.Single(layout.Labels, label => label.Role == LabelRole.YTitle);
+        var legend = Assert.Single(layout.Labels, label => label.Role == LabelRole.Legend);
+        Assert.True(title.Box.Bottom < legend.Box.Y);
+    }
+
+    [Fact]
     public void ThePointAtOneSitsThirtyUnitsIntoAPlotAreaOfThreeHundred()
     {
         var layout = Layout(Fit(), _page);
@@ -66,7 +100,7 @@ public class PlotLayoutTests
                 <use xlink:href="#symbol1" x="73" y="222" />
                 <use xlink:href="#symbol1" x="343" y="22" />
               </g>
-              <path d="M43 166.828L343 28.897" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M43 166.828L343 28.897" fill="none" stroke="#d55e00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" />
             </svg>
 
             """;
@@ -302,7 +336,7 @@ public class PlotLayoutTests
     [InlineData(333.3, 777.7)]
     public void TheLimitsAreExactlyAtTheEdges(double width, double height)
     {
-        var layout = Figure.Single(Plot.Points([0, 1], [0, 1])).Prepare().Layout(new(width, height), new(DejaVuSans.Regular, 12));
+        var layout = Figure.Single(Plot.Points([0, 1], [0, 1])).Prepare().Layout(new(width, height), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
         var (area, x, y) = (layout.Panels[0].PlotArea, layout.Panels[0].X!, layout.Panels[0].Y!);
 
         Assert.Equal((area.X, area.Right), (x.ToPosition(0), x.ToPosition(1)));
@@ -728,8 +762,8 @@ public class PlotLayoutTests
     public void ARowThatDiffersFromTheOneBeforeIsKeptEvenWhenTheyShareAPoint()
     {
         // The three small values have one position. Equal rows add nothing.
-        Assert.Equal(4, Assert.Single(Draw(Plot.Line([0, 1e-20, 2e-20, 10], [5, 5, 5, 5])).Lines).Length);
-        Assert.Equal(3, Assert.Single(Draw(Plot.Line([0, 1e-20, 1e-20, 10], [5, 5, 5, 5])).Lines).Length);
+        Assert.Equal(4, Assert.Single(DrawWithWarning(Plot.Line([0, 1e-20, 2e-20, 10], [5, 5, 5, 5])).Lines).Length);
+        Assert.Equal(3, Assert.Single(DrawWithWarning(Plot.Line([0, 1e-20, 1e-20, 10], [5, 5, 5, 5])).Lines).Length);
     }
 
     [Theory]
@@ -850,7 +884,7 @@ public class PlotLayoutTests
         var prepared = Fit().Prepare();
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
-        var layout = prepared.Layout(new(640, 480), style);
+        var layout = prepared.Layout(new(640, 480), style, CultureInfo.InvariantCulture);
         Assert.True(prepared.TryLayout(new(640, 480), style, out var same, out var diagnostics));
 
         Assert.Equal(SvgFile.Write(layout.Picture), SvgFile.Write(same.Picture));
@@ -861,10 +895,10 @@ public class PlotLayoutTests
 
         Assert.False(prepared.TryLayout(new(20, 20), style, out var none, out diagnostics));
         Assert.Null(none);
-        var error = Assert.Throws<PlotException>(() => prepared.Layout(new(20, 20), style));
+        var error = Assert.Throws<PlotException>(() => prepared.Layout(new(20, 20), style, CultureInfo.InvariantCulture));
         Assert.Equal(diagnostics.Select(item => item.Message), error.Diagnostics.Select(item => item.Message));
 
-        Assert.Throws<ArgumentNullException>("style", () => prepared.Layout(new(640, 480), null!));
+        Assert.Throws<ArgumentNullException>("style", () => prepared.Layout(new(640, 480), null!, CultureInfo.InvariantCulture));
         Assert.Throws<ArgumentNullException>("style", () => prepared.TryLayout(new(640, 480), null!, out _, out _));
     }
 
@@ -872,12 +906,13 @@ public class PlotLayoutTests
     public void LargerTextGetsMoreRoom()
     {
         var prepared = Fit().Prepare();
-        var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10)).Panels[0].PlotArea;
-        var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20)).Panels[0].PlotArea;
+        var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10), CultureInfo.InvariantCulture).Panels[0].PlotArea;
+        var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture).Panels[0].PlotArea;
 
-        // At a size of 10 a line is 11.7 high. The strip for the figure's title is 8 + 15.7, and no label is near the top.
-        Assert.Equal(23.7, small.Y, Tolerance);
-        Assert.Equal(35.4, large.Y, Tolerance);
+        // DejaVu Sans has 1901 units above and 483 below the baseline in a 2048-unit em.
+        const double height = (1901 + 483) / 2048.0;
+        Assert.Equal(12 + (10 * height), small.Y, Tolerance);
+        Assert.Equal(12 + (20 * height), large.Y, Tolerance);
         Assert.True(large.X > small.X && large.Right < small.Right && large.Bottom < small.Bottom);
     }
 
@@ -893,6 +928,16 @@ public class PlotLayoutTests
     private static (double X, double Y) ToData(PointD point)
     {
         return (Math.Round((point.X - 29) / 100, 4), Math.Round((1013 - point.Y) / 100, 4));
+    }
+
+    private static SvgFile DrawWithWarning(Panel panel)
+    {
+        var figure = Figure.Single(panel.WithX(Axis.Linear(_ten)).WithY(Axis.Linear(_ten)));
+        var layout = FigureLayout.Create(figure.Prepare(), _square, _text, out var warnings);
+        Assert.NotNull(layout);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, Assert.Single(warnings).Code);
+        Assert.Equal("x", warnings[0].Channel);
+        return SvgFile.Read(layout.Picture);
     }
 
     private static SvgFile Draw(Panel panel)
