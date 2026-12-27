@@ -341,6 +341,7 @@ public sealed partial class CompiledModel
             Operation.Max or Operation.Min or Operation.Sqrt or Operation.Expm1 or Operation.Log1mExp => true,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.LogGamma => true,
             Operation.ScaledLogistic or Operation.PartialCorrelation or Operation.LogSechSquaredHalf => true,
+            Operation.BetaShapeFromLogit => true,
             Operation.BetaData or Operation.BetaBinomial or Operation.BinomialOfLogit or Operation.Poisson => true,
             Operation.Gather or Operation.Dot or Operation.LogAddExp or Operation.PoissonRange => true,
             // The right operand holds both shapes. Only a pair of single values is the same for every block.
@@ -354,6 +355,7 @@ public sealed partial class CompiledModel
         {
             Operation.Dot => node.Left!.Length,
             Operation.Exp or Operation.Log or Operation.Logistic or Operation.LogLogistic or Operation.Expm1 => 8,
+            Operation.BetaShapeFromLogit => 8,
             Operation.Log1mExp => 16,
             Operation.ScaledLogistic or Operation.BinomialOfLogit => 16,
             // The logarithm of the rate leaves one product and two differences.

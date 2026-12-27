@@ -137,6 +137,8 @@ override Axiotypic.Bayesian.Sampling.StartAttempt.ToString() -> string!
 override Axiotypic.Bayesian.Sampling.WarmupRecord.Equals(object? obj) -> bool
 override Axiotypic.Bayesian.Sampling.WarmupRecord.GetHashCode() -> int
 override Axiotypic.Bayesian.Sampling.WarmupRecord.ToString() -> string!
+static Axiotypic.Bayesian.Beta.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.Beta!
+static Axiotypic.Bayesian.BetaBinomial.FromMeanAndConcentration(Axiotypic.Bayesian.DistributionInput mean, Axiotypic.Bayesian.DistributionInput concentration) -> Axiotypic.Bayesian.BetaBinomial!
 static Axiotypic.Bayesian.CountRange.operator !=(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CountRange.operator ==(Axiotypic.Bayesian.CountRange left, Axiotypic.Bayesian.CountRange right) -> bool
 static Axiotypic.Bayesian.CredibleInterval.operator !=(Axiotypic.Bayesian.CredibleInterval left, Axiotypic.Bayesian.CredibleInterval right) -> bool

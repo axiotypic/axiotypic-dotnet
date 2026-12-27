@@ -24,9 +24,15 @@ public abstract class RealDistribution
 
     // Only this library derives from the type for now, so the members below can still change.
     private protected RealDistribution(params (string Name, Expr Value)[] inputs)
+        : this(Array.ConvertAll(inputs, input => input.Value), inputs)
     {
-        _named = inputs;
-        Inputs = Array.ConvertAll(inputs, input => input.Value);
+    }
+
+    // Validate the caller's inputs separately, before arithmetic combines their element names.
+    private protected RealDistribution(Expr[] inputs, params (string Name, Expr Value)[] named)
+    {
+        _named = named;
+        Inputs = inputs;
     }
 
     /// <summary>Gets the expressions that the distribution depends on, in the order that <see cref="Draw"/> reads.</summary>

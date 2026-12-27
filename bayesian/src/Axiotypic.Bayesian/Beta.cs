@@ -7,9 +7,10 @@ namespace Axiotypic.Bayesian;
 
 /// <summary>Independent values between 0 and 1.</summary>
 /// <remarks>
-/// With shapes α and β the mean is α / (α + β) and the variance is α β / ((α + β)² (α + β + 1)). To set a mean m and a
-/// concentration k = α + β, pass m k and (1 − m) k. As a prior, the unconstrained coordinate is the log odds. An
-/// observed value cannot be exactly 0 or 1. The density there can be 0, finite or infinite, which depends on the shapes.
+/// With shapes α and β the mean is α / (α + β) and the variance is α β / ((α + β)² (α + β + 1)). To set the mean and
+/// the sum of the shapes, use <see cref="FromMeanAndConcentration"/>. As a prior, the unconstrained coordinate is the
+/// log odds. An observed value cannot be exactly 0 or 1. The density there can be 0, finite or infinite, depending on
+/// the shapes.
 /// </remarks>
 public sealed class Beta : RealDistribution
 {
@@ -30,6 +31,30 @@ public sealed class Beta : RealDistribution
         _beta = Inputs[1];
         DistributionInputs.CheckPositive(_alpha, nameof(alpha));
         DistributionInputs.CheckPositive(_beta, nameof(beta));
+    }
+
+    /// <summary>Specifies the mean and the sum of the two shapes.</summary>
+    /// <param name="mean">The mean m, strictly between 0 and 1.</param>
+    /// <param name="concentration">The positive concentration k. Larger values reduce the variance.</param>
+    /// <returns>A beta distribution with shapes m k and (1 − m) k.</returns>
+    /// <remarks>
+    /// Each input can be a scalar or a vector. For a beta parameter or a <see cref="Functions.Logistic"/> expression,
+    /// both shapes use the log odds, even through a complement or <see cref="Functions.Gather"/>. A fit rejects a
+    /// position where a shape rounds to zero or the sum of the shapes overflows.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">An input is a null expression.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// A number is not finite, a constant is outside its range, or the constant inputs give a shape of zero.
+    /// </exception>
+    /// <exception cref="ArgumentException">The inputs cannot pair by length, model or group dimension.</exception>
+    public static Beta FromMeanAndConcentration(DistributionInput mean, DistributionInput concentration) =>
+        new(mean.Named(nameof(mean)), concentration.Named(nameof(concentration)));
+
+    private Beta((string Name, Expr Value) mean, (string Name, Expr Value) concentration)
+        : base(BetaShapes.FromMeanAndConcentration(mean.Value, concentration.Value), mean, concentration)
+    {
+        _alpha = Inputs[0];
+        _beta = Inputs[1];
     }
 
     internal override string Name => "Beta";
