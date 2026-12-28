@@ -105,7 +105,7 @@ public sealed class EarlyStoppingTests
     {
         var (x, y) = NoisyData();
 
-        // Half the fits improve three times and then never again.
+        // The score falls three times and then never again.
         var calls = 0;
         var model = Plan.StopEarly(Splits.Holdout(0.25), patience: 5,
             [(_, _, _) => Math.Max(10 - calls++, 7)]).Fit(x, y, s_options, Token);

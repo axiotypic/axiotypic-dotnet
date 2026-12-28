@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 
 namespace Axiotypic.Learning.Trees;
@@ -70,14 +69,21 @@ internal sealed class TreeBuilder
         }
 
         // Keep squared gains in range for both tiny and large targets. L1 scales like a target times a weight,
-        // and the gain like the square of a target times a weight.
-        var largest = Math.Abs(TensorPrimitives.MaxMagnitude(targets));
+        // and the gain like the square of a target times a weight. As for the weights, only the rows of this tree decide
+        // the scale.
+        var rows = _rows.AsSpan(0, count);
+        var largest = 0.0;
+        foreach (var row in rows)
+        {
+            largest = Math.Max(largest, Math.Abs(targets[row]));
+        }
+
         _power = largest == 0 ? 0 : Math.ILogB(largest);
         _l1 = Math.ScaleB(_plan.L1Penalty, -_power - _weightPower);
         _minGain = Math.ScaleB(_plan.MinGain, (-2 * _power) - _weightPower);
-        for (var i = 0; i < targets.Length; i++)
+        foreach (var row in rows)
         {
-            _targets[i] = Math.ScaleB(targets[i], -_power);
+            _targets[row] = Math.ScaleB(targets[row], -_power);
         }
 
         _nodes.Clear();
