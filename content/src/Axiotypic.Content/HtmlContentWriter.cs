@@ -234,8 +234,9 @@ public sealed class HtmlContentWriter : ContentWriter
         Output.WriteLine("</code></pre>");
     }
 
-    private void WriteTable(TableBlock table)
+    private void WriteTable(TableBlock whole)
     {
+        var (table, notes) = TableLimit.Apply(whole, Options);
         if (table.Rows.IsEmpty && table.Omitted is null && table.EmptyText is { } empty)
         {
             WriteParagraphs(table.Title is { } name ? [name.ToStrong(), empty] : [empty]);
@@ -269,9 +270,7 @@ public sealed class HtmlContentWriter : ContentWriter
             Output.WriteLine("</table>");
         }
 
-        WriteParagraphs(
-            table.RoundedDigits is { } digits ? table.Notes.Add(TableNotes.Rounded(digits, Options)) : table.Notes,
-            "<p class=\"content-table-notes\">");
+        WriteParagraphs(notes, "<p class=\"content-table-notes\">");
     }
 
     private void WriteRow(TableBlock table, IEnumerable<RichText> cells, string start, string end)

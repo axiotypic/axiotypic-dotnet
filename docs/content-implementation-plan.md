@@ -63,8 +63,9 @@ public sealed record ContentOptions
     public static ContentOptions Default { get; }
     public IFormatProvider FormatProvider { get; init; } // the invariant culture
     public ContentFormatters Formatters { get; init; }
-    public int? MaxRows { get; init; }   // 20
-    public int? MaxDigits { get; init; } // 6
+    public int? MaxRows { get; init; }    // 20
+    public int? MaxColumns { get; init; } // 100, for a table that has CanDropColumns
+    public int? MaxDigits { get; init; }  // 6
     public RichText Text(string text);
     public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text);
     public RichText Format(FormattableString text); // for F#
@@ -171,7 +172,7 @@ Two names differ from the first sketch:
   both.
 
 `TableBlock.Create` never leaves out a row, whatever `MaxRows` says. Only a type of unlimited size reads `MaxRows`, and
-it sets `Omitted`.
+it sets `Omitted`. A writer applies `MaxColumns`, because a terminal can also have to leave out columns.
 
 Stage 1 added a few members to the first list. These four change how the types are used:
 
@@ -299,12 +300,9 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
   rounds and formats it. The first plan was a method that takes a format and a provider, but that would have repeated the
   rules for rounding and dates. Do not implement `IFormattable`, because that
   [changes what programs print today](content-plan.md#types-to-support-first).
-- **A frame with very many columns gives very long text.** A frame of 10,000 columns and 1,000 rows gave 1.5 MB of
-  text with small integers and 2.8 MB with `double` values, on lines of up to 129,000 characters. With 100 columns it
-  gave 11 KB and 25 KB. **Proposal:** add `MaxColumns` to `ContentOptions`, with a default of 100, for tables that
-  have `CanDropColumns`. Each writer would leave out columns from the middle and say how many, as a terminal does.
-  This changes the [rule that other destinations show every column](content-plan.md#6-never-hide-what-is-left-out), so
-  it needs a decision first.
+- **Limit the columns.** Without a limit, a frame of 10,000 columns and 1,000 rows gave 1.5 MB of text with small
+  integers and 2.8 MB with `double` values, on lines of up to 129,000 characters. So `MaxColumns` in `ContentOptions` is
+  100. Each writer applies it to a table that has `CanDropColumns`, leaves out columns from the middle and says how many.
 - **Regression.** `RegressionFit`, `RobustInference` and `MixedModelFit`. One table has the coefficients, with the
   columns of `RobustInference.ToDataFrame` apart from the method, which a note names. Other notes give the number of rows,
   the residual degrees of freedom and the level of the intervals. A mixed model has no residual degrees of freedom to
@@ -483,5 +481,5 @@ Spectre.Console through `TableWriter`, as the guide does today.
 | A sample test loses a strict check when the sample prints fewer digits | Each such check moves to a library test first |
 | A release has escape sequences that show as text on an old console | Tests cover the switch. The check by hand follows, and the fix ships in the next release |
 | A private figure stays in a temporary directory | Files are saved only at a terminal by default. The path is shown and the guide says that the file stays |
-| A frame with thousands of columns gives very long text in a log or a debugger | Stage 2 measured 1.5 to 2.8 MB for 10,000 columns, and [proposes a limit](#stage-2-let-results-describe-themselves) |
+| A frame with thousands of columns gives very long text in a log or a debugger | Every writer shows [at most 100 columns](#stage-2-let-results-describe-themselves) of a table that can lose some |
 | Moving layout out of CommandLine changes the output of a tool | Its existing tests must pass unchanged |
