@@ -24,9 +24,9 @@ public sealed partial class UpdatedPosterior : ParameterDraws
         {
             EarlierWeightFailure = source switch
             {
-                ResampledPosterior { MoveDiagnostics: null } selected => selected.UpdateDiagnostics.RefitRecommended,
-                // Moves that never worked repair nothing, so the draws are still copies chosen by the failed weights.
-                ResampledPosterior { MoveDiagnostics.Tuning.Succeeded: false } stuck => stuck.UpdateDiagnostics.RefitRecommended,
+                // Moves that leave the draws in place repair nothing. The draws are still copies chosen by the failed weights.
+                ResampledPosterior { MoveDiagnostics: null or { LeftDrawsInPlace: true } } copies =>
+                    copies.UpdateDiagnostics.RefitRecommended,
                 ResampledPosterior moved => moved.UpdateDiagnostics.EarlierWeightFailure,
                 UpdatedPosterior previous => previous.UpdateDiagnostics.EarlierWeightFailure,
                 _ => false,

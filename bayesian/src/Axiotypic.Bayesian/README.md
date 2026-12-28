@@ -3240,9 +3240,11 @@ we restore each source's multiplicity before splitting its mass among descendant
 Copying an unrelated proposal cannot improve the diagnostic. `MaximumWeight` is the largest total mass on one fitted
 source. Weight ESS is the inverse sum of the squared source masses, before accounting for serial dependence.
 
-A later batch retains the source identities through selection, moves and `Keep`. When selection alone follows a failed
-weight check, `EarlierWeightFailure` keeps `RefitRecommended` true in later batches. Equal weights on replicated
-rows cannot restore lost support.
+A later batch retains the source identities through selection, moves and `Keep`. If a weight check fails and nothing
+repairs the draws, `EarlierWeightFailure` keeps `RefitRecommended` true in later batches. Selection alone repairs
+nothing, because equal weights on replicated rows cannot restore lost support. Moves repair nothing if they leave more
+than a quarter of the draws of a chain in place. With your own `stepSize` that share is an estimate from the mean
+acceptance over all chains, so check `Divergences` and `MeanAcceptance` too.
 
 Constant ratios need no smoothing. When a nonconstant sample has the same maximum through the nominal tail and its
 cutoff (at least five tail observations), `HasTiedMaximum` is true. There are no excesses to fit. The check passes with

@@ -18,4 +18,10 @@ public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int 
     /// <summary>Gets how the call chose the step size and the scales, or null if the caller fixed the step size.</summary>
     /// <remarks>With a fixed step size every new parameter has a scale of one.</remarks>
     public MoveTuning? Tuning { get; internal init; }
+
+    // Whether the moves left too many draws where they started, so that the result is still a set of copies.
+    // With a fixed step size this is an estimate. A draw stays in place through a sweep with a probability of about one
+    // minus its acceptance. The mean over all draws can hide a single chain that never moved.
+    internal bool LeftDrawsInPlace => Tuning is { } tuning ? !tuning.Succeeded
+        : Math.Pow(1 - MeanAcceptance, MovesPerParticle) > MoveTuning.UnmovedLimit;
 }
