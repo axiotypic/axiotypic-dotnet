@@ -84,7 +84,7 @@ public sealed class CategorySet<T> : Set<T>, ICategorySet<T>
     }
 
     private CategorySet(OrderedCategories<T>? order, IEnumerable<T> categories)
-        : base(order ?? (ISet<T>)new HashSet<T>(categories))
+        : base(order ?? (ISet<T>)new HashSet<T>(categories ?? throw new ArgumentNullException(nameof(categories))))
     {
         _positions = order;
     }

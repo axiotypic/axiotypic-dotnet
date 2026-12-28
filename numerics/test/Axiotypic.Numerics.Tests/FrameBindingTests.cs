@@ -151,6 +151,23 @@ public sealed class FrameBindingTests
     }
 
     [Fact]
+    public void ACollectionCastCannotChangeTheResultsOfAFrame()
+    {
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1], "id"));
+        var check = frame.Check(FrameSchema.Create(Col.Named<int>("missing")));
+        var id = Col.Named<int>("id");
+        var join = frame.JoinWithPositions(frame, id, id, JoinKind.Inner, JoinRelationship.OneToOne, 1);
+        foreach (var result in new object[] { check.Issues, frame.DescribeColumns(), frame.Profile(), join.LeftRows, join.RightRows })
+        {
+            Assert.Throws<NotSupportedException>(() => ((ICollection)result).SyncRoot);
+            Assert.Throws<NotSupportedException>(() => ((IList)result).Clear());
+            Assert.Throws<NotSupportedException>(() => ((IList)result)[0] = null);
+        }
+
+        Assert.False(check.IsValid);
+    }
+
+    [Fact]
     public void ReferencesAndSchemasValidateNamesTypesAndOwnership()
     {
         Assert.Throws<ArgumentNullException>("name", () => Col.Named<int>(null!));

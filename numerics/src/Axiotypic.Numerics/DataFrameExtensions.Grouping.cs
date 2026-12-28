@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 public static partial class DataFrameExtensions
@@ -17,7 +19,8 @@ public static partial class DataFrameExtensions
             columns[i] = Series.OperationsFor(series).Profile(series, i);
         }
 
-        return Array.AsReadOnly(columns);
+        // Array.AsReadOnly would expose the array through ICollection.SyncRoot.
+        return ImmutableCollectionsMarshal.AsImmutableArray(columns);
     }
 
     /// <summary>Copies rows with present values in every named column. Requires at least one column.</summary>

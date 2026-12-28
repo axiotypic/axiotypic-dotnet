@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -122,6 +123,15 @@ public sealed class CsvTests
         Assert.Equal<NaValue<decimal>>([12.50m, 1e-28m, 1.0000000000000001m, NaValue<decimal>.Na,
             decimal.MaxValue, decimal.MinValue], values.ToArray());
         Assert.Equal(2, values[0].Value.Scale);
+    }
+
+    [Fact]
+    public void ACollectionCastCannotChangeAPreview()
+    {
+        using var input = Text("a\n1\n");
+        var columns = Csv.Preview(input, 1).Columns;
+        Assert.Throws<NotSupportedException>(() => ((ICollection)columns).SyncRoot);
+        Assert.Throws<NotSupportedException>(() => ((IList)columns)[0] = null);
     }
 
     [Fact]
