@@ -81,13 +81,13 @@ See the [F# version with predictions][fsharp-globe], [how to read the table](#re
 ## Start with a complete program
 
 The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
-[four rates](#which-group-does-the-rate-describe), then saves the draws and loads them again. Read it in
-[C#][quickstart-csharp] or [F#][quickstart-fsharp]. Run either version from the root of the repository. Both commands
-use the .NET SDK to build the local libraries as needed.
+[four rates](#which-group-does-the-rate-describe), [estimates a plan's success rate](#average-over-a-reference-population)
+and checks the answers after loading the saved draws. Run the [C# file-based app][quickstart-csharp] or
+[F# script][quickstart-fsharp] from the repository root. Both commands build the local libraries as needed.
 
 ```shell
 dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
-dotnet fsi bayesian/samples/QuickStart/QuickStart.fsx
+dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
 ```
 
 Start with `RankNormalizedRHat`. Look for a finite value close to 1. The classic split statistic, `RHat`, can miss
@@ -96,8 +96,9 @@ has mean zero. Classic split R-hat is 0.99. Ranking the distances from the media
 raises rank-normalized R-hat to 1.87.
 
 Effective sample size (ESS) estimates how many independent draws would give similar precision. Check bulk ESS for the
-center of the distribution and tail ESS for the ends of the interval. The last three rows come from an update. They
-report ESS for the mean, but show `NaN` for the [rank diagnostics](#check-convergence-and-sampling-precision).
+center of the distribution and tail ESS for the ends of the interval. In the first table, the rows from `zeroRate`
+onward come from updates. They report ESS for the mean and show `NaN` for the
+[rank diagnostics](#check-convergence-and-sampling-precision).
 
 To see how the choice of prior affects predictions before the model sees the data,
 [compare two priors for the spread](#check-the-prior-for-a-new-group).
@@ -674,31 +675,35 @@ You can check this by hand with two draws of the rates in two groups. The groups
 | First | 3 | 0.2 | 0.8 | (0.2 + 3 × 0.8) / 4 = 0.65 |
 | Second | 1 | 0.8 | 0.2 | (0.8 + 3 × 0.2) / 4 = 0.35 |
 
-The posterior mean is (3 × 0.65 + 0.35) / 4 = 0.575. Both programs print these three numbers. If you average the log
-odds in each draw and then apply the inverse link, you get about 0.583, which is not the mean probability.
+Equal draw weights would give (0.65 + 0.35) / 2 = 0.5. The posterior mean with the stated weights is
+(3 × 0.65 + 0.35) / 4 = 0.575. If you average the log odds in each draw and then apply the inverse link,
+you get about 0.583, which is not the mean probability.
 
 QuickStart does the same with the fitted rates.
 
 | Row | Population | What does it describe? | Posterior mean |
 | --- | --- | --- | ---: |
 | `studyRate` | The 296 trials in the data, in the same eight groups | Probability per trial | About 0.47 |
-| `planRate` | The 200 planned trials | Probability per trial | About 0.39 |
-| `planCount` | The 200 planned trials | Expected number of successes, 200 times `planRate` | About 78 |
+| `planRate` | 200 trials, including 100 spread over many new groups | Probability per trial | About 0.39 |
+| `planCount` | Same plan | Expected successes, 200 times `planRate` | About 78 |
+| `oneGroupRate` | 200 trials, including 100 together in one new group | Probability per trial | About 0.39 |
+| `oneGroupCount` | Same plan with one new group | Expected successes, 200 times `oneGroupRate` | About 78 |
 
 - **A new population is a new question.** The first two rows use the same draws of the same fit. They differ only
   because the plan has another mix of groups, so neither one corrects the other. Report the population with the result.
-- **An expected count is not a future count.** These intervals leave out the binomial variation in the trials
-  themselves. Use `Simulate` to predict the number that you will observe.
+- **The intervals describe expected counts.** They leave out the binomial variation in the trials themselves.
+  Use `Simulate` to predict the number that you will observe.
 - **Fitted groups need no integration.** Each uses its own deviation from the same draw.
-- **New groups do.** The draws hold no deviation for them. QuickStart uses `populationRate`, the average over z in each
-  draw. Setting z to zero would give the rate at the average log odds, which differs because the inverse link is
-  nonlinear. This assumes that the new groups come from the same population as the eight in the data.
-- **One new group needs a fresh draw.** The interval for `planRate` suits trials spread over many new groups. If all 100
-  were in a single one, use `newRate` for that cell. The mean is the same apart from sampling error, but the interval
-  then also includes the variation between groups.
+- **A population average integrates over new groups.** For `planRate`, use `populationRate`, the average over z in
+  each draw. Setting z to zero gives a different answer because the inverse link is nonlinear. This calculation
+  assumes the new groups come from the same population as the eight in the data. Its interval leaves out variation
+  from selecting a particular set of new groups.
+- **One new group needs a fresh effect.** For `oneGroupRate`, the 100 trials share the same `newRate` within each
+  draw. The mean agrees with `planRate` up to sampling error. The interval also includes variation between groups.
 
 The calculation refuses a negative count, a population with no trials and a group that the model did not fit. To allow
-the last, pass the rate to use for it. The program prints how many of the planned trials depend on that choice.
+the last, pass a single rate per draw for all unfitted cells. The helper rejects a vector of rates because the cells
+have no mapping to its entries. The program prints how many planned trials depend on that choice.
 
 ## Compose a varying intercept
 

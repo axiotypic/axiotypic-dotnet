@@ -12,6 +12,12 @@ internal static class ReferencePopulation
     // which rate to use for every group of that kind.
     internal static Expr RatePerTrial(Expr fittedRates, ReadOnlySpan<(int Group, int Trials)> population, Expr? newGroupRate = null)
     {
+        // Every unfitted cell points to the same appended entry. A vector would silently lose all but its first rate.
+        if (newGroupRate is { Length: not 1 })
+        {
+            throw new ArgumentException("Supply one rate per draw for the unfitted cells.", nameof(newGroupRate));
+        }
+
         var total = 0L;
         foreach (var (group, trials) in population)
         {
