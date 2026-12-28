@@ -1458,6 +1458,47 @@ a slightly different number. If no observation is above another in the rows and 
 exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
 zero first.
 
+## Proportion intervals and count mixtures
+
+In `Axiotypic.Numerics.Statistics`, `ProportionInterval` takes a count of successes, a positive trial count and a
+central confidence level between 0 and 1 (default 0.95). All three methods use the normal approximation without a
+continuity correction.
+
+| Method | At zero or all successes | With both outcomes observed |
+| --- | --- | --- |
+| `Wilson` | One limit is exactly 0 or 1 | Inverts the score test and stays within [0, 1] |
+| `Wald` | Both limits equal the observed proportion | Can extend outside [0, 1] |
+| `Logit` | Throws `ArgumentOutOfRangeException` because the log odds are undefined | Computes limits on the log odds and transforms them back |
+
+```csharp
+var (lower, upper) = ProportionInterval.Wilson(0, 10); // 0 to about 0.278
+var (mean, variance) = CountMoments.MixedPoisson(rateMean: 2, rateVariance: 2); // 2 and 4
+var (index, test) = CountMoments.PoissonDispersion([10, 20, 30]); // 5, chi-squared 10 on 2 df
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.Statistics
+
+let struct (lower, upper) = ProportionInterval.Wilson(0, 10)
+let struct (mean, variance) = CountMoments.MixedPoisson(rateMean = 2., rateVariance = 2.)
+let struct (index, test) = CountMoments.PoissonDispersion(ReadOnlySpan [| 10; 20; 30 |])
+```
+
+Supply the moments of the random rate or probability to `CountMoments`. A Poisson count with random rate has
+variance equal to the rate mean plus the rate variance. Two conditionally independent counts sharing that rate
+have covariance equal to the rate variance. For `MixedBinomial`, all n trials share one probability with mean p
+and variance v. This adds n(n − 1)v to the usual variance np(1 − p).
+
+For a fixed total n and Dirichlet concentrations summing to A, `DirichletMultinomialCovariance` multiplies the
+ordinary multinomial covariance at the mean probabilities by (n + A)/(1 + A). Pass the same index twice for a
+variance. The category indices start at zero.
+
+Use `PoissonDispersion` for independent counts with equal exposure and a common rate under the null hypothesis.
+The index is the sample variance divided by the sample mean. Conditional on the total, the expected counts are
+equal. The test uses the approximate upper chi-squared tail with one fewer degree of freedom than the number of
+counts. A large index suggests overdispersion. With all counts zero, the index, statistic and p-value are undefined.
+
 ## Hypothesis tests
 
 `TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
