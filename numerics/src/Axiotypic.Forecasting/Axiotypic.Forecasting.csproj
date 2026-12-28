@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Axiotypic.Forecasting.Tests" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
   </ItemGroup>
 </Project>
