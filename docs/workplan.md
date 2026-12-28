@@ -49,6 +49,7 @@ There is no second reviewer for now. Frank Buckley reviews every change, so revi
 | [W. Website](https://github.com/axiotypic/axiotypic-dotnet/issues/42) | `site/` |
 | [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | a new `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
 | [C. Causal modeling](https://github.com/axiotypic/axiotypic-dotnet/issues/577) | a new `causal/` |
+| [K. Text, Markdown and HTML from code](https://github.com/axiotypic/axiotypic-dotnet/issues/897) | a new `content/`, `commandline/`, the `status` command in `sql/`, and the result types of the other libraries |
 
 T, D, P and R keep the task numbers in the [plotting implementation
 plan](plotting-implementation-plan.md#the-pull-requests).
@@ -107,7 +108,7 @@ Keep changes to them small and merge them quickly.
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
-| Text, Markdown and HTML from code | [Rich output](content-plan.md) |
+| Text, Markdown and HTML from code | [Implementation plan](content-implementation-plan.md) and [design](content-plan.md) |
 | Public documentation | [Documentation site](documentation-site.md) |
 | Saved files | [Rules for saved files](saved-files.md) |
 | Releases | [Versioning and releases](versioning.md) |
