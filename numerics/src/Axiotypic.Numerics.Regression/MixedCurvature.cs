@@ -112,7 +112,7 @@ internal sealed partial class MixedDesign
         var result = new double[ParameterCount];
         foreach (var (start, end, q, matrix) in blocks)
         {
-            TensorPrimitives.Multiply<double>(matrix, length / scale, matrix);
+            PinnedPrimitives.Multiply<double>(matrix, length / scale, matrix);
             for (var j = 0; j < q; j++)
             {
                 matrix[j * q + j] += 1 / scale;

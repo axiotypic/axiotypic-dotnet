@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.SignalProcessing;
 
@@ -230,7 +229,7 @@ public static partial class Signal
             var overlap = Math.Min(left.Length, right.Length);
             destination[i] = extreme
                 ? SpectralProduct.Dot(left[..overlap], right[..overlap]).Restore()
-                : TensorPrimitives.Dot(left[..overlap], right[..overlap]);
+                : PinnedPrimitives.Dot(left[..overlap], right[..overlap]);
         }
     }
 

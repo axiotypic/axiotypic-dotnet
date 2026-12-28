@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -45,20 +44,20 @@ public static partial class SeriesPrimitives
     public static Series<T> Asin<T>(this IReadOnlySeries<T> x)
         where T : struct, ITrigonometricFunctions<T>
     {
-        return Map(x, TensorPrimitives.Asin);
+        return Map(x, PinnedPrimitives.Asin);
     }
 
     /// <summary>Element-wise inverse cosine.</summary>
     public static Series<T> Acos<T>(this IReadOnlySeries<T> x)
         where T : struct, ITrigonometricFunctions<T>
     {
-        return Map(x, TensorPrimitives.Acos);
+        return Map(x, PinnedPrimitives.Acos);
     }
 
     /// <summary>Element-wise inverse tangent.</summary>
     public static Series<T> Atan<T>(this IReadOnlySeries<T> x)
         where T : struct, ITrigonometricFunctions<T>
     {
-        return Map(x, TensorPrimitives.Atan);
+        return Map(x, PinnedPrimitives.Atan);
     }
 }

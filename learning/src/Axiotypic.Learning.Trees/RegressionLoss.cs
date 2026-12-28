@@ -74,8 +74,8 @@ public sealed class RegressionLoss
 
         DenseData.CheckTargets(targets);
         var distances = new double[targets.Length];
-        TensorPrimitives.Subtract(targets, Stats.Median(targets), distances);
-        TensorPrimitives.Abs(distances, distances);
+        PinnedPrimitives.Subtract(targets, Stats.Median(targets), distances);
+        PinnedPrimitives.Abs(distances, distances);
         var median = Stats.Median<double>(distances);
         var usesMean = median == 0;
         var threshold = usesMean

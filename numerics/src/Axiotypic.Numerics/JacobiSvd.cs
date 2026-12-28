@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics;
 
 /// <summary>One-sided Jacobi iteration on a tall matrix in column-major order.</summary>
@@ -56,7 +54,7 @@ internal static partial class JacobiSvd
 
                     var x = work.Slice(p * rows, rows);
                     var y = work.Slice(q * rows, rows);
-                    var correlation = TensorPrimitives.Dot<double>(x, y) / (norms[p].Value * norms[q].Value);
+                    var correlation = PinnedPrimitives.Dot<double>(x, y) / (norms[p].Value * norms[q].Value);
                     if (Math.Abs(correlation) <= tolerance)
                     {
                         continue;
@@ -78,7 +76,7 @@ internal static partial class JacobiSvd
 
     internal static Scaled Measure(Span<double> column, int exponent)
     {
-        var square = TensorPrimitives.Dot<double>(column, column);
+        var square = PinnedPrimitives.Dot<double>(column, column);
         if (square is >= 1e-16 and <= 1e16)
         {
             return new(Math.Sqrt(square), exponent);
@@ -96,7 +94,7 @@ internal static partial class JacobiSvd
             column[i] = Math.ScaleB(column[i], -shift);
         }
 
-        var norm = new Scaled(Math.Sqrt(TensorPrimitives.Dot<double>(column, column)), exponent + shift);
+        var norm = new Scaled(Math.Sqrt(PinnedPrimitives.Dot<double>(column, column)), exponent + shift);
         return norm.Restore() == 0 ? default : norm;
     }
 
@@ -186,15 +184,15 @@ internal static partial class JacobiSvd
                     for (var k = 0; k < j; k++)
                     {
                         var previous = basis.AsSpan(k * rows, rows);
-                        var dot = TensorPrimitives.Dot<double>(next, previous);
-                        TensorPrimitives.MultiplyAdd<double>(previous, -dot, next, next);
+                        var dot = PinnedPrimitives.Dot<double>(next, previous);
+                        PinnedPrimitives.MultiplyAdd<double>(previous, -dot, next, next);
                     }
                 }
 
-                var length = Math.Sqrt(TensorPrimitives.Dot<double>(next, next));
+                var length = Math.Sqrt(PinnedPrimitives.Dot<double>(next, next));
                 if (length > 0.1 / Math.Sqrt(rows))
                 {
-                    TensorPrimitives.Divide<double>(next, length, next);
+                    PinnedPrimitives.Divide<double>(next, length, next);
                     break;
                 }
             }

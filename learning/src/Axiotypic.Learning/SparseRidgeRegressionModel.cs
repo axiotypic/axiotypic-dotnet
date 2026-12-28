@@ -141,7 +141,7 @@ public sealed class SparseRidgeRegressionModel : ISparseRegressionModel
         if (_scaledSlopes is null)
         {
             Matrix.MultiplyVector(features, _slopes, destination);
-            TensorPrimitives.Add(destination, Intercept, destination);
+            PinnedPrimitives.Add(destination, Intercept, destination);
             if (destination.IsEmpty || TensorPrimitives.IsFiniteAll<double>(destination))
             {
                 return;

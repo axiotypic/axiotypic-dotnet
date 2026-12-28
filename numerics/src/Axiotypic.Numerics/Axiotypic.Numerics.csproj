@@ -33,6 +33,7 @@
     <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
     <InternalsVisibleTo Include="Axiotypic.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Modeling.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.AutomaticDifferentiation" />
     <!-- Import fields retain source and null rules when FrameSchema captures a ColumnRef. -->
     <InternalsVisibleTo Include="Axiotypic.Numerics.Data" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />

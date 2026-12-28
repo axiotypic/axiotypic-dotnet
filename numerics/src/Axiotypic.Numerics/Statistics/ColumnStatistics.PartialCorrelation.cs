@@ -23,7 +23,7 @@ public static partial class ColumnStatistics
         for (var i = 0; i < count; i++)
         {
             var column = table[i];
-            var length = TensorPrimitives.Norm<double>(column);
+            var length = PinnedPrimitives.Norm<double>(column);
 
             if (!double.IsFinite(length))
             {
@@ -49,7 +49,7 @@ public static partial class ColumnStatistics
 
             // Measure each column in units of its own error. Then a length of one means the same for all of them, and
             // the factorization chooses the most precise columns first.
-            TensorPrimitives.Divide(column, length * error, column);
+            PinnedPrimitives.Divide(column, length * error, column);
         }
 
         var qr = QrFactorization.Create(table.AsTensor(), pivotColumns: true);
@@ -150,9 +150,9 @@ public static partial class ColumnStatistics
 
                 // A weight matters only for the part of column i that the rest of the basis cannot supply.
                 var remainder = 1.0 / Math.Sqrt(_correlations[(i * _rank) + i]);
-                var length = TensorPrimitives.Norm<double>(weights);
+                var length = PinnedPrimitives.Norm<double>(weights);
                 _errors[i] = length * remainder > 1.0 ? 1.0 / (length * remainder) : double.PositiveInfinity;
-                TensorPrimitives.Divide(weights, length, weights);
+                PinnedPrimitives.Divide(weights, length, weights);
             }
 
             Normalize(_correlations, _rank);
