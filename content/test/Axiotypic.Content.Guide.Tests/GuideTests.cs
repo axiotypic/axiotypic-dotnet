@@ -10,8 +10,8 @@ using Axiotypic.Processes;
 namespace Axiotypic.Guides;
 
 /// <summary>
-/// Checks <c>content/Guide.md</c> and the README of the package. The compiler checks each C# and F# example, because it is also in <c>GuideExamples.cs</c> or
-/// <c>GuideExamples.fs</c>. The F# tests of the family compare the output of the F# examples.
+/// Checks <c>content/Guide.md</c> and the README of the package. The compiler checks each C# and F# example, because it is also in
+/// <c>GuideExamples.cs</c> or <c>GuideExamples.fs</c>. The F# tests of the family compare the output of the F# examples.
 /// </summary>
 public sealed class GuideTests
 {
