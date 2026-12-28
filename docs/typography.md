@@ -45,34 +45,43 @@ measuring the prefix independently because kerning and ligatures can change at t
 ## A default face
 
 A library that consults no system fonts needs an answer for the caller who has none to supply.
-Ship one face in its own package, `Axiotypic.Typography.Fonts.DejaVuSans`. The text library
-never references it. Plot does, for the calls that take no style.
+Ship two faces, each in its own package. `Axiotypic.Typography.Fonts.DejaVuSans` is the default for text.
+`Axiotypic.Typography.Fonts.NotoSansMath` supplies the mathematical symbols that it lacks. The text library never
+references either. Plot references both, for the calls that take no style.
 
 ```csharp
 using Axiotypic.Typography.Fonts;
 
-var style = new TextStyle(DejaVuSans.Regular, size: 16);
+var style = new TextStyle(DejaVuSans.Regular, size: 16) { FallbackFaces = [NotoSansMath.Regular] };
 ```
 
 ```fsharp
+open System.Collections.Immutable
 open Axiotypic.Typography.Fonts
 
-let style = TextStyle(DejaVuSans.Regular, size = 16.)
+let style =
+    TextStyle(DejaVuSans.Regular, size = 16., FallbackFaces = ImmutableArray.Create NotoSansMath.Regular)
 ```
 
-* **Why this face.** In the [evaluation](typography-evaluation.md#reading-fonts-and-outlines) the tested DejaVu Sans
-  maps 5,906 characters, including Greek, the mathematical minus and 539 supplementary characters. Its ten scientific
-  labels all matched the reference shaper. The tested Noto Sans, version 2.008, has no minus sign, so `−12.5 °C` would
-  need a second face. Version 2.015 adds the minus sign but still lacks `≤`, `≈` and `∑`.
-* **What it costs.** The file is 756,072 bytes. It is an embedded resource, read once on first use. An application that
-  never touches the package can trim it away. Confirm that in the trimmed client test.
-* **What the license asks.** The [DejaVu license](https://dejavu-fonts.github.io/License.html)
-  permits redistribution and embedding. A modified file must carry another name, so ship the
-  file unchanged and pack the license with it. A subset would count as a modification.
+* **Why DejaVu Sans comes first.** In the [evaluation](typography-evaluation.md#reading-fonts-and-outlines) the tested
+  DejaVu Sans maps 5,906 characters, including Greek, the mathematical minus and 539 supplementary characters. Its ten
+  scientific labels all matched the reference shaper. The tested Noto Sans, version 2.008, has no minus sign, so it
+  cannot set `−12.5 °C`. Version 2.015 adds the minus sign but still lacks `≤`, `≈` and `∑`. It also does not say where
+  to put a hat, tilde or bar over 15 of the 24 lowercase Greek letters, so the hat of `β̂` lands beside the letter.
+  DejaVu Sans places all of them.
+* **Why Noto Sans Math comes second.** DejaVu Sans has 453 of the 950 characters that Unicode 16 classes as mathematical
+  symbols. The two together have 933. Noto Sans Math also has all 996 characters of the Mathematical Alphanumeric
+  Symbols block, such as `𝑥` and `𝒩`. DejaVu Sans has 117 of them.
+* **What they cost.** DejaVu Sans has 756,072 bytes and Noto Sans Math 657,440. Each is an embedded resource, read once
+  on first use. A style that names both reads both. An application that never touches a package can trim it away. The
+  trimmed client test confirms that.
+* **What the licenses ask.** The [DejaVu license](https://dejavu-fonts.github.io/License.html) and the [SIL Open Font
+  License](https://openfontlicense.org) permit redistribution and embedding. A modified DejaVu file must carry another
+  name. Ship both files unchanged and pack each license with its font. A subset would count as a modification.
 * **What it fixes.** Output no longer depends on the machine. The same bytes draw the same
   labels on every platform and in the browser.
 
-Bold and oblique faces can follow as further resources in the same package when a theme needs them.
+Bold and oblique faces can follow as further resources in the DejaVu Sans package when a theme needs them.
 
 ## Public values
 

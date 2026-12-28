@@ -21,6 +21,7 @@ public class FontFaceTests
         "NotoSansArabic-Regular.ttf",
         "NotoSansDevanagari-Regular.ttf",
         "NotoSansHebrew-Regular.ttf",
+        "NotoSansMath-Regular.ttf",
     ];
 
     [Theory]
@@ -42,7 +43,7 @@ public class FontFaceTests
     {
         var recorded = ReadJson("outlines.json").GetProperty("outlines").EnumerateArray().ToArray();
 
-        Assert.Equal(10, recorded.Length);
+        Assert.Equal(11, recorded.Length);
         Assert.All(recorded, outline =>
         {
             var face = LoadFile(outline.GetProperty("file").GetString()!);
@@ -77,6 +78,7 @@ public class FontFaceTests
     [InlineData("NotoSansArabic-Regular.ttf", 1000, 1374, -738)]
     [InlineData("NotoSansDevanagari-Regular.ttf", 1000, 896, -408)]
     [InlineData("NotoSansHebrew-Regular.ttf", 1000, 1068, -292)]
+    [InlineData("NotoSansMath-Regular.ttf", 1000, 1069, -423)]
     public void TheMetricsAreInFontUnits(string file, int unitsPerEm, int ascender, int descender)
     {
         var face = LoadFile(file);

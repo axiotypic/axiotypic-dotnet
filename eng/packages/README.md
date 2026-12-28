@@ -29,9 +29,10 @@ browser its runtime and build tasks. With or without `--offline`, every `Axiotyp
    SDK warnings. The checkout still treats warnings as errors.
 2. **Contents.** Each package must have exactly the expected files, dependencies and versions. It must name the commit it
    was built from, and have a license, a README, XML documentation and symbols. A stable package must have release notes
-   and only stable dependencies. The license is the expression `MIT`. The one exception is
-   `Axiotypic.Typography.Fonts.DejaVuSans`, which holds a font under another license. It must name a license file
-   with the text that [ReleasePackages.cs](../src/Axiotypic.Engineering/ReleasePackages.cs) records.
+   and only stable dependencies. The license is the expression `MIT`. The exceptions are
+   `Axiotypic.Typography.Fonts.DejaVuSans` and `Axiotypic.Typography.Fonts.NotoSansMath`. Each holds a font under another
+   license. It must name a license file with the text that
+   [ReleasePackages.cs](../src/Axiotypic.Engineering/ReleasePackages.cs) records.
 3. **Consumers.** Each consumer restores from the local feed with a clean cache. It must resolve exactly the expected
    packages, and each `Axiotypic.*` archive must match the one just built, by SHA-256. The consumer must then build, run
    and exit with code 0. Any builds that must fail have to fail with the expected error.

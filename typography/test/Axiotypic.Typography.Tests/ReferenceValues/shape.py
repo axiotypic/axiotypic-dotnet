@@ -31,7 +31,8 @@ GROUPS = ("cases", "additionalCases")
 GLYPHS = re.compile(r'"glyphs":\[\[.*\]\]')
 
 # The outlines to record in full. They include a space, a letter with a hole, an accented letter, a letter whose first
-# point is not on the curve (506) and one glyph from each of the other scripts.
+# point is not on the curve (506) one glyph from each of the other scripts and a
+# script N from the mathematical font.
 FULL = {
     "DejaVuSans.ttf": [3, 36, 506],
     "Inter-Regular.ttf": [2],
@@ -39,6 +40,7 @@ FULL = {
     "NotoSansArabic-Regular.ttf": [100],
     "NotoSansDevanagari-Regular.ttf": [100],
     "NotoSansHebrew-Regular.ttf": [20],
+    "NotoSansMath-Regular.ttf": [1347],
 }
 
 

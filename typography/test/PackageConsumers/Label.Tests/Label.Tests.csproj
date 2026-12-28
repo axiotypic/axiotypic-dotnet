@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <PackageReference Include="Axiotypic.Typography.Fonts.DejaVuSans" />
+    <PackageReference Include="Axiotypic.Typography.Fonts.NotoSansMath" />
   </ItemGroup>
 </Project>

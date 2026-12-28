@@ -8,6 +8,7 @@
     <Compile Include="FontFaceTests.fs" />
     <Compile Include="TextStyleTests.fs" />
     <Compile Include="DejaVuSansTests.fs" />
+    <Compile Include="NotoSansMathTests.fs" />
     <Compile Include="TextLayoutTests.fs" />
     <Content Include="../Axiotypic.Typography.Tests/Fonts/NotoSans-Regular.ttf"
              Link="Fonts/NotoSans-Regular.ttf"
@@ -17,5 +18,6 @@
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Typography.Fonts.NotoSansMath/Axiotypic.Typography.Fonts.NotoSansMath.csproj" />
   </ItemGroup>
 </Project>

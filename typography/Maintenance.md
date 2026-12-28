@@ -99,3 +99,8 @@ Reviewed December 27, 2026. Review again by June 27, 2027, before any earlier re
   [Matplotlib 3.10.7](https://github.com/matplotlib/matplotlib/tree/v3.10.7/lib/matplotlib/mpl-data/fonts/ttf),
   dated October 8, 2025, about 14 months earlier. Verify its hash against the font inventory and keep the
   [font license](src/Axiotypic.Typography.Fonts.DejaVuSans/LICENSE.txt) in the font package.
+- The unchanged Noto Sans Math 3.000 file, without hints, comes from the
+  [Noto font repository](https://github.com/notofonts/notofonts.github.io/tree/08a5a5754f1c3f50860e46818dcc46c8f0878099/fonts/NotoSansMath/unhinted/ttf).
+  Its license text comes from the [source of the font](https://github.com/notofonts/math/blob/main/OFL.txt). Verify its
+  hash against the font inventory and keep the
+  [font license](src/Axiotypic.Typography.Fonts.NotoSansMath/LICENSE.txt) in the font package.

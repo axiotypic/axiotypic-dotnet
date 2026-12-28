@@ -54,7 +54,7 @@ save "waterfall.svg" waterfall
 save "distribution.svg" distribution
 ```
 
-`Layout()` measures the labels with the bundled DejaVu Sans font. The SVG contains the glyph outlines.
+`Layout()` measures the labels with the default fonts of Plot. The SVG contains the glyph outlines.
 You can also use each chart's `Figure` to choose a page size and text style in Plot.
 
 ## Read the numbers

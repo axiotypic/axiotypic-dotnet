@@ -14,6 +14,31 @@ public class LabelTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    /// <summary>DejaVu Sans lacks the italic x and the script N, so it cannot draw this title by itself.</summary>
+    [Fact]
+    public void TheDefaultStyleDrawsMathematicalLetters()
+    {
+        var figure = Figure.Single(Plots.Points([0, 1], [0, 1]).WithX(Axis.Linear().WithTitle("𝑥 ∼ 𝒩(μ, σ²)")));
+
+        Assert.Empty(figure.Layout(TestContext.Current.CancellationToken).Diagnostics);
+        Assert.Empty(figure.Layout(new(320, 240), Figure.DefaultTextStyle(9), CultureInfo.InvariantCulture).Diagnostics);
+        var error = Assert.Throws<PlotException>(
+            () => figure.Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture));
+        Assert.All(error.Diagnostics, problem => Assert.Equal(PlotDiagnosticCode.UnsupportedLabel, problem.Code));
+    }
+
+    [Fact]
+    public void TheDefaultStyleTriesDejaVuSansFirst()
+    {
+        var style = Figure.DefaultTextStyle();
+
+        Assert.Equal(12, style.Size);
+        Assert.Same(DejaVuSans.Regular, style.Face);
+        Assert.Equal([NotoSansMath.Regular], style.FallbackFaces);
+        Assert.Equal(9.5, Figure.DefaultTextStyle(9.5).Size);
+        Assert.Throws<ArgumentOutOfRangeException>("size", () => Figure.DefaultTextStyle(0));
+    }
+
     [Fact]
     public void ADeclinedScriptStopsLayout()
     {

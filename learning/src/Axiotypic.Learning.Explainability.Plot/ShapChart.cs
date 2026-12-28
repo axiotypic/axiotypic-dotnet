@@ -5,14 +5,13 @@ using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 using Axiotypic.Typography;
-using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Learning.Explainability.Plot;
 
 /// <summary>A labeled figure with a default page that fits the input names.</summary>
 public abstract class ShapChart
 {
-    private static readonly TextStyle _style = new(DejaVuSans.Regular, 14);
+    private static readonly TextStyle _style = Figure.DefaultTextStyle(14);
     private readonly SizeD _size;
 
     private protected ShapChart(Panel panel, string title, string axis, string[] labels)
@@ -29,7 +28,7 @@ public abstract class ShapChart
     /// <summary>The native Plot figure for custom layout or inspection.</summary>
     public Figure Figure { get; }
 
-    /// <summary>Draws the figure with the bundled DejaVu Sans face and invariant number formatting.</summary>
+    /// <summary>Draws the figure with the default Plot fonts and invariant number formatting.</summary>
     public PlotLayout Layout() => Figure.Layout(_size, _style, CultureInfo.InvariantCulture);
 
     private protected static Axis Horizontal(double min, double max, string title)
