@@ -680,8 +680,9 @@ predictions would be 3.318 and 3.545. The held-out documents would then have hel
 minimum, the ridge predictions would be the same either way, because a word that no training document contains gets a
 slope of zero.
 
-**A fold can have no words.** If no word occurs in enough of its training documents, the run stops with an
-`ArgumentException`. Lower the minimum, or use more folds, so that each one trains on more documents.
+**A fold can have no words.** If no word occurs in enough training documents, `CrossValidate` throws an
+`ArgumentException`. A [search](#choose-a-text-pipeline) stops and names the plan and fold. Lower the minimum or
+use more folds so that each one trains on more documents.
 
 ### Validate a classifier
 
@@ -779,7 +780,8 @@ If two scores are equal, the plan earlier in the list wins, so put the simplest 
 
 **Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
 differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
-`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. If the plans give models of different types, use a list of
+`IBinaryClassifier<_>` and `ISparseBinaryClassifier<_>`. For [documents](#choose-a-text-pipeline), use a list of
+`TextRegressionPipeline<_>`. If dense regressors give models of different types, use a list of
 `IRegressor<IRegressionModel>`, and `Model` has that type. Classifiers must agree on the positive and the negative label.
 To [compare plans with row weights](#choose-a-plan-with-row-weights), pass a `ValidationScores` request with weights.
 
@@ -790,6 +792,66 @@ repeats the folds, also if you did not set one.
 **One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
 position of the plan and the fold, and `InnerException` holds the error of the plan. A primary test score of `NaN` stops
 the run too, even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
+
+### Choose a text pipeline
+
+Which words should a model keep, and how much should it shrink their coefficients? Pass the
+[six orders above](#fit-a-model-to-documents) to four plans. Try two minimum document counts (1 and 2) and two ridge
+penalties (0.5 and 5). Each fit counts words and scales the sparse columns using only its training documents.
+
+Set aside the first and last orders. The last one is the only order that mentions `fig`. In the inner search,
+each plan trains on three of the remaining four orders and predicts the fourth in turn. The plan with the
+smallest pooled root mean squared error wins. The outer fit learns a fresh vocabulary on those four orders.
+
+```csharp
+var candidates = (from minimum in new[] { 1, 2 }
+                  from penalty in new[] { 0.5, 5.0 }
+                  select TextPipeline.Start(Transforms.CountWords(minimum))
+                      .Then(Transforms.ScaleSparse())
+                      .Then(Regressors.SparseRidge(penalty))).ToArray();
+var scores = new ValidationScores(ValidationScore.RootMeanSquaredError) { KeepModels = true };
+var outer = Splits.FromAssignments([0, -1, -1, -1, -1, 0]);
+var test = Validation.EvaluateSelection(scores, candidates, orders, prices, outer,
+    rows => Splits.KFold(rows.Count, shuffle: false));
+var outerWords = test.Outer.FoldModels[0].WordCounter.Words;
+
+var choice = Validation.SelectBest(scores, candidates, orders, prices, Splits.KFold(6, shuffle: false));
+var wordsToSave = choice.Model.WordCounter.Words;
+double[] predictions = choice.Model.Predict(["red pear", "fig"]);
+```
+
+```fsharp
+let candidates =
+    [ for minimum in [ 1; 2 ] do
+          for penalty in [ 0.5; 5. ] ->
+              TextPipeline
+                  .Start(Transforms.CountWords minimum)
+                  .Then(Transforms.ScaleSparse())
+                  .Then(Regressors.SparseRidge penalty) ]
+
+let scores = ValidationScores(ValidationScore.RootMeanSquaredError, KeepModels = true)
+let outer = Splits.FromAssignments [| 0; -1; -1; -1; -1; 0 |]
+let test =
+    Validation.EvaluateSelection(scores, candidates, orders, prices, outer, fun rows ->
+        Splits.KFold(rows.Count, shuffle = false) :> ValidationSplit)
+
+let outerWords = test.Outer.FoldModels[0].WordCounter.Words
+let choice = Validation.SelectBest(scores, candidates, orders, prices, Splits.KFold(6, shuffle = false))
+let wordsToSave = choice.Model.WordCounter.Words
+let predictions = choice.Model.Predict [ "red pear"; "fig" ]
+```
+
+The inner search chooses a minimum of 1 and a penalty of 5. The outer model has five words. Its list
+(`outerWords`) excludes `fig`, since the only order with that word was set aside. The root mean squared error
+on the two test orders is 1.679.
+
+After the test, `SelectBest` repeats the search on all six orders and fits the winner to all six. Here it chooses
+the same settings, but `wordsToSave` now includes `fig`. When you [save](#save-a-model-for-documents)
+`choice.Model`, the file contains that list, the fitted scales and the ridge model. A saved fold model contains
+only words learned from that fold's training orders.
+
+Use `WeightUse.ScoreOnly` to give some predictions more weight in the comparison. Every training document still
+counts toward the minimum, even if its scoring weight is zero. The word counter cannot fit with weights.
 
 ### Test the selection procedure
 
