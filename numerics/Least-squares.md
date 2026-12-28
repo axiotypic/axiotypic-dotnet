@@ -143,34 +143,13 @@ variance the F statistic is infinite and its upper-tail probability is zero.
   response and predictor scales before rounding coefficients, standard errors and test statistics. A reported sum
   of squares can be infinite even when R² is finite. A residual standard deviation can round to zero while a slope's
   standard error remains finite and nonzero.
-- For A P = Q R and residual r, a refinement step accumulates Aᵀr with compensated sums and products. It solves
-  Rᵀz = PᵀAᵀr and Rδ = z and applies the correction in the original column order. This avoids building AᵀA.
-  Inference uses triangular solves for the columns of P R⁻¹, with the same scale and origin transformations
-  as the coefficient estimates.
 - Without an intercept, a steep slope over a predictor far from zero has large terms that cancel. Rounding a coefficient
-  to a `double` can then move the fitted values by more than the residuals. A regression with inference limits that
-  movement by 2⁻⁵³ Σ |wⱼ| ‖aⱼ‖ / s, for the weight wⱼ and the length of each scaled column aⱼ and the residual standard
-  deviation s. If this is more than 0.01, the solver repeats the refinement with residuals from both the weights and
-  a second `double` for each, which holds the lost digits. It stops when the last step moves the fitted values by
-  less than 0.01/16 residual standard deviations. The residuals are compensated sums, and for p columns their total
-  rounding is at most (4p 2⁻⁵³)² Σ |wⱼ| ‖aⱼ‖. If this is more than 0.01/16 residual standard deviations, the solver
-  keeps the first solution and its tests are refused. The terms are then about 3 × 10²⁷ / p² times the standard
-  deviation. Predictions, linear combinations, residuals and tests use both parts. `FitPredictor` and `LeastSquares`
-  do not do this. Neither does a regression whose responses reach about 10⁷⁷ or are all below about 10⁻⁷⁷. Its tests
-  are refused if the movement is too large.
-- The second part cannot correct P R⁻¹, whose relative error is about 2⁻⁵³ times the condition number of the
-  scaled design. Tests are refused if that product is more than 0.01. The condition number is ‖A‖ ‖P R⁻¹‖ in
-  the Frobenius norm. In 2,103 simulated designs that were nearly dependent, no accepted standard error was
-  wrong by more than 0.7%. Of the 327 refused fits, 237 had standard errors within 1%.
-- The error of P R⁻¹ does not grow with the number of rows. In a column that repeats a value, every rounding can go the
-  same way. A plain sum over 100,000 rows can then lose hundreds of times as much as one rounding, or thousands without
-  vector instructions. The factorization therefore adds up the products of two columns in groups of eight vectors, and
-  the total carries its rounding error.
-- The rounding of each product remains, and it also goes the same way in every row. In simulations of short designs with
-  such columns, it changed a standard error by up to 4.1 times 2⁻⁵³ times the condition number. If that product is more
-  than 0.01/8, the solver therefore corrects P R⁻¹. With the right factor F, the columns of W = A F have length one and
-  are at right angles to each other. The solver calculates W with compensated sums. For WᵀW = L Lᵀ, F L⁻ᵀ is the right
-  factor. In 3.4 million of those designs, no accepted standard error was then wrong by more than 0.46%.
+  to a `double` can then move the fitted values by more than the residuals. If this movement could exceed 0.01 residual
+  standard deviations, a regression with inference stores each coefficient as two numbers. Predictions, linear
+  combinations, residuals and tests use both. `FitPredictor` and `LeastSquares` do not do this, and neither does a
+  regression whose responses reach about 10⁷⁷ or are all below about 10⁻⁷⁷.
+- Tests are refused if that movement stays above 0.01. They are also refused if the condition number of the scaled
+  design, in the Frobenius norm, is more than about 9 × 10¹³. Rounding could then change a standard error by about 1%.
 - For ridge with an unpenalized intercept, the internal fitting path computes origins from observations alone. The added
   penalty rows have zero response and zero intercept entries. Each slope's scale includes its own penalty entry, so
   shifting the observations leaves the penalty in the original feature units. The caller can supply a different square
