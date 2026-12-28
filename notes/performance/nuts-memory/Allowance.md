@@ -4,6 +4,8 @@
 integrator ownership fix, it used less CPU time than the 1 MiB limit in all 20 comparisons at these sizes. It
 finished sooner in 11. The fix itself showed no consistent slowdown.
 
+To repeat these measurements, [run the replication script](#replicate-on-another-machine).
+
 ## Integrator ownership
 
 A cached state holds a model's log density and gradient. Reusing it with another integrator can give the wrong
@@ -176,6 +178,57 @@ can miss short peaks. We report medians over seeds. For changes we calculated ea
 the same seed before taking the median. These percentages can differ from ratios of the displayed medians.
 
 ## Reproduce
+
+### Replicate on another machine
+
+For [#971](https://github.com/axiotypic/axiotypic-dotnet/issues/971), use a quiet machine with more than 16 physical
+cores, more than 48 GiB of RAM and a different CPU architecture from the original Arm64 host. A dedicated x86-64
+machine is one option. Keep the .NET runtime defaults and leave the worker count at four. Record any competing
+work and swapping during the run. The second machine changes several factors, so a difference cannot isolate
+the effect of CPU architecture.
+
+Run from the repository root with the SDK in `global.json` and Git history containing `7484994c` and `63306245`.
+Use a new or empty directory for each command. The optional setup check runs all four builds on the schools model
+with seed 1, checks that they agree and writes `smoke.csv`.
+
+```shell
+dotnet run --file notes/performance/nuts-memory/Replicate.cs -c Release -- smoke artifacts/nuts-check
+```
+
+When the machine is quiet, run the full comparison.
+
+```shell
+dotnet run --file notes/performance/nuts-memory/Replicate.cs -c Release -- run artifacts/nuts-run
+```
+
+[`Replicate.cs`](Replicate.cs) builds the four sampler variants in a temporary directory. It runs the same
+[balanced schedule](Ownership.cs) as the original experiment, one process at a time. Each process times three
+fits. Keep the following files together.
+
+| File | Contents |
+| --- | --- |
+| `machine.txt` | Command, revisions, OS, SDK, runtime, architecture and available hardware and load readings. |
+| `ownership.csv` | All 160 process records, including the elapsed times of the 480 fits. |
+| `ownership-summary.csv` | Per-seed changes and medians in the [original summary format](ownership-summary.csv). |
+| `comparison.md` | Original and replication results by size, including the range and the count of pairs that saved both CPU and elapsed time. |
+| `diagnostics.csv` | Original and replication checksums and diagnostics for the last fit in each process, grouped by model and seed. |
+
+Complete any missing fields in `machine.txt` before sharing the results. The script samples load and cumulative
+swap counters before and after sampling on Linux and macOS. On Windows, record physical cores, RAM, CPU load
+and paging from Task Manager. Review the results before publishing them.
+
+To analyze a saved full run without rebuilding the samplers or timing more fits, use the same checkout and a
+fresh output directory.
+
+```shell
+dotnet run --file notes/performance/nuts-memory/Replicate.cs -c Release -- compare artifacts/nuts-run/ownership.csv artifacts/nuts-review
+```
+
+The script pairs each build with its reference on the same machine, model and seed. It rejects incomplete or
+duplicate records, unexpected run order or worker counts, and differences between the four builds on one host.
+If the results differ from [the original run](ownership.csv), it lists the affected models and seeds and still
+writes the comparison. Check leapfrog counts, divergences and diagnostics before interpreting timing changes.
+Floating-point differences across architectures can change the sampled paths and the amount of work per fit.
 
 ### Integrator ownership comparison
 
