@@ -263,7 +263,8 @@ gains.
 `Save` writes a file for prediction, and `BoostedTreesRegressionModel.Load` reads it. A loaded model gives exactly the
 same predictions. The file does not hold the training rows, but it holds numbers made from them:
 
-- **Cuts.** Each lies halfway between two neighboring training values of a column, or equals one.
+- **Cuts.** Each comes from the training values of a column. It lies halfway between two of them, equals one, or is the
+  next double below one. A split that only separates missing values stores the largest double.
 - **Leaf values.** A leaf with few rows can reveal their targets.
 - **Starting value.** It is the mean or the median of the training targets.
 
