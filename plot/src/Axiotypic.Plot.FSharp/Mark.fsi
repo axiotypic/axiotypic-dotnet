@@ -101,6 +101,16 @@ module Mark =
     val rectangles:
         x0: 'X array -> x1: 'X array -> y0: 'Y array -> y1: 'Y array -> Layer when 'X: not null and 'Y: not null
 
+    /// Labels a band of supplied bounds with their meaning, level and coverage.
+    val uncertaintyBand:
+        interval: BandInterval -> positions: 'P array -> lower: 'T array -> upper: 'T array -> Layer
+            when 'P: not null and 'T: not null
+
+    /// Labels a band of supplied columns. Incomplete rows leave gaps.
+    val uncertaintyBandColumns:
+        interval: BandInterval -> positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer
+            when 'P: not null and 'T: not null
+
     /// Fills between ordered bounds at strictly increasing horizontal positions. Missing values break the band.
     val bandColumns:
         positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer when 'P: not null and 'T: not null

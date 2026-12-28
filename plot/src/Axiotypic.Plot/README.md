@@ -892,6 +892,42 @@ upper value but cannot exceed it. These rules also apply on reversed axes. A sin
 has no area to fill. A band uses a solid fill. Pair each titled band with a line or points to distinguish series
 without relying on color.
 
+## Label an uncertainty band
+
+Give a band a `BandInterval` when its bounds represent uncertainty. The level is a fraction strictly between zero
+and one. For example, a level of 0.95 with pointwise coverage applies at each x separately. Use
+`IntervalCoverage.Simultaneous` only when the level applies to the whole set of positions together.
+
+```csharp
+using Axiotypic.Plot;
+
+var interval = new BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise);
+var band = Mark.Band([0, 1, 2], [1, 2, 1], [5, 6, 5], interval).WithKey("limits");
+var table = Figure.Single(Panel.Create(band)).Prepare().GetTable("limits");
+var level = table.Interval!.Level;
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)
+let band =
+    Mark.uncertaintyBand interval [| 0; 1; 2 |] [| 1; 2; 1 |] [| 5; 6; 5 |]
+    |> Mark.withKey "limits"
+
+let prepared = band |> Panel.single |> Figure.single |> Figure.prepare
+let level = (prepared.GetTable("limits").Interval |> nonNull).Level
+```
+
+Use `MeanConfidence` for confidence limits on the mean response, `Prediction` for a new observation or
+`Credible` for a posterior interval. Compute the bounds before passing them to Plot. Confidence limits for
+a slope describe the slope alone.
+
+Use the column overload of `Mark.Band` or `Mark.uncertaintyBandColumns` for missing values or UTC positions.
+The table keeps the interval even if every row is missing. The summary includes the kind, level, coverage and
+number of omitted rows. For a band with no stated uncertainty, `Interval` is null.
+
 ## Hold the data in columns
 
 The two columns can have different types. These examples use a category axis to space the dates evenly in order of

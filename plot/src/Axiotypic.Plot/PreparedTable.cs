@@ -28,6 +28,9 @@ public sealed class PreparedTable
     /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval, jump or rank.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
 
+    /// <summary>Gets the supplied interval description for an uncertainty band, or null for all other tables.</summary>
+    public BandInterval? Interval { get; internal init; }
+
     /// <summary>Gets the zero-based rows outside each box plot's whiskers, in source order.</summary>
     public ImmutableArray<ImmutableArray<int>> OutlierRows { get; internal init; } = [];
 

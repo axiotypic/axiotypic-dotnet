@@ -5,6 +5,28 @@ namespace Axiotypic.Plot;
 
 public static partial class Mark
 {
+    /// <summary>Copies the supplied bounds and labels the band with their meaning, level and coverage.</summary>
+    /// <exception cref="ArgumentNullException">An array or the interval is null.</exception>
+    /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
+    public static Layer Band<TPosition, T>(TPosition[] positions, T[] lower, T[] upper, BandInterval interval)
+        where TPosition : notnull
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(interval);
+        return Ranges(MarkKind.Band, positions, lower, upper, caps: false, interval);
+    }
+
+    /// <summary>Labels a band of supplied bounds. Missing rows break the band and leave its stated level unchanged.</summary>
+    /// <exception cref="ArgumentNullException">A column or the interval is null.</exception>
+    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
+    public static Layer Band<TPosition, T>(Column<TPosition> positions, Column<T> lower, Column<T> upper, BandInterval interval)
+        where TPosition : notnull
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(interval);
+        return Ranges(MarkKind.Band, positions, lower, upper, caps: false, interval);
+    }
+
     /// <summary>Copies the arrays and fills the band between lower and upper values at increasing horizontal positions.</summary>
     /// <exception cref="ArgumentNullException">An array is null.</exception>
     /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
@@ -69,7 +91,8 @@ public static partial class Mark
         return Ranges(MarkKind.RangeY, positions, lower, upper, caps);
     }
 
-    private static Layer Ranges<TPosition, T>(MarkKind kind, TPosition[] positions, T[] lower, T[] upper, bool caps)
+    private static Layer Ranges<TPosition, T>(
+        MarkKind kind, TPosition[] positions, T[] lower, T[] upper, bool caps, BandInterval? interval = null)
         where TPosition : notnull
         where T : notnull
     {
@@ -77,10 +100,11 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(lower);
         ArgumentNullException.ThrowIfNull(upper);
         CheckRangeLengths(positions.Length, lower.Length, upper.Length);
-        return new(new RangeData<TPosition, T>(kind, Column.Copy(positions), Column.Copy(lower), Column.Copy(upper), caps));
+        return new(new RangeData<TPosition, T>(kind, Column.Copy(positions), Column.Copy(lower), Column.Copy(upper), caps, interval));
     }
 
-    private static Layer Ranges<TPosition, T>(MarkKind kind, Column<TPosition> positions, Column<T> lower, Column<T> upper, bool caps)
+    private static Layer Ranges<TPosition, T>(
+        MarkKind kind, Column<TPosition> positions, Column<T> lower, Column<T> upper, bool caps, BandInterval? interval = null)
         where TPosition : notnull
         where T : notnull
     {
@@ -88,7 +112,7 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(lower);
         ArgumentNullException.ThrowIfNull(upper);
         CheckRangeLengths(positions.Values.Length, lower.Values.Length, upper.Values.Length);
-        return new(new RangeData<TPosition, T>(kind, positions, lower, upper, caps));
+        return new(new RangeData<TPosition, T>(kind, positions, lower, upper, caps, interval));
     }
 
     private static void CheckRangeLengths(int positions, int lower, int upper)
@@ -101,7 +125,7 @@ public static partial class Mark
 }
 
 internal sealed record RangeData<TPosition, T>(
-    MarkKind Kind, Column<TPosition> Positions, Column<T> Lower, Column<T> Upper, bool Caps) : MarkData
+    MarkKind Kind, Column<TPosition> Positions, Column<T> Lower, Column<T> Upper, bool Caps, BandInterval? Interval) : MarkData
     where TPosition : notnull
     where T : notnull
 {

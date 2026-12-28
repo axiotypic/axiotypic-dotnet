@@ -98,6 +98,11 @@ internal static class TableEmitter
         if (layer.Table is { } table)
         {
             Line(text, 2, $"table");
+            if (table.Interval is { } interval)
+            {
+                Line(text, 3, $"interval {interval.Kind}, level {interval.Level:R}, coverage {interval.Coverage}");
+            }
+
             foreach (var column in table.Columns)
             {
                 var format = layer.Source switch

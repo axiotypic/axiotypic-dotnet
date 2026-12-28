@@ -183,6 +183,19 @@ public class GalleryTests
     }
 
     [Fact]
+    public void UncertaintyBand()
+    {
+        int[] x = [0, 1, 2, 3];
+        var interval = new BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise);
+        var band = Mark.Band(x, [0, 3, 4, 5], [4, 5, 6, 9], interval).WithKey("limits").WithOpacity(0.3);
+        var line = Mark.Line(Column.Copy(x), Column.Copy<int>([2, 4, 5, 7]));
+        var figure = Figure.Single(Panel.Create(band, line)).WithTitle("Mean response with pointwise confidence limits");
+
+        Compare("uncertainty", figure, Gallery.uncertainty());
+        Assert.Contains("limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BandWithAMissingBound()
     {
         var x = Column.Copy<int>([0, 1, 2, 3, 4]);

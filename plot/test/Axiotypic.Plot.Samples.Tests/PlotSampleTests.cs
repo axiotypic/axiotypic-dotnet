@@ -66,6 +66,14 @@ public sealed class PlotSampleTests
             "limits (horizontal error bars), 3 intervals.");
 
     [Fact]
+    public Task UncertaintyBand() =>
+        CheckBothAsync(
+            "UncertaintyBand",
+            Gallery.uncertainty(),
+            "Mean response with pointwise confidence limits",
+            "limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.");
+
+    [Fact]
     public Task BandWithAMissingBound() =>
         CheckBothAsync("BandWithAMissingBound", Gallery.band(), "Range over time", "limits (band), 4 intervals.");
 

@@ -151,6 +151,17 @@ let ranges () =
     |> Figure.single
     |> Figure.withTitle "Estimates by stage"
 
+let uncertainty () =
+    let x = [| 0; 1; 2; 3 |]
+    let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)
+    let band =
+        Mark.uncertaintyBand interval x [| 0; 3; 4; 5 |] [| 4; 5; 6; 9 |]
+        |> Mark.withKey "limits"
+        |> Mark.withOpacity 0.3
+
+    let line = Mark.lineColumns (Column.ofArray x) (Column.ofArray [| 2; 4; 5; 7 |])
+    Panel.create [ band; line ] |> Figure.single |> Figure.withTitle "Mean response with pointwise confidence limits"
+
 let band () =
     let x = Column.ofArray [| 0; 1; 2; 3; 4 |]
     let lower = Column.ofOptions [| Some 1; Some 2; None; Some 2; Some 1 |]

@@ -32,6 +32,7 @@ internal sealed partial class PanelPreparation
         {
             SourceRows = sources.DrainToImmutable(),
             OmittedRows = omitted.DrainToImmutable(),
+            Interval = data.Interval,
         };
         return new(layer.Key!, data.Kind, layer.Title, [position, lower, upper], runs, new RowSource(), table)
         {

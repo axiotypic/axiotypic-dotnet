@@ -201,10 +201,11 @@ source mapping or calendar grid is supplied.
   Draw each outlier at its value and retain every source index, even when points coincide. A constant sample leaves
   one horizontal line. Transform positions after computing the statistics. Clip vertical strokes to the limits and
   draw horizontal edges, medians, caps and points only at their original positions.
-* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits
-  describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
-  lower and upper series with their level and meaning for mean, prediction and credible intervals.
-  For posterior curves retain draw weights and distinguish pointwise from simultaneous coverage.
+* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits describe a parameter.
+  They cannot supply a confidence band for the fitted mean. Require explicit lower and upper series for uncertainty
+  bands. Keep the kind (confidence for the mean, prediction or credible), level and pointwise or simultaneous coverage
+  in both the table and the summary. A gap splits the geometry and leaves the interval description unchanged.
+  Account for any draw weights before supplying posterior bounds.
 * **Q–Q plots.** Sort the included observations in their original type. Give each tied observation a separate
   rank in source order. Record the exact probability `(i + 0.5) / n` for zero-based rank i among n observations.
   Use the distribution's quantile through the median. Above it, pass `(n - i - 0.5) / n` directly to

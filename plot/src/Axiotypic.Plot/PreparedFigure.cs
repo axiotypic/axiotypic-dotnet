@@ -129,13 +129,26 @@ public sealed class PreparedFigure
 
             if (layer.IsRange || layer.Kind == MarkKind.Band)
             {
+                var unit = count == 1 ? "interval" : "intervals";
+                if (layer.Table!.Interval is { } interval)
+                {
+                    var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
+                    var meaning = interval.Kind switch
+                    {
+                        IntervalKind.MeanConfidence => "confidence band for the mean",
+                        IntervalKind.Prediction => "prediction band",
+                        _ => "credible band",
+                    };
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {count} {unit}, {layer.Table.OmittedRows.Length} omitted.");
+                }
+
                 var kind = layer.Kind switch
                 {
                     MarkKind.Band => "band",
                     MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
                     _ => layer.Caps ? "vertical error bars" : "vertical ranges",
                 };
-                var unit = count == 1 ? "interval" : "intervals";
                 return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
             }
 
