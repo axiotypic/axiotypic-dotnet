@@ -81,6 +81,9 @@ If an input adds 2 to one prediction and subtracts 4 from another, its mean abso
 Use `GetValues(row)` to see the direction in each row. The default table shows up to 20 inputs and reports
 how many it left out. The row limit affects only the display. Every query contributes to the ranking.
 
+`Shap.Permutation` samples the orders of the inputs, so its contributions have random error. If the true contribution is
+zero, any error makes its absolute value larger. So the mean absolute value tends to be too large, and a note says so.
+
 ## Choose the comparison
 
 Use a nonempty reference matrix and one or more rows to explain. Both must have the columns the model expects,

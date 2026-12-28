@@ -355,6 +355,8 @@ These rules of the library stay:
 | `SamplingCheck` | A callout for each finding and each check that could not run. A new layout, because only its parts have a `ToString()` today |
 | `BacktestReport` | Three tables, and its cautions as callouts |
 | Regression fits | Coefficients with their errors, tests and intervals. A mixed model adds the standard deviations between groups, and a callout if it is singular |
+| `CrossValidationResult` and `NestedValidationResult` | A row for each fold, then the mean and the pooled score. Nested validation adds the plan of each fold, and its threshold if tuned |
+| `ShapResult` | The mean absolute SHAP value of each input, largest first |
 | `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
