@@ -113,9 +113,9 @@ let makeATable (Console: GuideConsole) =
             TableBlock.Create(
                 page.Options,
                 sites,
-                ContentColumn("Site", (fun site -> box site.Name)),
-                ContentColumn("Patients", (fun site -> box site.Patients)),
-                ContentColumn("Mean", (fun site -> box site.Mean))
+                ContentColumn("Site", _.Name),
+                ContentColumn("Patients", _.Patients),
+                ContentColumn("Mean", _.Mean)
             )
 
         page.Write(TableBlock(table, Title = "Response by site"))
