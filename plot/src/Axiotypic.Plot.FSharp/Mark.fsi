@@ -20,6 +20,9 @@ module Bins =
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
+    /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
+    val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Layer
+
     /// Compares ordered observations with distribution quantiles at midpoint probabilities.
     val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Layer when 'T: not null
 
@@ -53,7 +56,7 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, fitted line, empirical distribution, range, box plot or rule with the given stroke width.
+    /// A line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
     /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 

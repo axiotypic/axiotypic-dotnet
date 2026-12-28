@@ -158,6 +158,7 @@ internal static class TableEmitter
             RowSource => "the caller's rows",
             QuantileSource => "ordered observations at midpoint probabilities",
             GroupSource => "groups",
+            FunctionSource => "sampled function",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",
             _ => throw new NotSupportedException($"{source}"),

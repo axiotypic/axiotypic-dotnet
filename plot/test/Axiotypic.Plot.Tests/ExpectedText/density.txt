@@ -1,0 +1,24 @@
+figure "Observed and model densities"
+panel panel-1
+  x: linear from 0 to 4
+  y: linear from 0 to 0.5, "Density"
+  layer layer-1: rectangles, "Sample"
+    source: groups
+    rows 0 to 3
+    lower (Int32): 0, 1, 2, 3
+    upper (Int32): 1, 2, 3, 4
+    baseline (Int32): 0, 0, 0, 0
+    density (exact): 0.125, 0.375, 0.375, 0.125
+    table
+      lower (Int32): 0, 1, 2, 3
+      upper (Int32): 1, 2, 3, 4
+      count (Int32): 1, 3, 3, 1
+      density (exact): 0.125, 0.375, 0.375, 0.125
+  layer model: line, "Model"
+    source: sampled function
+    rows 0 to 8
+    x (Double): 0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4
+    y (Double): 0, 0.125, 0.25, 0.375, 0.5, 0.375, 0.25, 0.125, 0
+    table
+      x (Double): 0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4
+      y (Double): 0, 0.125, 0.25, 0.375, 0.5, 0.375, 0.25, 0.125, 0
