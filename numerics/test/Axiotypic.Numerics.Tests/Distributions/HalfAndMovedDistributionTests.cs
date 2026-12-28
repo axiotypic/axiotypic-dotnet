@@ -76,6 +76,24 @@ public sealed class HalfAndMovedDistributionTests
     }
 
     [Fact]
+    public void HalfNormal_UpperProbability_RoundsAfterCombiningBothTails()
+    {
+        // At x = 38.49, the bounds x / (1 + x²) and 1 / x for the normal tail over its density put
+        // the sum of the two tails between 0.83 and 0.85 times the smallest positive double.
+        Assert.Equal(double.Epsilon, new HalfNormalDistribution(1).UpperProbability(38.49));
+    }
+
+    [Fact]
+    public void HalfDistributions_RoundTheDensityAfterCombiningBothSides()
+    {
+        // At 38.59 the half-normal density, √(2 / π) exp(-x² / 2), is about 0.68 times double.Epsilon.
+        Assert.Equal(double.Epsilon, new HalfNormalDistribution(1).Density(38.59));
+
+        // At 4e161 the half-Cauchy density, 2 / (π (1 + x²)), is about 0.81 times double.Epsilon.
+        Assert.Equal(double.Epsilon, new HalfStudentTDistribution(1, 1).Density(4e161));
+    }
+
+    [Fact]
     public void HalfStudentT_IsTheSizeOfAStudentTValue()
     {
         foreach (var degreesOfFreedom in new[] { 0.4, 1.0, 3.0, 50.0 })
@@ -192,6 +210,35 @@ public sealed class HalfAndMovedDistributionTests
     }
 
     [Fact]
+    public void StudentT_WithAnOverflowingDistanceAndFiniteRatio_MatchesTheCauchy()
+    {
+        var distribution = new StudentTDistribution(1, -1e308, 1e308);
+        AssertRelative(Math.Atan(0.5) / Math.PI, distribution.UpperProbability(1e308));
+        Assert.Equal((0.2 / Math.PI) / 1e308, distribution.Density(1e308), 2 * double.Epsilon);
+        Assert.Equal(-Math.Log(5 * Math.PI) - Math.Log(1e308), distribution.LogDensity(1e308), 1e-12);
+    }
+
+    [Fact]
+    public void StudentT_WithAnOverflowingDistance_KeepsTheSubnormalScale()
+    {
+        foreach (var scale in new[] { double.Epsilon, 3 * double.Epsilon })
+        {
+            // Here the tail is proportional to scale^0.01 to well beyond double precision. Rescale the
+            // mpmath reference at scale 1e-3 from StudentT_WithATinyScale_DoesNotOverflow.
+            var expected = 0.0003740822783612856 * Math.Pow(scale * 1000, 0.01);
+            var right = new StudentTDistribution(0.01, -1e308, scale);
+            var left = new StudentTDistribution(0.01, 1e308, scale);
+            AssertRelative(expected, right.UpperProbability(1e308), 1e-13);
+            AssertRelative(expected, left.CumulativeProbability(-1e308), 1e-13);
+            AssertRelative(1e308, right.UpperQuantile(expected), 1e-12);
+
+            // Differentiating the power law gives density = 0.01 times the tail over the distance.
+            Assert.Equal(0.005 * expected / 1e308, right.Density(1e308), 2 * double.Epsilon);
+            Assert.Equal(Math.Log(0.005 * expected) - Math.Log(1e308), right.LogDensity(1e308), 1e-11);
+        }
+    }
+
+    [Fact]
     public void HalfNormal_OfASubnormalProbability_AndALargeScale_KeepsItsDigits()
     {
         // The density is flat near zero, so the quantile is the probability times the scale times √(π / 2).
@@ -241,6 +288,18 @@ public sealed class HalfAndMovedDistributionTests
         var fitted = StudentTDistribution.FromInterval(0.01, lower, upper, 0.9992);
         Assert.Equal(0.0, fitted.Location);
         AssertRelative(0.01, fitted.Scale, 1e-12);
+    }
+
+    [Fact]
+    public void StudentT_WhoseDistanceOverflows_CanHaveAFiniteQuantile()
+    {
+        // The distance is 2.4645879480553887e308, from the same mpmath reference as the narrow case.
+        var right = new StudentTDistribution(0.01, -1e308, 1);
+        var left = new StudentTDistribution(0.01, 1e308, 1);
+        AssertRelative(1.4645879480553887e308, right.UpperQuantile(0.0004), 1e-12);
+        AssertRelative(-1.4645879480553887e308, left.Quantile(0.0004), 1e-12);
+        AssertRelative(1.464587948048341e308, right.GetInterval(0.9992).Upper, 1e-12);
+        AssertRelative(-1.464587948048341e308, left.GetInterval(0.9992).Lower, 1e-12);
     }
 
     [Theory]

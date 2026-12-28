@@ -44,7 +44,7 @@ public sealed class HalfNormalDistribution : ContinuousDistribution
 
     private protected override double GetDensity(double x)
     {
-        return x < 0.0 ? 0.0 : 2.0 * NormalFunctions.Density(x / Scale, Scale);
+        return x < 0.0 ? 0.0 : NormalFunctions.Density(x / Scale, Scale, weight: 2.0);
     }
 
     private protected override double GetLogDensity(double x)
