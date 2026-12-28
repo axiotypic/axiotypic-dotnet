@@ -109,28 +109,29 @@ internal sealed class CoefficientDraws
         }
     }
 
-    internal CoefficientVector? Bind(DesignSchema schema, int index, double weight, Span<double> buffer)
+    internal CoefficientVector? Bind(DesignSchema schema, int index, double weight, Span<double> coefficients)
     {
         var chain = index / Draws;
         var draw = index % Draws;
         var values = _variable is null ? default : _variable.ChainValues(chain);
-        for (var i = 0; i < buffer.Length; i++)
+        for (var i = 0; i < coefficients.Length; i++)
         {
             var value = _variable is null ? _coefficients![chain, draw, i] : values[draw, i];
             if (!double.IsFinite(value))
             {
-                // An excluded update can have no coefficient values. Keep its slot in the result.
-                if (weight == 0)
+                // A positive tensor weight can round to zero during normalization. Only an excluded
+                // draw may omit coefficients, even when its normalized weight is unrepresentable.
+                if (weight == 0 && (_weights is null || _weights[chain, draw] == 0))
                 {
                     return null;
                 }
 
-                throw new ArgumentException($"Nonfinite coefficient {i} at chain {chain}, draw {draw}.");
+                throw new ArgumentException($"Nonfinite coefficient {i} at chain {chain}, draw {draw}.", nameof(coefficients));
             }
 
-            buffer[i] = value;
+            coefficients[i] = value;
         }
 
-        return schema.BindCoefficients(buffer);
+        return schema.BindCoefficients(coefficients);
     }
 }
