@@ -13,4 +13,7 @@ public sealed class ColumnExpression
     public string Name { get; }
 
     internal Func<FrameColumnIndex, ReadOnlySeries> Evaluate { get; }
+
+    // A feature plan can replay this built-in operation without accepting an arbitrary mapping delegate.
+    internal ColumnRef<string>? TrimmedText { get; init; }
 }
