@@ -16,6 +16,7 @@ internal sealed class SequentialReader((string Name, Type Type)[] fields, params
 
     internal CancellationToken? ExpectedToken { get; init; }
     internal Action? OnRead { get; init; }
+    internal Action? OnNullCheck { get; init; }
     internal Action? OnValue { get; init; }
     internal int ReadCalls { get; private set; }
     internal int TypeCalls { get; private set; }
@@ -54,6 +55,7 @@ internal sealed class SequentialReader((string Name, Type Type)[] fields, params
         Assert.Equal(ExpectedToken, token);
         Assert.True(ordinal > _ordinal);
         _ordinal = ordinal;
+        OnNullCheck?.Invoke();
         _canReadValue = rows[_position][ordinal] is not null;
         return !_canReadValue;
     }

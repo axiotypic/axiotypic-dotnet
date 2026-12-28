@@ -74,8 +74,10 @@ internal sealed class FieldInput<TSource, T>(ColumnBuffer<T> buffer, Func<TSourc
 {
     internal ColumnBuffer<T> Buffer { get; } = buffer;
 
-    internal FrameImportReason? Stage(TSource? value)
+    internal FrameImportReason? Stage(TSource? value, CancellationToken cancellationToken = default)
     {
+        // A selector or provider can return a value even after the caller cancels.
+        cancellationToken.ThrowIfCancellationRequested();
         if (value is null or DBNull)
         {
             return Buffer.Missing();
@@ -101,6 +103,7 @@ internal sealed class FieldInput<TSource, T>(ColumnBuffer<T> buffer, Func<TSourc
             return FrameImportReason.OutOfRange;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return Buffer.Stage(converted);
     }
 }

@@ -23,12 +23,14 @@ internal sealed class ReaderColumn<TSource, T>(int ordinal, FieldInput<TSource, 
 
     internal override async ValueTask<FrameImportReason?> ReadAsync(DbDataReader reader, CancellationToken cancellationToken)
     {
-        if (await reader.IsDBNullAsync(Ordinal, cancellationToken).ConfigureAwait(false))
+        var isNull = await reader.IsDBNullAsync(Ordinal, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (isNull)
         {
             return input.Buffer.Missing();
         }
 
         var value = await reader.GetFieldValueAsync<TSource>(Ordinal, cancellationToken).ConfigureAwait(false);
-        return input.Stage(value);
+        return input.Stage(value, cancellationToken);
     }
 }

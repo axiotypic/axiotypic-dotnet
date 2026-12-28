@@ -111,6 +111,8 @@ the caller can advance to the next result. After failure, the reader's position 
   schema order, even for an empty result.
 - A reader must supply the declared type. For an NA column it may also supply the underlying scalar type.
   A present integer equal to the reserved NA value rejects the row. Floating-point NaN denotes missing.
+  With an explicit converter the reader must supply the converter's input type. If binding fails, the
+  importer leaves the first row unread so the caller can correct the schema and retry.
   For decimals the importer keeps the value the provider supplies. It cannot recover digits the provider
   already rounded. See [exact decimal input](../../../docs/data-frames-decimal.md#read-exact-values).
 - A source null rejects a plain field unless you supply `NullAs`. Empty text and `"NA"` are present strings.
@@ -118,12 +120,15 @@ the caller can advance to the next result. After failure, the reader's position 
 - To request a conversion, use a field such as `hours.Import().ConvertFrom<int>(n => (double)n)` in C# or
   `hours.Import().ConvertFrom<int>(fun n -> float n)` in F#. Null bypasses the converter. A format or overflow
   exception from the converter rejects the field. A selector or provider exception always stops the read.
+  This includes exceptions from implicit conversions inside a record selector.
 
 ## Choose how to handle a rejected row
 
 `Read` and `ReadFrame` throw `FrameImportException` on the first invalid field. Its `Issue` gives the record
 position, input ordinal when known, output name, expected type and reason. Use `ReadWithReport` on either source
 to check all fields, skip entire invalid rows and keep the rest in `Frame`. All three methods have async forms.
+If you cancel an async read, the importer checks for cancellation between field reads and callbacks.
+The caller must wait for any running selector or converter to return.
 
 `SourceIndices[i]` gives the zero-based input position of accepted row `i`. Two bad fields in one row add two
 errors to `CountsByReason` and one to `RejectedCount`. `Issues` holds the first errors in input order.

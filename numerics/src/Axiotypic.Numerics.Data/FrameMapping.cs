@@ -34,7 +34,7 @@ public sealed class FrameMapping<TRow>
         return Add(field.Name, maxLength =>
         {
             var input = field.CreateInput(maxLength);
-            return new(input.Buffer, row => input.Stage(selector(row)));
+            return new(input.Buffer, (row, token) => input.Stage(selector(row), token));
         });
     }
 
@@ -47,7 +47,17 @@ public sealed class FrameMapping<TRow>
         return Add(field.Name, maxLength =>
         {
             var input = field.CreateInput(maxLength);
-            return new(input.Buffer, row => selector(row) is { } value ? input.Stage(value) : input.Buffer.Missing());
+            return new(input.Buffer, (row, token) =>
+            {
+                var selected = selector(row);
+                if (selected is { } value)
+                {
+                    return input.Stage(value, token);
+                }
+
+                token.ThrowIfCancellationRequested();
+                return input.Buffer.Missing();
+            });
         });
     }
 
@@ -115,8 +125,7 @@ public sealed class FrameMapping<TRow>
         await foreach (var row in records.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            StageRow(row, session, columns);
-            cancellationToken.ThrowIfCancellationRequested();
+            StageRow(row, session, columns, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -130,16 +139,18 @@ public sealed class FrameMapping<TRow>
         return (new(columns.Select(column => column.Buffer).ToArray(), options, "records", report), columns);
     }
 
-    private static void StageRow(TRow row, ImportSession session, RecordColumn[] columns)
+    private static void StageRow(TRow row, ImportSession session, RecordColumn[] columns, CancellationToken cancellationToken = default)
     {
         session.BeginRecord();
         foreach (var column in columns)
         {
-            session.Check(column.Buffer, column.Stage(row));
+            var error = column.Stage(row, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            session.Check(column.Buffer, error);
         }
 
         session.Commit();
     }
 
-    private sealed record RecordColumn(ColumnBuffer Buffer, Func<TRow, FrameImportReason?> Stage);
+    private sealed record RecordColumn(ColumnBuffer Buffer, Func<TRow, CancellationToken, FrameImportReason?> Stage);
 }

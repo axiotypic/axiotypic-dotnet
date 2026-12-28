@@ -47,10 +47,13 @@ public sealed class ReaderTests
         using var reader = new SequentialReader([("x", typeof(string)), ("x", typeof(int)), ("N", typeof(long))]);
         var id = Col.Named<int>("x");
         var n = Col.Named<int>("n");
-        Assert.Throws<ArgumentException>(() => reader.ReadFrame(FrameSchema.Create(id)));
-        Assert.Throws<ArgumentException>(() => reader.ReadFrame(FrameSchema.Create(n)));
+        var duplicate = Assert.Throws<ArgumentException>("schema", () => reader.ReadFrame(FrameSchema.Create(id)));
+        Assert.Contains("0 and 1", duplicate.Message, StringComparison.Ordinal);
+        var missing = Assert.Throws<ArgumentException>("schema", () => reader.ReadFrame(FrameSchema.Create(n.From("other"))));
+        Assert.Contains("other", missing.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => reader.ReadFrame(FrameSchema.Create(n.From("N"))));
-        Assert.Throws<ArgumentException>(() => reader.ReadFrame(FrameSchema.Create(n.From(3))));
+        var outside = Assert.Throws<ArgumentException>("schema", () => reader.ReadFrame(FrameSchema.Create(n.From(3))));
+        Assert.Contains("ordinal 3", outside.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentException>(() => reader.ReadFrame(FrameSchema.Create(n.From(1), id.From(1))));
         Assert.Throws<ArgumentException>(() => reader.ReadFrame(FrameSchema.Create(id.From(1)), new() { MaxColumns = 2 }));
         Assert.Equal(0, reader.ReadCalls);
@@ -137,8 +140,6 @@ public sealed class ReaderTests
         Assert.False(reader.IsClosed);
     }
 
-    private sealed record Field(string Name, Type ItemType) : IFrameField;
-
     [Fact]
     public void ExplicitConversionUsesTheDeclaredSourceTypeAndCopiedCategoryComparer()
     {
@@ -158,4 +159,61 @@ public sealed class ReaderTests
         Assert.True(labels.Categories.Contains("UNUSED"));
         Assert.True(result.Frame.Column(value)[0].IsNa);
     }
+
+    [Fact]
+    public void AnUnnamedInputCanBeReadByOrdinalAlongsideANamedInput()
+    {
+        using var reader = new SequentialReader([(null!, typeof(int)), ("site", typeof(string))], [3, "A"]);
+        var schema = FrameSchema.Create(Col.Named<string>("site"), Col.Named<int>("id").From(0));
+        var frame = reader.ReadFrame(schema);
+        Assert.Equal("A", frame.Column<string>("site")[0]);
+        Assert.Equal(3, frame.Column<int>("id")[0]);
+    }
+
+    [Fact]
+    public void MissingTypeMetadataFailsAtBindingEvenForAnEmptyResult()
+    {
+        using var reader = new SequentialReader([("n", null!)]);
+        var schema = FrameSchema.Create(Col.Named<int>("n"));
+        var error = Assert.Throws<ArgumentException>("schema", () => reader.ReadFrame(schema));
+        Assert.Contains("column 0", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, reader.ReadCalls);
+        Assert.False(reader.IsClosed);
+    }
+
+    [Fact]
+    public void TypeMismatchNamesTheConverterInputAndActualReaderTypeBeforeReading()
+    {
+        using var reader = new SequentialReader([("code", typeof(string))]);
+        var field = Col.Named<string>("label").From("code").ConvertFrom<int>(i => i.ToString(CultureInfo.InvariantCulture));
+        var error = Assert.Throws<ArgumentException>("schema", () => reader.ReadWithReport(FrameSchema.Create(field)));
+        Assert.Contains("System.Int32", error.Message, StringComparison.Ordinal);
+        Assert.Contains("System.String", error.Message, StringComparison.Ordinal);
+        Assert.Contains("label", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, reader.ReadCalls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellationDuringAFieldStopsBeforeTheNextGetterOrConverter(bool duringNullCheck)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int gets = 0;
+        int conversions = 0;
+        using var reader = new SequentialReader([("n", typeof(int))], [1])
+        {
+            ExpectedToken = cts.Token,
+            OnNullCheck = duringNullCheck ? cts.Cancel : null,
+            OnValue = () => { gets++; cts.Cancel(); },
+        };
+        var field = Col.Named<int>("n").Import().ConvertFrom<int>(value => { conversions++; return value; });
+        var schema = FrameSchema.Create(field);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadWithReportAsync(schema, cts.Token));
+        Assert.Equal(duringNullCheck ? 0 : 1, gets);
+        Assert.Equal(0, conversions);
+        Assert.False(reader.IsClosed);
+    }
+
+    private sealed record Field(string Name, Type ItemType) : IFrameField;
 }

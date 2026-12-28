@@ -10,7 +10,8 @@ internal interface IReaderField
 {
     string? SourceName { get; }
     int? Ordinal { get; }
-    ReaderColumn Bind(int ordinal, Type sourceType, int maxFieldLength);
+    string ExpectedInput { get; }
+    ReaderColumn? TryBind(int ordinal, Type sourceType, int maxFieldLength);
 }
 
 /// <summary>An immutable source binding and validation rules for a column of type <typeparamref name="T"/>.</summary>
@@ -31,6 +32,9 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
 
     string? IReaderField.SourceName => _rules.SourceName;
     int? IReaderField.Ordinal => _rules.Ordinal;
+    string IReaderField.ExpectedInput => _allowScalar && FieldTypes.For<T>().Scalar is { } scalar
+        ? $"{typeof(TSource)} or {scalar}"
+        : typeof(TSource).ToString();
 
     /// <summary>Reads a provider column by exact name, replacing any previous source binding.</summary>
     public ImportField<TSource, T> From(string name)
@@ -72,7 +76,7 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
 
     internal FieldInput<TSource, T> CreateInput(int maxFieldLength) => new(new(_rules, null, maxFieldLength), _convert);
 
-    ReaderColumn IReaderField.Bind(int ordinal, Type sourceType, int maxFieldLength)
+    ReaderColumn? IReaderField.TryBind(int ordinal, Type sourceType, int maxFieldLength)
     {
         var buffer = new ColumnBuffer<T>(_rules, ordinal, maxFieldLength);
         if (sourceType == typeof(TSource))
@@ -86,6 +90,6 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
             return type.BindScalar!(ordinal, buffer);
         }
 
-        throw new ArgumentException($"Input column {ordinal} has type {sourceType}. Cannot read it into '{Name}' as {typeof(T)} without a matching conversion.", nameof(sourceType));
+        return null;
     }
 }

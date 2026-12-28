@@ -246,4 +246,36 @@ public sealed class RecordTests
         Assert.Same(failure, thrown);
         Assert.True(disposed);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellationWithinARecordStopsBeforeAnotherCallback(bool inSelector)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int conversions = 0;
+        int laterSelectors = 0;
+        var first = Col.Named<int>("first").Import().ConvertFrom<int>(value =>
+        {
+            conversions++;
+            cts.Cancel();
+            return value;
+        });
+        var mapping = FrameRows.For<int>()
+            .Column(first, value =>
+            {
+                if (inSelector)
+                {
+                    cts.Cancel();
+                }
+
+                return value;
+            })
+            .Column(Col.Named<int>("second"), value => { laterSelectors++; return value; });
+
+        var rows = Enumerable.Repeat(1, 1).ToAsyncEnumerable();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => mapping.ReadAsync(rows, cts.Token));
+        Assert.Equal(inSelector ? 0 : 1, conversions);
+        Assert.Equal(0, laterSelectors);
+    }
 }

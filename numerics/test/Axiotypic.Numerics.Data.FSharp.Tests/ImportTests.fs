@@ -109,3 +109,45 @@ let ``an alias reads the current result only and reports the original ordinal`` 
     Assert.Equal(FrameImportReason.Missing, result.Issues[0].Reason)
     Assert.Equal("NA", result.Frame.Column<string>("label")[0])
     Assert.False(reader.IsClosed)
+
+[<Fact>]
+let ``a conversion type mismatch leaves the reader available for a corrected schema`` () =
+    use table = new DataTable(Locale = CultureInfo.InvariantCulture)
+    table.Columns.Add("minutes", typeof<int>) |> ignore
+    table.Rows.Add([| box 90 |]) |> ignore
+    use reader = table.CreateDataReader()
+    let hours = Col.Named<float>("hours").From("minutes")
+    let wrong = FrameSchema.Create(hours.ConvertFrom<int64>(fun n -> float n / 60.))
+    let error = Assert.Throws<ArgumentException>("schema", fun () -> reader.ReadFrame(wrong) |> ignore)
+    Assert.Contains("System.Int64", error.Message, StringComparison.Ordinal)
+    let corrected = FrameSchema.Create(hours.ConvertFrom<int>(fun n -> float n / 60.))
+    let frame = reader.ReadFrame(corrected)
+    Assert.Equal(1.5, frame.Column<float>("hours")[0])
+
+[<Fact>]
+let ``canceling a nullable selector prevents the converter from running`` () =
+    task {
+        use cts =
+            System.Threading.CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken)
+        let mutable calls = 0
+        let field =
+            Col
+                .Named<float>("hours")
+                .NullAs(nan)
+                .ConvertFrom<int>(fun n ->
+                    calls <- calls + 1
+                    float n / 60.)
+        let mapping =
+            FrameRows
+                .For<int>()
+                .NullableColumn(
+                    field,
+                    fun n ->
+                        cts.Cancel()
+                        Nullable n
+                )
+        let! _ =
+            Assert.ThrowsAnyAsync<OperationCanceledException>(fun () ->
+                mapping.ReadWithReportAsync([ 90 ].ToAsyncEnumerable(), cts.Token))
+        Assert.Equal(0, calls)
+    }
