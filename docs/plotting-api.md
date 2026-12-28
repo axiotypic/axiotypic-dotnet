@@ -15,7 +15,8 @@ Fit once, then draw the observations and the fitted line. Both examples keep the
 give the line a finite domain and write the same figure to a caller-owned `Stream`. A call with no style uses the
 [default face](typography.md#a-default-face) and a logical size of 640 × 480. For a different page, call
 `Layout` with a size and a `TextStyle` built from your own [font face](typography.md#first-independent-use).
-Both forms of `WriteSvg` pass the figure's title and description to the [Drawing](drawing.md) SVG writer.
+Both forms of `WriteSvg` pass the figure's title and description to the [Drawing](drawing.md) SVG writer. Pass an
+`idPrefix` to keep the names in one figure apart from those in another when a page holds both inline.
 
 ```csharp
 using Axiotypic;

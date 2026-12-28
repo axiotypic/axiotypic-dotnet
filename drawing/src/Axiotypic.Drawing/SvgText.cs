@@ -5,7 +5,7 @@ using System.Xml;
 
 namespace Axiotypic.Drawing;
 
-/// <summary>Prepares labels and generated descriptions for the SVG writer.</summary>
+/// <summary>Prepares labels and generated descriptions for the SVG writer, and checks its prefix.</summary>
 internal static class SvgText
 {
     /// <summary>Puts U+FFFD in place of each character that XML does not allow.</summary>
@@ -32,5 +32,22 @@ internal static class SvgText
         }
 
         return characters is null ? text : new(characters);
+    }
+
+    /// <summary>Checks that a prefix can start an identifier, and that <c>url(#...)</c> can refer to it unescaped.</summary>
+    /// <exception cref="ArgumentException">The prefix holds a character that is not allowed there.</exception>
+    public static void CheckIdPrefix(string? prefix, string parameterName)
+    {
+        if (string.IsNullOrEmpty(prefix))
+        {
+            return;
+        }
+
+        if (!char.IsAsciiLetter(prefix[0]) || !prefix.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+        {
+            throw new ArgumentException(
+                "Start the prefix with an ASCII letter, and use only ASCII letters, digits, hyphens and underscores.",
+                parameterName);
+        }
     }
 }
