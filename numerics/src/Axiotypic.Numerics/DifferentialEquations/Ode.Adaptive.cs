@@ -130,7 +130,7 @@ public static partial class Ode
     private static double ExtremeErrorRatio(OdeMethod method, ReadOnlySpan<double> stages, int n, int i,
         double h, double absolute, double relative, double magnitude)
     {
-        var (up, down) = SlopeFactors(stages, n, i, method == OdeMethod.RK23 ? 4 : 7);
+        var (up, down) = SlopeFactors(stages, n, i, StageCount(method));
         var slope = method == OdeMethod.RK23
             ? BogackiShampineErrorSlope(stages, n, i, up)
             : DormandPrinceErrorSlope(stages, n, i, up);

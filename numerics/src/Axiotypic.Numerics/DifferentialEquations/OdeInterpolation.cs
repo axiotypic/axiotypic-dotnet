@@ -15,13 +15,7 @@ internal static class OdeInterpolation
     internal static void Prepare(OdeMethod method, ReadOnlySpan<double> stages, Span<double> coefficients)
     {
         var n = coefficients.Length / Width;
-        var count = method switch
-        {
-            OdeMethod.Euler => 1,
-            OdeMethod.Midpoint => 2,
-            OdeMethod.RK45 => 7,
-            _ => 4,
-        };
+        var count = stages.Length / n;
         for (var i = 0; i < n; i++)
         {
             var (up, down) = Ode.SlopeFactors(stages, n, i, count);
