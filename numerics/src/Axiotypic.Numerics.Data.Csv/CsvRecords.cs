@@ -18,7 +18,8 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
     private readonly char[] _chars = new char[BlockSize];
     private int _buffered;
     private bool _invalidEncoding;
-    private readonly ArrayBufferWriter<char> _record = new();
+    private char[] _record = new char[BlockSize];
+    private int _recordLength;
     private readonly List<(int Offset, int Length)> _fields = [];
     private int _offset;
     private State _state;
@@ -39,7 +40,7 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
     internal ReadOnlySpan<char> Field(int index)
     {
         var (offset, length) = _fields[index];
-        return _record.WrittenSpan.Slice(offset, length);
+        return _record.AsSpan(offset, length);
     }
 
     internal long StartLine { get; private set; } = 1;
@@ -118,9 +119,21 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
             _ready = false;
             _records++;
             _fields.Clear();
-            _record.ResetWrittenCount();
+            _recordLength = 0;
             _offset = 0;
             StartLine = _line;
+        }
+
+        // Each character of the block adds at most one to the record, so Append needs no check of its own.
+        long needed = (long)_recordLength + _length - _position;
+        if (needed > _record.Length)
+        {
+            if (needed > Array.MaxLength)
+            {
+                throw new InvalidDataException($"The record starting on line {StartLine} is too long.");
+            }
+
+            Array.Resize(ref _record, (int)Math.Min(Math.Max(needed, 2L * _record.Length), Array.MaxLength));
         }
 
         while (_position < _length)
@@ -231,10 +244,9 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
 
     private void Append(char c)
     {
-        if (_record.WrittenCount - _offset < options.Limits.MaxFieldLength)
+        if (_recordLength - _offset < options.Limits.MaxFieldLength)
         {
-            _record.GetSpan(1)[0] = c;
-            _record.Advance(1);
+            _record[_recordLength++] = c;
         }
         else
         {
@@ -244,8 +256,8 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
 
     private void FinishField()
     {
-        _fields.Add((_offset, _tooLong ? -1 : _record.WrittenCount - _offset));
-        _offset = _record.WrittenCount;
+        _fields.Add((_offset, _tooLong ? -1 : _recordLength - _offset));
+        _offset = _recordLength;
         _tooLong = false;
         _state = State.Start;
     }

@@ -27,6 +27,24 @@ public sealed class StreamTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    [InlineData(1000)]
+    public void ARecordLongerThanSeveralBlocksKeepsEveryField(int length)
+    {
+        // Each record has 200 fields. The longest record has about 220,000 characters. A short record follows it.
+        string[] names = [.. Enumerable.Range(0, 200).Select(i => $"c{i}")];
+        string[] cells = [.. names.Select((_, i) => new string((char)('a' + (i % 26)), length + i))];
+        string text = $"{string.Join(',', names)}\n{string.Join(',', cells)}\n{string.Join(',', names)}\n";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        var frame = Csv.ReadFrame(input, FrameSchema.Create([.. names.Select(name => Col.Named<string>(name))]));
+        for (int i = 0; i < names.Length; i++)
+        {
+            Assert.Equal([cells[i], names[i]], frame.Column<string>(names[i]).ToArray());
+        }
+    }
+
+    [Theory]
     [InlineData("x\ngood\n\"broken")]
     [InlineData("x\nabc\"def")]
     [InlineData("x\n\"ok\"oops")]
