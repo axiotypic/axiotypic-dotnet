@@ -353,6 +353,11 @@ Axiotypic.Modeling.Plans.StudyData.WithUnit(string! column, string! unit) -> Axi
 Axiotypic.Modeling.Tables.CellMask
 Axiotypic.Modeling.Tables.CellMask.Length.get -> int
 Axiotypic.Modeling.Tables.CellMask.this[int cell].get -> bool
+Axiotypic.Modeling.Tables.CodingOptions
+Axiotypic.Modeling.Tables.CodingOptions.With(Axiotypic.Modeling.Tables.TableAxis! axis, Axiotypic.Modeling.Coding! coding) -> Axiotypic.Modeling.Tables.CodingOptions!
+Axiotypic.Modeling.Tables.ColumnRecipe
+Axiotypic.Modeling.Tables.ColumnRecipe.LevelIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Modeling.Tables.ColumnRecipe.Term.get -> Axiotypic.Modeling.Tables.TableTerm!
 Axiotypic.Modeling.Tables.CountTable
 Axiotypic.Modeling.Tables.CountTable.Axes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
 Axiotypic.Modeling.Tables.CountTable.Counts.get -> System.ReadOnlySpan<long>
@@ -372,6 +377,7 @@ Axiotypic.Modeling.Tables.GeneratorSet
 Axiotypic.Modeling.Tables.GeneratorSet.Generators.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.Generator!>!
 Axiotypic.Modeling.Tables.LogLinearSpec
 Axiotypic.Modeling.Tables.LogLinearSpec.CandidateColumnCount.get -> int
+Axiotypic.Modeling.Tables.LogLinearSpec.Compile(Axiotypic.Modeling.Tables.CodingOptions? coding = null) -> Axiotypic.Modeling.Tables.TableDesign!
 Axiotypic.Modeling.Tables.LogLinearSpec.MaxColumns.get -> int
 Axiotypic.Modeling.Tables.LogLinearSpec.MaxTerms.get -> int
 Axiotypic.Modeling.Tables.LogLinearSpec.Offset.get -> Axiotypic.Modeling.Offset?
@@ -391,6 +397,20 @@ Axiotypic.Modeling.Tables.TableAxis.Label.get -> string!
 Axiotypic.Modeling.Tables.TableAxis.LevelCount.get -> int
 Axiotypic.Modeling.Tables.TableAxis.Levels<T>() -> Axiotypic.Numerics.CategoryLookup<T>!
 Axiotypic.Modeling.Tables.TableAxis.Name.get -> string!
+Axiotypic.Modeling.Tables.TableCoding
+Axiotypic.Modeling.Tables.TableCoding.Axis.get -> Axiotypic.Modeling.Tables.TableAxis!
+Axiotypic.Modeling.Tables.TableCoding.Kind.get -> Axiotypic.Modeling.CodingKind
+Axiotypic.Modeling.Tables.TableCoding.ReferenceIndex.get -> int?
+Axiotypic.Modeling.Tables.TableDesign
+Axiotypic.Modeling.Tables.TableDesign.CellToRow.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.Tables.TableDesign.Coding.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableCoding!>!
+Axiotypic.Modeling.Tables.TableDesign.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.ColumnRecipe!>!
+Axiotypic.Modeling.Tables.TableDesign.Counts.get -> System.ReadOnlySpan<long>
+Axiotypic.Modeling.Tables.TableDesign.EvaluateCell(int cell, int column) -> double
+Axiotypic.Modeling.Tables.TableDesign.GetColumn(int column) -> double[]!
+Axiotypic.Modeling.Tables.TableDesign.Offsets.get -> System.ReadOnlySpan<double>
+Axiotypic.Modeling.Tables.TableDesign.RowToCell.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.Tables.TableDesign.Spec.get -> Axiotypic.Modeling.Tables.LogLinearSpec!
 Axiotypic.Modeling.Tables.TableSample
 Axiotypic.Modeling.Tables.TableSample.ActiveCells.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.Tables.TableSample.FixedAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
@@ -436,6 +456,8 @@ static Axiotypic.Modeling.Plans.RunRequest.Replicate(Axiotypic.Modeling.Plans.Ru
 static Axiotypic.Modeling.Plans.SampleRule.RequireComplete(string! keyColumn) -> Axiotypic.Modeling.Plans.SampleRule!
 static Axiotypic.Modeling.Plans.StudyData.FromFrame(string! studyId, string! revision, Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.Plans.StudyData!
 static Axiotypic.Modeling.Tables.CellMask.Create(bool[]! allowed, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CellMask!
+static Axiotypic.Modeling.Tables.CodingOptions.Sum.get -> Axiotypic.Modeling.Tables.CodingOptions!
+static Axiotypic.Modeling.Tables.CodingOptions.Treatment.get -> Axiotypic.Modeling.Tables.CodingOptions!
 static Axiotypic.Modeling.Tables.CountTable.Create(Axiotypic.Modeling.Tables.TableAxis![]! axes, long[]! counts, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
 static Axiotypic.Modeling.Tables.CountTable.FromCells(Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Modeling.Tables.TableAxis![]! axes, string! countColumn, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
 static Axiotypic.Modeling.Tables.CountTable.FromFrame(Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Modeling.Tables.TableAxis![]! axes, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!

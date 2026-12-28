@@ -45,6 +45,10 @@ public sealed partial class LogLinearSpec
     /// <summary>Gets the candidate column budget for this specification.</summary>
     public int MaxColumns { get; }
 
+    /// <summary>Compiles all candidate recipes. With no coding choice the first level is the reference.</summary>
+    /// <remarks>Dependent columns remain available. A consumer can obtain one active column at a time.</remarks>
+    public TableDesign Compile(CodingOptions? coding = null) => new(this, coding ?? CodingOptions.Treatment);
+
     /// <summary>Forms the union of the requested hierarchy and every subset of the fixed margin.</summary>
     /// <remarks>Each limit includes the intercept. No numerical design or basis is formed here.</remarks>
     public static LogLinearSpec Create(CountTable table, GeneratorSet terms, SamplingPlan sampling,
