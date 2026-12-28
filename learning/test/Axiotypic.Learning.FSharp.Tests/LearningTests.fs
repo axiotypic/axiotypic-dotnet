@@ -209,6 +209,68 @@ let ``explicit training rows exclude visits on neither side`` () =
     Assert.Equal(6., result.MeanPooledScore)
 
 [<Fact>]
+let ``forward splits keep whole time points and drop an incomplete last test`` () =
+    let times = [| 0..9 |]
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1. |]
+    let options = FitOptions(Seed = 42UL)
+    for growing in [ true; false ] do
+        let split = Splits.Forward(times, initialTrainingSize = 4, testSize = 2, step = 2, gap = 1, growing = growing)
+        let report = Validation.CrossValidateRepeated(Regressors.Mean(), column y, y, split, options = options)
+        Assert.Equal<int>([| 5; 6; 7; 8 |], report.Predictions |> Seq.map _.Row)
+        for i in 0..1 do
+            let start = if growing then 0 else 2 * i
+            let last = 3 + 2 * i
+            Assert.Equal(ForwardWindow(start, last, last + 2, last + 3), split.Window i)
+            let expected = Array.average y[start..last]
+            Assert.Equal(expected, report.Predictions[2 * i].Value, 12)
+            Assert.Equal(expected, report.Predictions[2 * i + 1].Value, 12)
+
+    Assert.Throws<ArgumentException>("times", fun () -> Splits.Forward([ 0; 0; 1 ], 1, 1, 1, gap = 1) |> ignore)
+    |> ignore
+
+[<Fact>]
+let ``each forward search matches an explicit loop inside its own five time points`` () =
+    let times = [| 0..11 |]
+    let x = Array.map float times
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+    let plans: IRegressor<RidgeRegressionModel>[] = [| Regressors.Ridge 1.; Regressors.Ridge 50. |]
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let options = FitOptions(Seed = 42UL)
+    let outer = Splits.Forward(times, 5, 2, 2, gap = 1, growing = false)
+    let estimate =
+        Validation.EvaluateSelectionRepeated(
+            plans,
+            column x,
+            y,
+            outer,
+            (fun rows ->
+                let history = rows |> Seq.map (fun i -> times[i]) |> Seq.toArray
+                Splits.Forward(history, 2, 1, 1, gap = 1) :> SplitSequence),
+            scores,
+            options
+        )
+    Assert.Equal(3, estimate.Selections.Count)
+    for i in 0..2 do
+        let start = 2 * i
+        let errors =
+            plans
+            |> Array.map (fun candidate ->
+                [|
+                    for test in start + 3 .. start + 4 do
+                        let model = candidate.Fit(column x[start .. test - 2], y[start .. test - 2], options)
+                        yield abs (model.Predict(column [| x[test] |])[0] - y[test])
+                |]
+                |> Array.average)
+        for j in 0..1 do
+            Assert.Equal(errors[j], estimate.Selections[i].Scores[j].ComparedValue, 12)
+        let best = if errors[0] <= errors[1] then 0 else 1
+        Assert.Equal(best, estimate.Selections[i].BestIndex)
+        let refit = plans[best].Fit(column x[start .. start + 4], y[start .. start + 4], options)
+        let expected = refit.Predict(column x[start + 6 .. start + 7])
+        for j in 0..1 do
+            Assert.Equal(expected[j], estimate.Outer.Predictions[2 * i + j].Value)
+
+[<Fact>]
 let ``a single draw matches ordinary selection and repeated outer draws replay with one worker`` () =
     let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
     let x = column (Array.init y.Length float)

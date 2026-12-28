@@ -8,17 +8,31 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Learning;
 
 /// <summary>A reusable sequence of explicit row splits or repeated draws from a validation rule.</summary>
-/// <remarks>Create one with <see cref="Splits.FromRows"/> or <see cref="Splits.Repeat"/>.</remarks>
-public sealed class SplitSequence
+/// <remarks>Create one with <see cref="Splits.FromRows"/>, <see cref="Splits.Forward{T}"/> or <see cref="Splits.Repeat"/>.</remarks>
+public class SplitSequence
 {
     private readonly IReadOnlyList<RowSplit>? _fixed;
+    private readonly int _rowCount;
 
-    internal SplitSequence(ValidationSplit? rule, RowSplit[]? splits, int repetitions)
+    internal SplitSequence(ValidationSplit rule, int repetitions)
+        : this(rule.Folds, repetitions) => Rule = rule;
+
+    internal SplitSequence(RowSplit[] splits, int repetitions)
+        : this(ImmutableCollectionsMarshal.AsImmutableArray(splits), splits[0].RowCount, repetitions)
+    {
+    }
+
+    internal SplitSequence(IReadOnlyList<RowSplit> splits, int rowCount, int repetitions)
+        : this(splits.Count, repetitions)
+    {
+        _fixed = splits;
+        _rowCount = rowCount;
+    }
+
+    private SplitSequence(int count, int repetitions)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(repetitions);
-        Rule = rule;
-        _fixed = splits is null ? null : ImmutableCollectionsMarshal.AsImmutableArray(splits);
-        SplitsPerRepetition = rule?.Folds ?? splits!.Length;
+        SplitsPerRepetition = count;
         ArgumentOutOfRangeException.ThrowIfGreaterThan(repetitions, Array.MaxLength / SplitsPerRepetition);
         Repetitions = repetitions;
     }
@@ -51,9 +65,9 @@ public sealed class SplitSequence
     {
         if (_fixed is not null)
         {
-            if (_fixed[0].RowCount != rowCount)
+            if (_rowCount != rowCount)
             {
-                throw new ArgumentException($"The splits are for {_fixed[0].RowCount} rows, but the data have {rowCount}.",
+                throw new ArgumentException($"The splits are for {_rowCount} rows, but the data have {rowCount}.",
                     parameter);
             }
 
@@ -65,23 +79,12 @@ public sealed class SplitSequence
         return new AssignedRows(assignments, SplitsPerRepetition);
     }
 
-    // Keeping every complement would take quadratic space when each fold tests just one row.
-    internal sealed class AssignedRows(int[] assignments, int folds) : IReadOnlyList<RowSplit>
+    // Keeping every complement or growing history would take quadratic space for single-row tests.
+    internal abstract class GeneratedRows : IReadOnlyList<RowSplit>
     {
-        private readonly int[] _counts = FoldAssignment.CountHeldOut(assignments, folds);
-        internal int TestCount => _counts.Sum();
-        internal int[] Assignments => assignments;
-        public int Count => _counts.Length;
-
-        public RowSplit this[int index]
-        {
-            get
-            {
-                ArgumentOutOfRangeException.ThrowIfNegative(index);
-                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
-                return new RowSplit(assignments, index, _counts[index]);
-            }
-        }
+        internal abstract long TestCount { get; }
+        public abstract int Count { get; }
+        public abstract RowSplit this[int index] { get; }
 
         public IEnumerator<RowSplit> GetEnumerator()
         {
@@ -92,5 +95,23 @@ public sealed class SplitSequence
         }
 
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    internal sealed class AssignedRows(int[] assignments, int folds) : GeneratedRows
+    {
+        private readonly int[] _counts = FoldAssignment.CountHeldOut(assignments, folds);
+        internal override long TestCount => _counts.Sum();
+        internal int[] Assignments => assignments;
+        public override int Count => _counts.Length;
+
+        public override RowSplit this[int index]
+        {
+            get
+            {
+                ArgumentOutOfRangeException.ThrowIfNegative(index);
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+                return new RowSplit(assignments, index, _counts[index]);
+            }
+        }
     }
 }
