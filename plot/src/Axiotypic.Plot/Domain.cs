@@ -41,7 +41,13 @@ internal sealed record Domain<T>(Range<T> Range) : Domain
 
     public override PreparedDomain? ToExact()
     {
-        return NumberReader.Find<T>() is { } reader ? new(reader.ToExact(Range.Start), reader.ToExact(Range.End)) : null;
+        return NumberReader.Find<T>() is { } reader
+            ? new(reader.ToExact(Range.Start), reader.ToExact(Range.End))
+            {
+                StartFromDouble = reader.IsBinaryFloat,
+                EndFromDouble = reader.IsBinaryFloat,
+            }
+            : null;
     }
 
     public override PreparedLayer PrepareFittedLine(Layer layer, FittedLineData data, PanelPreparation panel)

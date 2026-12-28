@@ -617,8 +617,10 @@ not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category
-labels and uses the layer key when there is no title. In the SVG title and generated summary, characters that XML
-cannot represent become U+FFFD. An explicit description must already be valid XML text.
+labels and uses the layer key when there is no title. It writes a limit from a `double` as the shortest text that reads
+back as the same `double`, such as `1.2`, and rounds a limit that it calculates from doubles. A limit that comes only
+from integers or decimals is exact, such as `4/15`. In the SVG title and generated summary, characters that XML cannot
+represent become U+FFFD. An explicit description must already be valid XML text.
 
 ## Draw ranges and error bars
 

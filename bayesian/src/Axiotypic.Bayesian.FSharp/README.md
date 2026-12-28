@@ -451,6 +451,34 @@ former default. Changing the target can change the draws even with the same seed
 
 ## Check the sampler
 
+Start with `CheckSampling()`. Inspect both lists so that a missing diagnostic stays visible.
+
+```fsharp
+let standard = posterior.CheckSampling()
+standard.Findings |> Seq.iter (printfn "%O")
+standard.Unavailable |> Seq.iter (printfn "%O")
+let sensitivity = posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.02))
+```
+
+Rank R-hat checks whether half chains agree in location and spread. A value above 1.01 calls for investigation.
+It does not say how far your estimate is from the truth. Checking many quantities gives more chances for a warning,
+especially if the quantities move independently.
+
+If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
+and tail probabilities. If disagreement persists, inspect the starts, scales and parameterization. Investigate
+divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode. Check bulk and
+tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
+
+**Keep the [default of 1.01][rhat-decision] for routine use.** Among [256 NUTS controls][rhat-study], raising
+the limit to 1.02 cleared warnings on six accurate fits. It also let five more inaccurate fits pass all checks.
+
+A tighter limit can help when small differences between chains matter. For an exploratory comparison, the second
+call above shows which larger discrepancies remain at 1.02. Choose a limit in advance, justify it against the
+precision you need and keep the default findings visible.
+
+[rhat-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-rhat/README.md
+[rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
+
 F# reads the diagnostics of a run from the same members as C#. A low `Ebfmi` means that a chain reaches the edges of the
 posterior slowly:
 

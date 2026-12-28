@@ -60,8 +60,11 @@ let tutoring (successes: int[]) (trials: int[]) flexible =
     model.Observe("passed", Binomial(q), counts)
     model
 
-SimulationExample.Print(
-    Array.contains "--full" fsi.CommandLineArgs,
-    Func<int, int, bool, bool, Model>(rate),
-    Func<int[], int[], bool, Model>(tutoring)
-)
+let status =
+    SimulationExample.Print(
+        fsi.CommandLineArgs[1..],
+        Func<int, int, bool, bool, Model>(rate),
+        Func<int[], int[], bool, Model>(tutoring)
+    )
+
+if status <> 0 then exit status

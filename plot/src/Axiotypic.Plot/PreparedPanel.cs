@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Globalization;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Plot;
@@ -42,7 +43,40 @@ internal sealed record PreparedScale(ScaleKind Kind, string? Title, PreparedDoma
 }
 
 /// <summary>The exact limits of a scale. The start is always less than the end.</summary>
-internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End);
+/// <remarks>Two domains with the same limits are equal, whatever types the limits came from.</remarks>
+internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
+{
+    /// <summary>Gets whether the start is a double, or was calculated from one. Its value alone does not show this.</summary>
+    public bool StartFromDouble { get; init; }
+
+    /// <summary>Gets whether the end is a double, or was calculated from one.</summary>
+    public bool EndFromDouble { get; init; }
+
+    public bool Equals(PreparedDomain? other) => other is not null && Start == other.Start && End == other.End;
+
+    public override int GetHashCode() => HashCode.Combine(Start, End);
+
+    /// <summary>Writes the limits for a reader, such as "1.2 to 3".</summary>
+    /// <remarks>
+    /// A limit from a double is rounded to the nearest one, and has the shortest text that reads back as the same double.
+    /// Any other limit is exact.
+    /// </remarks>
+    public string Describe()
+    {
+        var (start, end) = (Write(Start, StartFromDouble), Write(End, EndFromDouble));
+        // Limits calculated around a subnormal value can round to the same double.
+        return start == end ? $"{Start} to {End}" : $"{start} to {end}";
+
+        static string Write(ExactNumber limit, bool fromDouble)
+        {
+            var rounded = fromDouble ? limit.ToDouble() : double.NaN;
+            // A calculated limit can be outside the range of a double. Infinity or zero would then be wrong.
+            return double.IsFinite(rounded) && (rounded != 0 || limit.IsZero)
+                ? rounded.ToString("R", CultureInfo.InvariantCulture)
+                : limit.ToString();
+        }
+    }
+}
 
 /// <summary>A layer with its values, and where they come from.</summary>
 /// <param name="Key">The key of the layer within its panel.</param>

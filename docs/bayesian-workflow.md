@@ -203,6 +203,10 @@ binomial enumeration and see which ranks detect an omitted Jacobian or ignored d
 varies assignment and outcome curvature independently as in [Section 4.3](https://arxiv.org/pdf/2011.01808#page=20).
 Compare the error in the estimated effect with the prediction error for the same students.
 
+To [inspect a single fit](../bayesian/samples/Simulations/README.md#replay-one-fit-or-try-a-new-stream), copy the
+experiment size and fit seed from its row. Replay uses the original streams. A retry keeps the same data and
+uses new streams for fitting and breaking ties. Keep the original failure in the experiment report.
+
 ## When to change the computation or the model
 
 The paper's two case studies suggest different next steps.

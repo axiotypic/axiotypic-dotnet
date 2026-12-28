@@ -101,7 +101,7 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 | `frame.Column<T>(index)` | Use a zero-based position for unnamed or repeated columns. Give the result a unique name before saving a recipe. |
 | `FrameSchema.Create(params IFrameField[] fields)` | Copy the unique field names and element types in declaration order. The Data importer also uses the source bindings, conversions and missing rules on its fields. |
 | `frame.Bind(schema)` | Resolve the fields once. `binding.Column(hours)` returns the original typed series. |
-| `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. The proposed `frame.Profile()` also scans for missing counts and summaries. |
+| `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. `frame.Profile()` scans each column for missing, present and distinct present counts. |
 | `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
 
 Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the
@@ -228,7 +228,8 @@ Use `SelectColumns` for columns and `FilterRows` for rows. The [Numerics example
 show how to select, drop, rename and compute columns, and how to select, copy or slice rows in the current source.
 Calls that produce a frame run immediately and return a `ReadOnlyDataFrame`.
 
-The following example also uses proposed calls for trimming, grouping and summarizing.
+Trim the site names before grouping. The [C#](../numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows)
+and [F#](../numerics/src/Axiotypic.Numerics.FSharp/README.md#clean-and-group-rows) examples build the input in memory.
 
 ```csharp
 var bySite = train
@@ -264,9 +265,13 @@ Each participant has one row in this example. For repeated visits, count distinc
 count and lose any site with no recorded hours. Grouping first keeps that site with a positive participant count,
 zero recorded durations and a missing mean.
 
-The F# functions take the frame last. Give `Frame.selectColumns` a list of the common, non-generic reference type.
-F# then knows the expected type of both items. Retain `ColumnRef<T>` for calculations. Provide array overloads for
-calls that otherwise require a span. The functions should delegate to the same C# operations.
+`GroupByColumns` computes group membership once. Keep the input stable until the last summary, or group a
+snapshot. `groups.Members(0)` returns a `RowSelection` for A. Apply it to the source indices to find the
+original observations. `groups.DuplicateRows()` returns all occurrences of repeated keys, in input order.
+
+The F# functions take the frame or groups last. `Frame.selectColumns` expects a list of the common, non-generic
+reference type. Keep the typed references for calculations. Use `Frame.members 0` and `Frame.duplicateRows`
+to get the same selections in an F# pipeline.
 
 ### How operations change rows and columns
 
@@ -276,12 +281,14 @@ calls that otherwise require a span. The functions should delegate to the same C
 | `WithColumn` | Replace a unique column in place in the output order, or append a new name. Accept a named expression or a typed series of matching length. Evaluate against the input. Chain calls to refer to earlier results. |
 | `TakeRows`, `FilterRows` | Apply one index array to every column. Taking rows permits repeats. Filtering keeps input order. |
 | `SliceRows`, `Snapshot` | Borrow a contiguous range of built-in columns or copy the entire frame. |
-| `SortRows` (proposed) | Sort stably and take an explicit missing placement. |
-| `DropMissing`, `FillMissing`, `Recode` | Name the columns and supply any replacement. A constant fill runs immediately. A mean learned for prediction belongs in a fitted recipe. |
+| `SortRows` | Specify a direction and missing placement per key. Respect declared category order and keep tied rows in input order. |
+| `Trim`, `Recode` | Translate present keys, unused levels and value labels. Reject a merge of two labeled keys. |
+| `ConvertChecked` | Use the destination type and name. Conversion may round or truncate. Reject overflow and missing values the destination cannot store. |
+| `DropMissing`, `FillMissing` | Drop rows missing any named value, or supply a present constant for one column. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
-| `Join` | Name both keys and the expected relationship. Check uniqueness before building output. Missing keys do not match by default. For a left join retain left order, then right order within a match. Require a missing representation for unmatched fields. |
-| `AppendRows`, `PivotLonger`, `PivotWider` | Check types, labels and category rules before appending. Require an explicit aggregation for repeated pivot cells. Check the output width before allocating. |
+| `Join` (proposed) | Name both keys and the expected relationship. Check uniqueness before building output. Missing keys do not match by default. For a left join retain left order, then right order within a match. Require a missing representation for unmatched fields. |
+| `AppendRows`, `PivotLonger`, `PivotWider` (proposed) | Check types, labels and category rules before appending. Require an explicit aggregation for repeated pivot cells. Check the output width before allocating. |
 
 For example, a left join of visits to a site table should require at most one site row per key. Two entries for A
 would otherwise turn three visits into six. Report the duplicate before calculating a mean. An intentional

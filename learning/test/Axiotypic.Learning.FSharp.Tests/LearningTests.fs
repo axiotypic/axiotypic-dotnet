@@ -172,6 +172,37 @@ let ``cross validation keeps the rows of each group together`` () =
     Assert.Equal<float>(report.Predictions, again.Predictions)
 
 [<Fact>]
+let ``grouped class balance repeats the C# assignments and restricts both labels to the training rows`` () =
+    let people = [ "F"; "E"; "D"; "C"; "B"; "A"; "F"; "E"; "D"; "C"; "B"; "A" ]
+    let classes = Array.init 12 (fun i -> i >= 6)
+    let outer = Splits.StratifiedGroupKFold(3, people, classes)
+    let holdout = Splits.StratifiedGroupHoldout(1. / 3., people, classes)
+    let draw = outer.Draw 42UL
+    Assert.Equal<int>([| 1; 2; 2; 1; 0; 0; 1; 2; 2; 1; 0; 0 |], draw.FoldAssignments)
+    Assert.Equal<int>([| 0; -1; -1; -1; -1; 0; 0; -1; -1; -1; -1; 0 |], (holdout.Draw 42UL).FoldAssignments)
+    for fold in draw.Folds do
+        Assert.Equal(2, fold.TestGroups)
+        Assert.Equal(4, fold.TrainingGroups)
+        Assert.Equal<int>([| 2; 2 |], fold.TestClassCounts)
+        Assert.Equal<int>([| 4; 4 |], fold.TrainingClassCounts)
+
+    let y = classes |> Array.map (fun event -> if event then 1. else 0.)
+    let plans: IBinaryClassifier<PositiveShareClassificationModel>[] = [| Classifiers.PositiveShare() |]
+    let result =
+        Validation.EvaluateSelection(
+            plans,
+            column y,
+            y,
+            outer,
+            (fun rows -> holdout.ForRows rows :> ValidationSplit),
+            RegressionMetric(fun actual predicted -> Metrics.RootMeanSquaredError(actual, predicted)),
+            BestScore.Smallest,
+            options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 2)
+        )
+    Assert.Equal<int>(Seq.toArray draw.FoldAssignments, result.Outer.FoldAssignments)
+    Assert.Equal(0.5, result.Outer.PooledScore)
+
+[<Fact>]
 let ``every split accepts F# lists and arrays of labels`` () =
     // Leave split unannotated to check that F# infers ValidationSplit even with the KFoldSplit overloads.
     let validate split =

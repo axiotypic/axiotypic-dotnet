@@ -10,6 +10,12 @@ internal abstract class FrameSeries
 
     internal abstract bool Accepts(IReadOnlySeries source);
 
+    internal abstract ColumnProfile Profile(IReadOnlySeries source, int index);
+
+    internal abstract int[] KeyCodes(IReadOnlySeries source, bool sort);
+
+    internal abstract void ExcludeMissing(IReadOnlySeries source, bool[] keep);
+
     internal abstract ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length, string parameterName = "frame");
 
     internal abstract ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot);
@@ -20,6 +26,24 @@ internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
     internal override ColumnRef Reference(string name) => new ColumnRef<T>(name);
 
     internal override bool Accepts(IReadOnlySeries source) => source is IReadOnlySeries<T>;
+
+    internal override ColumnProfile Profile(IReadOnlySeries source, int index) =>
+        FrameKeys.Profile((IReadOnlySeries<T>)source, index);
+
+    internal override int[] KeyCodes(IReadOnlySeries source, bool sort) =>
+        FrameKeys.Encode((IReadOnlySeries<T>)source, sort);
+
+    internal override void ExcludeMissing(IReadOnlySeries source, bool[] keep)
+    {
+        var values = Values((IReadOnlySeries<T>)source, "frame");
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (CategorySet.IsMissing(values[i]))
+            {
+                keep[i] = false;
+            }
+        }
+    }
 
     internal static ReadOnlySpan<T> Values(IReadOnlySeries<T> series, string parameterName)
     {
@@ -65,19 +89,31 @@ internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
             : WithCopiedMetadata(typed, result, source.Name, "frame");
     }
 
-    private static ReadOnlySeries<T> WithCopiedMetadata(
-        IReadOnlySeries<T> source, T[] values, string? name, string parameterName)
+    internal static IReadOnlyCategorySet<T>? Categories(IReadOnlySeries<T> source, string parameterName)
     {
-        IReadOnlyCategorySet<T>? categories = source switch
+        var categories = source switch
         {
             Series<T> mutable => mutable.CategoriesToCarry,
             _ => source.Categories switch
             {
                 IReadOnlyCategorySet<T> typed => typed,
                 { IsEmpty: true, IsOrdered: false } => null,
-                _ => throw new ArgumentException($"Column '{name}' has incompatible categories.", parameterName),
+                _ => throw new ArgumentException($"Column '{source.Name}' has incompatible categories.", parameterName),
             },
         };
+
+        if (source.IsCategorical != (categories is { IsEmpty: false }))
+        {
+            throw new ArgumentException($"Column '{source.Name}' has inconsistent category metadata.", parameterName);
+        }
+
+        return categories;
+    }
+
+    internal static ReadOnlySeries<T> WithCopiedMetadata(
+        IReadOnlySeries<T> source, T[] values, string? name, string parameterName)
+    {
+        var categories = Categories(source, parameterName);
         ReadOnlyCategorySet<T>? copy = categories is null ? null :
             new((IReadOnlySet<T>)CategorySet.CopyStorage(categories), CategorySet.GetComparers(categories).ForCopy());
         // A custom series can disagree with its own category set. Never skip validation for a nonempty copy.

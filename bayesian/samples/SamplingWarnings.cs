@@ -1,12 +1,18 @@
 #!/usr/bin/env -S dotnet --
+#:property PublishAot=false
+#:property AssemblyName=Axiotypic.Bayesian.NutsComparison
 #:project ../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
-#:include SamplingWarnings/Study.cs
+#:include ../benchmarks/NutsComparison/Targets.cs
+#:include ../benchmarks/NutsComparison/Counter.cs
+#:include ../test/Axiotypic.Bayesian.Tests/PublishedRadon.cs
+#:include SamplingWarnings/*.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
+using Axiotypic.Bayesian.Warnings;
 using Axiotypic.Bayesian.WarningStudy;
 using Axiotypic.Numerics;
 
@@ -30,9 +36,16 @@ if (args is ["--study"])
     return failed ? 1 : 0;
 }
 
+if (args is ["dev" or "evaluate" or "calibrate" or "report" or "confirm" or "confirm-dev" or "compare", ..])
+{
+    CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+    Evaluation.Run(args);
+    return 0;
+}
+
 if (args.Length != 0)
 {
-    Console.Error.WriteLine("Usage: SamplingWarnings.cs [--study]");
+    Console.Error.WriteLine("Usage: SamplingWarnings.cs [--study|dev|evaluate|calibrate|report|confirm-dev|confirm|compare]");
     return 2;
 }
 
