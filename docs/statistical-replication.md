@@ -430,7 +430,7 @@ transformation, its version and its parameters. Do not infer units from a column
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
 It supplies no coefficients or posterior draws. A plan other than that of the original run gives the blocking issue
 `PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts it. Every method can then run, the record holds both
-plans, and `PlanChanged` holds back the comparison. `PlanDifference.Find` lists what changed.
+plans, and `PlanChanged` holds back each comparison that uses a changed part. `PlanDifference.Find` lists what changed.
 `RunRequest.Replay(record)` restores the original grid and seed. Binding then stops if the plan, the study, its version
 or its ordered rows differ from those of the record. `ReplayComparison.Compare(original, replay, tolerance)` compares
 the new estimates. Prespecify the seed schedule or its derivation before examining outcomes.
@@ -634,7 +634,7 @@ match Option.ofObj bayes.Posterior with
 let change =
     FrequentistComparison.Independent(
         original, replication, "wald", "B-A-at-12")
-printfn "%A" change
+printfn $"{change}"
 ```
 
 The following optional step runs only for two successful Bayesian fits with saved draws. A partial run may still support
@@ -819,9 +819,9 @@ comparisons. Preserve each available estimate and explain any withheld interval.
 
 **Independent Wald estimates.** For the example, subtract the original estimate from the replication estimate. The
 variance is the sum of the two estimated variances. Use the standard normal critical value at the requested level. With
-overlapping samples the covariance term is essential. Require an explicit joint method or return `DependenceUnknown`.
-Small-sample, clustered and bootstrap comparisons need their own reference distribution. Never subtract confidence
-interval endpoints.
+overlapping samples the covariance term is essential, so that case needs an explicit joint method. A replication record
+that does not name the original as its parent gives `NotAReplication` and no change. Small-sample, clustered and
+bootstrap comparisons need their own reference distribution. Never subtract confidence interval endpoints.
 
 **Independent Bayesian estimates.** Verify that the retained θ draws belong to the recorded runs. Use the product of the
 two independent posteriors. Matching draw indices across studies does not create a pair. In release tests, repeat the

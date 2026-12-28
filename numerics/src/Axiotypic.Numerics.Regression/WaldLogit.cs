@@ -18,6 +18,9 @@ public static class WaldLogit
     public const string Kind = "wald-logit";
 
     private const int Version = 1;
+    /// <summary>The detail of each effect that has its standard error.</summary>
+    internal const string StandardError = "standardError";
+
     private const string Level = "level";
     private const string MaxIterations = "maxIterations";
     private const string Tolerance = "tolerance";
@@ -65,13 +68,7 @@ public static class WaldLogit
         ArgumentNullException.ThrowIfNull(bound);
         ArgumentNullException.ThrowIfNull(methodId);
         var isBlocked = bound.IsBlocked(methodId);
-        var method = bound.Plan.Methods.First(method => method.Id == methodId);
-        if (method.Kind != Kind)
-        {
-            throw new ArgumentException(PlanText.Escape($"The method '{method.Id}' is of the kind '{method.Kind}', and not '{Kind}'."), nameof(methodId));
-        }
-
-        var (options, level) = ReadSettings(method);
+        var (method, options, level) = Read(bound.Plan, methodId);
         if (isBlocked)
         {
             var reasons = bound.Notes.Where(note => note.IsBlocking && note.MethodId == methodId).Select(note => note.ToString());
@@ -109,12 +106,18 @@ public static class WaldLogit
         var estimate = fit.Estimate(estimand.Contrast)[0];
         var (lower, upper) = estimate.GetConfidenceInterval(level);
         return ReportedEffect.Create(estimand.Estimand.Id, EstimateKind.MaximumLikelihood, estimate.Estimate, level, lower, upper,
-            MethodValues.Empty.With("standardError", estimate.StandardError));
+            MethodValues.Empty.With(StandardError, estimate.StandardError));
     }
 
-    /// <summary>Reads the settings, which can come from someone else's file or from a later version.</summary>
-    private static (CountFitOptions Options, double Level) ReadSettings(MethodSpec method)
+    /// <summary>Reads a method and its settings, which can come from someone else's file or from a later version.</summary>
+    internal static (MethodSpec Method, CountFitOptions Options, double Level) Read(AnalysisPlan plan, string methodId)
     {
+        var method = plan.FindMethod(methodId) ?? throw new ArgumentException(PlanText.Escape($"The plan has no method '{methodId}'."), nameof(methodId));
+        if (method.Kind != Kind)
+        {
+            throw new ArgumentException(PlanText.Escape($"The method '{method.Id}' is of the kind '{method.Kind}', and not '{Kind}'."), nameof(methodId));
+        }
+
         if (method.Version != Version)
         {
             throw Unknown(FormattableString.Invariant($"has version {method.Version}, and this library knows version {Version}"));
@@ -130,18 +133,18 @@ public static class WaldLogit
             throw Unknown($"has a setting '{other}' that this library does not know");
         }
 
-        var iterations = Read(MaxIterations, value => value is >= 1 and <= int.MaxValue && double.IsInteger(value));
+        var iterations = ReadNumber(MaxIterations, value => value is >= 1 and <= int.MaxValue && double.IsInteger(value));
         var options = new CountFitOptions
         {
             MaxIterations = (int)iterations,
-            Tolerance = Read(Tolerance, IsFraction),
-            RankTolerance = method.Settings.Names.Contains(RankTolerance) ? Read(RankTolerance, IsFraction) : null,
+            Tolerance = ReadNumber(Tolerance, IsFraction),
+            RankTolerance = method.Settings.Names.Contains(RankTolerance) ? ReadNumber(RankTolerance, IsFraction) : null,
         };
-        return (options, Read(Level, IsFraction));
+        return (method, options, ReadNumber(Level, IsFraction));
 
         static bool IsFraction(double value) => value is > 0 and < 1;
 
-        double Read(string name, Predicate<double> isValid) =>
+        double ReadNumber(string name, Predicate<double> isValid) =>
             method.Settings.TryGetNumber(name, out var value) && isValid(value) ? value : throw Unknown($"has no valid value for '{name}'");
 
         NotSupportedException Unknown(string problem) => new(PlanText.Escape($"The method '{method.Id}' {problem}."));

@@ -1264,7 +1264,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
 | `environment` | The program that made the record: the version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor, and the size in bits of the widest vector that .NET used, or 0 for none. |
-| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |

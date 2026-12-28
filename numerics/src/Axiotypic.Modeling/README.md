@@ -553,7 +553,8 @@ for difference in PlanDifference.Find(original.Plan, plan) do
 
 - **Every method can run, and the comparison is held back.** The issue `PlanChanged` lists the first five differences.
   Two estimates from different plans can differ because the plans do. Find out whether both still answer the same
-  question before you compare them.
+  question before you compare them. `FrequentistComparison` in Axiotypic.Numerics.Regression still compares two
+  estimates if the plans differ only in their name, in another method or in another estimand.
 - **`PlanDifference.Find` lists everything that differs.** Each difference has the `Part` of the plan, the `Name` of
   the input, estimand or method, the `Field`, and both values as JSON. A new name for the plan is also a difference,
   and so is another order. The list does not say which differences matter.
