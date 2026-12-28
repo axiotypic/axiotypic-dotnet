@@ -1,6 +1,7 @@
 # Reference values
 
-The Regression tests compare their results with the JSON files in this directory. R and Julia scripts write them. The
+The Regression tests compare their results with the JSON files in this directory. R and Julia scripts write most of
+them. The [synthetic injury table](#c09-synthetic-injury-table) has an exact solution for its fitted means. The
 .NET build and tests only read the files, so they need neither program. The
 [sample tests](../../Axiotypic.Numerics.Samples.Tests/RegressionSampleTests.cs) also use `linear_models.json`
 to check the C# and F# output for logistic and Poisson regression.
@@ -23,6 +24,82 @@ The data in `linear_models.json`, `mixed_models.json` and `robust_errors.json` a
 own. `mixed_models.R` also reads two NIST datasets from `gaussian_mixed.json`. The C# tests repeat the same numbers or
 formulas, except that those of `robust_errors.json` read the data from the file. lme4, lmerTest, pbkrtest and sandwich
 use the GPL. The scripts run them, and this directory holds none of their code or data.
+
+## C09 synthetic injury table
+
+[`categorical_input.json`](categorical_input.json) counts 234 fictional occupants. The counts and
+[`categorical_reference.json`](categorical_reference.json) are original work under the repository's MIT license. The
+[manifest](categorical_manifest.json) records the version, source, permissions, conventions and comparison rules.
+[CategoricalReferenceTests.cs](../CategoricalReferenceTests.cs) verifies the SHA-256 digest over UTF-8 with LF line
+endings. The construction uses no random numbers, exclusions or offsets.
+
+Use `C09-synthetic` for both the input manifest and the expected result. Reserve `C09` for the independently reviewed
+book example. These two identifiers are deliberately incompatible. All eight synthetic cells are legal. The code checks
+one keyed reading per profile, including the denominator, before calling Regression. The recorded Poisson fit uses a
+rank tolerance of 10⁻¹³.
+
+Run the check offline from the repository root with the SDK in `global.json`.
+
+```shell
+dotnet test --project numerics/test/Axiotypic.Numerics.Regression.Tests --filter-class Axiotypic.Numerics.Regression.CategoricalReferenceTests
+```
+
+Index rollover (A) and ejection (B) as no then yes, and severity (C) as less severe then severe. Use zero-based indices
+with C varying fastest. The second reading gives the severe count and the total for each AB pair. Subtract the severe
+count from its total to recover the other cell. Compare by key, including the level labels, before fitting.
+
+### Reproduce the synthetic reference
+
+Start with means `44, 11, 36, 27, 34, 17, 26, 39`. Add 2 where A + B + C is even and subtract 2 where it is odd. Summing
+over any one axis cancels the changes. The observations and means therefore have the same margins for AB
+`55, 63, 51, 65`, AC `80, 38, 60, 56` and BC `78, 28, 62, 66`.
+
+Each parity group has a product of means of 525096, so the three-way log contrast is zero. The means
+satisfy the score equations for independent Poisson counts under `[AB][AC][BC]`. With positive means and a full-rank
+design, strict concavity gives a unique fit. The intercept, three main effects and three pairs give rank 7 and one
+residual degree of freedom.
+
+Fix the four AB totals and count a severe injury as the event. The fitted probabilities `1/5, 3/7, 1/3, 3/5` have log
+odds `−log(4) + A log(2) + B log(3)`. The same margins satisfy the grouped binomial score equations. This fit has rank 3
+and one residual degree of freedom.
+
+For observed counts `n` and means `m`, both fits give Pearson X² = `Σ 4/m = 86848/65637` and deviance G² =
+`2 Σ n log(n/m)` ≈ `1.336345908669788743955516129674454734`. To check G² with integers, set `z = (n − m)/(n + m)` in
+each cell. Sum `4 n z^k / k` for odd powers 1 through 47, truncating each term toward zero at 40 decimal places after
+exact division. The 192 terms lose less than 2e−38 in total. Since `|z| ≤ 0.1`, the omitted tail is at most
+`4 × 234 × 0.1^49 / (49 × 0.99) < 2e−48`.
+
+The test repeats the integer calculation and checks the final decimal before comparing either fit. For each profile,
+divide its fitted severe count by the sum of its two fitted counts. The resulting probability must match the grouped
+fit. Derive the trial counts from the observations, independently of the reference margins. Conditioning removes the log
+masses of the four Poisson totals. For each observed total `N`, add `N log(N) − N − log(N!)` and compare their sum,
+approximately −11.809848422134, to the Poisson log likelihood minus the grouped log likelihood.
+
+Check counts, keys, ranks and degrees of freedom exactly. For fitted values, probabilities, X² and G² allow
+`1e−10 + 1e−8 × |expected|`, which includes conversion to double precision. For G² add 5e−17 for rounding the reference
+to 16 decimal places. Require each fitted margin to satisfy `|error| / max(1, target) ≤ 1e−9`.
+
+### Verify the book example separately
+
+The synthetic test makes no claim about the measurements in Christensen,
+[third edition](https://doi.org/10.1007/978-3-031-69038-9) (2025), Example 3.2.4. Keep the book and unapproved readings
+outside the repository.
+
+For `C09`, follow the [source review rules](../../../../docs/numerical-validation.md#where-real-data-comes-from). Record
+the source coordinates, access date, permission and independent reviewer before admitting a file. Use the original
+measurement unit and check the inclusion rules. Rollover and ejection define the four profiles in the order above. Count
+severe as the second severity level. The book check must reconcile a grand total of 820, eight cells and all twelve pair
+margins. A successful run on the fictional occupants cannot complete this review.
+
+1. Confirm permission for the measurements and record the source, version, date, license and checksum. Compare two
+   independent readings by cell key against each other and all printed totals. Have another reviewer verify every entry
+   against the source.
+2. Verify the unit counted, exclusions, level order, severe event and AB denominators. Solve the zero three-way contrast
+   with all pair margins fixed. Compare all means, margins, rank, residual degrees of freedom, X² and G² with the
+   Poisson fit. Repeat from margins (§3.3) and matrix columns (§10.5), then compare grouped probabilities and G² with
+   fixed AB totals (§11.1).
+3. Allow half a unit in the last printed digit only for a single rounding. Trace intermediate rounding separately.
+   Record discrepancies, inputs and conventions and keep the comparison open until a reviewer resolves each difference.
 
 ## Check the values
 
