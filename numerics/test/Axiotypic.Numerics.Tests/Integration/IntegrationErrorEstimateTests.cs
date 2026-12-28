@@ -47,6 +47,18 @@ public sealed class IntegrationErrorEstimateTests
         AssertAccurate(expected, 1e-2, x => Math.Pow(-x, -1.05), -Infinity, -lower);
     }
 
+    // The first nodes reach only about 230 past the lower limit and see almost none of the integral.
+    [Theory]
+    [InlineData(1e7)]
+    [InlineData(1e12)]
+    public void AnInverseSquareTailFarFromZeroNeedsARelativeToleranceOrARescaledVariable(double lower)
+    {
+        AssertAccurate(1 / lower, 1e-10, x => 1 / (x * x), lower, Infinity);
+        var rescaled = Integrate.GaussKronrod(u => 1 / (lower * u * u), 1, Infinity);
+        Assert.True(rescaled.Converged, rescaled.ToString());
+        Assert.Equal(1 / lower, rescaled.Value, 1e-10 / lower);
+    }
+
     [Fact]
     public void AnIntegralThatStopsEarlyReportsItsError()
     {

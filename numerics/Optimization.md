@@ -264,7 +264,8 @@ grows linearly with n for a fixed `HistorySize`.
 For a bounded search, `LbfgsOptions.GradientTolerance` applies to `ProjectedGradientNorm`, the infinity norm of
 `x - project(x - gradient)`. At the example optimum the first derivative is −2. Increasing x would reduce the loss but
 would leave the box, so that component contributes zero to the projected norm. A narrow box also limits the projected
-norm. Choose the tolerance in light of both parameter ranges and loss scaling.
+norm. If no side of the box is wider than the tolerance, the search returns the projected starting point as converged
+after one call. Choose the tolerance in light of both parameter ranges and loss scaling.
 
 ## Nonlinear least squares
 
