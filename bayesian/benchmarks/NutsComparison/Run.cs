@@ -6,6 +6,7 @@
 #:include ../../test/Axiotypic.Bayesian.Tests/PublishedRadon.cs
 #:include Targets.cs
 #:include Scoring.cs
+#:include Counter.cs
 #:include Work.cs
 #:include Comparison.cs
 #:include DiscountedAdam.cs
