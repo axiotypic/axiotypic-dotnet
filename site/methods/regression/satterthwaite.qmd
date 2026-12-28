@@ -92,7 +92,7 @@ one part in 10,000, $\nu$ is their mean. Otherwise, if any $\nu_m$ is 2 or less,
 | The rows of $L$ stay as they are. | The code divides each row by its largest absolute value. | With several rows, the degrees of freedom would otherwise depend on the units of each row. |
 | The appendix has no rule for a $\nu_m$ of 2 or less. lmerTest 3.2-1 returns 2 in this case, and the mean if all $\nu_m$ agree to within $10^{-8}$. | The code has the same two rules, but a wider limit of $10^{-4}$, relative to the smallest $\nu_m$. | The fit can separate equal degrees by several parts per million. |
 | For several rows, the appendix prints $D_m$ in the numerator of @eq-sw-degrees, where $D_m$ is the variance of new row $m$. | The code uses $D_m^2$. | This looks like a misprint. The formula for one row in the same appendix has the square. |
-| lmerTest also gives degrees of freedom for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. Section 8.3 of the paper has an example. | The code gives an error. | At the edge of its range, the likelihood can have a slope. Its second derivatives then do not describe the uncertainty of $\hat\theta$. |
+| lmerTest also gives degrees of freedom for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. Section 8.3 of the paper has an example. | The code gives an error. | lmerTest then ignores a variance of zero, so the degrees of freedom jump as the variance reaches zero. In one example, they went from 4 to 28. |
 | The appendix has no lower limit for the degrees of freedom. | The code gives an error below 0.01. | The t and F distributions of the library start at 0.01. |
 
 : Differences from the sources {tbl-colwidths="[38,32,30]"}
@@ -126,8 +126,9 @@ simulation is not one of the tests.
 - **Few groups.** The test rejects too rarely with 6 groups, and with small differences between groups. It is then also
   less likely to find a real effect. One reason is that data sets with a singular fit have no test. In the others, the
   estimated variance between groups tends to be too large.
-- **Singular fits.** The code gives an error. The [parametric bootstrap](parametric-bootstrap.qmd) can compare two
-  models with singular fits.
+- **Singular fits.** The code gives an error. The [Kenward-Roger test](kenward-roger.qmd) accepts these fits, and the
+  [parametric bootstrap](parametric-bootstrap.qmd) can compare two models with them. Do not drop a group term that
+  belongs to the design only because its estimated variance is zero.
 - **Maximum likelihood.** The method also accepts a fit by maximum likelihood, but its variances tend to be too small.
   In the simulation with an SD of 1.0 between groups, this test rejected 7.9%, 7.8% and 6.2% of the time for 6, 10 and
   20 groups. For the harvesting times of the sugar beets, it gives a p-value of 0.0005, where the exact one is 0.060.

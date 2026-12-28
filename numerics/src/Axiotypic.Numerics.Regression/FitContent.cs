@@ -105,7 +105,7 @@ internal static class FitContent
 
             var names = string.Join(", ", fit.Varying.Where(block => block.IsSingular).Select(block => $"'{block.Groups.Name}'").Distinct());
             return [new CalloutBlock(CalloutKind.Warning,
-                $"The fit is singular. The estimated covariance for {names} has a variance near zero, or terms that are almost perfectly correlated.{(testsAreMissing ? " So Satterthwaite's method gives no tests or intervals." : "")}")];
+                $"The fit is singular. The estimated covariance for {names} has a variance near zero, or terms that are almost perfectly correlated.{(testsAreMissing ? $" So Satterthwaite's method gives no tests or intervals. {SatterthwaiteInference.SingularAdvice}" : "")}")];
         }
     }
 

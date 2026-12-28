@@ -11,7 +11,7 @@ using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics.Regression;
 
-/// <summary>Writes and reads a mixed-effects fit in version 2 of the <c>axiotypic.regression-fit</c> format.</summary>
+/// <summary>Writes and reads a mixed-effects fit in versions 2 and later of the <c>axiotypic.regression-fit</c> format.</summary>
 /// <remarks>The field <c>method</c> marks a mixed fit. See <c>docs/saved-files.md</c> for the others.</remarks>
 internal static class MixedFitFormat
 {
@@ -223,9 +223,16 @@ internal static class MixedFitFormat
             }
 
             kenwardRoger = ReadOutcome(adjustment, field => ReadKenwardRoger(file, field, p, components));
-            if (singular != (kenwardRoger.Problem == SmallSampleProblem.Singular))
+            var refused = kenwardRoger.Problem == SmallSampleProblem.Singular;
+            if (version < 3 && singular != refused)
             {
                 throw adjustment.Invalid("the word 'singular' for a singular fit, and only for one");
+            }
+
+            // A singular fit from an older file still has no adjustment when it is saved again.
+            if (refused && !singular)
+            {
+                throw adjustment.Invalid("the word 'singular' only for a singular fit");
             }
         }
 

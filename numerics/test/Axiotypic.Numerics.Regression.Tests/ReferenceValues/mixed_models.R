@@ -133,12 +133,14 @@ score <- y + 0.6 * z + c(-1, 0.5, -0.2, 1.3, -0.6)[reader]
 crossed <- lmer(score ~ x + z + offset(shift) + (1 + x | school) + (1 | reader), control = linear)
 pair <- rbind(c(1, 0.5, 0), c(0, -1, 1))
 truth <- c(3, 0.3, 0.6)
-crossed_case <- list(
-  name = "kenwardRogerCrossed",
-  covariance = as.matrix(vcovAdj(crossed)),
-  partial = kenward_roger_joint(crossed, pair, truth),
-  full = kenward_roger_joint(crossed, diag(3), truth)
-)
+crossed_case <- function(name, fit) {
+  list(
+    name = name,
+    covariance = as.matrix(vcovAdj(fit)),
+    partial = kenward_roger_joint(fit, pair, truth),
+    full = kenward_roger_joint(fit, diag(3), truth)
+  )
+}
 # KRmodcomp takes a value for each coefficient, and contestMD one for each restriction.
 crossed_satterthwaite <- list(
   name = "satterthwaiteCrossed",
@@ -163,15 +165,45 @@ nist_case <- function(name, dataset, model) {
 }
 nist <- jsonlite::read_json("gaussian_mixed.json")$cases
 
+# Fits with a variance of zero or a correlation of one. The search keeps such a parameter at its limit, and a Newton
+# step finds where the slope is zero for the others. The likelihood must fall as a parameter leaves its limit.
+bounded <- function(fn, par, lower, upper, control) {
+  par <- minqa::bobyqa(par, fn, lower, upper, control)$par
+  free <- par > lower + 1e-4
+  par[!free] <- lower[!free]
+  at <- function(value) fn(replace(par, free, value))
+  if (any(free)) {
+    step <- solve(numDeriv::hessian(at, par[free]), numDeriv::grad(at, par[free], method.args = list(d = 0.01)))
+    par[free] <- par[free] - step
+  }
+  inside <- vapply(which(!free), function(k) fn(replace(par, k, 1e-3)), 0)
+  stopifnot(!all(free), inside > fn(par))
+  list(par = par, fval = fn(par), conv = 0, message = "")
+}
+limit <- lmerControl(optimizer = bounded, optCtrl = list(rhoend = 1e-10), check.conv.singular = "ignore")
+
+flat <- 3 + 0.4 * x + noise + shift
+shifted <- flat + 0.5 * sin(g * 1.7)
+tied <- flat + 0.5 * sin(g * 1.7) * (1 + 0.6 * x)
+no_variance <- lmer(flat ~ x + offset(shift) + (1 | school), subset = keep, control = limit)
+correlation_one <- lmer(tied ~ x + offset(shift) + (1 + x | school), subset = keep, control = limit)
+no_slope_variance <- lmer(shifted ~ x + offset(shift) + (1 + x || school), subset = keep, control = limit)
+tied_score <- tied + 0.6 * z
+crossed_limit <- lmer(tied_score ~ x + z + offset(shift) + (1 + x | school) + (1 | reader), control = limit)
+
 inference <- list(
   satterthwaite_case("satterthwaiteCorrelatedReml", unbalanced),
   satterthwaite_case("satterthwaiteUncorrelatedMl", unbalanced_ml),
   kenward_roger_case("kenwardRogerCorrelated", unbalanced),
   kenward_roger_case("kenwardRogerUncorrelated", unbalanced_uncorrelated),
-  crossed_case,
+  crossed_case("kenwardRogerCrossed", crossed),
   crossed_satterthwaite,
   nist_case("smallSampleCalibration", "calibration", value ~ 1 + (1 | year / half)),
-  nist_case("smallSampleProbes", "probes", value ~ run + (1 | wafer) + (1 | probe))
+  nist_case("smallSampleProbes", "probes", value ~ run + (1 | wafer) + (1 | probe)),
+  kenward_roger_case("kenwardRogerNoVariance", no_variance),
+  kenward_roger_case("kenwardRogerCorrelationOne", correlation_one),
+  kenward_roger_case("kenwardRogerNoSlopeVariance", no_slope_variance),
+  crossed_case("kenwardRogerCrossedLimit", crossed_limit)
 )
 
 # Rounding moves the Satterthwaite degrees of freedom most. Every tolerance in the .NET tests is at least ten

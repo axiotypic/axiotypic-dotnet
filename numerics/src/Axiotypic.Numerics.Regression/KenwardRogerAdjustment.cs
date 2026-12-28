@@ -20,7 +20,9 @@ public sealed partial class KenwardRogerInference
 
     internal static string Describe(SmallSampleProblem problem) => problem switch
     {
-        SmallSampleProblem.Singular => "Kenward-Roger inference requires an interior covariance estimate.",
+        // Only a file from version 0.24.0 or earlier gives this.
+        SmallSampleProblem.Singular => "The version of the library that saved this file had no Kenward-Roger adjustment for a " +
+            "singular fit. Fit the model again.",
         SmallSampleProblem.LostDigits => RegressionFit.LostDigits,
         _ => "The REML variance components are not identifiable.",
     };
@@ -28,30 +30,22 @@ public sealed partial class KenwardRogerInference
     /// <summary>Whether the calculation needs a matrix with more elements than an array can have.</summary>
     internal static bool IsTooLarge(MixedModelFit fit)
     {
-        if (fit.IsSingular)
-        {
-            return false;
-        }
-
         long effects = new MixedDesign(fit.Specification, fit.Factorization).Dimension;
         return effects * Math.Max(effects, fit.Rank) > Array.MaxLength;
     }
 
     internal static SmallSampleOutcome<KenwardRogerSummary> Evaluate(MixedModelFit fit)
     {
-        if (fit.IsSingular)
-        {
-            return new(SmallSampleProblem.Singular);
-        }
-
         if (fit.LosesDigits())
         {
             return new(SmallSampleProblem.LostDigits);
         }
 
+        // At a singular covariance, as at any other, take the derivatives for every component. pbkrtest does the same.
+        // Halekoh and Højsgaard (2014), section 7, have no clear answer for this case.
         var design = new MixedDesign(fit.Specification, fit.Factorization);
         design.Update(fit.Factors);
-        var (a, h) = design.ProjectGroups();
+        var (a, h) = fit.IsSingular ? design.ProjectSingularGroups(fit.Factors) : design.ProjectGroups();
         var components = design.CovarianceComponents();
         var d = design.Dimension;
         var p = fit.Rank;
@@ -170,7 +164,7 @@ public sealed partial class KenwardRogerInference
 
     // The information of a combination E of the components is tr(A E A E) / 2, so an error in A changes it by up to that error times
     // tr(E A E). The trace of C is at least the ratio of the two for every E, so it is how far the weights magnify an error in A.
-    // The entries of A come from a subtraction from 1, so the error is about 1e-16 however little is left. Allow for 1e-15.
+    // The entries of A come from a subtraction from at most about 1, so the error is about 1e-16 however little is left. Allow for 1e-15.
     // Return the relative error that the weights, and so the adjusted covariance and the degrees of freedom, can then have.
     //
     // If nothing is left of a component, the trace of C has only rounding errors for it, and they can cancel. Add what an error of
