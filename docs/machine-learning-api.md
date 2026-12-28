@@ -3,10 +3,11 @@
 [Plan and workstreams](machine-learning-plan.md) · [Execution](machine-learning-execution.md) · [Gaussian processes](gaussian-processes.md)
 
 The [core implementation](../learning/src/Axiotypic.Learning/README.md) supports the dense regression and validation
-examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently. Named
-data and the later extensions remain proposals. Keep the public vocabulary small. Configure an estimator,
-fit it, inspect the result and predict. A fitted transform can change the features. A fitted predictor answers a
-task-specific question. Training a neural network step by step and sampling a posterior need their own stateful APIs.
+examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently.
+[`Axiotypic.Learning.Modeling`](../learning/src/Axiotypic.Learning.Modeling/README.md) binds named columns and has no
+package. Keep the public vocabulary small. Configure an estimator, fit it, inspect the result and predict. A fitted
+transform can change the features. A fitted predictor answers a task-specific question. Training a neural network step
+by step and sampling a posterior need their own stateful APIs.
 
 ## The same fit in both languages
 
@@ -253,19 +254,20 @@ intercept gives cross terms `C(x,z) = W Σxz − D (Σx)(Σz)`. If every `C(x,y)
 are zero and the intercept is `Σy / W`.
 
 With row weights `v`, the cross terms are `C(x,z) = W Σvxz − D (Σvx)(Σvz)`, with `W = Σv` or `W = DΣv + λ`. The
-provisional QR solution uses rows times `√v`. The sums stay exact, so ridge refines a weighted fit by the same rules.
-Least squares has no such refinement. In a trial with 200 random problems of 12 rows and 3 features, its relative error
-stayed near 10⁻¹² for weights with ratios up to 10²⁴. It came close to 10⁻³ at 10⁴⁰, and some designs then counted as
-rank-deficient.
+provisional QR solution uses rows times `√v`. The sums stay exact, so ridge can refine a weighted fit too. Rounding the
+rows adds an error that grows with the square of the condition number, so a weighted fit of fewer than 32 groups is
+refined from an estimated condition number of 2¹⁰. Least squares has no such refinement. In a trial with 200 random
+problems of 12 rows and 3 features, its relative error stayed near 10⁻¹² for weights with ratios up to 10²⁴. It came
+close to 10⁻³ at 10⁴⁰, and some designs then counted as rank-deficient.
 
-**Refinement.** The QR solution is provisional. Ridge recomputes slopes from exact sums and products when a
-group's effect is small next to the responses, when large terms cancel in the intercept, on a training row or
-in a new query, when the scaled QR factor has an estimated condition number of at least 2²⁶, or when a value
-is near the limits of the double range. It refines an affected group together with every group coupled to it
-through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first
-try a scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block.
-Until every block is solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never
-keeps training rows. The comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
+**Refinement.** The QR solution is provisional. Ridge recomputes slopes from exact sums and products when a group's
+effect is small next to the responses, when large terms cancel in the intercept, on a training row or in a new query,
+when the scaled QR factor has an estimated condition number of at least 2²⁶ (2¹⁰ for a small weighted fit), or when a
+value is near the limits of the double range. It refines an affected group together with every group coupled to it
+through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first try a
+scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block. Until every block is
+solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never keeps training rows. The
+comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
 [RidgeNormalEquations](../learning/src/Axiotypic.Learning/RidgeNormalEquations.cs) and
 [RidgeCoefficients](../learning/src/Axiotypic.Learning/RidgeCoefficients.cs) give the tests and error bounds.
 
@@ -450,9 +452,6 @@ If a split becomes impossible, the run fails. It never drops a group or substitu
 pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. Each entry in `Selections` gives the
 test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
 By default the result keeps no models. Run `SelectBest` on all development rows to choose and fit a model for use.
-If early stopping uses group labels, class labels or fixed assignments, repeat the final search by hand. For each
-fit, build the stopping holdout from that fit's training rows. Both `EvaluateSelection` and the
-[repeated selection methods](#compare-plans-on-repeated-splits) map those rows for you.
 
 ### Divide the rows
 
@@ -632,10 +631,10 @@ An undefined primary test or pooled score stops the comparison. An undefined sec
 in the report. `choice.Best` keeps the winner's validation predictions and any requested split models.
 The final fit uses all supplied rows, including any omitted from individual splits.
 
-The inner builder runs once per outer split. It receives the source indices of just the training rows in
-their supplied order. For example, with training rows `[6, 1, 4, 2]`, inner indices `[2, 0]` select source
-rows 4 and 6. Fits and scores use the corresponding weights. To keep groups intact and balance classes as in
-the [grouped example](#divide-the-rows), use `rows => Splits.Repeat(rule.ForRows(rows), 2)` with a
+The inner builder runs once per outer split. It receives the source indices of just the training rows in their supplied
+order. For example, with training rows `[6, 1, 4, 2]`, inner indices `[2, 0]` select source rows 4 and 6. Fits and
+scores use the corresponding weights. To keep groups intact and balance classes as in the [grouped
+example](#keep-groups-together-while-balancing-classes), use `rows => Splits.Repeat(rule.ForRows(rows), 2)` with a
 `StratifiedGroupSplit`. In F# use `fun rows -> Splits.Repeat(rule.ForRows(rows), 2)`.
 
 `estimate.Selections` lists choices in outer repetition then split order. For a choice `s`, look up the
@@ -656,7 +655,7 @@ reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-deci
 | Equal scores | They form one threshold. A cut among them counts each place as the positive share of the tied rows, and reports how many rows are tied. | The order of the rows cannot change a result. A rule that favors one order would make a model with few different scores look better or worse than it is. |
 | Area under the ROC curve | Count pairs of rows with integers, and divide once. | No rounding builds up, however many rows there are. |
 | Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
-| Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
+| Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. `double.LogP1` rounds 1 + x first and is wrong in the fifth digit at 10⁻¹², so the loss uses the function in Numerics. |
 | Shares and calibration groups | Without weights, `TopShare` rounds to whole rows and `Divide` gives the first groups any extra rows. With weights, both cut by total weight, even for weights of 1. Leave out rows of weight 0. | Rescaling all weights must preserve precision and recall. Use `Top(count)` for a fixed number of rows. |
 
 ### Score a fixed decision rule
@@ -675,9 +674,6 @@ In validation, a decision score uses the same probabilities as log loss. The pos
 match the classifier's labels. The score can specify its own threshold and tie rule. Each set of predictions
 needs only one table per distinct rule. Training, test and pooled scores use separate tables. A primary
 decision score compares pooled predictions and follows the usual rules for undefined scores.
-
-`double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
-digit, so the log loss uses the function in Numerics instead.
 
 ### Choose and test a decision threshold
 
@@ -738,8 +734,7 @@ use the chosen rule. The probability model itself keeps the plan's original rule
 
 ## Extending the first pipeline
 
-Use these cases to test how much of the first design generalizes before freezing the interfaces.
-Each one introduces an implementation requirement that ridge alone would miss.
+Each addition needs something that ridge does not.
 
 | Addition | Implementation choice | Test that matters |
 | --- | --- | --- |

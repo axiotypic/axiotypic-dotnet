@@ -30,9 +30,9 @@ entire process in bytes, including the input matrix, runtime and native allocati
 Run each method in its own process and alternate the order across pairs. For repeated work, add `--repeat` to each
 command. The first fit warms up the process. Compare the next five fits separately from fresh launches.
 
-Compare the median training times. Under [decision #447](https://github.com/axiotypic/axiotypic-dotnet/issues/447),
-if the managed tree takes more than 1.5 times as long as LightGBM, review the design before boosting. The decision
-sets no limit on peak memory.
+Compare the median training times. Under [decision #447](https://github.com/axiotypic/axiotypic-dotnet/issues/447), if
+the managed tree takes more than 1.5 times as long as LightGBM, review the design. The decision sets no limit on peak
+memory.
 
 ## Results on Apple silicon
 
@@ -55,9 +55,9 @@ checks the fit on its training data. It does not measure accuracy on new rows.
 | 3 | LightGBM | 11.136 | 7.216 | 1.54 |
 | 4 | Managed | 9.615 | 9.073 | 1.06 |
 
-Other builds and tests kept the machine busy. One pair exceeded the 1.5 limit. Repeat the comparison on an idle
-machine before relying on the margin. These times include making the bins for a single tree. They do not tell us
-how long a sequence of trees would take if it reused the bins.
+Other builds and tests kept the machine busy. One pair exceeded the 1.5 limit. Repeat the comparison on an idle machine
+before relying on the margin. These times include making the bins for a single tree. Boosted trees make the bins once
+and use them for every tree, so these times do not predict the time of a boosted fit.
 
 ### Repeated fits
 
@@ -69,6 +69,5 @@ fit from the times. Peak memory covers all six fits, including the warmup.
 | Managed | 12.329 | 10.319 to 13.616 | 2,024 |
 | LightGBM | 9.502 | 8.356 to 10.054 | 1,285 |
 
-The median time ratio was 1.30. The managed process used more peak memory across repeated fits. Each call to
-`Fit` allocates fresh arrays for the bins and training rows. Measure how much memory a shared set of bins would
-save before estimating the cost of boosting.
+The median time ratio was 1.30. The managed process used more peak memory across repeated fits. Each call to `Fit`
+allocates fresh arrays for the bins and training rows.

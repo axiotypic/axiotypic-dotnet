@@ -197,24 +197,27 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             diagonal.Multiply(1, -2 * exponent);
 
             // Store B = L Lᵀ. Keep each L entry's leading double in the lower
-            // triangle and its rounding remainder in the transposed position.
+            // triangle and its rounding remainder in the upper triangle.
             // Rounding even one multiplier can erase bits of the next pivot
             // when the training rows are almost parallel.
             var response = new ExactProductSum();
             response.AddProduct(targets[i], 1, -exponent);
             var row = matrix.Slice(i * n, n);
+            var tails = Tails(matrix, n, i);
             for (var j = 0; j < i; j++)
             {
                 var entry = Kernel.ExactCovariance(training, i, training, j);
                 entry.Multiply(1, -exponent - exponents[j]);
-                for (var k = 0; k < j; k++)
-                {
-                    SubtractProduct(ref entry, row[k], matrix[k * n + i], matrix[j * n + k], matrix[k * n + j]);
-                }
+                var other = matrix.Slice(j * n, j);
+                var otherTails = Tails(matrix, n, j);
+                SubtractDot(ref entry, row[..j], other);
+                SubtractDot(ref entry, row[..j], otherTails);
+                SubtractDot(ref entry, tails[..j], other);
+                SubtractDot(ref entry, tails[..j], otherTails);
 
                 var (high, low) = Divide(entry, matrix[j * n + j], diagonalTails[j]);
                 row[j] = high;
-                matrix[j * n + i] = low;
+                tails[j] = low;
                 SubtractProduct(ref diagonal, high, low, high, low);
                 SubtractProduct(ref response, high, low, z[j].High, z[j].Low);
             }
@@ -253,6 +256,16 @@ public sealed class ExactGaussianProcessRegressor : Regressor<ExactGaussianProce
             value.AddProduct(-high, divisor);
             value.AddProduct(-high, tail);
             return (high, value.GetSum(divisor));
+        }
+
+        // The remainders of row i fill the part of row n - 1 - i above the diagonal, so that they are contiguous.
+        static Span<double> Tails(Span<double> matrix, int n, int i) => matrix.Slice((n - 1 - i) * n + n - i, i);
+
+        static void SubtractDot(ref ExactProductSum sum, ReadOnlySpan<double> a, ReadOnlySpan<double> b)
+        {
+            var product = ExactDotProduct.Compute(a, b);
+            product.Multiply(-1);
+            sum.Add(product);
         }
 
         static void SubtractProduct(ref ExactProductSum sum, double a, double aTail, double b, double bTail)

@@ -116,37 +116,40 @@ public static partial class Validation
             fit, keepModels, cancellationToken);
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        CancellationToken cancellationToken, bool bindRows = false, double[]? fitWeights = null)
+        CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IRegressionModel
+        => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
+            (rows, training, targets, weights, options) => FitPlan(plan is IRowSubsetRegressor<TModel> subset
+                ? subset.ForRows((int)features.Lengths[0], rows) : plan, training, targets, weights, options, cancellationToken),
+            (model, rows, estimates) => model.PredictInto(rows.AsReadOnlyTensorSpan(), estimates),
+            cancellationToken, fitWeights);
+
+    // Every kind of plan selects, fits and predicts in this order. A classifier fits to the labels themselves,
+    // in place of the 1 and 0 that the metric gets.
+    private static FoldFit<TModel> FoldFitOf<TRows, TModel>(Func<int[], TRows> select,
+        Func<int[], TRows, double[], double[]?, FitOptions, TModel> fit, Action<TModel, TRows, double[]> predict,
+        CancellationToken cancellationToken, double[]? fitWeights = null, double[]? labels = null)
         => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
-            var local = bindRows && plan is IRowSubsetRegressor<TModel> subset
-                ? subset.ForRows((int)features.Lengths[0], trainRows) : plan;
-            var training = SelectRows(features, trainRows, cancellationToken);
+            var targets = labels is null ? trainTargets : RowWeights.Select(labels, trainRows);
+            var training = select(trainRows);
             var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
             measurements?.StartFit();
-            var model = FitPlan(local, training, trainTargets, weights, fitOptions, cancellationToken);
+            var model = fit(trainRows, training, targets, weights, fitOptions);
             measurements?.StartPrediction();
-            var estimates = Predict(model, features, testRows, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var estimates = new double[testRows.Length];
+            predict(model, select(testRows), estimates);
             measurements?.EndPrediction();
             if (measurements is { IncludeTraining: true })
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 measurements.TrainingPredictions = new double[trainRows.Length];
-                model.PredictInto(training.AsReadOnlyTensorSpan(), measurements.TrainingPredictions);
+                predict(model, training, measurements.TrainingPredictions);
             }
 
             return (model, estimates);
         };
-
-    private static double[] Predict<TModel>(TModel model, Tensor<double> features, int[] rows,
-        CancellationToken cancellationToken) where TModel : IRegressionModel
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var estimates = new double[rows.Length];
-        model.PredictInto(SelectRows(features, rows, cancellationToken).AsReadOnlyTensorSpan(), estimates);
-        return estimates;
-    }
 
     private static Tensor<double> SelectRows(Tensor<double> features, int[] rows, CancellationToken cancellationToken) =>
         Tensor.Create(DenseData.CopyRows(features.AsReadOnlyTensorSpan(), rows, cancellationToken),

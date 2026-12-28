@@ -115,9 +115,10 @@ independent draws. Inspect effective sample sizes, especially in the tails for i
 - `Weights` preserves chain and draw order. `BaseValues` and `Predictions` add a query axis.
   `Values[chain, draw, row, input]` gives the contribution named by `InputNames[input]`. For the fraction
   of posterior weight above zero, read `result.SummarizeContribution(row, input).ProbabilityPositive`.
-- At the default level of 0.95, `QuantileMethod.InvertedCdf` takes the first sorted values whose cumulative
-  weights reach 0.025 and 0.975. Zero weights do not affect summaries. A draw with zero weight and missing
-  coefficients keeps its index and has missing results.
+- At the default level of 0.95, `QuantileMethod.InvertedCdf` takes the first sorted values whose cumulative weights
+  reach 0.025 and 0.975. Rounding makes the first of these slightly larger than 0.025. With 1,000 equal weights the
+  lower endpoint is therefore the 26th value and not the 25th. Zero weights do not affect summaries. A draw with zero
+  weight and missing coefficients keeps its index and has missing results.
 - Use the [formula output scales](../Axiotypic.Learning.Modeling/README.md#choose-what-to-explain).
   Supply the same kind of offset as in training, with fresh values for each query. The query's offset,
   exposure and trial count apply to all its comparisons. Rates use one unit of exposure.

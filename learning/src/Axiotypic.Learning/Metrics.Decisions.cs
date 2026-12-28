@@ -20,7 +20,7 @@ public static partial class Metrics
     public static ConfusionMatrix DecisionsFromLabels(ReadOnlySpan<double> labels, ReadOnlySpan<double> predictedLabels,
         LabelRule rule, ReadOnlySpan<double> weights)
     {
-        RowWeights.Check(weights, labels.Length);
+        CheckWeights(weights, labels);
         return new ConfusionMatrix(CountDecisions(labels, predictedLabels, weights, rule, null));
     }
 
@@ -40,8 +40,17 @@ public static partial class Metrics
     public static ConfusionMatrix DecisionsFromProbabilities(ReadOnlySpan<double> labels,
         ReadOnlySpan<double> probabilities, LabelRule rule, ReadOnlySpan<double> weights)
     {
-        RowWeights.Check(weights, labels.Length);
+        CheckWeights(weights, labels);
         return new ConfusionMatrix(CountDecisions(labels, probabilities, weights, rule, rule));
+    }
+
+    // Without rows, leave the error to CountDecisions, which names the labels.
+    private static void CheckWeights(ReadOnlySpan<double> weights, ReadOnlySpan<double> labels)
+    {
+        if (!labels.IsEmpty)
+        {
+            RowWeights.Check(weights, labels.Length);
+        }
     }
 
     // Validation has already encoded the observed labels as 0 and 1. The probability threshold and tie

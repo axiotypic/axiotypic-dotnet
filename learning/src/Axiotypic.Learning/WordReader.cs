@@ -8,7 +8,7 @@ using Meziantou.Framework;
 
 namespace Axiotypic.Learning;
 
-/// <summary>Splits a text into words. A word is a run of letters, the marks that follow them, and digits.</summary>
+/// <summary>Splits a text into words. A word is a run of letters and digits, with the marks that follow them.</summary>
 /// <remarks>
 /// The rules for characters come from a package with its own Unicode data. .NET takes its rules for case and for equal
 /// characters from the operating system, so they can differ between machines. In invariant mode, it does not combine a

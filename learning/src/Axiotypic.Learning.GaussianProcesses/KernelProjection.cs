@@ -10,6 +10,7 @@ namespace Axiotypic.Learning.GaussianProcesses;
 internal sealed class KernelProjection : QueryProjection
 {
     private readonly double[] _query;
+    private readonly TrainingCovariances.Table _covariances;
     private readonly ExactProductSum[] _cross;
     private readonly ExactProductSum[] _remainder;
     private readonly ExactProductSum[] _negativeWeights;
@@ -27,6 +28,7 @@ internal sealed class KernelProjection : QueryProjection
         _cross = system.Cross(queries, row, 0, cancellationToken);
         _remainder = (ExactProductSum[])_cross.Clone();
         _negativeWeights = new ExactProductSum[system.Order];
+        _covariances = system.Covariances.AtLeast(0);
     }
 
     // k(x,z) - wₓᵀb_z - rₓᵀw_z.
@@ -56,7 +58,7 @@ internal sealed class KernelProjection : QueryProjection
 
     protected override void Apply(Correction correction)
     {
-        System.Subtract(_remainder, System.Covariances.AtLeast(0), correction, Token);
+        System.Subtract(_remainder, _covariances, correction, Token);
         for (var i = 0; i < _negativeWeights.Length; i++)
         {
             var (value, exponent) = correction[i];

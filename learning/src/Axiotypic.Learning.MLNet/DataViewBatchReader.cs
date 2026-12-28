@@ -41,7 +41,7 @@ public sealed class DataViewBatchReader : IDisposable
         if (label is not null)
         {
             var labelColumn = Columns.Find(view.Schema, label);
-            Columns.CheckNumber(labelColumn);
+            Columns.CheckNumber(labelColumn, nameof(label));
             active.Add(labelColumn);
         }
 
@@ -77,6 +77,7 @@ public sealed class DataViewBatchReader : IDisposable
     public ReadOnlySpan<double> Labels => _label is null ? default : _labels.AsSpan(0, RowCount);
 
     /// <summary>Reads the next batch. Only the last one can have fewer rows than the others.</summary>
+    /// <remarks>After an exception, dispose the reader. Another read would go on after the bad row.</remarks>
     /// <returns>False if no rows remain.</returns>
     /// <exception cref="InvalidDataException">A value is missing or infinite, or a row has the wrong length.</exception>
     public bool Read()

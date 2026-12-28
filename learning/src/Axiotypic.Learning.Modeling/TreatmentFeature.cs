@@ -21,17 +21,17 @@ internal sealed class TreatmentFeature : Feature
         _unknownLevel = unknownLevel;
     }
 
-    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder, int[]? sourceRows)
+    internal override FittedFeature Fit(FrameColumnIndex train, DesignMatrixBuilder builder, int[]? sourceRows)
     {
         var column = (ColumnRef<string>)Source;
         // Use the frame operation so unused categories and their order follow the same trim as the rows.
-        var series = (ReadOnlySeries<string>)column.Trim().Evaluate(frame);
+        var series = (ReadOnlySeries<string>)column.Trim().Evaluate(train);
         var values = series.AsReadOnlySpan();
         for (var row = 0; row < values.Length; row++)
         {
             if (values[row] is null)
             {
-                throw Missing(column.Name, sourceRows?[row] ?? row);
+                throw Missing(column.Name, sourceRows?[row] ?? row, nameof(train));
             }
         }
 
@@ -40,7 +40,7 @@ internal sealed class TreatmentFeature : Feature
             : Undeclared(series);
         if (levels.IndexOf(_reference) < 0)
         {
-            throw new ArgumentException($"Unknown reference level for '{column.Name}'.", nameof(frame));
+            throw new ArgumentException($"Unknown reference level for '{column.Name}'.", nameof(train));
         }
 
         // Report the source position before adding the reserved key or encoding a subset of the frame.
@@ -50,7 +50,7 @@ internal sealed class TreatmentFeature : Feature
             {
                 if (levels.IndexOf(values[row]) < 0)
                 {
-                    throw new ArgumentException($"Unknown training level of '{column.Name}' at row {sourceRows?[row] ?? row}.", nameof(frame));
+                    throw new ArgumentException($"Unknown training level of '{column.Name}' at row {sourceRows?[row] ?? row}.", nameof(train));
                 }
             }
         }
@@ -60,7 +60,7 @@ internal sealed class TreatmentFeature : Feature
             var extended = levels.Extend([_unknownLevel]);
             if (extended == levels)
             {
-                throw new ArgumentException($"The unknown level of '{column.Name}' must be a new key.", nameof(frame));
+                throw new ArgumentException($"The unknown level of '{column.Name}' must be a new key.", nameof(train));
             }
 
             levels = extended;
@@ -87,6 +87,6 @@ internal sealed class TreatmentFeature : Feature
         return keys;
     }
 
-    internal static ArgumentException Missing(string name, int row) =>
-        new($"Missing text in '{name}' at row {row}.");
+    internal static ArgumentException Missing(string name, int row, string parameterName) =>
+        new($"Missing text in '{name}' at row {row}.", parameterName);
 }

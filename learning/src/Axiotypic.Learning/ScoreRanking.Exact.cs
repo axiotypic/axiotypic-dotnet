@@ -112,7 +112,8 @@ public sealed partial class ScoreRanking
         {
             if (weight > 0 && double.IsFinite(weight))
             {
-                var end = Snap(ExactDouble.InSubnormalUnits(weight), 1);
+                // The total is rounded, but it still selects every row.
+                var end = weight == TotalWeight ? _total[^1] : Snap(ExactDouble.InSubnormalUnits(weight), 1);
                 if (end <= _total[^1])
                 {
                     return Describe(0, end, 1);

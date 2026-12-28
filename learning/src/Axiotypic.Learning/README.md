@@ -76,9 +76,14 @@ solves again for the affected slopes from exact sums.
 gives the rules.
 
 In a new row, large terms can also cancel, and rounded slopes are then not accurate enough. The model solves again from
-the exact sums, so that query can be slow. Later queries reuse the result, and concurrent queries share one solve. The
-sums take O(p²) memory for `p` distinct varying columns, whatever the number of rows. The model drops them once every
-slope is exact.
+the exact sums, so that query can be slow. In one test with 1,000 rows, the first such query took about 1 second with
+200 columns and 12 seconds with 800. Later queries reuse the result, and concurrent queries share one solve. The sums
+take O(p²) memory for `p` distinct varying columns, whatever the number of rows. The model drops them once every slope
+is exact.
+
+A fit can need the same work if there are more columns than rows and the penalty is tiny. In one test with 100 rows and
+200 columns, a fit took 0.2 seconds with a penalty of 10⁻¹⁰ and 17 seconds with 10⁻¹³. Pass a cancellation token if you
+try such penalties.
 
 The linear solvers reject numerical rank deficiency. Check memory for wide problems. Use `Predict` or `PredictInto`
 to score new rows. Recomputing a prediction from the displayed intercept and slopes can lose precision
@@ -219,11 +224,11 @@ let noteCounts = counter.Transform notes
 printfn $"{noteCounts[1, 6]}" // 2, because the second document has "The" and "the"
 ```
 
-**What is a word.** A word is a run of letters, their accents and digits, in lower case. Anything else ends it, so
+**What is a word.** A word is a run of letters and digits, with their accents, in lower case. Anything else ends it, so
 `don't` gives `don` and `t`, and `ice-cream` gives `ice` and `cream`. A word can have one character. The two ways to
-encode a letter such as `é` give the same word, but `cafe` and `café` are different words. The rule finds no words inside
-a run of letters, so it does not suit languages that are written without spaces, such as Chinese and Japanese. You cannot
-supply a rule of your own, because a saved file could not hold it.
+encode a letter such as `é` give the same word, but `cafe` and `café` are different words. The rule finds no words
+inside a run of letters, so it does not suit languages that are written without spaces, such as Chinese and Japanese.
+You cannot supply a rule of your own, because a saved file could not hold it.
 
 **The same on every machine.** The words do not depend on the culture, the operating system or invariant globalization.
 They can depend on [the version of the Unicode data](#save-a-model-for-documents). The columns are in the order of the
@@ -248,7 +253,6 @@ var textPlan = TextPipeline.Start(Transforms.CountWords(minDocuments: 2))
 var textModel = textPlan.Fit(orders, prices);
 double[] newPrices = textModel.Predict(["Red pear, green pear", ""]);
 Console.WriteLine($"{newPrices[0]:F3} {newPrices[1]:F3}"); // 2.639 3.393
-
 
 var words = textModel.WordCounter.Words;
 for (var column = 0; column < words.Count; column++)
@@ -414,13 +418,13 @@ keeps them small. Standardize the features first, because the effect of a penalt
 var years = Tensor.Create(new double[] { 5, 6, 7, 8, 9, 10, 11, 12 }, [8, 1]);
 double[] results = [0, 0, 0, 1, 0, 1, 1, 1];
 
-var plan = Pipeline.Start(Transforms.Standardize())
-                   .Then(Classifiers.Logistic(penalty: 1.0));
-var fitted = plan.Fit(years, results);
+var logisticPlan = Pipeline.Start(Transforms.Standardize())
+                           .Then(Classifiers.Logistic(penalty: 1.0));
+var fitted = logisticPlan.Fit(years, results);
 var children = Tensor.Create(new double[] { 6, 11 }, [2, 1]);
 double[] chances = fitted.PredictProbabilities(children); // 0.225 and 0.775
 double slope = fitted.Model.Slopes[0]; // 1.131
-double held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).PooledScore; // 0.421
+double held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore; // 0.421
 ```
 
 ```fsharp
@@ -428,14 +432,14 @@ double held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).Po
 let years = column [| 5.; 6.; 7.; 8.; 9.; 10.; 11.; 12. |]
 let results = [| 0.; 0.; 0.; 1.; 0.; 1.; 1.; 1. |]
 
-let plan =
+let logisticPlan =
     Pipeline.Start(Transforms.Standardize())
         .Then(Classifiers.Logistic(penalty = 1.0))
 
-let fitted = plan.Fit(years, results)
+let fitted = logisticPlan.Fit(years, results)
 let chances = fitted.PredictProbabilities(column [| 6.; 11. |]) // 0.225 and 0.775
 let slope = fitted.Model.Slopes[0] // 1.131
-let held = Validation.CrossValidate(plan, years, results, Splits.KFold(8)).PooledScore // 0.421
+let held = Validation.CrossValidate(logisticPlan, years, results, Splits.KFold(8)).PooledScore // 0.421
 ```
 
 **Read a slope.** A slope is the change in the log odds when its feature goes up by one. After standardization, one is
@@ -512,10 +516,9 @@ let scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.KFo
 **Same model as for dense features.** Put the same data in a dense tensor, and the probabilities are the same up to the
 tolerance and rounding. A word that no training message contains gets a slope of zero.
 
-**Scaling.** The second plan divides each column by its standard deviation. The means stay, because subtracting them
-would fill in the zeros. That changes only the intercept, so the probabilities match those of `Transforms.Standardize()`
-on a dense tensor. The advice in [Scale sparse columns](#scale-sparse-columns) applies here too. Scaling makes rare
-words large, so try the plan with and without it.
+**Scaling.** The second plan divides each column by its standard deviation and keeps the means. The probabilities match
+those of `Transforms.Standardize()` on a dense tensor. As in [Scale sparse columns](#scale-sparse-columns), try the plan
+with and without scaling.
 
 **Size.** In a test on made-up word counts, with 10,000 rows, 100,000 columns and about 100 words in each row, a fit
 took between 0.4 and 1.5 seconds on one thread, depending on the penalty. It allocated less than 90 MB. A dense matrix
@@ -541,14 +544,18 @@ let rmse = report.PooledScore
 ```
 
 Validation fits the entire plan on each training partition. The default is serial execution with shuffled rows. Multiple
-workers run independent folds, each fit using one worker. Outside validation, `MaxDegreeOfParallelism` lets a ridge
-fit with many rows and columns share part of its work between that number of workers. The other models fit with one. No
-result depends on the number of workers. Use `shuffle: false` for contiguous partitions. Reuse `report.Seed` to replay
-a shuffled split. `FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` weights each fold equally.
-Finite scores use the same cancellation-aware mean as the mean regressor. A `NaN` score or infinities of opposite
-signs produce `NaN`. `PooledScore` scores all held-out predictions together. A failed fold aborts the run with its own
-exception, or that of the first such fold if several fail. A failure takes precedence over a cancellation: if the run
-is canceled as well, the exception comes from the first fold, in fold order, that failed before the run stopped.
+workers run independent folds, each fit using one worker. Outside validation, `MaxDegreeOfParallelism` lets a ridge fit
+with many rows and columns share part of its work between that number of workers. The other models in this package fit
+with one. No result depends on the number of workers. Use `shuffle: false` for contiguous partitions. Reuse
+`report.Seed` to replay a shuffled split.
+
+`FoldAssignments` and `Predictions` follow input order. `MeanFoldScore` weights each fold equally. Finite scores use the
+same cancellation-aware mean as the mean regressor. A `NaN` score or infinities of opposite signs produce `NaN`.
+`PooledScore` scores all held-out predictions together.
+
+A failed fold aborts the run with its own exception, or that of the first such fold if several fail. A failure takes
+precedence over a cancellation: if the run is canceled as well, the exception comes from the first fold, in fold order,
+that failed before the run stopped.
 
 Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
 the median, whatever their size. R² is undefined (`NaN`) for constant targets.
@@ -639,20 +646,27 @@ let error = byChild.PooledScore // 1.735
 | `KFold(folds)` | Every row once, in folds of about the same size. |
 | `GroupKFold(folds, groups)` | Every row once. Rows with the same label are in the same fold. The largest groups are given out first, each to the fold with the fewest rows. |
 | `StratifiedKFold(folds, classes)` | Every row once. The rows of each class are spread evenly, so that every fold has its share of a rare outcome. |
+| `StratifiedGroupKFold(folds, groups, classes)` | Every row once. Rows of one group stay together. The rule tries to spread each class evenly. |
 | `Holdout(share)` | One share of the rows, such as 0.2, chosen at random. The model is fitted once. |
 | `GroupHoldout(share, groups)` | Whole groups that together have about that share of the rows. |
 | `StratifiedHoldout(share, classes)` | That share of the rows of each class. |
+| `StratifiedGroupHoldout(share, groups, classes)` | Whole groups that together have about that share of each class. |
 | `FromAssignments(assignments)` | The rows that you choose. Give each row the number of its fold, or -1 to use it only for training. |
 
 A label can be a string, a number or any other value that implements `IEquatable<T>`. A series works too. If it has
-declared categories, their equality rules decide which labels match. A missing label is an error, and so is a class with
-fewer rows than folds, or fewer groups than folds. No split takes groups and classes together.
+declared categories, their equality rules decide which labels match. A missing label is an error, and so are fewer
+groups than folds. `StratifiedKFold` needs at least one row of each class for each fold. The two splits that take groups
+and classes accept a rarer class, so a fold can have none of its rows. Call `Draw` on the split to [see the
+counts][group-class] before you fit.
 
 Every split is a `ValidationSplit`, so use that type for a split in your own methods. The first three are also a
 `KFoldSplit`, which holds out every row once.
 
 Pass `report.FoldAssignments` to `Splits.FromAssignments` to give another plan the same folds. Rows that no fold holds
 out have the assignment -1 and the prediction `NaN`. Only optional training scores include them.
+
+To repeat a split with new draws, or to choose both the training rows and the test rows, see [Repeat validation or
+choose both sides of a split][repeated].
 
 ### Validate a plan on sparse features
 
@@ -804,9 +818,9 @@ can be the larger one by chance. If several rows belong to one person, keep all 
 
 **Say which score is best.** An error is best when it is smallest, and R² when it is largest. With a `RegressionMetric`,
 pass `BestScore.Smallest` or `BestScore.Largest`. By default this call compares pooled scores. To compare the means of
-the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans. For
-[area under the ROC curve](#score-yes-or-no-predictions), the mean avoids comparing predictions from different models.
-If two scores are equal, the plan earlier in the list wins, so put the simplest one first.
+the fold scores, pass `ComparedScore.MeanOfFolds`. The two can favor different plans. For the area under the ROC curve,
+[use the mean](#score-yes-or-no-predictions). If two scores are equal, the plan earlier in the list wins, so put the
+simplest one first.
 
 **Which plans fit in one list.** The list takes dense or sparse regressors, classifiers and pipelines, and they can
 differ in any setting. In F#, give the list a type, as above. The kinds are `IRegressor<_>`, `ISparseRegressor<_>`,
@@ -820,8 +834,9 @@ has the scores of every plan. `Predictions` holds the held-out predictions of th
 repeats the folds, also if you did not set one.
 
 **One failure stops the run.** If a fit fails, `SelectBest` throws `InvalidOperationException`. The message names the
-position of the plan and the fold, and `InnerException` holds the error of the plan. A primary test score of `NaN` stops
-the run too, even if it is a fold score and you compare pooled scores. R² is `NaN` for a fold with one row, for example.
+position of the plan and the fold, and `InnerException` holds the error of the plan. A primary test score of `NaN`
+[stops the run too](#score-the-same-predictions-several-ways), even if it is a fold score and you compare pooled scores.
+R² is `NaN` for a fold with one row, for example.
 
 ### Choose a text pipeline
 
@@ -941,11 +956,11 @@ The three searches choose penalties 10, 10 and 1. `result.Outer.PooledScore` is 
 on the same test visits gives a smaller error of 3.476. Three children tell us little about which method will do
 better on new children. The pooled error counts each visit equally, so children with more visits count more.
 
-Use `result.Outer.Predictions` for the predictions in source order. For an outer holdout, rows used only for training
-have assignment −1 and prediction `NaN`. For fold `i`, `result.Selections[i]` gives the original `TestRows`, the winning
-`BestIndex`, the search `Seed` and the inner `Scores` for each plan. The inner scores helped choose the winner. Use
-the outer scores to judge the procedure at that training size. To fit a model for use, run a separate search on all
-development rows as above and use `final.Model`. Changing the plans after seeing the outer scores calls for new test data.
+Use `result.Outer.Predictions` for the predictions in source order. For fold `i`, `result.Selections[i]` gives the
+original `TestRows`, the winning `BestIndex`, the search `Seed` and the inner `Scores` for each plan. The inner scores
+helped choose the winner. Use the outer scores to judge the procedure at that training size. To fit a model for use, run
+a separate search on all development rows as above and use `final.Model`. Changing the plans after seeing the outer
+scores calls for new test data.
 
 `EvaluateSelection` accepts the same lists as `SelectBest` and uses the same comparison and tie rules. Set
 `FitOptions.Seed` to `result.Outer.Seed` to repeat a run. Workers can run outer folds at the same time, so the plans,
@@ -1005,9 +1020,9 @@ for the outer test scores and `result.Selections[i].Scores[j].Metrics` for candi
 follows the order you supplied. The original `PooledScore`, `MeanFoldScore` and `FoldScores` give the primary results.
 
 **Read the scores.** For a measure `m`, `m.FoldScores[i]` gives the value and sample count on test fold `i`.
-`m.PooledScore` scores all test predictions together. `m.MeanFoldScore` gives every fold equal weight.
-`m.ComparedValue` uses the summary specified by `m.Score.Compared`. The two ranking measures use the mean by default
-because different folds use different models. They share one [ranking](#score-yes-or-no-predictions) per set of rows.
+`m.PooledScore` scores all test predictions together. `m.MeanFoldScore` gives every fold equal weight. `m.ComparedValue`
+uses the summary specified by `m.Score.Compared`. The two ranking measures use the mean by default. They share one
+[ranking](#score-yes-or-no-predictions) per set of rows.
 
 **Check undefined scores.** A fold with just one class has no positive and negative pair to compare. Its ROC area is
 `NaN`, and `m.FoldScores[i].UndefinedReason` explains why. The mean stays undefined, even when the pooled area exists.
@@ -1066,6 +1081,9 @@ A fold counts once its predictions and all requested fold scores are ready. A re
 | `CrossValidate` | Folds of the fixed plan | No entries |
 | `SelectBest` | Folds across all candidates, so two plans on four folds give eight | One search, including the final refit on all rows |
 | `EvaluateSelection` | Outer folds only, four in this example | One search per outer fold, in fold order |
+| `CrossValidateRepeated` | Splits of all repetitions | No entries |
+| `SelectBestRepeated` | Splits of all repetitions, across all candidates | One search, including the final refit on all rows |
+| `EvaluateSelectionRepeated` | Outer splits of all repetitions | One search per outer split, by repetition and then by split |
 
 In this example, each outer fold tests two candidates on three inner folds and refits its winner once. Several
 outer folds can run at once. Read `snapshot.Searches[i]` for outer fold `i`. Its `CandidateIndex` is null while it
@@ -1239,6 +1257,8 @@ either method. Each weight must be finite and at least zero, and at least one mu
 include every row. The calculations use the weight in each cell, such as `FalsePositiveWeight`, and N becomes
 `TotalWeight`. A row with weight zero contributes nothing to rates or costs.
 
+To let the data choose the threshold and then test that choice, see [Choose and test a decision threshold][threshold].
+
 **Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
 Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
 so the mean cost is 2 / 4.
@@ -1246,9 +1266,9 @@ so the mean cost is 2 / 4.
 ```csharp
 var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.F1(rule),
     ValidationScore.MeanCost(rule, 1, 4));
-var x = Tensor.Create(new double[4], [4, 1]);
+var sameRow = Tensor.Create(new double[4], [4, 1]);
 var split = Splits.FromAssignments([0, 1, 0, 1]);
-var report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), x, labels, split);
+var report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), sameRow, labels, split);
 double meanCost = report.Metrics[2].PooledScore.Value; // 0.5
 ```
 
@@ -1256,9 +1276,9 @@ double meanCost = report.Metrics[2].PooledScore.Value; // 0.5
 let scores =
     ValidationScores(ValidationScore.LogLoss, ValidationScore.F1 rule, ValidationScore.MeanCost(rule, 1., 4.))
 
-let x = column [| 0.; 0.; 0.; 0. |]
+let sameRow = column [| 0.; 0.; 0.; 0. |]
 let split = Splits.FromAssignments [| 0; 1; 0; 1 |]
-let report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), x, labels, split)
+let report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), sameRow, labels, split)
 let meanCost = report.Metrics[2].PooledScore.Value // 0.5
 ```
 
@@ -1333,8 +1353,8 @@ search throws `NotSupportedException` and names the step.
 | Ridge and logistic regression | Yes | No |
 | Positive share | Yes | Yes |
 | Standardization and sparse scaling | Yes, weighted means and scales | No |
-| Boosted regression trees, including early stopping | Yes | No sparse plan |
-| Single regression tree and exact Gaussian process | No | No sparse plan |
+| Boosted regression trees, including early stopping, in `Axiotypic.Learning.Trees` (no package yet) | Yes | No sparse plan |
+| Single regression tree in `Axiotypic.Learning.Trees`, exact Gaussian process in `Axiotypic.Learning.GaussianProcesses` | No | No sparse plan |
 
 A pipeline with `Standardize` accepts fitting weights if its final plan does. A pipeline with `ScaleSparse` cannot
 fit with weights, even with a positive share classifier. To support weights in a dense plan, implement
@@ -1428,10 +1448,9 @@ training rows. The table shows which steps use weights.
 | `FitOnly` | Weighted | Unweighted |
 | `ScoreOnly` | Unweighted | Weighted |
 
-The pooled score uses the weights of all held-out rows. The mean of the fold scores still gives each fold equal
-weight. If every weight in a scored set is zero, each score is `NaN` with a reason. A search stops if any primary
-test score is undefined. An undefined training or secondary score stays in the report. `SampleCount` counts rows
-supplied, including those with zero weight.
+The pooled score uses the weights of all held-out rows. The mean of the fold scores still gives each fold equal weight.
+If every weight in a scored set is zero, each score is `NaN` with a reason. `SampleCount` counts rows supplied,
+including those with zero weight.
 
 All built-in measures accept scoring weights. For a custom measure, use `ValidationScore.FromMetrics` with an
 unweighted and a weighted delegate. A measure made with `FromRanking` shares the ranking for those weights.
@@ -1495,13 +1514,15 @@ nothing. `Load` throws `FormatException` for a file that is damaged, cut short, 
 another model type. Each message starts with a fixed word, such as `UnknownStep`, `UnknownVersion` or `Truncated`.
 
 **Files from other people.** Both methods take a `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Lower the
-limits if you load files from people you do not know. `Load` checks the sums of a ridge model in pairs. Only a solve
-can show that all of them fit together, so a query can still throw `FormatException`, and a wide model can take long
-to solve. Exact results can hold very long numbers that take little space in the file, so a query can also use more memory
-and time than the size of the file suggests. The checksum finds accidental damage. It does not show who wrote a file.
+limits if you load files from people you do not know. `Load` checks the sums of a ridge model in pairs. Only a solve can
+show that all of them fit together, so a query can still throw `FormatException`, and a wide model can take long to
+solve. Exact results can hold very long numbers that take little space in the file, so a query can also use more memory
+and time than the size of the file suggests. `Load` does not check that the reported slopes, means and scales match the
+numbers that predict. To learn what a file does, test its predictions. The checksum finds accidental damage. It does not
+show who wrote a file.
 
 [Rules for saved files][saved-files] describes the layout. The [saved pipeline tests][saved-tests] show the exact text of
-version 1.
+version 2.
 
 ### Save a sparse model
 
@@ -1537,9 +1558,8 @@ use. A file from a sparse pipeline has its own format, so `Pipeline.Load` cannot
 **Columns have no names.** The file keeps them by position. New rows must have the same columns in the same order as the
 training rows. If the columns are words, [a model for documents](#save-a-model-for-documents) saves the words with it.
 
-**Privacy.** `TrainingData` is `None`, because the file holds only the scales, the coefficients, the penalty, the number
-of iterations and the error bound. That does not make it anonymous. If only one training row has a value in a column, the
-slope and the scale of that column describe that row.
+**Privacy.** `TrainingData` is `None`. If only one training row has a value in a column, the slope and the scale of that
+column still describe that row.
 
 The rest is the same as for a dense pipeline. The errors, limits and advice on files from other people apply here too.
 
@@ -1639,27 +1659,26 @@ If you use the wrong one, the error names the right one. The baseline can be sav
 do not know which classifier a pipeline holds, put `IBinaryClassificationModel` between the angle brackets, or
 `ISparseBinaryClassificationModel` for a sparse pipeline.
 
-**Privacy.** `TrainingData` is `None`, because the file holds no training rows. That does not make it anonymous. It holds
-the means, scales and slopes of the columns, and these can describe one row if only that row has a value in a column.
-
-The rest is the same as for a pipeline that ends in a regressor. The errors, limits and advice on files from other people
-apply here too.
-
-[sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
-[saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
-[saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.Learning.Tests/SavedPipelineTests.cs
+**Privacy.** `TrainingData` is `None`, but the means, scales and slopes can still describe one row, as for
+[a sparse model](#save-a-sparse-model). The errors, limits and advice on files from other people are the same as for a
+pipeline that ends in a regressor.
 
 ## Data and ownership
 
 * `Fit` borrows its inputs for the call. A fitted model owns its state and supports concurrent prediction.
-  `FitSpan` accepts borrowed tensor and target spans. `FitNumeric` copies generic numeric inputs
-  to double precision using checked conversions, which can still round.
-* `PredictInto` writes one double per row. `TransformInto` writes a flattened row-major matrix.
-  Supply exact lengths and keep outputs disjoint from input elements. Padded and strided inputs
-  are supported. Empty prediction batches must retain the fitted width.
-* Fit a pipeline on the original features before scoring new rows. Fitting preprocessing to the
-  entire dataset before cross-validation leaks information from held-out rows.
+  `FitSpan` accepts borrowed tensor and target spans.
+* `PredictInto` writes one double per row. `TransformInto` writes a flattened row-major matrix. Supply exact lengths,
+  and do not let an output overlap an input. Padded and strided inputs work. An empty batch must keep the fitted width.
+* Validate a pipeline on the original features. If you prepare them with all rows first, each fit learns something about
+  the rows that test it.
 
 For predictions with a variance, use the exact Gaussian process regressor in
 [Axiotypic.Learning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning.GaussianProcesses/README.md).
 It is a separate package and fits into the same pipelines.
+
+[sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
+[saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
+[saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.Learning.Tests/SavedPipelineTests.cs
+[group-class]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#keep-groups-together-while-balancing-classes
+[repeated]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#repeat-validation-or-choose-both-sides-of-a-split
+[threshold]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#choose-and-test-a-decision-threshold

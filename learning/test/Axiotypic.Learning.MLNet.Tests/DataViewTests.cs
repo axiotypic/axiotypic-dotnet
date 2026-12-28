@@ -134,12 +134,13 @@ public sealed class DataViewTests
 
         foreach (var name in (string[])["Absent", nameof(Typed.Scalar), nameof(Typed.Integers), nameof(Typed.Unbounded), "KeyVector"])
         {
-            Assert.Throws<ArgumentException>(() => new DataViewBatchReader(keyed, name, cancellationToken: Token));
+            Assert.Throws<ArgumentException>("features", () => new DataViewBatchReader(keyed, name, cancellationToken: Token));
         }
 
         foreach (var name in (string[])["Absent", nameof(Typed.Text), nameof(Typed.Two), "Key"])
         {
-            Assert.Throws<ArgumentException>(() => new DataViewBatchReader(keyed, nameof(Typed.Two), name, cancellationToken: Token));
+            Assert.Throws<ArgumentException>("label",
+                () => new DataViewBatchReader(keyed, nameof(Typed.Two), name, cancellationToken: Token));
         }
 
         // A key is a number, so the reason needs to be clear.

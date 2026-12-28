@@ -85,9 +85,11 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
             return new RidgeRegressionModel(constant, Penalty, PenalizeIntercept);
         }
 
+        // Multiplying the rows by √w rounds them. A small block is cheap to solve from the exact sums, so do that sooner.
+        var roundedRows = weighted is not null && groups.Count < RidgeNormalEquations.WideBlock;
         var predictor = weighted is null
-            ? TryFitPredictor(solver!, solver!.FitPredictor<double>, targets, groups.InterceptShift)
-            : TryFitPredictor(weighted.Solver, weighted.FitPredictor, targets, groups.InterceptShift);
+            ? TryFitPredictor(solver!, solver!.FitPredictor<double>, targets, groups.InterceptShift, roundedRows)
+            : TryFitPredictor(weighted.Solver, weighted.FitPredictor, targets, groups.InterceptShift, roundedRows);
         var coefficients = RidgeRefinement.Fit(features, targets, statistics, predictor, cancellationToken);
         return new RidgeRegressionModel(coefficients, Penalty, PenalizeIntercept);
     }
@@ -95,11 +97,11 @@ public sealed class RidgeRegressor : Regressor<RidgeRegressionModel>
     private delegate MultipleLinearRegressionPredictor PredictorFit(ReadOnlySpan<double> targets);
 
     private static MultipleLinearRegressionPredictor? TryFitPredictor(LeastSquares solver, PredictorFit fit,
-        ReadOnlySpan<double> targets, int interceptShift)
+        ReadOnlySpan<double> targets, int interceptShift, bool roundedRows)
     {
         // An ill-conditioned solve can lose significant bits even in large
         // coefficients. Refine every group before using the estimates.
-        if (solver.NeedsRidgeRefinement())
+        if (solver.NeedsRidgeRefinement(roundedRows))
         {
             return null;
         }

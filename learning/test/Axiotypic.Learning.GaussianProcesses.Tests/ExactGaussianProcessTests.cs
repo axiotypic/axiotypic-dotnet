@@ -1085,6 +1085,23 @@ public sealed class ExactGaussianProcessTests
     }
 
     [Fact]
+    public void AVarianceInAJointPredictionAgreesWithTheCovarianceOfTheSameRow()
+    {
+        // This noise is enough for a variance on its own. The covariances between queries need higher precision, so the
+        // variances beside them do too. Otherwise a correlation can be above 1.
+        const int Rows = 50;
+        double[] x = [.. Enumerable.Range(0, Rows).Select(row => row / (Rows - 1.0))];
+        var model = GaussianProcessRegressors.Exact(Kernels.SquaredExponential(1, 0.3), 1e-6)
+            .Fit(Column(x), Array.ConvertAll(x, Math.Sin), cancellationToken: Token);
+        var covariance = model.PredictJointLatent(Column(0.31, 0.31, 0.310001), Token).Covariance;
+
+        Assert.Equal(covariance[0, 0], covariance[0, 1]);
+        Assert.Equal(covariance[1, 1], covariance[0, 1]);
+        // The variance of the difference between two nearby values of the function.
+        Assert.True(covariance[0, 0] + covariance[2, 2] - (2 * covariance[0, 2]) >= 0);
+    }
+
+    [Fact]
     public void StridedFitAndBlockedPredictionsUseLogicalRowsAndIndependentWorkspaces()
     {
         double[] x = [1, 0, double.NaN, 0, 1, double.NaN];

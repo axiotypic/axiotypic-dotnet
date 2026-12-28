@@ -144,11 +144,13 @@ public sealed class FormulaShapTests
             probability, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, missing,
             probability, cancellationToken: Token));
-        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, wrongName,
+        Assert.Throws<ArgumentException>("rows", () => FormulaShap.Exact(fit, reference, wrongName,
             probability, cancellationToken: Token));
-        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, wrongType,
+        Assert.Throws<ArgumentException>("rows", () => FormulaShap.Exact(fit, reference, wrongType,
             probability, cancellationToken: Token));
-        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, ReadOnlyDataFrame.Empty, query,
+        Assert.Throws<ArgumentException>("reference", () => FormulaShap.Exact(fit, ReadOnlyDataFrame.Empty, query,
+            probability, cancellationToken: Token));
+        Assert.Throws<ArgumentException>("reference", () => FormulaShap.Exact(fit, wrongType, query,
             probability, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
             FormulaShapOutput.Mean, cancellationToken: Token));

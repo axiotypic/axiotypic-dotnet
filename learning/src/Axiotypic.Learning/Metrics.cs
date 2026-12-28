@@ -37,23 +37,7 @@ public static partial class Metrics
     public static double MedianAbsoluteError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
     {
         CheckFinite(targets, predictions);
-        var errors = new double[targets.Length];
-        TensorPrimitives.Subtract(targets, predictions, errors);
-        TensorPrimitives.Abs(errors, errors);
-        var median = Stats.Median<double>(errors);
-        if (double.IsFinite(median))
-        {
-            return median;
-        }
-
-        // An error between opposite extremes can overflow although the mean of the middle two fits. Half an error
-        // always fits.
-        for (var i = 0; i < errors.Length; i++)
-        {
-            errors[i] = Math.Abs(targets[i] / 2 - predictions[i] / 2);
-        }
-
-        return 2 * Stats.Median<double>(errors);
+        return MedianError(targets, predictions, []);
     }
 
     /// <summary>
@@ -71,22 +55,32 @@ public static partial class Metrics
             return MedianAbsoluteError(targets, predictions);
         }
 
+        return MedianError(targets, predictions, weights);
+    }
+
+    private static double MedianError(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
+        ReadOnlySpan<double> weights)
+    {
         var errors = new double[targets.Length];
         TensorPrimitives.Subtract(targets, predictions, errors);
         TensorPrimitives.Abs(errors, errors);
-        var median = WeightedMoments.Median(errors, weights);
+        var median = Median(errors, weights);
         if (double.IsFinite(median))
         {
             return median;
         }
 
-        // As above, half an error always fits.
+        // An error between opposite extremes can overflow although the mean of the middle two fits. Half an error
+        // always fits.
         for (var i = 0; i < errors.Length; i++)
         {
             errors[i] = Math.Abs(targets[i] / 2 - predictions[i] / 2);
         }
 
-        return 2 * WeightedMoments.Median(errors, weights);
+        return 2 * Median(errors, weights);
+
+        static double Median(double[] errors, ReadOnlySpan<double> weights) =>
+            weights.IsEmpty ? Stats.Median<double>(errors) : WeightedMoments.Median(errors, weights);
     }
 
     /// <summary>Returns the square root of the mean squared prediction error.</summary>
@@ -317,6 +311,7 @@ public static partial class Metrics
 
         return (sum.GetSum() / targets.Length, scale);
     }
+
     private static void CheckFinite(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions)
     {
         if (targets.IsEmpty)

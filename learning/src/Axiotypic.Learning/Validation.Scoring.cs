@@ -21,15 +21,7 @@ public static partial class Validation
         internal Scoring(RegressionMetric metric, BestScore best, ComparedScore compared)
         {
             ArgumentNullException.ThrowIfNull(metric);
-            if (!Enum.IsDefined(best))
-            {
-                throw new ArgumentOutOfRangeException(nameof(best), best, "The choice of the best score is unknown.");
-            }
-
-            if (!Enum.IsDefined(compared))
-            {
-                throw new ArgumentOutOfRangeException(nameof(compared), compared, "The choice of the score to compare is unknown.");
-            }
+            ValidationScore.CheckChoices(best, compared);
 
             Single = (actual, predicted, _) => metric(actual, predicted);
             Best = best;
@@ -123,7 +115,7 @@ public static partial class Validation
         internal double Measure(double[] targets, double[] predictions, double[]? weights, int? fold, bool training,
             CancellationToken cancellationToken)
         {
-            var noWeight = weights is not null && !weights.AsSpan().ContainsAnyExcept(0);
+            var noWeight = RowWeights.AllZero(weights);
             ScoreRanking? ranking = null;
             Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions = null;
             var values = new ScoreValue[scores.All.Count];

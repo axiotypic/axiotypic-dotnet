@@ -32,6 +32,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     private readonly double[] _targets;
     private readonly int _targetNormPower;
     private readonly double _refinementThreshold;
+    private readonly double _varianceThreshold;
     private readonly double _minimumCrossMagnitude;
     private readonly double _meanThreshold;
     private readonly bool _forceMeanRefinement;
@@ -70,6 +71,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         _targets = targets;
         _targetNormPower = halfQuadratic == 0 ? -1074 : Math.ILogB(halfQuadratic) + 1;
         _refinementThreshold = condition.RefinementThreshold;
+        _varianceThreshold = condition.VarianceThreshold;
         _minimumCrossMagnitude = condition.MinimumCrossMagnitude;
         _projectionGain = condition.ProjectionGain;
         _crossGain = condition.ProjectionGain / condition.SmallestScale;
@@ -601,7 +603,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             }
         }
 
-        Span<bool> underflowed = count <= 64 ? stackalloc bool[count] : new bool[count];
+        Span<bool> underflowed = stackalloc bool[count]; // At most QueryBlockSize.
         if (count == 1)
         {
             // This solve sums in the same order as the batched one.
@@ -696,8 +698,11 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         var magnitude = Math.Max(projectionBound, Math.Max(Math.Abs(prior), Math.Abs(reduction)));
         // The training condition determines how much cancellation we can afford.
         // A small pivot or correlation eigenvalue can affect even a large residual.
+        // Only a joint prediction has a list of projections. It refines a variance whenever it would refine the
+        // covariances beside it. Otherwise the correlation of two nearby queries could be above 1.
+        var threshold = i == j && projections is null ? _varianceThreshold : _refinementThreshold;
         if (!refine && _refinementThreshold < 1 && double.IsFinite(residual) && !double.IsSubnormal(prior)
-            && (magnitude == 0 || Math.Abs(residual) > magnitude * _refinementThreshold))
+            && (magnitude == 0 || Math.Abs(residual) > magnitude * threshold))
         {
             return residual;
         }
