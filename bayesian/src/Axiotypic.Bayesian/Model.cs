@@ -71,7 +71,7 @@ public sealed partial class Model
         var values = prior.Support.Values(coordinates);
         var (target, density) = prior.PriorTerms(coordinates, values);
         _priors.Add(new(density, prior));
-        AddFactor(target);
+        AddPrior(target);
         return values;
     }
 

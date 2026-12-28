@@ -150,9 +150,11 @@ Keep three safeguards.
    likelihood of all visits. `ByGroup` sums terms at the fitted effect and can have unstable weights. For a future
    value, follow [Forecasting][forecast] and train only on the past. As in [Learning][learn], fit transformations inside
    each training split. Also remove the held-out information from other responses and derived inputs.
-2. Use [`WithExactRefits`][heldout] for corrected scores. A replacement log score cannot correct a predictive percentile
-   or an effect estimate. Those require predictions or draws from the refit. Keep the planned refusal of automatic row
-   deletion for opaque factors and joint Gaussian process observations.
+2. Use [`RefitFlagged`](../bayesian/samples/Refits/README.md) to check each training fit before replacing a warned
+   score. Compare `Original` with `Score` and inspect each attempt's diagnostics. Rebuild learned transformations on
+   training rows. Automatic deletion refuses opaque factors, joint Gaussian process observations and multiple
+   observation factors. For an analytic correction use [`WithExactRefits`][heldout]. A predictive percentile or an
+   effect estimate still needs predictions or draws from the refit.
 3. Use the planned stacking weights for combining predictions from credible alternatives on the same target. Retain
    the simple baselines and failed fits for explanation. Exclude them from averaging by default. Repeatedly choosing
    the largest score can overfit the comparison. For a large search, investigate projection from a well-checked

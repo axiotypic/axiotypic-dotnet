@@ -42,6 +42,27 @@ public sealed partial class CompiledModel
         }
     }
 
+    // Average the joint likelihood. Averaging each row first would give a different group score.
+    internal double ScoreOmitted(Posterior source, ObservedFactor heldOut, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        token.ThrowIfCancellationRequested();
+        CheckDensity(source);
+        var inputs = Bind(source, token);
+        var joint = new double[checked(source.Chains * source.Draws)];
+        EvaluateTerms(source, inputs, [(heldOut.Name, heldOut.Terms)],
+            (index, _, terms) => joint[index] = PredictiveScore.Total(terms), token);
+        token.ThrowIfCancellationRequested();
+        var value = LogSumKernels.LogSumExp(joint) - Math.Log(joint.Length);
+        if (!double.IsFinite(value) || (heldOut.Kind == LikelihoodKind.Probability && joint.Max() > 0))
+        {
+            throw new ArithmeticException("The refit gave an invalid held-out log score.");
+        }
+
+        // Rounding in log-sum-exp can put a probability of one just above one.
+        return heldOut.Kind == LikelihoodKind.Probability ? Math.Min(value, 0) : value;
+    }
+
     // Sensitivity uses the same terms as LogLikelihood, but only needs their sum at each draw.
     private void EvaluateTerms(Posterior source, VariableDraws[] inputs, (string Name, Expr Terms)[] factors,
         Action<int, int, ReadOnlySpan<double>> record, CancellationToken cancellationToken)

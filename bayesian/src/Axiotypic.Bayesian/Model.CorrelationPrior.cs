@@ -44,7 +44,7 @@ public sealed partial class Model
         var partials = Expr.Unary(Operation.PartialCorrelation, t);
         var logResidualSquared = Expr.Unary(Operation.LogSechSquaredHalf, t);
         // The density in t includes the logit Jacobian exactly once.
-        AddFactor(Functions.Sum(Expr.Constant(constants) + Expr.Constant(shapes) * logResidualSquared));
+        AddPrior(Functions.Sum(Expr.Constant(constants) + Expr.Constant(shapes) * logResidualSquared));
 
         // On the matrix itself the determinant is the product of the squared residuals.
         // Each partial contributes 1 / B(1/2, alpha), without the logit's extra factor of 1/2.
