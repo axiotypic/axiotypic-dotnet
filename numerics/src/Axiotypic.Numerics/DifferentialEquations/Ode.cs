@@ -370,6 +370,11 @@ public static partial class Ode
                     end = target;
                 }
 
+                if (adaptive && end == t)
+                {
+                    end = direction > 0 ? Math.BitIncrement(t) : Math.BitDecrement(t);
+                }
+
                 // Adding a bound can round in either direction at large time origins.
                 // Move inward by one representable time if the rounded endpoint is outside.
                 if (direction * (end - t) > longest)
@@ -437,7 +442,7 @@ public static partial class Ode
                             }
                         }
 
-                        step = Math.Max(options.MinStep, Math.Abs(h) * factor);
+                        step = Math.Max(Math.Max(options.MinStep, TimeSpacing(t, target)), Math.Abs(h) * factor);
                         // A retry must have room for a distinct endpoint at or above MinStep.
                         var shorter = direction > 0 ? Math.BitDecrement(end) : Math.BitIncrement(end);
                         step = Math.Min(step, Math.Abs(shorter - t));

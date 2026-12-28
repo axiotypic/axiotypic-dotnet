@@ -87,11 +87,18 @@ internal static class OdeInterpolation
         for (var i = 0; i < y.Length; i++)
         {
             var j = Width * i;
-            var slope = coefficients[j + 2] + fraction * coefficients[j + 3];
-            slope = coefficients[j + 1] + fraction * slope;
-            slope = Math.FusedMultiplyAdd(Scale * fraction, slope, coefficients[j]);
-            // The product can overflow while the interpolated value remains finite.
-            destination[i] = Math.FusedMultiplyAdd(offset * coefficients[j + 4], slope, y[i]);
+            var tail = coefficients[j + 2] + fraction * coefficients[j + 3];
+            tail = coefficients[j + 1] + fraction * tail;
+            var slope = Math.FusedMultiplyAdd(Scale * fraction, tail, coefficients[j]);
+            var step = offset * coefficients[j + 4];
+            // A short offset can keep the increment finite even when the average slope overflows.
+            if (!double.IsFinite(slope))
+            {
+                slope = Math.FusedMultiplyAdd(fraction, tail, coefficients[j] / Scale);
+                step *= Scale;
+            }
+
+            destination[i] = Math.FusedMultiplyAdd(step, slope, y[i]);
         }
     }
 

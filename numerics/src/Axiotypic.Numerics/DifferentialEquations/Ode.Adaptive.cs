@@ -15,7 +15,7 @@ public static partial class Ode
         ref int evaluations, out double step)
     {
         var limit = Math.Min(Math.Abs(target - t), options.MaxStep);
-        var minimum = target > t ? Math.BitIncrement(t) - t : t - Math.BitDecrement(t);
+        var minimum = TimeSpacing(t, target);
         step = minimum;
         if (minimum > limit)
         {
@@ -73,6 +73,9 @@ public static partial class Ode
         return OdeStatus.Converged;
     }
 
+    private static double TimeSpacing(double t, double target) =>
+        target > t ? Math.BitIncrement(t) - t : t - Math.BitDecrement(t);
+
     // A relative-only component starting at zero has no scale until the first
     // step. Use a unit reference just for estimating the initial step size.
     private static double ProbeScale(OdeOptions options, int i, double value)
@@ -101,10 +104,17 @@ public static partial class Ode
         var sum = 0.0;
         for (var i = 0; i < y.Length; i++)
         {
-            var scale = AbsoluteTolerance(options, i) +
-                options.RelativeTolerance * Math.Max(Math.Abs(y[i]), Math.Abs(next[i]));
+            var absolute = AbsoluteTolerance(options, i);
+            var magnitude = Math.Max(Math.Abs(y[i]), Math.Abs(next[i]));
+            var scale = absolute + options.RelativeTolerance * magnitude;
             var error = scratch[i];
-            if (error != 0)
+            if (!double.IsNormal(scale) || !double.IsFinite(error))
+            {
+                var ratio = ExtremeErrorRatio(method, stages, y.Length, i, end - t,
+                    absolute, options.RelativeTolerance, magnitude);
+                sum += ratio * ratio;
+            }
+            else if (error != 0)
             {
                 var ratio = error / scale;
                 sum += ratio * ratio;
@@ -115,11 +125,77 @@ public static partial class Ode
         return OdeStatus.Converged;
     }
 
+    // The error and its tolerance can both round to zero or infinity. Rebuild just this component
+    // from the stages, dividing both products by the same power of two before forming the ratio.
+    private static double ExtremeErrorRatio(OdeMethod method, ReadOnlySpan<double> stages, int n, int i,
+        double h, double absolute, double relative, double magnitude)
+    {
+        var (up, down) = SlopeFactors(stages, n, i, method == OdeMethod.RK23 ? 4 : 7);
+        var slope = method == OdeMethod.RK23
+            ? BogackiShampineErrorSlope(stages, n, i, up)
+            : DormandPrinceErrorSlope(stages, n, i, up);
+        if (slope == 0)
+        {
+            return 0;
+        }
+
+        var exponent = Math.ILogB(absolute);
+        if (relative != 0 && magnitude != 0)
+        {
+            exponent = Math.Max(exponent, Math.ILogB(relative) + Math.ILogB(magnitude));
+        }
+
+        if (exponent == int.MinValue)
+        {
+            return double.PositiveInfinity;
+        }
+
+        var scale = Math.ScaleB(absolute, -exponent) + ScaledProduct(relative, magnitude, exponent);
+        return ScaledProduct(h, slope, exponent - Math.ILogB(down)) / scale;
+
+        static double ScaledProduct(double a, double b, int exponent)
+        {
+            if (a == 0 || b == 0)
+            {
+                return 0;
+            }
+
+            var shift = Math.ILogB(a);
+            return Math.ScaleB(a, -shift) * Math.ScaleB(b, shift - exponent);
+        }
+    }
+
     // The largest absolute row sum is below 32. Scale the differences by
     // a power of two so opposite signs cannot overflow before cancellation.
     private const double SlopeScale = 64;
 
     private static double Difference(double first, double value) => value / SlopeScale - first / SlopeScale;
+
+    // Rows with negative weights can overflow even when every stage derivative and the new state fit.
+    // In that case leave the row scaled and move the power of two to the step.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static double AdvanceStage(double step, double firstTerm, double correction, double y)
+    {
+        var slope = Math.FusedMultiplyAdd(SlopeScale, correction, firstTerm);
+        return double.IsFinite(slope)
+            ? Math.FusedMultiplyAdd(step, slope, y)
+            : Math.FusedMultiplyAdd(step * SlopeScale, firstTerm / SlopeScale + correction, y);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Vector<double> AdvanceStage(Vector<double> step, Vector<double> firstTerm,
+        Vector<double> correction, Vector<double> y)
+    {
+        var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, firstTerm);
+        var finite = Vector.LessThanOrEqual(Vector.Abs(slope), new Vector<double>(double.MaxValue));
+        if (!Vector.EqualsAll(finite, Vector<long>.AllBitsSet))
+        {
+            slope = Vector.ConditionalSelect(finite, slope, Shift(firstTerm) + correction);
+            step = Vector.ConditionalSelect(finite, step, step * SlopeScale);
+        }
+
+        return Vector.FusedMultiplyAdd(step, slope, y);
+    }
 
     // The coefficients of a Runge–Kutta row sum to its time fraction.
     // Express rows in differences from k1 to preserve constant derivatives
@@ -173,13 +249,19 @@ public static partial class Ode
         for (var i = CombineVectors<BogackiShampineError>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 4);
-            var first = k1[i] * up;
-            var error = (1.0 / 12) * Difference(first, k2[i] * up) + (1.0 / 9) * Difference(first, k3[i] * up)
-                - (1.0 / 8) * Difference(first, k4[i] * up);
-            scratch[i] = (h * down) * (SlopeScale * error);
+            scratch[i] = (h * down) * BogackiShampineErrorSlope(stages, n, i, up);
         }
 
         return true;
+    }
+
+    private static double BogackiShampineErrorSlope(ReadOnlySpan<double> stages, int n, int i, double up)
+    {
+        var first = stages[i] * up;
+        var error = (1.0 / 12) * Difference(first, stages[n + i] * up)
+            + (1.0 / 9) * Difference(first, stages[2 * n + i] * up)
+            - (1.0 / 8) * Difference(first, stages[3 * n + i] * up);
+        return SlopeScale * error;
     }
 
     private static bool DormandPrince(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
@@ -225,8 +307,7 @@ public static partial class Ode
             var (up, down) = SlopeFactors(stages, n, i, 3);
             var first = k1[i] * up;
             var correction = -(56.0 / 15) * Difference(first, k2[i] * up) + (32.0 / 9) * Difference(first, k3[i] * up);
-            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, 0.8 * first);
-            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+            scratch[i] = AdvanceStage(h * down, 0.8 * first, correction, y[i]);
         }
 
         if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(0.8, h, t), scratch, k4, ref evaluations))
@@ -240,8 +321,7 @@ public static partial class Ode
             var first = k1[i] * up;
             var correction = -(25360.0 / 2187) * Difference(first, k2[i] * up)
                 + (64448.0 / 6561) * Difference(first, k3[i] * up) - (212.0 / 729) * Difference(first, k4[i] * up);
-            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, (8.0 / 9) * first);
-            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+            scratch[i] = AdvanceStage(h * down, (8.0 / 9) * first, correction, y[i]);
         }
 
         if (!EvaluateDerivative(function, Math.FusedMultiplyAdd(8.0 / 9, h, t), scratch, k5, ref evaluations))
@@ -255,8 +335,7 @@ public static partial class Ode
             var first = k1[i] * up;
             var correction = -(355.0 / 33) * Difference(first, k2[i] * up) + (46732.0 / 5247) * Difference(first, k3[i] * up)
                 + (49.0 / 176) * Difference(first, k4[i] * up) - (5103.0 / 18656) * Difference(first, k5[i] * up);
-            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, first);
-            scratch[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+            scratch[i] = AdvanceStage(h * down, first, correction, y[i]);
         }
 
         if (!EvaluateDerivative(function, end, scratch, k6, ref evaluations))
@@ -270,8 +349,7 @@ public static partial class Ode
             var first = k1[i] * up;
             var correction = (500.0 / 1113) * Difference(first, k3[i] * up) + (125.0 / 192) * Difference(first, k4[i] * up)
                 - (2187.0 / 6784) * Difference(first, k5[i] * up) + (11.0 / 84) * Difference(first, k6[i] * up);
-            var slope = Math.FusedMultiplyAdd(SlopeScale, correction, first);
-            next[i] = Math.FusedMultiplyAdd(h * down, slope, y[i]);
+            next[i] = AdvanceStage(h * down, first, correction, y[i]);
         }
 
         if (!EvaluateDerivative(function, end, next, k7, ref evaluations))
@@ -282,15 +360,21 @@ public static partial class Ode
         for (var i = CombineVectors<DormandPrinceError>(stages, y, h, scratch); i < n; i++)
         {
             var (up, down) = SlopeFactors(stages, n, i, 7);
-            var first = k1[i] * up;
-            var error = -(71.0 / 16695) * Difference(first, k3[i] * up)
-                + (71.0 / 1920) * Difference(first, k4[i] * up)
-                - (17253.0 / 339200) * Difference(first, k5[i] * up) + (22.0 / 525) * Difference(first, k6[i] * up)
-                - (1.0 / 40) * Difference(first, k7[i] * up);
-            scratch[i] = (h * down) * (SlopeScale * error);
+            scratch[i] = (h * down) * DormandPrinceErrorSlope(stages, n, i, up);
         }
 
         return true;
+    }
+
+    private static double DormandPrinceErrorSlope(ReadOnlySpan<double> stages, int n, int i, double up)
+    {
+        var first = stages[i] * up;
+        var error = -(71.0 / 16695) * Difference(first, stages[2 * n + i] * up)
+            + (71.0 / 1920) * Difference(first, stages[3 * n + i] * up)
+            - (17253.0 / 339200) * Difference(first, stages[4 * n + i] * up)
+            + (22.0 / 525) * Difference(first, stages[5 * n + i] * up)
+            - (1.0 / 40) * Difference(first, stages[6 * n + i] * up);
+        return SlopeScale * error;
     }
 
     // The vector rows compute first / SlopeScale once for all their differences.
@@ -392,8 +476,7 @@ public static partial class Ode
             var shifted = Shift(first);
             var correction = -(56.0 / 15) * Difference(shifted, Slope(stages, n, 1, i, up))
                 + (32.0 / 9) * Difference(shifted, Slope(stages, n, 2, i, up));
-            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, 0.8 * first);
-            return Vector.FusedMultiplyAdd(step, slope, y);
+            return AdvanceStage(step, 0.8 * first, correction, y);
         }
     }
 
@@ -410,8 +493,7 @@ public static partial class Ode
             var correction = -(25360.0 / 2187) * Difference(shifted, Slope(stages, n, 1, i, up))
                 + (64448.0 / 6561) * Difference(shifted, Slope(stages, n, 2, i, up))
                 - (212.0 / 729) * Difference(shifted, Slope(stages, n, 3, i, up));
-            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, (8.0 / 9) * first);
-            return Vector.FusedMultiplyAdd(step, slope, y);
+            return AdvanceStage(step, (8.0 / 9) * first, correction, y);
         }
     }
 
@@ -429,8 +511,7 @@ public static partial class Ode
                 + (46732.0 / 5247) * Difference(shifted, Slope(stages, n, 2, i, up))
                 + (49.0 / 176) * Difference(shifted, Slope(stages, n, 3, i, up))
                 - (5103.0 / 18656) * Difference(shifted, Slope(stages, n, 4, i, up));
-            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, first);
-            return Vector.FusedMultiplyAdd(step, slope, y);
+            return AdvanceStage(step, first, correction, y);
         }
     }
 
@@ -448,8 +529,7 @@ public static partial class Ode
                 + (125.0 / 192) * Difference(shifted, Slope(stages, n, 3, i, up))
                 - (2187.0 / 6784) * Difference(shifted, Slope(stages, n, 4, i, up))
                 + (11.0 / 84) * Difference(shifted, Slope(stages, n, 5, i, up));
-            var slope = Vector.FusedMultiplyAdd(new Vector<double>(SlopeScale), correction, first);
-            return Vector.FusedMultiplyAdd(step, slope, y);
+            return AdvanceStage(step, first, correction, y);
         }
     }
 
