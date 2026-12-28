@@ -70,6 +70,9 @@ Axiotypic.Learning.ScoreValue
 Axiotypic.Learning.ScoreValue.SampleCount.get -> int
 Axiotypic.Learning.ScoreValue.UndefinedReason.get -> string?
 Axiotypic.Learning.ScoreValue.Value.get -> double
+Axiotypic.Learning.ValidationProgress
+Axiotypic.Learning.ValidationProgress.Read() -> Axiotypic.Learning.ValidationSnapshot!
+Axiotypic.Learning.ValidationProgress.ValidationProgress() -> void
 Axiotypic.Learning.ValidationScore
 Axiotypic.Learning.ValidationScore.AcceptsWeights.get -> bool
 Axiotypic.Learning.ValidationScore.Best.get -> Axiotypic.Learning.BestScore
@@ -87,8 +90,21 @@ Axiotypic.Learning.ValidationScores.IncludeTrainingScores.init -> void
 Axiotypic.Learning.ValidationScores.KeepModels.get -> bool
 Axiotypic.Learning.ValidationScores.KeepModels.init -> void
 Axiotypic.Learning.ValidationScores.Primary.get -> Axiotypic.Learning.ValidationScore!
+Axiotypic.Learning.ValidationScores.Progress.get -> Axiotypic.Learning.ValidationProgress?
+Axiotypic.Learning.ValidationScores.Progress.init -> void
 Axiotypic.Learning.ValidationScores.ValidationScores(Axiotypic.Learning.ValidationScore! primary, params Axiotypic.Learning.ValidationScore![]! additional) -> void
 Axiotypic.Learning.ValidationScores.WithWeights(double[]! weights, Axiotypic.Learning.WeightUse weightUse = Axiotypic.Learning.WeightUse.FitAndScore) -> Axiotypic.Learning.ValidationScores!
+Axiotypic.Learning.ValidationSearchProgress
+Axiotypic.Learning.ValidationSearchProgress.CandidateIndex.get -> int?
+Axiotypic.Learning.ValidationSearchProgress.CompletedFolds.get -> int
+Axiotypic.Learning.ValidationSearchProgress.FoldCount.get -> int
+Axiotypic.Learning.ValidationSearchProgress.RefitCompleted.get -> bool
+Axiotypic.Learning.ValidationSearchProgress.RefitStarted.get -> bool
+Axiotypic.Learning.ValidationSnapshot
+Axiotypic.Learning.ValidationSnapshot.CandidateCount.get -> int
+Axiotypic.Learning.ValidationSnapshot.CompletedFolds.get -> long
+Axiotypic.Learning.ValidationSnapshot.FoldCount.get -> long
+Axiotypic.Learning.ValidationSnapshot.Searches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ValidationSearchProgress!>!
 override Axiotypic.Learning.ClassificationPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.Learning.LogisticClassifier.AcceptsWeights.get -> bool
 override Axiotypic.Learning.PositiveShareClassifier.AcceptsWeights.get -> bool
