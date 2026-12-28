@@ -1204,6 +1204,13 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
   ],
   "methods": [
     {
+      "id": "wald",
+      "kind": "wald-logit",
+      "version": 1,
+      "estimands": ["B-A-at-12"],
+      "settings": { "level": 0.95, "maxIterations": 50, "tolerance": 1e-9 }
+    },
+    {
       "id": "nuts",
       "kind": "nuts-logit",
       "version": 1,
@@ -1241,7 +1248,7 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
-  so `0.1` fits and a number with 20 digits does not. A plan writes the shortest text of the `float64`, which is
+  so `0.1` fits and `0.1000000000000000000001` does not. A plan writes the shortest text of the `float64`, which is
   `1.152921504606847E+18` for 2⁶⁰. The reader also takes the exact whole number, and refuses any other.
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
@@ -1306,15 +1313,15 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
-| `environment` | The program that made the record: the version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor, and the size in bits of the widest vector that .NET used, or 0 for none. |
+| `environment` | The version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor and the widest vector in bits that .NET reports as hardware accelerated, or 0 for none. |
 | `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
 | `details` | Other values from the method, in ordinal order of their names. Only a method that succeeded or failed has any. |
 
-A **fingerprint** is a SHA-256 hash, after the name of the rule that made it. Two equal hashes from one rule and
-one plan mean equal input. A changed rule gets a new name. Every count below is a little-endian integer of 4 bytes. Text
+A **fingerprint** is a SHA-256 hash after the name of the rule that made it. Each rule covers only the fields
+listed below. A changed rule gets a new name. Every count below is a little-endian integer of 4 bytes. Text
 is its number of UTF-16 code units, then those units in 2 bytes each. A floating-point number is the 8 bytes of a
 `float64`, with one form for zero.
 
@@ -1337,14 +1344,16 @@ is what the check compares with a grid.
 - **The reader checks each part against the plan.** The plan must have a sample rule, a method and a unit for each number.
   The number of rows must be the number of cells in any grid. The groups of a grid must be levels in the plan, and its
   numbers must be ones that their column can hold and tell apart. Each method must have one outcome. Each note must be one
-  that a study can have under the plan.
+  that a study can have under the plan. An `outsideObservedRange` note names an estimand or population that allows
+  extrapolation. Both use the `estimand` field.
 - **The random streams are not in the record.** The plan and the seed give them.
 - **The environment explains a difference and proves nothing.** The same calculation can give other last digits in another
   environment. The reader accepts any text that is not blank and any number of bits from 0, because a later system can
-  have a new name. It does not compare the environment with its own. A record that is loaded and saved again keeps it. No
-  field has the name of a computer or a person, or a path.
+  have a new name. It keeps the recorded environment. The writer does not request computer names, user names or paths.
+  Check text from other sources before sharing it.
 - **A replay does not name the run that it repeats.** That run had the same plan, study, version, rows, seed and grid, so
-  the file has what a new check needs. A replay of a replication keeps its `parent`.
+  the file has what a new check needs. Binding a replay checks the row count and both applicable fingerprints against
+  the supplied study. A replay of a replication keeps its `parent`.
 
 ### A run that replicates another
 
@@ -1398,7 +1407,8 @@ A changed plan adds this to `parent`:
   numbers started in the earlier run, or it draws random numbers and one that started had unknown streams, or a method with
   its name and kind started and only one of the two plans says that it draws random numbers. A method with either note has
   the status `blocked` or `notAttempted`.
-- **The file has no estimate from the earlier run.** It does not identify the file of the earlier record either.
+- **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
+  fingerprints and methods that started. These can match more than one run.
 
 ## The rules in each format
 
