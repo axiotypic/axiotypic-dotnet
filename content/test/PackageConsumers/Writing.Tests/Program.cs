@@ -5,7 +5,7 @@ using System;
 using System.IO;
 using Axiotypic.Content;
 
-// The two examples in the package's README, with a table and a formatter.
+// A report with a value that describes itself, a table and a formatter, as in content/Guide.md.
 using var output = new StringWriter { NewLine = "\n" };
 var options = new ContentOptions
 {

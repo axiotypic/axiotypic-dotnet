@@ -1,0 +1,33 @@
+--- a/bayesian/src/Axiotypic.Bayesian/RefitJob.cs
++++ b/bayesian/src/Axiotypic.Bayesian/RefitJob.cs
+@@ -34,2 +34,3 @@
+         var fit = training.Sample(Options, cancellationToken: token);
++        (AppContext.GetData("RefitStop") as Action<string, ulong>)?.Invoke("posterior", Options.Seed);
+         token.ThrowIfCancellationRequested();
+@@ -69,2 +70,3 @@
+         {
++            using var probe = (AppContext.GetData("RefitWorker") as Func<IDisposable>)?.Invoke();
+             if (cancellationToken.IsCancellationRequested)
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+@@ -217,2 +217,6 @@
+                 writer?.Retain(state.Position, next.Termination, draw == options.Draws - 1);
++                if (i == 0 && draw == 3)
++                {
++                    (AppContext.GetData("RefitStop") as Action<string, ulong>)?.Invoke("fit", options.Seed);
++                }
+             }
+--- a/bayesian/src/Axiotypic.Bayesian/CompiledModel.PointwiseLogLikelihood.cs
++++ b/bayesian/src/Axiotypic.Bayesian/CompiledModel.PointwiseLogLikelihood.cs
+@@ -53,3 +53,10 @@
+         EvaluateTerms(source, inputs, [(heldOut.Name, heldOut.Terms)],
+-            (index, _, terms) => joint[index] = PredictiveScore.Total(terms), token);
++            (index, _, terms) =>
++            {
++                joint[index] = PredictiveScore.Total(terms);
++                if (index == 3)
++                {
++                    (AppContext.GetData("RefitStop") as Action<string, ulong>)?.Invoke("score", source.Options.Seed);
++                }
++            }, token);
+         token.ThrowIfCancellationRequested();

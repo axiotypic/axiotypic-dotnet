@@ -19,8 +19,6 @@ type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
                 ParagraphBlock(options.Format($"Mean {mean:F2}, 90%% interval {lower:F2} to {upper:F2}."))
             )
 
-type Dose = { Drug: string; Mean: float }
-
 let private lines (text: string) = text.Split '\n'
 
 let private write (action: ContentWriter -> unit) =
@@ -147,20 +145,6 @@ let ``The output stays open unless the caller hands it over`` () =
     Assert.False closedStream.CanWrite
 
 [<Fact>]
-let ``The table in the README compiles as it is there`` () =
-    let options = ContentOptions.Default
-    let doses = [ { Drug = "Aspirin"; Mean = 12.5 } ]
-
-    let table = TableBlock.Create(options, doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean))
-
-    let written = write (fun page -> page.Write(TableBlock(table, Title = "Doses")))
-    Assert.Equal<string>([| "Doses"; ""; "Drug     Mean"; "-------  ----"; "Aspirin  12.5"; "" |], written)
-
-    let short = write (fun page -> page.WriteTable(doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean)))
-
-    Assert.Equal<string>([| "Drug     Mean"; "-------  ----"; "Aspirin  12.5"; "" |], short)
-
-[<Fact>]
 let ``The settings of a terminal give styles and a width`` () =
     use output = new StringWriter(NewLine = "\n")
     let mean = RichText.Strong "mean"
@@ -177,25 +161,7 @@ let ``The settings of a terminal give styles and a width`` () =
     Assert.Equal(Nullable(), (TerminalSettings.For output).Width)
 
 [<Fact>]
-let ``The example of a directory for figures in the README compiles as it is there`` () =
-    let directory = Directory.CreateTempSubdirectory "axiotypic-content-"
-    let figures = Path.Combine(directory.FullName, "figures")
-    use output = new StringWriter(NewLine = "\n")
-    let figure = ImageBlock("Points rise.", ImageSource.Svg(fun output -> output.Write "<svg/>"B), Title = "Dose")
-
-    try
-        do
-            use page = new ConsoleContentWriter(output, Files = SavedFiles.Always, FileDirectory = figures)
-            page.Write figure
-
-        let path = Path.Combine(figures, "dose.html")
-        Assert.Equal<string>([| "Dose"; "Points rise."; path; "" |], lines (output.ToString()))
-        Assert.Contains("<h1>Dose</h1>", File.ReadAllText path)
-    finally
-        directory.Delete true
-
-[<Fact>]
-let ``The examples of Markdown and HTML in the README compile as they are there`` () =
+let ``Markdown and a page in another language can be saved to files`` () =
     let directory = Directory.CreateTempSubdirectory "axiotypic-content-"
     let path name = Path.Combine(directory.FullName, name)
 

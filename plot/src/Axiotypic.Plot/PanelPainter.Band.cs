@@ -8,7 +8,7 @@ namespace Axiotypic.Plot;
 
 internal static partial class PanelPainter
 {
-    // Trace each run once, along the lower boundary and back along the upper. Filling adjacent strips
+    // Trace each run once, along the first boundary and back along the second. Filling adjacent strips
     // individually would leave seams where two translucent strips meet.
     private static Path2D MakeBand(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
     {
@@ -42,10 +42,10 @@ internal static partial class PanelPainter
             for (var row = end - 1; row >= run.Start; row--)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var lower = polygon[row - run.Start];
-                var upper = y.ToCut(layer.Channels[2].ReadExact(row));
-                hasWidth |= lower.Y != upper;
-                polygon.Add(new(lower.X, upper));
+                var point = polygon[row - run.Start];
+                var other = y.ToCut(layer.Channels[2].ReadExact(row));
+                hasWidth |= point.Y != other;
+                polygon.Add(new(point.X, other));
             }
 
             if (!hasWidth)

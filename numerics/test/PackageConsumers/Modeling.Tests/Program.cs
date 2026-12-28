@@ -53,6 +53,16 @@ var selected = observations.SelectColumns(groupColumn, ageColumn).WithColumn(suc
 Check("selected frame", counts.On(Formula.Intercept + (ageTerm * groupTerm), Link.Logit).Bind(selected),
     6, crossedBeta, crossedLogOdds);
 
+// Exercise categorical columns after trimming the browser program. Each group has one count pair per age.
+var batch = selected.SliceRows(0, 3).AppendRows(selected.SliceRows(3, 6));
+var stacked = batch.PivotLonger("outcome", "count", Col.Named<int>("successes"), Col.Named<int>("trials"));
+var paired = stacked.PivotWider(Col.Named<string>("outcome"), Col.Named<int>("count"), maxColumns: 4);
+var groups = selected.SelectColumns(groupColumn).DistinctRows(DuplicateRetention.First, groupColumn);
+var matched = paired.JoinWithPositions(groups, groupColumn, groupColumn, JoinKind.Inner, JoinRelationship.ManyToOne, 9);
+Require(matched.RightRows.SequenceEqual(new[] { 0, 0, 0, 1, 1, 1, 2, 2, 2 })
+    && matched.Frame.Column<int>("successes").SequenceEqual(successCounts)
+    && matched.Frame.Column<int>("trials").SequenceEqual(trialCounts), "Each count pair must stay with its group.");
+
 var crossed = Binomial(successes, trials).On(Intercept + (age * group), Link.Logit);
 Check("series operators", crossed, 6, crossedBeta, crossedLogOdds);
 Check("series Cross", Binomial(successes, trials).On(Intercept + Cross(age, group), Link.Logit),

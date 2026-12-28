@@ -382,6 +382,23 @@ public sealed class FrameBindingTests
         Assert.Equal([1.0, 2.0], empty.Categories.ToArray());
     }
 
+    [Fact]
+    public void CombiningFramesIdentifiesTheInputWithInconsistentColumns()
+    {
+        var id = Col.Named<int>("id");
+        var key = ReadOnlySeries.Create([1], "id");
+        var valid = new CountingFrame(key);
+        var wrongLength = new CountingFrame(key, ReadOnlySeries.Create([1d, 2], "hours"));
+        var shortSpan = new CountingFrame(key, new MetadataOnly { Values = [] });
+        foreach (var invalid in new[] { wrongLength, shortSpan })
+        {
+            Assert.Throws<ArgumentException>("right", () => valid.Join(invalid, id, id, JoinKind.Inner, JoinRelationship.OneToOne, 1));
+            Assert.Throws<ArgumentException>("left", () => invalid.Join(valid, id, id, JoinKind.Inner, JoinRelationship.OneToOne, 1));
+            Assert.Throws<ArgumentException>("second", () =>
+                valid.WithColumn(ReadOnlySeries.Create([0d], "hours")).AppendRows(invalid));
+        }
+    }
+
     private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
     {
         public int Reads { get; private set; }

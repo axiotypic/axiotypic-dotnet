@@ -1224,12 +1224,18 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `units` | The unit of each numeric input that has one, in ordinal order of the columns when saved |
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
-| `methods` | Version 2 only. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `methods` | From version 2. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `population` | Version 3 only. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
 | `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
-- **Version 1 has no methods.** Its other fields are the same. The library writes version 2 and reads both.
-- **A plan can be incomplete.** A file with no `sample`, or with an empty `units` or `estimands`, loads. No study can be
-  bound to it. A study can be bound to a plan with no methods, but it cannot start a run.
+- **The reader accepts all three versions.** Version 1 has no methods. The writer uses version 2 for a plan without a
+  reference population. Version 3 adds one required field, `population`.
+- **The population fixes the quantity across studies.** Each cell has a `profile` in the plan's input units, a
+  nonnegative integer number of `trials` and a `group` of `fitted`, `newGroup` or `averageOverGroups`. Counts must sum
+  to a positive number. The `prediction` is `probabilityPerTrial` or `expectedSuccesses`. See the
+  [worked example](statistical-replication.md#predict-for-one-reference-population).
+- **A plan can be incomplete.** Binding requires a `sample`, units for every numeric input and at least one estimand or
+  a population. A study can be bound to a plan with no methods, but it cannot start a run.
 - **Modeling does not know the methods.** It loads a method of any `kind`, with any settings. The library that runs the
   method must check them, and refuse a kind, a version or a setting that it does not know.
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
@@ -1241,7 +1247,8 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
   columns before it builds a term.
-- **A plan has nothing from a study.** The file has no rows, seeds, grids or results. Category keys can still be names.
+- **A plan has nothing from a study.** The file has no study rows, seeds, expected study grids or results. Category
+  keys and reference profiles can still contain names.
 
 ## The fields of a run record
 

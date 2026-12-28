@@ -17,7 +17,8 @@ internal sealed class EncodedTable : Table
         Columns = [.. table.Columns.Select(column => new Column(DisplayText.In(encoding, column.Heading)) { Alignment = column.Alignment })];
         Rows = [.. table.Rows.Select(EncodeRow)];
 
-        IReadOnlyList<string> EncodeRow(IReadOnlyList<string> row) => [.. row.Select(value => DisplayText.In(encoding, value))];
+        // The values are escaped already, so a direction mark that is left comes from a number or a date.
+        IReadOnlyList<string> EncodeRow(IReadOnlyList<string> row) => [.. row.Select(value => DisplayText.Of(TextRun.Formatted(value), encoding))];
     }
 
     public override IReadOnlyList<TableColumn> Columns { get; }

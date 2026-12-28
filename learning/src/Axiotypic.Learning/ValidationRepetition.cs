@@ -21,7 +21,7 @@ public sealed class ValidationRepetition<TModel>
     public ulong Seed { get; }
 
     /// <summary>Gets the rows of each split. Their counts include rows with weight zero.</summary>
-    /// <remarks>For an adapted rule, indexing the list builds that split's two arrays in source order.</remarks>
+    /// <remarks>For an adapted rule or forward sequence, indexing builds that split's two arrays in source order.</remarks>
     public IReadOnlyList<RowSplit> Splits { get; }
 
     /// <summary>Gets every measure, primary first, with its split scores and pooled score.</summary>

@@ -290,6 +290,13 @@ density heights are 1/5 and 4/15. The areas sum to one. Inspect these values wit
 graphic. Bars of one color are [filled as one path](drawing.md#a-small-recording-api), so no line shows
 where two of them meet. A count histogram needs an explicit conversion to expected bin counts before comparison.
 
+### Step lines
+
+Use `Plots.Step(x, y, StepPosition.End)` or `Plots.step StepPosition.End x y` to hold each height until
+the next position, as in the [stock example](../plot/samples/StepLine/). Use `StepPosition.Start` to
+change at the earlier position instead. For a layer, use `Mark.Step` or `Mark.step`. The table contains
+one row per complete observation. The summary names the end of the interval where the height changes.
+
 ### Sample a function or distribution
 
 To [overlay a distribution](../plot/samples/FunctionCurve/) on a density histogram, add
@@ -354,6 +361,13 @@ Pass the position, lower bound and upper bound together to [draw intervals](../p
 table and to the accessible count. Keep the original position key in the table even when a categorical axis uses its
 index for drawing. A point layer can supply an estimate independently of either bound.
 
+### Filled areas
+
+Use `Plots.Area(x, y, baseline)` or `Plots.area baseline x y` to shade the space between a curve and a
+fixed value. For a layer, use `Mark.Area` or `Mark.area`. The [filled area example](../plot/samples/FilledArea/)
+crosses the target twice. Supply the baseline in the numeric type of y. Each complete pair contributes
+one row to the table, with columns `x`, `y` and `baseline`. The summary reports the baseline even for empty input.
+
 ### Bands
 
 Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric or UTC x positions and the two y bounds.
@@ -403,11 +417,11 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and
 adds no category to the legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer)
-also include `WithOpacity` for all marks and `WithLineWidth` for lines, sampled functions, ECDFs, ranges, box plots
-and rules. In F# use `Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source
-columns, exact tables and description unchanged. Reject a varying line color within one path until segment styles
-are defined. Give matching instruments the same color and dash across sites, even when a site lacks
-a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
+also include `WithOpacity` for all marks and `WithLineWidth` for lines, step lines, sampled functions, ECDFs,
+ranges, box plots and rules. In F# use `Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`.
+Each setting leaves the source columns, exact tables and description unchanged. Reject a varying line color
+within one path until segment styles are defined. Give matching instruments the same color and dash across sites,
+even when a site lacks a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 
 ## UTC axes
 

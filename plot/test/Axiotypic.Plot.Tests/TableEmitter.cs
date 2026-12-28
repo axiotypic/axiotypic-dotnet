@@ -59,6 +59,7 @@ internal static class TableEmitter
         var kind = layer.Kind switch
         {
             MarkKind.Points => "points",
+            MarkKind.Line when layer.Source is StepSource => "step line",
             MarkKind.Line => "line",
             MarkKind.Ecdf => "empirical cumulative distribution",
             MarkKind.Bars => "bars",
@@ -66,6 +67,7 @@ internal static class TableEmitter
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
+            MarkKind.Band when layer.Source is AreaSource => "area",
             MarkKind.Band => "band",
             MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
             MarkKind.RangeY => layer.Caps ? "vertical error bars" : "vertical ranges",
@@ -160,10 +162,12 @@ internal static class TableEmitter
     {
         return source switch
         {
+            AreaSource => "area to a constant baseline",
             RowSource => "the caller's rows",
             ResidualSource => "residuals against fitted values",
             QuantileSource => "ordered observations at midpoint probabilities",
             GroupSource => "groups",
+            StepSource step => $"steps at interval {step.Position}",
             FunctionSource => "sampled function",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",

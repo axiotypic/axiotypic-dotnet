@@ -73,14 +73,18 @@ internal sealed class PlanBinder
         }
 
         ReportTransforms(specification);
-        var estimands = ResolveEstimands(specification);
+        // A row with no trials says nothing about the model.
+        var rows = Enumerable.Range(0, _data.RowCount).Where(row => _trials![row] > 0).ToArray();
+        var groups = new RowGroups(Formula, rows, _levels, _numbers);
+        var estimands = ResolveEstimands(specification, rows, groups);
+        var population = _plan.Population is { } target ? ResolvePopulation(target, specification, rows, groups) : null;
         if (IsBlocked)
         {
             return null;
         }
 
         CheckReuse();
-        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, [.. _issues]);
+        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, population, [.. _issues]);
     }
 
     private void CheckPlan()
@@ -97,9 +101,9 @@ internal sealed class PlanBinder
             Add(new RunIssue(RunIssueCode.PlanIncomplete, "The plan has no sample rule. Add one with WithSample."));
         }
 
-        if (_plan.Estimands.Count == 0)
+        if (_plan.Estimands.Count == 0 && _plan.Population is null)
         {
-            Add(new RunIssue(RunIssueCode.PlanIncomplete, "The plan has no estimand. Add one with WithEstimand."));
+            Add(new RunIssue(RunIssueCode.PlanIncomplete, "The plan has no estimand. Add one with WithEstimand or WithPopulation."));
         }
     }
 
@@ -591,20 +595,58 @@ internal sealed class PlanBinder
         }
     }
 
-    private BoundEstimand[] ResolveEstimands(RegressionSpec specification)
+    private BoundPopulation? ResolvePopulation(PopulationTarget target, RegressionSpec specification, int[] rows, RowGroups groups)
     {
-        // A row with no trials says nothing about the model.
-        var rows = Enumerable.Range(0, _data.RowCount).Where(row => _trials![row] > 0).ToArray();
+        try
+        {
+            var columns = Formula.Inputs.Select(input => input.CreateColumn(
+                target.Cells.Select(cell => cell.Profile.Find(input.Name)!).ToArray())).ToArray();
+            // An intercept-only formula still needs a row for every cell.
+            if (columns.Length == 0)
+            {
+                columns = [ReadOnlySeries.Create(new int[target.Cells.Count], "cell")];
+            }
+
+            var design = specification.Design.Schema.Transform(ReadOnlyDataFrame.Create(columns));
+            _rowSpace ??= new RowSpace(specification.Design, rows);
+            var support = new ProfileSupport[target.Cells.Count];
+            for (var i = 0; i < support.Length; i++)
+            {
+                support[i] = groups.Find(target.Cells[i].Profile);
+                ReportSupport(target.Id, target.AllowsExtrapolation, Invariant($"cell {i + 1}"), support[i]);
+
+                // The logit of a zero design row is known exactly, even for a rank-deficient fit.
+                var row = design.RowSpan(i);
+                if (row.ContainsAnyExcept(0.0) && !_rowSpace.Contains(Contrast.Linear(design.Schema, row)))
+                {
+                    Add(new RunIssue(RunIssueCode.EstimandUnsupported,
+                        Invariant($"The rows do not determine the logit of cell {i + 1} of {PlanText.Show(target.Id)}."))
+                    { EstimandId = target.Id });
+                }
+            }
+
+            return new BoundPopulation(_plan, specification, design, support);
+        }
+        catch (Exception exception) when (exception is ArgumentException or OverflowException)
+        {
+            Add(new RunIssue(RunIssueCode.EstimandUnsupported,
+                $"The profiles of {PlanText.Show(target.Id)} cannot be expressed in the design. {exception.Message}")
+            { EstimandId = target.Id });
+            return null;
+        }
+    }
+
+    private BoundEstimand[] ResolveEstimands(RegressionSpec specification, int[] rows, RowGroups groups)
+    {
         var observed = _levels.ToDictionary(item => item.Key, item => rows.Select(row => item.Value[row]).ToHashSet(), StringComparer.Ordinal);
-        var groups = new RowGroups(Formula, rows, _levels, _numbers);
         var resolved = new List<BoundEstimand>();
         foreach (var estimand in _plan.Estimands)
         {
             if (AllGroupsObserved(estimand, observed) && FindContrast(estimand, specification, rows) is { } contrast)
             {
                 var bound = new BoundEstimand(estimand, contrast, groups.Find(estimand.First), groups.Find(estimand.Second));
-                ReportSupport(estimand, "first", bound.First);
-                ReportSupport(estimand, "second", bound.Second);
+                ReportSupport(estimand.Id, estimand.AllowsExtrapolation, "first", bound.First);
+                ReportSupport(estimand.Id, estimand.AllowsExtrapolation, "second", bound.Second);
                 resolved.Add(bound);
             }
         }
@@ -658,23 +700,23 @@ internal sealed class PlanBinder
         return null;
     }
 
-    private void ReportSupport(Estimand estimand, string position, ProfileSupport support)
+    private void ReportSupport(string id, bool allowsExtrapolation, string position, ProfileSupport support)
     {
-        var decision = estimand.AllowsExtrapolation ? "The plan allows this." : "The plan does not allow this.";
+        var decision = allowsExtrapolation ? "The plan allows this." : "The plan does not allow this.";
         if (support.RowCount == 0)
         {
             Add(new RunIssue(RunIssueCode.OutsideObservedRange,
-                $"No row with trials has every category of the {position} profile of '{estimand.Id}', which is {support.Profile}. {decision}",
-                !estimand.AllowsExtrapolation)
-            { EstimandId = estimand.Id });
+                $"No row with trials has every category of the {position} profile of {PlanText.Show(id)}, which is {support.Profile}. {decision}",
+                !allowsExtrapolation)
+            { EstimandId = id });
         }
 
         foreach (var range in support.Ranges.Where(range => !range.IsObserved))
         {
             Add(new RunIssue(RunIssueCode.OutsideObservedRange,
-                $"The {position} profile of '{estimand.Id}' has '{range.Column}' = {PlanText.Show(range.Value)}. The rows with its categories go " +
-                $"from {PlanText.Show(range.Minimum)} to {PlanText.Show(range.Maximum)}. {decision}", !estimand.AllowsExtrapolation)
-            { Column = range.Column, EstimandId = estimand.Id });
+                $"The {position} profile of {PlanText.Show(id)} has '{range.Column}' = {PlanText.Show(range.Value)}. The rows with its categories go " +
+                $"from {PlanText.Show(range.Minimum)} to {PlanText.Show(range.Maximum)}. {decision}", !allowsExtrapolation)
+            { Column = range.Column, EstimandId = id });
         }
     }
 
