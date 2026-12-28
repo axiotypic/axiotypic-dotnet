@@ -200,6 +200,7 @@ public static partial class Ode
     // The coefficients of a Runge–Kutta row sum to its time fraction.
     // Express rows in differences from k1 to preserve constant derivatives
     // exactly, including a zero error estimate, even at very large scales.
+    // Bogacki and Shampine, https://doi.org/10.1016/0893-9659(89)90079-7
     private static bool BogackiShampine(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
         Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
     {
@@ -264,6 +265,7 @@ public static partial class Ode
         return SlopeScale * error;
     }
 
+    // Dormand and Prince, https://doi.org/10.1016/0771-050X(80)90013-3
     private static bool DormandPrince(OdeFunction function, double t, double end, ReadOnlySpan<double> y,
         Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
     {

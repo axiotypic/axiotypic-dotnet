@@ -41,14 +41,14 @@ public static partial class Ode
 
     /// <summary>Integrate a system from a nonempty initial state. The callback must write all derivatives.</summary>
     /// <remarks>
-    /// Invalid arguments throw before the first call of a function. Inspect the solution status for early termination
-    /// during integration. An exception from the function or from an event propagates to the caller.
+    /// The solver copies the initial state, tolerances and event list and validates them before calling any derivative
+    /// or event function. Callback exceptions propagate to the caller. Inspect the solution status for early termination.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A time is not finite, the length of the interval overflows, or an
     /// option is out of range.</exception>
-    /// <exception cref="ArgumentException">The initial state is empty or holds a value that is not finite, the number of
-    /// absolute tolerances does not match it, or the options hold an invalid event.</exception>
+    /// <exception cref="ArgumentException">The initial state is empty, too large for the workspace or contains a
+    /// non-finite value, the number of absolute tolerances does not match it, or an event is invalid.</exception>
     public static OdeSolution Solve(OdeFunction function, double initialTime, ReadOnlySpan<double> initialState,
         double finalTime, OdeOptions? options = null)
     {

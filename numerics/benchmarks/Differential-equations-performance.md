@@ -18,8 +18,8 @@ solves x′ = v, v′ = −x from (1, 0). The larger system repeats that pair 64
 | RK23 | 15.065 ± 0.011 | 46.664 ± 0.137 | 644.104 ± 3.040 |
 | RK45 | 2.553 ± 0.028 | 6.245 ± 0.001 | 115.465 ± 0.252 |
 
-States of 16 or more components combine the stages of each step with SIMD and fused multiply–add where the processor
-supports them, which shortens the 128-component solves. Smaller states use the scalar loop.
+For RK4, RK23 and RK45, systems of 16 or more components can combine stage derivatives with SIMD and fused multiply–add
+when the processor supports them. Smaller systems combine those stages in the scalar loop.
 
 All five methods allocated 344 B for scalar decay, 280 B for the oscillator and 2,296 B for the larger system per call
 after warm-up. The result owns snapshots of the initial and final state. Small systems use stack workspace. Larger
@@ -44,6 +44,7 @@ and achieved a smaller endpoint error. The relative cost will vary with the deri
 
 ## Dense output and events
 
+These timings and allocations predate the use of blocks for dense history and the reuse of event endpoint values.
 Each column is a separate benchmark. Dense solve retains all accepted steps. The events solve records three
 nonterminal position zeros without retaining the trajectory. The final column measures a batch of 256 queries against
 an existing dense solution, at the midpoints of the fixed grid. Setup checks the solutions, crossing times and
@@ -58,12 +59,12 @@ sample values against analytical values.
 | RK45 | 7.799 ± 0.035 | 10,448 | 8.254 ± 0.016 | 2.663 ± 0.009 |
 
 Dense output stores the state, four polynomial coefficients and a time multiplier per component for each accepted step,
-48 bytes in total. The multiplier lets the solver preserve tiny slopes when computing the polynomial.
+48 bytes per component plus 16 bytes per step for the step length and endpoint time, before storage overhead.
+The multiplier lets the solver preserve tiny slopes when computing the polynomial.
 
-All methods allocated 1,440 B per solve with events. The times of the dense and events columns are older than
-the current code, which copies no stored steps and finds a crossing with fewer calls. Batch evaluation into a
-caller-supplied destination measured zero managed bytes and made no further derivative calls. Set `DenseOutput = false`
-when only the final state and event records are needed.
+All methods allocated 1,440 B per solve with events. Batch evaluation into a caller-supplied destination measured zero
+managed bytes and made no further derivative calls. Set `DenseOutput = false` when only the final state and event records
+are needed.
 
 ## Reproduce
 

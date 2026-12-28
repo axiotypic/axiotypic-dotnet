@@ -44,7 +44,7 @@ internal static class OdeInterpolation
                     excess = (500.0 / 1113) * d3 + (125.0 / 192) * d4
                         - (2187.0 / 6784) * d5 + (11.0 / 84) * d6;
 
-                    // Shampine's continuous extension for Dormand–Prince 5(4) adds
+                    // Shampine, Some Practical Runge-Kutta Formulas (1986). The extension adds
                     // s²(1 - s)² times this combination, preserving both endpoint slopes.
                     quartic = (87487479700.0 / 32700410799) * d3
                         - (10690763975.0 / 1880347072) * d4
