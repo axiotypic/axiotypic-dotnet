@@ -37,14 +37,18 @@ public sealed class AnalysisRun
     /// <summary>Makes the record and closes the run.</summary>
     /// <remarks>A method with no outcome gets the status <see cref="MethodStatus.NotAttempted"/>.</remarks>
     /// <exception cref="InvalidOperationException">The run is finished.</exception>
-    public RunRecord Finish()
+    public RunRecord Finish() => Finish(RunEnvironment.Current);
+
+    // The bytes of a file depend on the system, so a test of them has to choose one.
+    internal RunRecord Finish(RunEnvironment environment)
     {
         CheckOpen();
         var seed = _bound.Request.Seed;
         var outcomes = _bound.Plan.Methods.Select(method => _outcomes.TryGetValue(method.Id, out var outcome)
             ? outcome.ForRecord(method, seed) : MethodOutcome.ForRecord(method, seed, MethodStatus.NotAttempted)).ToArray();
         var record = new RunRecord(_bound.Plan, _bound.Data.StudyId, _bound.Data.Revision, _bound.Data.RowCount, _bound.Request,
-            StudyFingerprint.OfRows(_bound.Plan, _bound.Data), StudyFingerprint.OfObservedCells(_bound.Plan, _bound.Data), [.. _bound.Notes], outcomes);
+            StudyFingerprint.OfRows(_bound.Plan, _bound.Data), StudyFingerprint.OfObservedCells(_bound.Plan, _bound.Data), environment,
+            [.. _bound.Notes], outcomes);
         _isFinished = true;
         return record;
     }
