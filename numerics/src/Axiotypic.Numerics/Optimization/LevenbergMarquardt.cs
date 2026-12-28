@@ -1,18 +1,18 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Optimization;
 
 /// <summary>Unconstrained nonlinear least squares with adaptive Levenberg–Marquardt damping.</summary>
+/// <remarks>Based on <see href="https://doi.org/10.1007/bfb0067700">Moré (1978), Algorithm 7.1</see>.</remarks>
 public static partial class LevenbergMarquardt
 {
     private static readonly LevenbergMarquardtOptions s_default = new();
 
-    /// <summary>Locally minimizes half the sum of squared residuals using an analytic Jacobian.</summary>
+    /// <summary>Seeks a local minimum of half the sum of squared residuals using an analytic Jacobian.</summary>
     /// <param name="function">Deterministic callback that fills both destination spans on every call.</param>
     /// <param name="initialPoint">Nonempty, finite starting vector. The fit takes its own copy.</param>
     /// <param name="residualCount">Number of residuals returned by the callback.</param>
@@ -34,16 +34,16 @@ public static partial class LevenbergMarquardt
         return Fit(function, null, initialPoint, residualCount, options ?? s_default);
     }
 
-    /// <summary>Locally minimizes half the sum of squared residuals using numerical derivatives.</summary>
+    /// <summary>Seeks a local minimum of half the sum of squared residuals using numerical derivatives.</summary>
     /// <param name="function">Deterministic callback that fills the residual span on every call.</param>
     /// <param name="initialPoint">Nonempty, finite starting vector. The fit takes its own copy.</param>
     /// <param name="residualCount">Number of residuals returned by the callback.</param>
     /// <param name="options">Optional stopping tolerances, difference step and work limits.</param>
     /// <remarks>
     /// Central differences normally use two extra evaluations per parameter at each linearization.
-    /// A small nonzero parameter with zero estimated sensitivity gets a second pair of probes
-    /// at the absolute difference step. If one side leaves the finite domain, the derivative
-    /// uses the other side.
+    /// If a small relative perturbation leaves every residual unchanged, the solver may retry
+    /// at the absolute difference step. If only one side gives finite residuals, the derivative
+    /// uses that side and the current point. Callback exceptions propagate.
     /// </remarks>
     /// <inheritdoc cref="Minimize(ResidualJacobian, ReadOnlySpan{double}, int, LevenbergMarquardtOptions)"/>
     public static LevenbergMarquardtResult Minimize(ResidualFunction function, ReadOnlySpan<double> initialPoint,
@@ -77,25 +77,19 @@ public static partial class LevenbergMarquardt
 
         var m = residualCount;
         var n = initialPoint.Length;
-        var size = (long)m * n + (long)n * n + 6L * n + 2L * m;
-        if (size > Array.MaxLength)
+        var matrices = (long)m * n + (long)n * n;
+        var vectors = 6L * n + 2L * m;
+        if (matrices > Array.MaxLength - vectors)
         {
             throw new ArgumentOutOfRangeException(nameof(residualCount), "The requested workspace is too large.");
         }
 
         var point = initialPoint.ToArray();
         var residuals = new double[m];
-        var buffer = ArrayPool<double>.Shared.Rent((int)size);
-        try
-        {
-            var solver = new Solver(analytic, numerical, options, m, n, buffer);
-            var status = solver.Run(point, residuals);
-            return new(point, residuals, DenseMatrix.Norm(residuals), solver.Iterations, solver.Evaluations, status);
-        }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(buffer);
-        }
+        using var buffer = new PooledBuffer<double>((int)(matrices + vectors));
+        var solver = new Solver(analytic, numerical, options, m, n, buffer.Values);
+        var status = solver.Run(point, residuals);
+        return new(point, residuals, DenseMatrix.Norm(residuals), solver.Iterations, solver.Evaluations, status);
 
         static bool Valid(double tolerance) => double.IsFinite(tolerance) && tolerance >= 0;
     }
@@ -306,9 +300,8 @@ public static partial class LevenbergMarquardt
                 var step = _options.DifferenceStep;
                 if (size < 1e-8 * _sizes[j])
                 {
-                    // The last step cancelled nearly all of the parameter, and what is left may be rounding error.
-                    // A change relative to that would measure rounding in the residuals, so keep the size from before.
-                    // The default is about the best relative step, and a coarser one could pass over a small solution.
+                    // After cancellation, a relative probe may measure only rounding error. Keep the earlier
+                    // scale but limit the step so a coarse probe is less likely to skip a small solution.
                     size = _sizes[j];
                     step = Math.Min(step, LevenbergMarquardtOptions.DefaultDifferenceStep);
                 }
@@ -317,8 +310,8 @@ public static partial class LevenbergMarquardt
                     _sizes[j] = size;
                 }
 
-                var h = (size == 0 ? 1 : size) * step;
-                var status = DifferenceColumn(j, x, h, residuals, out var flat);
+                var scale = size == 0 ? 1 : size;
+                var status = DifferenceColumn(j, x, scale, step, residuals, out var flat);
                 if (status != SolverStatus.Converged)
                 {
                     return status;
@@ -326,9 +319,9 @@ public static partial class LevenbergMarquardt
 
                 // At very small parameter values, relative perturbations may be
                 // invisible in the residuals. Retry once at the step used at zero.
-                if (flat && Math.Abs(x) < _options.DifferenceStep && h < _options.DifferenceStep)
+                if (flat && Math.Abs(x) < _options.DifferenceStep && scale * step < _options.DifferenceStep)
                 {
-                    status = DifferenceColumn(j, x, _options.DifferenceStep, residuals, out _);
+                    status = DifferenceColumn(j, x, 1, _options.DifferenceStep, residuals, out _);
                     if (status == SolverStatus.EvaluationLimit)
                     {
                         return status;
@@ -341,11 +334,24 @@ public static partial class LevenbergMarquardt
             return VectorKernels.AllFinite(_jacobian) ? SolverStatus.Converged : SolverStatus.NonFiniteValue;
         }
 
-        private SolverStatus DifferenceColumn(int column, double x, double h, ReadOnlySpan<double> residuals, out bool flat)
+        private SolverStatus DifferenceColumn(int column, double x, double scale, double step,
+            ReadOnlySpan<double> residuals, out bool flat)
         {
             flat = false;
-            var left = x - h < x ? x - h : Math.BitDecrement(x);
-            var right = x + h > x ? x + h : Math.BitIncrement(x);
+
+            // The offset alone can overflow even when the probe lies in range.
+            var left = Math.FusedMultiplyAdd(-scale, step, x);
+            var right = Math.FusedMultiplyAdd(scale, step, x);
+            if (left == x)
+            {
+                left = Math.BitDecrement(x);
+            }
+
+            if (right == x)
+            {
+                right = Math.BitIncrement(x);
+            }
+
             if (Evaluations == _options.MaxEvaluations)
             {
                 return SolverStatus.EvaluationLimit;
@@ -353,7 +359,7 @@ public static partial class LevenbergMarquardt
 
             _trial[column] = left;
             var below = double.IsFinite(left) && Evaluate(_trial, _scratch);
-            if (Evaluations == _options.MaxEvaluations)
+            if (Evaluations == _options.MaxEvaluations && double.IsFinite(right))
             {
                 return SolverStatus.EvaluationLimit;
             }
