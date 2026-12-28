@@ -36,6 +36,38 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Regular fits
+
+Run [LogLinearTests](LogLinearTests.cs), [TableBasisTests](TableBasisTests.cs),
+[TableFitReferenceTests](TableFitReferenceTests.cs) and [TableFitFailureTests](TableFitFailureTests.cs) offline.
+The numerical references below use constructed data. Compare counts, indices, rank and degrees of freedom exactly.
+For means, probabilities, likelihoods, residuals and test statistics use absolute 10⁻¹⁰ plus relative 10⁻⁸ times
+the reference magnitude. Require maximum scaled margin error at most 10⁻⁹ for each small regular fit. The F#
+consumer compares event probabilities to 10⁻⁹.
+
+| Case | Independent reference |
+| --- | --- |
+| C05 | Each row of the three by three table has total 20. Column totals 21, 18 and 21 give expected counts 7, 6 and 7 per row. Compute each signed residual, X² and G² directly, including the observed zero. |
+| C09 | The [synthetic injury reference](../Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#c09-synthetic-injury-table) gives the eight integer means and four event probabilities. Compare both codings, three sampling experiments, reordered axes, all pair totals and grouped logit. Evaluate the likelihood constants separately using sums of log integers. |
+| C11 | Fit all main effects, all pairs and all triples on the constructed four-factor table below. Check the generating margins under both codings and residual degrees of freedom 11, 5 and 1. |
+| C14 | On the same table fix the eight WMD totals and attach T to each generator of the [eleven models](../../../docs/categorical-models-checks.md#worked-model-grids). Compare each deviance with the margin solution and every high-event probability with grouped logit. |
+| C29 | In the masked table above, change counts of five by alternating ±5 on a two by two by two subtable. Every pair total is unchanged. Each active mean is five, including the observed zeros. G² is 80 log(2) and X² is 40. Compare the full and reduced ranks and check an estimable sum of two aliased coefficients. |
+| C38 | Counts 2, 4 and 9 over exposures 1, 2 and 3 give a rate of 2.5. Multiplying exposure by five subtracts log(5) from the intercept. Also check the active offset order after removing a structural cell and a zero-total profile. |
+
+The C11 and C14 reference calculations used W, M, D and T in binary order, with T last. Profile totals are
+34, 26, 39, 41, 32, 37, 29 and 38. High counts are 6, 10, 18, 11, 19, 21, 14 and 28. Subtract to obtain low counts.
+The C11 fit reorders T first. To reproduce the stored reference deviances without the regression solver, start
+each cell at one. For each generating margin multiply its cells by the observed total divided by the current
+total. For C14 start each sweep with WMD. Cycle until the largest discrepancy before any update in a full sweep
+is below 10⁻¹². Compute twice the sum of observed counts times the log ratio of observed to fitted counts using
+binary64 arithmetic. The two all-triples descriptions give 9.03474260043636.
+
+The failure checks deliberately compare keys during binding to cancel an active fit without a timer. Another
+check cancels between a successful count solve and reconstruction. A rejected solver result keeps its original
+case and record. An empty result is a contract error. A loose rank decision must still satisfy the margins.
+The workspace checks include the unreduced design and the solver buffers, then admit the exact estimated
+byte count and reject a budget one byte smaller.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -44,11 +76,14 @@ separate from these synthetic checks. Before comparing the original figures, fol
 two independent readings by key and have another reviewer check the measurements.
 
 - C01 needs the original joint and marginal frequencies from Table 1.1.
+- C05 needs the original exercise, knee and college tables and their level orders.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
+- C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Production rank selection, fitted means and inference require the later fitting and inference work.
+Conditional covariance, boundary estimates and inference remain separate from the regular fit.
