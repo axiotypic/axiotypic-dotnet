@@ -8,13 +8,14 @@ public sealed class ValidationModel
 {
     private readonly Func<JointDraw, ValidationUnit, double>? _joint;
 
-    internal ValidationModel(ValidationSplit split, CompiledModel training, ObservedFactor heldOut) =>
-        (Split, Training, HeldOut) = (split, training, heldOut);
+    internal ValidationModel(ValidationSplit split, CompiledModel training, ObservedFactor heldOut, Expr? mean) =>
+        (Split, Training, HeldOut, Mean) = (split, training, heldOut, mean);
 
     internal ValidationModel(ValidationSplit split, CompiledModel training, Func<JointDraw, ValidationUnit, double> joint) =>
         (Split, Training, _joint) = (split, training, joint);
 
     internal ObservedFactor? HeldOut { get; }
+    internal Expr? Mean { get; }
 
     /// <summary>Gets the partition used to build the training model.</summary>
     public ValidationSplit Split { get; }

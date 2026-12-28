@@ -29,10 +29,15 @@ internal sealed partial class PanelPreparation
         var upper = scale.BindContinuous(layer.Key!, data.Upper, runs);
 
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
-        var table = new PreparedTable([Keep("position", data.Positions) with { IsCategory = positions.IsCategorical }, Keep("lower", data.Lower), Keep("upper", data.Upper)])
+        var table = new PreparedTable([
+            KeepRows("position", data.Positions, runs, sources.Count) with { IsCategory = positions.IsCategorical },
+            KeepRows("lower", data.Lower, runs, sources.Count),
+            KeepRows("upper", data.Upper, runs, sources.Count),
+        ])
         {
             SourceRows = sources.DrainToImmutable(),
             OmittedRows = omitted.DrainToImmutable(),
+            Interval = data.Interval,
         };
         return new(layer.Key!, data.Kind, layer.Title, [position, lower, upper], runs, new RowSource(), table)
         {
@@ -77,23 +82,6 @@ internal sealed partial class PanelPreparation
 
             sources.Add([row]);
             return true;
-        }
-
-        PreparedColumn Keep<TValue>(string name, Column<TValue> column)
-            where TValue : notnull
-        {
-            if (omitted.Count == 0)
-            {
-                return new PreparedColumn<TValue>(name, column);
-            }
-
-            var kept = ImmutableArray.CreateBuilder<TValue>(sources.Count);
-            foreach (var run in runs)
-            {
-                kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
-            }
-
-            return new PreparedColumn<TValue>(name, column.WithValues(kept.MoveToImmutable()));
         }
     }
 }

@@ -10,6 +10,13 @@ Axiotypic.Plot.AxisSharing.Column = 2 -> Axiotypic.Plot.AxisSharing
 Axiotypic.Plot.AxisSharing.Grid = 3 -> Axiotypic.Plot.AxisSharing
 Axiotypic.Plot.AxisSharing.Independent = 0 -> Axiotypic.Plot.AxisSharing
 Axiotypic.Plot.AxisSharing.Row = 1 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.BandInterval
+Axiotypic.Plot.BandInterval.<Clone>$() -> Axiotypic.Plot.BandInterval!
+Axiotypic.Plot.BandInterval.BandInterval(Axiotypic.Plot.IntervalKind kind, double level, Axiotypic.Plot.IntervalCoverage coverage) -> void
+Axiotypic.Plot.BandInterval.Coverage.get -> Axiotypic.Plot.IntervalCoverage
+Axiotypic.Plot.BandInterval.Equals(Axiotypic.Plot.BandInterval? other) -> bool
+Axiotypic.Plot.BandInterval.Kind.get -> Axiotypic.Plot.IntervalKind
+Axiotypic.Plot.BandInterval.Level.get -> double
 Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.Layout() -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Plot.PlotLayout!
@@ -24,6 +31,13 @@ Axiotypic.Plot.Figure.WithSharedX(Axiotypic.Plot.AxisSharing sharing = Axiotypic
 Axiotypic.Plot.Figure.WithSharedY(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WriteSvg(System.IO.Stream! stream) -> void
 Axiotypic.Plot.Figure.WriteSvg(System.IO.Stream! stream, string! idPrefix) -> void
+Axiotypic.Plot.IntervalCoverage
+Axiotypic.Plot.IntervalCoverage.Pointwise = 0 -> Axiotypic.Plot.IntervalCoverage
+Axiotypic.Plot.IntervalCoverage.Simultaneous = 1 -> Axiotypic.Plot.IntervalCoverage
+Axiotypic.Plot.IntervalKind
+Axiotypic.Plot.IntervalKind.Credible = 2 -> Axiotypic.Plot.IntervalKind
+Axiotypic.Plot.IntervalKind.MeanConfidence = 0 -> Axiotypic.Plot.IntervalKind
+Axiotypic.Plot.IntervalKind.Prediction = 1 -> Axiotypic.Plot.IntervalKind
 Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!
@@ -39,7 +53,11 @@ Axiotypic.Plot.PreparedFigure.GetTable(string! panelKey, string! key) -> Axiotyp
 Axiotypic.Plot.PreparedFigure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.PreparedFigure.TryGetTable(string! panelKey, string! key, out Axiotypic.Plot.PreparedTable? table) -> bool
 Axiotypic.Plot.PreparedFigure.TryLayout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PlotLayout? layout, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
+Axiotypic.Plot.PreparedTable.Interval.get -> Axiotypic.Plot.BandInterval?
 Axiotypic.Plot.PreparedTable.OutlierRows.get -> System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<int>>
+override Axiotypic.Plot.BandInterval.Equals(object? obj) -> bool
+override Axiotypic.Plot.BandInterval.GetHashCode() -> int
+override Axiotypic.Plot.BandInterval.ToString() -> string!
 override Axiotypic.Plot.Figure.ToString() -> string!
 override Axiotypic.Plot.Panel.ToString() -> string!
 override Axiotypic.Plot.PlotLayout.ToString() -> string!
@@ -49,10 +67,14 @@ static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Utc() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Utc<TStart, TEnd>(TStart start, TEnd end) -> Axiotypic.Plot.Axis!
+static Axiotypic.Plot.BandInterval.operator !=(Axiotypic.Plot.BandInterval? left, Axiotypic.Plot.BandInterval? right) -> bool
+static Axiotypic.Plot.BandInterval.operator ==(Axiotypic.Plot.BandInterval? left, Axiotypic.Plot.BandInterval? right) -> bool
 static Axiotypic.Plot.Figure.DefaultTextStyle(double size = 12) -> Axiotypic.Typography.TextStyle!
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, Axiotypic.Plot.BandInterval! interval) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, Axiotypic.Plot.BandInterval! interval) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Layer!
@@ -60,12 +82,15 @@ static Axiotypic.Plot.Mark.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categor
 static Axiotypic.Plot.Mark.BoxPlot<TKey, T>(TKey[]! categories, T[]! values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Function(System.Func<double, double>! function, Axiotypic.Range<double> domain, int sampleCount) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.QqPlot<T>(T[]! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Panel!
@@ -73,5 +98,8 @@ static Axiotypic.Plot.Plots.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! catego
 static Axiotypic.Plot.Plots.BoxPlot<TKey, T>(TKey[]! categories, T[]! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Function(System.Func<double, double>! function, Axiotypic.Range<double> domain, int sampleCount) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.QqPlot<T>(T[]! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Panel!

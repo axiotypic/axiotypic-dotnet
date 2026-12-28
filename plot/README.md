@@ -7,10 +7,10 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 
 | Topic | Samples |
 | --- | --- |
-| Fit and count | [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
-| Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/) |
+| Fit and count | [Fitted line](samples/FittedLine/), [Residuals](samples/Residuals/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
+| Distributions | [Empirical cumulative distribution](samples/Ecdf/), [Box plots](samples/BoxPlots/), [Q–Q plot](samples/QqPlot/), [Function curve](samples/FunctionCurve/) |
 | Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
-| Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/) |
+| Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
 | Lines and legends | [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
@@ -32,6 +32,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |
 | `BoxPlots` | `boxes` | Waiting times by route with linear quartiles and an outlier | [Text](test/Axiotypic.Plot.Tests/ExpectedText/boxes.txt) |
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |

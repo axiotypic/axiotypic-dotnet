@@ -57,6 +57,11 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let residuals () =
+    Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+    |> Figure.single
+    |> Figure.withTitle "Residuals against fitted values"
+
 let quantiles () =
     Mark.qqPlot NormalDistribution.Standard [| 1; 0; -1; 0 |]
     |> Mark.withKey "scores"
@@ -101,6 +106,23 @@ let stages () =
     let stages = Series.Create([| 70; 40; 70 |], "stage", levels)
     Plots.counts stages |> Figure.single |> Figure.withTitle "Responses by stage"
 
+let density () =
+    let bins = Bins.edges [| 0; 1; 2; 3; 4 |]
+    let bars =
+        [| 0.5; 1.; 1.5; 1.75; 2.; 2.5; 2.75; 3.5 |]
+        |> Mark.histogram bins HistogramScale.Density
+        |> Mark.withTitle "Sample"
+        |> Mark.withOpacity 0.5
+
+    let model = TriangularDistribution(0., 2., 4.)
+    let curve =
+        Mark.functionCurve (Range<float>(0., 4.)) 9 model.Density |> Mark.withKey "model" |> Mark.withTitle "Model"
+
+    Panel.create [ bars; curve ]
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Density")
+    |> Figure.single
+    |> Figure.withTitle "Observed and model densities"
+
 let boxes () =
     let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]
     let minutes = [| 2; 3; 3; 5; 4; 7; 5; 9; 14 |]
@@ -133,6 +155,17 @@ let ranges () =
     |> Panel.add (Mark.pointsColumns (Column.ofArray [| 2; 2; 5 |]) stage)
     |> Figure.single
     |> Figure.withTitle "Estimates by stage"
+
+let uncertainty () =
+    let x = [| 0; 1; 2; 3 |]
+    let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)
+    let band =
+        Mark.uncertaintyBand interval x [| 0; 3; 4; 5 |] [| 4; 5; 6; 9 |]
+        |> Mark.withKey "limits"
+        |> Mark.withOpacity 0.3
+
+    let line = Mark.lineColumns (Column.ofArray x) (Column.ofArray [| 2; 4; 5; 7 |])
+    Panel.create [ band; line ] |> Figure.single |> Figure.withTitle "Mean response with pointwise confidence limits"
 
 let band () =
     let x = Column.ofArray [| 0; 1; 2; 3; 4 |]

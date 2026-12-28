@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
@@ -11,13 +11,13 @@ namespace Axiotypic.Learning;
 /// <remarks>Create one with <see cref="Splits.FromRows"/> or <see cref="Splits.Repeat"/>.</remarks>
 public sealed class SplitSequence
 {
-    private readonly ReadOnlyCollection<RowSplit>? _fixed;
+    private readonly IReadOnlyList<RowSplit>? _fixed;
 
     internal SplitSequence(ValidationSplit? rule, RowSplit[]? splits, int repetitions)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(repetitions);
         Rule = rule;
-        _fixed = splits is null ? null : Array.AsReadOnly(splits);
+        _fixed = splits is null ? null : ImmutableCollectionsMarshal.AsImmutableArray(splits);
         SplitsPerRepetition = rule?.Folds ?? splits!.Length;
         ArgumentOutOfRangeException.ThrowIfGreaterThan(repetitions, Array.MaxLength / SplitsPerRepetition);
         Repetitions = repetitions;

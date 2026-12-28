@@ -79,8 +79,11 @@ Axiotypic.Causal.EffectInterval.Confidence = 1 -> Axiotypic.Causal.EffectInterva
 Axiotypic.Causal.EffectInterval.Credible = 2 -> Axiotypic.Causal.EffectInterval
 Axiotypic.Causal.EffectInterval.None = 0 -> Axiotypic.Causal.EffectInterval
 Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectMeasure.ControlMean = 3 -> Axiotypic.Causal.EffectMeasure
 Axiotypic.Causal.EffectMeasure.ControlProbability = 0 -> Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectMeasure.MeanDifference = 5 -> Axiotypic.Causal.EffectMeasure
 Axiotypic.Causal.EffectMeasure.ProbabilityDifference = 2 -> Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectMeasure.TreatedMean = 4 -> Axiotypic.Causal.EffectMeasure
 Axiotypic.Causal.EffectMeasure.TreatedProbability = 1 -> Axiotypic.Causal.EffectMeasure
 Axiotypic.Causal.EffectRow
 Axiotypic.Causal.EffectRow.Control.get -> string!

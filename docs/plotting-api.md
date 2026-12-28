@@ -289,8 +289,17 @@ replacement, use `figure.ReplaceLayer("panel-2", "heights", bars)` or `Figure.re
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a
 graphic. Bars of one color are [filled as one path](drawing.md#a-small-recording-api), so no line shows
-where two of them meet. To overlay a distribution later, add `Mark.Function(distribution.Density, domain)` to this
-panel. A count histogram needs an explicit conversion to expected bin counts before comparison.
+where two of them meet. A count histogram needs an explicit conversion to expected bin counts before comparison.
+
+### Sample a function or distribution
+
+To [overlay a distribution](../plot/samples/FunctionCurve/) on a density histogram, add
+`Mark.Function(model.Density, domain, sampleCount)` in C# or `Mark.functionCurve domain sampleCount model.Density`
+in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone.
+
+The count includes both endpoints. The layer samples once, in ascending order, before returning. Its table has
+one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
+The [sampling rules](plotting-rendering.md#statistical-recipes) explain the limits of a fixed grid.
 
 ### An empirical cumulative distribution
 
@@ -322,6 +331,13 @@ Inspect the five positions with `ExactValues`. Read the quantile method from `Va
 Each entry of `OutlierRows` is a subset of the corresponding `SourceRows` entry, in original row order.
 Fixed limits can hide an outlier on the page. The table and summary still include it.
 
+### Residuals against fitted values
+
+Use `Plots.Residuals(fit)` or `Plots.residualsOfFit fit` for a Numerics least-squares result. The
+[residual example](../plot/samples/Residuals/) supplies the fitted values and signed residuals directly.
+The panel labels the axes and adds a zero reference for complete pairs. Use `Mark.Residuals` for points alone.
+Read the fitted values, residuals and input row indices from the point table, keyed `residuals` in the panel.
+
 ### Sample and theoretical quantiles
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
@@ -346,6 +362,10 @@ Use `Mark.band` for arrays or `Mark.bandColumns` for columns in F#. Supply the i
 any column leaves a gap. Complete rows must have strictly increasing positions and ordered bounds, even across gaps
 or on reversed axes. Preparation reports the offending source row. The table preserves the original types and row
 numbers in the same way as a range. The summary counts complete intervals, including those outside the plot.
+
+For an [uncertainty band](../plot/samples/UncertaintyBand/), pass a `BandInterval` as the fourth argument to
+`Mark.Band`. In F# pass it first to `Mark.uncertaintyBand` or `Mark.uncertaintyBandColumns`. Read the kind,
+level and coverage from `PreparedTable.Interval`. The interval labels the bounds and leaves their positions unchanged.
 
 ### Grouping and small multiples
 
@@ -383,9 +403,9 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and
 adds no category to the legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer)
-also include `WithOpacity` for all marks and `WithLineWidth` for lines, ECDFs, ranges, box plots and rules. In F# use
-`Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source columns, exact
-tables and description unchanged. Reject a varying line color within one path until segment styles
+also include `WithOpacity` for all marks and `WithLineWidth` for lines, sampled functions, ECDFs, ranges, box plots
+and rules. In F# use `Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source
+columns, exact tables and description unchanged. Reject a varying line color within one path until segment styles
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
 a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 

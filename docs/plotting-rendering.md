@@ -201,17 +201,24 @@ source mapping or calendar grid is supplied.
   Draw each outlier at its value and retain every source index, even when points coincide. A constant sample leaves
   one horizontal line. Transform positions after computing the statistics. Clip vertical strokes to the limits and
   draw horizontal edges, medians, caps and points only at their original positions.
-* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits
-  describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
-  lower and upper series with their level and meaning for mean, prediction and credible intervals.
-  For posterior curves retain draw weights and distinguish pointwise from simultaneous coverage.
+* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits describe a parameter.
+  They cannot supply a confidence band for the fitted mean. Require explicit lower and upper series for uncertainty
+  bands. Keep the kind (confidence for the mean, prediction or credible), level and pointwise or simultaneous coverage
+  in both the table and the summary. A gap splits the geometry and leaves the interval description unchanged.
+  Account for any draw weights before supplying posterior bounds.
+* **Residuals.** Use the supplied fitted values on x and signed residuals on y in observation order.
+  Retain the solver's residuals even when subtracting a rounded fitted value would give zero. Omit each
+  incomplete pair from both domains. A residual panel puts the zero rule behind the points only when at
+  least one pair remains. The table keeps the complete pairs before clipping.
 * **Q–Q plots.** Sort the included observations in their original type. Give each tied observation a separate
   rank in source order. Record the exact probability `(i + 0.5) / n` for zero-based rank i among n observations.
   Use the distribution's quantile through the median. Above it, pass `(n - i - 0.5) / n` directly to
   `UpperQuantile` to avoid losing precision by subtracting a rounded probability from one.
-* **Functions.** Start with an explicit domain and sample count. Model tail probabilities with the
-  distribution's upper-tail methods. Split discontinuities. Later bound adaptive sampling by screen
-  error, recursion depth and evaluation count. Keep functions out of persisted data.
+* **Functions.** For n samples on [a, b], round each interior position `a + i * (b - a) / (n - 1)` once
+  to double. Keep both endpoints. Check that the grid increases strictly before evaluating the function.
+  Store only the samples. Use the distribution's upper-tail method for small tail probabilities. A nonfinite
+  result breaks the path. A fixed grid cannot detect a discontinuity between positions. Bound any future
+  adaptive sampling by screen error, recursion depth and evaluation count.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.

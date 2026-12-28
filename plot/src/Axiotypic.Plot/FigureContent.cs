@@ -88,7 +88,7 @@ internal static class FigureContent
                     name = $"{panel.Key}, {name}";
                 }
 
-                tables.Add(Table(options, name, table));
+                tables.Add(Table(options, name, table, layer.Source));
                 if (table.OutlierRows.Any(rows => !rows.IsEmpty))
                 {
                     tables.Add(Outliers(options, name, layer));
@@ -99,7 +99,7 @@ internal static class FigureContent
         return RichContent.Create([.. tables]);
     }
 
-    private static TableBlock Table(ContentOptions options, string name, PreparedTable table)
+    private static TableBlock Table(ContentOptions options, string name, PreparedTable table, SourceMap source)
     {
         // A cell with every outlier of a box could be as long as the data, so it gives their number. Their own table follows.
         var columns = table.Columns.Select(column => column.Name == PreparedTable.Outliers
@@ -110,7 +110,22 @@ internal static class FigureContent
             });
 
         var notes = ImmutableArray.CreateBuilder<RichText>();
-        Note(table.OmittedRows.Length, "with a missing value");
+        if (table.Interval is { } interval)
+        {
+            notes.Add(options.Text($"The limits give a {PreparedFigure.DescribeInterval(interval)}, level {interval.Level:R}."));
+        }
+
+        var omitted = table.OmittedRows.Length;
+        if (source is not FunctionSource)
+        {
+            Note(omitted, "with a missing value");
+        }
+        else if (omitted > 0)
+        {
+            // The table of a sampled function keeps these rows, as NaN.
+            notes.Add(options.Text($"The function has no finite value in {omitted:N0} {(omitted == 1 ? "row" : "rows")}."));
+        }
+
         Note(table.UnderflowRows.Length, "below the first edge");
         Note(table.OverflowRows.Length, "above the last edge");
         return Limited(options, name, table.Columns[0].Length, [.. columns], notes.ToImmutable());

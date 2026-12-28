@@ -79,7 +79,15 @@ public sealed class ObservationTests
         Assert.Equal(comparison.Plan.Target, result.Summary[2].Target);
     }
 
-    private static OutcomeComparison Compare()
+    [Fact]
+    public void AScoreCannotBeSampledAsABinaryObservation()
+    {
+        var comparison = Compare(gaussian: true);
+        Assert.Throws<ArgumentException>("comparison", () => comparison.SampleLogistic(new Normal(0, 2),
+            new NutsOptions(8128), cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    private static OutcomeComparison Compare(bool gaussian = false)
     {
         var builder = new DagBuilder();
         var t = builder.Observed("treatment");
@@ -92,7 +100,8 @@ public sealed class ObservationTests
             Series.Create([0, 1, 1, 0, 0, 1], name: "y")
         ];
         var treatment = Formula.Continuous<int>("t", Center.Mean, Scale.By(2));
-        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + treatment * Formula.Continuous<int>("s"));
+        var terms = Formula.Intercept + treatment * Formula.Continuous<int>("s");
+        var recipe = gaussian ? Formula.Gaussian<int>("y").On(terms) : Formula.Bernoulli("y").On(terms);
         var map = VariableMap.Create().Map(t, "t");
         return question.BindOutcome(recipe, frame, map).RequirePlan().Compare(treated: 2, control: 5);
     }

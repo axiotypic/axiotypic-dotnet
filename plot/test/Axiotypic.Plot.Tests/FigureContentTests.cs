@@ -245,6 +245,12 @@ public partial class FigureContentTests
         var ranges = Mark.RangeY(routes, Column.Copy([1, 2, 3]), Column.Copy([4, 5, 6]), caps: false);
         Assert.Equal(["Other", "Oral", "Other"], Cells(Assert.Single(Tables(Figure.Single(Panel.Create(ranges)), ContentOptions.Default))).Select(row => row[0]));
 
+        // The labels also stay when the table leaves a row out.
+        var partial = Mark.RangeY(routes, Column.Copy([1, double.NaN, 3]), Column.Copy([4.0, 5, 6]), caps: false);
+        var kept = Assert.Single(Tables(Figure.Single(Panel.Create(partial)), ContentOptions.Default));
+        Assert.Equal([["Other", "1", "4"], ["Other", "3", "6"]], Cells(kept));
+        Assert.Equal("Leaves out 1 observation with a missing value.", Assert.Single(kept.Notes).ToString());
+
         var boxes = Tables(Figure.Single(Plots.BoxPlot(routes, Column.Copy([1, 2, 3]))), ContentOptions.Default);
         Assert.Equal(["Oral", "Other"], Cells(Assert.Single(boxes)).Select(row => row[0]));
     }
@@ -282,6 +288,37 @@ public partial class FigureContentTests
         // With no observation inside its edges, a histogram has no table.
         var empty = Figure.Single(Panel.Create(Mark.Histogram([9.0], Bins.Edges([0.0, 1]), HistogramScale.Count)));
         Assert.Empty(Image(empty).Data.Blocks);
+    }
+
+    [Fact]
+    public void ASampledFunctionKeepsTheRowsWithNoFiniteValue()
+    {
+        var figure = Figure.Single(Plots.Function(x => 1 / x, new(-1, 1), 3));
+        var table = Assert.Single(Tables(figure, ContentOptions.Default));
+        Assert.Equal([["-1", "-1"], ["0", "NaN"], ["1", "1"]], Cells(table));
+        Assert.Equal("The function has no finite value in 1 row.", Assert.Single(table.Notes).ToString());
+    }
+
+    [Fact]
+    public void AResidualPlotGivesItsFittedValuesAndResiduals()
+    {
+        var table = Assert.Single(Tables(Figure.Single(Plots.Residuals([1.0, 2, 3], [0.5, -0.25, 0])), ContentOptions.Default));
+        Assert.Equal(["fitted", "residual"], table.Columns.Select(column => column.Text.ToString()));
+        Assert.Equal([["1", "0.5"], ["2", "-0.25"], ["3", "0"]], Cells(table));
+        Assert.Empty(table.Notes);
+    }
+
+    [Fact]
+    public void TheTableOfABandGivesItsLevelAndCoverage()
+    {
+        // The limit on digits must not turn this level into 1.
+        var interval = new BandInterval(IntervalKind.MeanConfidence, 0.99999999, IntervalCoverage.Simultaneous);
+        var band = Mark.Band([1, 2], [3, 4], [5, 6], interval);
+        var table = Assert.Single(Tables(Figure.Single(Panel.Create(band)), ContentOptions.Default));
+        Assert.Equal([["1", "3", "5"], ["2", "4", "6"]], Cells(table));
+        Assert.Equal(
+            "The limits give a simultaneous confidence band for the mean, level 0.99999999.",
+            Assert.Single(table.Notes).ToString());
     }
 
     [Fact]

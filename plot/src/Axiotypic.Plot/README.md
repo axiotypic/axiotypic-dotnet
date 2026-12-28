@@ -72,6 +72,38 @@ Import `Axiotypic.Plot` at the top of the file, including in another `Axiotypic`
 `Plots` in both languages. To migrate from the draft API, rename `Plot.Points` to `Plots.Points`, update the other
 factory calls the same way and replace `prepared.Table(key)` with `prepared.GetTable(key)`. Rebuild the caller.
 
+## Plot residuals against fitted values
+
+The responses 10, −7 and 22 at x = 0, 1 and 10 have fitted values 1, 3 and 21 on the least-squares line
+1 + 2x. Each residual is the observed response minus the fitted value. The point at (3, −10) shows that
+the second observation lies 10 units below the line.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+var table = Figure.Single(panel).Prepare().GetTable("residuals");
+var errors = table.Values<double>("residual");
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+let prepared = panel |> Figure.single |> Figure.prepare
+let errors = prepared.GetTable("residuals").Values<float>("residual")
+```
+
+With a Numerics `LeastSquaresResult`, call `Plots.Residuals(fit)` or `Plots.residualsOfFit fit`. This uses
+the solver's residuals directly. Subtracting rounded predictions from the responses can lose small residuals.
+For other models, supply the two aligned sequences yourself. Plot copies the values and leaves their order intact.
+
+The panel draws a horizontal rule at zero behind the points if any pair is complete. For the points alone, use
+`Mark.Residuals` in C# or `Mark.residuals` and `Mark.residualsOfFit` in F#. The table has two double columns,
+`fitted` and `residual`. A NaN in either coordinate omits the pair. Complete pairs must be finite. `SourceRows`
+gives the original index for each pair and `OmittedRows` lists skipped indices. Axis limits can hide a point
+without changing the table.
+
 ## Replace a layer by its key
 
 A figure never changes. Every method returns a new one that shares the data it keeps.
@@ -517,9 +549,9 @@ let writeReport () =
   write `figure.Layout(size, style, culture)`.
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
-- **Tables.** The `Data` of the image holds the table behind each fitted line, count, histogram, distribution, Q–Q plot,
-  box plot, range and band. Points, lines and bars show the values that you gave, so they have none. `MaxRows` limits
-  each table. The outliers of a box plot have a table of their own.
+- **Tables.** The `Data` of the image holds the table behind each fit, statistic, sampled function, residual plot, range
+  and band. Points, lines and bars show the values that you gave, so they have none. `MaxRows` limits each table. The
+  outliers of a box plot have a table of their own.
 
 `figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
 first ten. It prepares the figure each time, which reads every value.
@@ -647,6 +679,45 @@ appearance of each value. Counts and histograms reject missing values. To omit t
 Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
+
+## Sample a function
+
+Give a function, a finite increasing domain and a sample count of at least two. The count includes the endpoints.
+This example evaluates a triangular density every half unit. The fifth value is the peak at 2.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Plot;
+
+var model = new TriangularDistribution(0, 2, 4);
+var curve = Mark.Function(model.Density, new Range<double>(0, 4), 9).WithKey("model");
+var table = Figure.Single(Panel.Create(curve)).Prepare().GetTable("model");
+var density = table.Values<double>("y");
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Numerics.Distributions
+open Axiotypic.Plot.FSharp
+
+let model = TriangularDistribution(0., 2., 4.)
+let curve = Mark.functionCurve (Range<float>(0., 4.)) 9 model.Density |> Mark.withKey "model"
+let prepared = curve |> Panel.single |> Figure.single |> Figure.prepare
+let density = prepared.GetTable("model").Values<float>("y")
+```
+
+Use `Plots.Function` or `Plots.functionCurve` for a panel in one call. To draw the chance of exceeding each value,
+pass `model.UpperProbability` directly. A small upper tail can disappear when you subtract the cumulative
+probability from one.
+
+The layer checks that the grid positions are distinct doubles before calling the function once at each position
+in increasing order. Exceptions propagate immediately. The layer stores the results, so layout and export do not
+call the function again. A fixed grid cannot detect a discontinuity between samples.
+
+The table gives the full grid in `x` and the results in `y`. A nonfinite result becomes NaN and breaks the line.
+`OmittedRows` lists those zero-based grid indices. There are no input rows in `SourceRows`. The grid sets the
+horizontal limits even when an endpoint is missing. Only finite results contribute to the vertical limits.
 
 ## Read an empirical cumulative distribution
 
@@ -814,7 +885,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, fitted lines, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -902,6 +973,42 @@ Read complete rows in source order. Each x must exceed the previous x, even afte
 upper value but cannot exceed it. These rules also apply on reversed axes. A single interval or a run of equal bounds
 has no area to fill. A band uses a solid fill. Pair each titled band with a line or points to distinguish series
 without relying on color.
+
+## Label an uncertainty band
+
+Give a band a `BandInterval` when its bounds represent uncertainty. The level is a fraction strictly between zero
+and one. For example, a level of 0.95 with pointwise coverage applies at each x separately. Use
+`IntervalCoverage.Simultaneous` only when the level applies to the whole set of positions together.
+
+```csharp
+using Axiotypic.Plot;
+
+var interval = new BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise);
+var band = Mark.Band([0, 1, 2], [1, 2, 1], [5, 6, 5], interval).WithKey("limits");
+var table = Figure.Single(Panel.Create(band)).Prepare().GetTable("limits");
+var level = table.Interval!.Level;
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)
+let band =
+    Mark.uncertaintyBand interval [| 0; 1; 2 |] [| 1; 2; 1 |] [| 5; 6; 5 |]
+    |> Mark.withKey "limits"
+
+let prepared = band |> Panel.single |> Figure.single |> Figure.prepare
+let level = (prepared.GetTable("limits").Interval |> nonNull).Level
+```
+
+Use `MeanConfidence` for confidence limits on the mean response, `Prediction` for a new observation or
+`Credible` for a posterior interval. Compute the bounds before passing them to Plot. Confidence limits for
+a slope describe the slope alone.
+
+Use the column overload of `Mark.Band` or `Mark.uncertaintyBandColumns` for missing values or UTC positions.
+The table keeps the interval even if every row is missing. The summary includes the kind, level, coverage and
+number of omitted rows. For a band with no stated uncertainty, `Interval` is null.
 
 ## Hold the data in columns
 

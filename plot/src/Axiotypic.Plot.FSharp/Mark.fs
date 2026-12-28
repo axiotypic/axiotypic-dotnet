@@ -18,6 +18,17 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let residuals (fitted: float array) (residuals: float array) : Layer =
+        System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
+        System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)
+        Mark.Residuals(System.ReadOnlySpan<float>(fitted), System.ReadOnlySpan<float>(residuals))
+
+    let residualsOfFit (fit: Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult) : Layer = Mark.Residuals fit
+
+    let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Layer =
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Function(System.Func<float, float>(f), domain, sampleCount)
+
     let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
 
     let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Layer =
@@ -67,6 +78,17 @@ module Mark =
     let ruleY (value: 'T) : Layer = Mark.RuleY value
 
     let rectangles (x0: 'X array) (x1: 'X array) (y0: 'Y array) (y1: 'Y array) : Layer = Mark.Rectangles(x0, x1, y0, y1)
+
+    let uncertaintyBand (interval: BandInterval) (positions: 'P array) (lower: 'T array) (upper: 'T array) : Layer =
+        Mark.Band(positions, lower, upper, interval)
+
+    let uncertaintyBandColumns
+        (interval: BandInterval)
+        (positions: Column<'P>)
+        (lower: Column<'T>)
+        (upper: Column<'T>)
+        : Layer =
+        Mark.Band(positions, lower, upper, interval)
 
     let bandColumns (positions: Column<'P>) (lower: Column<'T>) (upper: Column<'T>) : Layer =
         Mark.Band(positions, lower, upper)

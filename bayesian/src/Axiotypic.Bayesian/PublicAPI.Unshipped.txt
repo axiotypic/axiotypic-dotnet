@@ -331,6 +331,32 @@ Axiotypic.Bayesian.CrossValidationReport.Completed.get -> int
 Axiotypic.Bayesian.CrossValidationReport.Elpd.get -> double?
 Axiotypic.Bayesian.CrossValidationReport.IsComplete.get -> bool
 Axiotypic.Bayesian.CrossValidationReport.Pointwise.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ValidationUnit!>!
+Axiotypic.Bayesian.ForecastAttempt
+Axiotypic.Bayesian.ForecastAttempt.Check.get -> Axiotypic.Bayesian.SamplingCheck?
+Axiotypic.Bayesian.ForecastAttempt.Elpd.get -> double?
+Axiotypic.Bayesian.ForecastAttempt.Failure.get -> System.Exception?
+Axiotypic.Bayesian.ForecastAttempt.IsReplacement.get -> bool
+Axiotypic.Bayesian.ForecastAttempt.Keys.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Axiotypic.Bayesian.ForecastAttempt.Options.get -> Axiotypic.Bayesian.NutsOptions!
+Axiotypic.Bayesian.ForecastAttempt.Origin.get -> string!
+Axiotypic.Bayesian.ForecastAttempt.Predictions.get -> System.Collections.Generic.IReadOnlyList<double>?
+Axiotypic.Bayesian.ForecastAttempt.RefitReason.get -> string?
+Axiotypic.Bayesian.ForecastAttempt.SourceOrigin.get -> string?
+Axiotypic.Bayesian.ForecastAttempt.Status.get -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.ForecastAttempt.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+Axiotypic.Bayesian.ForecastAttempt.TrainingCutoff.get -> int
+Axiotypic.Bayesian.ForecastAttempt.UsedApproximation.get -> bool
+Axiotypic.Bayesian.ForecastAttempt.Weights.get -> Axiotypic.Bayesian.WeightCheck?
+Axiotypic.Bayesian.ForecastValidationReport
+Axiotypic.Bayesian.ForecastValidationReport.Attempts.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ForecastAttempt!>!
+Axiotypic.Bayesian.ForecastValidationReport.Elpd.get -> double?
+Axiotypic.Bayesian.ForecastValidationReport.ElpdDifference(Axiotypic.Bayesian.ForecastValidationReport! reference) -> double
+Axiotypic.Bayesian.ForecastValidationReport.Horizon.get -> int
+Axiotypic.Bayesian.ForecastValidationReport.IsComplete.get -> bool
+Axiotypic.Bayesian.ForecastValidationReport.SeparateOrigins.get -> int
+Axiotypic.Bayesian.ForecastValidationReport.StandardError.get -> double?
+Axiotypic.Bayesian.ForecastValidationReport.Target.get -> Axiotypic.Bayesian.ObservationTarget!
+Axiotypic.Bayesian.Model.ValidateForecasts(string! name, int horizon, int origins, Axiotypic.Bayesian.NutsOptions! options, System.Func<Axiotypic.Bayesian.ValidationSplit!, Axiotypic.Bayesian.ValidationModel!>? rebuild = null, bool refitEveryOrigin = false, double minimumEffectiveSampleSize = 0, Axiotypic.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ForecastValidationReport!
 Axiotypic.Bayesian.Model.CrossValidate(string! name, System.ReadOnlySpan<int> folds, Axiotypic.Bayesian.NutsOptions! options, System.Collections.Generic.IReadOnlyList<int>? units = null, System.Func<Axiotypic.Bayesian.ValidationSplit!, Axiotypic.Bayesian.ValidationModel!>? rebuild = null, int workers = 1, Axiotypic.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.CrossValidationReport!
 Axiotypic.Bayesian.ValidationFold
 Axiotypic.Bayesian.ValidationFold.Check.get -> Axiotypic.Bayesian.SamplingCheck?
@@ -357,6 +383,7 @@ Axiotypic.Bayesian.ValidationUnit
 Axiotypic.Bayesian.ValidationUnit.Elpd.get -> double?
 Axiotypic.Bayesian.ValidationUnit.Fold.get -> int
 Axiotypic.Bayesian.ValidationUnit.NormalLogDensity(double mean, double standardDeviation, double groupStandardDeviation) -> double
+Axiotypic.Bayesian.ValidationUnit.NormalLogDensity(System.ReadOnlySpan<double> means, double standardDeviation, double groupStandardDeviation) -> double
 Axiotypic.Bayesian.ValidationUnit.Observations.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Bayesian.ValidationUnit.Rows.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Bayesian.ValidationUnit.Unit.get -> int

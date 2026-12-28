@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
+    <Compile Include="../Axiotypic.Learning.Tests/SavedFiles.cs" Link="SavedFiles.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../../../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
              Link="ReferenceValues/linear_models.json" CopyToOutputDirectory="PreserveNewest" />

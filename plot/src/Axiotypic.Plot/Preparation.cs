@@ -161,6 +161,24 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         }
     }
 
+    // Tables contain only complete rows. The channels used to draw them retain the original row numbers.
+    private static PreparedColumn<T> KeepRows<T>(string name, Column<T> column, ImmutableArray<RowRun> runs, int count)
+        where T : notnull
+    {
+        if (count == column.Values.Length)
+        {
+            return new(name, column);
+        }
+
+        var kept = ImmutableArray.CreateBuilder<T>(count);
+        foreach (var run in runs)
+        {
+            kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
+        }
+
+        return new(name, column.WithValues(kept.MoveToImmutable()));
+    }
+
     private static ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)
         where TX : notnull
         where TY : notnull
