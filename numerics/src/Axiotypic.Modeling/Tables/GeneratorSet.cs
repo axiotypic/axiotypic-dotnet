@@ -32,14 +32,47 @@ public sealed class GeneratorSet
         }
 
         var maximal = new List<Generator>();
+        var containing = new Dictionary<string, List<Generator>>(StringComparer.Ordinal);
         foreach (var generator in ordered)
         {
-            // Equal-size duplicates are already gone. Only earlier, larger sets can contain this one.
-            if (!maximal.TakeWhile(g => g.Axes.Count > generator.Axes.Count).Any(g => g.Contains(generator)))
-                maximal.Add(generator);
+            if (Covered(generator, containing))
+                continue;
+
+            maximal.Add(generator);
+            foreach (var axis in generator.Axes)
+            {
+                if (!containing.TryGetValue(axis.Name, out var matches))
+                    containing.Add(axis.Name, matches = []);
+                matches.Add(generator);
+            }
         }
 
         return new GeneratorSet([.. maximal]);
+    }
+
+    // A superset must contain every axis. Search only the shortest list of possible matches.
+    private static bool Covered(Generator generator, Dictionary<string, List<Generator>> containing)
+    {
+        if (!containing.TryGetValue(generator.Axes[0].Name, out var candidates))
+            return false;
+        for (var i = 1; i < generator.Axes.Count; i++)
+        {
+            if (!containing.TryGetValue(generator.Axes[i].Name, out var matches))
+                return false;
+            if (matches.Count < candidates.Count)
+                candidates = matches;
+        }
+
+        // Duplicates are already gone and larger sets precede smaller ones in each list.
+        foreach (var other in candidates)
+        {
+            if (other.Axes.Count == generator.Axes.Count)
+                break;
+            if (other.Contains(generator))
+                return true;
+        }
+
+        return false;
     }
 
     private static int Compare(Generator left, Generator right)
