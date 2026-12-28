@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
+    <ProjectReference Include="../Axiotypic.Learning.Explainability/Axiotypic.Learning.Explainability.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Trees.Tests" />
   </ItemGroup>
 </Project>

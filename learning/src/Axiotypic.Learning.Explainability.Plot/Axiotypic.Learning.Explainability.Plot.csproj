@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Waterfall and distribution plots of contributions to fitted predictions.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Learning.Explainability/Axiotypic.Learning.Explainability.csproj" />
+    <ProjectReference Include="../Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Axiotypic.Learning.Explainability/CompensatedTotal.cs" Link="Shared/CompensatedTotal.cs" />
+  </ItemGroup>
+</Project>

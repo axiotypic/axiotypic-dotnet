@@ -28,6 +28,29 @@ public sealed class Axis
     /// <summary>Makes an axis with one equally spaced position per category, in declared or first appearance order.</summary>
     public static Axis Category() => new(null, null, kind: ScaleKind.Category);
 
+    /// <summary>Makes a UTC time axis with calendar ticks and limits from the data.</summary>
+    /// <remarks>Use DateTimeOffset, DateTime of kind Utc or DateTime64. Equal instants share a position.</remarks>
+    public static Axis Utc() => new(null, null, kind: ScaleKind.Utc);
+
+    /// <summary>Makes a UTC time axis with fixed inclusive limits. Use <see cref="Reverse"/> to reverse its direction.</summary>
+    /// <remarks>Each limit can be a DateTimeOffset, a DateTime of kind Utc or a DateTime64.</remarks>
+    /// <exception cref="ArgumentException">A limit is not an instant or the end does not follow the start.</exception>
+    public static Axis Utc<TStart, TEnd>(TStart start, TEnd end)
+        where TStart : struct
+        where TEnd : struct
+    {
+        // Infer the two types independently. Otherwise a mixed pair can silently convert a wall time
+        // to DateTimeOffset with the local machine's offset before we have a chance to reject it.
+        var first = UtcInstant.Ticks(start, nameof(start));
+        var last = UtcInstant.Ticks(end, nameof(end));
+        if (last <= first)
+        {
+            throw new ArgumentException("The end of a UTC axis must be later than its start.", nameof(end));
+        }
+
+        return new(new Domain<long>(new(first, last)), null, kind: ScaleKind.Utc);
+    }
+
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
     public Axis Reverse() => new(Domain, Title, !Reversed, Kind);
 

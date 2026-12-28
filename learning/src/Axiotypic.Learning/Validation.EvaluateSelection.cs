@@ -221,6 +221,7 @@ public static partial class Validation
         }
 
         var selections = new FoldSelection[outerSplit.Folds];
+        scoring.Scores?.Progress?.Begin(outerSplit.Folds, plans.Length, nested: true);
         // Outer rows can have different cutoffs. Score their actual decisions, including in the pooled score.
         double[]? decisions = null;
         var outerScoring = scoring;
@@ -260,7 +261,7 @@ public static partial class Validation
                 }
 
                 var (index, _, scores) = Compare<TPlan, TModel>(plans, inner, split.Folds, y, local,
-                    settings, InnerFit, keepModels: false, cancellationToken);
+                    settings, InnerFit, keepModels: false, search: fold, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = NameFailure(index, "when refitting and predicting the outer test rows",
                     () => foldFitOf(plans[index])(fold, training, y, test, settings, measurements), cancellationToken);

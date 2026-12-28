@@ -101,6 +101,7 @@ internal static class TableEmitter
             ScaleKind.Linear => "linear",
             ScaleKind.Log10 => "log10",
             ScaleKind.SquareRoot => "square root",
+            ScaleKind.Utc => "UTC",
             ScaleKind.Category => "category",
             ScaleKind.Ordinal => "ordinal",
             _ => throw new NotSupportedException($"{scale.Kind}"),
@@ -115,7 +116,8 @@ internal static class TableEmitter
             return $"{kind} [{string.Join(", ", scale.Categories)}]{Quote(", ", scale.Title)}";
         }
 
-        var limits = scale.Domain is { } domain ? $"from {domain.Start} to {domain.End}" : "with no limits";
+        string Limit(ExactNumber value) => scale.Kind == ScaleKind.Utc ? UtcInstant.Describe(value) : value.ToString();
+        var limits = scale.Domain is { } domain ? $"from {Limit(domain.Start)} to {Limit(domain.End)}" : "with no limits";
         return $"{kind} {limits}{Quote(", ", scale.Title)}{(scale.HasColumnTitle ? " from a column" : "")}";
     }
 
@@ -155,9 +157,13 @@ internal static class TableEmitter
             : typeof(T).Name;
         var values = column.Values.Values.Select((value, row) =>
             column.Values.IsValid(row) ? Format(value) : "missing");
-        string? Format(T value) => value is IFormattable number
-            ? number.ToString(format, CultureInfo.InvariantCulture)
-            : Convert.ToString(value, CultureInfo.InvariantCulture);
+        string? Format(T value) => value switch
+        {
+            DateTimeOffset instant => instant.ToString("O", CultureInfo.InvariantCulture),
+            DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
+            IFormattable number => number.ToString(format, CultureInfo.InvariantCulture),
+            _ => Convert.ToString(value, CultureInfo.InvariantCulture),
+        };
 
         return $"{column.Name} ({type}{Quote(", named ", column.Values.Name)}): {string.Join(", ", values)}".TrimEnd();
     }

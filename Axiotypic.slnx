@@ -13,11 +13,14 @@
     <Project Path="causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <Project Path="causal/src/Axiotypic.Causal.Modeling/Axiotypic.Causal.Modeling.csproj" />
     <Project Path="causal/src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
+    <Project Path="causal/src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Samples.Tests/Axiotypic.Causal.Samples.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Modeling.Tests/Axiotypic.Causal.Modeling.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Modeling.FSharp.Tests/Axiotypic.Causal.Modeling.FSharp.Tests.fsproj" />
     <Project Path="causal/test/Axiotypic.Causal.Plot.Tests/Axiotypic.Causal.Plot.Tests.csproj" />
+    <Project Path="causal/test/Axiotypic.Causal.Regression.Tests/Axiotypic.Causal.Regression.Tests.csproj" />
+    <Project Path="causal/test/Axiotypic.Causal.Regression.FSharp.Tests/Axiotypic.Causal.Regression.FSharp.Tests.fsproj" />
     <Project Path="causal/test/Axiotypic.Causal.FSharp.Tests/Axiotypic.Causal.FSharp.Tests.fsproj" />
     <Project Path="causal/benchmarks/Axiotypic.Causal.Benchmarks/Axiotypic.Causal.Benchmarks.csproj" />
   </Folder>
@@ -33,6 +36,11 @@
     <Project Path="commandline/test/Axiotypic.CommandLine.Tests/Axiotypic.CommandLine.Tests.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Content/">
+    <Project Path="content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <Project Path="content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj" />
+    <Project Path="content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj" />
   </Folder>
   <Folder Name="/Core/">
     <Project Path="core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
@@ -73,6 +81,7 @@
   <Folder Name="/Learning/">
     <Project Path="learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj" />
     <Project Path="learning/src/Axiotypic.Learning.Explainability/Axiotypic.Learning.Explainability.csproj" />
+    <Project Path="learning/src/Axiotypic.Learning.Explainability.Plot/Axiotypic.Learning.Explainability.Plot.csproj" />
     <Project Path="learning/src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
     <Project Path="learning/src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj" />
     <Project Path="learning/src/Axiotypic.Learning.MLNet/Axiotypic.Learning.MLNet.csproj" />
@@ -81,6 +90,7 @@
     <Project Path="learning/src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Tests/Axiotypic.Learning.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Explainability.Tests/Axiotypic.Learning.Explainability.Tests.csproj" />
+    <Project Path="learning/test/Axiotypic.Learning.Explainability.Plot.Tests/Axiotypic.Learning.Explainability.Plot.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Modeling.Tests/Axiotypic.Learning.Modeling.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Bayesian.Tests/Axiotypic.Learning.Bayesian.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.MLNet.Tests/Axiotypic.Learning.MLNet.Tests.csproj" />
@@ -89,6 +99,7 @@
     <Project Path="learning/test/Axiotypic.Learning.Trees.Tests/Axiotypic.Learning.Trees.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.FSharp.Tests/Axiotypic.Learning.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.Learning.Explainability.FSharp.Tests/Axiotypic.Learning.Explainability.FSharp.Tests.fsproj" />
+    <Project Path="learning/test/Axiotypic.Learning.Explainability.Plot.FSharp.Tests/Axiotypic.Learning.Explainability.Plot.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.Learning.Modeling.FSharp.Tests/Axiotypic.Learning.Modeling.FSharp.Tests.fsproj" />
     <Project Path="learning/test/Axiotypic.Learning.Bayesian.FSharp.Tests/Axiotypic.Learning.Bayesian.FSharp.Tests.fsproj" />
     <Project Path="learning/benchmarks/Axiotypic.Learning.Benchmarks/Axiotypic.Learning.Benchmarks.csproj" />

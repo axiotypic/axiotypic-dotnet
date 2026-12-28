@@ -32,6 +32,20 @@ public sealed class MethodSpecTests
     }
 
     [Fact]
+    public void AMethodCanSayThatItsStreamsAreUnknown()
+    {
+        var method = MethodSpec.Create("m", "k", 1, "e").WithUnknownStreams();
+        Assert.True(method.IsRandomized);
+        Assert.Null(method.FindStreams(4101));
+
+        // New settings keep that, and the last statement about the streams counts.
+        Assert.True(method.WithSettings(MethodValues.Empty.With("n", 1)).IsRandomized);
+        var known = method.WithStreams(RandomStreamOperation.BayesianFit, 4);
+        Assert.Equal(new PhiloxStreamRange(1, RandomStreamOperation.BayesianFit, 4), known.FindStreams(1));
+        Assert.Null(known.WithUnknownStreams().FindStreams(1));
+    }
+
+    [Fact]
     public void EachPartIsCopied()
     {
         string[] ids = ["a", "b"];

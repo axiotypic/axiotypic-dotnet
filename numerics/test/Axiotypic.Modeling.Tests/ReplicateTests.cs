@@ -87,6 +87,83 @@ public sealed class ReplicateTests
         Assert.All(issues, issue => Assert.Contains("as 'two chains' did for 'original'", issue.Message, StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(4101)]
+    [InlineData(9203)]
+    public void UnknownStreamsBlockOnlyTheMethodThatDrawsRandomNumbers(ulong seed)
+    {
+        // A sampler with its own seed can draw the same numbers whatever the seed of the request.
+        var plan = UnknownPlan();
+        var request = Replicate(OriginalRun(plan), seed);
+        Assert.Empty(request.Parent!.Streams);
+        var check = plan.Check(Data(Replication), request);
+        var issue = Assert.Single(check.Issues);
+        Assert.Equal((StreamIdentityUnknown, IssueScope.Method, true, Nuts), (issue.Code, issue.Scope, issue.IsBlocking, issue.MethodId));
+        Assert.EndsWith("as 'nuts' did for 'original', because the plan does not say which ones it draws.", issue.Message, StringComparison.Ordinal);
+        check.ThrowIfInvalid();
+
+        var bound = plan.Bind(Data(Replication), request);
+        Assert.Equal((false, true), (bound.IsBlocked(Wald), bound.IsBlocked(Nuts)));
+        Assert.Throws<ArgumentException>("methodId", () => MethodOutcome.Succeeded(bound, Nuts, [NutsEffect()]));
+        Assert.Equal(StreamIdentityUnknown, Assert.Single(Finish(bound, MethodOutcome.Blocked(bound, Nuts, issue.Message)).Notes).Code);
+    }
+
+    [Fact]
+    public void UnknownStreamsMatterOnlyIfAnEarlierMethodDrewRandomNumbers()
+    {
+        // A first study has nothing to compare, and an earlier run in which only the Wald method started drew nothing.
+        var plan = UnknownPlan();
+        var bound = plan.Bind(Data(Original, "original"), OriginalRequest);
+        Assert.Empty(bound.Notes);
+        var original = Finish(bound, MethodOutcome.Failed(bound, Wald, "r"), MethodOutcome.Blocked(bound, Nuts, "r"));
+        Assert.Empty(plan.Check(Data(Replication), Replicate(original, 4101)).Issues);
+
+        // One that failed can have drawn some.
+        original = Finish(bound, MethodOutcome.Failed(bound, Nuts, "r"));
+        Assert.Equal([StreamIdentityUnknown], Codes(plan.Check(Data(Replication), Replicate(original, 9203))));
+    }
+
+    [Fact]
+    public void AMethodWithKnownStreamsCannotBeComparedWithUnknownOnes()
+    {
+        // The later plan states the streams that the earlier one did not.
+        var request = Replicate(OriginalRun(UnknownPlan()), 9203).WithPlanChange(PlanChangeKind.PlannedAmendment, "r");
+        var issues = Plan().Check(Data(Replication), request).Issues;
+        Assert.Equal([(PlanChanged, null), (StreamIdentityUnknown, Nuts)], issues.Select(issue => (issue.Code, issue.MethodId)));
+        Assert.EndsWith("because the earlier plan does not say which ones that method drew.", issues[1].Message, StringComparison.Ordinal);
+
+        // The bootstrap could share numbers with the sampler. With its old seed it certainly shares some with itself.
+        var plan = UnknownPlan().WithMethod(MethodSpec.Create("bootstrap", "k", 1, Effect).WithStreams(RandomStreamOperation.RegressionParametricBootstrap, 9));
+        var bound = plan.Bind(Data(Original, "original"), OriginalRequest);
+        var original = Finish(bound, MethodOutcome.Failed(bound, Nuts, "r"), MethodOutcome.Failed(bound, "bootstrap", "r"));
+        Assert.Equal([(StreamIdentityUnknown, Nuts), (StreamIdentityUnknown, "bootstrap")], Found(9203));
+        Assert.Equal([(StreamIdentityUnknown, Nuts), (StreamOverlap, "bootstrap")], Found(4101));
+
+        IEnumerable<(RunIssueCode, string?)> Found(ulong seed) =>
+            plan.Check(Data(Replication), Replicate(original, seed)).Issues.Select(issue => (issue.Code, issue.MethodId));
+    }
+
+    [Fact]
+    public void TwoPlansThatDisagreeAboutRandomNumbersCannotBeCompared()
+    {
+        // The sampler of this plan states no streams, which says that it draws no random numbers.
+        var silent = PlanDifferenceTests.Change((",\n      \"streams\": " + PlanDifferenceTests.NutsStreams, ""));
+        foreach (var (earlier, later) in new[] { (silent, Plan()), (Plan(), silent), (silent, UnknownPlan()) })
+        {
+            var issues = Check(OriginalRun(earlier), later);
+            Assert.Equal([(PlanChanged, null), (StreamIdentityUnknown, Nuts)], issues.Select(issue => (issue.Code, issue.MethodId)));
+            Assert.EndsWith("because only one of the two plans says that this method draws any.", issues[1].Message, StringComparison.Ordinal);
+        }
+
+        // If it never started, it drew nothing. A method of another kind can draw random numbers where the earlier one did not.
+        var bound = silent.Bind(Data(Original, "original"), OriginalRequest);
+        Assert.Equal([PlanChanged], Check(Finish(bound, MethodOutcome.Blocked(bound, Nuts, "r")), Plan()).Select(issue => issue.Code));
+        Assert.Equal([PlanChanged], Check(OriginalRun(silent), PlanDifferenceTests.Change(("\"nuts-logit\"", "\"other\""))).Select(issue => issue.Code));
+
+        static IReadOnlyList<RunIssue> Check(RunRecord original, AnalysisPlan plan) => plan.Check(Data(Replication),
+            Replicate(original, 9203).WithPlanChange(PlanChangeKind.PlannedAmendment, "r")).Issues;
+    }
+
     [Fact]
     public void ACopyWithNewKeysAndOrderIsSuspected()
     {
@@ -286,11 +363,14 @@ public sealed class ReplicateTests
         Assert.Empty(Plan().Check(Data(Original, "second"), request).Issues);
     }
 
-    internal static RunRecord OriginalRun()
+    internal static RunRecord OriginalRun(AnalysisPlan? plan = null)
     {
-        var bound = Plan().Bind(Data(Original, "original"), OriginalRequest);
+        var bound = (plan ?? Plan()).Bind(Data(Original, "original"), OriginalRequest);
         return Finish(bound, MethodOutcome.Succeeded(bound, Wald, [WaldEffect()]), MethodOutcome.Succeeded(bound, Nuts, [NutsEffect()]));
     }
+
+    /// <summary>The plan of the example, whose sampler has unknown streams.</summary>
+    internal static AnalysisPlan UnknownPlan() => PlanDifferenceTests.Change((PlanDifferenceTests.NutsStreams, "\"unknown\""));
 
     /// <summary>The plan of the example with a new name and a wider prior.</summary>
     internal static AnalysisPlan ChangedPlan() => PlanDifferenceTests.Change(("task-success-v1", "task-success-v2"),

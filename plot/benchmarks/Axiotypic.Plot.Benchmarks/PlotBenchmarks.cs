@@ -22,19 +22,24 @@ public class PlotBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var dose = new double[Points];
-        var response = new double[Points];
-        for (var i = 0; i < Points; i++)
+        _figure = CreateFigure(Points).Prepare();
+        _layout = Layout();
+    }
+
+    internal static Figure CreateFigure(int count)
+    {
+        var dose = new double[count];
+        var response = new double[count];
+        for (var i = 0; i < count; i++)
         {
-            dose[i] = 10.0 * i / (Points - 1);
+            dose[i] = 10.0 * i / (count - 1);
             response[i] = (2 * dose[i]) + Math.Sin(i);
         }
 
         var panel = Plots.Points(dose, response)
             .WithX(Axis.Linear().WithTitle("Dose"))
             .WithY(Axis.Linear().WithTitle("Response"));
-        _figure = Figure.Single(panel).WithTitle("Response by dose").Prepare();
-        _layout = Layout();
+        return Figure.Single(panel).WithTitle("Response by dose");
     }
 
     [Benchmark]

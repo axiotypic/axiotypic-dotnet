@@ -51,7 +51,7 @@ public class SharedGridTests
         var grid = Figure.Grid(1, 2, left, right).WithSharedX().Prepare();
 
         // The ten-character label is wider than the other panel's title and short ticks together.
-        var layout = FigureLayout.Create(grid, new(232, 160), new FixedTextMeasurer(), out var faults);
+        var layout = FigureLayout.Create(grid, new(232, 160), new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
         Assert.Empty(faults);
         Assert.NotNull(layout);
         Assert.All(layout.Panels, panel => Assert.Equal(8 + 60 + 9, panel.PlotArea.X - panel.Bounds.X));
@@ -65,7 +65,7 @@ public class SharedGridTests
         var right = Plots.Points([0, 1], [0, 1]);
         var grid = Figure.Grid(1, 2, left, right).WithSharedY().Prepare();
 
-        var layout = FigureLayout.Create(grid, new(328, 52), new FixedTextMeasurer(), out var faults);
+        var layout = FigureLayout.Create(grid, new(328, 52), new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken);
         Assert.Empty(faults);
         Assert.NotNull(layout);
         Assert.Equal(layout.Panels[0].PlotArea.Bottom, layout.Panels[1].PlotArea.Bottom);

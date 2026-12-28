@@ -98,4 +98,10 @@ public enum RunIssueCode
 
     /// <summary>The request repeats a run on other rows. A value, a key or the order of the rows differs.</summary>
     ReplayRowsChanged,
+
+    /// <summary>
+    /// The check cannot tell whether a method would draw some of the random numbers of the run that the study replicates. One
+    /// of the two plans does not say which ones its method draws, or only one of them says that the method draws any.
+    /// </summary>
+    StreamIdentityUnknown,
 }

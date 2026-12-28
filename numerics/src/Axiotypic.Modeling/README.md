@@ -388,6 +388,12 @@ plan = plan
         .WithStreams(RandomStreamOperation.BayesianFit, 4));
 ```
 
+**State the streams of every method that draws random numbers.** A method with neither `WithStreams` nor
+`WithUnknownStreams` counts as one that draws none. Nothing can check that. If you leave the streams out of a sampler, two
+studies can use the same seed, and the check gives no warning. Use `WithUnknownStreams` for a sampler with its own
+generator or its own seed. A replication of a run with random methods then blocks that sampler. The methods that draw no
+random numbers can run.
+
 Modeling runs no method. Run each one yourself with the settings of the plan, then record its outcome. `Finish` makes a
 `RunRecord`, which holds the plan, the request and the answers, and no rows. This example fits the first method with
 [Axiotypic.Numerics.Regression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/src/Axiotypic.Numerics.Regression).
@@ -488,6 +494,7 @@ Each issue has a `Scope`, which says what it stops.
 | `PlanChangeUnexplained` | `Plan` | The first study had another plan, and the request does not say why. `Bind` throws. |
 | `PlanUnchanged` | `Plan` | The request says why the plan was changed, and it was not. `Bind` throws. |
 | `StreamOverlap` | `Method` | The method would draw some of the random numbers of the first run again. Use another seed. The other methods can run. |
+| `StreamIdentityUnknown` | `Method` | The check cannot tell whether the method would draw some of the random numbers of the first run again. The methods that draw none can run. |
 | `PlanChanged` | `Comparison` | The two studies have different plans, and the request says why. Every method can run. |
 | `SuspectedReuse` | `Comparison` | The two studies have the same counts. Every method can run. Find out why before you compare the studies as independent. |
 | `ReuseNotChecked` | `Comparison` | The plan has no grid, or the first plan did not describe the same one. The check can miss a copy, such as one with other keys or another order. This is a note and blocks nothing. |
@@ -496,6 +503,9 @@ Each issue has a `Scope`, which says what it stops.
   counts by chance. The check does not find a copy with one count changed, or a person who took part in both studies.
 - **Two studies need different random numbers.** With the same seed, the random errors of a sampler can be alike in
   both. A comparison that treats them as independent then states the wrong uncertainty.
+- **Another seed does not help if the streams are unknown.** The check then blocks each random method that it cannot
+  compare. If only the earlier sampler had unknown streams, that is every random method of the new study. The check also
+  blocks a method that draws random numbers in only one of the two plans, if its name and kind are the same.
 - **The check looks at one earlier run.** If that run was itself a replication, compare with the first study separately.
 - **The new record says what it replicates.** `record.Request.Parent` has the name, the fingerprints and the streams of
   the first study, its plan, and your statement. It has none of the estimates. Nothing checks the statement.

@@ -997,6 +997,60 @@ For a custom measure, give `ValidationScore` a unique name, a `RegressionMetric`
 Use `ScoreInput.Probabilities` if the metric needs probabilities. A classifier supplies 1 for the positive label and
 0 for the other. Use `ValidationScore.FromRanking` to compute a custom measure from the shared `ScoreRanking`.
 
+### Follow validation progress
+
+Give a `ValidationScores` request a fresh `ValidationProgress` for each call. The same option works for dense,
+sparse and text plans. `WithWeights` keeps the monitor. Without a monitor, validation collects no progress counts.
+
+For example, test the two classifiers above with four outer folds and three inner folds. An application can run
+the synchronous call on a worker and read progress from a display timer. Here `token` is the caller's cancellation
+token. Keep the input rows and plans unchanged until the task ends.
+
+```csharp
+var progress = new ValidationProgress();
+var request = new ValidationScores(ValidationScore.LogLoss) { Progress = progress };
+var work = Task.Run(() => Validation.EvaluateSelection(request, plans, input, labels, folds,
+    _ => Splits.KFold(3, shuffle: false), options, token), token);
+var snapshot = progress.Read(); // The timer can repeat this call.
+var result = await work;
+```
+
+```fsharp
+open System.Threading.Tasks
+
+let progress = ValidationProgress()
+let request = ValidationScores(ValidationScore.LogLoss, Progress = progress)
+let evaluate () =
+    Validation.EvaluateSelection(request, plans, input, labels, folds,
+        (fun _ -> Splits.KFold(3, shuffle = false) :> ValidationSplit), options, token)
+let work = Task.Run(evaluate, token)
+let snapshot = progress.Read() // The timer can repeat this call.
+// In a task expression, use let! result = work.
+```
+
+Each read copies the latest counts. Before the first split is ready, the counts are zero and `Searches` is empty.
+A fold counts once its predictions and all requested fold scores are ready. A reader can skip any number of updates.
+
+| Call | What `CompletedFolds` and `FoldCount` count | What `Searches` contains |
+| --- | --- | --- |
+| `CrossValidate` | Folds of the fixed plan | No entries |
+| `SelectBest` | Folds across all candidates, so two plans on four folds give eight | One search, including the final refit on all rows |
+| `EvaluateSelection` | Outer folds only, four in this example | One search per outer fold, in fold order |
+
+In this example, each outer fold tests two candidates on three inner folds and refits its winner once. Several
+outer folds can run at once. Read `snapshot.Searches[i]` for outer fold `i`. Its `CandidateIndex` is null while it
+waits, then gives the zero-based index of the last candidate started. Its `CompletedFolds` starts over for each
+candidate. `FoldCount` can differ between searches if the inner split depends on the training rows.
+
+`RefitStarted` and `RefitCompleted` track the winner's fit separately. An outer fold still has to predict and score
+after the fit. Even when all folds have finished, pooled scoring can fail. Only the returned result gives the
+scores and choices. A failure or cancellation leaves the latest counts available.
+
+To stop the run, cancel the source of `token` and await the task. Validation passes the token into fits. A custom
+prediction or score can delay cancellation until it returns. Code that does expensive work can check the same token
+itself. Validation waits for active workers and returns no partial result. If a fold also fails, its error takes
+precedence over cancellation.
+
 ## Score yes-or-no predictions
 
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a

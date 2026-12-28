@@ -22,6 +22,14 @@ public sealed class PlotSampleTests
         CheckBothAsync("OrderedCounts", Gallery.stages(), "Responses by stage", "stage categories include 40, 10, 70.");
 
     [Fact]
+    public Task UtcAxis() =>
+        CheckBothAsync(
+            "UtcAxis",
+            Gallery.utc(),
+            "Plot",
+            "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
+
+    [Fact]
     public Task NonlinearAxes() =>
         CheckBothAsync(
             "NonlinearAxes",

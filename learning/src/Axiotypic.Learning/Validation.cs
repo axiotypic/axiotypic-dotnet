@@ -186,8 +186,9 @@ public static partial class Validation
     // A failure then names the plan and the fold, and a score of NaN is a failure.
     private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, Scoring scoring,
         FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken,
-        FoldSelection[]? selections = null)
+        FoldSelection[]? selections = null, int? search = null)
     {
+        var progress = scoring.Scores?.Progress;
         // A threshold is common to all folds. Defer their scores until the pooled probabilities are available.
         var deferred = scoring.Search is null ? null : new int[folds][];
         var details = deferred is null && scoring.Scores is { } measures
@@ -242,10 +243,10 @@ public static partial class Validation
         // Reduce in source order after all disjoint writes have completed.
         cancellationToken.ThrowIfCancellationRequested();
         int[] heldOut = [.. Enumerable.Range(0, rows).Where(row => assignments[row] != FoldAssignment.NotHeldOut)];
-        if (scoring.Search is { } search)
+        if (scoring.Search is { } thresholdSearch)
         {
             return NameFailure(planIndex!.Value, "when choosing the threshold", () =>
-                ScoreThresholds(search, targets, predictions, scoring.ScoreWeights, assignments, heldOut,
+                ScoreThresholds(thresholdSearch, targets, predictions, scoring.ScoreWeights, assignments, heldOut,
                     deferred!, run.Seed!.Value, cancellationToken), cancellationToken);
         }
 
@@ -287,6 +288,7 @@ public static partial class Validation
             scores[fold] = deferred is null
                 ? Score(planIndex, place, () => EvaluateFold(fold), cancellationToken)
                 : NameFailure(planIndex!.Value, place, () => EvaluateFold(fold), cancellationToken);
+            progress?.CompleteFold(search);
         }
 
         double EvaluateFold(int fold)
@@ -313,7 +315,7 @@ public static partial class Validation
                 }
             }
 
-            var measurements = details?.StartFold(fold);
+            var measurements = details?.StartFold(fold, selections is null ? null : progress);
             var (model, estimates) = fitAndPredict(fold, trainRows, trainTargets, testRows, fitOptions, measurements);
             cancellationToken.ThrowIfCancellationRequested();
             if (models is not null)

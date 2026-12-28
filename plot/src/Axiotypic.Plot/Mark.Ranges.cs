@@ -17,7 +17,7 @@ public static partial class Mark
 
     /// <summary>Fills between two piecewise linear boundaries. A missing value breaks both boundaries.</summary>
     /// <remarks>
-    /// Complete rows must have strictly increasing numeric positions and a lower value at most equal to the upper value.
+    /// Complete rows must have strictly increasing numeric or UTC positions and a lower value at most equal to the upper value.
     /// A single interval contributes to the limits and table but has no area to fill.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A column is null.</exception>

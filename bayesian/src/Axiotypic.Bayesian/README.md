@@ -74,6 +74,7 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
+Run the [Globe sample in C# or F#](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe).
 See the [F# version with predictions][fsharp-globe], [how to read the table](#read-a-summary-table) and the
 [checks against exact results][globe-tests].
 
@@ -1791,17 +1792,32 @@ from posterior summaries. To skip adaptation entirely, construct a fixed-step tr
 for adapting the step size. The mean acceptance of the retained draws can differ. At the default 500 warm-up
 transitions, diagonal mass adaptation ends after transition 450. The last 50 adjust only the step size.
 
-Start with 0.9 and [check the retained draws](#check-convergence-and-sampling-precision). If you see divergences,
-try `TargetAcceptance = 0.95`. A higher target usually gives smaller steps and more gradient evaluations per draw.
-If divergences persist or the chains disagree, check the scales and consider a different parameterization. For a
-model with consistently good diagnostics, compare 0.8 across several seeds if sampling cost matters. Check bulk
-and tail effective sample sizes for the quantities you use. The [benchmark][acceptance-study] compares all three
-targets on hierarchical and nonlinear models.
+Start with 0.9 and [check the retained draws](#check-convergence-and-sampling-precision). If a transition diverges,
+try 0.95. Smaller steps can help, but usually cost more gradient evaluations and may hit the depth limit more often.
+For a consistently reliable fit, try 0.8 if speed matters. Change just the target for each comparison.
 
-[acceptance-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/notes/performance/nuts-target-acceptance/README.md
+```csharp
+var baseline = new NutsOptions(Seed: 412) { TargetAcceptance = 0.9 };
+var original = model.Sample(baseline);
+var trial = model.Sample(baseline with { TargetAcceptance = 0.95 });
+var before = original.CheckSampling();
+var after = trial.CheckSampling();
+```
 
-The previous default was 0.8. Changing it can change the draws for the same seed. Set `TargetAcceptance = 0.8`
-explicitly to keep the former setting. Saved fits retain their recorded target. Recompile callers that omit
+Repeat with several seeds, matching the seed, starts, warm-up and draw counts within each pair. Inspect both
+`Findings` and `Unavailable`. Look for fewer divergences without new depth, energy, R-hat or ESS warnings.
+Compare estimates and tail probabilities against a reference when available, allowing for Monte Carlo error.
+Compare bulk and tail ESS per second for the quantities you report on reliable fits.
+
+If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model.
+Center and scale predictors with very different units. For weakly informed groups, try a standard normal deviation
+multiplied by the group scale. In the [comparison across datasets][acceptance-study], changing to this noncentered
+form helped more than raising the target. Even a fit with zero divergences can miss a tail.
+
+[acceptance-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/notes/performance/nuts-target-acceptance/Replication.md
+
+Pin the target used by an existing analysis, for example `TargetAcceptance = 0.8` for the previous default.
+Changing it can change the draws for the same seed. Saved fits retain their recorded target. Recompile callers that omit
 `targetAcceptance` on either warm-up method to pick up the new optional argument.
 
 ## Adapt the diagonal mass and run independent chains

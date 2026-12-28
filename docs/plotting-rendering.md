@@ -137,7 +137,7 @@ supply prediction grids, draws, weights and labeled intervals.
    inside their ownership contracts. Never retain a span, tensor view or returned pooled buffer.
 2. **Distinguish storage from scale.** Read the category and measurement schema before interpreting a
    number. `DateTime64` implements integer arithmetic but represents Unix milliseconds. Map instants
-   using UTC ticks with explicit label zones. Keep a wall-clock `DateTime` distinct from an instant.
+   using UTC ticks and UTC labels. Keep a wall-clock `DateTime` distinct from an instant.
    Require a zone and an ambiguity policy when converting. A `DateOnly` can represent a calendar day
    even though it has no series tag. Support arrays independently of `Series<T>.IsSupported`.
 3. **Constrain the operation.** Use [.NET generic math](https://learn.microsoft.com/en-us/dotnet/standard/generics/math)
@@ -224,10 +224,19 @@ seamless translucent fill. SVG and raster output replay the same path with the l
 
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Escalate precision or add an explicit
-offset if adjacent labels coincide. Calendar ticks advance calendar units in the display zone. Test repeated local
-times at daylight-saving transitions. Make culture, time zone, number format and theme explicit inputs. Use invariant
+offset if adjacent labels coincide. Make culture, number format and theme explicit inputs. Use invariant
 formatting for SVG geometry independently of display labels. Style precedence runs from theme through figure, panel and
 layer to point overrides. Build legends from the resolved scale so repeated layers share entries.
+
+**UTC scales.** Keep UTC ticks as integers through domain selection and clipping. Scale by elapsed time,
+so successive calendar months can have different widths. Try Gregorian year and month boundaries for long
+spans and aligned weeks, days or clock units down to 100 ns for shorter spans. Measure the labels and try
+coarser intervals when space is tight. Include the date on clock labels that cross midnight. Use the requested
+Gregorian culture or the invariant culture if the requested calendar differs. The host time zone plays no part.
+
+Project equal instants to the same point and report `PrecisionLoss` when distinct visible ticks coincide
+after projection. Invert the page fraction exactly and round to the nearest UTC tick with ties to even.
+Keep the original offsets in the [forecast table](../plot/test/Axiotypic.Plot.Tests/ExpectedText/utc.txt).
 
 **Nonlinear scales.** Clip segments in data units and connect the projected vertices. Project ticks and marks
 with the same function. On a base-10 log axis use powers of ten, skipping decades when space is tight. On a
@@ -343,6 +352,40 @@ Antialiasing, varying styles and resolution all move these crossovers. Avoid a h
 Use [Drawing.Raster](drawing.md#bitmaps) for owned bitmaps, drawing into caller-owned pixels and
 [PNG encoding](drawing.md#png-encoding). A host can use the bitmap as a static preview
 when native Chart declines a panel. Keep the exact data and chart summary available separately.
+
+### Replacing a preview
+
+Give each request its own cancellation source and pixel buffer. On the display thread, make the new request
+current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, check
+the token before `Figure.Prepare()`. Preparation runs to completion. On the
+[measured scatter plot](../plot/benchmarks/Cancellation.md) it took about 1 ms. Layout took much longer.
+
+On a worker, pass the same token through layout and raster rendering. For example, with one pixel per
+logical unit and a buffer of `stride * height` bytes, the two calls in C# are
+
+```csharp
+var layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token);
+Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
+```
+
+The same calls in F# are
+
+```fsharp
+let layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token)
+Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken = token)
+```
+
+`TryLayout` takes the token after the culture and before the two outputs. For the default page, call
+`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
+Each layout call throws `OperationCanceledException` on cancellation. Layout checks between labels as
+well as during mark placement, so even an axis with many categories can stop before drawing.
+
+A canceled or failed render can leave some rows written.
+Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.
+
+On the display thread, check that the successful request is still current immediately before displaying it.
+Keep the check and the display together, with no intervening wait. A worker can finish just before cancellation
+and deliver its result after a newer one. If the display borrows the pixels, keep them until it releases them.
 
 ### Mixed SVG output
 

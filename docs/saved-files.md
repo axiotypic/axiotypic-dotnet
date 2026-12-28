@@ -1184,7 +1184,7 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
 | `methods` | Version 2 only. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
-| `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. |
+| `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
 - **Version 1 has no methods.** Its other fields are the same. The library writes version 2 and reads both.
 - **A plan can be incomplete.** A file with no `sample`, or with an empty `units` or `estimands`, loads. No study can be
@@ -1258,7 +1258,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
 | `environment` | The program that made the record: the version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor, and the size in bits of the widest vector that .NET used, or 0 for none. |
-| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked` or `streamOverlap`, because any other issue blocks the study. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
@@ -1308,7 +1308,7 @@ A study that replicates an earlier one has a `parent` in its `request`:
   "seed": "4101",
   "rowFingerprint": "rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
   "observedCellFingerprint": "observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
-  "randomizedMethods": ["nuts"],
+  "startedMethods": ["wald", "nuts"],
   "evidence": "Other schools and other pupils"
 }
 ```
@@ -1317,7 +1317,7 @@ A study that replicates an earlier one has a `parent` in its `request`:
 | --- | --- |
 | `study`, `revision`, `seed` | The name of the earlier study, the version of its data, and its seed |
 | `rowFingerprint`, `observedCellFingerprint` | The fingerprints in the earlier record |
-| `randomizedMethods` | The methods that started in the earlier run and draw random numbers, in the order of the earlier plan |
+| `startedMethods` | The methods that started in the earlier run, in the order of the earlier plan. That plan says which of them draw random numbers. |
 | `evidence` | Why the two studies are independent, in the words of a person. Nothing checks it. |
 | `planChange` | Why the two runs have different plans. It is present only if they do. |
 
@@ -1343,8 +1343,12 @@ A changed plan adds this to `parent`:
 - **The reader makes the comparison again.** Two different plans need the note `planChanged`. Two equal fingerprints need
   `suspectedReuse`. Otherwise `reuseNotChecked` is needed if the plan has no grid, or if a copy would not have the same
   observed cells under both plans. That is so if the plans differ in a column of counts, in a column of the grid or its
-  type, in the levels of the group, or in the unit of the number. A method that would share streams with the earlier run
-  needs `streamOverlap`, and it has the status `blocked` or `notAttempted`. The two studies need different names.
+  type, in the levels of the group, or in the unit of the number. The two studies need different names.
+- **The reader compares the streams again.** A method that would share streams with the earlier run needs `streamOverlap`.
+  Any other method needs `streamIdentityUnknown` in three cases: its streams are unknown and a method that draws random
+  numbers started in the earlier run, or it draws random numbers and one that started had unknown streams, or a method with
+  its name and kind started and only one of the two plans says that it draws random numbers. A method with either note has
+  the status `blocked` or `notAttempted`.
 - **The file has no estimate from the earlier run.** It does not identify the file of the earlier record either.
 
 ## The rules in each format

@@ -210,7 +210,8 @@ public sealed class AnalysisPlan
     /// determine each estimand and whether each profile lies within the values observed. A method can need more than this, such
     /// as a design of full rank.
     /// <para>
-    /// For a request from <see cref="RunRequest.Replicate"/>, the check also compares the study with the earlier run.
+    /// For a request from <see cref="RunRequest.Replicate"/>, the check also compares the study with the earlier run. For one from
+    /// <see cref="RunRequest.Replay"/>, it requires the plan, the study and the rows of the record.
     /// </para>
     /// </remarks>
     /// <param name="data">The rows and units of the study.</param>

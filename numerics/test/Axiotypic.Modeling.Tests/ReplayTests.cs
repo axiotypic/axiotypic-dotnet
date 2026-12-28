@@ -37,8 +37,14 @@ public sealed class ReplayTests
         recount[4] = recount[4] with { Successes = 6 };
         var renamed = Original;
         renamed[4] = renamed[4] with { Id = "x" };
+
+        // These two rows have the same counts, so only their keys show that they were swapped.
+        var swapped = Original;
+        Assert.Equal((swapped[1].Successes, swapped[1].Trials), (swapped[3].Successes, swapped[3].Trials));
+        (swapped[1], swapped[3]) = (swapped[1] with { Id = swapped[3].Id }, swapped[3] with { Id = swapped[1].Id });
         foreach (var (cells, hint) in new[]
         {
+            (swapped, "with other row keys"),
             (recount, "The rows are not those"), (renamed, "with other row keys"), ([.. Original.Reverse()], "with other row keys"),
         })
         {

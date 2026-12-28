@@ -90,7 +90,8 @@ public sealed class Column<T>
     /// <summary>Says whether another column holds equal values in the same rows, with the same description.</summary>
     /// <remarks>
     /// The description is the name, the categories, their order and the value labels. Values are compared with their own
-    /// <c>Equals</c>. If there are categories, equal values must also belong to the same one, because a category set can
+    /// <c>Equals</c>. A DateTime must also have the same kind, and a DateTimeOffset the same offset.
+    /// If there are categories, equal values must also belong to the same one, because a category set can
     /// tell equal values apart, such as 0.0 and -0.0. For the same reason, equal categories must also have the same text.
     /// Two missing values are equal.
     /// </remarks>
@@ -118,7 +119,7 @@ public sealed class Column<T>
         for (var step = 0; step <= HashedSteps && Values.Length > 0; step++)
         {
             var row = (int)((long)(Values.Length - 1) * step / HashedSteps);
-            hash.Add(IsValid(row) ? EqualityComparer<T>.Default.GetHashCode(Values[row]) : 0);
+            hash.Add(IsValid(row) ? ValueHash(Values[row]) : 0);
         }
 
         return hash.ToHashCode();
@@ -148,7 +149,7 @@ public sealed class Column<T>
         {
             var isValid = IsValid(row);
             if (isValid != other.IsValid(row)
-                || (isValid && !EqualityComparer<T>.Default.Equals(Values[row], other.Values[row]))
+                || (isValid && !SameValue(Values[row], other.Values[row]))
                 || (isValid && _categoryOf?.Invoke(Values[row]) != other._categoryOf?.Invoke(other.Values[row])))
             {
                 return false;
@@ -157,6 +158,21 @@ public sealed class Column<T>
 
         return true;
     }
+
+    // A change of kind can invalidate a UTC coordinate. A change of offset changes the source table.
+    private static bool SameValue(T left, T right) => left switch
+    {
+        DateTime time when right is DateTime other => time.Kind == other.Kind && time == other,
+        DateTimeOffset instant when right is DateTimeOffset other => instant.EqualsExact(other),
+        _ => EqualityComparer<T>.Default.Equals(left, right),
+    };
+
+    private static int ValueHash(T value) => value switch
+    {
+        DateTime time => HashCode.Combine(time.Ticks, time.Kind),
+        DateTimeOffset instant => HashCode.Combine(instant.Ticks, instant.Offset),
+        _ => EqualityComparer<T>.Default.GetHashCode(value),
+    };
 
     // The interfaces with a type need an equatable T, so read the items without one.
     private static bool HasSameItems(object? first, object? second)

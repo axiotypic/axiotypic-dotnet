@@ -21,11 +21,11 @@ internal sealed partial class PanelPreparation
         var omitted = ImmutableArray.CreateBuilder<int>();
         var runs = FindRuns(data.Positions.Values.Length, Complete);
         var position = band
-            ? _x.BindNumeric(layer.Key!, data.Positions, runs)
+            ? _x.BindContinuous(layer.Key!, data.Positions, runs)
             : (horizontal ? _y : _x).Bind(layer.Key!, data.Positions, runs);
         var scale = horizontal ? _x : _y;
-        var lower = scale.BindNumeric(layer.Key!, data.Lower, runs);
-        var upper = scale.BindNumeric(layer.Key!, data.Upper, runs);
+        var lower = scale.BindContinuous(layer.Key!, data.Lower, runs);
+        var upper = scale.BindContinuous(layer.Key!, data.Upper, runs);
 
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
         var table = new PreparedTable([Keep("position", data.Positions), Keep("lower", data.Lower), Keep("upper", data.Upper)])
@@ -47,7 +47,7 @@ internal sealed partial class PanelPreparation
             }
 
             // Compare in the original type, even when two integers have the same nearest double.
-            if (positionReader is not null && positionReader.IsFinite(data.Positions.Values[row]))
+            if (band && (UtcInstant.Supports<TPosition>() || positionReader?.IsFinite(data.Positions.Values[row]) == true))
             {
                 // Keep the order across a gap as well. A later run must not fold back over an earlier one.
                 if (previousRow >= 0 && Comparer<TPosition>.Default.Compare(data.Positions.Values[previousRow], data.Positions.Values[row]) >= 0)
@@ -64,7 +64,8 @@ internal sealed partial class PanelPreparation
 
             var low = data.Lower.Values[row];
             var high = data.Upper.Values[row];
-            if (reader is not null && reader.IsFinite(low) && reader.IsFinite(high) && Comparer<T>.Default.Compare(low, high) > 0)
+            if ((UtcInstant.Supports<T>() || (reader is not null && reader.IsFinite(low) && reader.IsFinite(high)))
+                && Comparer<T>.Default.Compare(low, high) > 0)
             {
                 faults.Add(new(
                     PlotDiagnosticCode.InvalidData,
