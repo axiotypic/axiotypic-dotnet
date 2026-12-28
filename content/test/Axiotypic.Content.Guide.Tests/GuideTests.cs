@@ -110,7 +110,11 @@ public sealed class GuideTests
     [Trait("Tier", "Functional")]
     public async Task InteractiveShowsContentAndLeavesAListAlone()
     {
-        string[] references = ["System.Numerics.Tensors", "Axiotypic.Core", "Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Numerics"];
+        string[] references =
+        [
+            "System.Numerics.Tensors", "Axiotypic.Core", "Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Numerics",
+            "Axiotypic.DataFrames",
+        ];
         var input = new StringBuilder().Append(CultureInfo.InvariantCulture, $"#I @\"{AppContext.BaseDirectory.TrimEnd('\\', '/')}\"\n");
         _ = input.AppendJoin("", references.Select(name => $"#r \"{name}.dll\"\n"));
         var examples = GuidePage.Blocks.Where(IsForInteractive).ToArray();
