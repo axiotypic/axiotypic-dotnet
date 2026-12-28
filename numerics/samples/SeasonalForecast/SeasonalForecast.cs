@@ -4,25 +4,21 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Forecasting;
 
 // Repeat last year's monthly income. Use all five years to estimate the size of a typical change.
 var method = Forecasters.LastSeason(season: 12);
 var forecast = method.Fit(Income.Monthly).Forecast(horizon: 12);
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{"Month",-5} {"Forecast",9} {"Lower 90%",10} {"Upper 90%",10}"));
-for (var i = 0; i < forecast.Horizon; i++)
-{
-    Print(CultureInfo.InvariantCulture.DateTimeFormat.GetAbbreviatedMonthName(i + 1), forecast.Periods[i]);
-}
+string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Some monthly errors cancel, so use the prediction interval for the total itself.
-Print("Year", forecast.Total);
+(string Period, ForecastValue Value)[] rows = [.. months.Zip(forecast.Periods), ("Year", forecast.Total)];
 
-static void Print(string month, ForecastValue value)
-{
-    var (low, high) = value.GetInterval(0.90);
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{month,-5} {value.Point,9:F0} {low,10:F0} {high,10:F0}"));
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(rows,
+    new("Month", row => row.Period),
+    new("Forecast", row => row.Value.Point) { Format = "F0" },
+    new("Lower", row => row.Value.GetInterval(0.90).Lower) { Format = "F0" },
+    new("Upper", row => row.Value.GetInterval(0.90).Upper) { Format = "F0" });
+page.WriteLine("Lower and Upper are the limits of a 90% prediction interval.");

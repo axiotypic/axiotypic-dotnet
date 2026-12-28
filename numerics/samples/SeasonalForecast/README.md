@@ -16,13 +16,24 @@ dotnet fsi numerics/samples/SeasonalForecast/SeasonalForecast.fsx
 
 ## Read the forecast
 
-The programs print all 12 months and the year. These are the first two rows and the total.
-
 ```text
-Month  Forecast  Lower 90%  Upper 90%
-Jan         363        337        389
-Feb         366        340        392
-Year       5029       4939       5119
+Month  Forecast  Lower  Upper
+-----  --------  -----  -----
+Jan         363    337    389
+Feb         366    340    392
+Mar         431    405    457
+Apr         422    396    448
+May         425    399    451
+Jun         400    374    426
+Jul         355    329    381
+Aug         345    319    371
+Sep         437    411    463
+Oct         451    425    477
+Nov         472    446    498
+Dec         562    536    588
+Year       5029   4939   5119
+
+Lower and Upper are the limits of a 90% prediction interval.
 ```
 
 The last year supplies the forecasts. All five years help estimate how much a month tends to differ from the
