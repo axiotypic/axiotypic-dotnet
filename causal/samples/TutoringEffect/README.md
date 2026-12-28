@@ -21,6 +21,10 @@ dotnet run --file causal/samples/TutoringEffect/TutoringEffect.cs -c Release --
 dotnet fsi causal/samples/TutoringEffect/TutoringEffect.fsx
 ```
 
+The [C#](../TutoringStudy.cs) and [F#](../TutoringStudy.fs) helpers define the study. The
+[BayesianTutoring](../BayesianTutoring/README.md) and [Effects](../Effects/README.md) samples use the
+same data, graph and comparison.
+
 ## Check the result
 
 ```text

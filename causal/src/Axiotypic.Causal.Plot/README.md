@@ -163,6 +163,9 @@ path even when a view hides one of its arrows.
 
 ## Plot the estimates
 
+[Run the Effects sample](../../samples/Effects/README.md) in C# or F# to write the estimates as SVG files
+with and without the causal graph.
+
 Use the same 200 students and `comparison` as in the [Bayesian example](../Axiotypic.Causal.Bayesian/README.md).
 Fit the [regression](../Axiotypic.Causal.Regression/README.md) to that comparison too. Once both fits succeed,
 pass their summaries to `Effects` in the order you want them to appear.
