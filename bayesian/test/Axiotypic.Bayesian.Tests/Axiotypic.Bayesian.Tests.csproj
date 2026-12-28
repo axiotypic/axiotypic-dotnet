@@ -16,6 +16,7 @@
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.cs" Link="ReferencePopulation.cs" />
+    <Compile Include="../../samples/SamplingWarnings/Study.cs" Link="SamplingWarnings/Study.cs" />
     <Using Include="Axiotypic.Testing" />
     <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
