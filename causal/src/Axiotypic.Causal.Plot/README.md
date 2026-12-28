@@ -1,7 +1,8 @@
-# Draw a causal graph
+# Draw a causal graph and plot estimates
 
 `Axiotypic.Causal.Plot` turns a [causal graph](../Axiotypic.Causal/README.md) into a
-[Drawing picture](../../../drawing/src/Axiotypic.Drawing/README.md) and a plain text summary.
+[Drawing picture](../../../drawing/src/Axiotypic.Drawing/README.md) and a plain text summary. It also draws
+[estimates of the same comparison](#plot-the-estimates) in one [figure](../../../plot/src/Axiotypic.Plot/README.md).
 The library is in development and has no package yet.
 
 ## Follow a common cause
@@ -159,3 +160,68 @@ path even when a view hides one of its arrows.
   `WithLayout`. The layout copies the positions and matches IDs exactly, including case.
 - `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from
   the lower edge of the cause to the upper edge of the effect. Display `view.Summary` alongside the picture.
+
+## Plot the estimates
+
+Use the same 200 students and `comparison` as in the [Bayesian example](../Axiotypic.Causal.Bayesian/README.md).
+Fit the [regression](../Axiotypic.Causal.Regression/README.md) to that comparison too. Once both fits succeed,
+pass their summaries to `Effects` in the order you want them to appear.
+
+### Plot in C\#
+
+```csharp
+using Axiotypic.Causal.Plot;
+using Axiotypic.Causal.Regression;
+using Axiotypic.Drawing;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+var fit = comparison.FitGlm();
+var effects = CausalPlot.Effects(fit.Summary, result.Summary);
+using var estimates = File.Create("estimates.svg");
+effects.Figure.WriteSvg(estimates);
+
+var style = new TextStyle(DejaVuSans.Regular, 14);
+var diagram = CausalPlot.Diagram(plan.Report.Graph).Highlight(plan.Report).Layout(new SizeD(340, 400), style);
+using var combined = File.Create("tutoring.svg");
+effects.WriteSvg(combined, diagram, new SizeD(840, 400), style);
+```
+
+### Plot in F\#
+
+```fsharp
+open System.IO
+open Axiotypic.Causal.Plot
+open Axiotypic.Causal.Regression
+open Axiotypic.Drawing
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+let fit = comparison.FitGlm()
+let effects = CausalPlot.Effects(fit.Summary, result.Summary)
+let style = TextStyle(DejaVuSans.Regular, 14.)
+let diagram = CausalPlot.Diagram(plan.Report.Graph).Highlight(plan.Report).Layout(SizeD(340., 400.), style)
+
+let saveEstimates () =
+    use estimates = File.Create "estimates.svg"
+    effects.Figure.WriteSvg(estimates)
+    use combined = File.Create "tutoring.svg"
+    effects.WriteSvg(combined, diagram, SizeD(840., 400.), style)
+
+saveEstimates ()
+```
+
+The left panel shows the probability of passing under each intervention, averaged over the same students.
+For the regression these probabilities are 0.45 without tutoring and 0.60 with tutoring. The right panel shows
+the difference, tutoring minus no tutoring. The estimate of 0.15 means 15 percentage points. The horizontal
+line at zero marks no difference.
+
+The regression bar gives a confidence interval. The Bayesian bar gives a credible interval from the posterior
+draws of the difference. A point estimate without bounds has no bar. `effects.Rows` keeps the original control,
+treated and difference rows for each fit, including the unrounded values and bounds. The plot checks that every
+row names the same target and interventions in the same order. An empty summary cannot be plotted.
+
+Use `effects.Summary` for a text version. To draw the two pictures on another surface, call
+`effects.Compose(diagram, plotSize, style)`. The size applies to the figure alone. The diagram keeps its own
+size on the left. The [F# test program](../../test/Axiotypic.Causal.Plot.Tests/Effects.fsx) runs both fits
+and writes both SVGs to a stream.

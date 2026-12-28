@@ -36,5 +36,12 @@ Axiotypic.Causal.Plot.DiagramNode.IsOutcome.get -> bool
 Axiotypic.Causal.Plot.DiagramNode.IsTreatment.get -> bool
 Axiotypic.Causal.Plot.DiagramNode.Label.get -> string!
 Axiotypic.Causal.Plot.DiagramNode.Variable.get -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.Plot.EffectPlot
+Axiotypic.Causal.Plot.EffectPlot.Compose(Axiotypic.Causal.Plot.DiagramLayout! diagram, Axiotypic.Drawing.SizeD plotSize, Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Drawing.Picture!
+Axiotypic.Causal.Plot.EffectPlot.Figure.get -> Axiotypic.Plot.Figure!
+Axiotypic.Causal.Plot.EffectPlot.Rows.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Causal.EffectRow!>
+Axiotypic.Causal.Plot.EffectPlot.Summary.get -> string!
+Axiotypic.Causal.Plot.EffectPlot.WriteSvg(System.IO.Stream! stream, Axiotypic.Causal.Plot.DiagramLayout! diagram, Axiotypic.Drawing.SizeD plotSize, Axiotypic.Typography.TextStyle! textStyle) -> void
 static Axiotypic.Causal.Plot.CausalPlot.Diagram(Axiotypic.Causal.Dag! graph) -> Axiotypic.Causal.Plot.DagDiagram!
+static Axiotypic.Causal.Plot.CausalPlot.Effects(params System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>![]! estimates) -> Axiotypic.Causal.Plot.EffectPlot!
 static Axiotypic.Causal.Plot.DagLayout.Layered(Axiotypic.Causal.Dag! graph) -> Axiotypic.Causal.Plot.DagLayout!
