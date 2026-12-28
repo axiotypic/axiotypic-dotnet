@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Axiotypic.Content;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot.Tests;
@@ -281,6 +282,16 @@ public partial class FigureContentTests
         // With no observation inside its edges, a histogram has no table.
         var empty = Figure.Single(Panel.Create(Mark.Histogram([9.0], Bins.Edges([0.0, 1]), HistogramScale.Count)));
         Assert.Empty(Image(empty).Data.Blocks);
+    }
+
+    [Fact]
+    public void AQqPlotGivesItsQuantilesAndObservations()
+    {
+        var table = Assert.Single(Tables(Figure.Single(Plots.QqPlot([3, 1, 2], NormalDistribution.Standard)), new() { MaxDigits = 3 }));
+        var names = table.Columns.Select(column => column.Text.ToString()).ToList();
+        var (theoretical, observed) = (names.IndexOf("theoretical"), names.IndexOf("observed"));
+        Assert.Equal(["-0.967", "0", "0.967"], table.Rows.Select(row => row[theoretical].ToString()));
+        Assert.Equal(["1", "2", "3"], table.Rows.Select(row => row[observed].ToString()));
     }
 
     [Fact]

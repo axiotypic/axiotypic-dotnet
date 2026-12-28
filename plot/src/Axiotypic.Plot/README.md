@@ -517,9 +517,9 @@ let writeReport () =
   write `figure.Layout(size, style, culture)`.
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
-- **Tables.** The `Data` of the image holds the table behind each fitted line, count, histogram, distribution, box plot,
-  range and band. Points, lines and bars show the values that you gave, so they have none. `MaxRows` limits each table.
-  The outliers of a box plot have a table of their own.
+- **Tables.** The `Data` of the image holds the table behind each fitted line, count, histogram, distribution, Q–Q plot,
+  box plot, range and band. Points, lines and bars show the values that you gave, so they have none. `MaxRows` limits
+  each table. The outliers of a box plot have a table of their own.
 
 `figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
 first ten. It prepares the figure each time, which reads every value.
