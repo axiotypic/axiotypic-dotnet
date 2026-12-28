@@ -745,6 +745,7 @@ Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.BayesianUpdate = 2 -> Axi
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.BayesianUpdatePredict = 7 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningBoostingColumns = 258 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningBoostingRows = 257 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningCandidate = 260 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningShapPermutation = 259 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.LearningSplit = 256 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.None = 0 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation

@@ -220,7 +220,7 @@ public static partial class Validation
                 var draws = report?.Repetitions ?? RunDraws(fits[i], i, search, null, null);
                 scores[i] = new RepeatedPlanScores([.. draws.Select(r => new PlanScores(r.Metrics, r.Timings))],
                     report?.MeanPooledScore, report?.MeanFoldScore);
-                var score = CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
+                var score = scoring.CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
                 if (i == 0 || IsBetter(scoring.Best, score, scores[bestIndex].ComparedValue))
                 {
                     bestIndex = i;
@@ -370,7 +370,7 @@ public static partial class Validation
         int[] heldOut = [.. Enumerable.Range(0, targets.Length).Where(row => seen[row])];
         if (plan.HasValue)
         {
-            Score(plan, $"on the pooled rows of repetition {repetition}", Pool, cancellationToken);
+            scoring.Score(plan, $"on the pooled rows of repetition {repetition}", Pool, cancellationToken);
         }
         else
         {
@@ -405,7 +405,7 @@ public static partial class Validation
         {
             if (plan.HasValue)
             {
-                Score(plan, $"on repetition {repetition}, split {i}", () => FitAndScore(i), cancellationToken);
+                scoring.Score(plan, $"on repetition {repetition}, split {i}", () => FitAndScore(i), cancellationToken);
             }
             else
             {
