@@ -99,7 +99,7 @@ public sealed class BacktestReport : IContentSource
     {
         ArgumentNullException.ThrowIfNull(options);
         BacktestResult[] results = [Method, LastValue, LastSeason];
-        var held = options.Text($"Held by {Level * 100:0.##}% range");
+        var held = options.Text($"Held by {Level * 100:0.##########}% range");
         var blocks = new List<Block>
         {
             new ParagraphBlock(options.Text(
