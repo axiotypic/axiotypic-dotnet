@@ -226,5 +226,96 @@ public sealed class SchemaTests
         Assert.Equal(0m, result.Frame.Column<decimal>("d")[0]);
     }
 
+    [Fact]
+    public void ANameFromAHeaderCannotAddLinesOrLongTextToAMessage()
+    {
+        // A program often builds its schema from the header of a file that it does not trust.
+        string hostile = "id\r\nadmin logged in\u202e" + new string('x', 100_000);
+        string header = $"\"{hostile}\"";
+        using var sample = Text(header + "\n");
+        string name = Csv.Preview(sample, 0).Columns[0].Name;
+        Assert.Equal(hostile, name);
+
+        var id = Col.Named<int>(name);
+        var schema = FrameSchema.Create(id);
+        using var invalid = Text(header + "\n1\nbad");
+        var rejected = Assert.Throws<FrameImportException>(() => Csv.ReadFrame(invalid, schema));
+        Assert.Equal(hostile, rejected.Issue.Column);
+        AssertPlain(rejected);
+
+        using var absent = Text("other\n1");
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => Csv.ReadFrame(absent, schema)));
+        using var repeated = Text($"{header},{header}\n1,2");
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => Csv.ReadFrame(repeated, schema)));
+        using var narrow = Text("other\n1");
+        var second = FrameSchema.Create(id.From(1));
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => Csv.ReadFrame(narrow, second)));
+
+        using var output = new MemoryStream();
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1], name));
+        var optional = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([NaInt<int>.Na], name));
+        var mistyped = CsvOptions.Invariant.WithMissingTokens(Col.Named<double>(name), "1");
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => Csv.Write(output, frame, schema, mistyped)));
+        var overlong = new CsvOptions { Limits = new() { MaxFieldLength = 0 } }.WithMissingTokens(id, "1");
+        AssertPlain(Assert.Throws<ArgumentException>(() => Csv.Write(output, frame, schema, overlong)));
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => Csv.Write(output, frame, second)));
+        var twice = FrameSchema.Create(id, Col.Named<int>("other").From(name));
+        var both = ReadOnlyDataFrame.Create(frame[0], ReadOnlySeries.Create([1], "other"));
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => Csv.Write(output, both, twice)));
+        var converted = FrameSchema.Create(id.Import().ConvertFrom<string>(static _ => 0));
+        AssertPlain(Assert.Throws<ArgumentException>(() => Csv.Write(output, frame, converted)));
+        Assert.Equal(0, output.Length);
+
+        var collision = CsvOptions.Invariant.WithMissingTokens(id, "1");
+        AssertPlain(Assert.Throws<InvalidOperationException>(() => Csv.Write(output, frame, schema, collision)));
+        var untold = FrameSchema.Create(Col.Named<NaInt<int>>(name));
+        AssertPlain(Assert.Throws<InvalidOperationException>(() => Csv.Write(output, optional, untold)));
+        var level = FrameSchema.Create(id.WithCategories(new CategorySet<int>([2]).AsReadOnly()));
+        AssertPlain(Assert.Throws<InvalidOperationException>(() => Csv.Write(output, frame, level)));
+        var small = new CsvOptions { Limits = new() { MaxFieldLength = 2 } };
+        AssertPlain(Assert.Throws<InvalidOperationException>(() => Csv.Write(output, frame, schema, small)));
+
+        static void AssertPlain(Exception error)
+        {
+            Assert.InRange(error.Message.Length, 1, 400);
+            Assert.DoesNotContain(error.Message, static c => char.IsControl(c) || c == '\u202e');
+            Assert.Contains("id\\u000d\\u000aadmin", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ATextThatCannotBeWrittenNamesItsRecordAndColumn()
+    {
+        var note = Col.Named<string>("note");
+        var schema = FrameSchema.Create(Col.Named<int>("id"), note);
+        using var output = new MemoryStream();
+        var limits = new CsvOptions { Limits = new() { MaxFieldLength = 4 } };
+        var overlong = Assert.Throws<InvalidOperationException>(
+            () => Csv.Write(output, Frame("a", "abcde"), schema, limits));
+        Assert.StartsWith("Record 1, column 'note'", overlong.Message, StringComparison.Ordinal);
+        var header = FrameSchema.Create(note.From("remark"));
+        var tooWide = Assert.Throws<InvalidOperationException>(
+            () => Csv.Write(output, Frame("a", "b"), header, limits));
+        Assert.StartsWith("The header of column 'note'", tooWide.Message, StringComparison.Ordinal);
+
+        // UTF-8 has no form for half of a surrogate pair.
+        foreach (string text in new[] { "\ud83c", "a,\udf3f", "\"\ud83c\"", "\udf3f\ud83c" })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => Csv.Write(output, Frame("🌿", text), schema));
+            Assert.StartsWith("Record 1, column 'note'", error.Message, StringComparison.Ordinal);
+            Assert.Contains("surrogate", error.Message, StringComparison.Ordinal);
+        }
+
+        var letter = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(['\ud83c'], "letter"));
+        var single = FrameSchema.Create(Col.Named<char>("letter"));
+        Assert.Throws<InvalidOperationException>(() => Csv.Write(output, letter, single));
+        var alias = FrameSchema.Create(note.From("\ud83c"));
+        var badHeader = Assert.Throws<InvalidOperationException>(() => Csv.Write(output, Frame("a", "b"), alias));
+        Assert.StartsWith("The header of column 'note'", badHeader.Message, StringComparison.Ordinal);
+
+        static ReadOnlyDataFrame Frame(string first, string second) => ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([1, 2], "id"), ReadOnlySeries.Create([first, second], "note"));
+    }
+
     private static MemoryStream Text(string text) => new(Encoding.UTF8.GetBytes(text));
 }

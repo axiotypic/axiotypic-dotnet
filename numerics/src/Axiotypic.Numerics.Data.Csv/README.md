@@ -145,8 +145,9 @@ because CSV stores no types, categories or labels.
 
 The writer uses the first missing token. It rejects missing values without a token or a rule that preserves
 missingness. It also rejects any present value whose formatted text matches any missing token for that column.
-Quoting cannot distinguish these cases. The writer can send a wide row in several blocks. A failed or canceled
-write can leave an incomplete row in the destination.
+Quoting cannot distinguish these cases. It rejects text with a lone surrogate, because UTF-8 cannot hold one.
+The writer can send a wide row in several blocks. A failed or canceled write can leave an incomplete row in the
+destination.
 
 ## Parser choice
 

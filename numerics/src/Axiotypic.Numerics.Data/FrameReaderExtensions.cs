@@ -130,9 +130,14 @@ public static class FrameReaderExtensions
             var (field, ordinal) = bindings[i];
             var column = schema.Fields[i];
             var type = reader.GetFieldType(ordinal)
-                ?? throw new ArgumentException($"The reader reported no type for input column {ordinal} ('{column.Name}').", nameof(schema));
+                ?? throw new ArgumentException(
+                    $"The reader reported no type for input column {ordinal} ('{MessageText.Describe(column.Name)}').",
+                    nameof(schema));
             columns[i] = field.TryBind(ordinal, type, options.MaxFieldLength)
-                ?? throw new ArgumentException($"Input column {ordinal} has type {type}. Field '{column.Name}' expects {field.ExpectedInput}.", nameof(schema));
+                ?? throw new ArgumentException(
+                    $"Input column {ordinal} has type {type}. "
+                    + $"Field '{MessageText.Describe(column.Name)}' expects {field.ExpectedInput}.",
+                    nameof(schema));
             buffers[i] = columns[i].Buffer;
         }
 

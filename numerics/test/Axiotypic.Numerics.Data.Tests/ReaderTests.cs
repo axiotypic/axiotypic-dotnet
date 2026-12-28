@@ -193,6 +193,35 @@ public sealed class ReaderTests
         Assert.Equal(0, reader.ReadCalls);
     }
 
+    [Fact]
+    public void AColumnNameCannotAddLinesOrLongTextToAMessage()
+    {
+        string name = "id\r\nadmin logged in\u202e" + new string('x', 100_000);
+        var id = Col.Named<int>(name);
+        var schema = FrameSchema.Create(id);
+        using var untyped = new SequentialReader([(name, null!)]);
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => untyped.ReadFrame(schema)));
+        using var mistyped = new SequentialReader([(name, typeof(string))]);
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => mistyped.ReadFrame(schema)));
+        using var repeated = new SequentialReader([(name, typeof(int)), (name, typeof(int))]);
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => repeated.ReadFrame(schema)));
+        using var other = new SequentialReader([("other", typeof(int))]);
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => other.ReadFrame(schema)));
+        AssertPlain(Assert.Throws<ArgumentException>("schema", () => other.ReadFrame(FrameSchema.Create(id.From(1)))));
+        var mapping = FrameRows.For<int?>().NullableColumn(id.Import(), static row => row);
+        AssertPlain(Assert.Throws<ArgumentException>("name", () => mapping.Column(id, static _ => 0)));
+        var missing = Assert.Throws<FrameImportException>(() => mapping.Read([1, null]));
+        Assert.Equal(name, missing.Issue.Column);
+        AssertPlain(missing);
+
+        static void AssertPlain(Exception error)
+        {
+            Assert.InRange(error.Message.Length, 1, 400);
+            Assert.DoesNotContain(error.Message, static c => char.IsControl(c) || c == '\u202e');
+            Assert.Contains("id\\u000d\\u000aadmin", error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

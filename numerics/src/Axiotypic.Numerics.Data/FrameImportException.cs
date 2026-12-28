@@ -25,7 +25,9 @@ public sealed class FrameImportException : Exception
             return $"{record} differs from the header width at input column {issue.InputColumn}.";
         }
 
-        string column = issue.Column.Length == 0 ? $"input column {issue.InputColumn}" : $"column '{issue.Column}'";
+        string column = issue.Column.Length == 0
+            ? $"input column {issue.InputColumn}"
+            : $"column '{MessageText.Describe(issue.Column)}'";
         return $"{record}, {column} expected {issue.ExpectedType}. Reason: {issue.Reason}.";
     }
 }
