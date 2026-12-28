@@ -125,6 +125,52 @@ public sealed class CsvTests
         Assert.Equal(2, values[0].Value.Scale);
     }
 
+    // Many cultures write a minus sign as U+2212, and .NET still parses an ASCII hyphen for most of them.
+    [Fact]
+    public void DecimalAndRuntimeParsersAcceptTheSameMinusSignInEveryCulture()
+    {
+        var count = Col.Named<int>("count");
+        var ratio = Col.Named<double>("ratio");
+        var fee = Col.Named<decimal>("fee");
+        var schema = FrameSchema.Create(count, ratio, fee);
+
+        // The last culture has a sign from U+2212 even on a machine with no culture data.
+        var cultures = CultureInfo.GetCultures(CultureTypes.AllCultures).ToList();
+        var synthetic = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        synthetic.NumberFormat.NegativeSign = "\u2212";
+        cultures.Add(synthetic);
+        foreach (var culture in cultures)
+        {
+            var options = new CsvOptions { Delimiter = ';', Culture = culture };
+            foreach (var sign in new[] { "-", culture.NumberFormat.NegativeSign })
+            {
+                var number = $"{sign}2e{sign}1";
+                var expected = new List<string>();
+                if (!int.TryParse($"{sign}1", NumberStyles.AllowLeadingSign, culture, out _))
+                {
+                    expected.Add("count");
+                }
+
+                if (!double.TryParse(number, NumberStyles.Float, culture, out _))
+                {
+                    expected.AddRange(["ratio", "fee"]);
+                }
+
+                using var input = Text($"count;ratio;fee\n{sign}1;{number};{number}\n");
+                var result = Csv.ReadWithReport(input, schema, options);
+                Assert.Equal(expected, result.Issues.Select(issue => issue.Column));
+                if (expected.Count == 0)
+                {
+                    Assert.Equal(-0.2m, result.Frame.Column(fee)[0]);
+                }
+            }
+        }
+
+        using var sample = Text("fee\n-2.5\n");
+        var preview = Csv.Preview(sample, 1, new CsvOptions { Culture = synthetic });
+        Assert.Equal(typeof(decimal), preview.Columns[0].SuggestedType);
+    }
+
     [Fact]
     public void ACollectionCastCannotChangeAPreview()
     {

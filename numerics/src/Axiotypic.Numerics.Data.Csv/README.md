@@ -87,6 +87,8 @@ let run (ct: CancellationToken) =
 - Use `CsvOptions.Invariant` for comma-separated invariant numbers. To read decimal commas, for example,
   set `Delimiter` to `';'` and `Culture` to `CultureInfo.GetCultureInfo("fr-FR")`. Decimal fields accept a sign,
   integer digits, an optional decimal separator and digits, and an optional signed exponent after `e` or `E`.
+  As for other numbers in .NET, a hyphen is a minus sign even if the culture writes another dash, such as U+2212.
+  It is not one if the culture's sign also has a direction mark, as in Arabic.
   Thousands separators are invalid. The [exact decimal check](../../../docs/data-frames-decimal.md#read-exact-values)
   accepts `10e-29` and rejects `1e-29`. Declare a token explicitly to read missing floating-point values as NaN.
 - Use the .NET round-trip format (`O`) for `DateTime` and `DateTimeOffset`. A `DateTime` is UTC or unspecified.
