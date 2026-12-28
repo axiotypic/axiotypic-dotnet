@@ -88,6 +88,15 @@ internal static class ValueText
         is sbyte or byte or short or ushort or int or uint or long or ulong or Int128 or UInt128 or nint or nuint
         or Half or float or double or decimal or BigInteger or Decimal32 or Decimal64 or Decimal128;
 
+    /// <summary>
+    /// The text of a value, which keeps its direction marks if .NET made it from a number or a date. The text of any other type
+    /// can hold what somebody else wrote.
+    /// </summary>
+    public static RichText Mark(object? value, string text) =>
+        value is { } && (IsNumber(value) || value is Complex or DateTime or DateOnly or TimeOnly or DateTimeOffset or TimeSpan)
+            ? RichText.FromRuns(TextRun.Formatted(text))
+            : text;
+
     /// <summary>Whether dates have no form of their own here: in the invariant culture, or if the provider has only numbers.</summary>
     private static bool IsInvariant(IFormatProvider provider) =>
         provider.GetFormat(typeof(DateTimeFormatInfo)) is not DateTimeFormatInfo dates
