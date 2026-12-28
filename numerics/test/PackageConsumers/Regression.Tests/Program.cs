@@ -26,6 +26,15 @@ Check("series formula", Gaussian(y).On(Intercept + x, Link.Identity));
 Check("frame formula", Formula.Gaussian("y")
     .On(Formula.Intercept + Formula.Continuous<double>("x"), Link.Identity).Bind(observations));
 
+// The estimates are 3 and 1.5, and six digits hide the last bits of the other numbers.
+var printed = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow().ToString();
+if (!printed.Contains("3 rows, 1 residual degree of freedom.", StringComparison.Ordinal))
+{
+    throw new InvalidOperationException($"printed fit: the notes have no number of rows in:\n{printed}");
+}
+
+Console.WriteLine(printed);
+
 // The compiler warns if this switch misses a case or a type of fit, and this project treats warnings as errors.
 var aliased = new DesignMatrixBuilder().Intercept().Continuous(x).Continuous("copy", [-1d, 0, 1]).Build();
 var failure = GeneralizedLinearModel.Fit(new RegressionSpec(aliased, Response.Gaussian(y), Link.Identity)) switch

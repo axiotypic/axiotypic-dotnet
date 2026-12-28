@@ -293,10 +293,10 @@ asks.
 - **Rows.** A type of unlimited size, such as a frame, shows its first and last rows, 20 in all by default. The table
   says how many rows are left out and where. `MaxRows` changes the limit, and `null` removes it. The writer never drops
   rows from a table that the caller built.
-- **Columns.** On a terminal, wrap wide columns as CommandLine does today. If a frame still does not fit, leave out
-  middle columns and say how many. The writer cannot tell a frame from any other table, so the frame marks its table as
-  one that can lose columns. The writer never drops columns from a table without that mark. A column of `...` stands where
-  the others were, and a note gives their number. Other destinations show every column.
+- **Columns.** On a terminal, wrap wide columns as CommandLine does today, but never break a number. If a frame still
+  does not fit, leave out middle columns and say how many. The writer cannot tell a frame from any other table, so the
+  frame marks its table as one that can lose columns. The writer never drops columns from a table without that mark. A
+  column of `...` stands where the others were, and a note gives their number. Other destinations show every column.
 - **Digits.** Show at most six significant digits of a floating-point column, but never round away a digit before the
   decimal point. So 1234567.8 appears as `1234568`, not `1.23457E+06`. From 1E+15 up, use an exponent. Add a note if
   rounding changed any value that is shown. `MaxDigits` changes the limit, and `null` removes it. A number in a sentence
@@ -351,7 +351,7 @@ These rules of the library stay:
 | `SummaryTable`, `ModelRanking` and `CalibrationReport` | The tables and sentences that `ToString()` writes today, with warnings as callouts |
 | `SamplingCheck` | A callout for each finding and each check that could not run. A new layout, because only its parts have a `ToString()` today |
 | `BacktestReport` | Three tables, and its cautions as callouts |
-| Regression fits | Coefficients with their errors. A new layout, for the owner of that stream to settle |
+| Regression fits | Coefficients with their errors, tests and intervals. A mixed model adds the standard deviations between groups, and a callout if it is singular |
 | `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a

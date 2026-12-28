@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
 
@@ -13,7 +14,7 @@ internal sealed record MixedEstimates(CoefficientVector Beta, ReadOnlyMemory<dou
     IReadOnlyList<FittedGroupEffects> Varying, MixedModelFactorization Factorization);
 
 /// <summary>Population estimates and conditional modes from a mixed-effects fit.</summary>
-public sealed partial class MixedModelFit
+public sealed partial class MixedModelFit : IContentSource
 {
     // A loaded fit has none of these. The arrays have one entry for each training row.
     private readonly RegressionSpec? _specification;
@@ -208,6 +209,25 @@ public sealed partial class MixedModelFit
     /// <exception cref="InvalidOperationException">The fit was loaded from a file without the requested adjustment.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null, bool includeKenwardRoger = false) =>
         MixedFitFormat.Save(destination, this, includeKenwardRoger, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Describes this fit as a table of the population coefficients and one of the standard deviations of the groups.</summary>
+    /// <remarks>
+    /// <para>
+    /// The tests and 95% intervals of a Gaussian fit are those of <see cref="GetCoefficientTest"/>, which uses Satterthwaite's
+    /// method. The first call prepares them, which can take time for a large fit. A fit of counts has no tests or intervals,
+    /// so its table has only the estimates and their standard errors.
+    /// </para>
+    /// <para>
+    /// A warning says if the fit is singular, or why a Gaussian fit has no tests. No number needs the training rows, so a fit
+    /// from a file has the same tables.
+    /// </para>
+    /// </remarks>
+    /// <param name="options">The culture and the number of digits. The tables show every coefficient and group term, whatever
+    /// <see cref="ContentOptions.MaxRows"/> says.</param>
+    public RichContent ToContent(ContentOptions options) => FitContent.Describe(this, options);
+
+    /// <summary>Writes the tables from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Predicts with group deviations set to zero. Nonlinear links give a different result from integrating over groups.</summary>
     public double[] PredictPopulationMean(DesignMatrix rows, Offset? offset = null)
