@@ -198,10 +198,10 @@ single case can be replayed. Bound parallelism across fits and chains. Separate 
 runs measuring coverage. Consider a companion library only after the same code works for two substantially different
 models, such as this one and the [tutoring example](causal-modeling.md#check-the-calculation-with-existing-libraries).
 
-**Test.** Reproduce the existing calibration failures for an omitted Jacobian and ignored data. Repeat with a different
-worker count. For the stress test, vary assignment and outcome curvature independently as in
-[Section 4.3](https://arxiv.org/pdf/2011.01808#page=20). Report the error in the estimated effect separately from
-predictive accuracy.
+Run the [C# and F# simulations](../bayesian/samples/Simulations/README.md) to compare recovery with exact
+binomial enumeration and see which ranks detect an omitted Jacobian or ignored data. The tutoring experiment
+varies assignment and outcome curvature independently as in [Section 4.3](https://arxiv.org/pdf/2011.01808#page=20).
+Compare the error in the estimated effect with the prediction error for the same students.
 
 ## When to change the computation or the model
 
