@@ -68,6 +68,7 @@ internal readonly struct Sampling
             {
                 // The only order and its reverse both go straight from the baseline to the prediction.
                 values[row] = CheckFinite(prediction - baseline, row, 0);
+                predictor.Progress?.CompletePairs(Pairs);
                 continue;
             }
 
@@ -113,8 +114,12 @@ internal readonly struct Sampling
                 }
             }
 
-            void Run(int slot) => workers[slot].Evaluate(reference.AsReadOnlyTensorSpan(), rows.AsReadOnlyTensorSpan(),
-                row, baseline, prediction, seed, first + slot, token);
+            void Run(int slot)
+            {
+                workers[slot].Evaluate(reference.AsReadOnlyTensorSpan(), rows.AsReadOnlyTensorSpan(),
+                    row, baseline, prediction, seed, first + slot, token);
+                predictor.Progress?.CompletePairs(1);
+            }
         }
 
         return baseline;

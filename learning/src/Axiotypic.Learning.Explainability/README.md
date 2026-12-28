@@ -194,5 +194,44 @@ score, including infinite log odds, raises `ArithmeticException` with zero-based
 before producing a score, its exception propagates. A contribution outside the range of a double raises
 `OverflowException` with the query row and input index.
 
-Cancellation raises `OperationCanceledException`. The method checks for cancellation between batches and while it
-computes contributions. It cannot interrupt a prediction call already in progress.
+## Track progress and cancel a call
+
+Set `ShapLimits.Progress` to a fresh `ShapProgress` for each explanation. Run the synchronous call on a worker
+and read the counts from a display timer. Here `token` is the caller's cancellation token. Keep the model,
+matrices and groups unchanged until the task ends.
+
+```csharp
+var progress = new ShapProgress();
+var limits = new ShapLimits { Progress = progress };
+var work = Task.Run(() => Shap.Permutation(model, reference, rows, pairs: 128, seed: 42,
+    limits: limits, cancellationToken: token), token);
+var snapshot = progress.Read(); // The timer can repeat this call.
+var result = await work;
+```
+
+```fsharp
+open System.Threading.Tasks
+
+let progress = ShapProgress()
+let limits = ShapLimits(Progress = progress)
+let explain () =
+    Shap.Permutation(model, reference, rows, pairs = 128, seed = 42UL,
+        limits = limits, cancellationToken = token)
+let work = Task.Run(explain, token)
+let snapshot = progress.Read() // The timer can repeat this call.
+// In a task expression, use let! result = work.
+```
+
+The same option works with `Exact`, `Linear` and all three binary methods. A read copies only the latest counts.
+The monitor keeps no rows or history. Until the call validates the inputs, both totals are null.
+
+- `CompletedBatches` counts prediction calls that passed the cancellation and score checks. `TotalBatches` includes
+  the reference, queries and any mixed rows. A short final batch counts as one call.
+- `CompletedPairs` counts orders evaluated in both directions for one query, summed across all workers and queries.
+  With two queries and 128 pairs per query, `TotalPairs` is 256. With only one input, the reference and query
+  predictions resolve every pair at once. Exact and linear calls have zero pairs.
+
+To stop, cancel the source of `token` and await the task. A prediction already in progress must return before its
+worker can stop. Each worker checks the token before starting another batch. A canceled call throws
+`OperationCanceledException`. A failure or cancellation leaves the last counts available. Even after the last
+prediction the call can still be computing contributions. Use the returned result to tell when the call succeeded.

@@ -3,7 +3,7 @@
 Let a value describe itself once, as headings, text, tables and images. A writer then turns the description into text. The
 package targets .NET 11, depends on no other package, and works with trimming, Native AOT and .NET in the browser.
 
-This first version writes plain text. Writers for a terminal, Markdown and HTML will use the same descriptions.
+This version writes plain text and writes to a terminal. Writers for Markdown and HTML will use the same descriptions.
 
 ## Write a report
 
@@ -35,6 +35,47 @@ page.Write summary
   heading, a table or any other block also ends the paragraph.
 - **A table cannot go inside a line.** `$"The data: {table}"` throws an exception that says to call `Write`.
 - **`TextContentWriter.Render(value)`** returns the text of one value.
+
+## Write to a terminal
+
+`ConsoleContentWriter` has the same calls. The
+[sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/samples/EveryBlock/README.md) shows every
+kind of block.
+
+```csharp
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteHeading(1, "Dose study");
+page.Write(summary);
+```
+
+```fsharp
+use page = new ConsoleContentWriter(Console.Out)
+page.WriteHeading(1, "Dose study")
+page.Write summary
+```
+
+- **Styles.** Headings, titles and strong text are bold. Stressed text is underlined, and so is a heading of level 1. There
+  is no color.
+- **Width.** Each line fits the terminal. Long text wraps, and so do the widest columns of a table. No column gets
+  narrower than 10 characters, so a table with many columns can still be too wide.
+- **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out columns from the middle and
+  says how many.
+- **Other output.** If the output is redirected, or is not `Console.Out`, the text is the same as from
+  `TextContentWriter`. If a console on Windows refuses escape sequences, the lines still wrap but have no styles.
+- **A browser** has no terminal. The compiler reports a call to this writer from code for the browser.
+
+The writer asks the console what it can show. To choose for yourself, for example in a test, set `Terminal`:
+
+```csharp
+using var page = new ConsoleContentWriter(output) { Terminal = new() { Width = 80, UsesEscapes = true } };
+```
+
+```fsharp
+use page = new ConsoleContentWriter(output, Terminal = TerminalSettings(Width = 80, UsesEscapes = true))
+```
+
+If your program puts the text in memory first, read the settings from the real output with
+`TerminalSettings.For(Console.Out)`.
 
 ## Close the output
 

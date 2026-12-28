@@ -26,14 +26,13 @@ public sealed class GalleryTests
         {
             var samples = Path.Combine(AppContext.BaseDirectory, "programs", "samples");
             Directory.CreateDirectory(Path.Combine(samples, "bin"));
-            var workflow = Path.Combine(samples, "Workflow");
-            var fixture = Path.Combine(workflow, "Batches.csv");
+            var fixture = Path.Combine(samples, "Workflow", "Batches.csv");
             var input = await File.ReadAllLinesAsync(fixture, TestContext.Current.CancellationToken).ConfigureAwait(true);
             var batches = input.Skip(1).Select(line => line.Split(',')).ToArray();
             var csharp = Path.Combine(root.FullName, "csharp");
             var fsharp = Path.Combine(root.FullName, "fsharp");
             BatchFigures.Write(fixture, csharp, TestContext.Current.CancellationToken);
-            await RunScript(Path.Combine(workflow, "Plots", "Plots.fsx"), fsharp).ConfigureAwait(true);
+            await RunScript(Path.Combine(samples, "Plots", "Plots.fsx"), fsharp).ConfigureAwait(true);
             Check("original", 3);
             Check("balanced", 4);
 

@@ -14,7 +14,7 @@ public static partial class Shap
     /// <param name="reference">Nonempty matrix of reference rows, with one column per feature.</param>
     /// <param name="rows">Nonempty matrix of rows to explain, with the same columns in the same order.</param>
     /// <param name="groups">A partition of the zero-based column indices, or null for one input per column.</param>
-    /// <param name="limits">Bounds on the work and storage, or null for the defaults.</param>
+    /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="cancellationToken">Checked between prediction batches and during enumeration.</param>
     /// <remarks>
     /// The call borrows the matrices and groups. For each subset it takes the included inputs from the query and
@@ -25,6 +25,7 @@ public static partial class Shap
     /// <exception cref="NotSupportedException">More than 30 inputs after grouping, a buffer too large for an array,
     /// or a request beyond the work or storage limit.</exception>
     /// <exception cref="ArithmeticException">A prediction or contribution is not finite.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Exact(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
         int[][]? groups = null, ShapLimits? limits = null, CancellationToken cancellationToken = default)
@@ -40,7 +41,7 @@ public static partial class Shap
     /// <param name="rows">Nonempty matrix of rows to explain, with the same columns in the same order.</param>
     /// <param name="output">Either <see cref="ShapOutput.Probability"/> or <see cref="ShapOutput.LogOdds"/>.</param>
     /// <param name="groups">A partition of the zero-based column indices, or null for one input per column.</param>
-    /// <param name="limits">Bounds on the work and storage, or null for the defaults.</param>
+    /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="cancellationToken">Checked between prediction batches and during enumeration.</param>
     /// <remarks>
     /// The call borrows the matrices and groups. It averages predictions on the selected scale before taking
@@ -51,6 +52,7 @@ public static partial class Shap
     /// <exception cref="NotSupportedException">More than 30 inputs after grouping, a buffer too large for an array,
     /// or a request beyond the work or storage limit.</exception>
     /// <exception cref="ArithmeticException">A score or contribution is nonfinite, including infinite log odds.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult ExactBinary(IBinaryClassificationModel model, Tensor<double> reference,
         Tensor<double> rows, ShapOutput output, int[][]? groups = null, ShapLimits? limits = null,
@@ -77,7 +79,8 @@ public static partial class Shap
             throw new ArgumentException("Each group must contain at least one distinct column.", nameof(groups));
         }
 
-        var batch = CheckSize(b, n, width, inputs, limits ?? new ShapLimits(), method, standardizer is not null, sampling);
+        var (batch, batchCount) = CheckSize(b, n, width, inputs, limits ?? new ShapLimits(),
+            method, standardizer is not null, sampling);
         var owners = new int[width];
         var columns = new int[width];
         var offsets = new int[inputs + 1];
@@ -88,6 +91,8 @@ public static partial class Shap
         CheckFeatures(background, predictor.AcceptsMissing, nameof(reference), cancellationToken);
         CheckFeatures(queries, predictor.AcceptsMissing, nameof(rows), cancellationToken);
 
+        predictor.Progress = limits?.Progress;
+        predictor.Progress?.Begin(batchCount, (long)n * sampling.Pairs);
         var values = new double[n * inputs];
         var predictions = new double[n];
         var errors = sampling.Pairs > 1 ? new double[values.Length] : null;
@@ -156,8 +161,8 @@ public static partial class Shap
         return (int)lengths[0];
     }
 
-    private static int CheckSize(int b, int n, int width, int inputs, ShapLimits limits,
-        ShapMethod method, bool standardize, Sampling sampling)
+    private static (int Batch, long BatchCount) CheckSize(int b, int n, int width, int inputs,
+        ShapLimits limits, ShapMethod method, bool standardize, Sampling sampling)
     {
         if (limits.MaxBatchRows < 1 || limits.MaxEvaluations < 1 || limits.MaxBytes < 1)
         {
@@ -172,17 +177,16 @@ public static partial class Shap
         }
 
         var subsets = enumerate ? 1 << inputs : 0;
-        var evaluations = (Int128)b + n;
-        if (enumerate)
+        // Score the reference once for the baseline. Each mixed subset or order prefix takes another
+        // pass over every reference row. Both directions reuse the complete query prediction.
+        var mixedPerQuery = method switch
         {
-            evaluations += (Int128)n * b * (subsets - 2);
-        }
-        else if (method == ShapMethod.Permutation)
-        {
-            // Each direction reuses the baseline and the complete query.
-            evaluations += (Int128)2 * n * b * sampling.Pairs * (inputs - 1);
-        }
-
+            ShapMethod.Exact => subsets - 2,
+            ShapMethod.Permutation => 2L * sampling.Pairs * (inputs - 1),
+            _ => 0L,
+        };
+        var passes = 1 + (Int128)n * mixedPerQuery;
+        var evaluations = passes * b + n;
         if (evaluations > limits.MaxEvaluations)
         {
             throw new NotSupportedException($"Need {evaluations} scores. The limit is {limits.MaxEvaluations}.");
@@ -212,7 +216,11 @@ public static partial class Shap
             throw new NotSupportedException($"Need {bytes} bytes of array data. The limit is {limits.MaxBytes}.");
         }
 
-        return batch;
+        // Each pass starts a fresh batch. Only the linear methods batch complete queries together.
+        // The evaluation limit above also bounds the number of batches.
+        var batchesPerPass = 1 + (b - 1) / batch;
+        var queryBatches = linear ? 1 + (n - 1) / batch : n;
+        return (batch, (long)passes * batchesPerPass + queryBatches);
     }
 
     private static void Partition(int[][]? groups, int[] owners, int[] columns, int[] offsets, CancellationToken token)

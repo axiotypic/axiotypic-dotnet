@@ -1,0 +1,26 @@
+# Write every kind of block to a terminal
+
+Both versions write a heading, text, lists, tables, code, a note, a warning, an image and markup with
+`ConsoleContentWriter`.
+
+## Run the sample
+
+From the repository root, run [EveryBlock.cs](EveryBlock.cs) or [EveryBlock.fsx](EveryBlock.fsx) with the .NET SDK.
+Both commands build the local library as needed.
+
+```shell
+dotnet run --file content/samples/EveryBlock/EveryBlock.cs -c Release
+dotnet fsi content/samples/EveryBlock/EveryBlock.fsx
+```
+
+On macOS and Linux, you can also run `./content/samples/EveryBlock/EveryBlock.cs` or
+`./content/samples/EveryBlock/EveryBlock.fsx` directly.
+
+## What to look for
+
+- **At a terminal.** Headings are bold, and stressed text is underlined. No line is wider than the window. The second
+  table leaves out columns from the middle and says how many. Change the size of the window, then run the sample again.
+- **In a file.** Add `> output.txt` to the command. The file has no escape sequences, no line wraps, and the second table
+  has all 40 columns.
+- **In both.** The note holds an escape sequence for red text. It shows as `\u001B[31m`, and the text is not red.
+- **The image** shows as its title and description, because a terminal cannot show the figure.

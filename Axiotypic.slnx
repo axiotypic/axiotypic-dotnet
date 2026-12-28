@@ -40,6 +40,7 @@
   <Folder Name="/Content/">
     <Project Path="content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <Project Path="content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj" />
+    <Project Path="content/test/Axiotypic.Content.Samples.Tests/Axiotypic.Content.Samples.Tests.csproj" />
     <Project Path="content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj" />
   </Folder>
   <Folder Name="/Core/">

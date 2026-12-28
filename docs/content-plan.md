@@ -29,11 +29,12 @@ page.Write figure
 | Writer | Destination |
 | --- | --- |
 | `TextContentWriter` | Plain text, for a log, a test or `ToString()` |
-| `ConsoleContentWriter` | The same text, with bold headings, links and the width of the terminal |
+| `ConsoleContentWriter` | The same text, with bold headings, links to saved files and the width of the terminal |
 | `MarkdownContentWriter` | Markdown that GitHub and Quarto both read, apart from diagrams |
 | `HtmlContentWriter` | Part of a page, or a complete page |
 
-Each has a `Render` method for a single value, such as `HtmlContentWriter.Render(frame)`, which returns a string.
+All but `ConsoleContentWriter` have a `Render` method for a single value, such as `HtmlContentWriter.Render(frame)`, which
+returns a string. A string has no terminal, so `TextContentWriter.Render` does that job.
 
 To write a file, let the writer close it:
 
@@ -235,7 +236,9 @@ console accepts escape sequences. If the call fails, write plain text. Numerics 
 each member that needs a terminal as unsupported there.
 
 The first version uses bold and underline but no color. It then needs no theme and does not depend on the background of
-the terminal. If color comes later, follow [`NO_COLOR`](https://no-color.org/).
+the terminal. Headings, titles and strong text are bold. Stressed text is underlined, because some terminals have no
+italic, and so is a heading of level 1. A link shows its address after its text, as in plain text. If color comes later,
+follow [`NO_COLOR`](https://no-color.org/).
 
 ### 4. Let each library describe its own types
 
@@ -292,8 +295,8 @@ asks.
   rows from a table that the caller built.
 - **Columns.** On a terminal, wrap wide columns as CommandLine does today. If a frame still does not fit, leave out
   middle columns and say how many. The writer cannot tell a frame from any other table, so the frame marks its table as
-  one that can lose columns. The writer never drops columns from a table without that mark. Other destinations show
-  every column.
+  one that can lose columns. The writer never drops columns from a table without that mark. A column of `...` stands where
+  the others were, and a note gives their number. Other destinations show every column.
 - **Digits.** Show at most six significant digits of a floating-point column, but never round away a digit before the
   decimal point. So 1234567.8 appears as `1234568`, not `1.23457E+06`. From 1E+15 up, use an exponent. Add a note if
   rounding changed any value that is shown. `MaxDigits` changes the limit, and `null` removes it. A number in a sentence

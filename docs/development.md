@@ -42,9 +42,10 @@ This page covers the layout of the repository, the checks that CI runs and the t
 - **Every pull request.** CI builds the whole solution on Ubuntu and Windows (x64 and Arm64), runs
   [the tests that the change can affect](#which-tests-a-pull-request-runs), and
   [checks spelling and lint](../CONTRIBUTING.md#check-spelling-and-lint). The code analyzers run once, on Ubuntu Arm64.
-  The other builds also run F# scripts from `docs/`. Before restoring the solution, the regular Ubuntu x64 job runs
-  each C# and F# sample in a separate clean checkout. Each program must build its own libraries. The
-  [site workflow](../.github/workflows/site.yml) [builds the documentation site](../site/README.md) and publishes nothing.
+  The other builds also run F# scripts from `docs/`. Parallel jobs on Ubuntu x64 run each C# and F# sample in a separate
+  clean checkout, where it must build its own libraries. The regular Ubuntu x64 build waits for them and fails if one of
+  them does. The [site workflow](../.github/workflows/site.yml) [builds the documentation site](../site/README.md) and
+  publishes nothing.
 - **`main`.** The same checks run after a merge, with every test. While one run of the builds is in progress, only the
   newest commit waits for the next. GitHub shows the run of a commit that it replaced as canceled. The next run covers
   that commit too.
