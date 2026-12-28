@@ -36,6 +36,11 @@ public sealed class SavedMixedFitTests
         "\"designs\":[{\"intercept\":true,\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]}]" +
         ",\"varying\":[{\"group\":0,\"design\":0,\"covariance\":\"unstructured\"}]");
 
+    // An intercept and a slope, which both vary between the schools without a covariance.
+    private static readonly string s_line = Replace(
+        Replace(VersionTwo, "\"unstructured\"", "\"diagonal\""), "\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]",
+        "\"inputs\":[{\"name\":\"x\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}],\"terms\":[[0]],\"columns\":[\"Intercept\",\"x\"]");
+
     private static Dictionary<string, (Array Values, int[] Shape)> Arrays() => new()
     {
         ["coefficients"] = (new[] { 4d }, [1]),
@@ -437,8 +442,6 @@ public sealed class SavedMixedFitTests
         Assert.Equal("The contrast variance is not estimable.", error.Message);
 
         // Here both coefficients have a variance, but their usual errors are the same.
-        var content = Replace(Replace(VersionTwo, "\"unstructured\"", "\"diagonal\""), "\"inputs\":[],\"terms\":[],\"columns\":[\"Intercept\"]",
-            "\"inputs\":[{\"name\":\"x\",\"kind\":\"continuous\",\"type\":\"float64\",\"center\":0,\"divisor\":1}],\"terms\":[[0]],\"columns\":[\"Intercept\",\"x\"]");
         double[] identity = [1, 0, 0, 1];
         double[] larger = [1, 0, 0, 0, 1, 0, 0, 0, 1];
         arrays["coefficients"] = (new[] { 4d, 1 }, [2]);
@@ -450,10 +453,59 @@ public sealed class SavedMixedFitTests
         arrays["satterthwaite.scales"] = (new[] { 1d, 1, 1 }, [3]);
         arrays["varying.0.covariance"] = (identity, [2, 2]);
         arrays["varying.0.modes"] = (new double[8], [4, 2]);
-        fit = Load(Wrap(content, arrays, "derived"));
+        fit = Load(Wrap(s_line, arrays, "derived"));
         Assert.Equal(4, fit.KenwardRoger.GetCoefficientTest(0).Statistic);
         var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1])).EqualTo();
         Assert.Throws<ArgumentException>("hypothesis", () => fit.KenwardRoger.WaldTest(both));
+    }
+
+    [Theory]
+    [InlineData(0.1, false)]
+    [InlineData(1, true)]
+    [InlineData(1e7, true)]
+    [InlineData(1e8, false)]
+    public void ATestNeedsDegreesOfFreedomInTheRangeOfItsDistribution(double scale, bool answers)
+    {
+        // Every derivative is the covariance itself, and the information of each of the three variances is the square of the scale.
+        // So the relative variance of any squared error is 3 / scale², and the degrees of freedom are 2 divided by it, for one
+        // coefficient or both. The distributions take 0.01 to 1e15.
+        var expected = 2 * scale * scale / 3;
+        double[] identity = [1, 0, 0, 1];
+        double[] derivatives = [.. identity, .. identity];
+        var weight = 1 / (scale * scale);
+        var arrays = Arrays();
+        arrays["coefficients"] = (new[] { 4d, 1 }, [2]);
+        foreach (var name in (string[])["covariance", "covarianceFactor", "satterthwaite.root", "kenwardRoger.covariance",
+            "kenwardRoger.covarianceFactor", "varying.0.covariance"])
+        {
+            arrays[name] = (identity, [2, 2]);
+        }
+
+        arrays["satterthwaite.products"] = arrays["kenwardRoger.derivatives"] = (derivatives, [2, 2, 2]);
+        arrays["satterthwaite.information"] = (new[] { 1d, 0, 0, 0, 1, 0, 0, 0, 1 }, [3, 3]);
+        arrays["satterthwaite.scales"] = (new[] { scale, scale, scale }, [3]);
+        arrays["kenwardRoger.weights"] = (new[] { weight, 0, 0, 0, weight, 0, 0, 0, weight }, [3, 3]);
+        arrays["varying.0.modes"] = (new double[8], [4, 2]);
+        var fit = Load(Wrap(s_line, arrays, "derived"));
+        var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[0]), Contrast.ForColumn(fit.Schema.Columns[1])).EqualTo();
+        Func<double>[] tests =
+        [
+            () => fit.GetCoefficientTest(0).DegreesOfFreedom,
+            () => fit.WaldTest(both).DenominatorDegreesOfFreedom,
+            () => fit.KenwardRoger.GetCoefficientTest(0).DegreesOfFreedom,
+            () => fit.KenwardRoger.WaldTest(both).DenominatorDegreesOfFreedom,
+        ];
+        foreach (var test in tests)
+        {
+            if (answers)
+            {
+                Assert.Equal(1, test() / expected, 1e-12);
+            }
+            else
+            {
+                Assert.Contains("degrees of freedom", Assert.Throws<InvalidOperationException>(() => test()).Message, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]

@@ -1062,9 +1062,15 @@ the fit stopped early, they keep its error.
 
 Singular fits and poorly identified covariance parameters cannot supply these tests, and a request throws
 `InvalidOperationException`. For example, two rows per group at the same two predictor values cannot identify an
-unstructured intercept and slope, and two terms for the same groups share one variance. This applies even where the
-contrast variance is estimable. Remove the redundant term to test the contrast. When the residual variance is very
-small, rounding can hide such a redundancy between a varying slope and a repeated intercept.
+unstructured intercept and slope, and two terms for the same groups share one variance. If the population columns can
+fit every group mean, the data say nothing about the variance between the groups. If they can fit the intercept or the
+slope of each group separately, the data say nothing about the covariance between a varying intercept and slope. This
+applies even where the contrast variance is estimable. Remove the redundant term to test the contrast. When the residual
+variance is very small, rounding can hide such a redundancy between a varying slope and a repeated intercept.
+
+A request also throws if the test has fewer than 0.01 degrees of freedom, where the t and F distributions of the library
+start. The data then say almost nothing about the variance of the contrast. This can happen when the population columns
+take up nearly all differences between a few groups.
 
 A request also throws when the fit is too far from the maximum, or when the maximum has a group
 variance of zero that the fit did not reach. An identified model can fail in this way after a fit
@@ -1100,7 +1106,9 @@ The first request computes and caches the adjustment. The original `fit.Covarian
 available. The t test uses the adjusted standard error. A single restriction gives its squared t statistic with
 scaling one. For independent joint restrictions the reported F statistic includes the moment-matched multiplier.
 Degrees of freedom depend on the restrictions. ML and count models require a different method. A singular covariance or
-unidentifiable variance components cannot supply the adjustment.
+unidentifiable variance components cannot supply the adjustment. The components count as unidentifiable if rounding
+could change the adjusted variances or the degrees of freedom by more than about 1%. A test with fewer than 0.01 degrees
+of freedom has no result. In each case the request throws `InvalidOperationException`.
 
 The implementation uses the linear covariance components of the Gaussian model and expected
 REML information. It projects the group design using the joint penalized system, avoiding an

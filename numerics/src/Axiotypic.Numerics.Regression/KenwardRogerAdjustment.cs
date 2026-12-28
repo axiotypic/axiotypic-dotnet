@@ -116,6 +116,12 @@ public sealed partial class KenwardRogerInference
             }
         }
 
+        // The check in InvertInformation scales the information first, which hides that an entry can be only rounding.
+        if (!(WeightError(correction, d, components, weights) <= 0.01))
+        {
+            return new(SmallSampleProblem.Unidentified);
+        }
+
         var middle = new double[checked(p * p)];
         for (var j = 0; j < p; j++)
         {
@@ -138,9 +144,15 @@ public sealed partial class KenwardRogerInference
             }
         }
 
-        // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A.
+        // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A. The adjustment only adds to the
+        // identity, so the matrix has a factor unless the components are so poorly identified that rounding decides.
         Symmetrize(middle, p);
-        var lower = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(middle, [p, p])).CopyL();
+        if (!CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(middle, [p, p]), out var factorization))
+        {
+            return new(SmallSampleProblem.Unidentified);
+        }
+
+        var lower = factorization.CopyL();
         var root = fit.CovarianceFactor.Span;
         var factor = new double[middle.Length];
         for (var i = 0; i < p; i++)
@@ -153,6 +165,31 @@ public sealed partial class KenwardRogerInference
         }
 
         return new(new KenwardRogerSummary(p, components.Length, CoefficientFactor.GetCovariance(factor, p), factor, derivatives, weights));
+    }
+
+    // The information of a combination E of the components is tr(A E A E) / 2, so an error in A changes it by up to that error times
+    // tr(E A E). The trace of C is at least the ratio of the two for every E, so it is how far the weights magnify an error in A.
+    // The entries of A come from a subtraction from 1, so the error is about 1e-16 however little is left. Allow for 1e-15.
+    // Return the relative error that the weights, and so the adjusted covariance and the degrees of freedom, can then have.
+    //
+    // If nothing is left of a component, the trace of C has only rounding errors for it, and they can cancel. Add what an error of
+    // 1e-15 in A contributes to the trace.
+    private static double WeightError(double[] correction, int d, (int Row, int Column)[][] components, double[] weights)
+    {
+        const double error = 1e-15;
+        var trace = 0.0;
+        for (var r = 0; r < d; r++)
+        {
+            trace += correction[r * d + r];
+        }
+
+        var rounding = 0.0;
+        for (var i = 0; i < components.Length; i++)
+        {
+            rounding += weights[i * (components.Length + 1) + i] * components[i].Length;
+        }
+
+        return error * (Math.Abs(trace) + error * rounding);
     }
 
     private static void AddOuterProduct(Span<double> matrix, double[] h, int p, int r, int c)
