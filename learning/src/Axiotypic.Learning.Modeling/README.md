@@ -275,11 +275,11 @@ defines the comparison. The contributions describe the model and do not establis
 | Poisson with log exposure | `Rate` | Expected count per unit of exposure |
 | Any | `LinearPredictor` | Gaussian mean, log odds or log expected count, including any offset |
 
-Supply one value per query in `offsets` or `exposure` if the fit used that kind of offset. Give exposure
-in the original positive units. For `ExpectedSuccesses`, also supply one nonnegative integer in `trials`
-per query. Each comparison uses that query's values, including when computing the starting value.
-For a rate the model predicts directly at one unit of exposure. A binomial or Poisson fit loaded without
-training rows supports the response scales. Its linear predictor requires the original specification.
+Supply one value per query in `offsets` or `exposure` if the fit used that kind of offset. Give exposure in the
+original positive units. For `ExpectedSuccesses`, also supply one nonnegative integer in `trials` per query. Each
+comparison uses that query's values, including the starting value. Rates use unit exposure, so the model scores
+the reference only once across queries. A binomial or Poisson fit loaded without training rows supports the response
+scales. Its linear predictor requires the original specification.
 
 Use complete rows with the names, types and levels the fitted schema accepts. Each comparison takes all
 remaining inputs from the same reference row. The method gives each reference row equal weight.

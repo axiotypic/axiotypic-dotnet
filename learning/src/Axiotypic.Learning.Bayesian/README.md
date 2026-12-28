@@ -121,9 +121,9 @@ independent draws. Inspect effective sample sizes, especially in the tails for i
   reach 0.025 and 0.975. Rounding makes the first of these slightly larger than 0.025. With 1,000 equal weights the
   lower endpoint is therefore the 26th value and not the 25th. Zero weights do not affect summaries. A draw with zero
   weight and missing coefficients keeps its index and has missing results.
-- Use the [formula output scales](../Axiotypic.Learning.Modeling/README.md#choose-what-to-explain).
-  Supply the same kind of offset as in training, with fresh values for each query. The query's offset,
-  exposure and trial count apply to all its comparisons. Rates use one unit of exposure.
+- Use the [formula output scales](../Axiotypic.Learning.Modeling/README.md#choose-what-to-explain). Supply the same
+  kind of offset as in training. Each query's offset, exposure and trial count apply to all its comparisons. Rates
+  use unit exposure, so each draw shares one reference mean across all queries.
 - `ShapLimits` bounds the rows and draws processed together, the total number of predictions and the
   storage for results and working arrays. Doubling the number of draws doubles the work. Adding one
   original input doubles the number of subsets. The adapter never adds outcomes to the fitted model.
