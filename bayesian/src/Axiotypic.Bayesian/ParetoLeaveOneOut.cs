@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -184,9 +184,9 @@ internal static class ParetoLeaveOneOut
         for (var start = 0; start < excess.Length; start += Chunk)
         {
             var chunk = terms[..Math.Min(Chunk, excess.Length - start)];
-            TensorPrimitives.Multiply(excess.Slice(start, chunk.Length), -theta, chunk);
+            PinnedPrimitives.Multiply(excess.Slice(start, chunk.Length), -theta, chunk);
             VectorFunctions.LogOnePlus(chunk, chunk);
-            sum += TensorPrimitives.Sum(chunk);
+            sum += PinnedPrimitives.Sum(chunk);
         }
 
         var shape = sum / excess.Length;

@@ -163,7 +163,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
             kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
         }
 
-        return new(name, Column.Share(kept.MoveToImmutable()));
+        return new(name, column.WithValues(kept.MoveToImmutable()));
     }
 
     private static ImmutableArray<RowRun> FindRuns<TX, TY>(Column<TX> x, Column<TY> y)

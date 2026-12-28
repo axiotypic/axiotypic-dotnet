@@ -3973,6 +3973,26 @@ succeed. `ElpdDifference` checks the observations, cutoffs, horizons and conditi
 two totals. Only two of these four windows can be chosen without sharing an outcome. Even those windows share
 training history, so `StandardError` is unavailable.
 
+### Replay forecasts at specified cutoffs
+
+Use [BatchForecasts][batch-forecasts] to replay decisions at selected times. Each cutoff counts the
+rows available for training. The next two rows form the forecast window. For example, cutoff 5 uses
+rows 0 through 4 and scores rows 5 and 6. The schedule below stays fixed when later rows arrive.
+
+```csharp
+var replay = model.ValidateForecastsAt("passes", 2, [4, 5, 8], new NutsOptions(72220));
+```
+
+```fsharp
+let cutoffs = [| 4; 5; 8 |]
+let replay = model.ValidateForecastsAt("passes", 2, System.ReadOnlySpan cutoffs, NutsOptions 72220UL)
+```
+
+Supply strictly increasing positive cutoffs. Every window must fit in the series. A gap skips forecast
+origins only. All earlier observations still enter the next training fit. The report keeps the target
+through the last forecast window, here batch 10. To compare two reports, every cutoff must agree.
+
+[batch-forecasts]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/BatchForecasts
 [forecast-backtest]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
 
 ### Check calibration with LOO

@@ -282,6 +282,7 @@ public sealed class SavedPlanTests
     [InlineData("InvalidValue", "\"id\": \"task-success-v1\"", "\"id\": null")]
     [InlineData("InvalidValue", "\"id\": \"task-success-v1\"", "\"id\": 1")]
     [InlineData("UnknownType", "\"family\": \"binomial\"", "\"family\": \"Binomial\"")]
+    [InlineData("UnknownType", "\"family\": \"binomial\"", "\"family\": \"multinomial\"")]
     [InlineData("UnknownType", "\"link\": \"logit\"", "\"link\": \"probit\"")]
     [InlineData("UnknownType", "\"name\": \"trials\",\n      \"type\": \"int32\"", "\"name\": \"trials\", \"type\": \"int128\"")]
     [InlineData("InvalidValue", "\"name\": \"trials\"", "\"name\": \"successes\"")]

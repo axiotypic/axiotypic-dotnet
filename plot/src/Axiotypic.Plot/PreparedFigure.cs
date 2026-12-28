@@ -86,6 +86,19 @@ public sealed class PreparedFigure
         }
     }
 
+    /// <summary>Says what the limits of a band mean, without their level.</summary>
+    internal static string DescribeInterval(BandInterval interval)
+    {
+        var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
+        var meaning = interval.Kind switch
+        {
+            IntervalKind.MeanConfidence => "confidence band for the mean",
+            IntervalKind.Prediction => "prediction band",
+            _ => "credible band",
+        };
+        return $"{coverage} {meaning}";
+    }
+
     private static string Count(int count, string one, string? many = null)
     {
         return string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many ?? one + "s")}");
@@ -146,15 +159,8 @@ public sealed class PreparedFigure
             {
                 if (layer.Table!.Interval is { } interval)
                 {
-                    var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
-                    var meaning = interval.Kind switch
-                    {
-                        IntervalKind.MeanConfidence => "confidence band for the mean",
-                        IntervalKind.Prediction => "prediction band",
-                        _ => "credible band",
-                    };
                     return string.Create(CultureInfo.InvariantCulture,
-                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {Count(count, "interval")}, {layer.Table.OmittedRows.Length} omitted.");
+                        $"{name} ({DescribeInterval(interval)}, level {interval.Level:R}), {Count(count, "interval")}, {layer.Table.OmittedRows.Length} omitted.");
                 }
 
                 var kind = layer.Kind switch

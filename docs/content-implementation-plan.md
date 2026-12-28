@@ -419,6 +419,8 @@ the link and the path work.
 - **Figures as content.** `Figure`, `Panel` and `PlotLayout` give an `ImageBlock` with the title and the description
   from `WithDescription`, or else the summary. `PlotLayout` keeps its title and description in private fields today, so
   let the content read them. `Figure` and `Panel` also give the tables behind the figure as `Data`, under `MaxRows`.
+  A layer that draws the values it was given has no table. The outliers of a box plot have their own, because a cell with
+  all of them has no limit.
 - `ToContent` prepares the figure at once, so an invalid figure fails before anything is written. It leaves the layout
   until a writer asks for the image, because a text writer never does.
 - `ToString()` on a figure never throws. It calls `TryPrepare` and writes the problems if there are any.

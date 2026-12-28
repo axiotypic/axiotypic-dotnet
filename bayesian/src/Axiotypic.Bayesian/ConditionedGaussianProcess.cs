@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
@@ -178,7 +177,7 @@ public sealed class ConditionedGaussianProcess
                 }
 
                 SolveTrainingColumn(row, group, root * share, column);
-                var weight = share - TensorPrimitives.Dot<double>(column[row..], column[row..]);
+                var weight = share - PinnedPrimitives.Dot(column[row..], column[row..]);
                 variance = adjustment * weight;
                 // At most n measurements of this value contribute precision n / d. If cancellation
                 // violates that bound, evaluate the equivalent sqrt(d) u' L^-1 k directly.
@@ -187,13 +186,13 @@ public sealed class ConditionedGaussianProcess
                     weights ??= new double[n];
                     FillCross(query[i], weights);
                     GaussianProcessFactor.SolveLower(_lower, weights, weights);
-                    variance = root * TensorPrimitives.Dot<double>(column, weights);
+                    variance = root * PinnedPrimitives.Dot(column, weights);
                 }
             }
             else
             {
                 GaussianProcessFactor.SolveLower(_lower, column, column);
-                variance = Covariance.Variance - TensorPrimitives.Dot<double>(column, column);
+                variance = Covariance.Variance - PinnedPrimitives.Dot(column, column);
             }
 
             var tolerance = baseTolerance;
@@ -286,7 +285,7 @@ public sealed class ConditionedGaussianProcess
                     {
                         // Distinct training points have disjoint b vectors. The mixed case pairs
                         // one training column u with an ordinary column L^-1 k.
-                        var dot = TensorPrimitives.Dot<double>(column, columns.AsSpan(j * n, n));
+                        var dot = PinnedPrimitives.Dot(column, columns.AsSpan(j * n, n));
                         value = row >= 0 && other >= 0 ? -adjustment * dot
                             : row >= 0 || other >= 0 ? root * dot
                             : Covariance.EvaluateFinite(query[i], query[j]) - dot;
@@ -330,7 +329,7 @@ public sealed class ConditionedGaussianProcess
         for (var i = row; i < n; i++)
         {
             var right = i == row || group?[i] == true ? entry : 0;
-            var product = TensorPrimitives.Dot<double>(_lower.AsSpan(i * n + row, i - row), column[row..i]);
+            var product = PinnedPrimitives.Dot(_lower.AsSpan(i * n + row, i - row), column[row..i]);
             column[i] = (right - product) / _lower[i * n + i];
         }
     }
@@ -346,7 +345,7 @@ public sealed class ConditionedGaussianProcess
     private double MeanAt(double input, double mean, Span<double> cross)
     {
         FillCross(input, cross);
-        var prediction = mean + TensorPrimitives.Dot<double>(cross, _alpha);
+        var prediction = mean + PinnedPrimitives.Dot(cross, _alpha);
         return double.IsFinite(prediction) ? prediction : throw new OverflowException("The predictive mean is not finite.");
     }
 

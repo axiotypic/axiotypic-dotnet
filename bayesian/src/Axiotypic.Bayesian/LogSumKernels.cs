@@ -66,7 +66,7 @@ internal static class LogSumKernels
             var left = Rows(x, start, output.Length);
             var right = Rows(y, start, output.Length);
             Difference(left, right, tail);
-            TensorPrimitives.CopySign(tail, -1.0, tail);
+            PinnedPrimitives.CopySign(tail, -1.0, tail);
             ExponentialKernels.Exp(tail, tail);
             VectorFunctions.LogOnePlus(tail, tail);
             for (var i = 0; i < output.Length; i++)

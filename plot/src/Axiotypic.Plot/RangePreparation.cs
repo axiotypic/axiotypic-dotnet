@@ -21,16 +21,17 @@ internal sealed partial class PanelPreparation
         var sources = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
         var omitted = ImmutableArray.CreateBuilder<int>();
         var runs = FindRuns(data.Positions.Values.Length, Complete);
+        var positions = horizontal ? _y : _x;
         var position = band
             ? _x.BindContinuous(layer.Key!, data.Positions, runs)
-            : (horizontal ? _y : _x).Bind(layer.Key!, data.Positions, runs);
+            : positions.Bind(layer.Key!, data.Positions, runs);
         var scale = horizontal ? _x : _y;
         var lower = scale.BindContinuous(layer.Key!, data.Lower, runs);
         var upper = scale.BindContinuous(layer.Key!, data.Upper, runs);
 
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
         var table = new PreparedTable([
-            KeepRows("position", data.Positions, runs, sources.Count),
+            KeepRows("position", data.Positions, runs, sources.Count) with { IsCategory = positions.IsCategorical },
             KeepRows("lower", data.Lower, runs, sources.Count),
             KeepRows("upper", data.Upper, runs, sources.Count),
         ])

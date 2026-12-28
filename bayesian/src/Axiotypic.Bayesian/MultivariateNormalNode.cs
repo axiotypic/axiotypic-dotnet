@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
@@ -36,9 +35,9 @@ public sealed partial class MultivariateNormal
                 var b = columns.IsEmpty ? j : columns[j];
                 var covariance = Factors == 0
                     ? i == j ? 1 : entries[Pair(a, b)]
-                    : TensorPrimitives.Dot(entries.Slice(a * Factors, Factors), entries.Slice(b * Factors, Factors))
+                    : PinnedPrimitives.Dot(entries.Slice(a * Factors, Factors), entries.Slice(b * Factors, Factors))
                         + (i == j ? scale : 0);
-                var residual = covariance - TensorPrimitives.Dot<double>(row[..j], lower.Slice(j * n, j));
+                var residual = covariance - PinnedPrimitives.Dot(row[..j], lower.Slice(j * n, j));
                 if (i == j)
                 {
                     // A singular matrix can leave a small positive pivot through rounding in either dot product.
@@ -78,7 +77,7 @@ public sealed partial class MultivariateNormal
                 if (rng is not null)
                 {
                     z[i] = NormalDistribution.Standard.Sample(rng);
-                    var noise = TensorPrimitives.Dot<double>(lower.Slice(i * Columns, i + 1), z[..(i + 1)]);
+                    var noise = PinnedPrimitives.Dot(lower.Slice(i * Columns, i + 1), z[..(i + 1)]);
                     value = Math.FusedMultiplyAdd(Factors == 0 ? parameters[i] : 1, noise, value);
                 }
 

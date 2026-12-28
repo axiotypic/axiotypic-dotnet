@@ -19,6 +19,9 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PreparedTable
 {
+    /// <summary>The name of the column that holds the outliers of each box.</summary>
+    internal const string Outliers = "outliers";
+
     internal PreparedTable(ImmutableArray<PreparedColumn> columns)
     {
         Columns = columns;

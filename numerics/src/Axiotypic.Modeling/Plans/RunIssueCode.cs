@@ -104,4 +104,13 @@ public enum RunIssueCode
     /// of the two plans does not say which ones its method draws, or only one of them says that the method draws any.
     /// </summary>
     StreamIdentityUnknown,
+
+    /// <summary>The later of two records does not replicate the earlier one, so nothing says that the two studies are independent.</summary>
+    NotAReplication,
+
+    /// <summary>A method gave no estimate for one of the two studies to compare.</summary>
+    EstimateUnavailable,
+
+    /// <summary>An estimate does not have what a comparison of two studies needs, or the numbers are too large.</summary>
+    EstimateNotComparable,
 }

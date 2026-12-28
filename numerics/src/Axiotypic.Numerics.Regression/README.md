@@ -562,6 +562,59 @@ is 1. It has these settings:
 | `tolerance` | `CountFitOptions.Tolerance` |
 | `rankTolerance` | `CountFitOptions.RankTolerance`, left out if it is null |
 
+### Compare a study with its replication
+
+A [replication](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#replicate-a-study)
+asks the same question of new, independent data. `FrequentistComparison.Independent` says how much the estimate changed.
+It needs only the two saved records, and no rows.
+
+```csharp
+var comparison = FrequentistComparison.Independent(original, replication, "wald", "B-A-at-12");
+if (comparison.Change is { } change)
+{
+    Console.WriteLine($"{change.Estimate} from {change.Lower} to {change.Upper}");
+}
+
+Console.WriteLine(comparison); // both estimates, the change and each issue
+```
+
+```fsharp
+let comparison = FrequentistComparison.Independent(original, replication, "wald", "B-A-at-12")
+
+match Option.ofObj comparison.Change with
+| Some change -> printfn $"{change.Estimate} from {change.Lower} to {change.Upper}"
+| None -> ()
+
+printfn $"{comparison}" // both estimates, the change and each issue
+```
+
+The change is the estimate of the replication minus that of the first study. Its variance is the sum of the two
+variances. Suppose that the standard errors are 3 and 4. The standard error of the change is then 5, because
+3² + 4² = 5². The interval uses the standard normal distribution and the level of the method.
+
+**The interval is right only if the two studies are independent.** Nothing can check that. `Evidence` has the reason that
+the person gave for it in the request, so report it with the change.
+
+**An interval that contains zero does not show that the effects are equal.** The studies can also be too small to tell.
+Two small studies can differ by a large amount and still give an interval that contains zero.
+
+If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two estimates are still in `OriginalEffect` and
+`ReplicationEffect`, if the studies have them.
+
+| Code | What it means |
+| --- | --- |
+| `NotAReplication` | The second record does not name the first as the run that it replicates. |
+| `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
+| `PlanChanged` | The two plans differ in something that can change this estimate or its meaning. |
+| `EstimateUnavailable` | The method gave no estimate for one of the studies. |
+| `EstimateNotComparable` | An estimate is not one that `WaldLogit` gives, or the numbers are too large. |
+
+Two codes can also be notes that do not stop the comparison. `ReuseNotChecked` says that the check can miss a copy.
+`PlanChanged` is a note if the plans differ only in their name, in another method or in another estimand. A new prior for
+a sampler is an example. `PlanDifferences` lists everything that differs.
+
+The comparison accepts only `WaldLogit`. Small-sample, clustered and bootstrap intervals need other calculations.
+
 ## Fit Poisson regression
 
 The [Poisson regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/PoissonRegression)

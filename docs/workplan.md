@@ -102,6 +102,7 @@ Keep changes to them small and merge them quickly.
 | Long computations | [Cancellation, progress and when to await a calculation](cancellation-and-progress.md) |
 | Data frames and fitted transformations | [Design](data-frames.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
+| Categorical models | [Design and sequence](categorical-models-plan.md), [worked checks](categorical-models-checks.md) and [S13](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) |
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
 | Bayesian workflow across models | [Implementation plan](bayesian-workflow-plan.md) and [worked comparison](bayesian-workflow.md) |
 | Independent studies | [Replication plan](statistical-replication-plan.md) and [proposal](statistical-replication.md) |

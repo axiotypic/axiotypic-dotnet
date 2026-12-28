@@ -45,7 +45,7 @@ internal sealed partial class ScalePreparation
 
     private string PanelKey => panel;
 
-    private bool Specified => axis is not null || _numeric || _kind is ScaleKind.Category or ScaleKind.Ordinal;
+    private bool Specified => axis is not null || _numeric || IsCategorical;
 
     /// <summary>Unites observations before single-value padding. A panel with no data or axis can inherit any scale.</summary>
     public static void Share(ScalePreparation[] group)

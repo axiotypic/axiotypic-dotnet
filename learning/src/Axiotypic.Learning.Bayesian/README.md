@@ -11,6 +11,8 @@ group indicators and their products. Each draw gives a starting probability, a p
 
 ## Fit and explain the same model in C# and F#
 
+[Run the PosteriorShap sample](../../samples/PosteriorShap/README.md) to see the estimates and sampling diagnostics.
+
 Reference the draft `Axiotypic.Learning.Bayesian` project. The nine rows record successes out of ten
 trials. We fit a separate age slope for each group and explain the probability of success in one trial.
 The prior assigns independent normal distributions with mean zero and standard deviation two to the

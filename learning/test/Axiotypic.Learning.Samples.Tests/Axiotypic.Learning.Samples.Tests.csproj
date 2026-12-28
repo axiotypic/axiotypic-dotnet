@@ -4,7 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
+    <SampleLibrary Include="../../src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Learning.Explainability.Plot/Axiotypic.Learning.Explainability.Plot.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
+    <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../../../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
+             Link="ReferenceValues/linear_models.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />

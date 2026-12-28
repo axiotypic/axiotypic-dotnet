@@ -185,6 +185,8 @@ public class LayoutCancellationTests
 
         public override int Length => Inner.Length;
 
+        public override object Display(int row) => throw new NotSupportedException();
+
         public override ExactNumber ReadExact(int row) => Inner.ReadExact(row);
 
         public override ShortNumber ReadShort(int row)
