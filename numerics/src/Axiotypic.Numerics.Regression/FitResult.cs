@@ -16,8 +16,23 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
 {
     /// <summary>Returns the fitted model, or throws an exception that gives the reason for the failure.</summary>
     /// <exception cref="InvalidOperationException">There is no fitted model.</exception>
-    public TFit GetFitOrThrow() => Value as TFit ?? throw new InvalidOperationException(Value switch
+    public TFit GetFitOrThrow() => Value as TFit ?? throw new InvalidOperationException(FailureReason);
+
+    /// <summary>Whether both results hold equal cases. Two fitted models are equal only if they are the same object.</summary>
+    public bool Equals(FitResult<TFit> other) => Equals(Value, other.Value);
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is FitResult<TFit> other && Equals(other);
+    /// <inheritdoc/>
+    public override int GetHashCode() => Value?.GetHashCode() ?? 0;
+    /// <summary>Whether both results hold equal cases.</summary>
+    public static bool operator ==(FitResult<TFit> left, FitResult<TFit> right) => left.Equals(right);
+    /// <summary>Whether the results hold different cases.</summary>
+    public static bool operator !=(FitResult<TFit> left, FitResult<TFit> right) => !left.Equals(right);
+
+    /// <summary>Gets why there is no fit, or null if there is one.</summary>
+    internal string? FailureReason => Value switch
     {
+        TFit => null,
         MissingData missing => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. Missing input values: {missing.Observations.Count}."),
         RankDeficient { AliasedColumn: { } column } => $"The model was not fitted. Apart from rounding, the column " +
@@ -31,18 +46,7 @@ public union FitResult<TFit>(TFit, MissingData, RankDeficient, Separated, NotCon
         NotConverged stopped => string.Create(CultureInfo.InvariantCulture,
             $"The model was not fitted. The solver did not converge. Iterations: {stopped.Iterations}."),
         _ => "The result is empty.",
-    });
-
-    /// <summary>Whether both results hold equal cases. Two fitted models are equal only if they are the same object.</summary>
-    public bool Equals(FitResult<TFit> other) => Equals(Value, other.Value);
-    /// <inheritdoc/>
-    public override bool Equals(object? obj) => obj is FitResult<TFit> other && Equals(other);
-    /// <inheritdoc/>
-    public override int GetHashCode() => Value?.GetHashCode() ?? 0;
-    /// <summary>Whether both results hold equal cases.</summary>
-    public static bool operator ==(FitResult<TFit> left, FitResult<TFit> right) => left.Equals(right);
-    /// <summary>Whether the results hold different cases.</summary>
-    public static bool operator !=(FitResult<TFit> left, FitResult<TFit> right) => !left.Equals(right);
+    };
 
     internal FitStatus Status => Value switch
     {

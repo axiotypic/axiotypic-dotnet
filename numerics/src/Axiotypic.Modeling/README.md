@@ -427,6 +427,9 @@ using (var file = File.Create("original.run"))
 }
 ```
 
+`WaldLogit` in that package [does the same in one call](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#run-logistic-regression-from-an-analysis-plan).
+It reads the settings from the plan, and it also records a study that has no fit.
+
 Another program can read the answers without the data.
 
 ```fsharp
