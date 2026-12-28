@@ -317,5 +317,26 @@ public sealed class SchemaTests
             ReadOnlySeries.Create([1, 2], "id"), ReadOnlySeries.Create([first, second], "note"));
     }
 
+    [Fact]
+    public void OnlyBooleanAndDateTime64FieldsIgnoreWhiteSpaceAroundTheValue()
+    {
+        Assert.True(Accepts<bool>("true"));
+        Assert.True(Accepts<DateTime64>("2026-04-17"));
+        Assert.False(Accepts<int>("1"));
+        Assert.False(Accepts<double>("1.5"));
+        Assert.False(Accepts<decimal>("1.5"));
+        Assert.False(Accepts<char>("a"));
+        Assert.False(Accepts<DateTime>("2026-04-17T08:15:00.0000000Z"));
+        Assert.False(Accepts<DateTimeOffset>("2026-04-17T08:15:00.0000000Z"));
+
+        static bool Accepts<T>(string value) where T : IEquatable<T>
+        {
+            using var input = Text($"x\n{value}\n {value} \n");
+            var result = Csv.ReadWithReport(input, FrameSchema.Create(Col.Named<T>("x")));
+            Assert.Equal(0, result.SourceIndices[0]);
+            return result.RejectedCount == 0;
+        }
+    }
+
     private static MemoryStream Text(string text) => new(Encoding.UTF8.GetBytes(text));
 }
