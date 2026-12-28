@@ -175,8 +175,8 @@ public sealed class BetaDistribution : ContinuousDistribution
         var halves = _halves ??= new Halves(this);
         var isAboveHalf = upper ? probability < halves.Tails.Upper : probability > halves.Tails.Lower;
         return isAboveHalf
-            ? 1.0 - halves.Mirror.SolvePositive(probability, !upper, GetLogOfShare(-logit))
-            : SolvePositive(probability, upper, GetLogOfShare(logit));
+            ? 1.0 - halves.Mirror.SolvePositive(probability, !upper, BetaDensity.LogProbability(-logit))
+            : SolvePositive(probability, upper, BetaDensity.LogProbability(logit));
     }
 
     /// <summary>
@@ -191,12 +191,6 @@ public sealed class BetaDistribution : ContinuousDistribution
     private static double GetLogit(double x)
     {
         return Math.Log(x) - GammaFunctions.LogOnePlus(-x);
-    }
-
-    /// <summary>Gets the logarithm of the share with the given log odds.</summary>
-    private static double GetLogOfShare(double logit)
-    {
-        return Math.Min(logit, 0.0) - GammaFunctions.LogOnePlus(Math.Exp(-Math.Abs(logit)));
     }
 
     /// <summary>Gets <c>xᵅ (1 - x)ᵝ / B(α, β)</c> times a factor and over a divisor.</summary>

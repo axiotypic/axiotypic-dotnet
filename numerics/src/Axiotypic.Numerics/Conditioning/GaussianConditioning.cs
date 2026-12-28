@@ -57,7 +57,8 @@ internal static partial class GaussianConditioning
     {
         if (prior.Rank != 2 || variance.Rank != 2 || mean.Length != prior.Lengths[0]
             || observation.Length != variance.Lengths[0] || location.Length != observation.Length
-            || !Finite(mean) || !Finite(location) || !Finite(observation))
+            || !VectorKernels.AllFinite(mean) || !VectorKernels.AllFinite(location)
+            || !VectorKernels.AllFinite(observation))
         {
             return (Status.InvalidInput, null);
         }
@@ -88,7 +89,7 @@ internal static partial class GaussianConditioning
             residual[i] = value.GetSum();
         }
 
-        if (!Finite(residual))
+        if (!VectorKernels.AllFinite(residual))
         {
             return (Status.LossOfPrecision, null);
         }
@@ -109,7 +110,7 @@ internal static partial class GaussianConditioning
         }
 
         var density = conditional.Factor.LogDensity(differences);
-        if (!double.IsFinite(density) || !Finite(posteriorMean))
+        if (!double.IsFinite(density) || !VectorKernels.AllFinite(posteriorMean))
         {
             return (Status.LossOfPrecision, null);
         }

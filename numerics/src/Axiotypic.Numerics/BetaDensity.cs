@@ -174,7 +174,7 @@ internal static class BetaDensity
     }
 
     /// <summary>Gets <c>ln(1 / (1 + exp(-x)))</c>, the log probability for a logit.</summary>
-    private static double LogProbability(double logit)
+    public static double LogProbability(double logit)
     {
         return Math.Min(logit, 0.0) - GammaFunctions.LogOnePlus(Math.Exp(-Math.Abs(logit)));
     }
