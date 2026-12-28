@@ -7,9 +7,11 @@ fits the same models with the same seeds. Both write SVG files with titles and t
 Run these commands from this directory with the .NET SDK named in the repository's `global.json`.
 
 ```sh
-dotnet run --file Gallery.cs -c Release -- figures/csharp
-dotnet fsi Gallery.fsx figures/fsharp
+dotnet run --file Gallery.cs -c Release -- artifacts/plots/csharp
+dotnet fsi Gallery.fsx artifacts/plots/fsharp
 ```
+
+Omit the output directory to write all five SVGs to `artifacts/plots` under the current working directory.
 
 The readings are synthetic. Time runs from −0.98 to 0.98. The center and slope have independent normal priors
 with mean zero and standard deviation 2. The main fit assumes normal errors with standard deviation 0.8.

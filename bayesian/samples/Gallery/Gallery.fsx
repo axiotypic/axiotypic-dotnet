@@ -29,7 +29,7 @@ open Axiotypic.Plot.Svg
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
-let directory = fsi.CommandLineArgs |> Array.tryItem 1 |> Option.defaultValue "figures"
+let directory = fsi.CommandLineArgs |> Array.tryItem 1 |> Option.defaultValue "artifacts/plots"
 Directory.CreateDirectory(directory) |> ignore
 
 let save name height (figure: Figure) =
