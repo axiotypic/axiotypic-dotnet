@@ -348,8 +348,8 @@ public sealed class PairsBootstrap
     }
 
     private static InvalidOperationException CreateRoundingException(string label) =>
-        new($"Rounding could change the interval of '{label}', because the fit adds up terms that are far larger than its " +
-            "standard error. " + RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
+        new($"Rounding could change the interval of '{MessageText.Describe(label)}', because the fit adds up terms that are far " +
+            "larger than its standard error. " + RegressionFit.OriginAdvice + RegressionFit.RepeatAdvice);
 
     // Returns how much rounding can change an interval that has no width of its own.
     private static double GetAllowance(double rounding, double error, RegressionFit fit, ReadOnlySpan<double> weights,
