@@ -14,6 +14,7 @@
     <Compile Include="../../../drawing/src/Axiotypic.Drawing/SvgText.cs" Link="Svg/SvgText.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj" />

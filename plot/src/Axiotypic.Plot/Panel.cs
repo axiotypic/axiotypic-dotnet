@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
@@ -19,7 +20,7 @@ namespace Axiotypic.Plot;
 /// layer can get another one when it is added to another panel.
 /// </para>
 /// </remarks>
-public sealed class Panel
+public sealed class Panel : IContentSource
 {
     private Panel(ImmutableArray<Layer> layers, Axis? x, Axis? y)
     {
@@ -153,6 +154,14 @@ public sealed class Panel
         ArgumentNullException.ThrowIfNull(axis);
         return new(Layers, X, axis);
     }
+
+    /// <summary>Describes the panel as a figure of its own, which has no title.</summary>
+    /// <inheritdoc cref="Figure.ToContent(ContentOptions)"/>
+    public RichContent ToContent(ContentOptions options) => Figure.Single(this).ToContent(options);
+
+    /// <summary>Writes the summary of the panel as text. If the panel has problems, writes those instead.</summary>
+    /// <remarks>This prepares the panel, which reads every value. It does not lay the panel out.</remarks>
+    public override string ToString() => Figure.Single(this).ToString();
 
     /// <summary>Says whether another panel has equal layers in the same order, and equal axes.</summary>
     public override bool Equals(object? obj)

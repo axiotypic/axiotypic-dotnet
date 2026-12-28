@@ -25,6 +25,7 @@ Axiotypic.Plot.Figure.Layout(System.Threading.CancellationToken cancellationToke
 Axiotypic.Plot.Figure.PanelKeys.get -> System.Collections.Immutable.ImmutableArray<string!>
 Axiotypic.Plot.Figure.ReplaceLayer(string! panelKey, string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.Rows.get -> int
+Axiotypic.Plot.Figure.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.Figure.WithSharedLegend(bool shared = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedX(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedY(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
@@ -40,7 +41,9 @@ Axiotypic.Plot.IntervalKind.Prediction = 1 -> Axiotypic.Plot.IntervalKind
 Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Panel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.PanelLayout.Bounds.get -> Axiotypic.Drawing.RectD
+Axiotypic.Plot.PlotLayout.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream) -> void
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream, string! idPrefix) -> void
 Axiotypic.Plot.PlotScale.FromPositionUtc(double position) -> System.DateTimeOffset
@@ -55,6 +58,9 @@ Axiotypic.Plot.PreparedTable.OutlierRows.get -> System.Collections.Immutable.Imm
 override Axiotypic.Plot.BandInterval.Equals(object? obj) -> bool
 override Axiotypic.Plot.BandInterval.GetHashCode() -> int
 override Axiotypic.Plot.BandInterval.ToString() -> string!
+override Axiotypic.Plot.Figure.ToString() -> string!
+override Axiotypic.Plot.Panel.ToString() -> string!
+override Axiotypic.Plot.PlotLayout.ToString() -> string!
 static Axiotypic.Plot.Axis.Log10() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Log10<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!

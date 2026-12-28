@@ -3,6 +3,9 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Plot;
@@ -156,6 +159,12 @@ internal abstract record PreparedColumn(string Name)
 
     public abstract int Length { get; }
 
+    /// <summary>Gets whether the values are the keys of categories, which can be numbers.</summary>
+    public bool IsCategory { get; init; }
+
+    /// <summary>Gets a value for a table that a person reads. The writer chooses the culture and the digits of a number.</summary>
+    public abstract object Display(int row);
+
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
 
@@ -172,6 +181,25 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     public override int Length => Values.Values.Length;
 
     public override bool IsNumeric => _reader is not null;
+
+    /// <inheritdoc/>
+    public override object Display(int row)
+    {
+        var value = Values.Values[row];
+        return IsCategory ? Values.Label(value) : (object)value switch
+        {
+            // A writer does not know that these types are numbers.
+            BFloat16 number => (float)number,
+            NFloat number => (double)number,
+            NaFloat<Half> number => (Half)number,
+            NaFloat<BFloat16> number => (float)(BFloat16)number,
+            NaFloat<float> number => (float)number,
+            NaFloat<double> number => (double)number,
+            NaFloat<NFloat> number => (double)(NFloat)number,
+            { } other when _reader is { IsInteger: true } => _reader.ToExact(value).RoundToInteger(),
+            { } other => other,
+        };
+    }
 
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)
@@ -194,6 +222,17 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
     public override bool IsNumeric => true;
 
     public override int Length => Values.Length;
+
+    /// <inheritdoc/>
+    /// <remarks>It is the nearest double, unless that would change a whole number or lose the value to zero or infinity.</remarks>
+    public override object Display(int row)
+    {
+        var value = Values[row];
+        var rounded = value.ToDouble();
+        return !double.IsFinite(rounded) || (rounded == 0 && !value.IsZero) ? value.ToString()
+            : ExactNumber.FromDouble(rounded) != value && ExactNumber.FromInteger(value.RoundToInteger()) == value ? value.RoundToInteger()
+            : rounded;
+    }
 
     public override ExactNumber ReadExact(int row) => Values[row];
 
