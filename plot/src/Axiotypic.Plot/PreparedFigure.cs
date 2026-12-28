@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
@@ -237,13 +238,14 @@ public sealed class PreparedFigure
             return table;
         }
 
-        var keys = string.Join(", ", layers.Where(layer => layer.Table is not null).Select(layer => $"'{layer.Key}'"));
+        // Panels can use the same keys.
+        string[] tables = [.. layers.Where(layer => layer.Table is not null).Select(layer => layer.Key!).Distinct()];
         var source = panelKey is null ? "The figure" : $"Panel '{panelKey}'";
         var problem = layer is null
-            ? $"{source} has no layer with the key '{key}'."
-            : $"The layer '{key}' draws the values that it was given, so it has no table.";
+            ? $"{source} has no layer with the key '{MessageText.Describe(key)}'."
+            : $"The layer '{MessageText.Describe(key)}' draws the values that it was given, so it has no table.";
         throw new ArgumentException(
-            $"{problem} {(keys.Length == 0 ? "No layer has a table." : $"The layers with a table are {keys}.")}",
+            $"{problem} {(tables.Length == 0 ? "No layer has a table." : $"The layers with a table are {NameList.Describe(tables, tables.Length)}.")}",
             nameof(key));
     }
 

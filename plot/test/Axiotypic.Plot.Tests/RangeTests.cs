@@ -239,7 +239,8 @@ public class RangeTests
     [Fact]
     public void ShapeAndInfiniteValuesFailAtTheSameStagesAsPoints()
     {
-        Assert.Throws<ArgumentException>(() => Mark.RangeX([1, 2], [0], [1], caps: true));
+        Assert.Throws<ArgumentException>("lower", () => Mark.RangeX([1, 2], [0], [1], caps: true));
+        Assert.Throws<ArgumentException>("upper", () => Mark.RangeX([1, 2], [0, 1], [1], caps: true));
         var layer = Mark.RangeY([1, 2], [0, 1], [1, double.PositiveInfinity], caps: false).WithKey("bars");
         Assert.False(Figure.Single(Panel.Create(layer)).TryPrepare(out _, out var diagnostics));
         var fault = Assert.Single(diagnostics);

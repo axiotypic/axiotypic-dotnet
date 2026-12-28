@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -39,6 +40,8 @@ internal sealed partial class FigureLayout
     // The room for each interval at first, as a multiple of the height of a line.
     private const double LinesPerInterval = 4;
 
+    // What the size belongs to, for messages: the page, or a panel when several share the page.
+    private readonly string _place;
     private readonly string? _title;
     private readonly PreparedPanel _panel;
     private readonly SizeD _size;
@@ -54,8 +57,10 @@ internal sealed partial class FigureLayout
     private readonly double _xTitleStrip;
     private readonly double _yTitleStrip;
 
-    private FigureLayout(string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
+    private FigureLayout(
+        string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
     {
+        _place = place;
         _title = title;
         _panel = panel;
         _size = size;
@@ -84,7 +89,7 @@ internal sealed partial class FigureLayout
             return CreateGrid(figure, size, text, out faults, cancellationToken);
         }
 
-        var panel = CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
+        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
             cancellationToken);
         return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
@@ -93,7 +98,8 @@ internal sealed partial class FigureLayout
         Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
 
     private static DrawnPanel? CreatePanel(
-        string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults,
+        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme,
+        out ImmutableArray<PlotDiagnostic> faults,
         CancellationToken cancellationToken, bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -109,11 +115,11 @@ internal sealed partial class FigureLayout
 
         // The first pass measures the tick labels. A font can put ink outside its usual line height.
         var size = new SizeD(bounds.Width, bounds.Height);
-        var layout = aligned?.Layout ?? new FigureLayout(title, panel, size, text, legend);
+        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend);
         var margins = aligned?.Margins ?? layout.ChooseMargins();
         if (aligned is null && layout._lineHeight != text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(title, panel, size, text, legend);
+            layout = new FigureLayout(place, title, panel, size, text, legend);
             margins = layout.ChooseMargins();
         }
 
@@ -412,7 +418,7 @@ internal sealed partial class FigureLayout
                     ? $" The title is the name of a column. Replace it with {nameof(Axis)}.{nameof(Axis.WithTitle)}, or hide it with an empty title."
                     : "";
                 Report(
-                    channel, $"The {name}, '{Preparation.Shorten(title)}',", _text.Measure(title), direction, room, advice);
+                    channel, $"The {name}, '{MessageText.Describe(title)}',", _text.Measure(title), direction, room, advice);
             }
         }
 
@@ -432,7 +438,7 @@ internal sealed partial class FigureLayout
                 PlotDiagnosticCode.NotEnoughSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
+                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the {_place} of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
                 channel is null ? null : _panel.Key,
                 null,
                 channel));
@@ -503,7 +509,7 @@ internal sealed partial class FigureLayout
             {
                 problems.Add(new(
                     PlotDiagnosticCode.IndistinctSeries,
-                    $"The series '{Preparation.Shorten(layer.Title!)}' looks like '{Preparation.Shorten(seen[look].Title!)}' without color. "
+                    $"The series '{MessageText.Describe(layer.Title!)}' looks like '{MessageText.Describe(seen[look].Title!)}' without color. "
                         + (onlyBands || seen[look].Kind == MarkKind.Band
                             ? "Pair a solid band with a line or points to distinguish it."
                             : "Only the first six series have styles of their own."),

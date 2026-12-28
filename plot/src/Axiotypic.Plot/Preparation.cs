@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -10,7 +11,6 @@ namespace Axiotypic.Plot;
 internal static class Preparation
 {
     // Long enough to recognize a key or a title.
-    private const int MaxShown = 64;
 
     /// <summary>Returns the prepared figure, or null when <paramref name="faults"/> has an item.</summary>
     public static PreparedFigure? Prepare(Figure figure, out ImmutableArray<PlotDiagnostic> faults)
@@ -55,19 +55,6 @@ internal static class Preparation
         }
 
         return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Theme);
-    }
-
-    /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>
-    public static string Shorten(string text)
-    {
-        if (text.Length <= MaxShown)
-        {
-            return text;
-        }
-
-        // Do not cut a surrogate pair in half.
-        var end = char.IsHighSurrogate(text[MaxShown - 1]) ? MaxShown - 1 : MaxShown;
-        return $"{text.AsSpan(0, end)}…";
     }
 }
 
@@ -124,7 +111,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         {
             Report(string.Create(
                 CultureInfo.InvariantCulture,
-                $"The fit of layer '{Preparation.Shorten(layer.Key!)}' has the slope {fit.Slope} and the intercept {fit.Intercept}. Both must be finite."));
+                $"The fit of layer '{MessageText.Describe(layer.Key!)}' has the slope {fit.Slope} and the intercept {fit.Intercept}. Both must be finite."));
         }
         else if (NumberReader.Find<T>() is { } reader)
         {
@@ -139,7 +126,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
             }
             else
             {
-                Report($"The fitted line of layer '{Preparation.Shorten(layer.Key!)}' reaches a value that is too large for a Double.");
+                Report($"The fitted line of layer '{MessageText.Describe(layer.Key!)}' reaches a value that is too large for a Double.");
             }
         }
 
@@ -218,6 +205,7 @@ internal sealed partial class ScalePreparation(
         ScaleKind.Utc => "UTC time",
         ScaleKind.Log10 => "base-10 logarithmic",
         ScaleKind.SquareRoot => "square-root",
+        ScaleKind.Category or ScaleKind.Ordinal => "category",
         _ => "linear",
     };
 
@@ -320,7 +308,7 @@ internal sealed partial class ScalePreparation(
 
         RequireNumeric(layer, column.Name);
         var reader = NumberReader.Find<T>();
-        if (reader is null || column.Categories is not null)
+        if (_kind is not (ScaleKind.Category or ScaleKind.Ordinal) && (reader is null || column.Categories is not null))
         {
             ReportType(layer, typeof(T), column.Categories is not null);
         }
@@ -345,7 +333,7 @@ internal sealed partial class ScalePreparation(
                         PlotDiagnosticCode.InvalidData,
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel. A {AxisKind} axis needs finite values."),
+                            $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel. A {AxisKind} axis needs finite values."),
                         layer,
                         row);
                     continue;
@@ -448,7 +436,7 @@ internal sealed partial class ScalePreparation(
             : NumbersOnly;
         Report(
             PlotDiagnosticCode.AxisTypeMismatch,
-            $"The {name} axis of panel '{panel}' {kind}, but layer '{Preparation.Shorten(layer)}' has " +
+            $"The {name} axis of panel '{panel}' {kind}, but layer '{MessageText.Describe(layer)}' has " +
             $"{(hasCategories ? "categories of type " : "")}{Describe(type)}{(hasCategories ? "" : " values")} " +
             $"in its {name} channel. {advice}",
             layer);

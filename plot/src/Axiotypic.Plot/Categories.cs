@@ -104,7 +104,7 @@ internal sealed partial class ScalePreparation
                 {
                     reportedInfinity = true;
                     Report(PlotDiagnosticCode.InvalidData,
-                        $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel.", layer, row);
+                        $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel.", layer, row);
                     continue;
                 }
 

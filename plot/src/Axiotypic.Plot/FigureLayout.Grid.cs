@@ -63,7 +63,7 @@ internal sealed partial class FigureLayout
             var left = (cell % shape.Columns) * (width + CellGap);
             var down = top + ((cell / shape.Columns) * (cellHeight + CellGap));
             var bounds = new RectD(left, down, width, cellHeight);
-            var layout = CreatePanel(null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, out var faults,
+            var layout = CreatePanel("panel", null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, out var faults,
                 cancellationToken, shape.Sharing.Legend, placements?[i]);
             problems.AddRange(faults);
             if (layout is null)
@@ -114,7 +114,7 @@ internal sealed partial class FigureLayout
         while (true)
         {
             var height = text.Ascent + text.Descent;
-            var layouts = figure.Panels.Select((panel, i) => new FigureLayout(null, panel, size, text, legends[i])).ToArray();
+            var layouts = figure.Panels.Select((panel, i) => new FigureLayout("panel", null, panel, size, text, legends[i])).ToArray();
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
                 cancellationToken.ThrowIfCancellationRequested();
