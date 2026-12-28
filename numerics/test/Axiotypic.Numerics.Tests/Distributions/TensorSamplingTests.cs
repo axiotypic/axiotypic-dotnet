@@ -76,6 +76,23 @@ public sealed class TensorSamplingTests
     }
 
     [Fact]
+    public void DenseTensorSamplingMatchesSingleDrawsAcrossBlockBoundaries()
+    {
+        var distribution = new NormalDistribution(2, 3);
+        var rng = new Pcg64Dxsm(52);
+        var scalar = new Pcg64Dxsm(52);
+        var data = new double[3 * 5 * 11];
+        distribution.Sample(data.AsTensorSpan([3, 5, 11]), rng);
+
+        foreach (var value in data)
+        {
+            Assert.Equal(BitConverter.DoubleToInt64Bits(distribution.Sample(scalar)), BitConverter.DoubleToInt64Bits(value));
+        }
+
+        Assert.Equal(scalar.NextUInt64(), rng.NextUInt64());
+    }
+
+    [Fact]
     public void EmptyAndInvalidDestinationsConsumeNoDraws()
     {
         var rng = new Philox(5);

@@ -18,14 +18,8 @@ public sealed class NormalDistribution : ContinuousDistribution
             throw new ArgumentOutOfRangeException(nameof(mean), mean, "The value must be finite.");
         }
 
-        if (!(standardDeviation > 0.0 && double.IsFinite(standardDeviation)))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(standardDeviation), standardDeviation, "The value must be positive and finite.");
-        }
-
         Mean = mean;
-        StandardDeviation = standardDeviation;
+        StandardDeviation = ValidatePositive(standardDeviation, nameof(standardDeviation));
     }
 
     /// <summary>Gets the distribution with a mean of zero and a standard deviation of one.</summary>
@@ -49,9 +43,7 @@ public sealed class NormalDistribution : ContinuousDistribution
     {
         IntervalFit.Validate(lower, upper, level, double.NegativeInfinity, double.PositiveInfinity);
 
-        var (center, halfWidth) = IntervalFit.GetCenter(lower, upper);
-        return new NormalDistribution(
-            center, IntervalFit.GetScale(halfWidth, unit => new HalfNormalDistribution(unit).Quantile(level), level));
+        return new NormalDistribution(IntervalFit.GetCenter(lower, upper), IntervalFit.GetScale(lower, upper, level));
     }
 
     /// <inheritdoc/>
@@ -71,7 +63,8 @@ public sealed class NormalDistribution : ContinuousDistribution
 
     private protected override (double Lower, double Upper) GetCentralRange(double level)
     {
-        return IntervalFit.GetRange(Mean, StandardDeviation, unit => new HalfNormalDistribution(unit).Quantile(level));
+        var (distance, units) = IntervalFit.GetDistance(level);
+        return IntervalFit.GetRange(Mean, StandardDeviation / units, distance);
     }
 
     private protected override double GetDensity(double x)
