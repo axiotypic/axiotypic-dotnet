@@ -12,6 +12,9 @@ open Axiotypic.Plot
 /// Makes a panel with one layer in a single call. Each function raises ArgumentException for different lengths.
 [<RequireQualifiedAccess>]
 module Plots =
+    /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
+    val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Panel
+
     /// Compares ordered observations with distribution quantiles at midpoint probabilities.
     val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Panel when 'T: not null
 

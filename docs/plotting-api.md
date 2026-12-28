@@ -289,8 +289,17 @@ replacement, use `figure.ReplaceLayer("panel-2", "heights", bars)` or `Figure.re
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a
 graphic. Bars of one color are [filled as one path](drawing.md#a-small-recording-api), so no line shows
-where two of them meet. To overlay a distribution later, add `Mark.Function(distribution.Density, domain)` to this
-panel. A count histogram needs an explicit conversion to expected bin counts before comparison.
+where two of them meet. A count histogram needs an explicit conversion to expected bin counts before comparison.
+
+### Sample a function or distribution
+
+To [overlay a distribution](../plot/samples/FunctionCurve/) on a density histogram, add
+`Mark.Function(model.Density, domain, sampleCount)` in C# or `Mark.functionCurve domain sampleCount model.Density`
+in F#. Use `Plots.Function` or `Plots.functionCurve` to make a panel with the curve alone.
+
+The count includes both endpoints. The layer samples once, in ascending order, before returning. Its table has
+one row per grid position. Read `x` and `y` as doubles. Nonfinite results are NaN in the table and gaps on the page.
+The [sampling rules](plotting-rendering.md#statistical-recipes) explain the limits of a fixed grid.
 
 ### An empirical cumulative distribution
 
@@ -383,9 +392,9 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and
 adds no category to the legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer)
-also include `WithOpacity` for all marks and `WithLineWidth` for lines, ECDFs, ranges, box plots and rules. In F# use
-`Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source columns, exact
-tables and description unchanged. Reject a varying line color within one path until segment styles
+also include `WithOpacity` for all marks and `WithLineWidth` for lines, sampled functions, ECDFs, ranges, box plots
+and rules. In F# use `Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source
+columns, exact tables and description unchanged. Reject a varying line color within one path until segment styles
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
 a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 

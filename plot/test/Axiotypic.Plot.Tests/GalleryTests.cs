@@ -137,6 +137,21 @@ public class GalleryTests
     }
 
     [Fact]
+    public void FunctionCurve()
+    {
+        double[] values = [0.5, 1, 1.5, 1.75, 2, 2.5, 2.75, 3.5];
+        var bins = Bins.Edges<int>([0, 1, 2, 3, 4]);
+        var bars = Mark.Histogram(values, bins, HistogramScale.Density).WithTitle("Sample").WithOpacity(0.5);
+        var model = new TriangularDistribution(0, 2, 4);
+        var curve = Mark.Function(model.Density, new Range<double>(0, 4), 9).WithKey("model").WithTitle("Model");
+        var panel = Panel.Create(bars, curve).WithY(Axis.Linear().WithTitle("Density"));
+        var figure = Figure.Single(panel).WithTitle("Observed and model densities");
+
+        Compare("density", figure, Gallery.density());
+        Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Histogram()
     {
         double[] values = [0, 1, 1, 2, 4];
