@@ -8,11 +8,13 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed class FitRecordTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void CaptureLeavesTheFitFileUnchangedAndItsControlsUnknownAfterReload()
     {
         var original = FitExamples.All["binomial"]();
-        var recorded = GeneralizedLinearModel.FitBinomial(original.Specification, new CountFitOptions());
+        var recorded = GeneralizedLinearModel.FitBinomial(original.Specification, new CountFitOptions(), Token);
         var fit = recorded.GetFitOrThrow();
         Assert.Same(recorded.Record, fit.Record);
         Assert.Null(original.Record);
@@ -37,18 +39,18 @@ public sealed class FitRecordTests
     {
         var spec = FitExamples.All["poisson"]().Specification;
         var options = new CountFitOptions { MaxIterations = 1, Tolerance = 1e-12, RankTolerance = 1e-10 };
-        var rejected = GeneralizedLinearModel.FitPoisson(spec, options);
+        var rejected = GeneralizedLinearModel.FitPoisson(spec, options, Token);
         Assert.IsType<NotConverged>(rejected.Result.Value);
         var saved = RoundTrip(rejected.Record);
         Assert.Equal(FitStatus.NotConverged, saved.Status);
         Assert.Equal(1, saved.Iterations);
         Assert.Equal(options, saved.Count);
         Assert.Equal(options.Tolerance, saved.EffectiveTolerance);
-        Assert.Equal(saved.Status, GeneralizedLinearModel.FitPoisson(spec, saved.Count!).Record.Status);
+        Assert.Equal(saved.Status, GeneralizedLinearModel.FitPoisson(spec, saved.Count!, Token).Record.Status);
 
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", [1d, 1, 1, 1]).Build();
         var aliased = new RegressionSpec(design, Response.Binomial([1, 2, 3, 4], 5), Link.Logit);
-        var failed = GeneralizedLinearModel.FitBinomial(aliased, new CountFitOptions());
+        var failed = GeneralizedLinearModel.FitBinomial(aliased, new CountFitOptions(), Token);
         Assert.IsType<RankDeficient>(failed.Result.Value);
         Assert.Equal(FitStatus.RankDeficient, RoundTrip(failed.Record).Status);
     }
@@ -64,7 +66,7 @@ public sealed class FitRecordTests
         counts[^1] = 1000;
         var design = new DesignMatrixBuilder().Intercept().Continuous("last", indicator).Build();
         var spec = new RegressionSpec(design, Response.Poisson(counts), Link.Log);
-        var scored = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions());
+        var scored = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions(), Token);
         Assert.Equal(FitStatus.Success, scored.Record.Status);
         Assert.Equal(FitStoppingCriterion.PredictorChange, scored.Record.StoppingCriterion);
         Assert.True(RoundTrip(scored.Record).StepHalvings > 0);
@@ -73,7 +75,7 @@ public sealed class FitRecordTests
         var close = new RegressionSpec(line, Response.Binomial([1, 2, 2, 3], 4), Link.Logit);
         _ = GeneralizedLinearModel.FitBinomial(close).GetFitOrThrow();
         var strict = new CountFitOptions { RankTolerance = 0.01 };
-        Assert.Equal(FitStatus.RankDeficient, GeneralizedLinearModel.FitBinomial(close, strict).Record.Status);
+        Assert.Equal(FitStatus.RankDeficient, GeneralizedLinearModel.FitBinomial(close, strict, Token).Record.Status);
     }
 
     [Fact]
@@ -81,7 +83,7 @@ public sealed class FitRecordTests
     {
         var original = MixedFitExamples.Balanced();
         var options = new MixedFitOptions { Tolerance = 0.8, MaxIterations = 125 };
-        var run = GeneralizedLinearMixedModel.Fit(original.Specification, options);
+        var run = GeneralizedLinearMixedModel.Fit(original.Specification, options, Token);
         var fit = run.GetFitOrThrow();
         var record = RoundTrip(run.Record);
         Assert.Same(run.Record, fit.Record);
@@ -98,7 +100,7 @@ public sealed class FitRecordTests
         var failed = GeneralizedLinearMixedModel.Fit(counts, new MixedFitOptions
         {
             Preliminary = new CountFitOptions { MaxIterations = 1 },
-        });
+        }, Token);
         var rejected = RoundTrip(failed.Record);
         Assert.Equal(MixedModelMethod.Laplace, rejected.Method);
         Assert.Equal(1, rejected.EffectiveQuadratureOrder);
@@ -117,8 +119,9 @@ public sealed class FitRecordTests
         var spec = new RegressionSpec(design, Response.Bernoulli([0, 1, 0, 1, 0, 1]), Link.Logit);
         var smallOptions = new CountFitOptions { MaxIterations = 60 };
         var largeOptions = new CountFitOptions { Tolerance = 1e-8 };
-        var small = GeneralizedLinearModel.FitBinomial(spec.Without(design.Schema.Term("group")), smallOptions).GetFitOrThrow();
-        var full = GeneralizedLinearModel.FitBinomial(spec, largeOptions).GetFitOrThrow();
+        var small = GeneralizedLinearModel.FitBinomial(spec.Without(design.Schema.Term("group")),
+            smallOptions, token).GetFitOrThrow();
+        var full = GeneralizedLinearModel.FitBinomial(spec, largeOptions, token).GetFitOrThrow();
         var recorded = ParametricBootstrapTest.CompareRecorded(small, full, 32, 14, RefitPolicy.InheritObserved,
             maxDegreeOfParallelism: 1, cancellationToken: token);
         var parallel = ParametricBootstrapTest.CompareRecorded(small, full, 32, 14, RefitPolicy.InheritObserved,
@@ -153,7 +156,7 @@ public sealed class FitRecordTests
         var token = TestContext.Current.CancellationToken;
         var original = FitExamples.All["binomial offset"]();
         var options = new CountFitOptions { MaxIterations = 75, Tolerance = 1e-11 };
-        var fit = GeneralizedLinearModel.FitBinomial(original.Specification, options).GetFitOrThrow();
+        var fit = GeneralizedLinearModel.FitBinomial(original.Specification, options, token).GetFitOrThrow();
         var test = PairsBootstrap.ConfidenceIntervalsRecorded(fit, 20, 55, RefitPolicy.InheritObserved,
             method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: token);
         Assert.Equal(RandomStreamOperation.RegressionPairsBootstrap, test.Streams.Operation);

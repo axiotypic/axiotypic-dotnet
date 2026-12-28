@@ -820,6 +820,33 @@ to record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavio
 controls of each recorded fit or `Explicit` to supply replacements. BCa uses this choice for delete-one fits too.
 Replicate indices identify the children of `Streams`. An exact permutation test has no streams.
 
+## Cancel a fit
+
+Pass a `CancellationToken` to `GeneralizedLinearModel.Fit`, `FitBinomial`, `FitPoisson` or
+`GeneralizedLinearMixedModel.Fit`. For an ordinary fit, pass the token after the specification and before any
+optional settings. For a recorded fit, pass it after the options. You can also name the arguments.
+
+```csharp
+var result = GeneralizedLinearModel.FitPoisson(spec, token, maxIterations: 80);
+var recorded = GeneralizedLinearModel.FitPoisson(spec, controls, token);
+var mixed = GeneralizedLinearMixedModel.Fit(mixedSpec, method: MixedModelMethod.Laplace, cancellationToken: token);
+```
+
+```fsharp
+let result = GeneralizedLinearModel.FitPoisson(spec, token, maxIterations = 80)
+let recorded = GeneralizedLinearModel.FitPoisson(spec, controls, token)
+let mixed = GeneralizedLinearMixedModel.Fit(mixedSpec, method = MixedModelMethod.Laplace, cancellationToken = token)
+```
+
+Each fit runs on the calling thread. When the solver observes a stop request it throws `OperationCanceledException`
+with your token. It returns neither a fit nor a record. A fit that reaches its iteration limit still reports
+`NotConverged`. The saved controls contain no token. You can reuse the same options with a new token.
+
+The count solver checks before each trial step. A mixed fit checks during the preliminary population fit, before each
+trial of the model parameters and during the inner search for the most likely group effects. The solvers also check
+during long passes over the rows. A rank check, matrix factorization, linear solve or quadrature calculation already in
+progress can finish before the next check.
+
 ## Save and load a fit
 
 Save a Gaussian, logistic or Poisson fit to predict and to test coefficients in another program or on another day.
