@@ -75,7 +75,7 @@ Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<float>("x"), Lin
 
 let printed = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow().ToString()
 
-if not (printed.Contains "3 rows, 1 residual degrees of freedom.") then
+if not (printed.Contains "3 rows, 1 residual degree of freedom.") then
     failwith ("printed fit: the notes have no number of rows in:\n" + printed)
 
 Console.WriteLine printed

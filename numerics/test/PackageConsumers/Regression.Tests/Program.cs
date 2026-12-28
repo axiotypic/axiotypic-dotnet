@@ -28,7 +28,7 @@ Check("frame formula", Formula.Gaussian("y")
 
 // The estimates are 3 and 1.5, and six digits hide the last bits of the other numbers.
 var printed = GeneralizedLinearModel.FitGaussian(new RegressionSpec(design, Response.Gaussian(y), Link.Identity)).GetFitOrThrow().ToString();
-if (!printed.Contains("3 rows, 1 residual degrees of freedom.", StringComparison.Ordinal))
+if (!printed.Contains("3 rows, 1 residual degree of freedom.", StringComparison.Ordinal))
 {
     throw new InvalidOperationException($"printed fit: the notes have no number of rows in:\n{printed}");
 }

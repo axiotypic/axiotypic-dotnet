@@ -118,13 +118,13 @@ internal static class FitContent
     private static RichContent Describe(RegressionFit fit, Func<int, CoefficientRow> test, string errors, ContentOptions options)
     {
         var (rows, warnings) = Evaluate(fit.Schema, test, index => new(fit.Coefficients[index]));
-        List<RichText> notes = [options.Text($"{fit.ObservationCount} rows, {fit.DegreesOfFreedom} residual degrees of freedom.")];
+        List<RichText> notes = [options.Text($"{fit.ObservationCount} rows, {fit.DegreesOfFreedom} residual {DegreesOfFreedom(fit.DegreesOfFreedom)}.")];
         AddTestNotes(notes, rows, options);
         if (Array.Find(rows, row => row.Statistic is not null) is { Statistic: not null } tested)
         {
             // Every test of these fits has the same reference distribution.
             notes.Add(tested.DegreesOfFreedom is { } degrees
-                ? options.Text($"Tests use a t distribution with {degrees} degrees of freedom (df).")
+                ? options.Text($"Tests use a t distribution with {degrees} {DegreesOfFreedom(degrees)} (df).")
                 : "Tests use a normal distribution, which has no degrees of freedom.");
         }
 
@@ -228,6 +228,8 @@ internal static class FitContent
                 ? ["Terms of the same group can be correlated. The table does not show the correlations."] : [],
         };
     }
+
+    private static string DegreesOfFreedom(double count) => count is 1 ? "degree of freedom" : "degrees of freedom";
 
     private static string Scale(Link link) => link switch
     {
