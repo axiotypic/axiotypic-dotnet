@@ -1,9 +1,8 @@
 # How uncertain is each contribution?
 
-For a 12-year-old in group B, how much does group contribute to the predicted chance of success?
-In the [age and group example](../../../docs/shap-plan.md#formulas-and-posterior-draws), the answer
-depends on which plausible values we use for the model's coefficients. The group contribution was
-positive in 71.8% of the draws in one run. In the other 28.2% it was zero or negative.
+For a 12-year-old in group B, how much does group contribute to the predicted chance of success? In the
+[age and group example][example], the answer depends on the model's coefficients. In one run, the contribution
+was positive in 71.8% of posterior draws and zero or negative in the other 28.2%.
 
 A joint draw gives one set of coefficients consistent with the data, model and prior. `PosteriorShap.Exact` uses that
 same set for every subset of inputs. It changes original values and calls the fitted schema to rebuild centered age,
@@ -11,7 +10,8 @@ group indicators and their products. Each draw gives a starting probability, a p
 
 ## Fit and explain the same model in C# and F#
 
-[Run the PosteriorShap sample](../../samples/PosteriorShap/README.md) to see the estimates and sampling diagnostics.
+[Run the PosteriorShap sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/samples/PosteriorShap/README.md)
+to see the estimates and sampling diagnostics.
 
 Reference the draft `Axiotypic.Learning.Bayesian` project. The nine rows record successes out of ten
 trials. We fit a separate age slope for each group and explain the probability of success in one trial.
@@ -108,22 +108,36 @@ independent draws. Inspect effective sample sizes, especially in the tails for i
 
 ## Draws, weights and intervals
 
-- `Exact` takes the name of a coefficient block declared with the same design schema as the specification.
-  The block must describe the whole fixed-effect predictor apart from the known offset. Varying effects
-  and additional predictors are outside this adapter.
+- `Exact` takes the name of a coefficient block declared with the **same schema instance** as the specification.
+  Rebuilding the formula creates a different schema. The block must describe the entire fixed-effect predictor
+  apart from the known offset.
 - `ExactFromCoefficients` accepts a tensor indexed by chain, draw and design column. Supply coefficients in
-  the fitted schema's column order. Optional weights have one entry per chain and draw. The method normalizes
-  them across all chains. Without weights, each draw counts equally.
+  the fitted schema's column order. Weights must be finite and nonnegative, with at least one positive weight.
+  The method normalizes them across all chains. Without weights, each draw counts equally. Only draws with
+  zero weight may have nonfinite coefficients. Such a draw keeps its position with NaN results. Finite draws
+  still get predictions even when their weight is zero.
 - `Weights` preserves chain and draw order. `BaseValues` and `Predictions` add a query axis.
   `Values[chain, draw, row, input]` gives the contribution named by `InputNames[input]`. For the fraction
   of posterior weight above zero, read `result.SummarizeContribution(row, input).ProbabilityPositive`.
-- At the default level of 0.95, `QuantileMethod.InvertedCdf` takes the first sorted values whose cumulative weights
-  reach 0.025 and 0.975. Rounding makes the first of these slightly larger than 0.025. With 1,000 equal weights the
-  lower endpoint is therefore the 26th value and not the 25th. Zero weights do not affect summaries. A draw with zero
-  weight and missing coefficients keeps its index and has missing results.
-- Use the [formula output scales](../Axiotypic.Learning.Modeling/README.md#choose-what-to-explain).
+- For a level strictly between 0 and 1, `QuantileMethod.InvertedCdf` takes the first sorted value whose cumulative
+  weight reaches each endpoint probability. It allows one unit in the last place for rounded weights. At the default
+  level of 0.95, the lower probability rounds slightly above 0.025. With 1,000 equal weights the lower endpoint is
+  the 26th value. If the upper probability rounds to one, the interval includes the largest value with positive
+  weight. Summaries ignore zero weights.
+
+## Choose the inputs and limits
+
+- Both frames need at least one row. Match the original input names and types. Column order can differ.
+  Keep the frames, tensors and measurement arrays unchanged until the call returns. The result owns its data.
+- Use the [formula output scales](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.Learning.Modeling/README.md#choose-what-to-explain).
   Supply the same kind of offset as in training, with fresh values for each query. The query's offset,
-  exposure and trial count apply to all its comparisons. Rates use one unit of exposure.
-- `ShapLimits` bounds the rows and draws processed together, the total number of predictions and the
-  storage for results and working arrays. Doubling the number of draws doubles the work. Adding one
-  original input doubles the number of subsets. The adapter never adds outcomes to the fitted model.
+  exposure and trial count apply to all its comparisons. Rates use one unit of exposure, so queries share
+  a reference mean within each draw even when their exposures differ.
+- Exact enumeration supports at most 30 original inputs. Each extra input doubles the number of subsets.
+  `ShapLimits` bounds batch rows and draws, total scores and array storage for results and working buffers.
+  The defaults are 256 per batch, ten million scores and 64 MiB. Budget for every draw, including those
+  with zero weight. With multiple reference rows and at least one input, each draw in a batch needs 16 bytes per
+  subset for the mean and its rounding remainder. A single reference row needs 8 bytes per subset.
+- Use the cancellation token to stop the calculation. This adapter ignores `ShapLimits.Progress`.
+
+[example]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#formulas-and-posterior-draws

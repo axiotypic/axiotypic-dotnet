@@ -21,7 +21,7 @@ proposals. The other components exist, though not with every feature named here.
 | `Axiotypic.Learning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
 | `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
 | `Axiotypic.Learning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
-| `Axiotypic.Learning.Bayesian` | Learning, Bayesian and the requisite model packages. Map priors, posterior predictions and compatible parameters. |
+| [`Axiotypic.Learning.Bayesian`](../learning/src/Axiotypic.Learning.Bayesian/README.md) | Learning.Modeling and Bayesian. Explain fixed-effect predictions at each joint coefficient draw and summarize weighted contributions. |
 | `Axiotypic.Learning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
 | `Axiotypic.Learning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
 
