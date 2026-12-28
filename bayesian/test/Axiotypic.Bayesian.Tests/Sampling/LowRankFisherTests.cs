@@ -49,6 +49,20 @@ public sealed class LowRankFisherTests
     }
 
     [Fact]
+    public void AnOverflowingVelocityStillUsesTheFullMetric()
+    {
+        // W = d × [[0.91, -0.12], [-0.12, 0.84]]. The first velocity overflows but h d = 3.
+        var d = Math.ScaleB(1.5, 1023);
+        double[] diagonal = [d, d];
+        var metric = new LowRankMetric(diagonal, [0.6, 0.8], [0.75]);
+        var integrator = new LeapfrogIntegrator(new Gaussian()).WithInverseMass(diagonal, metric);
+        var state = integrator.CreateState([0, 0], [1.5, -0.25]);
+        Assert.True(integrator.TryStep(state, Math.ScaleB(1, -1022)));
+        Assert.Equal(4.185, state.Position[0], 12);
+        Assert.Equal(-1.17, state.Position[1], 12);
+    }
+
+    [Fact]
     public void FixedStepMatchesDenseDriftAndReverses()
     {
         var integrator = Rotated();

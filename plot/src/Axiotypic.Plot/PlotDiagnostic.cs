@@ -25,7 +25,7 @@ public sealed class PlotDiagnostic
     /// <summary>Gets a description for a person. It shortens a long key or title. The wording can change between versions.</summary>
     public string Message { get; }
 
-    /// <summary>Gets the key of the panel. The first panel of a figure is <c>panel-1</c>.</summary>
+    /// <summary>Gets the panel key. Cell numbers start at one and count blank cells too. Page problems have no key.</summary>
     public string? Panel { get; }
 
     /// <summary>Gets the key of the layer. It is null for a problem with an axis or with the page.</summary>

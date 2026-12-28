@@ -324,18 +324,26 @@ class _Posterior:
             raise ValueError("Predictions and observed values need a posterior fit.")
         return xr.DataTree.from_dict(groups)
 
-    def _log_likelihoods(self):
+    def _log_likelihoods(self, include, row_counts):
         likelihoods = {}
+        seen = set()
         for index, item in enumerate(_items(self._content, "logLikelihoods")):
             where = f"logLikelihoods[{index}]"
             _fields(item, where, {"name", "distribution", "kind", "length", "values"}, {"groups"})
             name = _text(item["name"], where)
-            if name in likelihoods:
+            if name in seen:
                 raise SavedDrawsError("RepeatedKey", "Two log likelihoods have the same name.")
+            seen.add(name)
             distribution = _text(item["distribution"], where)
             if item["kind"] not in ("probability", "density"):
                 raise SavedDrawsError("UnknownType", f"The kind of likelihood in {where} is unknown.")
             length = _integer(item["length"], where, 1, MAX_INT32)
+            # Omitting a likelihood should not let incompatible observations through. Group totals have their
+            # own units, so their length says nothing about the number of rows.
+            if "groups" not in item and name in row_counts and row_counts[name] != length:
+                raise ValueError(f"The numbers of rows for response {name!r} do not match.")
+            if not include:
+                continue
             values = self._finite(item["values"], (self._chains, self._draws, length), where)
             keys = None
             if "groups" in item:
@@ -346,11 +354,12 @@ class _Posterior:
         return likelihoods
 
     def _responses(self, include_log_likelihood, posterior_predictive, observed_data):
-        likelihoods = self._log_likelihoods() if include_log_likelihood else {}
         predictions = _response_arrays(posterior_predictive, "posterior_predictive", (self._chains, self._draws))
         observed = _response_arrays(observed_data, "observed_data", ())
-        if predictions and observed and predictions.keys() != observed.keys():
+        if posterior_predictive is not None and observed_data is not None and predictions.keys() != observed.keys():
             raise ValueError("Predictions and observed values must have the same response names.")
+        row_counts = {name: values.shape[-1] for name, values in (predictions or observed).items()}
+        likelihoods = self._log_likelihoods(include_log_likelihood, row_counts)
 
         # ArviZ matches responses by name across groups. Reserve all names before choosing any dimension names.
         names = dict.fromkeys([*likelihoods, *predictions, *observed])

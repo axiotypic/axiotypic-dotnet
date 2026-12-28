@@ -26,6 +26,11 @@ internal static class TableEmitter
     {
         var text = new StringBuilder();
         Line(text, 0, $"figure{Quote(" ", figure.Title)}");
+        if (figure.Shape != GridShape.Single)
+        {
+            Line(text, 1, $"grid {figure.Shape.Rows} by {figure.Shape.Columns}");
+        }
+
         foreach (var panel in figure.Panels)
         {
             Line(text, 0, $"panel {panel.Key}");

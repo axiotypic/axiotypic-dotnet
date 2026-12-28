@@ -435,6 +435,28 @@ public sealed class GraphTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4096)]
+    public void AConstantDifferenceOrRatioLeavesOtherGradientsIntact(int count)
+    {
+        // The last term contributes one before the reverse pass reaches either cancellation.
+        // Adding and subtracting the two large contributions separately would lose that one.
+        var model = new Model();
+        var x = model.FreeParameter("x", new Dimension("row", count));
+        model.AddLogDensity(Sum((1e100 * (x - x)) + (x / x) + x));
+        var target = model.Compile();
+        var gradient = new double[count];
+        var position = new double[count];
+        Array.Fill(position, double.Epsilon);
+        Assert.Equal(count, target.Evaluate(position, gradient));
+        Assert.All(gradient, value => Assert.Equal(1, value));
+
+        // The quotient still has to be defined in the forward pass.
+        position[0] = 0;
+        Assert.Equal(double.NegativeInfinity, target.Evaluate(position, gradient));
+    }
+
     [Fact]
     public void DenominatorGradientSurvivesOverflowAndUnderflowInIntermediateRatios()
     {

@@ -17,6 +17,10 @@ one to the C# method `Panel.Create`.
 Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ranges and rules also take
 `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
+`Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
+The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
+several panels use that layer key.
+
 `Figure.prepare` checks a figure and raises `PlotException` if it has a problem. `Figure.tryPrepare` returns a
 `Result`, whose error lists every problem. The Plot README has [an example in both
 languages][check-a-figure-before-drawing-it].

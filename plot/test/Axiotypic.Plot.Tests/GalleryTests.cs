@@ -16,6 +16,19 @@ namespace Axiotypic.Plot.Tests;
 public class GalleryTests
 {
     [Fact]
+    public void IndependentPanels()
+    {
+        var height = Panel.Create(Mark.RangeY([1, 2], [10, 20], [15, 25], caps: false).WithKey("limits"))
+            .WithY(Axis.Linear().WithTitle("Height (cm)"));
+        var mass = Panel.Create(Mark.RangeY([1, 2], [3, 4], [5, 6], caps: false).WithKey("limits"))
+            .WithY(Axis.Linear().WithTitle("Mass (g)"));
+        var time = Plots.Line([1, 2], [7, 9]).WithY(Axis.Linear().WithTitle("Time (s)"));
+        var figure = Figure.Grid(2, 2, height, mass, null, time).WithTitle("Measurements");
+
+        Compare("grid", figure, Gallery.grid());
+    }
+
+    [Fact]
     public void FittedLine()
     {
         int[] x = [0, 1, 10];

@@ -1,12 +1,12 @@
 # Adapting NUTS in Axiotypic
 
-**Try diagonal Fisher divergence adaptation first.** It reuses a gradient we already have and keeps the sampling
-algorithm intact. For targets whose scale changes sharply with position, investigate WALNUTS separately. A single
-global rescaling can still leave a sampler unable to reach a narrow part of the distribution.
+**Check the parameterization first.** In the funnel example below, changing coordinates recovered both tail
+probabilities more accurately than raising the target acceptance. Later [Fisher][fisher-trial] and
+[WALNUTS][orbit-trial] trials supported keeping position-variance adaptation and a fixed step size after warm-up.
 
 [Bob Carpenter][post] describes several ways to improve Hamiltonian Monte Carlo (HMC). This review compares them
-with [Axiotypic’s No-U-Turn Sampler (NUTS)][sampler] and checks one failure mode against an exact answer. The experiment
-uses Axiotypic alone. It measures neither the performance of WALNUTS nor the effect of Fisher adaptation.
+with [Axiotypic’s No-U-Turn Sampler (NUTS)][sampler] and checks one failure mode against an exact answer. The original
+experiment used the public sampler alone. The follow-up trials used internal prototypes.
 
 ## Where the sampler missed the tail
 
@@ -71,11 +71,11 @@ fresh Gaussian momentum, doubles in a randomly chosen direction and checks for U
 It selects states by relative energy weights, favoring the newly added half at a complete doubling. This accounts for
 integration error without a separate final accept or reject draw. Warm-up uses the same transition as sampling.
 
-| Proposal in the review | What Axiotypic does | What would change |
+| Proposal in the review | What the public sampler does | What would change |
 | --- | --- | --- |
 | Fisher divergence | Estimates a diagonal inverse mass from positions. | Include variation in the gradient of the log density. A low-rank extension can also represent correlations. |
-| Smooth mass adaptation | Accumulates moments online and resets them at expanding window boundaries. | Reduce the influence of older draws gradually and update the metric more often. |
-| Discounted Adam | Uses dual averaging of the log step size with a default target acceptance of 0.9. | Change how the optimizer responds to the acceptance error during warm-up. |
+| [Smooth mass adaptation][schedule-trial] | Accumulates moments online and resets them at expanding window boundaries. | Reduce the influence of older draws gradually and update the metric more often. |
+| [Discounted Adam][adam-trial] | Uses dual averaging of the log step size with a default target acceptance of 0.9. | Change how the optimizer responds to the acceptance error during warm-up. |
 | Within-orbit adaptation | Changes the number of steps as the tree grows. Their magnitude stays fixed. | Subdivide parts of the trajectory as the required resolution changes. |
 | Unadjusted warm-up | Uses energy-weighted selection even for discarded transitions. | Allow an approximate transition early and validate the switch back before retaining draws. |
 | Concurrent monitoring | Runs chains in parallel for fixed counts and computes diagnostics afterward. | Observe progress and agreement across chains while they run. |
@@ -95,10 +95,13 @@ let g be the corresponding derivative of the unconstrained log density. Then `W 
 normal with variance v, `g = −(q − mean) / v`. The ratio recovers v after taking the square root, even on a short
 nonconstant sample. This identity gives an exact check on the convention for W.
 
-Accumulate a second set of moments from the [cached gradient][integrator] at each selected position. This adds linear
-storage in the dimension and needs no further gradient evaluations. A usable estimator needs a defined fallback for
-constant samples, zero gradient variance and nonfinite estimates. Compare it with the current estimator while holding
-the windows, initialization and step tuning fixed.
+The [paired trial][fisher-trial] accumulated a second set of moments from the [cached gradient][integrator] at each
+selected position. This adds linear storage in the dimension and needs no further gradient evaluations. Holding
+windows, initialization and step tuning fixed, each estimator passed 15 of 20 fits at 1,000 draws per chain. Fisher
+reduced median paired gradient cost at the common accuracy threshold by less than 3% on both normal models.
+
+The [low-rank trial][rank-trial] improved sampling on both rotated Gaussian cases. Only one pair with standard
+starts passed all checks, short of the three required to recommend a change.
 
 In section 4 the authors report median improvements in ESS per second of about 1.3× for diagonal Nutpie and 4× for
 low-rank plus diagonal Nutpie against Stan on 114 models after exclusions. The implementations also differ in
@@ -115,8 +118,8 @@ threshold can bias selection because the test measures energy change from the tr
 The [Within-Orbit Adaptive Leapfrog No-U-Turn Sampler (WALNUTS)][walnuts] divides a fixed interval of simulated time
 into smaller steps as needed. A path traversed backward can select a different subdivision. The method accounts for
 that choice in the weights used to select a state. Retrying a failed step at half size alone would omit this correction.
-A separate transition would let us test the reverse path and count all attempted steps, including retries, against
-fixed-step NUTS.
+The [bounded WALNUTS trial][orbit-trial] counted retries and reverse checks against the same gradient budgets as
+fixed-step NUTS. It reached the deep centered funnel tail on three of four seeds, but all four fits failed diagnostics.
 
 ### Judge changes independently
 
@@ -128,12 +131,18 @@ make it possible to tell which change helped.
 
 Carpenter’s online monitor estimates the original R-hat from running means and variances. Retain the
 [rank-normalized and folded split checks][ranks], bulk and tail ESS and [energy diagnostics][diagnostics] on completed
-draws. An initial monitor could report progress without changing how many draws a chain keeps. Automatic stopping
+draws. The [monitoring trial][progress-trial] preserved every draw and diagnostic across 36 paired fits. Automatic stopping
 would need its own evidence on premature convergence and reproducibility across worker schedules.
 
 [post]: https://statmodeling.stat.columbia.edu/2025/12/11/a-slew-of-improvements-to-nuts/
 [walnuts]: https://www.jmlr.org/papers/volume27/25-1452/25-1452.pdf
 [fisher]: https://arxiv.org/pdf/2603.18845
+[fisher-trial]: ../../bayesian/benchmarks/NutsComparison/Fisher.md
+[rank-trial]: ../../bayesian/benchmarks/NutsComparison/Rank.md
+[schedule-trial]: ../../bayesian/benchmarks/NutsComparison/Schedule.md
+[adam-trial]: ../../bayesian/benchmarks/NutsComparison/Adam.md
+[orbit-trial]: ../../bayesian/benchmarks/NutsComparison/Walnuts/README.md
+[progress-trial]: ../../bayesian/benchmarks/NutsComparison/Progress.md
 [correction]: https://statmodeling.stat.columbia.edu/2026/09/02/confirmation-bias-in-software-testing-walnutpie-edition/
 [revision]: https://github.com/axiotypic/axiotypic-dotnet/tree/c8899d223c86aa7e3d6a16d9781e36055eb31b3e4b1856b3c74e92b7a4322a18/bayesian
 [sampler]: ../../bayesian/src/Axiotypic.Bayesian/README.md#adapt-the-diagonal-mass-and-run-independent-chains

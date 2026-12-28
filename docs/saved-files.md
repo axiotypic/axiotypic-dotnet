@@ -1075,9 +1075,10 @@ select them or fail a check. The first update after an import can start from mor
 draws. If it also moved them, each row counts as an original draw, because nothing says which rows are copies. Copies of
 one ancestor have the same row number, and copies of one row have the same source. `distinctAncestors` is the number of
 different row numbers. After a move, only its upper limit is checked. `threshold` must fit the number of sources. A
-transition ends with `divergence` exactly when its energy increase is above `maxEnergyIncrease`. `paretoK` is NaN
-exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN, because a later
-parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
+transition ends with `divergence` exactly when its energy increase is above `maxEnergyIncrease`. In `moves`, the sum of
+`divergences` and `maximumDepthHits` cannot exceed `transitions`, since each move stops for only one reason.
+`paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN because
+a later parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
 `coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
 
 **What the file leaves out:**

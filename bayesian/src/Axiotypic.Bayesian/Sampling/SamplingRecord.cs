@@ -33,7 +33,10 @@ public sealed class SamplingRecord
     public bool Succeeded => Data.Succeeded;
 
     /// <summary>Reruns against the supplied target. Generated starts consume the original prefix of each stream.</summary>
-    /// <remarks>Only the execution limit can be overridden. This does not verify the identity of the target.</remarks>
+    /// <remarks>
+    /// Only the execution limit can be overridden. Check the target and the cost of the recorded settings before
+    /// replay. Loading checks the file structure and limits, but cannot verify the target or bound the work of a fit.
+    /// </remarks>
     public SamplingRun Replay(ILogDensity target, int? maxDegreeOfParallelism = null,
         CancellationToken cancellationToken = default)
     {
@@ -100,13 +103,16 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
             || WorkerBudget <= 0 || (Options.MaxDegreeOfParallelism != -1 && WorkerBudget != Options.MaxDegreeOfParallelism)
             || Coordinates <= 0 || Options.Warmup <= 0 || Options.Draws <= 0 || Options.MaxDepth is < 1 or > 30
             || Options.TargetAcceptance is not (> 0 and < 1) || !Positive(Options.MaxEnergyIncrease)
-            || (Options.InitialStepSize is double step && !Positive(step))
+            || (long)Coordinates * Options.Draws > int.MaxValue
+            || (Options.InitialStepSize is double step && !NutsTrajectory.IsValidStepSize(step))
             || Initialization is not (Generated or Supplied) || SuppliedPositions.IsDefault
             || SuppliedPositions.Length != (Initialization == Supplied ? Count : 0))
         {
             return false;
         }
 
+        // A transition attempts at least one step. Reaching the depth limit requires every doubling.
+        var fullTree = (1L << Options.MaxDepth) - 1;
         for (var i = 0; i < Chains.Length; i++)
         {
             var chain = Chains[i];
@@ -139,13 +145,15 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
                 continue;
             }
 
-            if (!accepted || !Positive(warm.StepSize) || !Positive(warm.InitialStepSize)
+            if (!accepted || !NutsTrajectory.IsValidStepSize(warm.StepSize) || !NutsTrajectory.IsValidStepSize(warm.InitialStepSize)
                 || (Options.InitialStepSize is double initial && warm.InitialStepSize != initial)
                 || warm.InverseMass.IsDefault || warm.InverseMass.Length != Coordinates || !warm.InverseMass.All(Positive)
                 || warm.MeanAcceptance is not (>= 0 and <= 1) || warm.MassUpdates < 0 || warm.MassUpdates > Options.Warmup
                 || ((!Options.AdaptMass || Options.Warmup < 20) && warm.MassUpdates != 0)
-                || warm.Divergences < 0 || warm.MaximumDepthHits < 0 || warm.LeapfrogSteps < Options.Warmup
-                || (long)warm.Divergences + warm.MaximumDepthHits > Options.Warmup)
+                || warm.Divergences < 0 || warm.MaximumDepthHits < 0
+                || (long)warm.Divergences + warm.MaximumDepthHits > Options.Warmup
+                || warm.LeapfrogSteps < Options.Warmup + warm.MaximumDepthHits * (fullTree - 1)
+                || warm.LeapfrogSteps > Options.Warmup * fullTree)
             {
                 return false;
             }

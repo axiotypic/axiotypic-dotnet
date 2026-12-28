@@ -85,10 +85,10 @@ tree = read_draws(
 az.plot_ppc_dist(tree, kind="ecdf", num_samples=10).savefig("check.png")
 ```
 
-Use finite numbers in the order of the fitted rows. Predictions have shape `(chains, draws, rows)` and observations
-have shape `(rows,)`, even for one row. The script copies the arrays. If you supply both groups, their response names
-and row counts must match. You can supply arrays without saved log likelihoods. A log likelihood per row must have the
-same row count, but group totals have their own dimension.
+Supply finite numbers in fitted row order. Predictions have shape `(chains, draws, rows)` and observations have shape
+`(rows,)`, even for one row. The script copies the arrays. If you supply both groups, response names and row counts
+must match. Row counts must also match any saved per-row likelihoods, even with `include_log_likelihood=False`.
+Group totals have their own dimension.
 
 ## What the tree holds
 

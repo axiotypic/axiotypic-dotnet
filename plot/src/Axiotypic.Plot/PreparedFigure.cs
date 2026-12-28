@@ -16,10 +16,11 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class PreparedFigure
 {
-    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, string? description = null, PlotTheme theme = PlotTheme.Light)
+    internal PreparedFigure(string? title, ImmutableArray<PreparedPanel> panels, GridShape shape, string? description, PlotTheme theme)
     {
         Title = title;
         Panels = panels;
+        Shape = shape;
         Description = description;
         Theme = theme;
     }
@@ -37,45 +38,65 @@ public sealed class PreparedFigure
 
     internal PlotTheme Theme { get; }
 
+    internal GridShape Shape { get; }
+
     /// <summary>Gets the axis limits or categories and the number of prepared rows per layer, before clipping.</summary>
     /// <remarks>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</remarks>
     public string Summary
     {
         get
         {
-            var panel = Panels.Single();
-            var layers = panel.Layers.Select(layer =>
+            if (Shape == GridShape.Single)
             {
-                var count = layer.Runs.Sum(run => run.Length);
-                var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
-                if (layer.IsRange || layer.Kind == MarkKind.Band)
-                {
-                    var kind = layer.Kind switch
-                    {
-                        MarkKind.Band => "band",
-                        MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
-                        _ => layer.Caps ? "vertical error bars" : "vertical ranges",
-                    };
-                    var unit = count == 1 ? "interval" : "intervals";
-                    return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
-                }
-
-                return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
-            });
-            return $"{(IsEmpty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
-
-            static string Describe(PreparedScale scale, string name)
-            {
-                var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
-                if (!scale.Categories.IsEmpty)
-                {
-                    return $"{label} categories include {string.Join(", ", scale.Categories)}.";
-                }
-
-                return scale.Domain is { } domain
-                    ? $"{label} from {domain.Start} to {domain.End}."
-                    : $"{label} has no limits.";
+                return DescribePanel(Panels[0]);
             }
+
+            var size = string.Create(CultureInfo.InvariantCulture, $"Grid of {Shape.Rows} by {Shape.Columns}.");
+            return $"{size} {string.Join(" ", Panels.Select((panel, index) => DescribeCell(panel, Shape.Cells[index])))}";
+
+            string DescribeCell(PreparedPanel panel, int cell)
+            {
+                var place = string.Create(CultureInfo.InvariantCulture,
+                    $"{panel.Key} (row {(cell / Shape.Columns) + 1}, column {(cell % Shape.Columns) + 1}).");
+                return $"{place} {DescribePanel(panel)}";
+            }
+        }
+    }
+
+    private static string DescribePanel(PreparedPanel panel)
+    {
+        var layers = panel.Layers.Select(layer =>
+        {
+            var count = layer.Runs.Sum(run => run.Length);
+            var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.IsRange || layer.Kind == MarkKind.Band)
+            {
+                var kind = layer.Kind switch
+                {
+                    MarkKind.Band => "band",
+                    MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
+                    _ => layer.Caps ? "vertical error bars" : "vertical ranges",
+                };
+                var unit = count == 1 ? "interval" : "intervals";
+                return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
+            }
+
+            return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
+        });
+        var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
+        return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
+
+        static string Describe(PreparedScale scale, string name)
+        {
+            var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
+            if (!scale.Categories.IsEmpty)
+            {
+                return $"{label} categories include {string.Join(", ", scale.Categories)}.";
+            }
+
+            return scale.Domain is { } domain
+                ? $"{label} from {domain.Start} to {domain.End}."
+                : $"{label} has no limits.";
         }
     }
 
@@ -85,23 +106,41 @@ public sealed class PreparedFigure
     /// <param name="key">The key of a layer that draws a statistic, range or band.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="ArgumentException">
-    /// No layer has the key, or the layer has no table.
+    /// No layer has the key, several panels use the key or the layer has no table.
     /// </exception>
     public PreparedTable GetTable(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
 
-        // Keys are unique only within a panel. A figure with several panels will have to report a key that two of them use.
-        var layers = Panels.Single().Layers;
-        var layer = layers.FirstOrDefault(layer => layer.Key == key);
+        var layer = FindLayer(key, out var ambiguous);
+        if (ambiguous)
+        {
+            throw GridShape.Ambiguous(key);
+        }
+
+        return Table(layer, key, Panels.SelectMany(panel => panel.Layers));
+    }
+
+    /// <summary>Returns a table by panel key and layer key, even when another panel uses the same layer key.</summary>
+    /// <exception cref="ArgumentException">A key is unknown or the layer has no table.</exception>
+    public PreparedTable GetTable(string panelKey, string key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        var panel = Panels[Shape.IndexOf(panelKey)];
+        return Table(panel.Layers.FirstOrDefault(layer => layer.Key == key), key, panel.Layers, panelKey);
+    }
+
+    private static PreparedTable Table(PreparedLayer? layer, string key, IEnumerable<PreparedLayer> layers, string? panelKey = null)
+    {
         if (layer?.Table is { } table)
         {
             return table;
         }
 
         var keys = string.Join(", ", layers.Where(layer => layer.Table is not null).Select(layer => $"'{layer.Key}'"));
+        var source = panelKey is null ? "The figure" : $"Panel '{panelKey}'";
         var problem = layer is null
-            ? $"The figure has no layer with the key '{key}'."
+            ? $"{source} has no layer with the key '{key}'."
             : $"The layer '{key}' draws the values that it was given, so it has no table.";
         throw new ArgumentException(
             $"{problem} {(keys.Length == 0 ? "No layer has a table." : $"The layers with a table are {keys}.")}",
@@ -111,13 +150,44 @@ public sealed class PreparedFigure
     /// <summary>Looks for the table behind the layer with the given key.</summary>
     /// <param name="key">The layer key, with the same capitalization.</param>
     /// <param name="table">The table on success, or null otherwise.</param>
-    /// <returns>False for an unknown key or a layer without a table.</returns>
+    /// <returns>False for an unknown or ambiguous key or a layer without a table.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     public bool TryGetTable(string key, [NotNullWhen(true)] out PreparedTable? table)
     {
         ArgumentNullException.ThrowIfNull(key);
-        table = Panels.Single().Layers.FirstOrDefault(layer => layer.Key == key)?.Table;
+        table = FindLayer(key, out _)?.Table;
         return table is not null;
+    }
+
+    /// <summary>Looks for a table within one panel. Returns false for an unknown key or a layer without a table.</summary>
+    public bool TryGetTable(string panelKey, string key, [NotNullWhen(true)] out PreparedTable? table)
+    {
+        ArgumentNullException.ThrowIfNull(panelKey);
+        ArgumentNullException.ThrowIfNull(key);
+        var index = Shape.Keys.IndexOf(panelKey);
+        table = index < 0 ? null : Panels[index].Layers.FirstOrDefault(layer => layer.Key == key)?.Table;
+        return table is not null;
+    }
+
+    private PreparedLayer? FindLayer(string key, out bool ambiguous)
+    {
+        PreparedLayer? match = null;
+        foreach (var panel in Panels)
+        {
+            if (panel.Layers.FirstOrDefault(layer => layer.Key == key) is { } layer)
+            {
+                if (match is not null)
+                {
+                    ambiguous = true;
+                    return null;
+                }
+
+                match = layer;
+            }
+        }
+
+        ambiguous = false;
+        return match;
     }
 
     /// <summary>Chooses the ticks and margins for a page, and draws the figure on it.</summary>

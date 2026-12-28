@@ -114,7 +114,7 @@ internal static partial class PanelPainter
     /// </remarks>
     public static int Style(int series) => ((series % StyleCount) + (series / StyleCount)) % StyleCount;
 
-    private static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
+    internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
     private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
