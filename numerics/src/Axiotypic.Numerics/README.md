@@ -1160,9 +1160,7 @@ extreme scale or probability.
 `GetInterval` and `FromInterval` require a level strictly between 0 and 1. They throw `ArgumentOutOfRangeException`
 for any other level, including NaN.
 
-Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the others
-it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
-1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
+[Accuracy](#accuracy) lists the largest errors found.
 
 `ProbabilityBetween` uses the smaller tails to avoid subtracting two numbers near one. Very close endpoints can still
 lose precision. For the exponential distribution it uses the interval width directly. In this normal example, subtracting
@@ -1201,17 +1199,9 @@ logarithm of zero makes the whole sum minus infinity. `LogDensity` is minus infi
 zero, such as outside the limits of a triangular distribution, or where the logarithm itself is below the range of a
 `double`. It is infinite where the density is, such as at zero for a chi-squared distribution with one degree of freedom.
 
-Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
-times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
-large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
-amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold. A
-log-normal `logStandardDeviation` below 1e-16 loses more digits. Below about 1e-40, the log density of an amount next to
-1 can be wrong.
-
-For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search of
-45,000 random cases found no error above 4e-15 times one plus the size of the logarithm, with a rate or a scale and a
-value from 1e-10 to 1e10. Outside that range the largest was 5e-14, because the logarithm of a very small or large scale
-can also nearly cancel the rest.
+The largest error found in a log density is 2e-14 times one plus the size of the logarithm, for a value and a scale or
+rate from 1e-10 to 1e10. Outside that range large logarithms can nearly cancel. The largest error found there is 2e-12
+for t and half-t, and 3e-13 for the others.
 
 ### Uncertain amounts
 
@@ -1330,28 +1320,29 @@ let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
 - **A range can have no fit.** Ends that are very close together or far apart can need a gamma or beta shape out of
   range. `FromInterval` then throws `ArgumentOutOfRangeException`.
 
-Of 9,000 random ranges for the log-normal, gamma and beta distributions, with levels from 0.01 to 0.999999, 318 had no
-fit. For the others, the largest relative difference between an end and what `GetInterval` gives back was 2e-13.
-
 #### Accuracy
 
-Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
-large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
-positive. Its error can reach about 5e-16 of the larger limit.
+The table gives the largest relative error found in `Density`, `CumulativeProbability` and `UpperProbability`, rounded
+up. The largest found in a mean, variance or standard deviation is 2e-15. The errors are measured against exact values
+and are not guarantees. `ProbabilityBetween` can lose more digits when its ends are close together.
 
-For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
-chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
-for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
-next to 1 can give a wrong probability, density or log density. The search covered probabilities down to 1e-300.
+| Distribution | Probabilities from 1e-8 | Down to 1e-300 |
+| --- | ---: | ---: |
+| Standard normal, exponential, log-normal, triangular | 1e-15 | 1e-15 |
+| Normal with another mean or standard deviation, half-normal, t, half-t | 2e-14 | 5e-13 |
+| Chi-squared, gamma, beta | 3e-14 | 2e-12 |
+| F | 6e-14 | 4e-12 |
 
-A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
-largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
-
-For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search
-compared about 50,000 random cases with exact values. The shapes and degrees of freedom were up to 100,000. No
-probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
-degree of freedom or a shape of a half. At large shapes even a small relative change in the rate or scale can cause a
-much larger relative change in a tail.
+- **Range.** The checks cover scales and rates from 1e-10 to 1e10, and every shape and number of degrees of freedom that
+  the distributions take. At a large shape even a small relative change in the rate or scale, such as its rounding, can
+  cause a much larger relative change in a tail.
+- **Small shapes.** With less than one degree of freedom, or a shape below a half, the error for probabilities from 1e-8
+  can reach 3e-13 for F, 2e-13 for chi-squared and gamma, and 5e-14 for beta and half-t.
+- **Log-normal distributions with little spread.** The table holds for a `logStandardDeviation` from 1e-16. A smaller
+  one loses digits. Below about 1e-40, an amount next to 1 can give a wrong probability, density or log density.
+- **Quantiles.** A quantile gives back its probability within 2e-12, apart from the rounding of the quantile itself.
+  This was checked for shapes up to 100,000. A triangular quantile close to zero has a larger relative error if `low` is
+  negative and `high` is positive. The error can reach about 5e-16 of the larger limit.
 
 ### Counts
 
