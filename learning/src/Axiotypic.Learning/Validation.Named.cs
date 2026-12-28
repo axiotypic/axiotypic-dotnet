@@ -84,8 +84,8 @@ public static partial class Validation
         IReadOnlyList<IRegressor<TModel>> plans, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IRegressionModel
-        => SelectBest(plans, features, targets, split, new Scoring(scores, classifier: false), options,
-            cancellationToken);
+        => Candidates(plans, features, targets, new Scoring(scores, classifier: false), cancellationToken)
+            .Select(split, options);
 
     /// <summary>Compares sparse regressors by the primary score and fits the winner to all rows.</summary>
     /// <remarks>The first plan wins a tie.
@@ -95,8 +95,8 @@ public static partial class Validation
         IReadOnlyList<ISparseRegressor<TModel>> plans, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => SelectBest(plans, features, targets, split, new Scoring(scores, classifier: false), options,
-            cancellationToken);
+        => Candidates(plans, features, targets, new Scoring(scores, classifier: false), cancellationToken)
+            .Select(split, options);
 
     /// <summary>Compares dense classifiers by the primary score and fits the winner to all rows.</summary>
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The first plan wins a tie.
@@ -106,8 +106,8 @@ public static partial class Validation
         IReadOnlyList<IBinaryClassifier<TModel>> plans, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => SelectBest(plans, features, targets, split, new Scoring(scores, classifier: true), options,
-            cancellationToken);
+        => Candidates(plans, features, targets, new Scoring(scores, classifier: true), cancellationToken)
+            .Select(split, options);
 
     /// <summary>Compares sparse classifiers by the primary score and fits the winner to all rows.</summary>
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The first plan wins a tie.
@@ -117,8 +117,8 @@ public static partial class Validation
         IReadOnlyList<ISparseBinaryClassifier<TModel>> plans, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => SelectBest(plans, features, targets, split, new Scoring(scores, classifier: true), options,
-            cancellationToken);
+        => Candidates(plans, features, targets, new Scoring(scores, classifier: true), cancellationToken)
+            .Select(split, options);
 
     /// <summary>Tests the choice of dense regressors and reports every measure at both levels.</summary>
     /// <remarks>The inner split uses the outer training row indices.
@@ -129,8 +129,8 @@ public static partial class Validation
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IRegressionModel
-        => new(EvaluateSelection(plans, features, targets, outerSplit, innerSplit,
-            new Scoring(scores, classifier: false), options, cancellationToken));
+        => new(Candidates(plans, features, targets, new Scoring(scores, classifier: false), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options));
 
     /// <summary>Tests the choice of sparse regressors and reports every measure at both levels.</summary>
     /// <remarks>The inner split uses the outer training row indices.
@@ -141,8 +141,8 @@ public static partial class Validation
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => new(EvaluateSelection(plans, features, targets, outerSplit, innerSplit,
-            new Scoring(scores, classifier: false), options, cancellationToken));
+        => new(Candidates(plans, features, targets, new Scoring(scores, classifier: false), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options));
 
     /// <summary>Tests the choice of dense classifiers and reports every measure at both levels.</summary>
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The inner split uses the outer training row indices.
@@ -153,8 +153,8 @@ public static partial class Validation
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => new(EvaluateSelection(plans, features, targets, outerSplit, innerSplit,
-            new Scoring(scores, classifier: true), options, cancellationToken));
+        => new(Candidates(plans, features, targets, new Scoring(scores, classifier: true), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options));
 
     /// <summary>Tests the choice of sparse classifiers and reports every measure at both levels.</summary>
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The inner split uses the outer training row indices.
@@ -165,8 +165,8 @@ public static partial class Validation
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => new(EvaluateSelection(plans, features, targets, outerSplit, innerSplit,
-            new Scoring(scores, classifier: true), options, cancellationToken));
+        => new(Candidates(plans, features, targets, new Scoring(scores, classifier: true), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options));
 #pragma warning restore RS0026
 
     private static Scoring CheckPlan<TPlan>(ValidationScores scores, TPlan plan, object features, double[] targets,
@@ -194,15 +194,7 @@ public static partial class Validation
         var run = FitOptions.Resolve(options);
         var actual = rule is null ? targets : scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
-        if (rule is not null)
-        {
-            CheckFoldLabels(rule, actual, assignments, split, scoring.FitWeights);
-        }
-        else
-        {
-            CheckFoldWeights(scoring.FitWeights, assignments, split.Folds);
-        }
-
+        CheckFolds(rule, actual, assignments, split, scoring.FitWeights);
         scoring.Scores?.Progress?.Begin(split.Folds);
         return (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds, actual, scoring, run, fit,
             scoring.KeepModels, planIndex: null, cancellationToken);

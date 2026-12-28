@@ -117,57 +117,21 @@ public static partial class Validation
     }
 #pragma warning restore RS0026, RS0027
 
-    // Fits each fold to the labels themselves, in place of the 1 and 0 that the metric gets.
     private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,
         double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IBinaryClassificationModel
-        => (_, trainRows, _, testRows, fitOptions, measurements) =>
-        {
-            var labels = RowWeights.Select(targets, trainRows);
-            var training = SelectRows(features, trainRows, cancellationToken);
-            var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
-            measurements?.StartFit();
-            var model = FitPlan(plan, training, labels, weights, fitOptions, cancellationToken);
-            measurements?.StartPrediction();
-            cancellationToken.ThrowIfCancellationRequested();
-            var probabilities = new double[testRows.Length];
-            model.PredictProbabilitiesInto(
-                SelectRows(features, testRows, cancellationToken).AsReadOnlyTensorSpan(), probabilities);
-            measurements?.EndPrediction();
-            if (measurements is { IncludeTraining: true })
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                measurements.TrainingPredictions = new double[trainRows.Length];
-                model.PredictProbabilitiesInto(training.AsReadOnlyTensorSpan(), measurements.TrainingPredictions);
-            }
-
-            return (model, probabilities);
-        };
+        => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
+            (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
+            (model, rows, probabilities) => model.PredictProbabilitiesInto(rows.AsReadOnlyTensorSpan(), probabilities),
+            cancellationToken, fitWeights, targets);
 
     private static FoldFit<TModel> FoldFitOf<TModel>(ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features,
         double[] targets, CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : ISparseBinaryClassificationModel
-        => (_, trainRows, _, testRows, fitOptions, measurements) =>
-        {
-            var labels = Array.ConvertAll(trainRows, row => targets[row]);
-            var training = SelectRows(features, trainRows, cancellationToken);
-            var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
-            measurements?.StartFit();
-            var model = FitPlan(plan, training, labels, weights, fitOptions, cancellationToken);
-            measurements?.StartPrediction();
-            cancellationToken.ThrowIfCancellationRequested();
-            var probabilities = new double[testRows.Length];
-            model.PredictProbabilitiesInto(SelectRows(features, testRows, cancellationToken), probabilities);
-            measurements?.EndPrediction();
-            if (measurements is { IncludeTraining: true })
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                measurements.TrainingPredictions = new double[trainRows.Length];
-                model.PredictProbabilitiesInto(training, measurements.TrainingPredictions);
-            }
-
-            return (model, probabilities);
-        };
+        => FoldFitOf(rows => SelectRows(features, rows, cancellationToken),
+            (_, training, labels, weights, options) => FitPlan(plan, training, labels, weights, options, cancellationToken),
+            (model, rows, probabilities) => model.PredictProbabilitiesInto(rows, probabilities),
+            cancellationToken, fitWeights, targets);
 
     private static CrossValidationResult RunClassifier<TModel>(LabelRule rule, double[] targets, ValidationSplit split,
         RegressionMetric metric, FitOptions run, FoldFit<TModel> fitAndPredict, CancellationToken cancellationToken)
@@ -175,6 +139,20 @@ public static partial class Validation
         var encoded = BinaryTargets.EncodeTraining(rule, targets);
         return Run(encoded.Length, encoded, split, (actual, predicted, _) => metric(actual, predicted), run, fitAndPredict,
             keepModels: false, cancellationToken, assignments => CheckFoldLabels(rule, encoded, assignments, split));
+    }
+
+    // A classifier needs both labels in each training set. A regressor needs one row with a positive weight.
+    private static void CheckFolds(LabelRule? rule, double[] targets, int[] assignments, ValidationSplit split,
+        double[]? weights, [CallerArgumentExpression(nameof(split))] string? parameter = null)
+    {
+        if (rule is null)
+        {
+            CheckFoldWeights(weights, assignments, split.Folds);
+        }
+        else
+        {
+            CheckFoldLabels(rule, targets, assignments, split, weights, parameter);
+        }
     }
 
     // Finds the first fold whose training rows all have one label, before any fold is fitted.

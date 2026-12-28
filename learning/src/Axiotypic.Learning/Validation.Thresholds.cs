@@ -27,8 +27,8 @@ public static partial class Validation
         Tensor<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => new(SelectBest(plans, features, targets, split,
-            new Scoring(search), options, cancellationToken));
+        => new(Candidates(plans, features, targets, new Scoring(search), cancellationToken)
+            .Select(split, options));
 
     /// <summary>Tests the choice of cutoff on rows excluded from each search and refit.</summary>
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
@@ -51,8 +51,8 @@ public static partial class Validation
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => EvaluateSelection(plans, features, targets, outerSplit, innerSplit,
-            new Scoring(search), options, cancellationToken);
+        => Candidates(plans, features, targets, new Scoring(search), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options);
 
     /// <summary>Chooses a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The search supplies the tie rule.
@@ -71,8 +71,8 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => new(SelectBest(plans, features, targets, split,
-            new Scoring(search), options, cancellationToken));
+        => new(Candidates(plans, features, targets, new Scoring(search), cancellationToken)
+            .Select(split, options));
 
     /// <summary>Tests the choice of cutoff on rows excluded from each search and refit.</summary>
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
@@ -95,8 +95,8 @@ public static partial class Validation
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => EvaluateSelection(plans, features, targets, outerSplit, innerSplit,
-            new Scoring(search), options, cancellationToken);
+        => Candidates(plans, features, targets, new Scoring(search), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options);
 #pragma warning restore RS0026
 
     private static CrossValidationResult ScoreThresholds(ThresholdSearch search, double[] encoded,
@@ -122,12 +122,12 @@ public static partial class Validation
         double[] HeldOut(double[] values) => values.Length == heldOut.Length ? values : RowWeights.Select(values, heldOut);
     }
 
-    private static double ScoreDecisions(ThresholdSearch search, double[] targets, double[] decisions,
-        double[]? weights, int[] rows)
+    private static double ScoreDecisions(ThresholdSearch search, double[] encoded, double[] decisions,
+        LabelRule rule, double[]? weights, int[] rows)
     {
         var local = weights is null ? null : RowWeights.Select(weights, rows);
         return RowWeights.AllZero(local) ? double.NaN
-            : search.Objective.ScoreDecisions(Metrics.CountDecisions(RowWeights.Select(targets, rows),
-                RowWeights.Select(decisions, rows), local, search.Objective.DecisionRule!, null));
+            : search.Objective.ScoreDecisions(Metrics.CountDecisions(RowWeights.Select(encoded, rows),
+                Array.ConvertAll(rows, row => decisions[row] == rule.PositiveLabel ? 1.0 : 0.0), local, new LabelRule(), null));
     }
 }

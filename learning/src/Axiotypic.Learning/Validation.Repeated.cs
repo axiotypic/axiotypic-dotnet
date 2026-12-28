@@ -216,8 +216,7 @@ public static partial class Validation
                 scores[i] = new RepeatedPlanScores([.. draws.Select(r => new PlanScores(r.Metrics, r.Timings))],
                     report?.MeanPooledScore, report?.MeanFoldScore);
                 var score = CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
-                if (i == 0 || (scoring.Best == BestScore.Smallest ? score < scores[bestIndex].ComparedValue
-                    : score > scores[bestIndex].ComparedValue))
+                if (i == 0 || IsBetter(scoring.Best, score, scores[bestIndex].ComparedValue))
                 {
                     bestIndex = i;
                     best = report;
@@ -233,15 +232,7 @@ public static partial class Validation
     {
         if (rows is SplitSequence.AssignedRows drawn)
         {
-            if (rule is null)
-            {
-                CheckFoldWeights(weights, drawn.Assignments, rows.Count);
-            }
-            else
-            {
-                CheckFoldLabels(rule, targets, drawn.Assignments, split.Rule!, weights, parameter);
-            }
-
+            CheckFolds(rule, targets, drawn.Assignments, split.Rule!, weights, parameter);
             return;
         }
 
