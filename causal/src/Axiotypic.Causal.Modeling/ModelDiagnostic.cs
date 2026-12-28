@@ -40,7 +40,7 @@ public sealed class ModelDiagnostic
     /// <summary>Gets the source name, if applicable, even when no variable matched it.</summary>
     public string? SourceName { get; }
 
-    /// <summary>Gets the zero-based observation index for missing data, otherwise null.</summary>
+    /// <summary>Gets the zero-based row with a missing value or the first unsupported stratum, otherwise null.</summary>
     public int? Row { get; }
 
     /// <summary>Gets the original graph diagnostic with its arrows and opening routes, when applicable.</summary>

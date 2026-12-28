@@ -185,6 +185,25 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void ATimestampInteractionKeepsTheExactReferenceLevel()
+    {
+        var first = DateTimeOffset.UnixEpoch;
+        var second = first.AddTicks(1);
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1], name: "t"),
+            Series.Create([first, first, second, second], name: "s"),
+            Series.Create([0, 1, 1, 0], name: "y")
+        ];
+        var s = Formula.Categorical("s", Coding.Treatment(second), [first, second]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t") * s);
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        var interaction = Assert.Single(plan.Report.Diagnostics, d => d.Code == ModelCode.TreatmentInteraction);
+        var reference = Assert.Single(interaction.References);
+        Assert.Equal(second, reference.Value);
+        Assert.Equal("s = 1970-01-01T00:00:00.0000001+00:00", reference.Description);
+    }
+
+    [Fact]
     public void ATimeOffsetAloneCannotDistinguishTwoInterventions()
     {
         // The categories distinguish offsets, but SeriesValue keeps only the instant.

@@ -118,11 +118,16 @@ internal sealed partial class SpecificationInputs
         CategoricalInput<bool> value => Category(variable, value),
         CategoricalInput<char> value => Category(variable, value),
         CategoricalInput<DateTime> value => Category(variable, value),
+        CategoricalInput<DateTimeOffset> value => Category(variable, value),
+        CategoricalInput<DateTime64> value => Category(variable, value),
         CategoricalInput<DateOnly> value => Category(variable, value),
         CategoricalInput<Guid> value => Category(variable, value),
         CategoricalInput<NaValue<string>> value => Category(variable, value),
         CategoricalInput<NaValue<bool>> value => Category(variable, value),
         CategoricalInput<NaValue<decimal>> value => Category(variable, value),
+        CategoricalInput<NaValue<DateTime>> value => Category(variable, value),
+        CategoricalInput<NaValue<DateTimeOffset>> value => Category(variable, value),
+        CategoricalInput<NaInt<DateTime64>> value => Category(variable, value),
         _ => null
     };
 
@@ -135,7 +140,17 @@ internal sealed partial class SpecificationInputs
         if (input.ReferenceIndex is { } index)
         {
             var key = input.Levels.Keys[index];
-            return new(variable, key, string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {key}"));
+            // Preserve the original key and offset. The default timestamp format omits fractional seconds.
+            object label = key switch
+            {
+                NaValue<DateTime> date => date.Value,
+                NaValue<DateTimeOffset> instant => instant.Value,
+                _ => key
+            };
+            var description = label is DateTime or DateTimeOffset
+                ? string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {label:O}")
+                : string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {label}");
+            return new(variable, key, description);
         }
 
         var reference = input.Kind == CodingKind.Sum
