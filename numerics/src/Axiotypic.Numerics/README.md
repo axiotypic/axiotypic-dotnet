@@ -1029,8 +1029,8 @@ See [when this helps and how to replay one replicate](https://github.com/axiotyp
 
 ## Optimization and root finding
 
-Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` minimizes a smooth function of
-several variables. Supply a function that returns the loss and fills a gradient span. For lower or upper bounds on
+Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` seeks a local minimum of a smooth
+function. Supply a callback that returns the loss and fills a gradient span. For lower or upper bounds on
 individual parameters, pass the same callback to `LbfgsB.Minimize`. Equal bounds fix a parameter.
 
 `LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared
@@ -1039,6 +1039,7 @@ and let the solver estimate derivatives by finite differences.
 
 `ScalarMinimization.Brent` minimizes a unimodal function on a closed interval.
 `RootFinding.Brent` and `RootFinding.Bisection` find a zero of a continuous function.
+Choose an interval where the function has opposite signs at the endpoints or is zero at one of them.
 
 ```csharp
 using Axiotypic.Numerics.Optimization;

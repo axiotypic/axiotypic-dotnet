@@ -29,33 +29,30 @@ $$ \min_p \; \lVert r + J p \rVert \quad \text{subject to} \quad \lVert D p \rVe
 
 The region of allowed steps is called the trust region, and $\Delta$ is its radius. The paper does not say how to choose
 the first radius. The code uses $\lVert D x \rVert$ at the starting point, but at least $0.01 \lVert r \rVert$, because
-a very small start needs room to grow. If every parameter starts at zero, there is no typical size, and the first radius
-is $\lVert r \rVert$.
+a very small start needs room to grow. If $\lVert D x \rVert = 0$, the first radius is $\lVert r \rVert$.
 
 **Scaling.** $D$ is a diagonal matrix. Its entry $d_j$ is the largest length that column $j$ of the Jacobian has had so
-far [@more1978, equation 6.3]. If the column is zero at the starting point, $d_j$ starts at 1 and can only grow. In all
-other cases, and with derivatives from the caller, the iterations do not depend on the units of the parameters.
+far [@more1978, equation 6.3]. Until the column first becomes nonzero, $d_j = 0$ and $p_j = 0$. The parameter keeps
+its starting value and contributes nothing to $\lVert D x \rVert$.
 
 **Step.** If the columns of $J$ are linearly independent and the undamped least-squares step fits in the region, the
 code takes that step. Otherwise it takes
 
 $$ p(\lambda) = -\left( J^\top J + \lambda D^\top D \right)^{-1} J^\top r $$ {#eq-lm-step}
 
-for a damping $\lambda > 0$ [@more1978, equation 2.4]. The code does not form $J^\top J$. It divides each column of $J$
-by its scale $d_j$ and factors the result once, with Householder QR and column pivoting. Givens rotations then add each
-value of $\lambda$ to the triangular factor, as in @more1978 [equations 3.3 to 3.5]. The scaling does not change the
-meaning of $\lambda$ in @eq-lm-step.
+for a damping $\lambda > 0$ [@more1978, equation 2.4]. The inverse in @eq-lm-step applies only to parameters with
+$d_j > 0$. The code divides their columns by $d_j$, leaves zero columns in place and factors the result once with
+column-pivoted Householder QR. For each $\lambda$, Givens rotations incorporate the extra rows $\sqrt{\lambda} I$
+into the triangular factor, as in @more1978 [equations 3.3 to 3.5]. This avoids forming $J^\top J$.
 
-**Damping.** The exact solution is then on the boundary of the region. The code accepts a value of $\lambda$ that gives
-a step within 10% of the radius. It improves $\lambda$ by Newton's method on $1 / \lVert D p(\lambda) \rVert$, which is
-the iteration of @more1978 [equation 5.4].
+**Damping.** If the undamped step is too long, the solution lies on the boundary. The code seeks a step within 10%
+of the radius. It applies Newton's method to $1 / \lVert D p(\lambda) \rVert$, as in @more1978 [equation 5.4].
 
 **Dependent columns.** The columns of $J$ can be linearly dependent, to within rounding error. They always are if there
-are fewer residuals than parameters. The code then never tries the undamped step. It starts from a very small $\lambda$.
-To get this value, it divides the current length of each column by its scale $d_j$. It takes the largest of these
-ratios, which is at most 1, and multiplies its square by $10^{-12}$. It accepts that value if the step is at most 10%
-longer than the radius, even if the step is much shorter. If the step is longer, the code searches for $\lambda$ as
-above.
+are fewer residuals than parameters. The code then skips the undamped step. It starts $\lambda$ at $10^{-12}$ times
+the squared length of the longest scaled column, with a lower limit of the smallest positive double. It accepts this
+value if the step is at most 10% longer than the radius, even if the step is much shorter. Otherwise it searches for
+$\lambda$ as above.
 
 **Acceptance.** The ratio
 
@@ -70,9 +67,10 @@ $\rho > 3/4$.
 
 | Difference | Reason |
 | --- | --- |
-| The residuals are divided by their length before each step, and the radius has the same units. | The steps then do not depend on the scale of the residuals, unless a column of $J$ is zero at the starting point. |
+| The code divides both the residuals and the radius by $\lVert r \rVert$ before solving for a step. | This keeps the linearized problem independent of the scale of the residuals. |
 | The code divides the columns of $J$ by their scales before it factors the matrix. The paper factors $J$ itself, and $D$ enters only with $\lambda$ [@more1978, equations 3.3 and 3.4]. The pivot order and the test for dependent columns therefore use the scaled columns. | Not recorded in the source code. |
-| If a column of $J$ is zero at the starting point, its scale starts at 1. The rule in the paper gives zero, but the paper also needs a $D$ with an inverse [@more1978, section 2 and equation 6.3]. The steps then depend on the units of that parameter and on the scale of the residuals. | Not recorded in the source code. |
+| The paper requires an invertible $D$ [@more1978, section 2]. The code permits a zero scale until the first nonzero derivative. | An unused parameter would otherwise affect the initial radius and the step test. |
+| If a column length overflows, the code uses the largest absolute entry of that column to update its scale. | The scaled entries stay bounded even when the length exceeds the range of double precision. |
 | The undamped step must fit inside the radius. The paper allows it to be 10% longer. | Not recorded in the source code. |
 | If the columns of $J$ are linearly dependent, the step always has some damping. The paper takes an undamped step if it fits, calculated with a generalized inverse of $J$ [@more1978, Algorithm 7.1]. | The small damping hides the rounding errors in dependent columns. |
 | If a Newton step for $\lambda$ leaves its bounds, the code bisects them. The paper uses the geometric mean of the bounds, or a thousandth of the upper bound [@more1978, Algorithm 5.5]. The lower bound is the largest $\lambda$ that gave too long a step, where the paper also raises it with each Newton step. The code stops after 20 values of $\lambda$. | Not recorded in the source code. |
@@ -87,15 +85,17 @@ $\rho > 3/4$.
 
 ## Accuracy and limits
 
-- **Local minimum only.** Compare the sums of squares from several starting points.
+- **Local search.** The fit can stop at a stationary point that is a maximum or a saddle point. Compare the sums of
+  squares from several starting points.
 - **Convergence.** @more1978 [section 7] states that the scaled gradient comes arbitrarily close to zero if the residuals
   are continuously differentiable. The result covers the algorithm in the paper and not the departures above.
 - **Parameters that the data cannot separate.** If the columns of $J$ are linearly dependent, several parameter vectors
   can fit equally well, and the method returns one of them.
 - **Stopping.** The fit converges when one of three tests passes, or when every residual is zero. `GradientTolerance` limits
-  the cosine of the angle between the residuals and each column of $J$. `FunctionTolerance` limits both the predicted
+  the absolute cosine between the residuals and each nonzero column of $J$. `FunctionTolerance` limits both the predicted
   and the actual relative change in the sum of squares. `StepTolerance` limits $\lVert D p \rVert$ relative to
-  $\lVert D x \rVert$.
+  $\lVert D x \rVert$. Zero disables the function or step test. A zero gradient tolerance still admits exact
+  orthogonality.
 - **Other stops.** The fit also stops at `MaxIterations` or `MaxEvaluations`, when it cannot continue because of a value
   that is not finite, or when it can make no more progress at the working precision. It has then not converged.
 - **Storage.** The method is dense. It needs storage in proportion to $mn + n^2$.
@@ -113,7 +113,8 @@ Always check `Converged` or `Status` before using the result.
 
 - The SciPy comparison runs each fit twice, with derivatives from the caller and with central differences.
 - The NIST comparison uses both published starting points with derivatives from the caller, and the second one with
-  central differences.
+  central differences. A further test adds an unused parameter at the first starting point and checks the fitted
+  parameters.
 - The Lanczos1 dataset has a residual sum of squares near $10^{-25}$, so rounding error limits its precision. The test
   allows a difference of $2 \times 10^{-27}$ there.
 
