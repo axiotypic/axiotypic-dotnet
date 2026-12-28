@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
@@ -58,6 +59,7 @@ internal static class TableEmitter
             MarkKind.Line => "line",
             MarkKind.Ecdf => "empirical cumulative distribution",
             MarkKind.Bars => "bars",
+            MarkKind.BoxPlot => "box plot",
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
@@ -91,6 +93,14 @@ internal static class TableEmitter
             foreach (var column in table.Columns)
             {
                 Line(text, 3, Describe(column, layer.Source is FitSource ? FitFormat : null));
+            }
+
+            if (layer.Kind == MarkKind.BoxPlot)
+            {
+                for (var i = 0; i < table.SourceRows.Length; i++)
+                {
+                    Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows[i])}], outlier rows [{string.Join(", ", table.OutlierRows[i])}]");
+                }
             }
         }
     }
@@ -162,6 +172,8 @@ internal static class TableEmitter
         {
             DateTimeOffset instant => instant.ToString("O", CultureInfo.InvariantCulture),
             DateTime date => date.ToString("O", CultureInfo.InvariantCulture),
+            IEnumerable items when column.Name == "outliers" =>
+                $"[{string.Join(", ", items.Cast<object>().Select(item => Convert.ToString(item, CultureInfo.InvariantCulture)))}]",
             IFormattable number => number.ToString(format, CultureInfo.InvariantCulture),
             _ => Convert.ToString(value, CultureInfo.InvariantCulture),
         };

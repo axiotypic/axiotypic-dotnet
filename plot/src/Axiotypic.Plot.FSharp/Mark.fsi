@@ -45,8 +45,8 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, fitted line, empirical distribution, range or rule with a width greater than 0 and at most 8 logical units.
-    /// The default is 2.
+    /// A line, fitted line, empirical distribution, range, box plot or rule with the given stroke width.
+    /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.
@@ -61,6 +61,20 @@ module Mark =
 
     /// Counts the levels of a column, including unused categories.
     val counts: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
+    /// Copies a numeric sample for a vertical box plot with linear quartiles.
+    val boxPlot: values: 'T array -> Layer when 'T: not null
+
+    /// Draws a vertical box plot, optionally omitting missing values.
+    val boxPlotColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
+    /// Copies numeric observations for a box plot per category.
+    val boxPlotBy: categories: 'Key array -> values: 'T array -> Layer when 'Key: not null and 'T: not null
+
+    /// Draws a box per observed category, optionally omitting incomplete rows.
+    val boxPlotByColumns:
+        missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Layer
+            when 'Key: not null and 'T: not null
 
     /// Draws a bar from zero for each complete row. Raises ArgumentException for different lengths.
     /// A category with two heights fails preparation.

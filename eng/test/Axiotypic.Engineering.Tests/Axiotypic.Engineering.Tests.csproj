@@ -25,6 +25,9 @@
     <Content Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/LICENSE.txt"
              Link="Licenses/DejaVuSans.txt"
              CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../typography/src/Axiotypic.Typography.Fonts.NotoSansMath/LICENSE.txt"
+             Link="Licenses/NotoSansMath.txt"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
@@ -34,5 +37,6 @@
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
+    <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.NotoSansMath/Axiotypic.Typography.Fonts.NotoSansMath.csproj" />
   </ItemGroup>
 </Project>

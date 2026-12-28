@@ -1,4 +1,21 @@
 #nullable enable
+Axiotypic.Bayesian.MonteCarloPrecision
+Axiotypic.Bayesian.MonteCarloPrecision.EffectiveSampleSize.get -> double
+Axiotypic.Bayesian.MonteCarloPrecision.Estimate.get -> double
+Axiotypic.Bayesian.MonteCarloPrecision.Failure.get -> Axiotypic.Bayesian.PrecisionFailure?
+Axiotypic.Bayesian.MonteCarloPrecision.MeetsTolerance(double tolerance) -> bool
+Axiotypic.Bayesian.MonteCarloPrecision.MonteCarloStandardError.get -> double
+Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.InsufficientDraws = 2 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.InsufficientEvents = 3 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.NoVariation = 5 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.NumericalFailure = 6 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.UnorderedDraws = 1 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.UnresolvedQuantile = 4 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.WeightedDraws = 0 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.VariableDraws.ProbabilityPrecision(System.Func<double, bool>! predicate, int element = 0) -> Axiotypic.Bayesian.MonteCarloPrecision!
+Axiotypic.Bayesian.VariableDraws.QuantilePrecision(double probability, int element = 0) -> Axiotypic.Bayesian.MonteCarloPrecision!
+Axiotypic.Bayesian.VariableDraws.StandardDeviationPrecision(int element = 0) -> Axiotypic.Bayesian.MonteCarloPrecision!
 Axiotypic.Bayesian.CompiledModel.CheckPredictions(Axiotypic.Bayesian.ParameterDraws! source, string! name, ulong seed, Axiotypic.Bayesian.PredictionGroups? groups = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.PredictiveCheck!
 Axiotypic.Bayesian.CompiledModel.CheckSuppliedStatistics(Axiotypic.Bayesian.ParameterDraws! source, Axiotypic.Bayesian.ObservationTarget! target, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<string!> simulationKeys, ulong seed, Axiotypic.Bayesian.DataStatistic? statistic = null, Axiotypic.Bayesian.PredictionGroups? groups = null, Axiotypic.Bayesian.DataStatistic? byGroup = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ReducedPredictions!
 Axiotypic.Bayesian.CompiledModel.CheckStatistics(Axiotypic.Bayesian.ParameterDraws! source, string! name, ulong seed, Axiotypic.Bayesian.DataStatistic? statistic = null, Axiotypic.Bayesian.PredictionGroups? groups = null, Axiotypic.Bayesian.DataStatistic? byGroup = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ReducedPredictions!

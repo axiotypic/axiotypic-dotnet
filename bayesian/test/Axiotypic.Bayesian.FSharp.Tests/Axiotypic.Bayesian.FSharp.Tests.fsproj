@@ -17,6 +17,9 @@
     <Compile Include="RefitTests.fs" />
     <Compile Include="SamplingOperationTests.fs" />
     <Compile Include="ReplicationTests.fs" />
+    <Compile Include="MonteCarloPrecisionTests.fs" />
+    <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/precision.json"
+             Link="ReferenceValues/precision.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/replication.csv"
              Link="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="PosteriorExchangeTests.fs" />

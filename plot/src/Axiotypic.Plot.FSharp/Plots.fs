@@ -35,4 +35,13 @@ module Plots =
 
     let counts (values: IReadOnlySeries<'T>) : Panel = Plots.Counts values
 
+    let boxPlot (values: 'T array) : Panel = Plots.BoxPlot values
+
+    let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.BoxPlot(values, missing)
+
+    let boxPlotBy (categories: 'Key array) (values: 'T array) : Panel = Plots.BoxPlot(categories, values)
+
+    let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Panel =
+        Plots.BoxPlot(categories, values, missing)
+
     let bars (categories: 'T array) (heights: 'Y array) : Panel = Plots.Bars(categories, heights)

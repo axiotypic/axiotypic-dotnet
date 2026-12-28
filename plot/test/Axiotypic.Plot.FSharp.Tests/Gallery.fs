@@ -91,6 +91,14 @@ let stages () =
     let stages = Series.Create([| 70; 40; 70 |], "stage", levels)
     Plots.counts stages |> Figure.single |> Figure.withTitle "Responses by stage"
 
+let boxes () =
+    let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]
+    let minutes = [| 2; 3; 3; 5; 4; 7; 5; 9; 14 |]
+    Plots.boxPlotBy routes minutes
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Wait (min)")
+    |> Figure.single
+    |> Figure.withTitle "Waiting times by route"
+
 let histogram () =
     [| 0.; 1.; 1.; 2.; 4. |]
     |> Mark.histogram (Bins.edges [| 0.; 1.; 4. |]) HistogramScale.Density

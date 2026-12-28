@@ -6,6 +6,7 @@ module Axiotypic.Learning.FSharp.Tests.PlanSelectionTests
 open System
 open System.Numerics.Tensors
 open System.Threading
+open Axiotypic.Content
 open Axiotypic.Learning
 open Axiotypic.Numerics.LinearAlgebra
 open Xunit
@@ -389,3 +390,20 @@ let ``each outer fold reports its own search for a sparse classifier`` () =
         Assert.Equal(2, search.CompletedFolds)
         Assert.True(search.RefitStarted)
         Assert.True(search.RefitCompleted)
+
+[<Fact>]
+let ``fold scores and nested choices print as tables`` () =
+    let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
+    let y = [| 1.; 2.; 3.; 4.; 9.; 0. |]
+    let split = Splits.KFold(3, shuffle = false)
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let plans: IRegressor<_> list = [ Regressors.Ridge 1.; Regressors.Ridge 10. ]
+    let report = Validation.CrossValidate(scores, plans.Head, x, y, split)
+    let nested = Validation.EvaluateSelection(scores, plans, x, y, split, (fun _ -> Splits.KFold 2 :> ValidationSplit))
+
+    Assert.Contains("MeanAbsoluteError", report.ToString(), StringComparison.Ordinal)
+    Assert.Contains("Pooled", TextContentWriter.Render(report), StringComparison.Ordinal)
+    Assert.Contains("Plan", nested.ToString(), StringComparison.Ordinal)
+    let table = Assert.IsType<TableBlock>(Assert.Single(nested.ToContent(ContentOptions.Default).Blocks))
+    Assert.Equal(5, table.Rows.Length)
+    Assert.Equal(string (nested.Selections[0].BestIndex), (table.Rows[0][1]).ToString())

@@ -241,8 +241,10 @@ chains. The exploratory chain weighting in Section 5.5 cannot demonstrate that t
 
 A short fit can expose trouble early. The [Laplace trials](bayesian-laplace.md) show why any faster approximation
 needs checking on the actual quantity, especially a tail probability. For the final fit, complement
-`CheckSampling` with Monte Carlo error for that quantity. Use `MeetsMeanTolerance` for the mean and the
-[planned errors](bayesian-exploration-plan.md#stage-1-summaries-and-sampler-checks) for quantiles and probabilities.
+`CheckSampling` with Monte Carlo error for that quantity. Use `MeetsMeanTolerance` for the mean.
+For a probability, quantile or standard deviation, check [the precision of the statistic you
+report](../bayesian/src/Axiotypic.Bayesian/README.md#check-the-precision-of-a-reported-statistic).
+An unresolved tail cannot meet a tolerance even if no sampled draw exceeded the threshold.
 
 **The data reveal a missing assumption.** In the [putting example](https://arxiv.org/pdf/2011.01808#page=49), new
 distances exposed a limitation of the model for direction alone. Compare residuals against distance, then show how the
@@ -251,10 +253,16 @@ If the mechanism changed, rebuild and refit the alternatives. Recheck the joint 
 grows. For a planned contrast, `BoundEstimand.UnitPriorVariance` can reveal a change of scale. For a fitted model,
 inspect all four [sensitivity weight checks][sensitivity] and refit for a substantially different prior.
 
-When the goal is a [population prediction](https://arxiv.org/pdf/2011.01808#page=66), add a poststratification example
-to [QuickStart][rates]. At each joint draw, average cell probabilities using target population counts, then summarize
-those averages across draws. Keep population weights separate from posterior weights. Require the analyst to account
-for cells absent from the sample. Predictive accuracy alone cannot establish a causal effect or justify extrapolation.
+For a [population prediction](https://arxiv.org/pdf/2011.01808#page=66), run the
+[C# and F# QuickStarts](../bayesian/samples/QuickStart/README.md#which-trials-are-we-averaging-over).
+At each joint draw, turn the log odds into cell probabilities before weighting them by the target trial counts.
+Then summarize the averages with the posterior draw weights. Changing the trial mix changes the question, even
+when the fitted model and its draws stay fixed.
+
+Compare [two plans for 200 trials][rates]. Both keep 60 trials in fitted group 2 and 40 in fitted group 4. For the
+other 100 trials, `planRate` integrates over possible new effects and `oneGroupRate` uses one shared fresh effect per
+draw. Both plans imply about 78 expected successes. The shared effect gives a wider interval. State how the model covers
+cells absent from the sample. Predictive accuracy alone cannot establish a causal effect or justify extrapolation.
 
 ## What to keep with each fit
 
@@ -326,4 +334,4 @@ comparing. A list of keys supplied after a reload cannot recover the original co
 [tests]: ../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs
 [order]: bayesian-exploration.md#respect-weights-and-the-order-of-the-draws
 [gp]: ../bayesian/src/Axiotypic.Bayesian/README.md#integrate-out-a-gaussian-curve
-[rates]: ../bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
+[rates]: ../bayesian/src/Axiotypic.Bayesian/README.md#average-over-a-reference-population

@@ -341,9 +341,10 @@ merges incompatible labeled keys without a new definition. Numeric storage alone
 
 ## Fit a recipe on training rows
 
-Take the idea of [separate transformations for different columns][compose]. Use [Learning's fitted transforms][learn]
-and [Modeling's design schema][model] to implement it. The plan contains instructions. Only `Fit` reads training
-values. A fitted object can transform other rows without changing what it learned.
+The draft [Learning.Modeling adapter](../learning/src/Axiotypic.Learning.Modeling/README.md#fit-a-feature-plan)
+supports [separate transformations for different columns][compose]. It uses [Learning's fitted transforms][learn]
+and [Modeling's design schema][model]. Open `Axiotypic.Learning.Modeling` and use the column references above.
+Only `Fit` reads training values. The resulting encoder can transform other rows without changing what it learned.
 
 ```csharp
 ReadOnlyDataFrame newVisits =
@@ -355,11 +356,8 @@ var features = Features.Combine(
     hours.ImputeMean().Standardize(),
     site.Trim().Treatment(reference: "A", levels: ["A", "B"]));
 
-var plan = features.Then(Regressors.Ridge(penalty: 1));
-var report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5),
-    Metrics.RootMeanSquaredError);
-var fitted = plan.Fit(train, target: score);
-var predictions = fitted.Predict(newVisits);
+var encoder = features.Fit(train);
+var matrix = encoder.Transform(newVisits);
 ```
 
 ```fsharp
@@ -375,14 +373,11 @@ let features =
         site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |])
     )
 
-let plan = features.Then(Regressors.Ridge(penalty = 1.))
-let rmse = RegressionMetric(fun y p -> Metrics.RootMeanSquaredError(y, p))
-let report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5), rmse)
-let fitted = plan.Fit(train, target = score)
-let predictions = fitted.Predict(newVisits)
+let encoder = features.Fit(train)
+let matrix = encoder.Transform(newVisits)
 ```
 
-`newVisits` needs just `site` and `hours`, in either order. The fitted model repeats the trim. It fills missing
+`newVisits` needs just `site` and `hours`, in either order. The fitted encoder repeats the trim. It fills missing
 hours with the training mean and applies the training scale. Site A has indicator 0 and site B has 1. Ridge supplies
 the intercept. Selecting B as a reference instead would change the interpretation of the coefficient.
 
@@ -393,8 +388,8 @@ feature matrix. They say nothing about predictive accuracy on five observations.
 
 ### What a recipe promises
 
-1. **Bind roles.** Name predictors explicitly. The first version rejects a target, split key or weight reused as
-   a predictor. Reject missing or nonfinite targets before splitting. A caller who wants to omit these rows can
+1. **Bind roles.** Name predictors explicitly. The encoder rejects a target or split key reused as
+   a predictor. It does not accept weights. Reject missing or nonfinite targets before splitting. To omit these rows,
    first [select them out](#keep-rows-aligned) and keep the source positions. Never fill a target.
 2. **Fit independently.** Split rows before fitting anything, including learning category levels or registering a
    `DesignMatrixBuilder`. For each fold, fit a fresh recipe and estimator on training rows. Apply both to held-out
@@ -420,21 +415,17 @@ consumer. For this example, `newVisits` contains the two rows above. Use the fit
 the original plan to cross-validation so each split still fits its own recipe.
 
 ```csharp
-var encoder = features.Fit(train);
-var matrix = encoder.Transform(newVisits);
 var name = matrix.Schema.Columns[1].DisplayName;
 var indicator = matrix[1, 1]; // 1
 ```
 
 ```fsharp
-let encoder = features.Fit(train)
-let matrix = encoder.Transform(newVisits)
 let name = matrix.Schema.Columns[1].DisplayName
 let indicator = matrix[1, 1] // 1.
 ```
 
 The matrix schema sees prepared inputs. Calling `matrix.Schema.Transform` directly on raw observations would skip
-trimming, filling and scaling. Save the complete encoder with the predictor. Use the column's components and
+trimming, filling and scaling. Keep the complete encoder with the predictor. Use the column's components and
 position to identify it. A display name can coincide with a literal name in the source.
 
 ### Add a step
@@ -451,10 +442,24 @@ Keep the initial interface independent of estimators, file formats and data prov
 
 ### Fit, save and reuse
 
-Put `Features` and `FrameValidation` in the proposed `Axiotypic.Learning.Modeling` adapter. It can call both families
-without giving Learning a dependency on Modeling. If Learning standardizes a column, pass those standardized values
-to Modeling with centering and scaling disabled. Pass the category keys and coding explicitly. At prediction, apply
-the fitted steps before `DesignSchema.Transform`.
+The draft adapter passes standardized values to Modeling with centering and scaling disabled. It supplies the
+category keys and coding explicitly. The following estimator and cross-validation calls are proposals.
+
+```csharp
+var plan = features.Then(Regressors.Ridge(penalty: 1));
+var report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5),
+    Metrics.RootMeanSquaredError);
+var fitted = plan.Fit(train, target: score);
+var predictions = fitted.Predict(newVisits);
+```
+
+```fsharp
+let plan = features.Then(Regressors.Ridge(penalty = 1.))
+let rmse = RegressionMetric(fun y p -> Metrics.RootMeanSquaredError(y, p))
+let report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5), rmse)
+let fitted = plan.Fit(train, target = score)
+let predictions = fitted.Predict(newVisits)
+```
 
 Respect the [different scale conventions](machine-learning-api.md#named-data). For 0 and 2, Learning uses 1 and
 Modeling's sample standard deviation is √2. A recipe that requests both must fail before fitting.

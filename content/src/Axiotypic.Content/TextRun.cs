@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+
 namespace Axiotypic.Content;
 
 /// <summary>A piece of text with one style.</summary>
@@ -13,7 +15,16 @@ namespace Axiotypic.Content;
 public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null)
 {
     /// <summary>The text, as it is. Each writer escapes it for its own format.</summary>
-    public string Text { get; init => field = NotNull(value); } = NotNull(Text);
+    public string Text
+    {
+        get;
+        init
+        {
+            field = NotNull(value);
+            // The places are those in the old text.
+            Marks = [];
+        }
+    } = NotNull(Text);
 
     /// <summary>
     /// Where the text links to, or <see langword="null"/> for no link. It is an absolute <c>http</c>, <c>https</c> or
@@ -21,6 +32,29 @@ public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? 
     /// </summary>
     /// <exception cref="ArgumentException">The link has another scheme, or is not absolute.</exception>
     public Uri? Target { get; init => field = Allowed(value); } = Allowed(Target);
+
+    /// <summary>
+    /// Where the text has a direction mark that .NET put in a number or a date. A writer keeps these, and shows any other as an
+    /// escape. They do not take part in <see cref="Equals(TextRun?)"/>, because the text is the same.
+    /// </summary>
+    internal ImmutableArray<int> Marks { get; private init; } = [];
+
+    /// <summary>The text of a number or a date from .NET, in which direction marks belong.</summary>
+    internal static TextRun Formatted(string text) =>
+        text.AsSpan().ContainsAny(DisplayText.DirectionMarks)
+            ? new(text) { Marks = [.. Enumerable.Range(0, text.Length).Where(index => DisplayText.DirectionMarks.Contains(text[index]))] }
+            : new(text);
+
+    /// <summary>This run with the text of another after its own.</summary>
+    internal TextRun Append(TextRun next) =>
+        this with { Text = Text + next.Text, Marks = [.. Marks, .. next.Marks.Select(index => index + Text.Length)] };
+
+    /// <inheritdoc/>
+    public bool Equals(TextRun? other) =>
+        other is not null && Text == other.Text && Style == other.Style && Target == other.Target;
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Text, Style, Target);
 
     private static string NotNull(string text)
     {

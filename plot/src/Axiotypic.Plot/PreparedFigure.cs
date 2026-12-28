@@ -100,6 +100,19 @@ public sealed class PreparedFigure
                     $"{name} (empirical cumulative distribution), {size} {observations}, {count} {jumps}.");
             }
 
+            if (layer.Kind == MarkKind.BoxPlot)
+            {
+                var table = layer.Table!;
+                var boxes = table.SourceRows.Length;
+                var observations = table.SourceRows.Sum(rows => rows.Length);
+                var outliers = table.OutlierRows.Sum(rows => rows.Length);
+                var boxUnit = boxes == 1 ? "box" : "boxes";
+                var observationUnit = observations == 1 ? "observation" : "observations";
+                var outlierUnit = outliers == 1 ? "outlier" : "outliers";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (box plot, linear quartiles), {boxes} {boxUnit}, {observations} {observationUnit}, {outliers} {outlierUnit}, {table.OmittedRows.Length} omitted.");
+            }
+
             if (layer.IsRange || layer.Kind == MarkKind.Band)
             {
                 var kind = layer.Kind switch

@@ -14,6 +14,9 @@ internal static class HtmlText
     /// <param name="encoding">The encoding of the output.</param>
     public static string Line(string text, Encoding encoding) => Encode(DisplayText.Escape(text), encoding);
 
+    /// <summary>The same for a piece of text. A direction mark of a number or a date stays.</summary>
+    public static string Line(TextRun run, Encoding encoding) => Encode(DisplayText.Of(run), encoding);
+
     /// <summary>The same for text that holds no control character other than line breaks and tabs.</summary>
     public static string Encode(string text, Encoding encoding)
     {

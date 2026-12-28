@@ -33,6 +33,18 @@ let private prepared =
     |> Figure.prepare
 
 [<Fact>]
+let ``The default style draws mathematical letters at any size`` () =
+    let formula =
+        Plots.points [| 0; 1 |] [| 0; 1 |]
+        |> Panel.withX (Axis.linear |> Axis.withTitle "𝑥 ∼ 𝒩(μ, σ²)")
+        |> Figure.single
+        |> Figure.prepare
+
+    match formula |> Figure.tryLayout (SizeD(320., 240.)) (Figure.DefaultTextStyle 9.) with
+    | Ok layout -> Assert.Empty layout.Diagnostics
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+[<Fact>]
 let ``The point at one is a tenth of the way across`` () =
     match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
     | Error diagnostics -> Assert.Fail diagnostics[0].Message

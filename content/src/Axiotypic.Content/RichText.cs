@@ -104,7 +104,7 @@ public sealed class RichText
 
             if (joined.Count > 0 && joined[^1] is var last && last.Style == run.Style && last.Target == run.Target)
             {
-                joined[^1] = last with { Text = last.Text + run.Text };
+                joined[^1] = last.Append(run);
             }
             else
             {

@@ -29,10 +29,13 @@ internal sealed record ReleasePackage(string Path, string? Symbols, PackageManif
 /// <summary>Reads and checks the packages of one release.</summary>
 internal static class ReleasePackages
 {
-    // The only package that states its license as a file. It holds a font under a license that NuGet.org does not accept
-    // as an expression. The hash is of the file that holds the font's license and the MIT License, with LF line endings.
-    private const string FontPackage = "Axiotypic.Typography.Fonts.DejaVuSans";
-    private const string FontLicenseHash = "A56B53D678612A79860B1FE88FD2630C73D852F9DB05E3F8E9C4AB9F395824CD";
+    // The only packages that state their license as a file. Each holds a font under a license of its own. The hash is of
+    // the file that holds the font's license and the MIT License, with LF line endings.
+    private static readonly Dictionary<string, string> s_fontLicenseHashes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Axiotypic.Typography.Fonts.DejaVuSans"] = "A56B53D678612A79860B1FE88FD2630C73D852F9DB05E3F8E9C4AB9F395824CD",
+        ["Axiotypic.Typography.Fonts.NotoSansMath"] = "9BA2E54B4E3D3B1F4BCB41D765E94A668D09E2F1FEB7D529F6CDC1AAC0AB576F",
+    };
 
     /// <summary>Reads every package in a directory, checks each one and returns them in the order to publish.</summary>
     public static IReadOnlyList<ReleasePackage> Read(string directory, string version, string repository, string commit)
@@ -80,9 +83,9 @@ internal static class ReleasePackages
             throw new CheckFailedException($"{manifest.Id} was not built from {commit} in {repository}.");
         }
 
-        if (manifest.Id.Equals(FontPackage, StringComparison.OrdinalIgnoreCase))
+        if (s_fontLicenseHashes.TryGetValue(manifest.Id, out var fontLicenseHash))
         {
-            CheckFontLicense(manifest);
+            CheckFontLicense(manifest, fontLicenseHash);
         }
         else if (manifest.LicenseType != "expression" || manifest.License != "MIT")
         {
@@ -103,11 +106,11 @@ internal static class ReleasePackages
         }
     }
 
-    private static void CheckFontLicense(PackageManifest manifest)
+    private static void CheckFontLicense(PackageManifest manifest, string hash)
     {
         // There is no text unless the manifest names a file. A checkout on Windows can give it CRLF line endings.
         var text = Encoding.UTF8.GetBytes(manifest.LicenseText.ReplaceLineEndings("\n"));
-        if (Convert.ToHexString(SHA256.HashData(text)) != FontLicenseHash)
+        if (Convert.ToHexString(SHA256.HashData(text)) != hash)
         {
             throw new CheckFailedException(
                 $"{manifest.Id} must state its license as one file with the text that ReleasePackages.cs records.");
