@@ -22,6 +22,14 @@ public sealed class PlotSampleTests
         CheckBothAsync("OrderedCounts", Gallery.stages(), "Responses by stage", "stage categories include 40, 10, 70.");
 
     [Fact]
+    public Task NonlinearAxes() =>
+        CheckBothAsync(
+            "NonlinearAxes",
+            Gallery.nonlinear(),
+            "Plot",
+            "Dose (mg) (log10) from 1 to 100. Count (square root) from 0 to 9.");
+
+    [Fact]
     public Task RulesAndRectangles() =>
         CheckBothAsync("RulesAndRectangles", Gallery.intervals(), "Plot", "(Rectangles), 2 rows.");
 

@@ -1,0 +1,210 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Causal.Modeling;
+
+public sealed class OutcomeBindingTests
+{
+    private static readonly MainEffect Treatment = Formula.Continuous<int>("t");
+    private static readonly MainEffect Baseline = Formula.Continuous<int>("s");
+    private static readonly RegressionFormula Recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Baseline);
+
+    [Fact]
+    public void PostTreatmentInputBlocksThePlanButLeavesThePassingReportIntact()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var s = builder.Observed("s");
+        var question = builder.Arrow(t, y).Arrow(t, s).Build().TotalEffect(t, y);
+        var frame = Frame();
+        var binding = question.BindOutcome(Recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Assert.Equal([s], binding.Report.Formula!.Variables);
+        Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.TreatmentDescendant);
+        var finding = Reject(binding, ModelCode.PostTreatmentInput);
+        Assert.Equal([s], finding.Variables);
+        Assert.Equal("s", finding.SourceName);
+    }
+
+    [Fact]
+    public void SupportIsCheckedForJointStrataEvenWhenEachMarginalHasBothLevels()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var a = builder.Observed("s");
+        var b = builder.Observed("b");
+        var graph = builder.Arrow(t, y).Arrow(a, y).Arrow(b, y).Build();
+        var frame = Frame();
+        frame.Add(Series.Create([0, 1, 1, 0], name: "b"));
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Baseline + Formula.Continuous<int>("b"));
+        var binding = graph.TotalEffect(t, y).BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        var finding = Reject(binding, ModelCode.EmptyStratum);
+        Assert.Equal(0, finding.Row);
+        Assert.Equal([a, b], finding.Variables);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0, 0)]
+    [InlineData(2, 1, 0, 1)]
+    public void OneOrThreeLevelsCannotSupportABinaryComparison(int first, int second, int third, int fourth)
+    {
+        var frame = Frame();
+        frame["t"] = Series.Create([first, second, third, fourth]);
+        var binding = Question().BindOutcome(Recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Assert.Equal("t", Reject(binding, ModelCode.NonBinaryTreatment).SourceName);
+    }
+
+    [Fact]
+    public void ACoarseEncodingCannotTurnTwoDifferentTreatmentsIntoTheSameIntervention()
+    {
+        var frame = Frame();
+        const long First = 1L << 53;
+        frame["t"] = Series.Create([First, First + 1, First, First + 1]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<long>("t") + Baseline);
+        var binding = Question().BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Assert.Equal("t", Reject(binding, ModelCode.UnsupportedTerm).SourceName);
+    }
+
+    [Fact]
+    public void ASetMismatchDoesNotHideMissingTreatmentSupport()
+    {
+        var frame = Frame();
+        frame["t"] = Series.Create([0, 0, 1, 1]);
+        var binding = Question().AdjustFor().BindOutcome(Recipe, frame);
+        Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.SetMismatch);
+        Reject(binding, ModelCode.EmptyStratum);
+    }
+
+    [Fact]
+    public void MissingInputsAreReportedWithoutDroppingOrImputingRows()
+    {
+        var frame = Frame();
+        frame["s"] = Series.Create<NaInt<int>>([0, 0, NaInt<int>.Na, 1]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Formula.Continuous<NaInt<int>>("s"));
+        var binding = Question().BindOutcome(recipe, frame);
+        var finding = Reject(binding, ModelCode.MissingValues);
+        Assert.Same(finding, Assert.Single(binding.Report.Diagnostics, d => d.Code == ModelCode.MissingValues));
+        Assert.Equal("s", finding.SourceName);
+        Assert.Equal(2, finding.Row);
+        Assert.Equal(4, binding.Report.Specification.Design.RowCount);
+    }
+
+    [Fact]
+    public void AGroupedCountOrAnAbsentTreatmentCannotSupplyAPlan()
+    {
+        var frame = Frame();
+        var question = Question();
+        var grouped = Formula.Binomial("y", 2).On(Formula.Intercept + Treatment + Baseline);
+        var binding = question.BindOutcome(grouped, frame);
+        Assert.Equal(ModelResult.Unverified, binding.Report.Result);
+        Reject(binding, ModelCode.UnsupportedTerm);
+
+        var absent = question.BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + Baseline), frame);
+        Assert.Contains(absent.Report.Diagnostics, d => d.Code == ModelCode.TreatmentAbsent);
+        NoPlan(absent);
+    }
+
+    [Fact]
+    public void UnsupportedOutcomesAndContinuousBaselineMeasurementsHaveNoPlan()
+    {
+        var frame = Frame();
+        var question = Question();
+        var gaussian = Formula.Gaussian<int>("y").On(Formula.Intercept + Treatment + Baseline);
+        var response = question.BindOutcome(gaussian, frame);
+        Assert.True(response.Report.Passed);
+        Assert.Equal("y", Reject(response, ModelCode.UnsupportedTerm).SourceName);
+
+        frame["s"] = Series.Create([1.3, 1.3, 2.5, 2.5]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment + Formula.Continuous<double>("s"));
+        var binding = question.BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Assert.Equal("s", Reject(binding, ModelCode.UnsupportedTerm).SourceName);
+    }
+
+    [Fact]
+    public void InvalidMappingsFailAtBindingAndAnExplicitSetCannotHideAnExtraInput()
+    {
+        var question = Question();
+        var frame = Frame();
+        var foreign = new DagBuilder().Observed("t");
+        var names = VariableMap.Create().Map(foreign, "t");
+        Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, names));
+        var ambiguous = VariableMap.Create().Map(question.Outcome, "s");
+        Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, ambiguous));
+
+        var binding = question.AdjustFor().BindOutcome(Recipe, frame);
+        Assert.Contains(binding.Report.Diagnostics, d => d.Code == ModelCode.SetMismatch);
+        Assert.True(binding.DataReport.Passed);
+        NoPlan(binding);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnsupportedQuestionsKeepTheSameDiagnosticEvenWithMatchingColumns(bool latentTreatment)
+    {
+        var builder = new DagBuilder();
+        var t = latentTreatment ? builder.Latent("t") : builder.Observed("t");
+        var y = latentTreatment ? builder.Observed("y") : builder.Latent("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var frame = Frame();
+        var check = question.CheckOutcome(Recipe.Bind(frame));
+        var binding = question.BindOutcome(Recipe, frame);
+        var actual = Assert.Single(binding.Report.Diagnostics);
+        Assert.Equal(ModelCode.LatentEndpoint, actual.Code);
+        Assert.Same(Assert.Single(check.Diagnostics).Adjustment, actual.Adjustment);
+        NoPlan(binding);
+        var invalid = VariableMap.Create().Map(t, "y");
+        Assert.Throws<ArgumentException>(() => question.BindOutcome(Recipe, frame, invalid));
+    }
+
+    [Fact]
+    public void AnEmptyAdjustmentSetUsesOneStratumAndIgnoresUnrelatedColumns()
+    {
+        var frame = Frame();
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Treatment);
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        Assert.Empty(plan.Report.Formula!.Variables);
+        Assert.Equal(4, plan.Compare(1, 0).TreatedRows.RowCount);
+    }
+
+    private static ModelDiagnostic Reject(OutcomeBinding binding, ModelCode code)
+    {
+        NoPlan(binding);
+        Assert.False(binding.DataReport.Passed);
+        var finding = Assert.Single(binding.DataReport.Diagnostics);
+        Assert.Equal(code, finding.Code);
+        return finding;
+    }
+
+    private static void NoPlan(OutcomeBinding binding)
+    {
+        Assert.False(binding.TryGetPlan(out var plan));
+        Assert.Null(plan);
+        var failure = Assert.Throws<OutcomeBindingException>(binding.RequirePlan);
+        Assert.Same(binding, failure.Binding);
+    }
+
+    private static DataFrame Frame() => [
+        Series.Create([0, 1, 0, 1], name: "t"),
+        Series.Create([0, 0, 1, 1], name: "s"),
+        Series.Create([0, 1, 1, 0], name: "y")
+    ];
+
+    private static TotalEffectQuestion Question()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var s = builder.Observed("s");
+        return builder.Arrow(t, y).Arrow(s, y).Build().TotalEffect(t, y);
+    }
+}

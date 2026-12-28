@@ -1,0 +1,14 @@
+figure
+panel panel-1
+  x: log10 from 1 to 100, "Dose (mg)"
+  y: square root from 0 to 9, "Count"
+  layer limits: vertical ranges
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 1, 10, 100
+    y (Int32): 0, 1, 4
+    y (Int32): 1, 4, 9
+    table
+      position (Int32): 1, 10, 100
+      lower (Int32): 0, 1, 4
+      upper (Int32): 1, 4, 9

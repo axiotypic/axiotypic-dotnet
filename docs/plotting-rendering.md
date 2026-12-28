@@ -229,6 +229,17 @@ times at daylight-saving transitions. Make culture, time zone, number format and
 formatting for SVG geometry independently of display labels. Style precedence runs from theme through figure, panel and
 layer to point overrides. Build legends from the resolved scale so repeated layers share entries.
 
+**Nonlinear scales.** Clip segments in data units and connect the projected vertices. Project ticks and marks
+with the same function. On a base-10 log axis use powers of ten, skipping decades when space is tight. On a
+square-root axis square decimal steps in root space exactly. When fewer than two ticks remain, choose steps
+in the original units and measure the gaps after projection. Keep the scale name and original limits in the summary.
+
+Compare exact limits before projection. Compute logarithms of ratios and rationalize differences of roots so
+two nearby integers can remain distinct even when they round to the same double. Evaluate the transcendental
+functions at double precision. Map the two endpoints exactly in both directions. Round the inverse to the nearest
+representable value of the requested type with ties to even. Report `PrecisionLoss` when page positions coincide
+under the same conditions as for a linear axis.
+
 **Layer styles.** Keep a series' dashes, point shape and fill pattern when the caller supplies a color.
 Give each distinct set of layer settings in a titled series its own legend sample. Resolve the sample and marks
 with the same pen and fill. Multiply straight alpha by the opacity once, rounding ties up to a byte. Apply that

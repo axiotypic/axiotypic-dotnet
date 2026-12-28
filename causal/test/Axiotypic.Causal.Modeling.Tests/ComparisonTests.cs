@@ -1,0 +1,286 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Causal.Modeling;
+
+public sealed class ComparisonTests
+{
+    [Fact]
+    public void TheTutoringComparisonUsesAllTwoHundredStudentsInBothDirections()
+    {
+        var builder = new DagBuilder();
+        var prior = builder.Observed("prior");
+        var tutoring = builder.Observed("tutoring");
+        var passed = builder.Observed("passed");
+        var question = builder.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed)
+            .Build().TotalEffect(tutoring, passed);
+        var map = VariableMap.Create().Map(prior, "s").Map(tutoring, "t").Map(passed, "y");
+        var treatment = Formula.Continuous<int>("t");
+        var baseline = Formula.Continuous<int>("s");
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + treatment * baseline);
+        var t = new int[200];
+        var s = new int[200];
+        var y = new int[200];
+        // The four counts and pass rates in the tutoring table, in baseline then treatment order.
+        Array.Fill(t, 1, 20, 80);
+        Array.Fill(t, 1, 180, 20);
+        Array.Fill(s, 1, 100, 100);
+        Array.Fill(y, 1, 0, 4);
+        Array.Fill(y, 1, 20, 32);
+        Array.Fill(y, 1, 100, 56);
+        Array.Fill(y, 1, 180, 16);
+        DataFrame students = [Series.Wrap(t, "t"), Series.Wrap(s, "s"), Series.Wrap(y, "y")];
+        Variable[] requested = [prior, prior];
+        var adjusted = question.AdjustFor(requested);
+        Array.Fill(requested, tutoring);
+        var binding = adjusted.BindOutcome(recipe, students, map);
+        Array.Fill(t, 9);
+        Array.Fill(s, 9);
+        Array.Clear(y);
+        students.Clear();
+
+        Assert.True(binding.Report.Passed);
+        Assert.True(binding.DataReport.Passed);
+        Assert.True(binding.TryGetPlan(out var plan));
+        Assert.Same(plan, binding.RequirePlan());
+        Assert.Same(binding.Report, plan.Report);
+        Assert.Equal([prior], plan.Report.DeclaredAdjustment);
+        Assert.Equal([prior], plan.Report.Formula!.Variables);
+        Assert.Equal(108, Assert.IsType<BinomialResponse>(plan.Specification.Response).Successes.ToArray().Sum());
+        Assert.Equal([SeriesValue.FromInt32(0), SeriesValue.FromInt32(1)], plan.TreatmentLevels);
+        var comparison = plan.Compare(treated: 1, control: 0);
+        Assert.Equal(200, comparison.TreatedRows.RowCount);
+        Assert.Equal(200, comparison.ControlRows.RowCount);
+        Assert.Same(plan.Specification.Design.Schema, comparison.TreatedRows.Schema);
+        Assert.Same(plan.Specification.Design.Schema, comparison.ControlRows.Schema);
+
+        // Invert the four hand-calculated cell probabilities for a saturated logistic model.
+        static double Logit(double p) => Math.Log(p / (1 - p));
+        var coefficients = plan.Specification.Design.Schema.BindCoefficients([
+            Logit(0.2), Logit(0.4) - Logit(0.2), Logit(0.7) - Logit(0.2),
+            Logit(0.8) - Logit(0.7) - Logit(0.4) + Logit(0.2)
+        ]);
+        var estimates = comparison.Predict(coefficients);
+        Assert.Equal([EffectMeasure.ControlProbability, EffectMeasure.TreatedProbability, EffectMeasure.ProbabilityDifference],
+            estimates.Select(row => row.Measure));
+        Assert.Equal(0.45, estimates[0].Value, 12);
+        Assert.Equal(0.60, estimates[1].Value, 12);
+        Assert.Equal(0.15, estimates[2].Value, 12);
+        Assert.All(estimates, row =>
+        {
+            Assert.Equal("tutoring = 1", row.Treated);
+            Assert.Equal("tutoring = 0", row.Control);
+            Assert.Equal("All 200 training rows, equally weighted", row.Target);
+            Assert.Equal(EffectInterval.None, row.Interval);
+            Assert.Null(row.Lower);
+            Assert.Null(row.Upper);
+        });
+
+        var reverse = plan.Compare(0, 1);
+        Assert.Same(comparison.ControlRows, reverse.TreatedRows);
+        Assert.Same(comparison.TreatedRows, reverse.ControlRows);
+        var reversed = reverse.Predict(coefficients);
+        Assert.Equal(estimates[0].Value, reversed[1].Value);
+        Assert.Equal(estimates[1].Value, reversed[0].Value);
+        Assert.Equal(-estimates[2].Value, reversed[2].Value);
+    }
+
+    [Fact]
+    public void CenteringAndInteractionsUseTheTrainingSchemaAndTheOriginalRowWeights()
+    {
+        var question = Question();
+        DataFrame frame = [
+            Series.Create([5, 2, 5, 2, 5], name: "t"),
+            Series.Create([1, 1, 1, 0, 0], name: "s"),
+            Series.Create([0, 1, 0, 1, 0], name: "y")
+        ];
+        var t = Formula.Continuous<int>("t", Center.Mean, Scale.By(2));
+        var s = Formula.Continuous<int>("s");
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t * s);
+        var plan = question.BindOutcome(recipe, frame).RequirePlan();
+        var comparison = plan.Compare(5, 2);
+        // Center = 19 / 5. Refitting separately would give two constant columns of zero.
+        Assert.Equal(0.6, comparison.TreatedRows[0, 1], 13);
+        Assert.Equal(-0.9, comparison.ControlRows[0, 1], 13);
+        Assert.Equal(0.6, comparison.TreatedRows[0, 3], 13);
+        Assert.Equal(0, comparison.TreatedRows[4, 3]);
+        var coefficients = plan.Specification.Design.Schema.BindCoefficients([0, 0, Math.Log(3), 0]);
+        var result = comparison.Predict(coefficients);
+        Assert.Equal(0.65, result[0].Value, 13);
+        Assert.Equal(0, result[2].Value);
+        var foreign = recipe.Bind(frame).Design.Schema.BindCoefficients([0, 0, 0, 0]);
+        Assert.Throws<ArgumentException>(() => comparison.Predict(foreign));
+        Assert.Throws<ArgumentException>("treated", () => plan.Compare(1, 2));
+        Assert.Throws<ArgumentException>("control", () => plan.Compare(5, 0));
+        Assert.Throws<ArgumentException>("control", () => plan.Compare(2, 2));
+        Assert.Throws<ArgumentException>("treated", () => plan.Compare(5d, 2));
+    }
+
+    [Fact]
+    public void OnlyObservedTreatmentLevelsCanBeUsedEvenWithAnotherDeclaredLevel()
+    {
+        DataFrame frame = [
+            Series.Create(["yes", "no", "no", "yes"], name: "t"),
+            Series.Create(["A", "A", "B", "B"], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical("t", Coding.Treatment("no"), ["no", "yes", "maybe"]);
+        var s = Formula.Categorical("s", Coding.Treatment("B"), ["A", "B"]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t * s);
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        var comparison = plan.Compare("yes", "no");
+        Assert.Equal(1, comparison.TreatedRows[0, 1]);
+        Assert.Equal(0, comparison.ControlRows[0, 1]);
+        Assert.Equal(1, comparison.TreatedRows[0, 4]);
+        Assert.Equal(0, comparison.TreatedRows[3, 4]);
+        Assert.Throws<ArgumentException>(() => plan.Compare("yes", "maybe"));
+    }
+
+    [Fact]
+    public void TreatmentAliasesUseTheTwoObservedCategories()
+    {
+        var levels = CategorySet.Create(new HashSet<string>(["no", "yes", "maybe"], StringComparer.OrdinalIgnoreCase));
+        DataFrame frame = [
+            Series.Create(["yes", "NO", "no", "YES"], name: "t", categories: levels),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical<string>("t", Coding.Treatment("no"), ["no", "yes", "maybe"]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t + Formula.Continuous<int>("s"));
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        Assert.Equal([SeriesValue.FromString("yes"), SeriesValue.FromString("NO")], plan.TreatmentLevels);
+        var comparison = plan.Compare("YES", "no");
+        Assert.Same(plan.Compare("yes", "NO").TreatedRows, comparison.TreatedRows);
+        Assert.Equal(1, comparison.TreatedRows[2, 1]);
+        Assert.Equal(0, comparison.ControlRows[2, 1]);
+        Assert.Throws<ArgumentException>("control", () => plan.Compare("yes", "YES"));
+        Assert.Throws<ArgumentException>("control", () => plan.Compare("yes", "maybe"));
+
+        frame["t"] = Series.Create(["yes", "YES", "yes", "YES"], categories: levels);
+        var oneLevel = Question().BindOutcome(recipe, frame);
+        Assert.False(oneLevel.TryGetPlan(out _));
+        Assert.Equal(ModelCode.NonBinaryTreatment, Assert.Single(oneLevel.DataReport.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void BaselineAliasesShareSupportWithinEachFittedCategory()
+    {
+        var levels = CategorySet.Create(new HashSet<string>(["A", "B"], StringComparer.OrdinalIgnoreCase));
+        DataFrame frame = [
+            Series.Create([0, 1, 1, 0], name: "t"),
+            Series.Create(["A", "a", "B", "b"], name: "s", categories: levels),
+            Series.Create([0, 1, 1, 0], name: "y")
+        ];
+        var s = Formula.Categorical<string>("s", Coding.Sum(), ["A", "B"]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t") + s);
+        var question = Question();
+        Assert.True(question.BindOutcome(recipe, frame).TryGetPlan(out _));
+        frame["t"] = Series.Create([0, 0, 1, 1]);
+        var binding = question.BindOutcome(recipe, frame);
+        Assert.False(binding.TryGetPlan(out _));
+        Assert.Equal(ModelCode.EmptyStratum, Assert.Single(binding.DataReport.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void ATimestampInteractionKeepsTheExactReferenceLevel()
+    {
+        var first = DateTimeOffset.UnixEpoch;
+        var second = first.AddTicks(1);
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1], name: "t"),
+            Series.Create([first, first, second, second], name: "s"),
+            Series.Create([0, 1, 1, 0], name: "y")
+        ];
+        var s = Formula.Categorical("s", Coding.Treatment(second), [first, second]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t") * s);
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        var interaction = Assert.Single(plan.Report.Diagnostics, d => d.Code == ModelCode.TreatmentInteraction);
+        var reference = Assert.Single(interaction.References);
+        Assert.Equal(second, reference.Value);
+        Assert.Equal("s = 1970-01-01T00:00:00.0000001+00:00", reference.Description);
+    }
+
+    [Fact]
+    public void ATimeOffsetAloneCannotDistinguishTwoInterventions()
+    {
+        // The categories distinguish offsets, but SeriesValue keeps only the instant.
+        var first = DateTimeOffset.UnixEpoch;
+        var second = first.ToOffset(TimeSpan.FromHours(1));
+        var exact = EqualityComparer<DateTimeOffset>.Create((x, y) => x.EqualsExact(y), x => x.GetHashCode());
+        var levels = CategorySet.Create(new HashSet<DateTimeOffset>([first, second], exact));
+        DataFrame frame = [
+            Series.Create([first, second, first, second], name: "t", categories: levels),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical("t", Coding.Treatment(first), [first, second]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t + Formula.Continuous<int>("s"));
+        var binding = Question().BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Assert.False(binding.TryGetPlan(out _));
+        Assert.Equal(ModelCode.UnsupportedTerm, Assert.Single(binding.DataReport.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void InterventionLabelsDistinguishTimestampsOneTickApart()
+    {
+        var first = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var second = first.AddTicks(1);
+        DataFrame frame = [
+            Series.Create([first, second, first, second], name: "t"),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical("t", Coding.Treatment(first), [first, second]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t + Formula.Continuous<int>("s"));
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 1, 0]);
+        var rows = plan.Compare(second, first).Predict(beta);
+        Assert.All(rows, row => Assert.NotEqual(row.Treated, row.Control));
+    }
+
+    [Fact]
+    public void APositiveContrastSurvivesCancellationBetweenStrata()
+    {
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1, 0, 1], name: "t"),
+            Series.Create(["a", "a", "b", "b", "c", "c"], name: "s"),
+            Series.Create([0, 1, 1, 0, 1, 0], name: "y")
+        ];
+        var t = Formula.Continuous<int>("t");
+        var s = Formula.Categorical("s", Coding.Treatment("a"), ["a", "b", "c"]);
+        var plan = Question().BindOutcome(Formula.Bernoulli("y").On(Formula.Intercept + t * s), frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 40, -48, 0, -39, -80]);
+        // The first and last paired differences round to +0.5 and -0.5. Only the middle pair remains.
+        double expected = (Math.Exp(-47) - Math.Exp(-48)) / 3;
+        var effect = plan.Compare(1, 0).Predict(beta);
+        Assert.InRange(Math.Abs(effect[2].Value / expected - 1), 0, 1e-13);
+    }
+
+    [Fact]
+    public void BothSignsOfZeroSelectTheSameObservedLevel()
+    {
+        DataFrame frame = [
+            Series.Create([-0d, 1, 0, 1], name: "t"),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([0, 1, 0, 1], name: "y")
+        ];
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<double>("t") +
+            Formula.Continuous<int>("s"));
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        Assert.Same(plan.Compare(1d, -0d).ControlRows, plan.Compare(1d, 0d).ControlRows);
+        Assert.Throws<ArgumentException>("control", () => plan.Compare(0d, -0d));
+    }
+
+    private static TotalEffectQuestion Question()
+    {
+        var builder = new DagBuilder();
+        var s = builder.Observed("s");
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        return builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+    }
+}
