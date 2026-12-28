@@ -96,11 +96,12 @@ public static class NutsWarmup
         var divergences = 0;
         var depthHits = 0;
         long steps = 0;
+        var workspace = new NutsWorkspace(start.Integrator, maxDepth);
         for (var i = 0; i < iterations; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             writer?.Warmup(i, sampler.StepSize, mass?.Updates ?? 0, divergences);
-            var transition = sampler.Transition(state, rng, cancellationToken);
+            var transition = sampler.Transition(state, rng, workspace, cancellationToken);
             state = transition.State;
             acceptance += transition.MeanAcceptance;
             steps += transition.LeapfrogSteps;
@@ -117,6 +118,7 @@ public static class NutsWarmup
             {
                 var integrator = state.Integrator.WithInverseMass(inverseMass, mass.Correction);
                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
+                workspace = new NutsWorkspace(integrator, maxDepth);
                 // Only the original window boundaries restart step tuning.
                 if (mass.RestartStep)
                 {

@@ -181,6 +181,141 @@ public sealed class NutsTrajectoryTests
         Assert.Equal(0, start.Momentum[0]);
     }
 
+    [Theory]
+    [InlineData(1, 1, 4)]
+    [InlineData(1, 4, 13)]
+    [InlineData(1, 30, 16)]
+    [InlineData(4096, 10, 16)]
+    [InlineData(21845, 10, 16)]
+    [InlineData(21846, 10, 15)]
+    [InlineData(32768, 10, 10)]
+    [InlineData(349525, 10, 1)]
+    [InlineData(349526, 10, 0)]
+    [InlineData(int.MaxValue, 10, 0)]
+    public void CapacityRespectsTheTreeDepthStateCountAndByteLimit(int dimensions, int depth, int slots)
+        => Assert.Equal(slots, NutsWorkspace.Capacity(dimensions, depth));
+
+    [Theory]
+    [InlineData(1, 16)]
+    [InlineData(4096, 16)]
+    [InlineData(21846, 15)]
+    public void WorkspaceRetainsOnlyStatesWithinItsAllowance(int dimensions, int slots)
+    {
+        var integrator = new LeapfrogIntegrator(new Flat(dimensions: dimensions));
+        var workspace = new NutsWorkspace(integrator, 10);
+        Assert.Same(workspace.Get(slots - 1), workspace.Get(slots - 1));
+        Assert.NotSame(workspace.Get(slots), workspace.Get(slots));
+    }
+
+    [Theory]
+    [InlineData(4096, 4)]
+    [InlineData(4, 10)] // A full depth-ten tree needs more than 16 states.
+    public void SuccessiveTreesReplayIndependentTransitionsEvenWhenTheWorkspaceFills(int dimensions, int depth)
+    {
+        var integrator = new LeapfrogIntegrator(new Flat(dimensions: dimensions));
+        var workspace = new NutsWorkspace(integrator, depth);
+        var nuts = new NutsTrajectory(integrator, 0.25, maxDepth: depth);
+        var original = integrator.CreateState(new double[dimensions], new double[dimensions]);
+        var expected = original;
+        var actual = original;
+        var reference = new Philox(923);
+        var rng = new Philox(923);
+        for (var i = 0; i < 4; i++)
+        {
+            var momentum = NormalDistribution.Standard.Sample(dimensions, reference);
+            var independent = nuts.Build(expected.Copy(momentum), reference);
+            var result = nuts.Transition(actual, rng, workspace, TestContext.Current.CancellationToken);
+            Assert.Equal(NutsTermination.MaximumDepth, result.Termination);
+            Assert.Equal(independent with { State = result.State }, result);
+            Assert.Equal(independent.State.Position.ToArray(), result.State.Position.ToArray());
+            Assert.Equal(independent.State.Momentum.ToArray(), result.State.Momentum.ToArray());
+            Assert.Empty(workspace.Available);
+            expected = independent.State;
+            actual = result.State;
+        }
+
+        Assert.Equal(reference.NextUInt64(), rng.NextUInt64());
+        Assert.Equal(new double[dimensions], original.Position.ToArray());
+    }
+
+    [Fact]
+    public void RefreshingTheStartingSlotAfterADivergencePreservesTheSelectedGradient()
+    {
+        var integrator = Oscillator();
+        var workspace = new NutsWorkspace(integrator, 6);
+        var start = integrator.CreateState([1], [0]);
+        var token = TestContext.Current.CancellationToken;
+        var failed = new NutsTrajectory(integrator, 50).Transition(start, new Philox(7), workspace, token);
+        Assert.Equal(NutsTermination.Divergence, failed.Termination);
+        Assert.Same(workspace.Get(0), failed.State);
+        var nuts = new NutsTrajectory(integrator, 0.2, maxDepth: 6);
+        var expected = nuts.Transition(start, new Philox(8), token);
+        var saved = expected.State.Copy();
+        var actual = nuts.Transition(failed.State, new Philox(8), workspace, token);
+        Assert.Equal(expected with { State = actual.State }, actual);
+        Assert.Equal(saved.Position.ToArray(), actual.State.Position.ToArray());
+        Assert.Equal(saved.Gradient.ToArray(), actual.State.Gradient.ToArray());
+        _ = nuts.Transition(expected.State, new Philox(9), token);
+        Assert.Equal(saved.Position.ToArray(), expected.State.Position.ToArray());
+        Assert.Equal(saved.Momentum.ToArray(), expected.State.Momentum.ToArray());
+        Assert.Equal(saved.Gradient.ToArray(), expected.State.Gradient.ToArray());
+    }
+
+    [Fact]
+    public void WorkspaceFromAnEarlierMassIsRejectedBeforeDrawingMomentum()
+    {
+        var integrator = Oscillator();
+        var workspace = new NutsWorkspace(integrator, 10);
+        var updated = integrator.WithInverseMass([0.5]);
+        var nuts = new NutsTrajectory(updated, 1);
+        var start = updated.CreateState([1], [0]);
+        Assert.Throws<ArgumentException>("workspace",
+            () => nuts.Transition(start, new Sequence(), workspace, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(128)]
+    [InlineData(4096)] // The 1 MiB workspace could retain only five states at this width.
+    public void ARepeatedTreeAllocatesLessThanOneMomentumVector(int dimensions)
+    {
+        var integrator = new LeapfrogIntegrator(new Flat(dimensions: dimensions));
+        var nuts = new NutsTrajectory(integrator, 0.25, maxDepth: 5);
+        var workspace = new NutsWorkspace(integrator, nuts.MaxDepth);
+        var start = integrator.CreateState(new double[dimensions], new double[dimensions]);
+        var rng = new Philox(500);
+        var token = TestContext.Current.CancellationToken;
+        _ = nuts.Transition(start, rng, workspace, token);
+        var bytes = AllocationCounter.Allocated(() => nuts.Transition(start, rng, workspace, token));
+        Assert.InRange(bytes, 0, dimensions * sizeof(double) - 1);
+    }
+
+    [Fact]
+    public void CancellationClearsSpareStatesBeforeTheNextTree()
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        // The initial evaluation and seven steps complete the third doubling.
+        var target = new Flat(onEvaluation: count =>
+        {
+            if (count == 8)
+            {
+                stop.Cancel();
+            }
+        });
+        var integrator = new LeapfrogIntegrator(target);
+        var start = integrator.CreateState([0], [0]);
+        var nuts = new NutsTrajectory(integrator, 0.25, maxDepth: 5);
+        var workspace = new NutsWorkspace(integrator, nuts.MaxDepth);
+        Assert.Throws<OperationCanceledException>(() => nuts.Transition(start, new Philox(17), workspace, stop.Token));
+        Assert.Equal(8, target.Calls);
+        Assert.Empty(workspace.Available);
+
+        var token = TestContext.Current.CancellationToken;
+        var expected = nuts.Transition(start, new Philox(18), token);
+        var actual = nuts.Transition(start, new Philox(18), workspace, token);
+        Assert.Equal(expected.State.Position[0], actual.State.Position[0]);
+        Assert.Equal(expected with { State = actual.State }, actual);
+    }
+
     [Fact]
     public void ConfigurationAndStateOwnershipAreCheckedBeforeDrawing()
     {
@@ -296,11 +431,14 @@ public sealed class NutsTrajectoryTests
         var replay = new Philox(17);
         var current = integrator.CreateState([0], [0]);
         var first = current;
+        var workspace = new NutsWorkspace(integrator, nuts.MaxDepth);
+        var borrowed = current;
         for (var i = 0; i < 100; i++)
         {
             var q = current.Position[0];
             var draw = nuts.Transition(current, rng, TestContext.Current.CancellationToken);
-            var again = nuts.Transition(current, replay, TestContext.Current.CancellationToken);
+            var again = nuts.Transition(borrowed, replay, workspace, TestContext.Current.CancellationToken);
+            borrowed = again.State;
             Assert.Equal(q, current.Position[0]);
             Assert.Equal(draw.LeapfrogSteps, again.LeapfrogSteps);
             Assert.Equal(draw.State.Position[0], again.State.Position[0]);
@@ -367,21 +505,23 @@ public sealed class NutsTrajectoryTests
         public uint NextUInt32() => throw new NotSupportedException();
     }
 
-    private sealed class Flat(double boundary = double.PositiveInfinity) : ILogDensity
+    private sealed class Flat(double boundary = double.PositiveInfinity, int dimensions = 1,
+        Action<int>? onEvaluation = null) : ILogDensity
     {
-        public int CoordinateCount => 1;
+        public int CoordinateCount => dimensions;
         internal int Calls { get; private set; }
 
         public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
         {
             Calls++;
+            onEvaluation?.Invoke(Calls);
             if (position[0] >= boundary)
             {
                 gradient[0] = double.NaN;
                 return double.NegativeInfinity;
             }
 
-            gradient[0] = 0;
+            gradient.Clear();
             return 0;
         }
     }

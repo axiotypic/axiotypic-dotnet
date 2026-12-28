@@ -1842,6 +1842,15 @@ Changing the worker limit preserves chain ordering and results for a determinist
 hardware. Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample. An
 exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
 
+During warm-up and sampling, each active chain can reuse up to 16 states between transitions. Each state needs
+48 bytes per unconstrained coordinate for numeric buffers. The sampler allocates states as needed and keeps only
+whole states whose buffers fit within 16 MiB per chain. At 4,096 coordinates, all 16 fit in 3 MiB. At 32,768
+coordinates, ten fit in 15 MiB. Changing the mass matrix starts a fresh set.
+
+The limit applies only to buffers kept for reuse. A trajectory can need extra states while it runs. The model,
+stored draws, diagnostics and named outputs also take space. Reducing `MaxDegreeOfParallelism` can reduce temporary
+memory use. It leaves the number of stored draws unchanged.
+
 `NutsWarmup.RunAdaptive` exposes the same warm-up on one starting state. It estimates the diagonal
 **inverse mass** from the marginal variances of unconstrained positions. A wider coordinate gets a
 larger entry. The schedule follows the [Stan warm-up description](https://mc-stan.org/docs/reference-manual/mcmc.html).
