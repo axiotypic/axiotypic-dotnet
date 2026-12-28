@@ -60,8 +60,8 @@ jobs:
           - windows-11-vs2026-arm
     uses: ./.github/workflows/build.yml
     # The analyzers run once, on the runner that was the fastest with them. That makes it one of the two slowest jobs,
-    # so it does not run the F# scripts. Windows Arm64 covers them on Arm64. The published posteriors use a fifth of the
-    # processor time of all the tests, so the two slowest jobs leave them out. The other two cover both architectures
+    # so it does not run the F# scripts. Windows Arm64 covers them on Arm64. The published posteriors use about eight
+    # minutes of processor time, so the two slowest jobs leave them out. The other two cover both architectures
     # and both operating systems. An extra matrix value would change the names of the checks that the rules for main
     # require.
     with:

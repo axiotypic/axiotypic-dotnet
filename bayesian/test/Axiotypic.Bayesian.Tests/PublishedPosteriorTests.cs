@@ -6,27 +6,30 @@ using System.Globalization;
 using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian;
 
 // Compares our draws with reference draws that Stan produced and posteriordb published. The seed, the chain lengths,
-// the target acceptance, the false alarm rate and the limits on mixing were fixed before the first comparison. The
-// threshold follows from the rate and the number of comparisons. If a check fails, look for the cause. Another seed
-// would hide it.
+// the target acceptance, the depth limits, the false alarm rate and the limits on mixing were fixed before the first
+// comparison. The threshold follows from the rate and the number of comparisons. If a check fails, look for the cause.
+// Another seed would hide it.
 public sealed class PublishedPosteriorTests
 {
     private const ulong Seed = 20261223;
 
     // The nominal chance that a correct sampler fails any comparison. Every mean and mean square gets an equal share.
-    // With 52 comparisons a share is 0.001 / 52, and a normal value exceeds 4.27 in size with that probability.
+    // With 94 comparisons a share is 0.001 / 94, and a normal value exceeds 4.40 in size with that probability.
     private const double FalseAlarmRate = 0.001;
 
-    // With this many effective draws and the 10,000 of the reference, the threshold is a shift of 0.06 posterior
+    // With this many effective draws and the 10,000 of the reference, the threshold is a shift of 0.07 posterior
     // standard deviations.
     private const double LeastEffectiveSampleSize = 8000;
     private const double LargestRHat = 1.01;
+
+    private const string LatentCurve = "gp_pois_regr-gp_pois_regr";
 
     private static readonly JsonElement s_cases = JsonElement.Parse(File.ReadAllText(
         Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "published_posteriors.json"))).GetProperty("cases");
@@ -43,6 +46,12 @@ public sealed class PublishedPosteriorTests
         ("radon_mn-radon_pooled", ["alpha", "beta", "sigma_y"]),
         ("wells_data-wells_dist100_model", ["alpha", "beta[1]"]),
         ("nes_logit_data-nes_logit_model", ["alpha", "beta[1]"]),
+        ("gp_pois_regr-gp_regr", ["rho", "alpha", "sigma"]),
+        (LatentCurve,
+        [
+            "rho", "alpha", "f[1]", "f[2]", "f[3]", "f[4]", "f[5]", "f[6]", "f[7]", "f[8]", "f[9]", "f[10]", "f[11]",
+        ]),
+        ("low_dim_gauss_mix-low_dim_gauss_mix", ["mu[1]", "mu[2]", "sigma[1]", "sigma[2]", "theta"]),
     ];
 
     private static readonly int s_comparisons =
@@ -87,6 +96,17 @@ public sealed class PublishedPosteriorTests
         Assert.False(result.Matches, result.Report);
     }
 
+    // The name sigma suggests a standard deviation, but Stan's program adds the value itself to the diagonal of the
+    // covariance.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void ASquaredNoiseTermFails()
+    {
+        var result = Run("gp_pois_regr-gp_regr", data => MarginalCurve(data, squareNoise: true));
+        Assert.True(result.Sampled, result.Report);
+        Assert.False(result.Matches, result.Report);
+    }
+
     private static Result Run(string name, Func<JsonElement, Model> build)
     {
         var token = TestContext.Current.CancellationToken;
@@ -98,6 +118,9 @@ public sealed class PublishedPosteriorTests
             Draws = 20_000,
             // Short steps. At 0.95, one of 30 trial runs of Eight Schools had a divergence.
             TargetAcceptance = 0.99,
+            // In a trial of this model with another seed, 8 of 60,000 trajectories reached the default limit of 10. The
+            // reference run allowed 15.
+            MaxDepth = name == LatentCurve ? 12 : 10,
         };
         var clock = Stopwatch.StartNew();
         var posterior = build(reference.GetProperty("data")).Sample(options, cancellationToken: token);
@@ -116,6 +139,9 @@ public sealed class PublishedPosteriorTests
             PublishedRadon.Name => PublishedRadon.Build(data),
             "wells_data-wells_dist100_model" => Logistic(data, "switched", "dist", 100),
             "nes_logit_data-nes_logit_model" => Logistic(data, "vote", "income", 1),
+            "gp_pois_regr-gp_regr" => MarginalCurve(data),
+            LatentCurve => PoissonCurve(data),
+            "low_dim_gauss_mix-low_dim_gauss_mix" => Mixture(data),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No model for this posterior."),
         };
     }
@@ -211,6 +237,54 @@ public sealed class PublishedPosteriorTests
         var eta = alpha + (beta * (Expr.Constant(Doubles(data.GetProperty(predictor))) / unit));
         model.AddLogDensity(Functions.Sum((y * Functions.LogLogistic(eta)) + ((1 - y) * Functions.Log1mLogistic(eta))));
         return model;
+    }
+
+    // A Gaussian process with the curve integrated out.
+    private static Model MarginalCurve(JsonElement data, bool squareNoise = false)
+    {
+        var model = new Model();
+        var rho = model.Parameter("rho", new Gamma(25, 4));
+        var alpha = model.Parameter("alpha", new HalfNormal(2));
+        var sigma = model.Parameter("sigma", new HalfNormal(1));
+        model.ObserveGaussianProcess("y", Doubles(data.GetProperty("x")), Doubles(data.GetProperty("y")), rho,
+            alpha * alpha, noiseVariance: squareNoise ? sigma * sigma : sigma);
+        return model;
+    }
+
+    // A Gaussian process as the logarithm of a Poisson rate. The sampler moves the independent values behind the curve.
+    private static Model PoissonCurve(JsonElement data)
+    {
+        var model = new Model();
+        var rho = model.Parameter("rho", new Gamma(25, 4));
+        var alpha = model.Parameter("alpha", new HalfNormal(2));
+        var f = model.GaussianProcess("f", Doubles(data.GetProperty("x")), rho, alpha * alpha, jitter: 1e-10);
+        var counts = data.GetProperty("k").Deserialize<int[]>();
+        model.Observe("k", new Poisson(Functions.Exp(f.Values)), Response.Poisson(counts));
+        return model;
+    }
+
+    // Two normal distributions with their means in order.
+    private static Model Mixture(JsonElement data)
+    {
+        var y = Doubles(data.GetProperty("y"));
+        var component = new Dimension("component", 2);
+        var model = new Model();
+
+        // The upper mean is the lower one plus a positive gap. The first term is the change of variables for the
+        // logarithm of the gap. The second gives each mean a normal prior with a standard deviation of 2.
+        var low = model.FreeParameter("low");
+        var logGap = model.FreeParameter("log_gap");
+        var mu = model.Deterministic("mu", low + (Functions.Exp(logGap) * Expr.Constant([0, 1])), component);
+        model.AddLogDensity(logGap - (Functions.Sum(mu * mu) / 8));
+
+        var sigma = model.Parameter("sigma", new HalfNormal(2), component);
+        var theta = model.Parameter("theta", new Beta(5, 5));
+        model.AddLogDensity(Functions.Sum(Functions.LogAddExp(
+            Functions.Log(theta) + Component(0), Functions.Log(1 - theta) + Component(1))));
+        return model;
+
+        Expr Component(int index) =>
+            new Normal(Functions.Gather(mu, [index]), Functions.Gather(sigma, [index])).LogDensities(y);
     }
 
     private static Result Compare(string name, Posterior posterior, JsonElement reference, TimeSpan time)
