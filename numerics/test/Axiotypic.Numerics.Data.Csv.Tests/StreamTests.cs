@@ -193,6 +193,60 @@ public sealed class StreamTests
         Assert.Equal(values, copy.Column<string>("a,\"b").ToArray());
     }
 
+    [Fact]
+    public async Task BatchesKeepQuotedLinesAndReportGlobalPositionsOnANonSeekableStream()
+    {
+        var token = TestContext.Current.CancellationToken;
+        const string csv = "label,id\r\n\"α\r\nβ\",1\r\ntwo,2\r\nthree,3\r\nfour,bad";
+        using var input = new Pipe(Encoding.UTF8.GetBytes(csv), token);
+        var schema = FrameSchema.Create(Col.Named<int>("id"), Col.Named<string>("label"));
+        var batches = Csv.ReadBatchesAsync(input, schema, 2, token);
+        Assert.Equal(0, input.Reads);
+        await using var iterator = batches.GetAsyncEnumerator(token);
+        Assert.True(await iterator.MoveNextAsync());
+        var first = iterator.Current;
+        Assert.True(input.Reads < Encoding.UTF8.GetByteCount(csv));
+        var failure = await Assert.ThrowsAsync<FrameImportException>(() => iterator.MoveNextAsync().AsTask());
+        Assert.Equal(3, failure.Issue.RecordIndex);
+        Assert.Equal(6, failure.Issue.StartLine);
+        Assert.Equal("id", failure.Issue.Column);
+        Assert.Equal(FrameImportReason.InvalidFormat, failure.Issue.Reason);
+        Assert.True(input.CanRead);
+        Assert.Equal([1, 2], first.Column<int>("id").ToArray());
+        Assert.Equal(["α\r\nβ", "two"], first.Column<string>("label").ToArray());
+    }
+
+    [Fact]
+    public async Task BatchLimitsIncludePreviousRecordsAndCancellationStopsEvenBufferedInput()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<int>("id"));
+        using var input = new MemoryStream("id\n1\n2\n3"u8.ToArray());
+        var options = new CsvOptions { Limits = new() { MaxRows = 2 } };
+        var batches = Csv.ReadBatchesAsync(input, schema, 2, options, token);
+        await using var iterator = batches.GetAsyncEnumerator(token);
+        Assert.True(await iterator.MoveNextAsync());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => iterator.MoveNextAsync().AsTask());
+        input.Position = 0;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        await using var next = Csv.ReadBatchesAsync(input, schema, 1, stop.Token).GetAsyncEnumerator(token);
+        Assert.True(await next.MoveNextAsync());
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.MoveNextAsync().AsTask());
+        Assert.True(input.CanRead);
+    }
+
+    [Fact]
+    public async Task BatchesRequireAHeaderButNeverYieldAnEmptyFrame()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<int>("id"));
+        using var input = new MemoryStream("id\n"u8.ToArray());
+        Assert.Empty(await Csv.ReadBatchesAsync(input, schema, 1, token).ToArrayAsync(token));
+        using var empty = new MemoryStream();
+        await Assert.ThrowsAsync<InvalidDataException>(() => Csv.ReadBatchesAsync(empty, schema, 1, token).ToArrayAsync(token).AsTask());
+    }
+
     private sealed class Pipe(byte[] source, CancellationToken expected) : Stream
     {
         private readonly MemoryStream _output = new();

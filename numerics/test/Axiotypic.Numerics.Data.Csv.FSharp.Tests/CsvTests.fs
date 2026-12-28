@@ -5,6 +5,7 @@ module Axiotypic.Numerics.Data.Csv.FSharp.Tests.CsvTests
 
 open System
 open System.IO
+open System.Linq
 open System.Text
 open System.Text.Json
 open Axiotypic
@@ -142,3 +143,24 @@ let ``overlong text in an unselected column reports its input position`` () =
     input.Position <- 0L
     let error = Assert.Throws<FrameImportException>(fun () -> Csv.ReadFrame(input, schema, options) |> ignore)
     Assert.Equal(issue.InputColumn, error.Issue.InputColumn)
+
+[<Fact>]
+let ``CSV batches keep unused levels and distinguish missing from zero`` () =
+    task {
+        let ct = TestContext.Current.CancellationToken
+        let site = Col.Named<string>("site")
+        let hours = Col.Named<float>("hours")
+        let levels = CategorySet<string>([| "B"; "A"; "unused" |], ordered = true)
+        let schema = FrameSchema.Create(site.WithCategories(levels.AsReadOnly()), hours.NullAs(nan))
+        let options = CsvOptions.Invariant.WithMissingTokens(hours, "")
+        use stream = text "hours,site\n0,A\n2,A\n,B"
+        let! frames = Csv.ReadBatchesAsync(stream, schema, 2, options, ct).ToArrayAsync(ct)
+        Assert.Equal(2, frames.Length)
+        Assert.Equal<float>([| 0.; 2. |], frames[0].Column(hours))
+        Assert.True(Double.IsNaN(frames[1].Column(hours)[0]))
+        for frame in frames do
+            let column = Assert.IsType<ReadOnlySeries<string>>(frame[0])
+            Assert.True(column.Categories.IsOrdered)
+            Assert.Equal<string>([| "B"; "A"; "unused" |], column.Categories)
+        Assert.True(stream.CanRead)
+    }
