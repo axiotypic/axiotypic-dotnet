@@ -9,6 +9,8 @@
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Compile Include="../Axiotypic.Learning.Tests/SavedFiles.cs" Link="SavedFiles.cs" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="TreeShapStudy" />
+    <ProjectReference Include="../../src/Axiotypic.Learning.Explainability/Axiotypic.Learning.Explainability.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj" />
   </ItemGroup>
 </Project>
