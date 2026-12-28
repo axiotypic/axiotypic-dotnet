@@ -74,6 +74,32 @@ public sealed class EffectPlotTests
     }
 
     [Fact]
+    public void GaussianMeansKeepTheirScaleAndCannotShareAnAxisWithProbabilities()
+    {
+        EffectRow[] scores = [
+            new(EffectMeasure.ControlMean, -20, Treated, Control, Target),
+            new(EffectMeasure.TreatedMean, 30, Treated, Control, Target),
+            new(EffectMeasure.MeanDifference, 50, Treated, Control, Target, EffectInterval.Confidence, 40, 60)
+        ];
+        var plot = CausalPlot.Effects(scores);
+        var layout = plot.Figure.Layout(TestContext.Current.CancellationToken);
+        var panel = layout.Panels[0];
+        Assert.InRange(panel.Y!.ToPosition(-20d), panel.PlotArea.Y, panel.PlotArea.Bottom);
+        Assert.InRange(panel.Y.ToPosition(30d), panel.PlotArea.Y, panel.PlotArea.Bottom);
+        Assert.Equal(scores, plot.Rows);
+        using var output = new MemoryStream();
+        layout.WriteSvg(output);
+        var svg = XDocument.Parse(Encoding.UTF8.GetString(output.ToArray()));
+        var description = svg.Root!.Element(svg.Root.Name.Namespace + "desc")!.Value;
+        Assert.Contains("Mean (outcome units)", description, StringComparison.Ordinal);
+        Assert.Contains("Mean difference", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("probab", description, StringComparison.OrdinalIgnoreCase);
+        var probabilities = Estimate(0.2, 0.6, 0.4);
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects(scores, probabilities));
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects([scores[0], scores[1], probabilities[2]]));
+    }
+
+    [Fact]
     public void APointEstimateHasNoInventedIntervalAndKeepsZeroInView()
     {
         var rows = Estimate(0.55, 0.15, -0.40);

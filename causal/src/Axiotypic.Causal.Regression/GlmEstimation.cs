@@ -17,10 +17,16 @@ public static class GlmEstimation
     /// The 95% normal confidence interval assumes independent observations and fixed target weights.
     /// </summary>
     /// <exception cref="ArgumentNullException">The comparison is null.</exception>
+    /// <exception cref="ArgumentException">The comparison does not have a Bernoulli response.</exception>
     /// <exception cref="OverflowException">A linear predictor overflowed.</exception>
     public static GlmResult FitGlm(this OutcomeComparison comparison)
     {
         ArgumentNullException.ThrowIfNull(comparison);
+        if (comparison.Plan.Specification.Response is not BinomialResponse)
+        {
+            throw new ArgumentException("Use a Bernoulli outcome for logistic regression.", nameof(comparison));
+        }
+
         var result = GeneralizedLinearModel.FitBinomial(comparison.Plan.Specification);
         if (result.Value is not BinomialFit fit)
         {

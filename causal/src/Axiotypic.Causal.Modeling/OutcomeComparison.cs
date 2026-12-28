@@ -21,6 +21,10 @@ public sealed class OutcomeComparison
         string name = plan.Report.Question!.Treatment.Id;
         TreatedLabel = $"{name} = {Label(treated)}";
         ControlLabel = $"{name} = {Label(control)}";
+        if (plan.Specification.Response is GaussianResponse)
+        {
+            MeanDifferenceContrast = AverageDifference(treatedRows, controlRows);
+        }
     }
 
     /// <summary>Gets the checked plan and training population.</summary>
@@ -45,7 +49,14 @@ public sealed class OutcomeComparison
     public DesignMatrix ControlRows { get; }
 
     /// <summary>
-    /// Returns the control probability, treated probability and average paired difference at fixed coefficients.
+    /// Gets the paired linear contrast for the Gaussian mean difference, or null for a Bernoulli response.
+    /// A difference of probabilities depends on the fitted coefficients and has no fixed linear contrast.
+    /// </summary>
+    public Contrast? MeanDifferenceContrast { get; }
+
+    /// <summary>
+    /// Returns the control mean, treated mean and average paired difference at fixed coefficients.
+    /// The means are probabilities for a Bernoulli response and in outcome units for a Gaussian response.
     /// Each training row contributes equally. The rows have no uncertainty intervals.
     /// </summary>
     /// <exception cref="ArgumentNullException">The coefficients are null.</exception>
@@ -57,6 +68,15 @@ public sealed class OutcomeComparison
         var specification = Plan.Specification;
         var treated = specification.PredictMean(TreatedRows, coefficients);
         var control = specification.PredictMean(ControlRows, coefficients);
+        if (MeanDifferenceContrast is { } contrast)
+        {
+            return [
+                new(EffectMeasure.ControlMean, Stats.Mean<double>(control), TreatedLabel, ControlLabel, Plan.Target),
+                new(EffectMeasure.TreatedMean, Stats.Mean<double>(treated), TreatedLabel, ControlLabel, Plan.Target),
+                new(EffectMeasure.MeanDifference, contrast.Evaluate(coefficients)[0], TreatedLabel, ControlLabel, Plan.Target)
+            ];
+        }
+
         double treatedMean = Average(treated);
         double controlMean = Average(control);
         // Reuse the prediction buffer. Small contrasts can disappear when other strata have opposite effects.
@@ -73,6 +93,24 @@ public sealed class OutcomeComparison
 
         static double Average(ReadOnlySpan<double> values) =>
             Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier) / values.Length;
+    }
+
+    private static Contrast AverageDifference(DesignMatrix treated, DesignMatrix control)
+    {
+        // Subtract designs before applying coefficients so a large shared intercept cancels exactly.
+        var weights = new double[treated.ColumnCount];
+        var paired = new double[treated.RowCount];
+        for (int column = 0; column < weights.Length; column++)
+        {
+            for (int row = 0; row < paired.Length; row++)
+            {
+                paired[row] = treated[row, column] - control[row, column];
+            }
+
+            weights[column] = Stats.Mean<double>(paired);
+        }
+
+        return Contrast.Linear(treated.Schema, weights);
     }
 
     // The default date and time formats omit fractional seconds and can label both interventions alike.

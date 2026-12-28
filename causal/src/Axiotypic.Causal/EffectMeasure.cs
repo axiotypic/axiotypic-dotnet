@@ -14,4 +14,13 @@ public enum EffectMeasure
 
     /// <summary>Treated minus control on the probability scale.</summary>
     ProbabilityDifference,
+
+    /// <summary>Mean outcome under the control intervention, in response units.</summary>
+    ControlMean,
+
+    /// <summary>Mean outcome under the treated intervention, in response units.</summary>
+    TreatedMean,
+
+    /// <summary>Treated minus control in response units.</summary>
+    MeanDifference,
 }
