@@ -149,8 +149,8 @@ public sealed class NutsProgressTests
         Assert.Equal(a.ToArray(), b.ToArray());
 
         var end = progress.Read();
-        Assert.Equal(ProgressStatus.Waiting, before.Status);
-        Assert.Equal(ProgressStatus.Completed, end.Status);
+        Assert.Equal(SamplingStatus.Waiting, before.Status);
+        Assert.Equal(SamplingStatus.Completed, end.Status);
         Assert.Equal(1, end.Provisional.Coordinate);
         Assert.Equal(128, end.Provisional.Prefix);
         var coordinates = run.Sample.Chains.Select(chain =>
@@ -191,7 +191,7 @@ public sealed class NutsProgressTests
         {
             Assert.ThrowsAny<OperationCanceledException>(() =>
                 NutsSampler.SampleMonitored(target, options, progress, starts, stop.Token));
-            Assert.Equal(ProgressStatus.Canceled, progress.Read().Status);
+            Assert.Equal(SamplingStatus.Canceled, progress.Read().Status);
         }
         else
         {
@@ -200,7 +200,7 @@ public sealed class NutsProgressTests
             Assert.Null(run.Sample);
             var error = Assert.IsType<AggregateException>(run.Failure);
             Assert.Contains(error.Flatten().InnerExceptions, e => e is ArithmeticException);
-            Assert.Equal(ProgressStatus.Failed, progress.Read().Status);
+            Assert.Equal(SamplingStatus.Failed, progress.Read().Status);
         }
 
         Assert.Equal(0, target.Active);

@@ -193,7 +193,13 @@ public sealed partial class MixedModelTests
         Assert.Equal(MixedModelMethod.RestrictedMaximumLikelihood, fit.Method);
         Assert.True(fit.IsSingular);
         Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
-        Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger);
+        // The mean of three equal groups has two degrees of freedom, whatever the variances are. A t distribution with two has
+        // the two-sided probability 1 - t / sqrt(2 + t²).
+        var test = fit.KenwardRoger.GetCoefficientTest(0);
+        Assert.True(test.IsFitSingular);
+        Assert.Equal(2, test.DegreesOfFreedom, 10);
+        Assert.Equal(Math.Sqrt(0.75 / 9), test.StandardError, 10);
+        Assert.Equal(1 - Math.Sqrt(48.0 / 50), test.PValue, 10);
         Assert.Equal(0, fit.Varying[0].Covariance[0, 0], 10);
         Assert.Equal(0.75, fit.Dispersion, 10);
         Assert.Equal(2, fit.FittedValues[0], 10);
@@ -649,6 +655,11 @@ public sealed partial class MixedModelTests
         {
             var fit = Fit(specification(response(seed)), method).GetFitOrThrow();
             Success(fit);
+            if (fit.IsSingular && method == MixedModelMethod.RestrictedMaximumLikelihood)
+            {
+                Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger);
+            }
+
             if (!fit.IsSingular)
             {
                 interior++;

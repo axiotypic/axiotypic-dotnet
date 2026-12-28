@@ -163,12 +163,12 @@ cancellation. They may lag the stop.
 
 ### Recorded Bayesian sampling
 
-For [recorded sampling][recorded], prefer a separate monitor on the synchronous call. The [comparison][comparison]
-showed that C# and F# callers can schedule the fit, read progress and await their own task. A separate run object
-would make the library choose a scheduler, copy inputs before launch and handle cancellation if the queue skips the
-call. Both prototypes are internal. The public `NutsSampler.SampleRecorded` accepts a token but has no monitor.
+For [recorded sampling][recorded], pass a fresh [`SamplingProgress`][sampling-progress] to the synchronous
+`NutsSampler.SampleRecorded` overload. The [comparison][comparison] showed that C# and F# callers can schedule
+the fit, read progress and await their own task. The alternative run object stays internal. It makes the library
+choose a scheduler, copy inputs before launch and handle cancellation if the queue skips the call.
 
-The proposed public monitor reports the status of the run and the phase and counts for each chain. Distinguish
+The public monitor reports the status of the run and the phase and counts for each chain. Distinguish
 chains waiting to start from those in warm-up or sampling. Count warm-up transitions separately from retained draws.
 A count cannot establish convergence or predict a finish time. Keep draws, starting positions and the
 [monitor's provisional statistics][monitor] out of the public snapshot. Keep progress out of saved settings and replay.
@@ -252,6 +252,7 @@ progress and that the final report keeps its original order.
 [comparison]: ../bayesian/benchmarks/NutsComparison/Completion.md
 [monitor]: ../bayesian/benchmarks/NutsComparison/Progress.md
 [recorded]: ../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+[sampling-progress]: ../bayesian/src/Axiotypic.Bayesian/README.md#follow-a-recorded-fit
 [validation]: ../learning/src/Axiotypic.Learning/README.md#follow-validation-progress
 [trees]: ../learning/src/Axiotypic.Learning.Trees/README.md#follow-a-boosted-tree-fit
 [shap]: ../learning/src/Axiotypic.Learning.Explainability/README.md#track-progress-and-cancel-a-call

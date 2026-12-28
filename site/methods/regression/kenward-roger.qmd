@@ -118,7 +118,7 @@ place of $A$.
 | $\lambda$ has the formula in @eq-kr-match. | $\lambda = 1$ if $m$ is within 0.01 of 2 | The formula divides by $m - 2$. pbkrtest has the same rule. |
 | @halekoh2014 [section 4.2] say that $m$ can be 2 or less, and that they do not address this. | The code needs a positive $\lambda$, and an $m$ from 0.01 to $10^{15}$. Otherwise it gives an error. | The library can use F tests in this range only. |
 | The sources have no check for rounding errors in $W$. | The code gives an error if rounding could change the results by more than about 1%. | If the data say almost nothing about a variance or a covariance, $W$ magnifies rounding errors. |
-| @halekoh2014 [section 7] have no clear answer for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. | The code gives an error. | Not recorded in the source code. |
+| @halekoh2014 [section 7] have no clear answer for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. | The code uses the same formulas for it, and marks the result. | pbkrtest does the same. After an error, people may drop the group term. The test would then count the rows of a group as independent. |
 
 : Differences from the sources {tbl-colwidths="[38,30,32]"}
 
@@ -133,27 +133,34 @@ slope over time, and the mean slope was zero. The standard deviation (SD) of the
 intercepts, and the errors had an SD of 1. The table shows how often a test at a level of 5% rejected the true
 hypothesis that the mean slope is zero. The right answer is 5%.
 
-| Groups and SD | With a test | Satterthwaite | Kenward-Roger |
+| Groups and SD | With both | Satterthwaite | Kenward-Roger |
 | --- | --: | --: | --: |
-| 6, 1.0 | 59 | 1.4 | 0.8 |
+| 6, 1.0 | 59 | 1.4 | 0.7 |
 | 6, 0.3 | 14 | 0.2 | 0.0 |
-| 10, 1.0 | 87 | 4.1 | 3.4 |
-| 10, 0.3 | 24 | 1.2 | 0.5 |
-| 20, 1.0 | 99 | 5.1 | 4.7 |
-| 20, 0.3 | 42 | 3.0 | 2.0 |
+| 10, 1.0 | 87 | 4.1 | 4.3 |
+| 10, 0.3 | 24 | 1.2 | 0.7 |
+| 20, 1.0 | 99 | 5.1 | 4.9 |
+| 20, 0.3 | 42 | 3.0 | 2.8 |
 
 : Rejections of a true hypothesis about a slope, in percent {tbl-colwidths="[23,17,32,28]"}
 
 Each line comes from 20,000 data sets. The first column has the number of groups and the SD of the intercepts. The
-second is the share of the data sets that gave a test. The last two columns are for these data sets only, and their
-standard errors are at most 0.2 percentage points. This simulation is not one of the tests.
+second is the share of the data sets that gave both tests. Almost all the others had a singular fit, for which the
+Satterthwaite test gives an error. The third column is for the data sets with both tests, and the last is for all data
+sets with a Kenward-Roger test. The standard errors of the last two columns are at most 0.2 percentage points. This
+simulation is not one of the tests.
 
-- **Singular fits have no test.** They are common if each group has its own slope, and the groups are few or differ
-  little. The [parametric bootstrap](parametric-bootstrap.qmd) can compare two models with singular fits. It needs fits
-  by maximum likelihood.
-- **The test rejects too rarely** in the other data sets if there are few groups. For [two arms with the same
-  mean](satterthwaite.qmd#accuracy-and-limits), this test and the Satterthwaite test rejected equally often, to within
-  0.2 percentage points.
+- **The test rejects too rarely** if there are few groups and they differ little. It is then also less likely to find a
+  real effect. For [two arms with the same mean](satterthwaite.qmd#accuracy-and-limits), it rejected 1.7% to 5.1% of the
+  time over all data sets. Without the singular fits, this test and the Satterthwaite test rejected equally often there,
+  to within 0.2 percentage points.
+- **Singular fits.** They are common if each group has its own slope, and the groups are few or differ little. The
+  method has no firm theory for them, so each result has a property that marks them. The [parametric
+  bootstrap](parametric-bootstrap.qmd) can also compare two models with singular fits. It needs fits by maximum
+  likelihood.
+- **A singular fit can hide large differences.** Suppose that the groups differ a lot, but look alike by chance in one
+  data set. The variance is then estimated as zero, and the test rejects too often. For two arms with 6 groups and an SD
+  of 1.0 between groups, 6% of the fits were singular. Among those, the test rejected about 24% of the time.
 - **Too little information.** The code gives an error if the data say almost nothing about a variance or a covariance.
   An example is a model with a separate mean for each group. Nothing is then left to estimate the variance between
   groups.
@@ -163,8 +170,8 @@ standard errors are at most 0.2 percentage points. This simulation is not one of
 
 @halekoh2014 [table 1] simulated 24 people with their own intercepts and slopes, in 20,000 data sets. At a level of 5%,
 their program rejected 4.4% of the time for the intercept and 5.1% for the slope. These numbers include singular fits.
-The likelihood ratio test rejected 6.7% and 6.1% of the time. We repeated this simulation. In 21% of the data sets, the
-fit was singular and the code gave no test. In the others, the test rejected 3.3% and 4.2% of the time.
+The likelihood ratio test rejected 6.7% and 6.1% of the time. We repeated this simulation, and the test rejected 4.4%
+and 4.6% of the time. The fit was singular in 21% of the data sets.
 
 The guide has [examples of both
 tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference).
@@ -176,6 +183,7 @@ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 | Tests of the harvesting and sowing times of sugar beets, with 1 and 4 rows | The results that @halekoh2014 [sections 3.3 and 6.1] print | Half a unit in the last printed digit |
 | 16 groups of unequal size with their own slopes, with a test of one row and one of two | pbkrtest 0.5.5 in R 4.6.2 | $2 \times 10^{-6}$ |
 | 16 groups with their own slopes, crossed with five readers, with tests of two and three rows | pbkrtest 0.5.5 in R 4.6.2 | $5 \times 10^{-6}$ in $\lambda F$ and $m$, $5 \times 10^{-7}$ in $\lambda$ and the p-value |
+| 16 groups with a variance of zero or a correlation of 1, also crossed with five readers, with tests of one to three rows | pbkrtest 0.5.5 in R 4.6.2 | $5 \times 10^{-6}$ |
 | 19 scores from six schools, with times up to $1.75 \times 10^9$ | mpmath, 50 digits | $1 \times 10^{-6}$ to $7.3 \times 10^{-6}$, relative |
 | Five groups in three arms, where the exact test has 2 and 2 degrees of freedom | A calculation by hand | 9 decimal places in $m$ |
 | Twenty groups with the same design | The exact degrees of freedom, 19 | 6 decimal places |
@@ -185,8 +193,8 @@ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 The paper with the sugar beets prints the sums of squares. The test uses a response that we made to have the same sums.
 The design is balanced, so the F tests depend on nothing else.
 
-Two more comparisons are not among the tests. The first is for a published example that is not balanced, for nitrogen in
-the Mississippi River [@halekoh2014, section 6.5]. The code gives the printed degrees of freedom (3.3195), scaling
+Three more comparisons are not among the tests. The first is for a published example that is not balanced, for nitrogen
+in the Mississippi River [@halekoh2014, section 6.5]. The code gives the printed degrees of freedom (3.3195), scaling
 (0.99967) and p-value (0.07307). Its statistic is 6.3691, and the paper prints 6.3690. A separate calculation at the
 maximum of the likelihood also gives 6.3691.
 
@@ -194,6 +202,11 @@ The second is for 323 random models with 3 to 12 groups, compared with a separat
 full matrix $V$. The largest relative differences were $4 \times 10^{-11}$ in $m$ and $\lambda$, and
 $1.5 \times 10^{-9}$ in the p-value. With $W = 2 I^{-1}$, or with $1/2$ in place of $1/q$ for three or four rows, the
 results did not agree.
+
+The third is for 300 random models with singular fits and 4 to 10 groups. Against the same NumPy calculation, the
+largest relative differences were $1.1 \times 10^{-9}$ in $m$ and $\lambda$, and $2.2 \times 10^{-8}$ in the p-value. In
+298 of the models, lme4 found the same estimates, and pbkrtest 0.5.2 gave the same $m$ and $\lambda$ to within
+$2 \times 10^{-6}$. In the other two, lme4 found a higher likelihood from other starting values.
 
 See the tests for [mixed
 models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)

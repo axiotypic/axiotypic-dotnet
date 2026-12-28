@@ -15,6 +15,7 @@ public sealed class EveryBlockTests
         var lines = await SampleProgram.OutputAsync(sample);
 
         Assert.DoesNotContain(lines, line => line.Contains('\e', StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.Contains(".html", StringComparison.Ordinal));
         string[] expected =
         [
             "Dose study",

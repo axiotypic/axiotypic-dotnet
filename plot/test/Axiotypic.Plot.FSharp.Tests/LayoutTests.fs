@@ -107,6 +107,22 @@ let ``A figure from F# gives the same bytes as the same figure through the C# ty
     | Error diagnostics -> Assert.Fail diagnostics[0].Message
 
 [<Fact>]
+let ``The README page gives each figure its own names`` () =
+    let dose = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Dose"
+
+    let weight = Plots.line [| 1; 2; 3 |] [| 61.; 64.; 70. |] |> Figure.single |> Figure.withTitle "Weight"
+
+    use page = new MemoryStream()
+    page.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"B)
+    dose.WriteSvg(page, idPrefix = "dose-")
+    weight.Layout().WriteSvg(page, idPrefix = "weight-")
+    let html = Text.Encoding.UTF8.GetString(page.ToArray())
+
+    Assert.Contains("id=\"dose-symbol1\"", html, StringComparison.Ordinal)
+    Assert.Contains("id=\"weight-symbol1\"", html, StringComparison.Ordinal)
+    Assert.DoesNotContain("id=\"symbol", html, StringComparison.Ordinal)
+
+[<Fact>]
 let ``A figure and its layout share the same raster scale`` () =
     let figure = Plots.line [| 0; 1 |] [| 1; 3 |] |> Figure.single
     let token = TestContext.Current.CancellationToken

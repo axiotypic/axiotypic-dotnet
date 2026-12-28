@@ -61,6 +61,7 @@ page.Write summary
   narrower than 10 characters, and a number never breaks across lines, so a table with many columns can still be too wide.
 - **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out more columns from the
   middle and says how many.
+- **Figures** become [files that you can open](#open-a-figure).
 - **Other output.** If the output is redirected, or is not `Console.Out`, the text is the same as from
   `TextContentWriter`. If a console on Windows refuses escape sequences, the lines still wrap but have no styles.
 - **A browser** has no terminal. The compiler reports a call to this writer from code for the browser.
@@ -77,6 +78,47 @@ use page = new ConsoleContentWriter(output, Terminal = TerminalSettings(Width = 
 
 If your program puts the text in memory first, read the settings from the real output with
 `TerminalSettings.For(Console.Out)`.
+
+### Open a figure
+
+A terminal cannot show a figure. So the writer saves a web page and shows its path:
+
+```text
+Response by dose
+The response rises with the dose.
+/tmp/axiotypic-Xk2f9a/response-by-dose.html
+```
+
+The page has the figure, its title, its description and the tables behind it. The path is also a link, if the terminal
+supports links. Over SSH or from a container, copy the file to your own computer first. The path stays on one line, even
+on a narrow terminal, so that you can copy it. The writer never opens the page.
+
+- **The file stays.** It must still open after your program ends, so the writer does not delete it. A figure can hold
+  private data, so delete the file when you no longer need it.
+- **The directory.** Each writer makes one temporary directory, when it saves its first figure. On Linux and macOS only
+  you can read it.
+- **Redirected output** has the title and the description, and the writer saves no file.
+- **Errors.** If the temporary directory cannot hold the file, the text gives the reason in place of the path, and your
+  program carries on. An error while the figure is made reaches your program.
+
+`FileDirectory` says where to save the figures, and `Files` says when. The default, `SavedFiles.AtTerminal`, saves none
+from redirected output, even if you choose a directory. `Always` saves them from any output, and `Never` saves none:
+
+```csharp
+using var page = new ConsoleContentWriter(Console.Out) { Files = SavedFiles.Always, FileDirectory = "figures" };
+page.Write(figure);
+```
+
+```fsharp
+use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Always, FileDirectory = "figures")
+page.Write figure
+```
+
+- **Use the directory for these files alone.** The name of a file comes from the title of its figure, and the writer
+  replaces a file from an earlier run that has that name. Two figures with one title get two files.
+- **Errors reach you.** If you choose the directory, the writer throws the error when it cannot save a file.
+- **If you set `Terminal`,** settings with a width or escape sequences count as a terminal. In a test, also set `Files`
+  to `SavedFiles.Never`.
 
 ## Write Markdown
 
