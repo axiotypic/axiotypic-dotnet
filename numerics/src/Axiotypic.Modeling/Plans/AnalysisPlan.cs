@@ -88,11 +88,11 @@ public sealed class AnalysisPlan
         PlanText.Require(unit, nameof(unit));
         if (Description.Find(column) is not PlanNumber)
         {
-            throw new ArgumentException($"The formula has no numeric input '{column}'.", nameof(column));
+            throw new ArgumentException($"The formula has no numeric input {PlanText.Show(column)}.", nameof(column));
         }
 
         return _units.ContainsKey(column)
-            ? throw new ArgumentException($"The input '{column}' has a unit already.", nameof(column))
+            ? throw new ArgumentException($"The input {PlanText.Show(column)} has a unit already.", nameof(column))
             : new AnalysisPlan(Id, Formula, Description, _units.Add(column, unit), Sample, _estimands, _methods);
     }
 
@@ -110,21 +110,21 @@ public sealed class AnalysisPlan
 
         if (Description.Uses(rule.KeyColumn))
         {
-            throw new ArgumentException($"The formula uses '{rule.KeyColumn}', so it cannot be the key of a row.", nameof(rule));
+            throw new ArgumentException($"The formula uses {PlanText.Show(rule.KeyColumn)}, so it cannot be the key of a row.", nameof(rule));
         }
 
         if (rule.GroupColumn is { } group && Description.Find(group) is not PlanCategory { HasTextKeys: true })
         {
-            throw new ArgumentException($"The grid needs a categorical input with text keys, and '{group}' is not one.", nameof(rule));
+            throw new ArgumentException($"The grid needs a categorical input with text keys, and {PlanText.Show(group)} is not one.", nameof(rule));
         }
 
         if (rule.ValueColumn is { } value && Description.Find(value) is not PlanNumber)
         {
-            throw new ArgumentException($"The grid needs a numeric input, and '{value}' is not one.", nameof(rule));
+            throw new ArgumentException($"The grid needs a numeric input, and {PlanText.Show(value)} is not one.", nameof(rule));
         }
 
         return rule.TrialsColumn is { } trials && trials != Description.Response.Trials.Name
-            ? throw new ArgumentException($"The formula does not read its trials from '{trials}'.", nameof(rule))
+            ? throw new ArgumentException($"The formula does not read its trials from {PlanText.Show(trials)}.", nameof(rule))
             : new AnalysisPlan(Id, Formula, Description, _units, rule, _estimands, _methods);
     }
 
@@ -148,13 +148,13 @@ public sealed class AnalysisPlan
     {
         if (!isNew)
         {
-            throw new ArgumentException($"The plan has an estimand '{quantity.Id}' already.", nameof(quantity));
+            throw new ArgumentException($"The plan has an estimand {PlanText.Show(quantity.Id)} already.", nameof(quantity));
         }
 
         CheckProfile(quantity.First, "first");
         CheckProfile(quantity.Second, "second");
         return quantity.First.Matches(quantity.Second)
-            ? throw new ArgumentException($"The two profiles of '{quantity.Id}' are the same.", nameof(quantity))
+            ? throw new ArgumentException($"The two profiles of {PlanText.Show(quantity.Id)} are the same.", nameof(quantity))
             : quantity;
 
         void CheckProfile(Profile profile, string position)
@@ -164,14 +164,14 @@ public sealed class AnalysisPlan
                 var problem = profile.Find(input.Name) is { } value ? input.FindProblem(value) : "needs a value";
                 if (problem is not null)
                 {
-                    throw new ArgumentException($"The input '{input.Name}' {problem} in the {position} profile of '{quantity.Id}'.",
+                    throw new ArgumentException($"The input {PlanText.Show(input.Name)} {problem} in the {position} profile of {PlanText.Show(quantity.Id)}.",
                         nameof(quantity));
                 }
             }
 
             if (profile.Names.FirstOrDefault(name => Description.Find(name) is null) is { } extra)
             {
-                throw new ArgumentException($"The formula has no input '{extra}', which the {position} profile of '{quantity.Id}' has.",
+                throw new ArgumentException($"The formula has no input {PlanText.Show(extra)}, which the {position} profile of {PlanText.Show(quantity.Id)} has.",
                     nameof(quantity));
             }
         }
@@ -196,9 +196,9 @@ public sealed class AnalysisPlan
     /// <param name="isNew">Whether its name is new.</param>
     /// <param name="hasEstimand">Whether the plan has an estimand with a name.</param>
     internal static MethodSpec CheckMethod(MethodSpec method, bool isNew, Func<string, bool> hasEstimand) =>
-        !isNew ? throw new ArgumentException($"The plan has a method '{method.Id}' already.", nameof(method))
+        !isNew ? throw new ArgumentException($"The plan has a method {PlanText.Show(method.Id)} already.", nameof(method))
         : method.EstimandIds.FirstOrDefault(id => !hasEstimand(id)) is { } missing
-            ? throw new ArgumentException($"The plan has no estimand '{missing}'. Add it before the method.", nameof(method))
+            ? throw new ArgumentException($"The plan has no estimand {PlanText.Show(missing)}. Add it before the method.", nameof(method))
         : method;
 
     internal MethodSpec? FindMethod(string id) => _methods.FirstOrDefault(method => method.Id == id);

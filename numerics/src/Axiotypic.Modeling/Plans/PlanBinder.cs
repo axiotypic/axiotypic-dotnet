@@ -151,12 +151,15 @@ internal sealed class PlanBinder
                 "For another version of the same study, use RunRequest.Original."));
         }
 
+        // Many methods can repeat these two names, and a file can give them any length.
+        var study = PlanText.Shorten(parent.StudyId);
         foreach (var (method, earlier, code) in parent.FindStreamIssues(_plan, _request.Seed))
         {
+            var other = PlanText.Shorten(earlier.Id);
             Add(new RunIssue(code, code == RunIssueCode.StreamOverlap
-                ? Invariant($"The method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for '{parent.StudyId}', because both have the seed {parent.Seed}. Use another seed.")
-                : $"The check cannot tell whether the method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for " +
-                  $"'{parent.StudyId}', because {WhyUnknown(method, earlier)}.")
+                ? Invariant($"The method '{method.Id}' would draw some of the same random numbers as '{other}' did for '{study}', because both have the seed {parent.Seed}. Use another seed.")
+                : $"The check cannot tell whether the method '{method.Id}' would draw some of the same random numbers as '{other}' did for " +
+                  $"'{study}', because {WhyUnknown(method, earlier)}.")
             { MethodId = method.Id });
         }
 
