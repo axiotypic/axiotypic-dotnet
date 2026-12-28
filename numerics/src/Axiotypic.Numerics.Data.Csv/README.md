@@ -98,7 +98,7 @@ let run (ct: CancellationToken) =
 
 To inspect an unfamiliar file, call `Csv.Preview(stream, 100, options)` or `Csv.PreviewAsync`. Check
 `SampledRecords` and each column's `SuggestedType`, `MissingCount` and `HasConflicts`. The preview matches missing
-tokens by header name. It suggests Boolean, 64-bit integer, decimal or text. It keeps `001` as text, promotes
+tokens by header name. It suggests Boolean, 64-bit integer, decimal or text. It keeps `001` and `-001` as text, promotes
 integers mixed with exact decimals to decimal and leaves an all-missing column undecided. Incompatible types
 yield text and a conflict flag. A malformed sample stops the preview. The preview **consumes the stream** and
 may read ahead. Only the requested records count toward the sample. A malformed byte after the last sampled

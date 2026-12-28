@@ -75,8 +75,15 @@ internal sealed class CsvSampler
 
     private Type Infer(ReadOnlySpan<char> value)
     {
-        if (value.Length == 0 || value.Contains('\0')
-            || (value.Length > 1 && value[0] == '0' && char.IsAsciiDigit(value[1])))
+        if (value.Length == 0 || value.Contains('\0'))
+        {
+            return typeof(string);
+        }
+
+        // A code can have a sign, such as -001, and loses its zeros as a number. Look for the first digit, because the
+        // sign of a culture can be longer than one character.
+        int digit = value.IndexOfAnyInRange('0', '9');
+        if (digit >= 0 && digit + 1 < value.Length && value[digit] == '0' && char.IsAsciiDigit(value[digit + 1]))
         {
             return typeof(string);
         }

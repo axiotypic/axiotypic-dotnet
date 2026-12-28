@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Text;
 
 namespace Axiotypic.Numerics.Data.Csv;
@@ -146,6 +147,28 @@ public sealed class StreamTests
         Assert.True(stream.CanRead);
         using var all = new MemoryStream(Encoding.UTF8.GetBytes(csv));
         Assert.True(Csv.Preview(all, 3, options).Columns[1].HasConflicts);
+    }
+
+    [Theory]
+    [InlineData("001", typeof(string))]
+    [InlineData("-001", typeof(string))]
+    [InlineData("+001", typeof(string))]
+    [InlineData("\u2212001", typeof(string))]
+    [InlineData("00.5", typeof(string))]
+    [InlineData("-00.5", typeof(string))]
+    [InlineData("-0", typeof(long))]
+    [InlineData("+15", typeof(long))]
+    [InlineData("-100", typeof(long))]
+    [InlineData("-0.05", typeof(decimal))]
+    [InlineData("1.001", typeof(decimal))]
+    [InlineData("1e05", typeof(decimal))]
+    public void PreviewKeepsACodeWithLeadingZerosAsText(string value, Type expected)
+    {
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "\u2212";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes($"code\n{value}\n"));
+        var preview = Csv.Preview(input, 1, new CsvOptions { Culture = culture });
+        Assert.Equal(expected, preview.Columns[0].SuggestedType);
     }
 
     [Fact]
