@@ -5,7 +5,6 @@
 
 using Axiotypic;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
 var panel = Panel.Create(limits)
@@ -16,5 +15,5 @@ var figure = Figure.Single(panel);
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "NonlinearAxes.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

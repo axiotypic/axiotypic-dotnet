@@ -7,7 +7,6 @@
 
 open System.IO
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let x = Column.ofArray [| 1; 2; 3 |]
 let readings = Column.ofOptions [| Some 3.; None; Some 5. |]
@@ -18,6 +17,6 @@ let path = Path.Combine(directory.FullName, "MaskAndOption.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

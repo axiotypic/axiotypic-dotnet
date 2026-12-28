@@ -8,7 +8,6 @@
 open System.IO
 open Axiotypic.Drawing
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let day = Column.ofArray [| 1; 2; 3 |]
 
@@ -32,6 +31,6 @@ let path = Path.Combine(directory.FullName, "StyledLines.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

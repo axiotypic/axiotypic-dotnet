@@ -8,7 +8,6 @@
 open System.IO
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let sensor x y =
     Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
@@ -30,6 +29,6 @@ let path = Path.Combine(directory.FullName, "SharedPanels.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

@@ -4,7 +4,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 var height = Panel.Create(Mark.RangeY([1, 2], [10, 20], [15, 25], caps: false).WithKey("limits"))
     .WithY(Axis.Linear().WithTitle("Height (cm)"));
@@ -17,5 +16,5 @@ var figure = Figure.Grid(2, 2, height, mass, null, time).WithTitle("Measurements
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "IndependentPanels.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

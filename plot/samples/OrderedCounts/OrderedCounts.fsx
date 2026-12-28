@@ -9,7 +9,6 @@ open System
 open System.IO
 open Axiotypic.Numerics
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 // Keep stage 10 between 40 and 70 even though nobody chose it.
 let stages = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
@@ -21,6 +20,6 @@ let path = Path.Combine(directory.FullName, "OrderedCounts.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

@@ -4,7 +4,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 // Converting either pair to double would make its two values equal.
 const long first = 1L << 53;
@@ -17,5 +16,5 @@ var figure = Figure.Single(panel);
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "DecimalSecondsAndLargeIntegers.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

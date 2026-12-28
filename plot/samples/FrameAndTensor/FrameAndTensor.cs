@@ -6,7 +6,6 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 var frame = new DataFrame([new Series<double>([2, 4]).WithName("dose")]);
 var dose = Source.FromFrame(frame).Column<double>("dose");
@@ -18,5 +17,5 @@ var figure = Figure.Single(Plots.Points(dose, Column.FromTensor(view)));
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "FrameAndTensor.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

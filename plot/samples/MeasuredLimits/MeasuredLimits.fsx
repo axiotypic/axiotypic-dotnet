@@ -8,7 +8,6 @@
 open System.IO
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let figure =
     MeasuredPlot.line [| 0.<s>; 1.<s> |] [| 1.<m>; 3.<m> |]
@@ -22,6 +21,6 @@ let path = Path.Combine(directory.FullName, "MeasuredLimits.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

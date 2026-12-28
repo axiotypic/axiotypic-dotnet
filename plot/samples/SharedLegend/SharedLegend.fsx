@@ -8,7 +8,6 @@
 open System.IO
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let regions = [| "West"; "East" |]
 let bars = Mark.bars regions [| 2; 3 |] |> Mark.withTitle "Sales"
@@ -27,6 +26,6 @@ let path = Path.Combine(directory.FullName, "SharedLegend.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

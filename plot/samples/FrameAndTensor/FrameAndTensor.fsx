@@ -10,7 +10,6 @@ open System.IO
 open System.Numerics.Tensors
 open Axiotypic.Numerics
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let frame = DataFrame()
 frame.Add(Series<float>([| 2.; 4. |], name = "dose"))
@@ -28,6 +27,6 @@ let path = Path.Combine(directory.FullName, "FrameAndTensor.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

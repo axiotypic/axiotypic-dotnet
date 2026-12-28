@@ -7,7 +7,6 @@
 
 open System.IO
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let x = Column.ofArray [| 1 |]
 let y = Column.ofValueOptions [| (ValueNone: float voption) |]
@@ -18,6 +17,6 @@ let path = Path.Combine(directory.FullName, "NoCompleteRows.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

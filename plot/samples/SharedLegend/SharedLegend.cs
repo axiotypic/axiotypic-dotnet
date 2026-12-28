@@ -4,7 +4,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 string[] regions = ["West", "East"];
 var bars = Mark.Bars(regions, [2, 3]).WithTitle("Sales");
@@ -15,5 +14,5 @@ var figure = Figure.Single(panel).WithTheme(PlotTheme.Dark).WithDescription("Sal
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "SharedLegend.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

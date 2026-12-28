@@ -10,7 +10,6 @@ open System.IO
 open Axiotypic.Numerics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let levels = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
 let stage = Column.FromSeries(Series.Create([| 10; 70; 40 |], "stage", levels))
@@ -27,6 +26,6 @@ let path = Path.Combine(directory.FullName, "EstimatesAndRanges.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

@@ -5,7 +5,6 @@
 
 using Axiotypic.Numerics;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 var levels = CategorySet.CreateOrdered(40, 10, 70);
 var stage = Column.FromSeries(Series.Create([10, 70, 40], "stage", levels));
@@ -19,5 +18,5 @@ var figure = Figure.Single(Panel.Create(ranges, estimates)).WithTitle("Estimates
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "EstimatesAndRanges.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

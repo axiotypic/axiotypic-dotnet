@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Write statistical figures to PNG streams and render them as in-memory bitmaps.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
+  </ItemGroup>
+</Project>

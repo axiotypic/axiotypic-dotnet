@@ -7,7 +7,6 @@
 
 open System.IO
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let rows = [| 1., 3.; nan, 40.; 50., nan; 4., 6. |]
 let figure = rows |> Plots.pointsBy fst snd |> Figure.single
@@ -17,6 +16,6 @@ let path = Path.Combine(directory.FullName, "RecordSelectorsKeepOnlyCompletePair
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

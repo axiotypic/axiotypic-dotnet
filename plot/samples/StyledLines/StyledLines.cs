@@ -4,7 +4,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 var day = Column.Copy([1, 2, 3]);
 var simulated = Mark.Line(day, Column.Copy([2, 4, 3]))
@@ -22,5 +21,5 @@ var figure = Figure.Single(Panel.Create(simulated, observed));
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "StyledLines.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

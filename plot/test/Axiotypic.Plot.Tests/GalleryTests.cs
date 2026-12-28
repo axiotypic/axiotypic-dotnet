@@ -6,7 +6,6 @@ using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
-using Axiotypic.Plot.Svg;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
@@ -269,7 +268,7 @@ public class GalleryTests
         var first = Figure.Single(Plots.Line(Column.Copy([1, 2, 3]), Column.FromNullable<double>([3, null, 5]))).WithTitle("a漢");
         var second = FSharp.Figure.withTitle("a漢", Gallery.gap());
         using var output = new MemoryStream();
-        var left = Assert.Throws<PlotException>(() => PlotSvg.Write(first, output));
+        var left = Assert.Throws<PlotException>(() => first.WriteSvg(output));
         var right = Assert.Throws<PlotException>(() => Gallery.write(second));
         Assert.Equal(0, output.Length);
         Assert.Equal(left.Diagnostics.Select(Describe), right.Diagnostics.Select(Describe));
@@ -311,7 +310,7 @@ public class GalleryTests
 
         // Exchange figures across the language boundary and use the style-free writer in both directions.
         using var output = new MemoryStream();
-        PlotSvg.Write(fsharp, output);
+        fsharp.WriteSvg(output);
         Assert.Equal(Gallery.write(csharp), output.ToArray());
         return (left, right);
     }

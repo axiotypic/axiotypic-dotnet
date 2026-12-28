@@ -5,7 +5,6 @@
 
 using Axiotypic;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 var panel = Plots.Line([0.0, 1], [1.0, 3])
     .WithX(Axis.Linear().WithTitle("Time (s)"))
@@ -15,5 +14,5 @@ var figure = Figure.Single(panel);
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "MeasuredLimits.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

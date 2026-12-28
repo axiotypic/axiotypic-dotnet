@@ -7,7 +7,6 @@
 
 open System.IO
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 // Converting either pair to float would make its two values equal.
 let first = 1L <<< 53
@@ -21,6 +20,6 @@ let path = Path.Combine(directory.FullName, "DecimalSecondsAndLargeIntegers.svg"
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

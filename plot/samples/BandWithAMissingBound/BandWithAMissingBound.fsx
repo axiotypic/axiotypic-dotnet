@@ -7,7 +7,6 @@
 
 open System.IO
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let x = Column.ofArray [| 0; 1; 2; 3; 4 |]
 let lower = Column.ofOptions [| Some 1; Some 2; None; Some 2; Some 1 |]
@@ -22,6 +21,6 @@ let path = Path.Combine(directory.FullName, "BandWithAMissingBound.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

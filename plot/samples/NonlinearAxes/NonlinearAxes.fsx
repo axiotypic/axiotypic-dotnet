@@ -8,7 +8,6 @@
 open System.IO
 open Axiotypic
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let figure =
     Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
@@ -23,6 +22,6 @@ let path = Path.Combine(directory.FullName, "NonlinearAxes.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

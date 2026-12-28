@@ -7,7 +7,6 @@
 
 open System.IO
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let height =
     Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]
@@ -29,6 +28,6 @@ let path = Path.Combine(directory.FullName, "IndependentPanels.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path
