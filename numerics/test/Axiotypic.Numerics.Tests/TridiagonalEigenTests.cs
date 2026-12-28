@@ -40,7 +40,7 @@ public sealed class TridiagonalEigenTests
         }
     }
 
-    // Every entry on the diagonal is zero. The eigenvalues 2 cos(2kπ / n) come in pairs.
+    // The eigenvalues 2 cos(2kπ / n) come in pairs except at k = 0 and, for even n, k = n/2.
     [Theory]
     [MemberData(nameof(Orders))]
     public void ARingOfNeighborsHasItsKnownSpectrum(int n)

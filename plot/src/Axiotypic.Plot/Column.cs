@@ -116,21 +116,35 @@ public static partial class Column
         where T : IEquatable<T>
     {
         var source = (IReadOnlyCategorySet<T>)values.Categories;
-        var copy = ReadOnlyCategorySet.Create(source).Copy();
-
-        // Numerics cannot find the comparer of every set. It then copies with default equality, which can merge two
-        // categories or leave out the category of a row.
-        var isSame = copy.Count == source.Count;
-        foreach (var value in values.AsReadOnlySpan())
+        const string Message =
+            "Cannot copy the categories. If the set hides its comparer, pass it to ReadOnlyCategorySet.Create.";
+        ReadOnlyCategorySet<T> copy;
+        try
         {
-            isSame = isSame && (CategorySet.IsMissing(value) || copy.Contains(value) == source.Contains(value));
+            copy = ReadOnlyCategorySet.Create(source).Copy();
+        }
+        catch (InvalidOperationException error)
+        {
+            // Numerics rejects a copy that would merge categories. Name the caller's series argument.
+            throw new ArgumentException(Message, parameter, error);
         }
 
-        return isSame
-            ? copy
-            : throw new ArgumentException(
-                "The categories use a comparer that the copy cannot see. Pass it to ReadOnlyCategorySet.Create with the set.",
-                parameter);
+        // Older versions of Numerics can return a smaller set instead of throwing.
+        if (copy.Count != source.Count)
+        {
+            throw new ArgumentException(Message, parameter);
+        }
+
+        // Even with the same categories, default equality can leave a row without its category.
+        foreach (var value in values.AsReadOnlySpan())
+        {
+            if (!CategorySet.IsMissing(value) && copy.Contains(value) != source.Contains(value))
+            {
+                throw new ArgumentException(Message, parameter);
+            }
+        }
+
+        return copy;
     }
 
     /// <summary>Gives each category that is not missing its position, by the set's own rule for equal categories.</summary>

@@ -198,6 +198,8 @@ public class CoverageJsonCategorySetTests
         int IReadOnlyCollection<int>.Count => CoverageJson.MaximumSerializedLength + 1;
 
         public bool IsEmpty => false;
+
+        IEnumerator<int> IEnumerable<int>.GetEnumerator() => throw new NotSupportedException();
     }
 
     [Fact]

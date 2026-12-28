@@ -8,8 +8,8 @@ namespace Axiotypic.Forecasting;
 
 /// <summary>Counts how often the ranges hold the outcome, in simulated series.</summary>
 /// <remarks>
-/// Every bound was set before the first run. It is four standard errors of a share of <see cref="Runs"/> series, so a
-/// correct result falls outside one of them about once in 16,000 seeds.
+/// Every bound was set before the first run. It allows four standard errors of a share of <see cref="Runs"/> series
+/// plus 0.001 for uncertainty in the reference.
 /// </remarks>
 public sealed class RangeSimulationTests
 {

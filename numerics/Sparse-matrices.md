@@ -37,6 +37,10 @@ is the same. Call `sum_duplicates()` there first, which sorts the columns and ad
 A stored entry can be zero. The first two methods keep a zero that you supply or that a sum produces, and `StoredCount`
 includes it.
 
+`FromDense` counts the entries before allocating space for them. It reads contiguous rows directly and gathers strided
+rows one at a time. If a row repeats a single value because the column stride is zero, the method checks that value
+once to decide whether to store the entire row or leave it empty.
+
 ## Multiply
 
 `Matrix.MultiplyVector` and `Matrix.Multiply` accept a sparse matrix on the left and write a dense result. They take the
@@ -80,9 +84,9 @@ var reordered = counts.SelectRows([1, 0]);
 var scaled = counts.ScaleColumns([1, 1, 1, 0.5]); // Row 0 now holds 5 and 1.
 ```
 
-Scaling keeps the zeros. Subtracting a column's mean does not, because almost every zero would become some other number.
-There is no method for that. To center a column in a linear model, subtract its mean times its coefficient from the
-result of the product instead.
+Scaling keeps the same stored positions, even when a product is zero. Subtracting a nonzero mean would turn every
+unstored zero into a nonzero entry. To center a column in a linear model, subtract its mean times its coefficient from
+the result of the product.
 
 ## F# example
 

@@ -27,11 +27,17 @@ internal sealed class SavedFileInput
     /// <summary>Gets the number of bytes from the start of the file to the end of the stream, if the stream knows it.</summary>
     public long? Length { get; }
 
-    /// <summary>Compares the length that the file declares with the stream, before memory is allocated for it.</summary>
+    /// <summary>Checks the length against the file limit and the stream before allocating storage.</summary>
     /// <param name="expected">The length of the file, or of the part that is known so far.</param>
+    /// <param name="limits">The caller's limits on the file.</param>
     /// <param name="complete">Whether <paramref name="expected"/> is the whole file.</param>
-    public void CheckLength(long expected, bool complete)
+    public void CheckLength(long expected, SavedFileLimits limits, bool complete)
     {
+        if (expected > limits.MaxFileBytes)
+        {
+            throw SavedFileError.Load(SavedFileError.LimitExceeded, "The file is too long.");
+        }
+
         if (Length < expected)
         {
             throw Truncated("The stream is shorter than the file says.");

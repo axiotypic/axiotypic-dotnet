@@ -9,17 +9,20 @@ public sealed class ValueLabelCollectionJsonConverterTests
 {
     public static TheoryData<string, string> Scalars => new()
     {
+        { "decimal", "1.0000000000000001" },
         { "float64", "1.5" }, { "float32", "1.5" }, { "float16", "1.5" },
         { "int64", "1" }, { "uint64", "1" }, { "int32", "1" }, { "uint32", "1" },
         { "int16", "1" }, { "uint16", "1" }, { "int8", "1" }, { "uint8", "1" },
         { "datetime64", "0" }, { "datetime", "\"2026-11-13T00:00:00Z\"" },
         { "datetimeoffset", "\"2026-11-13T00:00:00+00:00\"" },
         { "bool", "true" }, { "char", "\"a\"" }, { "string", "\"text\"" },
+        { "na_decimal", "null" },
         { "na_float64", "null" }, { "na_float32", "null" }, { "na_float16", "null" },
         { "na_int64", "null" }, { "na_uint64", "null" }, { "na_int32", "null" }, { "na_uint32", "null" },
         { "na_int16", "null" }, { "na_uint16", "null" }, { "na_int8", "null" }, { "na_uint8", "null" },
         { "na_datetime64", "null" }, { "na_datetime", "null" }, { "na_datetimeoffset", "null" },
         { "na_bool", "null" }, { "na_char", "null" }, { "na_string", "null" },
+        { "na_decimal", "1.0000000000000001" },
         { "na_float64", "1.5" }, { "na_float32", "1.5" }, { "na_float16", "1.5" },
         { "na_int64", "1" }, { "na_uint64", "1" }, { "na_int32", "1" }, { "na_uint32", "1" },
         { "na_int16", "1" }, { "na_uint16", "1" }, { "na_int8", "1" }, { "na_uint8", "1" },
@@ -49,16 +52,18 @@ public sealed class ValueLabelCollectionJsonConverterTests
         var readOnly = JsonSerializer.Deserialize<ReadOnlyValueLabelCollection>(json, options);
         Assert.NotNull(mutable);
         Assert.NotNull(readOnly);
+        var mutableText = JsonSerializer.Serialize(mutable, options);
+        var readOnlyText = JsonSerializer.Serialize(readOnly, options);
         using var expectedJson = JsonDocument.Parse(json);
-        using var mutableJson = JsonDocument.Parse(JsonSerializer.Serialize(mutable, options));
-        using var readOnlyJson = JsonDocument.Parse(JsonSerializer.Serialize(readOnly, options));
+        using var mutableJson = JsonDocument.Parse(mutableText);
+        using var readOnlyJson = JsonDocument.Parse(readOnlyText);
         Assert.True(JsonElement.DeepEquals(expectedJson.RootElement, mutableJson.RootElement));
         Assert.True(JsonElement.DeepEquals(expectedJson.RootElement, readOnlyJson.RootElement));
         Assert.Equal(1, mutableJson.RootElement.GetProperty("l").GetInt32());
         Assert.Equal(1, readOnlyJson.RootElement.GetProperty("l").GetInt32());
         Assert.Equal(mutable.GetType().GetGenericArguments(), readOnly.GetType().GetGenericArguments());
-        Assert.Equal(JsonSerializer.Serialize(mutable, options), JsonSerializer.Serialize(readOnly, options));
-        var roundTrip = JsonSerializer.Deserialize<ValueLabelCollection>(JsonSerializer.Serialize(mutable, options), options);
+        Assert.Equal(mutableText, readOnlyText);
+        var roundTrip = JsonSerializer.Deserialize<ValueLabelCollection>(mutableText, options);
         Assert.NotNull(roundTrip);
         Assert.Equal(mutable.GetType(), roundTrip.GetType());
         var empty = "{\"d\":\"" + dataType + "\",\"l\":0}";

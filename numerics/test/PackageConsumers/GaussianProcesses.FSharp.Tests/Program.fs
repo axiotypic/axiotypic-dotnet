@@ -4,8 +4,7 @@
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.
 //
-// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
-// trimmer warns about it.
+// Keep formatting simple so the browser build can trim unused code.
 
 open System
 open System.Globalization

@@ -458,6 +458,7 @@ public sealed class SavedRunTests
     public void AGridNeedsNumbersThatItsColumnCanHoldAndTellApart()
     {
         AssertInvalid("InvalidValue", Build(Grid("[8,10,12.5]"), Typed("int32")));
+        AssertInvalid("InvalidValue", Build(Grid("[8,10,9223372036854775808]"), Typed("int64")));
         AssertInvalid("InvalidValue", Build(Grid("[8,10,10.0000001]"), Typed("float32")));
         Assert.Equal(12.1, Load(Build(Grid("[8,10,12.1]"), Typed("float32"))).Request.ExpectedGrid!.Values[2]);
         Assert.Equal(12, Load(Build(s_versionOne, Typed("int32"))).Request.ExpectedGrid!.Values[2]);

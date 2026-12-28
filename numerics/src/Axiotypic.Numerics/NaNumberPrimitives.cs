@@ -137,11 +137,12 @@ public static class NaNumberPrimitives
         var j = 0;
         while (i < input.FlattenedLength && j < destination.FlattenedLength)
         {
-            if (MatrixOutput.Before(in input[i], in destination[j]))
+            var order = SpanViews.CompareStorage(in input[i], in destination[j]);
+            if (order < 0)
             {
                 i++;
             }
-            else if (MatrixOutput.Before(in destination[j], in input[i]))
+            else if (order > 0)
             {
                 j++;
             }

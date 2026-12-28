@@ -10,7 +10,7 @@ public partial class SeriesValueTests
     public void Create_Float64()
     {
         SeriesValue val = -1.358;
-        Assert.Equal(-1.358, val.ToFloat64(), 3);
+        Assert.Equal(-1.358, val.ToFloat64());
     }
 
     [Theory]

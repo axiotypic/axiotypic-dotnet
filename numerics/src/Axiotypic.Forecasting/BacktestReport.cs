@@ -127,8 +127,12 @@ public sealed class BacktestReport
                 .Append("is zero or could not be calculated.\n");
         }
 
-        AppendCoverageCount("single periods", Method.Overall);
-        AppendCoverageCount(Origins == 1 ? "total" : "totals", Method.Total);
+        AppendCoverageCount(Method.Name, "single periods", Method.Overall);
+        // Even a simple forecast can lose a comparison if both the total and a range end overflow.
+        foreach (var result in results)
+        {
+            AppendCoverageCount(result.Name, "totals", result.Total);
+        }
 
         text.Append(
             provider,
@@ -137,12 +141,11 @@ public sealed class BacktestReport
 
         return text.ToString();
 
-        // The simple forecasts always have a range.
-        void AppendCoverageCount(string subject, BacktestScore score)
+        void AppendCoverageCount(string name, string subject, BacktestScore score)
         {
             if (score.CoverageCount > 0 && score.CoverageCount < score.Count)
             {
-                text.Append(provider, $"The share held for {Method.Name} uses {score.CoverageCount} of {score.Count} ")
+                text.Append(provider, $"The share held for {name} uses {score.CoverageCount} of {score.Count} ")
                     .Append(provider, $"{subject}, because the others have no range or are too large to compare.\n");
             }
         }

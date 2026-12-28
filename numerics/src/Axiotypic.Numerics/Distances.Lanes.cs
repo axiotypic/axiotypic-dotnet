@@ -188,7 +188,7 @@ public static partial class Distances
             sums.CopyTo(output);
         }
 
-        if (!TensorPrimitives.IsNormalAll(sums))
+        if (!VectorKernels.AllFinite(sums) || TensorPrimitives.Min(sums) <= DenseMatrix.SmallProductSum)
         {
             for (var j = 0; j < sums.Length; j++)
             {

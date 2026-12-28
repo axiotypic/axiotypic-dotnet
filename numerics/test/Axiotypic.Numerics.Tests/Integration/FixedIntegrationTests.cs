@@ -44,6 +44,21 @@ public sealed class FixedIntegrationTests
     }
 
     [Fact]
+    public void LegendrePreservesATinySampleWhenTheOuterTermsCancel()
+    {
+        var tiny = Math.ScaleB(1, -400);
+        var expected = GaussLegendreRule.Create(3).Weights[1] * tiny;
+        double Function(double x) => x == 0 ? tiny : Math.CopySign(double.MaxValue, x);
+
+        Assert.Equal(expected, Integrate.GaussLegendre(Function, -1, 1, 3));
+        Assert.Equal(-expected, Integrate.GaussLegendre(Function, 1, -1, 3));
+
+        // The midpoint weight is 8/9. Apply the half-width before rounding the product.
+        Assert.Equal(8 * double.Epsilon,
+            Integrate.GaussLegendre(x => x == 0 ? double.Epsilon : Math.Sign(x), -9, 9, 3));
+    }
+
+    [Fact]
     public void FixedAndPairedGaussianRulesAccountForDifferentWork()
     {
         var evaluations = 0;
@@ -101,6 +116,18 @@ public sealed class FixedIntegrationTests
             calls++;
             return x * x * x * x;
         }
+    }
+
+    [Fact]
+    public void SimpsonKeepsAFiniteErrorWhenTheGridDifferenceOverflows()
+    {
+        // The fine grid gives height / 3 and the coarse grid gives -height. Their difference
+        // exceeds double.MaxValue, but the error estimate divides that difference by 15.
+        const double height = 1.5e308;
+        var estimate = Integrate.Simpson(x => x is 0.25 or 0.75 ? height : -height, 0, 1, 4);
+        Assert.Equal(5, estimate.Evaluations);
+        Assert.Equal(height / 3, estimate.Value, 1e292);
+        Assert.Equal(height * (4.0 / 45), estimate.EstimatedAbsoluteError, 3e291);
     }
 
     [Fact]
@@ -246,6 +273,16 @@ public sealed class FixedIntegrationTests
         Assert.Equal(1, Integrate.GaussHermite(Logistic, 0.7, 2) + Integrate.GaussHermite(Logistic, -0.7, 2), 1e-15);
 
         static double Logistic(double x) => 1 / (1 + Math.Exp(-x));
+    }
+
+    [Fact]
+    public void HermitePreservesASubnormalMeanAcrossSymmetricNodes()
+    {
+        // E[Z²] = 1. The two outer nodes of the three-point rule contribute half a unit each.
+        static double Square(double z) => z * z * double.Epsilon;
+        Assert.Equal(double.Epsilon, Integrate.GaussHermite(Square, order: 3));
+        Assert.Equal(new QuadratureEstimate(double.Epsilon, double.Epsilon, 4),
+            Integrate.EstimateGaussHermite(Square, order: 3));
     }
 
     [Fact]

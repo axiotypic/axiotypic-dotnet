@@ -10,7 +10,7 @@ namespace Axiotypic.Modeling;
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
 /// <c>*.schema</c>, and <c>*.bits</c> for the matrix of the new rows as it was before the schema was saved.
-/// Run alone, each test uses its own folder and does both halves.
+/// Run alone, each test uses its own folder and <see cref="Load"/> writes the files before reading them.
 /// </remarks>
 public sealed class SchemaExchangeTests
 {

@@ -1140,7 +1140,7 @@ public sealed class KernelTests
     [InlineData(true)]
     public void SmallDifferencesInManyFeaturesAreNotLostBesideALargeOne(bool largeFirst)
     {
-        // Each small square is less than half the spacing of doubles at 32², but together they add 0.0058.
+        // Each small square is less than half the spacing of doubles at 32², but 65,536 of them add 25 × 2^-32.
         var x = new double[65537];
         Array.Fill(x, Math.ScaleB(5, -24));
         x[largeFirst ? 0 : ^1] = 32;

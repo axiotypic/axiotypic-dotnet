@@ -11,6 +11,7 @@ public static class ReadOnlyDataFrameExtensions
     /// <summary>
     /// Gets the series with the specified name from the data frame.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The frame or name is null.</exception>
     /// <exception cref="ArgumentException">The name is empty or white space.</exception>
     /// <exception cref="KeyNotFoundException">The frame has no series with that name.</exception>
     public static ReadOnlySeries GetRequiredNamedSeries(this ReadOnlyDataFrame dataFrame, string name)
@@ -18,12 +19,14 @@ public static class ReadOnlyDataFrameExtensions
         ArgumentNullException.ThrowIfNull(dataFrame);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
-        return dataFrame[name] ?? throw new KeyNotFoundException($"The series '{name}' was not found in the data frame.");
+        return dataFrame[name] ?? throw new KeyNotFoundException(
+            $"The series '{MessageText.Describe(name)}' was not found in the data frame.");
     }
 
     /// <summary>
     /// Gets the series with the specified name and ensures it has elements of type <typeparamref name="T"/>.
     /// </summary>
+    /// <exception cref="ArgumentNullException">The frame or name is null.</exception>
     /// <exception cref="ArgumentException">The name is empty or white space.</exception>
     /// <exception cref="KeyNotFoundException">The frame has no series with that name.</exception>
     /// <exception cref="InvalidDataException">The series does not have elements of type <typeparamref name="T"/>.</exception>

@@ -55,8 +55,8 @@ var measured = Interpolation.CubicHermite(seconds, meters, [0, 4, 4, 0]);
 
 [Akima's method](https://doi.org/10.1145/321607.321609) sets the slope at a knot from the two samples on each side. A
 change to one sample alters at most three intervals on each side of it, while it alters a whole cubic spline. Suppose
-that all samples are zero except one. The spline swings above and below zero along its whole length. The Akima curve
-bends only in the two intervals beside that sample.
+that all samples are zero except one well away from either end. The spline swings above and below zero along its whole
+length. The Akima curve bends only in the two intervals beside that sample.
 
 The same API works from F#.
 

@@ -9,6 +9,18 @@ namespace Axiotypic.Numerics;
 public sealed class CategorySetComparerTests
 {
     [Fact]
+    public void HiddenComparer_RejectsCopiesThatWouldMergeSignedZeros()
+    {
+        var source = new HashSet<double>([0.0, -0.0], new TotalOrderIeee754Comparer<double>());
+        var view = new System.Collections.ObjectModel.ReadOnlySet<double>(source);
+        var categories = ReadOnlyCategorySet.Create(view);
+
+        Assert.Throws<InvalidOperationException>(() => categories.Copy());
+        Assert.Throws<InvalidOperationException>(() => categories.ToCategorySet());
+        Assert.Equal(2, ReadOnlyCategorySet.Create(view, source.Comparer).Copy().Count);
+    }
+
+    [Fact]
     public void HiddenComparer_CountsDistinctCategoriesThatDefaultEqualityMerges()
     {
         var source = new HashSet<double>([0.0, -0.0, 1.0], new TotalOrderIeee754Comparer<double>());

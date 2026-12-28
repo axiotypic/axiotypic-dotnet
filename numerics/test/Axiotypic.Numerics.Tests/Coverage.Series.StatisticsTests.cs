@@ -770,7 +770,7 @@ public sealed class SeriesStatisticsCoverageTests
     public void SumChecked_Compensated_KeepsSmallTermsThatSequentialAdditionLoses(SummationCompensation summation)
     {
         // Each small term is under half a unit in the last place of 1.0, so adding them one at a
-        // time leaves 1.0. Their true sum, 3e-16, rounds to the next double above 1.0.
+        // time leaves 1.0. The total, 1.0 + 3e-16, rounds to the next double above 1.0.
         double[] values = [1.0, 1e-16, 1e-16, 1e-16];
         var sequential = 0.0;
         foreach (var value in values)
@@ -903,7 +903,7 @@ public sealed class SeriesStatisticsCoverageTests
     {
         const double M = double.MaxValue;
 
-        // The sum from left to right stays at -infinity, but the exact sums are 3M and 2e308.
+        // In each case a left-to-right sum overflows with the opposite sign to the exact total.
         AssertSum(double.PositiveInfinity, [-M, 0, -M, M, M, M, M, M]);
         AssertSum(double.NegativeInfinity, [M, 0, M, -M, -M, -M, -M, -M]);
         AssertSum(double.PositiveInfinity, [0, 0, 0, -1e308, -1e308, 0, 1e308, 1e308, 1e308, 1e308]);

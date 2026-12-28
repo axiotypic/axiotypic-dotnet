@@ -495,12 +495,6 @@ public sealed class HypothesisTestExactTests
             CheckUndefined(TTest.Paired(first, second, difference), difference);
             CheckUndefined(TTest.Paired(second, first, -difference), -difference);
         }
-
-        static void CheckUndefined(TTestResult result, double difference)
-        {
-            Assert.Equal((difference, 0.0), (result.Estimate, result.StandardError));
-            Assert.Equal((double.NaN, double.NaN), (result.Statistic, result.PValue));
-        }
     }
 
     [Fact]
@@ -978,10 +972,14 @@ public sealed class HypothesisTestExactTests
         CheckDecimals<NaFloat<Decimal128>>();
 
         CheckIntegers<long>();
-        CheckIntegers<nint>();
         CheckIntegers<Int128>();
         CheckIntegers<BigInteger>();
         CheckIntegers<NaInt<long>>();
+
+        if (Environment.Is64BitProcess)
+        {
+            CheckIntegers<nint>();
+        }
 
         static void CheckDecimals<T>()
             where T : struct, INumber<T>
@@ -1021,8 +1019,7 @@ public sealed class HypothesisTestExactTests
     [Fact]
     public void ExactUnits_Subtract_GivesTheNearestDouble()
     {
-        // One and 2⁻⁵³ lie halfway between two doubles. The first number is that rounded up in its last place, and the
-        // second is rounded down.
+        // 1 + 2⁻⁵³ lies halfway between two doubles. The first decimal is just above it and the second just below.
         var one = BigInteger.Pow(10, 33);
         var above = ParseDecimal<Decimal128>(one + 111_022_302_462_515_655, -33);
         var below = ParseDecimal<Decimal128>(one + 111_022_302_462_515_654, -33);

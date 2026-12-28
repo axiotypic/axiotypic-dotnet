@@ -70,7 +70,7 @@ public sealed class InterpolationReferenceTests
             {
                 order++;
                 var actual = curve.Derivative(points, order, Extrapolation.Extend);
-                // A parabola has no third derivative, but SciPy leaves the rounding of the lower ones in its place.
+                // A parabola has zero third derivative. SciPy can leave a small rounding error in its place.
                 largest = Math.Max(largest, ReferenceFile.Doubles(derivative).Max(Math.Abs));
                 AssertClose(derivative, actual, 1e-12 * largest);
                 for (var i = 0; i < actual.Length; i++)

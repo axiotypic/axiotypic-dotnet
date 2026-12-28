@@ -41,13 +41,18 @@ public class CoverageJsonDataPointTests
         var pointJson = "[" + xJson + "," + yJson + "]";
 
         Assert.Equal(pointJson, JsonSerializer.Serialize(point, options));
-        Assert.Equal(point, JsonSerializer.Deserialize<DataPoint<T>>(pointJson, options));
+        var read = JsonSerializer.Deserialize<DataPoint<T>>(pointJson, options);
+        Assert.Equal(point, read);
+        // Numeric equality alone cannot tell whether the reader kept the sign of zero.
+        Assert.Equal(pointJson, JsonSerializer.Serialize(read, options));
 
         var point3D = new DataPoint3D<T>(x, y, z);
         var point3DJson = "[" + xJson + "," + yJson + "," + zJson + "]";
 
         Assert.Equal(point3DJson, JsonSerializer.Serialize(point3D, options));
-        Assert.Equal(point3D, JsonSerializer.Deserialize<DataPoint3D<T>>(point3DJson, options));
+        var read3D = JsonSerializer.Deserialize<DataPoint3D<T>>(point3DJson, options);
+        Assert.Equal(point3D, read3D);
+        Assert.Equal(point3DJson, JsonSerializer.Serialize(read3D, options));
     }
 
     [Fact]

@@ -14,6 +14,8 @@ public sealed class SeededResamplingTests
     private const BootstrapIntervalMethod Bca = BootstrapIntervalMethod.BiasCorrectedAndAccelerated;
     private const int Unlimited = -1;
 
+    private static readonly string[] s_kinds = ["independent", "samples", "pairings"];
+
     private static readonly JsonElement s_reference =
         ReferenceFile.Load("statistical_resampling.json").GetProperty("seeded");
 
@@ -240,7 +242,7 @@ public sealed class SeededResamplingTests
             (mixed[2 * i], mixed[(2 * i) + 1]) = (s_x[i], s_y[i]);
         }
 
-        // The second dimension has a stride of two, so neither column is contiguous.
+        // Both columns have a stride of two.
         var x = new ReadOnlyTensorSpan<double>(mixed, [11], [2]);
         var y = new ReadOnlyTensorSpan<double>(mixed.AsSpan(1), [11], [2]);
         var (a, b) = (Series.Create(s_x), Series.Create(s_y));
@@ -413,7 +415,7 @@ public sealed class SeededResamplingTests
         Assert.Throws<FormatException>(() => Bootstrap.ConfidenceInterval(s_x,
             sample => sample.Length < s_x.Length ? throw new FormatException() : sample[0], 90, 7, workers,
             method: Bca, cancellationToken: Token));
-        foreach (var kind in (string[])["independent", "samples", "pairings"])
+        foreach (var kind in s_kinds)
         {
             calls = 0;
             Assert.Throws<FormatException>(() => Seeded(kind)(s_x, s_y, Pair, 90, 7, workers, token: Token));
@@ -444,7 +446,7 @@ public sealed class SeededResamplingTests
 
         Stops(token => Bootstrap.Replicates(s_x, Single, Iterations, 7, workers, token));
         Stops(token => Bootstrap.ConfidenceInterval(s_x, Single, Iterations, 7, workers, cancellationToken: token));
-        foreach (var kind in (string[])["independent", "samples", "pairings"])
+        foreach (var kind in s_kinds)
         {
             Stops(token => Seeded(kind)(s_x, s_y, Pair, Iterations, 7, workers, token: token));
         }
@@ -559,7 +561,7 @@ public sealed class SeededResamplingTests
         double Pair(ReadOnlySpan<double> a, ReadOnlySpan<double> b) => Single(a);
 
         Stops(token => Bootstrap.ConfidenceInterval(s_x, Single, Iterations, 7, workers, cancellationToken: token));
-        foreach (var kind in (string[])["independent", "samples", "pairings"])
+        foreach (var kind in s_kinds)
         {
             Stops(token => Seeded(kind)(s_x, s_y, Pair, Iterations, 7, workers, token: token));
         }
@@ -636,7 +638,7 @@ public sealed class SeededResamplingTests
             Assert.Throws<OperationCanceledException>(() => Bootstrap.Replicates(s_x, Single, 9, 1, workers, token));
             Assert.Throws<OperationCanceledException>(() =>
                 Bootstrap.ConfidenceInterval(s_x, Single, 9, 1, workers, cancellationToken: token));
-            foreach (var kind in (string[])["independent", "samples", "pairings"])
+            foreach (var kind in s_kinds)
             {
                 Assert.Throws<OperationCanceledException>(() =>
                     Seeded(kind)(s_x, s_y, Pair, 9, 1, workers, token: token));
@@ -657,7 +659,7 @@ public sealed class SeededResamplingTests
                 Bootstrap.Replicates(s_x, Single, 9, 1, workers, Token));
             Assert.Throws<ArgumentOutOfRangeException>(Name, () =>
                 Bootstrap.ConfidenceInterval(s_x, Single, 9, 1, workers, cancellationToken: Token));
-            foreach (var kind in (string[])["independent", "samples", "pairings"])
+            foreach (var kind in s_kinds)
             {
                 Assert.Throws<ArgumentOutOfRangeException>(Name, () =>
                     Seeded(kind)(s_x, s_y, Pair, 9, 1, workers, token: Token));
@@ -696,7 +698,7 @@ public sealed class SeededResamplingTests
         Assert.Throws<ArgumentNullException>("x", () =>
             PermutationTest.Pairings(missing, missing, Pair, 9, 1, 1, cancellationToken: Token));
 
-        foreach (var kind in (string[])["independent", "samples", "pairings"])
+        foreach (var kind in s_kinds)
         {
             var test = Seeded(kind);
             Assert.Throws<ArgumentNullException>("statistic", () => test(s_x, s_y, null!, 9, 1, 1, token: Token));

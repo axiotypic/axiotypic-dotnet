@@ -99,13 +99,7 @@ internal sealed class SavedFile
         var header = SavedFileHeader.Parse(input.ReadValues<byte>(headerLength, "header"), limits);
 
         // 2 and 3. Parse has checked every array. Compare the exact length with the limit and the stream.
-        var length = SavedFileHeader.Alignment + headerLength + header.DataLength;
-        if (length > limits.MaxFileBytes)
-        {
-            throw SavedFileError.Load(SavedFileError.LimitExceeded, "The file is too long.");
-        }
-
-        input.CheckLength(length, complete: true);
+        input.CheckLength(SavedFileHeader.Alignment + (long)headerLength + header.DataLength, limits, complete: true);
 
         // 4. The manifest, including the format, its version and every reference to an array. Then the types of the
         //    arrays, because another format or version can use other types.
@@ -145,6 +139,7 @@ internal sealed class SavedFile
 
     private static int ReadHeaderLength(SavedFileInput input, SavedFileLimits limits)
     {
+        input.CheckLength(SavedFileHeader.Alignment, limits, complete: false);
         var length = input.ReadValues<ulong>(1, "header length")[0];
         if (length > (ulong)limits.MaxHeaderBytes)
         {
@@ -156,7 +151,7 @@ internal sealed class SavedFile
             throw SavedFileError.Load(SavedFileError.InvalidLayout, "The length of the header is not a multiple of 8.");
         }
 
-        input.CheckLength(SavedFileHeader.Alignment + (long)length, complete: false);
+        input.CheckLength(SavedFileHeader.Alignment + (long)length, limits, complete: false);
         return (int)length;
     }
 }

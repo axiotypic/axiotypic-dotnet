@@ -8,6 +8,58 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed class FitRecordTests
 {
+    [Theory]
+    [InlineData("derived")]
+    [InlineData("rows")]
+    public void ARecordCannotDeclareTrainingData(string trainingData)
+    {
+        var spec = FitExamples.All["poisson"]().Specification;
+        var record = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions()).Record;
+        using var original = new MemoryStream();
+        record.Save(original);
+        var content = SavedFitFile.Content(original.ToArray());
+        using var changed = new MemoryStream(SavedFitFile.Wrap(content, [], trainingData));
+
+        Assert.Throws<FormatException>(() => FitRecord.Load(changed));
+    }
+
+    [Fact]
+    public void ACountFitCannotSucceedWithoutAnIteration()
+    {
+        var spec = FitExamples.All["poisson"]().Specification;
+        var record = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions()).Record;
+        Assert.Equal(FitStatus.Success, record.Status);
+        record.Iterations = 0;
+        Assert.Throws<FormatException>(() => RoundTrip(record));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyACountSolverCanHalveAScoringStep(bool preliminary)
+    {
+        var spec = MixedFitExamples.Balanced().Specification;
+        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions()).Record;
+        var solve = preliminary ? record.Preliminary! : record;
+        Assert.Equal(FitStatus.Success, solve.Status);
+        solve.StepHalvings = 1;
+        Assert.Throws<FormatException>(() => RoundTrip(record));
+    }
+
+    [Theory]
+    [InlineData(-1.0)]
+    [InlineData(0.1)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void ASuccessfulMixedFitNeedsAGradientNormWithinTolerance(double norm)
+    {
+        var spec = MixedFitExamples.Balanced().Specification;
+        var record = GeneralizedLinearMixedModel.Fit(spec, new MixedFitOptions()).Record;
+        Assert.Equal(FitStatus.Success, record.Status);
+        record.ProjectedGradientNorm = norm;
+        Assert.Throws<FormatException>(() => RoundTrip(record));
+    }
+
     [Fact]
     public void CaptureLeavesTheFitFileUnchangedAndItsControlsUnknownAfterReload()
     {
@@ -160,6 +212,15 @@ public sealed class FitRecordTests
         Assert.Equal(20, test.Streams.Count);
         Assert.Equal(fit.ObservationCount, test.Refits!.Jackknife.Count);
         Assert.All(test.Refits.Replicates.Concat(test.Refits.Jackknife), r => Assert.Equal(options, r!.Count));
+        foreach (var records in new[] { test.Refits.Replicates, test.Refits.Jackknife })
+        {
+            // A read-only collection can still expose the writable array through SyncRoot.
+            if (records is System.Collections.ICollection collection)
+            {
+                Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+            }
+        }
+
         Assert.Throws<InvalidOperationException>(() => PairsBootstrap.ConfidenceIntervalsRecorded(original, 20, 55,
             RefitPolicy.InheritObserved, cancellationToken: token));
         Assert.Throws<ArgumentException>(() => PairsBootstrap.ConfidenceIntervalsRecorded(fit, 20, 55,

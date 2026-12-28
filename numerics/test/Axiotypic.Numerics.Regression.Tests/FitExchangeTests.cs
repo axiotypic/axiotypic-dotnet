@@ -9,7 +9,7 @@ namespace Axiotypic.Numerics.Regression;
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
 /// <c>*.fit</c>, and <c>*.bits</c> for the predictions, intervals and tests of the fit before it was saved.
-/// Run alone, each test uses its own folder and does both halves.
+/// Run alone, each test uses its own folder and <see cref="Load"/> writes the files before reading them.
 /// </remarks>
 public sealed class FitExchangeTests
 {

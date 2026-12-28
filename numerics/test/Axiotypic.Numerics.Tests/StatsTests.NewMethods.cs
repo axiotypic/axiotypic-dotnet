@@ -72,10 +72,9 @@ public partial class StatsTests
     [Fact]
     public void Median_Span_Even_DoesNotMutateInput()
     {
-        int[] arr = [5, 1, 3, 2, 4];
-        ReadOnlySpan<int> x = arr;
-        _ = Stats.Median(x);
-        Assert.Equal([5, 1, 3, 2, 4], arr);
+        int[] values = [5, 1, 3, 2, 4, 6];
+        Assert.Equal(3, Stats.Median<int>(values));
+        Assert.Equal([5, 1, 3, 2, 4, 6], values);
     }
 
     [Fact]

@@ -81,8 +81,9 @@ that use this kernel, two were more than 3% slower than before. Both took about 
 double precision, and 16 × 300 by 300 × 12 in single precision. A product with fewer columns than one `Vector<T>`
 holds does not use this kernel.
 
-The runs in the last two tables added `--inProcess` to the command below. To time the earlier kernel, copy both
-benchmark files into the same project in a checkout of its commit.
+The runs in the last two tables added `--inProcess` to the command below. To time the earlier kernel, copy
+`DenseProductBenchmarks.cs`, `LargeProductBenchmarks.cs` and `BenchmarkCheck.cs` into the same project in a checkout
+of its commit.
 
 ## Solves and symmetric operations
 

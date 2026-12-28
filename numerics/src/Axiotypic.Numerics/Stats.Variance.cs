@@ -49,7 +49,7 @@ public static partial class Stats
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
     /// between large values are kept even with a supplied mean.
-    /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
+    /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
@@ -139,7 +139,7 @@ public static partial class Stats
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result, with or without NA, is computed in <see cref="double"/>. Small differences
     /// between large values are kept even with a supplied mean.
-    /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
+    /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
     /// </remarks>
     /// <exception cref="OverflowException">An input or intermediate result overflows <typeparamref name="TResult"/>,
     /// or the result type cannot represent a missing input.</exception>
@@ -172,7 +172,7 @@ public static partial class Stats
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. It is accurate for values of any size,
     /// including those whose variance would overflow or vanish.
-    /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
+    /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sequence has fewer than two values.</exception>
     public static TResult StandardDeviation<T, TResult>(this ReadOnlySpan<T> span)
@@ -208,7 +208,7 @@ public static partial class Stats
     /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or
     /// <see cref="Decimal32"/> result is computed in <see cref="double"/>. It is accurate for values of any size,
     /// including those whose variance would overflow or vanish.
-    /// The squared deviations of <see cref="double"/> values are added in the same order as their mean.
+    /// For <see cref="double"/> values the fast path adds the squared deviations in the same order as the mean.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     public static TResult PopulationStandardDeviation<T, TResult>(this ReadOnlySpan<T> span)

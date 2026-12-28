@@ -56,8 +56,7 @@ internal static class GuardMatrix
         do
         {
             ref readonly var element = ref input[index];
-            if (!MatrixOutput.Before(in element, in destination[0])
-                && !MatrixOutput.Before(in destination[^1], in element))
+            if (SpanViews.CompareStorage(in element, in destination[0], rightCount: destination.Length) == 0)
             {
                 return true;
             }

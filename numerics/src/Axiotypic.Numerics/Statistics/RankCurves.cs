@@ -22,10 +22,7 @@ public sealed class RankCurves
     /// <summary>Gets the band that the curves were compared with.</summary>
     public RankBand Band { get; }
 
-    /// <summary>
-    /// Gets whether every curve stays inside the band. If not, at least one sample differs from the others by more than
-    /// chance explains at the level of the band.
-    /// </summary>
+    /// <summary>Gets whether every curve is inside or touches the band at every point tested.</summary>
     public bool AreInside => !_isInside.AsSpan().Contains(false);
 
     /// <summary>

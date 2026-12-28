@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
@@ -18,8 +19,9 @@ public sealed class BootstrapRefits
         Policy = policy;
         _replicates = new FitRecord?[replicates];
         _jackknife = new FitRecord?[jackknife];
-        Replicates = Array.AsReadOnly(_replicates);
-        Jackknife = Array.AsReadOnly(_jackknife);
+        // The bootstrap fills the arrays before it returns this object. Array.AsReadOnly would expose them via SyncRoot.
+        Replicates = ImmutableCollectionsMarshal.AsImmutableArray(_replicates);
+        Jackknife = ImmutableCollectionsMarshal.AsImmutableArray(_jackknife);
     }
 
     /// <summary>Gets the declared refit policy.</summary>

@@ -58,7 +58,9 @@ internal static partial class JacobiSvd
         MultiplyBlocks(work, rows, count, [], products);
         for (var round = 0; ; round++)
         {
-            var largest = Correlate(products, norms);
+            // Both checks finish before this round initializes the rotations to the identity.
+            var workspace = rotations[..count];
+            var largest = Correlate(products, norms, workspace);
             if (largest <= tolerance)
             {
                 return true;
@@ -72,7 +74,7 @@ internal static partial class JacobiSvd
             }
 
             nearlyOrthogonal = largest * count < 0.5;
-            var pivot = Factor(products, small, count);
+            var pivot = Factor(products, small, workspace);
             if (pivot < MinPivot || (pivot < 1 / MaxGrowth && RatioOfLengths(norms) > MaxGrowth))
             {
                 return false;
@@ -202,10 +204,9 @@ internal static partial class JacobiSvd
     }
 
     // Divides the products by the lengths of their columns, and returns the largest correlation of two columns.
-    private static double Correlate(Span<double> products, ReadOnlySpan<Scaled> norms)
+    private static double Correlate(Span<double> products, ReadOnlySpan<Scaled> norms, Span<double> lengths)
     {
         var count = norms.Length;
-        var lengths = new double[count];
         var largest = 0.0;
         for (var i = 0; i < count; i++)
         {
@@ -228,10 +229,10 @@ internal static partial class JacobiSvd
     // Cholesky factorization with the largest remaining pivot first, except that the columns keep their places. Returns
     // the smallest pivot: the part of the squared length of that column that the columns before it do not explain.
     // Stops at a pivot below MinPivot, because the caller then uses sweeps.
-    private static double Factor(ReadOnlySpan<double> correlations, Span<double> factor, int count)
+    private static double Factor(ReadOnlySpan<double> correlations, Span<double> factor, Span<double> remaining)
     {
-        var remaining = new double[count];
-        Array.Fill(remaining, 1);
+        var count = remaining.Length;
+        remaining.Fill(1);
         factor.Clear();
         var smallest = 1.0;
         for (var k = 0; k < count; k++)

@@ -80,6 +80,17 @@ public static partial class Triangular
             useDot, out _, preserveScale: true, exponents);
     }
 
+    // QR stores Rᵀ as a lower triangle. Restore the scale only after every dependent row has been solved.
+    internal static void SubstituteScaledTranspose(ReadOnlyTensorSpan<double> factor, Span<double> x, int[] exponents)
+    {
+        _ = SubstituteByEquations(factor, x, Triangle.Lower, transpose: true, unitDiagonal: false, useDot: false,
+            out _, preserveScale: true, exponents);
+        for (var i = 0; i < x.Length; i++)
+        {
+            x[i] = DenseMatrix.CheckResult(Math.ScaleB(x[i], exponents[i]));
+        }
+    }
+
     private static int[]? SubstituteByEquations<T>(in ReadOnlyTensorSpan<T> matrix, Span<double> x, Triangle triangle,
         bool transpose, bool unitDiagonal, bool useDot, out bool underflowed,
         bool preserveScale = false, int[]? exponents = null)

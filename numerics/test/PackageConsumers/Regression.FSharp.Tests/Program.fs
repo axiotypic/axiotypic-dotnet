@@ -4,8 +4,7 @@
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.
 //
-// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
-// trimmer warns about it.
+// Keep formatting simple so the browser build can trim unused code.
 
 open System
 open System.Globalization
@@ -15,7 +14,7 @@ open Axiotypic.Numerics.FSharp
 open Axiotypic.Numerics.Regression
 open type Axiotypic.Modeling.Formulas.SeriesFormula
 
-// Every expected value is an exact fraction near 1, so this absolute tolerance allows for rounding only.
+// The expected values lie between 0 and 6 and are exactly representable.
 let tolerance = 1e-12
 
 let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)

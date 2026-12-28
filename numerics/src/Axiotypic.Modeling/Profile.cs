@@ -47,8 +47,8 @@ public sealed class Profile
         return false;
     }
 
-    /// <summary>Lists the names and values in ordinal order of the names, in the same form in every culture.</summary>
-    public override string ToString() => string.Join(" and ", _values.Select(item => $"{item.Key} = {item.Value}"));
+    /// <summary>Lists the names and values in ordinal order of the names, escaping control characters in both.</summary>
+    public override string ToString() => string.Join(" and ", _values.Select(item => PlanText.Escape($"{item.Key} = {item.Value}")));
 
     internal ProfileValue? Find(string name) => _values.GetValueOrDefault(name);
 

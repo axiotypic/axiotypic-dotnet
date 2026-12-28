@@ -319,7 +319,7 @@ public sealed class OdeTests
     public void ComponentsWithTheSameEquationKeepTheSameBitsAtEveryPosition(OdeMethod method)
     {
         // Five kinds of component rotate through every position of a vector, so vectors mix ordinary,
-        // subnormal, zero and overflowing slopes. The last component falls beyond the whole vectors.
+        // subnormal, zero and very large slopes. The last component falls beyond the whole vectors.
         double[] starts = [1.5, 3e-310, 0, -1.7e308, -2.5];
         double[] rates = [-0.5, -1, 0, -0.25, 0.75];
         var initial = new double[37];

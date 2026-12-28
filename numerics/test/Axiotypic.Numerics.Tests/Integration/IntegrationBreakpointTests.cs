@@ -16,7 +16,7 @@ public sealed class IntegrationBreakpointTests
     [InlineData(3000, 0)]
     public void APeakFarFromTheLimitsIsFound(double a, double b)
     {
-        // The nearest limit is 1,000 standard deviations from the mean. Without the breakpoint, each result is zero.
+        // Both limits are at least 1,000 standard deviations from the mean. The rule misses the peak without a breakpoint.
         var density = NormalDensity(1000, 1);
         Assert.Equal(0, Integrate.GaussKronrod(density, a, b).Value, 1e-9);
         var result = Integrate.GaussKronrod(density, a, b, At(1000));

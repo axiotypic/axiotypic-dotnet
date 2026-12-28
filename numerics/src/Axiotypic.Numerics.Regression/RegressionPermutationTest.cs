@@ -53,8 +53,8 @@ public sealed class RegressionPermutationTest
     /// <summary>Gets the upper-tail probability, or NaN if any comparison failed.</summary>
     /// <remarks>
     /// If the test evaluates every permutation, this is the share of statistics that are at least as large as the original. If it
-    /// draws permutations at random, it adds one to both counts. A draw can repeat, so this probability is slightly larger than
-    /// an exact one. See <see href="https://doi.org/10.2202/1544-6115.1585">Phipson and Smyth (2010)</see>.
+    /// draws permutations at random, it adds one to both counts. The estimate can be above or below the exact value.
+    /// See <see href="https://doi.org/10.2202/1544-6115.1585">Phipson and Smyth (2010)</see>.
     /// </remarks>
     public double PValue => Failed == 0 ? LowerBound : double.NaN;
     /// <summary>Gets the probability if no failed comparisons were extreme.</summary>

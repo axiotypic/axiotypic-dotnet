@@ -16,7 +16,7 @@ from pathlib import Path
 from mpmath import exp, log, log1p, loggamma, mp, mpf, sqrt
 from scipy import stats
 
-# The logarithms of the largest probabilities have 11 digits before the point, and these cancel.
+# The log factorials in the largest cases have 11 digits before the point, and these cancel.
 mp.dps = 80
 
 # The sums use integers, which are faster. One stands for this many units.
@@ -149,7 +149,7 @@ def tails(distribution, k):
     probability = exp(distribution.log_probability(k))
     lower = probability * lower / UNITS
     upper = probability * first / whole * upper / UNITS
-    if abs(lower + upper - 1) > mpf(10) ** -50:
+    if not abs(lower + upper - 1) <= mpf(10) ** -50:
         raise ValueError(f"The tails of {float(distribution.mean)!r} at {k} add up to {lower + upper}.")
     return lower, upper
 
