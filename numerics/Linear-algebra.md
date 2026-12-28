@@ -520,7 +520,8 @@ vector width. If the numerator overflows or becomes zero or subnormal after a no
 solver recomputes that row with exact integer products. It also retries if dividing a nonzero numerator by the diagonal
 gives zero, a subnormal value or an overflow. The retry rounds the quotient once to the nearest double, breaking ties
 to even. It can allocate memory and uses the already rounded solution components from earlier rows. In a batch, each
-right-hand side is checked independently.
+right-hand side is checked independently. A batch skips the retry of a zero numerator if a zero entry or component makes
+every product zero, as in most rows of a sparse matrix.
 
 For a Cholesky solve used in a dot product, `factor.SolveScaled(rhs).Dot(vector)` retains a separate binary exponent
 for each component when needed. This keeps a representable dot product even when a solution entry would round to zero or

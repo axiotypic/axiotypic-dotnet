@@ -18,6 +18,10 @@ public class InverseBenchmarks
     [Params(4, 16, 64, 256, 1024)]
     public int Order { get; set; }
 
+    /// <summary>Whether only the blocks of ten rows and columns along the diagonal have nonzero entries.</summary>
+    [Params(false, true)]
+    public bool IsBlockDiagonal { get; set; }
+
     [GlobalSetup]
     public void Setup()
     {
@@ -29,7 +33,8 @@ public class InverseBenchmarks
             data[i * Order + i] = Order;
             for (var j = 0; j < i; j++)
             {
-                data[i * Order + j] = data[j * Order + i] = 2 * rng.NextDouble() - 1;
+                var value = 2 * rng.NextDouble() - 1;
+                data[i * Order + j] = data[j * Order + i] = !IsBlockDiagonal || i / 10 == j / 10 ? value : 0;
             }
         }
 
