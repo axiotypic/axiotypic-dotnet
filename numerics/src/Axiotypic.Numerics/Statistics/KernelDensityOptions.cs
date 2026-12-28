@@ -28,7 +28,7 @@ public sealed record KernelDensityOptions
     /// <summary>The largest value that the population can have. Defaults to infinity, for no limit.</summary>
     public double Upper { get; init; } = double.PositiveInfinity;
 
-    /// <summary>The number of points on the curve, at least 2. Defaults to 512.</summary>
+    /// <summary>The number of points on the curve, from 2 to <see cref="Array.MaxLength"/>. Defaults to 512.</summary>
     /// <remarks>
     /// Neighboring points are never more than half a bandwidth apart where the curve is above zero. If this many points
     /// cannot cover the sample that closely, the curve uses points half a bandwidth apart and leaves out the stretches
@@ -55,10 +55,10 @@ public sealed record KernelDensityOptions
                 nameof(options), options.Lower, "The lower limit must be below the upper limit.");
         }
 
-        if (options.PointCount < 2)
+        if (options.PointCount < 2 || options.PointCount > Array.MaxLength)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(options), options.PointCount, "A curve needs at least two points.");
+                nameof(options), options.PointCount, "A curve needs at least two points and must fit in an array.");
         }
     }
 }
