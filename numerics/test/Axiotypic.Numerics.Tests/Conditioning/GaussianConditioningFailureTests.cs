@@ -53,6 +53,19 @@ public sealed class GaussianConditioningFailureTests
         Fails(ConditioningStatus.SingularInnovation, Linear([0, 0], prior, design, [0, 0, 0], noise, [1, 2, 3]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APositivePivotCanRoundToZeroAfterDiagonalScaling(bool reverse)
+    {
+        // det(S) = 2⁻⁵², but sqrt(1 + 2⁻⁵²) rounds to one in binary64.
+        var innovation = reverse ? View([Math.BitIncrement(1), 1, 1, 1], 2) : View([1, 1, 1, Math.BitIncrement(1)], 2);
+        Fails(ConditioningStatus.LossOfPrecision, Joint([0], View([1]), View([0, 0]), [0, 0], innovation, [0, 0]));
+        var only = JointCovariance(View([1]), View([0, 0]), innovation);
+        Assert.Equal(ConditioningStatus.LossOfPrecision, only.Status);
+        Assert.Equal(0, only.Covariance.RowCount);
+    }
+
     [Fact]
     public void TheScaledInnovationSeparatesSingularFromUnreliableAndUsable()
     {

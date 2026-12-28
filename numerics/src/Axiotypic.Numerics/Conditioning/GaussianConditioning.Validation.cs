@@ -153,10 +153,18 @@ internal static partial class GaussianConditioning
 
         if (requirePositive && minimum <= tolerance)
         {
-            // Scaling an exact linear dependence can displace a zero eigenvalue by a rounding error.
-            // A failed pivot in the original units distinguishes it from a tiny positive pivot.
-            // Neither case proceeds to the solve, so the innovation is still factored at most once.
-            return minimum == 0 || !CholeskyFactorization.TryCreate<double>(matrix, out _)
+            // A rounded square root can hide a positive determinant or make an exact
+            // dependence appear positive. Test the two-by-two minor in the input units.
+            if (n == 2)
+            {
+                var determinant = new ExactProductSum();
+                determinant.AddProduct(matrix[0, 0], matrix[1, 1]);
+                determinant.AddProduct(-matrix[0, 1], matrix[1, 0]);
+                return determinant.Sign == 0 ? Status.SingularInnovation : Status.LossOfPrecision;
+            }
+
+            // No solve follows this check, so the innovation is still factored at most once.
+            return !CholeskyFactorization.TryCreate<double>(matrix, out _)
                 ? Status.SingularInnovation
                 : Status.LossOfPrecision;
         }

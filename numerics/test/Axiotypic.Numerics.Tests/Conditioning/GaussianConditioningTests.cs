@@ -67,9 +67,105 @@ public sealed class GaussianConditioningTests
         Assert.Equal(0, Prior - gain * Prior);
         CheckCovariance(linear.Covariance, 1 / (1 / Prior + 1));
         CheckCovariance(joint.Covariance, 0);
-        Assert.Equal(2, linear.Mean[0]);
+        // 2 × 10¹⁶ / (10¹⁶ + 1) rounds to the double just below two.
+        Assert.Equal(Math.BitDecrement(2), linear.Mean[0]);
         Assert.Equal(2, joint.Mean[0]);
         Assert.Equal(linear.LogDensity, joint.LogDensity, Tolerance);
+    }
+
+    [Fact]
+    public void TheJointSchurComplementKeepsTheProductRemainder()
+    {
+        // These integer inputs are exactly representable. The square of the cross term rounds up by seven.
+        var prior = View([90_000_001_800_000_016]);
+        var cross = View([300_000_003]);
+        var result = Success(Joint([0], prior, cross, [0], View([1]), [0]));
+        CheckCovariance(result.Covariance, 7);
+        var only = JointCovariance(prior, cross, View([1]));
+        Assert.Equal(ConditioningStatus.Success, only.Status);
+        CheckCovariance(only.Covariance, 7);
+
+        var block = Success(Joint([0], prior, View([300_000_003, 0]), [0, 0], View([1, 0, 0, 1], 2), [0, 0]));
+        CheckCovariance(block.Covariance, 7);
+    }
+
+    [Fact]
+    public void NonunitDesignPreservesTheNoiseAtLargePriorVariance()
+    {
+        var prior = Math.ScaleB(1, 108);
+        var result = Success(Linear([0], View([prior]), View([49]), [0], View([1]), [0]));
+        CheckCovariance(result.Covariance, 1 / (1 / prior + 49 * 49));
+    }
+
+    [Fact]
+    public void ARepeatedExactNonunitObservationIsSingular()
+    {
+        var design = View([49]);
+        var noise = View([0]);
+        var first = Success(Linear([0], View([1]), design, [0], noise, [49]));
+        Assert.Equal(0, first.Covariance[0, 0]);
+        var repeated = Linear(first.Mean, first.Covariance.AsTensorSpan(), design, [0], noise, [49]);
+        Assert.Equal(ConditioningStatus.SingularInnovation, repeated.Status);
+        Assert.Null(repeated.Update);
+    }
+
+    [Fact]
+    public void AnExactObservationOverridesALargePriorMeanInBothRepresentations()
+    {
+        var variance = View([1e32]);
+        var linear = Success(Linear([1e16], variance, View([1]), [0], View([0]), [1]));
+        var joint = Success(Joint([1e16], variance, variance, [1e16], variance, [1]));
+        var nonunit = Success(Linear([1e16], variance, View([49]), [0], View([0]), [49]));
+        foreach (var result in new[] { linear, joint, nonunit })
+        {
+            Assert.Equal(1, result.Mean[0], Tolerance);
+            Assert.Equal(0, result.Covariance[0, 0]);
+        }
+    }
+
+    [Fact]
+    public void CancellingOffsetPreservesTheObservationAndItsDensity()
+    {
+        var unit = View([1]);
+        var linear = Success(Linear([1e16], unit, unit, [-1e16], unit, [1]));
+        var joint = Success(Joint([1e16], unit, unit, [0], View([2]), [1]));
+        Assert.Equal(1, linear.Residual[0]);
+        Assert.Equal(-0.5 * (Math.Log(4 * Math.PI) + 0.5), linear.LogDensity, Tolerance);
+        Assert.Equal(joint.LogDensity, linear.LogDensity, Tolerance);
+    }
+
+    [Fact]
+    public void SubnormalErrorVarianceKeepsTheSignalInTheInnovation()
+    {
+        // Change observation units by 2⁻⁵³⁷. The noise still fits in a double, but the signal variance alone does not.
+        var scale = Math.ScaleB(1, -537);
+        var design = View([0.5 * scale]);
+        var noise = View([double.Epsilon]);
+        var result = Success(Linear([0], View([1]), design, [0], noise, [0.5 * scale]));
+        Assert.Equal(0.5 * scale, result.Residual[0]);
+        Assert.Equal(0.2, result.Mean[0], Tolerance);
+        CheckCovariance(result.Covariance, 0.8);
+        Assert.Equal(-0.5 * (Math.Log(2.5 * Math.PI) + 0.2) - Math.Log(scale), result.LogDensity, Tolerance);
+        var only = LinearCovariance(View([1]), design, noise);
+        Assert.Equal(ConditioningStatus.Success, only.Status);
+        CheckCovariance(only.Covariance, 0.8);
+    }
+
+    [Fact]
+    public void ASubnormalRowRetainsItsCorrelationWithAnUnscaledRow()
+    {
+        // Change the first observation's units in the 15/16 example. Only its variance is subnormal.
+        var scale = Math.ScaleB(1, -538);
+        var design = View([scale, 1], 2);
+        var noise = View([double.Epsilon, scale, scale, 3], 2);
+        var result = Success(Linear([1], View([1]), design, [scale, -1], noise, [3 * scale, -1]));
+        Assert.Equal(new[] { scale, -1 }, result.Residual);
+        Assert.Equal(15.0 / 16, result.Mean[0], Tolerance);
+        CheckCovariance(result.Covariance, 11.0 / 16);
+        Assert.Equal(-3.630421427529236 - Math.Log(scale), result.LogDensity, Tolerance);
+        var only = LinearCovariance(View([1]), design, noise);
+        Assert.Equal(ConditioningStatus.Success, only.Status);
+        CheckCovariance(only.Covariance, 11.0 / 16);
     }
 
     [Theory]
