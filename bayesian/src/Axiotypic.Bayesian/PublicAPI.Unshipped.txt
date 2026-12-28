@@ -1,4 +1,18 @@
 #nullable enable
+Axiotypic.Bayesian.CompiledModel.EstimateEvidence(int draws, ulong seed, string! transformation, double minimumEffectiveSampleSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ModelEvidence!
+Axiotypic.Bayesian.EvidenceBatch
+Axiotypic.Bayesian.EvidenceBatch.LogIncrement.get -> double
+Axiotypic.Bayesian.EvidenceBatch.LogIncrementStandardError.get -> double
+Axiotypic.Bayesian.EvidenceBatch.Name.get -> string!
+Axiotypic.Bayesian.EvidenceBatch.Passed.get -> bool
+Axiotypic.Bayesian.EvidenceBatch.Weights.get -> Axiotypic.Bayesian.WeightCheck!
+Axiotypic.Bayesian.ModelEvidence
+Axiotypic.Bayesian.ModelEvidence.Batches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.EvidenceBatch!>!
+Axiotypic.Bayesian.ModelEvidence.LogEvidence.get -> double
+Axiotypic.Bayesian.ModelEvidence.LogEvidenceStandardError.get -> double
+Axiotypic.Bayesian.ModelEvidence.Passed.get -> bool
+Axiotypic.Bayesian.ModelEvidence.ProbabilityAgainst(Axiotypic.Bayesian.ModelEvidence! other, double priorProbability) -> double?
+Axiotypic.Bayesian.ModelEvidence.Transformation.get -> string!
 Axiotypic.Bayesian.MonteCarloPrecision
 Axiotypic.Bayesian.MonteCarloPrecision.EffectiveSampleSize.get -> double
 Axiotypic.Bayesian.MonteCarloPrecision.Estimate.get -> double
@@ -417,3 +431,5 @@ Axiotypic.Bayesian.Sampling.NutsTrajectory.Build(Axiotypic.Bayesian.Sampling.Lea
 Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> Axiotypic.Bayesian.Sampling.NutsTransition!
 Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.Sampling.NutsTransition!
 Axiotypic.Bayesian.Sampling.SamplingRecord.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+static Axiotypic.Bayesian.RegressionExpressions.PopulationMean(this Axiotypic.Modeling.Plans.BoundPopulation! population, Axiotypic.Bayesian.CoefficientExpr! coefficients, Axiotypic.Bayesian.Expr? newGroupEffect = null, Axiotypic.Bayesian.Expr? freshEffects = null) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.RegressionExpressions.PopulationMeanFromLogits(this Axiotypic.Modeling.Plans.BoundPopulation! population, Axiotypic.Bayesian.Expr! logits, Axiotypic.Bayesian.Expr? newGroupEffect = null, Axiotypic.Bayesian.Expr? freshEffects = null) -> Axiotypic.Bayesian.Expr!

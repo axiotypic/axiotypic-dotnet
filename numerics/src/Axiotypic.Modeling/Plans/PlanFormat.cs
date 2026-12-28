@@ -22,6 +22,8 @@ internal static class PlanFormat
 
     private static readonly SavedFormat s_format = new("axiotypic.analysis-plan", 2);
 
+    private static readonly SavedFormat s_populationFormat = new("axiotypic.analysis-plan", 3);
+
     // The same bytes on every system, so the line ends do not depend on it.
     private static readonly JsonWriterOptions s_options = SavedJson.Options with { Indented = true, IndentSize = 2, NewLine = "\n" };
 
@@ -114,7 +116,7 @@ internal static class PlanFormat
     {
         var formula = plan.Description;
         writer.WriteStartObject();
-        s_format.Write(writer);
+        (plan.Population is null ? s_format : s_populationFormat).Write(writer);
         writer.WriteString("id", plan.Id);
 
         writer.WriteStartObject("response");
@@ -192,6 +194,28 @@ internal static class PlanFormat
         }
 
         writer.WriteEndArray();
+        if (plan.Population is { } population)
+        {
+            writer.WriteStartObject("population");
+            writer.WriteString("id", population.Id);
+            writer.WriteString("source", population.Source);
+            writer.WriteString("unit", population.Unit);
+            writer.WriteString("prediction", SavedWord.Of(population.Prediction));
+            writer.WriteBoolean("allowExtrapolation", population.AllowsExtrapolation);
+            writer.WriteStartArray("cells");
+            foreach (var cell in population.Cells)
+            {
+                writer.WriteStartObject();
+                WriteProfile("profile", cell.Profile);
+                writer.WriteNumber("trials", cell.Trials);
+                writer.WriteString("group", SavedWord.Of(cell.Group));
+                writer.WriteEndObject();
+            }
+
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+
         writer.WriteEndObject();
 
         void WriteCounts(string role, CountColumn column)
@@ -282,14 +306,19 @@ internal static class PlanFormat
     private static AnalysisPlan Read(ReadOnlySpan<byte> text, SavedFileLimits limits)
     {
         var root = SavedField.Parse(text, limits.MaxDepth, "$", "the plan");
-        var version = s_format.Check(root);
+        var version = s_populationFormat.Check(root);
         if (version == 1)
         {
             root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands");
         }
-        else
+        else if (version == 2)
         {
             root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands", "methods");
+        }
+        else
+        {
+            root.CheckObject("format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands",
+                "methods", "population");
         }
 
         var id = root.Required("id");
@@ -322,11 +351,39 @@ internal static class PlanFormat
         }
 
         var methodIds = new HashSet<string>(StringComparer.Ordinal);
-        return plan.WithChecked(root.Required("methods").Items(item =>
+        plan = plan.WithChecked(root.Required("methods").Items(item =>
         {
             var method = ReadMethod(item);
             return Valid(item, () => AnalysisPlan.CheckMethod(method, methodIds.Add(method.Id), ids.Contains));
         }));
+        if (version == 3)
+        {
+            var field = root.Required("population");
+            var population = ReadPopulation(field, plan.Description);
+            plan = Valid(field, () => plan.WithPopulation(population));
+        }
+
+        return plan;
+    }
+
+    private static PopulationTarget ReadPopulation(SavedField field, PlanFormula formula)
+    {
+        field.CheckObject("id", "source", "unit", "prediction", "allowExtrapolation", "cells");
+        var id = field.Required("id").NonblankText();
+        var source = field.Required("source").NonblankText();
+        var unit = field.Required("unit").NonblankText();
+        var prediction = SavedWord.Read<PopulationPrediction>(field.Required("prediction"));
+        var allow = field.Required("allowExtrapolation").Boolean();
+        var cells = field.Required("cells").Items(item =>
+        {
+            item.CheckObject("profile", "trials", "group");
+            var profile = ReadProfile(item.Required("profile"), formula);
+            var trials = item.Required("trials").Integer<int>();
+            var group = SavedWord.Read<PopulationGroup>(item.Required("group"));
+            return Valid(item, () => new PopulationCell(profile, trials, group));
+        });
+        var population = Valid(field, () => PopulationTarget.Create(id, source, unit, prediction, cells));
+        return allow ? population.AllowExtrapolation() : population;
     }
 
     private static RegressionFormula ReadFormula(SavedField root, int maxColumns)
@@ -410,28 +467,28 @@ internal static class PlanFormat
         field.CheckObject("id", "kind", "first", "second", "allowExtrapolation");
         RequireWord(field.Required("kind"), LogOddsRatio);
         var id = field.Required("id").NonblankText();
-        var first = ReadProfile(field.Required("first"));
-        var second = ReadProfile(field.Required("second"));
+        var first = ReadProfile(field.Required("first"), formula);
+        var second = ReadProfile(field.Required("second"), formula);
         var allow = field.Required("allowExtrapolation").Boolean();
         var estimand = Valid(field, () => Estimand.LogOddsRatio(id, first, second));
         return allow ? estimand.AllowExtrapolation() : estimand;
+    }
 
-        Profile ReadProfile(SavedField place)
+    private static Profile ReadProfile(SavedField place, PlanFormula formula)
+    {
+        var profile = Profile.Empty;
+        foreach (var (name, value) in place.Members())
         {
-            var profile = Profile.Empty;
-            foreach (var (name, value) in place.Members())
+            if (formula.Find(name) is not { } input)
             {
-                if (formula.Find(name) is not { } input)
-                {
-                    throw SavedFileError.Load(SavedFileError.UnknownField, $"The formula has no input for a value at {place.Path}.");
-                }
-
-                profile = profile.Find(name) is null ? profile.With(name, input.ReadValue(value))
-                    : throw SavedFileError.Load(SavedFileError.RepeatedField, $"An input has two values at {place.Path}.");
+                throw SavedFileError.Load(SavedFileError.UnknownField, $"The formula has no input for a value at {place.Path}.");
             }
 
-            return profile;
+            profile = profile.Find(name) is null ? profile.With(name, input.ReadValue(value))
+                : throw SavedFileError.Load(SavedFileError.RepeatedField, $"An input has two values at {place.Path}.");
         }
+
+        return profile;
     }
 
     private static MethodSpec ReadMethod(SavedField field)

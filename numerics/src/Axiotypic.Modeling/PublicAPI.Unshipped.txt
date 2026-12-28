@@ -455,6 +455,40 @@ static Axiotypic.Modeling.Plans.RunRequest.Replay(Axiotypic.Modeling.Plans.RunRe
 static Axiotypic.Modeling.Plans.RunRequest.Replicate(Axiotypic.Modeling.Plans.RunRecord! original, ulong seed, string! evidence) -> Axiotypic.Modeling.Plans.RunRequest!
 static Axiotypic.Modeling.Plans.SampleRule.RequireComplete(string! keyColumn) -> Axiotypic.Modeling.Plans.SampleRule!
 static Axiotypic.Modeling.Plans.StudyData.FromFrame(string! studyId, string! revision, Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.Plans.StudyData!
+Axiotypic.Modeling.Plans.AnalysisPlan.Population.get -> Axiotypic.Modeling.Plans.PopulationTarget?
+Axiotypic.Modeling.Plans.AnalysisPlan.WithPopulation(Axiotypic.Modeling.Plans.PopulationTarget! population) -> Axiotypic.Modeling.Plans.AnalysisPlan!
+Axiotypic.Modeling.Plans.BoundAnalysis.Population.get -> Axiotypic.Modeling.Plans.BoundPopulation?
+Axiotypic.Modeling.Plans.BoundPopulation
+Axiotypic.Modeling.Plans.BoundPopulation.Design.get -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Modeling.Plans.BoundPopulation.IsExtrapolation.get -> bool
+Axiotypic.Modeling.Plans.BoundPopulation.RequireSameTarget(Axiotypic.Modeling.Plans.BoundPopulation! other) -> void
+Axiotypic.Modeling.Plans.BoundPopulation.Specification.get -> Axiotypic.Modeling.RegressionSpec!
+Axiotypic.Modeling.Plans.BoundPopulation.Support.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Plans.ProfileSupport!>!
+Axiotypic.Modeling.Plans.BoundPopulation.Target.get -> Axiotypic.Modeling.Plans.PopulationTarget!
+Axiotypic.Modeling.Plans.PlanPart.Population = 9 -> Axiotypic.Modeling.Plans.PlanPart
+Axiotypic.Modeling.Plans.PopulationCell
+Axiotypic.Modeling.Plans.PopulationCell.Group.get -> Axiotypic.Modeling.Plans.PopulationGroup
+Axiotypic.Modeling.Plans.PopulationCell.PopulationCell(Axiotypic.Modeling.Profile! profile, int trials, Axiotypic.Modeling.Plans.PopulationGroup group = Axiotypic.Modeling.Plans.PopulationGroup.Fitted) -> void
+Axiotypic.Modeling.Plans.PopulationCell.Profile.get -> Axiotypic.Modeling.Profile!
+Axiotypic.Modeling.Plans.PopulationCell.Trials.get -> int
+Axiotypic.Modeling.Plans.PopulationGroup
+Axiotypic.Modeling.Plans.PopulationGroup.AverageOverGroups = 2 -> Axiotypic.Modeling.Plans.PopulationGroup
+Axiotypic.Modeling.Plans.PopulationGroup.Fitted = 0 -> Axiotypic.Modeling.Plans.PopulationGroup
+Axiotypic.Modeling.Plans.PopulationGroup.NewGroup = 1 -> Axiotypic.Modeling.Plans.PopulationGroup
+Axiotypic.Modeling.Plans.PopulationPrediction
+Axiotypic.Modeling.Plans.PopulationPrediction.ExpectedSuccesses = 1 -> Axiotypic.Modeling.Plans.PopulationPrediction
+Axiotypic.Modeling.Plans.PopulationPrediction.ProbabilityPerTrial = 0 -> Axiotypic.Modeling.Plans.PopulationPrediction
+Axiotypic.Modeling.Plans.PopulationTarget
+Axiotypic.Modeling.Plans.PopulationTarget.AllowExtrapolation() -> Axiotypic.Modeling.Plans.PopulationTarget!
+Axiotypic.Modeling.Plans.PopulationTarget.AllowsExtrapolation.get -> bool
+Axiotypic.Modeling.Plans.PopulationTarget.Cells.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Plans.PopulationCell!>!
+Axiotypic.Modeling.Plans.PopulationTarget.Id.get -> string!
+Axiotypic.Modeling.Plans.PopulationTarget.Multiplier(int index) -> double
+Axiotypic.Modeling.Plans.PopulationTarget.Prediction.get -> Axiotypic.Modeling.Plans.PopulationPrediction
+Axiotypic.Modeling.Plans.PopulationTarget.Source.get -> string!
+Axiotypic.Modeling.Plans.PopulationTarget.TotalTrials.get -> long
+Axiotypic.Modeling.Plans.PopulationTarget.Unit.get -> string!
+static Axiotypic.Modeling.Plans.PopulationTarget.Create(string! id, string! source, string! unit, Axiotypic.Modeling.Plans.PopulationPrediction prediction, params Axiotypic.Modeling.Plans.PopulationCell![]! cells) -> Axiotypic.Modeling.Plans.PopulationTarget!
 static Axiotypic.Modeling.Tables.CellMask.Create(bool[]! allowed, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CellMask!
 static Axiotypic.Modeling.Tables.CodingOptions.Sum.get -> Axiotypic.Modeling.Tables.CodingOptions!
 static Axiotypic.Modeling.Tables.CodingOptions.Treatment.get -> Axiotypic.Modeling.Tables.CodingOptions!

@@ -49,12 +49,21 @@ public static partial class Mark
         where TX : notnull
         where TY : notnull
     {
+        CheckPair(x, y);
+        return new(new PairData<TX, TY>(kind, x, y));
+    }
+
+    private static void CheckPair<TX, TY>(Column<TX> x, Column<TY> y)
+        where TX : notnull
+        where TY : notnull
+    {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return x.Values.Length == y.Values.Length
-            ? new(new PairData<TX, TY>(kind, x, y))
-            : throw new ArgumentException(
+        if (x.Values.Length != y.Values.Length)
+        {
+            throw new ArgumentException(
                 $"The columns need the same length, but x has {x.Values.Length} values and y has {y.Values.Length}.",
                 nameof(y));
+        }
     }
 }

@@ -11,7 +11,9 @@ open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
+open Axiotypic.Modeling.Plans
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Regression
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Numerics.GaussianProcesses
 open Xunit
@@ -159,7 +161,58 @@ let private declareTrend () =
 
 let private fit (model: Model) = model.Sample(NutsOptions(7UL, Chains = 2, Warmup = 30, Draws = 20))
 
+let private populationPlan () =
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B" |])
+    let target =
+        PopulationTarget.Create(
+            "rate",
+            "Census 2025",
+            "visit",
+            PopulationPrediction.ProbabilityPerTrial,
+            PopulationCell(Profile.Empty.With("group", "A"), 1),
+            PopulationCell(Profile.Empty.With("group", "B"), 3)
+        )
+
+    AnalysisPlan
+        .Create("visits", Formula.Binomial("successes", "trials").On(Formula.Intercept + group))
+        .WithSample(SampleRule.RequireComplete "cell")
+        .WithPopulation(target)
+
+let private checkPopulation folder =
+    let bytes = File.ReadAllBytes(Path.Combine(folder, "population.plan.json"))
+    use stream = new MemoryStream(bytes)
+    let plan = AnalysisPlan.Load stream
+    use expected = new MemoryStream()
+    (populationPlan ()).Save expected
+    Assert.Equal<byte>(expected.ToArray(), bytes)
+
+    // This study has a different mix of trials from the C# study. The target is the same.
+    let frame = DataFrame()
+    frame.Add(Series.Create([| "a"; "b" |], name = "cell"))
+    frame.Add(Series.Create([| "A"; "B" |], name = "group"))
+    frame.Add(Series.Create([| 2; 8 |], name = "successes"))
+    frame.Add(Series.Create([| 10; 10 |], name = "trials"))
+    let population = plan.Bind(StudyData.FromFrame("first", "v1", frame), RunRequest.Original 1UL).Population |> nonNull
+    let fit = GeneralizedLinearModel.FitBinomial(population.Specification, 50, 1e-10).GetFitOrThrow()
+    Assert.Equal(0.65, (fit.EstimatePopulation population).Estimate, 1e-9)
+
+    let model = Model()
+    model.Parameter("x", Normal(0., 1.)) |> ignore
+    let prior = model.SamplePrior(2, seed = 1UL)
+    let x = prior["x"].Draws()
+    let next = prior.Reweight((fun draw -> if draw.Draw = 0 then log 3. else 0.), smooth = false).BeginUpdate()
+    let index = (next.Fitted "x" - x[0]) / (x[1] - x[0])
+    let logits = (1. - 2. * index) * Expr.Constant(ReadOnlySpan<float> [| -log 4.; log 4. |])
+    next.Deterministic("rate", population.PopulationMeanFromLogits logits) |> ignore
+    let rate = next.Update().["rate"]
+    let draws = rate.Draws()
+    Assert.Equal(0.65, draws[0], 1e-12)
+    Assert.Equal(0.35, draws[1], 1e-12)
+    Assert.Equal(0.575, rate.Summary().Mean, 1e-12)
+
 let private saveAll folder =
+    using (File.Create(Path.Combine(folder, "population.plan.json"))) (fun file -> (populationPlan ()).Save file)
+
     let save name (results: 'Draws -> byte array) (draws: 'Draws :> ParameterDraws) =
         using (File.Create(Path.Combine(folder, name + ".posterior"))) draws.Save
         File.WriteAllBytes(Path.Combine(folder, name + ".bits"), results draws)
@@ -205,13 +258,14 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(18, Directory.GetFiles(folder).Length))
+        Assert.Equal(19, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
     inFolder (fun folder ->
         if (sharedFolder ()).IsNone then saveAll folder
 
+        checkPopulation folder
         check<Posterior> folder "process" (predictCurve (declareProcess ()))
         check<Posterior> folder "scored" scores
         check<PriorDraws> folder "prior" results

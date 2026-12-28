@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <!-- The guide starts with a data frame. Only the tests may need Numerics. The library depends on nothing. -->
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Content Include="../../Guide.md" Link="Guide.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../src/Axiotypic.Content/README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The tests look for each example of the guide and the README in these two files, which the compiler has checked. -->
+    <Content Include="GuideExamples.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Content.FSharp.Tests/GuideExamples.fs" Link="GuideExamples.fs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

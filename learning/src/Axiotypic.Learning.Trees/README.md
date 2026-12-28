@@ -6,6 +6,8 @@ A regression tree predicts a number. It asks a series of questions about the fea
 
 ## Fit one tree
 
+[Run the RegressionTree sample](../../samples/RegressionTree/README.md) to see how the tree handles a missing input.
+
 Here the first two rows have target 0 and the next two have target 10. A cut at 2.5 separates the groups. The last
 two rows have no feature value. Their targets teach the tree to send a missing value to the group that predicts 10.
 
@@ -63,6 +65,8 @@ To get the leaf prediction, subtract the first penalty from the magnitude of the
 the sign and divide by the row count plus the second penalty.
 
 ## Boost many trees
+
+[Run the BoostedTrees sample](../../samples/BoostedTrees/README.md) to compare one and two rounds of boosting.
 
 One small tree is a rough guess. Boosting fits a second tree to the errors that the first one leaves, a third to what is
 left then, and so on. A prediction is a starting value plus a part of each tree's correction. The learning rate is
@@ -260,6 +264,8 @@ gains.
 
 ### Save a model
 
+[Run the SavedTrees sample](../../samples/SavedTrees/README.md) to exchange a model between C# and F#.
+
 `Save` writes a file for prediction, and `BoostedTreesRegressionModel.Load` reads it. A loaded model gives exactly the
 same predictions. The file does not hold the training rows, but it holds numbers made from them:
 
@@ -272,6 +278,8 @@ So the file says `derived` under [training data](../../../docs/saved-files.md#tr
 reports it. Treat such a file with the care that the training data need. It leaves out the early stopping report.
 
 ## Explain a prediction with TreeSHAP
+
+[Run the TreeShap sample](../../samples/TreeShap/README.md) to check both contributions against the reference mean.
 
 Why does the [two-tree model](#boost-many-trees) predict 8.75 for the last row? It predicts 5 on average over
 the four rows in `x`. Its only input explains the difference of +3.75. For the first row that same input contributes

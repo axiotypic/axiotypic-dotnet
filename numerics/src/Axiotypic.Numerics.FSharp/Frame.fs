@@ -70,3 +70,33 @@ module Frame =
     let members group (groups: FrameGroups) = groups.Members(group)
 
     let summarize (summaries: GroupSummary list) (groups: FrameGroups) = groups.Summarize(List.toArray summaries)
+
+    let appendRows (second: IReadOnlyDataFrame) (frame: IReadOnlyDataFrame) = frame.AppendRows(second)
+
+    let join
+        kind
+        relationship
+        maxRows
+        (leftKey: ColumnRef<'T>)
+        (rightKey: ColumnRef<'T>)
+        (right: IReadOnlyDataFrame)
+        (left: IReadOnlyDataFrame)
+        =
+        left.Join(right, leftKey, rightKey, kind, relationship, maxRows)
+
+    let joinWithPositions
+        kind
+        relationship
+        maxRows
+        (leftKey: ColumnRef<'T>)
+        (rightKey: ColumnRef<'T>)
+        (right: IReadOnlyDataFrame)
+        (left: IReadOnlyDataFrame)
+        =
+        left.JoinWithPositions(right, leftKey, rightKey, kind, relationship, maxRows)
+
+    let pivotLonger namesTo valuesTo (columns: ColumnRef<'T> list) (frame: IReadOnlyDataFrame) =
+        frame.PivotLonger(namesTo, valuesTo, List.toArray columns)
+
+    let pivotWider (namesFrom: ColumnRef<string>) (valuesFrom: ColumnRef<'T>) maxColumns (frame: IReadOnlyDataFrame) =
+        frame.PivotWider(namesFrom, valuesFrom, maxColumns)

@@ -1,0 +1,237 @@
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/ParametricBootstrapTest.cs b/numerics/src/Axiotypic.Numerics.Regression/ParametricBootstrapTest.cs
+index a6adf21f..816ae519 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/ParametricBootstrapTest.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/ParametricBootstrapTest.cs
+@@ -141,4 +141,5 @@ RegressionFit FitResiduals(RegressionSpec spec)
+         Parallel.For(0, replicates, options, i =>
+         {
++            using var body = RefitProbe.Body?.Invoke("fixed");
+             cancellation.Check();
+             // Use a separate seed domain from inference and an independent child per replicate.
+@@ -171,8 +172,11 @@ private static ParametricBootstrapReplicate Refit(RegressionFit reduced, Regress
+                 reduced is GaussianFit gaussian ? gaussian.ResidualStandardDeviation : 1, rng, cancellation);
+             var offset = noiseOnly ? null : spec.Offset;
++            RefitProbe.Mark?.Invoke("fit");
+             var a = BootstrapRefits.Fit(spec.WithResponse(response, offset), noiseOnly, false, reducedRefits, index,
+                 cancellation, checkColumns: false);
+             small = a.Status;
++            RefitProbe.Mark?.Invoke("between");
+             cancellation.Check();
++            RefitProbe.Mark?.Invoke("full");
+             var b = BootstrapRefits.Fit(full.WithResponse(response, offset), noiseOnly, false, fullRefits, index,
+                 cancellation, checkColumns: false);
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs b/numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs
+index 896da279..861a4d25 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs
+@@ -99,4 +99,5 @@ private static ParametricBootstrapTest CompareCore(MixedModelFit reduced, MixedM
+         Parallel.For(0, replicates, options, i =>
+         {
++            using var body = RefitProbe.Body?.Invoke("mixed");
+             cancellationToken.ThrowIfCancellationRequested();
+             var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionMixedBootstrap, job: i);
+@@ -187,7 +188,10 @@ private static ParametricBootstrapReplicate RefitMixed(MixedModelFit reduced, Mi
+
+             var response = Simulate(spec.Response, means, scale, rng, cancellation);
++            RefitProbe.Mark?.Invoke("fit");
+             var a = Refit(reduced, response, spec.Offset, reducedRefits, index, cancellationToken);
+             small = a.Status;
++            RefitProbe.Mark?.Invoke("between");
+             cancellation.Check();
++            RefitProbe.Mark?.Invoke("full");
+             var b = Refit(full, response, spec.Offset, fullRefits, index, cancellationToken);
+             large = b.Status;
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/PairsBootstrap.cs b/numerics/src/Axiotypic.Numerics.Regression/PairsBootstrap.cs
+index 1c37012b..fb05fb70 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/PairsBootstrap.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/PairsBootstrap.cs
+@@ -133,4 +133,5 @@ internal static PairsBootstrap ConfidenceIntervalsCore(RegressionFit fit, int re
+         Parallel.For(0, samples.Length, options, i =>
+         {
++            using var body = RefitProbe.Body?.Invoke("pairs");
+             cancellation.Check();
+             // PAIR occupies a separate Philox seed domain from parametric bootstrap and Bayesian sampling.
+@@ -148,4 +149,5 @@ internal static PairsBootstrap ConfidenceIntervalsCore(RegressionFit fit, int re
+         Parallel.For(0, jackknife.Length, options, omitted =>
+         {
++            using var body = RefitProbe.Body?.Invoke("delete");
+             cancellation.Check();
+             var indices = new int[n - 1];
+@@ -405,6 +407,8 @@ private static (PairsBootstrapReplicate Replicate, Differences? Differences) Ref
+         {
+             // If the fit to all the rows keeps the digits that the offsets take from the response, these do too.
++            RefitProbe.Mark?.Invoke("beforeFit");
+             cancellation.Check();
+             var rows = spec.SelectRows(indices);
++            RefitProbe.Mark?.Invoke("fit");
+             var fit = BootstrapRefits.Fit(rows, true, restore, capture, index, cancellation, deleteOne);
+             status = fit.Status;
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/BootstrapRefits.cs b/numerics/src/Axiotypic.Numerics.Regression/BootstrapRefits.cs
+index aa2ae038..aff22d26 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/BootstrapRefits.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/BootstrapRefits.cs
+@@ -101,4 +101,5 @@ internal static FitResult<RegressionFit> Fit(RegressionSpec spec, bool correct,
+             record!.Complete(result);
+             (deleteOne ? capture._jackknife : capture._replicates)[index] = record;
++            RefitProbe.Mark?.Invoke("published");
+         }
+
+@@ -119,4 +120,5 @@ internal FitResult<MixedModelFit> FitMixed(RegressionSpec spec, int? index, Canc
+         {
+             _replicates[i] = result.Record;
++            RefitProbe.Mark?.Invoke("published");
+         }
+         else
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs b/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+index 241705f1..b3b29640 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+@@ -180,4 +180,5 @@ internal static RegressionPermutationTest CompareCore(RegressionFit reduced, Reg
+         Parallel.For(0, statistics.Length, options, () => new int[n], (index, _, order) =>
+         {
++            using var body = RefitProbe.Body?.Invoke(reduced is CountFit ? "score" : "gaussian");
+             cancellation.Check();
+             // Every index has its own stream or mixed-radix permutation, independent of scheduling.
+@@ -200,6 +201,9 @@ internal static RegressionPermutationTest CompareCore(RegressionFit reduced, Reg
+             try
+             {
++                RefitProbe.Mark?.Invoke("beforeEvaluation");
+                 cancellation.Check();
++                RefitProbe.Mark?.Invoke("evaluation");
+                 var value = evaluate(order);
++                RefitProbe.Mark?.Invoke("evaluated");
+                 statistics[index] = reduced is CountFit && !double.IsFinite(value) ? double.NaN : value;
+             }
+@@ -391,5 +395,8 @@ LeastSquaresResult Solve(FixedDesign design)
+                 _cancellation.Check();
+                 _solveStarted?.Invoke();
+-                return design.Solve(design.Shifts ? shifted : values);
++                RefitProbe.Mark?.Invoke("solve");
++                var result = design.Solve(design.Shifts ? shifted : values);
++                RefitProbe.Mark?.Invoke("solved");
++                return result;
+             }
+         }
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs b/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
+index 415363de..f0def6ab 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs
+@@ -97,5 +97,9 @@ internal enum FitTrial { Count, Objective, Mode }
+ internal readonly struct FitCancellation(CancellationToken token, Action<FitTrial>? started = null)
+ {
+-    internal void Check() => token.ThrowIfCancellationRequested();
++    internal void Check()
++    {
++        RefitProbe.Mark?.Invoke("check");
++        token.ThrowIfCancellationRequested();
++    }
+
+     internal void CheckRow(int row)
+@@ -110,4 +114,5 @@ internal void Start(FitTrial trial)
+     {
+         Check();
++        RefitProbe.Mark?.Invoke("trial");
+         started?.Invoke(trial);
+     }
+@@ -602,5 +607,7 @@ private double Evaluate(ReadOnlySpan<double> beta, bool update, out double logMa
+         try
+         {
++            RefitProbe.Mark?.Invoke("startFactor");
+             var factor = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [_n, _p]));
++            RefitProbe.Mark?.Invoke("factored");
+             _cancellation.Check();
+             return factor;
+@@ -622,5 +629,7 @@ private bool NewtonStep(Span<double> direction)
+
+         // Solve for an increment, keeping the offset out of the working response.
++        RefitProbe.Mark?.Invoke("solve");
+         svd.Solve(_working, direction);
++        RefitProbe.Mark?.Invoke("solved");
+         if (_tailScore.AsSpan().IndexOfAnyExcept(0d) < 0)
+         {
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/CountScore.cs b/numerics/src/Axiotypic.Numerics.Regression/CountScore.cs
+index b1542a3d..ec367d51 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/CountScore.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/CountScore.cs
+@@ -77,4 +77,9 @@ internal double Evaluate(int[]? order = null)
+         for (var i = 0; i < rows.Length; i++)
+         {
++            if (i == 1)
++            {
++                RefitProbe.Mark?.Invoke("countScore");
++            }
++
+             var residual = rows[order is null ? i : order[i]].Score;
+             for (var j = 0; j < p; j++)
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs b/numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs
+index 7d3a47b9..59eb66a8 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs
+@@ -594,5 +594,7 @@ private double Counts(ReadOnlySpan<double> rotated, Span<double> gradient)
+
+             _cancellation.Check();
++            RefitProbe.Mark?.Invoke("solve");
+             system.Solve(step, trial);
++            RefitProbe.Mark?.Invoke("solved");
+             _cancellation.Check();
+             var decrement = TensorPrimitives.Dot<double>(step, trial);
+diff --git a/numerics/src/Axiotypic.Numerics.Regression/SparseMixedSystem.cs b/numerics/src/Axiotypic.Numerics.Regression/SparseMixedSystem.cs
+index b0209138..d8cd027a 100644
+--- a/numerics/src/Axiotypic.Numerics.Regression/SparseMixedSystem.cs
++++ b/numerics/src/Axiotypic.Numerics.Regression/SparseMixedSystem.cs
+@@ -72,4 +72,5 @@ internal override void Solve(ReadOnlySpan<double> right, Span<double> result)
+         }
+
++        RefitProbe.Mark?.Invoke("mixedSolve");
+         for (var j = Order - 1; j >= 0; j--)
+         {
+diff --git a/numerics/src/Axiotypic.Numerics/LinearAlgebra/SvdFactorization.cs b/numerics/src/Axiotypic.Numerics/LinearAlgebra/SvdFactorization.cs
+index 0d3436bb..57e3c7f8 100644
+--- a/numerics/src/Axiotypic.Numerics/LinearAlgebra/SvdFactorization.cs
++++ b/numerics/src/Axiotypic.Numerics/LinearAlgebra/SvdFactorization.cs
+@@ -33,4 +33,5 @@ private SvdFactorization(int rows, int columns, double[] work)
+         var height = Math.Max(rows, columns);
+         var right = Jacobi.Identity(count);
++        RefitProbe.Mark?.Invoke("factor");
+         _norms = JacobiSvd.Decompose(work, height, count, right);
+         _values = Values(_norms);
+@@ -200,4 +201,9 @@ internal void SolveWithRank(ReadOnlySpan<double> rightHandSide, Span<double> des
+             for (var j = 0; j < rank; j++)
+             {
++                if (j == 0)
++                {
++                    RefitProbe.Mark?.Invoke("countSolve");
++                }
++
+                 var u = _u.AsSpan(j * RowCount, RowCount);
+                 weights[j] = Divide(SpectralProduct.Dot(u, rightHandSide), _norms[j]);
+diff --git a/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs b/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
+index 765d1bdd..561fa477 100644
+--- a/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
++++ b/numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
+@@ -799,4 +799,5 @@ private double[] SolveAndRefine(ReadOnlySpan<double> response, Span<double> corr
+     {
+         var weights = _qr.Solve(response);
++        RefitProbe.Mark?.Invoke("gaussianSolve");
+         // A large residual is nearly orthogonal to the columns. Projecting it through
+         // rounded reflectors can swamp the correction. Accumulate Aᵀ(b - A x) using
+diff --git a/numerics/src/Axiotypic.Numerics/RefitProbe.cs b/numerics/src/Axiotypic.Numerics/RefitProbe.cs
+new file mode 100644
+index 00000000..0df5a159
+--- /dev/null
++++ b/numerics/src/Axiotypic.Numerics/RefitProbe.cs
+@@ -0,0 +1,14 @@
++// Licensed to Indelvi under one or more agreements.
++// Indelvi licenses this file to you under the MIT license.
++
++using System.Runtime.CompilerServices;
++
++[assembly: InternalsVisibleTo("Stops")]
++
++namespace Axiotypic.Numerics;
++
++internal static class RefitProbe
++{
++    internal static Func<string, IDisposable>? Body { get; set; }
++    internal static Action<string>? Mark { get; set; }
++}

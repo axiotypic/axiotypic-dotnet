@@ -1,0 +1,175 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Text;
+using Axiotypic.Content;
+using Axiotypic.Numerics;
+using Axiotypic.Processes;
+
+namespace Axiotypic.Guides;
+
+/// <summary>
+/// Checks <c>content/Guide.md</c> and the README of the package. The compiler checks each C# and F# example, because it is also in
+/// <c>GuideExamples.cs</c> or <c>GuideExamples.fs</c>. The F# tests of the family compare the output of the F# examples.
+/// </summary>
+public sealed class GuideTests
+{
+    // The other blocks of the guide hold code or commands.
+    private static readonly string[] s_outputFences = ["text", "markdown", "html"];
+
+    [Theory]
+    [InlineData("Guide.md", "csharp", "GuideExamples.cs")]
+    [InlineData("Guide.md", "fsharp", "GuideExamples.fs")]
+    [InlineData("README.md", "csharp", "GuideExamples.cs")]
+    [InlineData("README.md", "fsharp", "GuideExamples.fs")]
+    public void EveryExampleIsInTheSourceThatTheCompilerChecks(string page, string language, string file)
+    {
+        var source = GuidePage.ReadLines(file);
+        var examples = GuidePage.Read(page).Where(block => block.Fence == language && !IsForInteractive(block)).ToArray();
+
+        Assert.NotEmpty(examples);
+        Assert.All(examples, example => Assert.True(
+            GuidePage.Holds(source, example.Lines), $"The example at line {example.Line} of {page} is not in {file}:\n{example.Text}"));
+    }
+
+    [Fact]
+    public void BothLanguagesHaveEachExample()
+    {
+        string[] fences = [.. GuidePage.Blocks.Where(block => !IsForInteractive(block)).Select(block => block.Fence).Where(fence => fence is "csharp" or "fsharp")];
+
+        Assert.All(fences.Chunk(2), pair => Assert.Equal(["csharp", "fsharp"], pair));
+    }
+
+    [Fact]
+    public void ABlockThatDiffersFromTheSourceIsFound()
+    {
+        string[] source = ["using System;", "    {", "        a();", "", "        b();", "    }"];
+
+        Assert.True(GuidePage.Holds(source, ["using System;", "", "a();", "", "b();"]));
+        Assert.False(GuidePage.Holds(source, ["using System.IO;", "", "a();"]));
+        Assert.False(GuidePage.Holds(source, ["a();", "b();"]));
+        Assert.False(GuidePage.Holds(source, ["a();", "", "    b();"]));
+        Assert.False(GuidePage.Holds(source, ["b", "}"]));
+    }
+
+    [Fact]
+    public void TheGuideShowsWhatEachExampleWrites() => InNewDirectory(() =>
+    {
+        DataFrame trial = [Series.Create([5, 10, 20], name: "Dose"), Series.Create([9.5, 23.7, 41.25], name: "Response")];
+        var figure = new ImageBlock("The response rises with the dose.", ImageSource.Svg(image => image.Write("<svg/>"u8))) { Title = "Response by dose" };
+        _ = Directory.CreateDirectory("docs");
+
+        string[] written =
+        [
+            Written(examples => examples.PrintAFrame()),
+            Written(examples => examples.WriteAReport(trial)),
+            Saved("docs/report.md", GuideExamples.SaveImages),
+            Written(examples => examples.ShowAFigure(figure)).Replace(
+                Path.GetFullPath("figures/response-by-dose.html"), "/home/ann/figures/response-by-dose.html", StringComparison.Ordinal),
+            Written(examples => examples.DescribeAType()),
+            Written(examples => examples.WriteATable()),
+            Written(examples => examples.TitleATable([("North", 12, 24.816667), ("South", 9, 19.5)])),
+            Written(examples => examples.FormatAType()),
+            Written(examples => examples.AddToAType(trial)),
+            Written(examples => examples.WriteMarkup()),
+        ];
+
+        Assert.Equal(
+            GuidePage.Blocks.Where(block => s_outputFences.Contains(block.Fence) && !IsForInteractive(block)).Select(block => block.Text),
+            written);
+        Assert.StartsWith("<svg ", File.ReadAllText("docs/images/response-by-dose.svg"), StringComparison.Ordinal);
+        Assert.Equal("Response by dose\nThe response rises with the dose.\n", Written(examples => examples.SaveNoFigure(figure)));
+    });
+
+    [Fact]
+    public void TheReadmeShowsWhatItsExampleWrites() =>
+        Assert.Equal(
+            Assert.Single(GuidePage.Read("README.md"), block => block.Fence is "markdown").Text,
+            Written(examples => examples.WriteTheReadme()));
+
+    /// <summary>No other handle can be open, or this way to open the file fails.</summary>
+    [Fact]
+    public void TheSavedPageIsCompleteAndAnotherProgramCanOpenIt() => InNewDirectory(() =>
+    {
+        GuideExamples.SaveAPage([Series.Create([5, 10], name: "Dose")]);
+
+        using var file = new FileStream("report.html", FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var reader = new StreamReader(file);
+        var page = reader.ReadToEnd();
+        Assert.StartsWith("<!DOCTYPE html>", page, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("<h1>Dose study</h1>", page, StringComparison.Ordinal);
+        Assert.EndsWith("</html>", page.TrimEnd(), StringComparison.Ordinal);
+    });
+
+    /// <summary>
+    /// Types the F# Interactive examples of the guide into <c>dotnet fsi</c>. Only the lines that name packages differ, because a
+    /// test cannot need the network.
+    /// </summary>
+    [Fact]
+    [Trait("Tier", "Functional")]
+    public async Task InteractiveShowsContentAndLeavesAListAlone()
+    {
+        string[] references = ["System.Numerics.Tensors", "Axiotypic.Core", "Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Numerics"];
+        var input = new StringBuilder().Append(CultureInfo.InvariantCulture, $"#I @\"{AppContext.BaseDirectory.TrimEnd('\\', '/')}\"\n");
+        _ = input.AppendJoin("", references.Select(name => $"#r \"{name}.dll\"\n"));
+        var examples = GuidePage.Blocks.Where(IsForInteractive).ToArray();
+        _ = input.AppendJoin("", examples.Where(block => block.Fence is "fsharp").SelectMany(block => block.Lines)
+            .Where(line => line is not ['#', ..]).Select(line => line + "\n"))
+            .Append("#quit;;\n"); // Without this, the end of the input counts as an error.
+
+        var result = await new ProcessRunner().RunAsync(
+            new ProcessCommand("dotnet", ["fsi", "--nologo"]) { Input = input.ToString(), Timeout = TimeSpan.FromMinutes(2) },
+            TestContext.Current.CancellationToken);
+
+        // F# Interactive gives the reason in its output, which EnsureSuccess leaves out.
+        Assert.True(result.ExitCode is 0, $"{result.StandardOutput}\n{result.StandardError}");
+        var shown = string.Concat(result.StandardOutput.Split('\n').Select(line => line.TrimEnd() + "\n"));
+        var expected = Assert.Single(examples, block => block.Fence is "text").Text;
+        Assert.Contains("[1; 2; 3]", expected, StringComparison.Ordinal);
+        Assert.Contains(expected, shown.Replace("> ", "", StringComparison.Ordinal), StringComparison.Ordinal);
+    }
+
+    private static bool IsForInteractive(GuidePage.Block block) =>
+        block.Has("fsi.") || block.Has(";;") || block.Has("val it");
+
+    /// <summary>What an example writes on a machine set to German, where a number has a comma.</summary>
+    private static string Written(Action<GuideExamples> example)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+            example(new GuideExamples(output));
+            return output.ToString();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    private static string Saved(string path, Action example)
+    {
+        example();
+        return File.ReadAllText(path).ReplaceLineEndings("\n");
+    }
+
+    /// <summary>Runs a test in an empty directory, because the examples use short paths. The tests of one class never overlap.</summary>
+    private static void InNewDirectory(Action test)
+    {
+        var previous = Environment.CurrentDirectory;
+        var directory = Directory.CreateTempSubdirectory("axiotypic-guide-");
+        try
+        {
+            Environment.CurrentDirectory = directory.FullName;
+            test();
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previous;
+            directory.Delete(recursive: true);
+        }
+    }
+}
