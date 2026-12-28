@@ -12,6 +12,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class LabelTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void ADeclinedScriptStopsLayout()
     {
@@ -67,7 +69,7 @@ public class LabelTests
             .WithX(Axis.Linear().WithTitle("Dose (mg)"))
             .WithY(Axis.Linear().WithTitle("Response"));
         var figure = Figure.Single(panel);
-        var labels = figure.Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture).Labels;
+        var labels = figure.Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token).Labels;
         Assert.Contains(labels, label => label.Role == LabelRole.YTitle);
         Assert.Contains(labels, label => label.Role == LabelRole.XTick && label.Text == "-1.5");
         Assert.Contains(labels, label => label.Role == LabelRole.YTick && label.Text.Contains('-', StringComparison.Ordinal));
@@ -136,7 +138,7 @@ public class LabelTests
         var rule = Mark.RuleY(1).WithTitle("Value 漢");
         var panel = Panel.Create(rule, rule, rule.WithLineWidth(4));
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var layout = Figure.Single(panel).Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
+        var layout = Figure.Single(panel).Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(2, layout.Labels.Count(label => label.Role == LabelRole.Legend));
         Assert.Equal(["legend", "legend"], layout.Diagnostics.Select(problem => problem.Channel));
     }
@@ -149,7 +151,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NumberDecimalSeparator = ",";
         var size = new SizeD(640.5, 480);
-        var layout = figure.Prepare().Layout(size, style, culture);
+        var layout = figure.Prepare().Layout(size, style, culture, Token);
         Assert.Contains(layout.Labels, label => label.Text == "0,5");
         using var output = new MemoryStream();
         figure.Layout(size, style, culture).WriteSvg(output);

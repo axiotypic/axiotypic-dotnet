@@ -221,7 +221,7 @@ public class UtcAxisTests
     }
 
     private static PlotLayout Draw(Panel panel, CultureInfo? culture = null) =>
-        Figure.Single(panel).Prepare().Layout(new(960, 480), _style, culture ?? CultureInfo.InvariantCulture);
+        Figure.Single(panel).Prepare().Layout(new(960, 480), _style, culture ?? CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
 
     private static IEnumerable<string> Labels(PlotLayout layout) =>
         layout.Labels.Where(label => label.Role == LabelRole.XTick).Select(label => label.Text);

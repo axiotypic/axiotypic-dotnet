@@ -353,6 +353,39 @@ Use [Drawing.Raster](drawing.md#bitmaps) for owned bitmaps, drawing into caller-
 [PNG encoding](drawing.md#png-encoding). A host can use the bitmap as a static preview
 when native Chart declines a panel. Keep the exact data and chart summary available separately.
 
+### Replacing a preview
+
+Give each request its own cancellation source and pixel buffer. On the display thread, make the new request
+current before canceling the old one. Reuse a prepared figure for a resize. When the data changes, check
+the token before `Figure.Prepare()`. Preparation runs to completion. On the
+[measured scatter plot](../plot/benchmarks/Cancellation.md) it took about 1 ms. Layout took much longer.
+
+On a worker, pass the same token through layout and raster rendering. For example, with one pixel per
+logical unit and a buffer of `stride * height` bytes, the two calls in C# are
+
+```csharp
+var layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token);
+Rasterizer.RenderInto(layout.Picture, pixels, stride, cancellationToken: token);
+```
+
+The same calls in F# are
+
+```fsharp
+let layout = prepared.Layout(size, style, CultureInfo.InvariantCulture, token)
+Rasterizer.RenderInto(layout.Picture, pixels.AsSpan(), stride, cancellationToken = token)
+```
+
+`TryLayout` takes the token after the culture and before the two outputs. For the default page, call
+`figure.Layout(token)`. The figure's `ToBitmap` and `WritePng` methods pass their tokens through layout.
+Each layout call throws `OperationCanceledException` on cancellation.
+
+A canceled or failed render can leave some rows written.
+Discard that output. Wait for the worker to finish before disposing the source or reusing the buffer.
+
+On the display thread, check that the successful request is still current immediately before displaying it.
+Keep the check and the display together, with no intervening wait. A worker can finish just before cancellation
+and deliver its result after a newer one. If the display borrows the pixels, keep them until it releases them.
+
 ### Mixed SVG output
 
 Follow [Matplotlib's per-layer rasterization](https://matplotlib.org/stable/gallery/misc/rasterization_demo.html).

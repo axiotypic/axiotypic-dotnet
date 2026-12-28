@@ -219,7 +219,17 @@ public sealed class Figure
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout()
     {
-        return Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
+        return Layout(CancellationToken.None);
+    }
+
+    /// <summary>Prepares and draws the same page as <see cref="Layout()"/>, with cancellation.</summary>
+    /// <remarks>The token is checked before preparation and during layout. Preparation runs to completion.</remarks>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public PlotLayout Layout(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, cancellationToken);
     }
 
     /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>

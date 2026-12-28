@@ -12,6 +12,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class IntervalTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly SizeD _size = new(640, 480);
     private static readonly TextStyle _style = new(DejaVuSans.Regular, 12);
 
@@ -27,7 +29,7 @@ public class IntervalTests
         Assert.Equal([1, 0, 2], table.Values<int>("count"));
         Assert.Empty(table.SourceRows[1]);
         Assert.Equal([0, 2], table.SourceRows[2]);
-        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture);
+        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(["Started", "Practicing", "Complete"], layout.Labels.Where(l => l.Role == LabelRole.XTick).Select(l => l.Text));
     }
 
@@ -68,7 +70,7 @@ public class IntervalTests
         Assert.Equal([2, 3, 4, 5], table.SourceRows[1]);
         var heights = table.Values<double>("density");
         Assert.Equal(1, heights[0] + (3 * heights[1]), 1e-15);
-        var svg = XDocument.Parse(SvgFile.Write(prepared.Layout(_size, _style, CultureInfo.InvariantCulture).Picture));
+        var svg = XDocument.Parse(SvgFile.Write(prepared.Layout(_size, _style, CultureInfo.InvariantCulture, Token).Picture));
         var fill = Assert.Single(svg.Root!.Elements(), e => e.Name.LocalName == "path" && e.Attribute("fill")?.Value == "#0072b2");
         Assert.Equal(2, fill.Attribute("d")!.Value.Count(c => c == 'M'));
     }
@@ -105,7 +107,7 @@ public class IntervalTests
         var prepared = Figure.Single(Panel.Create(Mark.Histogram<int>([0, 3], bins, HistogramScale.Density))).Prepare();
         Assert.True(prepared.IsEmpty);
         Assert.Empty(prepared.GetTable("layer-1").SourceRows);
-        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture);
+        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture, Token);
         Assert.Null(layout.Panels[0].X);
         Assert.Null(layout.Panels[0].Y);
     }
@@ -117,7 +119,7 @@ public class IntervalTests
         const decimal end = 1.0000000000000001m;
         var axis = Axis.Linear().Reverse();
         var figure = Figure.Single(Plots.Line([first, first + 1], [1m, end]).WithX(axis).WithY(axis));
-        var layout = figure.Prepare().Layout(new(1200, 800), _style, CultureInfo.InvariantCulture);
+        var layout = figure.Prepare().Layout(new(1200, 800), _style, CultureInfo.InvariantCulture, Token);
         var panel = layout.Panels[0];
         var x = panel.X!;
         var y = panel.Y!;
@@ -139,14 +141,14 @@ public class IntervalTests
         var prepared = Figure.Single(Panel.Create(layer)).Prepare();
         Assert.Equal([1, 2], prepared.GetTable("layer-1").Values<int>("count"));
         Assert.Equal([start, start + 1], prepared.GetTable("layer-1").Values<long>("lower"));
-        Assert.Empty(prepared.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
+        Assert.Empty(prepared.Layout(_size, _style, CultureInfo.InvariantCulture, Token).Diagnostics);
     }
 
     [Fact]
     public void AReversedScaleMapsInteriorPositionsBackWithinTheStatedTolerance()
     {
         var panel = Plots.Line([-3.0, 7], [double.Epsilon, 3 * double.Epsilon]).WithX(Axis.Linear().Reverse());
-        var place = Figure.Single(panel).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture).Panels[0];
+        var place = Figure.Single(panel).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture, Token).Panels[0];
         for (var i = 0; i <= 100; i++)
         {
             var value = (i / 10.0) - 3;
@@ -163,16 +165,16 @@ public class IntervalTests
         var tiny = Plots.Bars(["A"], [double.Epsilon]);
         var axis = Axis.Linear(new Range<double>(0, 1));
         var prepared = Figure.Single(tiny.WithY(axis)).Prepare();
-        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture);
+        var layout = prepared.Layout(_size, _style, CultureInfo.InvariantCulture, Token);
         var warning = Assert.Single(layout.Diagnostics);
         Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
         Assert.Equal("y", warning.Channel);
         Assert.Equal(0, warning.Row);
 
         var zero = Figure.Single(Plots.Bars(["A"], [0]).WithY(axis)).Prepare();
-        Assert.Empty(zero.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
+        Assert.Empty(zero.Layout(_size, _style, CultureInfo.InvariantCulture, Token).Diagnostics);
         var clipped = Figure.Single(tiny.WithY(Axis.Linear(new Range<double>(0.1, 1)))).Prepare();
-        Assert.Empty(clipped.Layout(_size, _style, CultureInfo.InvariantCulture).Diagnostics);
+        Assert.Empty(clipped.Layout(_size, _style, CultureInfo.InvariantCulture, Token).Diagnostics);
     }
 
     [Fact]
@@ -197,7 +199,7 @@ public class IntervalTests
         var observed = Mark.Bars(["B", "C"], [1, 2]);
         foreach (var panel in new[] { Panel.Create(empty, observed), Panel.Create(observed, empty) })
         {
-            var layout = Figure.Single(panel).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture);
+            var layout = Figure.Single(panel).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture, Token);
             Assert.Equal(["B", "C"], layout.Labels.Where(l => l.Role == LabelRole.XTick).Select(l => l.Text));
         }
     }
@@ -222,8 +224,8 @@ public class IntervalTests
             Mark.Bars(["a", "b"], [2, 3]).WithTitle("Observed"),
             Mark.Points(Column.Copy(["a", "b"]), Column.Copy([2, 3])).WithTitle("Observed")).WithX(Axis.Category());
         var figure = Figure.Single(panel).WithDescription("Two observations");
-        var light = figure.Prepare().Layout(_size, _style, CultureInfo.InvariantCulture);
-        var dark = figure.WithTheme(PlotTheme.Dark).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture);
+        var light = figure.Prepare().Layout(_size, _style, CultureInfo.InvariantCulture, Token);
+        var dark = figure.WithTheme(PlotTheme.Dark).Prepare().Layout(_size, _style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(light.Panels[0].PlotArea, dark.Panels[0].PlotArea);
         Assert.Equal<PlacedLabel>(light.Labels, dark.Labels);
         Assert.Equal("Observed", Assert.Single(light.Labels, label => label.Role == LabelRole.Legend).Text);
