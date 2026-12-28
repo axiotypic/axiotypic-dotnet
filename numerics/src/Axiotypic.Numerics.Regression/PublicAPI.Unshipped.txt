@@ -8,6 +8,11 @@ Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.N
 Axiotypic.Numerics.Regression.RegressionFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?
 Axiotypic.Numerics.Regression.RobustInference.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.Regression.WaldLogit
+Axiotypic.Numerics.Regression.WaldLogitResult
+Axiotypic.Numerics.Regression.WaldLogitResult.Fit.get -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.BinomialFit!>?
+Axiotypic.Numerics.Regression.WaldLogitResult.Outcome.get -> Axiotypic.Modeling.Plans.MethodOutcome!
+const Axiotypic.Numerics.Regression.WaldLogit.Kind = "wald-logit" -> string!
 override Axiotypic.Numerics.Regression.MixedModelFit.ToString() -> string!
 override Axiotypic.Numerics.Regression.RobustInference.ToString() -> string!
 override sealed Axiotypic.Numerics.Regression.RegressionFit.ToString() -> string!
@@ -18,3 +23,5 @@ static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypi
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.BinomialFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.CountFitOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.PoissonFit!>!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.PoissonFit!>
+static Axiotypic.Numerics.Regression.WaldLogit.Plan(string! id, Axiotypic.Numerics.Regression.CountFitOptions! options, double level, params string![]! estimandIds) -> Axiotypic.Modeling.Plans.MethodSpec!
+static Axiotypic.Numerics.Regression.WaldLogit.Run(Axiotypic.Modeling.Plans.BoundAnalysis! bound, string! methodId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Regression.WaldLogitResult!

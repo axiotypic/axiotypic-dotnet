@@ -489,6 +489,79 @@ says how to run it.
 Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and likelihood ratio p-values are
 0.82390 and 0.82585.
 
+## Run logistic regression from an analysis plan
+
+An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies)
+says what to estimate before anyone sees the data. `WaldLogit.Plan` adds logistic regression to a plan, with each
+setting that can change the result. `WaldLogit.Run` fits one study with those settings. This uses the `plan`, `data`
+and `request` from that section.
+
+```csharp
+plan = plan.WithMethod(WaldLogit.Plan("wald", new CountFitOptions(), 0.95, "B-A-at-12"));
+
+var bound = plan.Bind(data, request);
+var result = WaldLogit.Run(bound, "wald");
+var run = bound.StartRun();
+run.Record(result.Outcome);
+var record = run.Finish();
+
+if (record.MethodSucceeded("wald"))
+{
+    var effect = record.Effect("wald", "B-A-at-12");
+    Console.WriteLine($"{effect.Estimate} from {effect.Lower} to {effect.Upper}");
+}
+else
+{
+    Console.WriteLine(result.Outcome.Reason);
+}
+```
+
+```fsharp
+let plan = plan.WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, "B-A-at-12"))
+
+let bound = plan.Bind(data, request)
+let result = WaldLogit.Run(bound, "wald")
+let run = bound.StartRun()
+run.Record result.Outcome
+let record = run.Finish()
+
+if record.MethodSucceeded "wald" then
+    let effect = record.Effect("wald", "B-A-at-12")
+    printfn $"{effect.Estimate} from {effect.Lower} to {effect.Upper}"
+else
+    printfn $"{result.Outcome.Reason}"
+```
+
+Each estimate is a log odds ratio. Its interval is the estimate plus and minus a quantile of the standard normal
+distribution times the standard error. The standard error is the detail `standardError` of the effect. The interval is
+an approximation, and it can be poor if there are few successes or few failures.
+
+**A study can pass the check of the plan and still have no estimate.** The check asks only whether the rows determine
+the estimand. The fit needs a value for every coefficient. A study with no rows in group C can still compare A with B,
+but it says nothing about C, so the fit refuses it. Another method of the plan can still run. `Outcome` has one of
+these values:
+
+| `Outcome.Status` | Cause | `Fit` |
+| --- | --- | --- |
+| `Succeeded` | The study has an estimate for each estimand. | The fit |
+| `Failed` | The study has no fit. `Outcome.Reason` says why. | The rejection, or null if a row has no trials |
+| `Blocked` | The check of the plan blocked the method. | Null |
+| `Canceled` | The caller canceled the token. | Null |
+
+If the fit was tried, `Outcome.Details` has the number of `iterations`, and a `fitStatus` that is the name of a
+`FitStatus`.
+
+`Run` throws `NotSupportedException` if the plan has a version or a setting of the method that this library does not
+know. A later version of the library can write such a plan. The kind of the method is `WaldLogit.Kind`, and its version
+is 1. It has these settings:
+
+| Setting | Value |
+| --- | --- |
+| `level` | The level of each interval, between 0 and 1 |
+| `maxIterations` | `CountFitOptions.MaxIterations` |
+| `tolerance` | `CountFitOptions.Tolerance` |
+| `rankTolerance` | `CountFitOptions.RankTolerance`, left out if it is null |
+
 ## Fit Poisson regression
 
 The [Poisson regression sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/PoissonRegression)
