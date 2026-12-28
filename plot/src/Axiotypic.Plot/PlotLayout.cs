@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
@@ -11,7 +12,7 @@ namespace Axiotypic.Plot;
 /// It never changes, and threads can share one. Another size needs another layout, because the size decides the ticks and the
 /// margins. A viewer that only enlarges the picture does not.
 /// </remarks>
-public sealed class PlotLayout
+public sealed class PlotLayout : IContentSource
 {
     private readonly string? _title;
     private readonly string _description;
@@ -81,6 +82,20 @@ public sealed class PlotLayout
             IdPrefix = idPrefix,
         });
     }
+
+    /// <summary>Describes the layout as an image with the title and the description of its figure.</summary>
+    /// <remarks>The image keeps the size, style and culture of this layout. To give a page the tables too, write the figure.</remarks>
+    /// <param name="options">The culture and the limits. An image needs neither.</param>
+    /// <returns>The image.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return RichContent.Create(FigureContent.Image(_title, _description, WriteSvg, RichContent.Empty));
+    }
+
+    /// <summary>Writes the title and the description of the figure as text.</summary>
+    public override string ToString() => FigureContent.Text(_title, _description);
 }
 
 /// <summary>What a text on the page is for.</summary>

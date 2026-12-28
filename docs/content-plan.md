@@ -48,11 +48,11 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
 
 ## What we have today
 
-- **A separate table layout.** [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs) aligns its own
-  columns. Bayesian and `BacktestReport` did too before stage 2, but without allowing for characters that take two
-  columns, long values or a console that is not Unicode.
-- **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
-  [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
+- **One table layout.** CommandLine, Bayesian and `BacktestReport` each had their own. All three now use the one in
+  [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), which allows for characters that take two columns,
+  long values and a console that is not Unicode.
+- **Two escapers.** `DisplayText` in Axiotypic.Content escapes characters that reverse the direction of text. `PlanText`
+  in [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
 - **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).
@@ -171,6 +171,7 @@ public abstract class ContentWriter : IDisposable
     public void WriteHeading(int level, RichText text);
     public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
     public void WriteBlock(Block block);
+    public void WriteTable<TRow>(IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns);
 
     protected abstract void WriteCore(Block block);
     public void Dispose();
@@ -365,7 +366,12 @@ These rules of the library stay:
 | `AdjustmentReport` | The verdict, and a callout for each finding |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
-figure calls `TryPrepare`, and writes the problems as text if it has any.
+figure calls `TryPrepare`, and writes the problems as text if it has any. A trimmed program keeps the `ToString()` of
+each type that it makes. So the one on a figure must not name the image, which would keep the default fonts too.
+
+A figure in a page has the size of `Figure.WriteSvg` and invariant tick labels, whatever the culture of the options.
+Its description is invariant too, and Plot cannot draw the numbers of some cultures, such as Persian. The culture
+applies to the tables in `Data`. For another size or culture, write a `PlotLayout`.
 
 Four points in the libraries need attention first:
 
@@ -383,7 +389,7 @@ Four points in the libraries need attention first:
   also equals a `double`. Plot also calculates some limits. For the single value 1.2 they are a tenth to each side, and
   no `double` equals them. Round a limit that was calculated from `double` values to the nearest `double` first.
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
-  SVG file. Stage 5 lets the content read them.
+  SVG file. Its content reads them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
   `ToString()` on `ModelRanking` and `BacktestReport` used the current culture until stage 2.
   `ToString(IFormatProvider)` stays, and uses the provider that it gets.

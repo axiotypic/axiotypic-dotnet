@@ -107,6 +107,21 @@ Axiotypic.Learning.FoldSelection.TestRows.get -> System.Collections.Generic.IRea
 Axiotypic.Learning.FoldTiming
 Axiotypic.Learning.FoldTiming.Fit.get -> System.TimeSpan
 Axiotypic.Learning.FoldTiming.Prediction.get -> System.TimeSpan
+Axiotypic.Learning.ForwardSplitSequence<T>
+Axiotypic.Learning.ForwardSplitSequence<T>.Window(int split) -> Axiotypic.Learning.ForwardWindow<T>
+Axiotypic.Learning.ForwardWindow<T>
+Axiotypic.Learning.ForwardWindow<T>.Deconstruct(out T TrainingStart, out T TrainingEnd, out T TestStart, out T TestEnd) -> void
+Axiotypic.Learning.ForwardWindow<T>.Equals(Axiotypic.Learning.ForwardWindow<T> other) -> bool
+Axiotypic.Learning.ForwardWindow<T>.ForwardWindow() -> void
+Axiotypic.Learning.ForwardWindow<T>.ForwardWindow(T TrainingStart, T TrainingEnd, T TestStart, T TestEnd) -> void
+Axiotypic.Learning.ForwardWindow<T>.TestEnd.get -> T
+Axiotypic.Learning.ForwardWindow<T>.TestEnd.init -> void
+Axiotypic.Learning.ForwardWindow<T>.TestStart.get -> T
+Axiotypic.Learning.ForwardWindow<T>.TestStart.init -> void
+Axiotypic.Learning.ForwardWindow<T>.TrainingEnd.get -> T
+Axiotypic.Learning.ForwardWindow<T>.TrainingEnd.init -> void
+Axiotypic.Learning.ForwardWindow<T>.TrainingStart.get -> T
+Axiotypic.Learning.ForwardWindow<T>.TrainingStart.init -> void
 Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLabels(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> double[]!
 Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLabelsInto(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, System.Span<double> destination) -> void
 Axiotypic.Learning.ISparseBinaryClassificationModel.PredictLogOdds(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> double[]!
@@ -315,12 +330,15 @@ Axiotypic.Learning.ValidationSnapshot.FoldCount.get -> long
 Axiotypic.Learning.ValidationSnapshot.Searches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ValidationSearchProgress!>!
 override Axiotypic.Learning.ClassificationPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.Learning.CrossValidationResult.ToString() -> string!
+override Axiotypic.Learning.ForwardWindow<T>.GetHashCode() -> int
 override Axiotypic.Learning.LogisticClassifier.AcceptsWeights.get -> bool
 override Axiotypic.Learning.NestedValidationResult.ToString() -> string!
 override Axiotypic.Learning.NestedValidationResult<TModel>.ToString() -> string!
 override Axiotypic.Learning.PositiveShareClassifier.AcceptsWeights.get -> bool
 override Axiotypic.Learning.TestPrediction.GetHashCode() -> int
 override Axiotypic.Learning.ThresholdPoint.GetHashCode() -> int
+static Axiotypic.Learning.ForwardWindow<T>.operator !=(Axiotypic.Learning.ForwardWindow<T> left, Axiotypic.Learning.ForwardWindow<T> right) -> bool
+static Axiotypic.Learning.ForwardWindow<T>.operator ==(Axiotypic.Learning.ForwardWindow<T> left, Axiotypic.Learning.ForwardWindow<T> right) -> bool
 static Axiotypic.Learning.LogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.LogisticClassificationModel!
 static Axiotypic.Learning.Metrics.DecisionsFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> predictedLabels, Axiotypic.Learning.LabelRule! rule) -> Axiotypic.Learning.ConfusionMatrix!
 static Axiotypic.Learning.Metrics.DecisionsFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> predictedLabels, Axiotypic.Learning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.ConfusionMatrix!
@@ -328,6 +346,7 @@ static Axiotypic.Learning.Metrics.DecisionsFromProbabilities(System.ReadOnlySpan
 static Axiotypic.Learning.Metrics.DecisionsFromProbabilities(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.Learning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.ConfusionMatrix!
 static Axiotypic.Learning.Pipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedClassificationPipeline<TModel>!
 static Axiotypic.Learning.SparsePipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>!
+static Axiotypic.Learning.Splits.Forward<T>(System.Collections.Generic.IReadOnlyList<T>! times, int initialTrainingSize, int testSize, int step, int gap = 0, bool growing = true) -> Axiotypic.Learning.ForwardSplitSequence<T>!
 static Axiotypic.Learning.Splits.FromRows(System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.RowSplit!>! splits, int repetitions = 1) -> Axiotypic.Learning.SplitSequence!
 static Axiotypic.Learning.Splits.Repeat(Axiotypic.Learning.ValidationSplit! split, int repetitions) -> Axiotypic.Learning.SplitSequence!
 static Axiotypic.Learning.Splits.StratifiedGroupHoldout<TGroup, TClass>(double share, System.Collections.Generic.IReadOnlyList<TGroup>! groups, System.Collections.Generic.IReadOnlyList<TClass>! classes, bool shuffle = true) -> Axiotypic.Learning.StratifiedGroupSplit!
@@ -423,6 +442,8 @@ static Axiotypic.Learning.ValidationScore.Specificity(Axiotypic.Learning.LabelRu
 static Axiotypic.Learning.ValidationScore.TotalCost(Axiotypic.Learning.LabelRule! rule, double falsePositiveCost, double falseNegativeCost, string! name = "TotalCost") -> Axiotypic.Learning.ValidationScore!
 virtual Axiotypic.Learning.BinaryClassifier<TModel>.AcceptsWeights.get -> bool
 virtual Axiotypic.Learning.BinaryClassifier<TModel>.FitWeightedCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> weights, Axiotypic.Learning.FitOptions! options, System.Threading.CancellationToken cancellationToken) -> TModel
+~override Axiotypic.Learning.ForwardWindow<T>.Equals(object obj) -> bool
+~override Axiotypic.Learning.ForwardWindow<T>.ToString() -> string
 ~override Axiotypic.Learning.TestPrediction.Equals(object obj) -> bool
 ~override Axiotypic.Learning.TestPrediction.ToString() -> string
 ~override Axiotypic.Learning.ThresholdPoint.Equals(object obj) -> bool

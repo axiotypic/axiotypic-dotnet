@@ -3,7 +3,6 @@
 
 using System.Collections;
 using System.Collections.Immutable;
-using System.Globalization;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
@@ -50,7 +49,7 @@ internal sealed class Categories<T>
         return index;
     }
 
-    public string Label(T value) => _column.LabelOf?.Invoke(value) ?? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+    public string Label(T value) => _column.Label(value);
 }
 
 internal sealed partial class ScalePreparation
@@ -60,6 +59,8 @@ internal sealed partial class ScalePreparation
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
     private ImmutableArray<string> _categories = [];
+
+    public bool IsCategorical => _kind is ScaleKind.Category or ScaleKind.Ordinal;
 
     public PreparedColumn Bind<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, bool bars = false)
         where T : notnull
@@ -173,7 +174,7 @@ internal sealed partial class ScalePreparation
     {
         AddName(columnName);
         _numeric = true;
-        if (_kind is ScaleKind.Category or ScaleKind.Ordinal or ScaleKind.Utc)
+        if (IsCategorical || _kind == ScaleKind.Utc)
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "A numeric layer needs a numeric axis.", layer);
         }

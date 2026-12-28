@@ -79,6 +79,12 @@ public sealed class Column<T>
 
     internal Func<T, string?>? LabelOf { get; init; }
 
+    /// <summary>Gives the text that a figure shows for a value of a category.</summary>
+    internal string Label(T value) => LabelOf?.Invoke(value) ?? Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+
+    /// <summary>Makes a column of other values that keeps only the labels of this one.</summary>
+    internal Column<T> WithValues(ImmutableArray<T> values) => new(values) { LabelOf = LabelOf };
+
     /// <summary>Says whether a source row has a value.</summary>
     internal bool IsValid(int row)
     {

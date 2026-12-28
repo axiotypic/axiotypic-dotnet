@@ -183,6 +183,8 @@ throws `FormatException`. See the [file format](https://github.com/axiotypic/axi
 
 ## Explain a fitted formula with Shapley values
 
+[Run the FormulaShap sample](../../samples/FormulaShap/README.md) in C# or F# to compare two predictions.
+
 For a 12-year-old in group B, a binomial model predicts a 70% chance of success. Across the nine reference
 rows the average is 46.67%. How much of the difference goes to age and how much to group?
 

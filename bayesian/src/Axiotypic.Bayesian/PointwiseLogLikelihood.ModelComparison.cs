@@ -34,7 +34,7 @@ public sealed partial class PointwiseLogLikelihood
         {
             cancellationToken.ThrowIfCancellationRequested();
             var largest = PrepareColumn(i, column, likelihood);
-            var lppd = largest + Math.Log(TensorPrimitives.Sum(likelihood) / size);
+            var lppd = largest + Math.Log(PinnedPrimitives.Sum(likelihood) / size);
             if (logMeans is null)
             {
                 var penalty = Stats.Variance<double>(column);
@@ -67,7 +67,7 @@ public sealed partial class PointwiseLogLikelihood
 
         // Scale by the largest likelihood so that no exponential overflows.
         var largest = TensorPrimitives.Max(column);
-        TensorPrimitives.Subtract(column, largest, likelihood);
+        PinnedPrimitives.Subtract(column, largest, likelihood);
         ExponentialKernels.Exp(likelihood, likelihood);
         return largest;
     }

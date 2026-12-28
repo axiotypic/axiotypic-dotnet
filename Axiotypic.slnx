@@ -43,6 +43,7 @@
   <Folder Name="/Content/">
     <Project Path="content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <Project Path="content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj" />
+    <Project Path="content/test/Axiotypic.Content.Guide.Tests/Axiotypic.Content.Guide.Tests.csproj" />
     <Project Path="content/test/Axiotypic.Content.Samples.Tests/Axiotypic.Content.Samples.Tests.csproj" />
     <Project Path="content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj" />
   </Folder>
@@ -140,6 +141,9 @@
     <Project Path="numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Regression.FSharp.Tests/Axiotypic.Numerics.Regression.FSharp.Tests.fsproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics.Categorical/Axiotypic.Numerics.Categorical.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Categorical.Tests/Axiotypic.Numerics.Categorical.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Categorical.FSharp.Tests/Axiotypic.Numerics.Categorical.FSharp.Tests.fsproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Samples.Tests/Axiotypic.Numerics.Samples.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />

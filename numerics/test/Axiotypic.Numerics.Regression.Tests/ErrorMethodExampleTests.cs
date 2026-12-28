@@ -31,7 +31,25 @@ public sealed class ErrorMethodExampleTests
         var table = line.WithErrors(ErrorMethod.Groups(schools)).ToDataFrame();
         Assert.Equal(["Groups", "Groups"], ((IReadOnlySeries<string>)table["method"]!).AsReadOnlySpan().ToArray());
 
+        // The centered sums of products and squares are 186.5 and 82.5. The critical values are the 97.5th percentiles of
+        // Student's t with eight degrees of freedom for the ten rows, and four for the five schools.
+        Check(usual.Estimate, usual.StandardError, usual.GetConfidenceInterval(0.95), 0.217760536, 2.306004135);
+        Check(ageTest.Estimate, ageTest.StandardError, (low, high), 0.279899103, 2.306004135);
+        var schoolTest = line.WithErrors(ErrorMethod.Groups(schools)).GetCoefficientTest(1);
+        Assert.Equal(4, schoolTest.DegreesOfFreedom);
+        Check(schoolTest.Estimate, schoolTest.StandardError, schoolTest.GetConfidenceInterval(0.95), 0.273099240, 2.776445105);
+
         // Another method leaves the fit with the errors that it had.
         Assert.Equal(usual, line.GetCoefficientTest(1));
+
+        static void Check(double slope, double error, (double Lower, double Upper) limits, double expectedError, double critical)
+        {
+            const double Slope = 186.5 / 82.5;
+            const double Tolerance = 5e-7;
+            Assert.Equal(Slope, slope, Tolerance);
+            Assert.Equal(expectedError, error, Tolerance);
+            Assert.Equal(Slope - (critical * expectedError), limits.Lower, Tolerance);
+            Assert.Equal(Slope + (critical * expectedError), limits.Upper, Tolerance);
+        }
     }
 }

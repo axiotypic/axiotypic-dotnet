@@ -169,7 +169,7 @@ internal sealed class PlanBinder
             : "the earlier plan does not say which ones that method drew";
     }
 
-    private static string List(IReadOnlyList<PlanDifference> differences)
+    internal static string List(IReadOnlyList<PlanDifference> differences)
     {
         var shown = string.Join("; ", differences.Take(MostListedDifferences));
         var more = differences.Count - MostListedDifferences;

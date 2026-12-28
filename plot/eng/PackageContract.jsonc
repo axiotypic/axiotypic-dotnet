@@ -3,6 +3,7 @@
   "releaseOrder": ["Axiotypic.Plot", "Axiotypic.Plot.FSharp", "Axiotypic.Plot.Raster"],
   "packages": {
     "Axiotypic.Plot": [
+      "Axiotypic.Content",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",

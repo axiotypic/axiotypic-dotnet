@@ -52,7 +52,7 @@ internal sealed partial class PanelPreparation
         }
 
         var table = new PreparedTable([
-            new PreparedColumn<TKey>("category", Column.Share<TKey>([.. boxes.Select(box => keys[box.Category])])),
+            new PreparedColumn<TKey>("category", data.Categories.WithValues([.. boxes.Select(box => keys[box.Category])])) { IsCategory = true },
             new PreparedColumn<int>("count", Column.Share<int>([.. boxes.Select(box => box.Rows.Length)])),
             new PreparedColumn<QuantileMethod>("method", Column.Share<QuantileMethod>([.. Enumerable.Repeat(QuantileMethod.Linear, boxes.Count)])),
             new FractionColumn("lowerWhisker", [.. boxes.Select(box => box.LowerWhisker)]),
@@ -60,7 +60,7 @@ internal sealed partial class PanelPreparation
             new FractionColumn("median", [.. boxes.Select(box => box.Median)]),
             new FractionColumn("upperQuartile", [.. boxes.Select(box => box.UpperQuartile)]),
             new FractionColumn("upperWhisker", [.. boxes.Select(box => box.UpperWhisker)]),
-            new PreparedColumn<ImmutableArray<T>>("outliers", Column.Share<ImmutableArray<T>>(
+            new PreparedColumn<ImmutableArray<T>>(PreparedTable.Outliers, Column.Share<ImmutableArray<T>>(
                 [.. boxes.Select(box => ImmutableArray.CreateRange(box.Outliers, row => data.Values.Values[row]))])),
         ])
         {

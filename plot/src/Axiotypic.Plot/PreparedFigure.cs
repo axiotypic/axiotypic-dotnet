@@ -86,6 +86,19 @@ public sealed class PreparedFigure
         }
     }
 
+    /// <summary>Says what the limits of a band mean, without their level.</summary>
+    internal static string DescribeInterval(BandInterval interval)
+    {
+        var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
+        var meaning = interval.Kind switch
+        {
+            IntervalKind.MeanConfidence => "confidence band for the mean",
+            IntervalKind.Prediction => "prediction band",
+            _ => "credible band",
+        };
+        return $"{coverage} {meaning}";
+    }
+
     private static string Count(int count, string one, string? many = null)
     {
         return string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many ?? one + "s")}");
@@ -103,10 +116,15 @@ public sealed class PreparedFigure
                     $"{name} (observed minus fitted), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
+            if (layer.Source is AreaSource area)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (area to baseline {Coordinate(area.Baseline)}), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
             {
-                var column = layer.Channels[0];
-                var position = column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+                var position = Coordinate(layer.Channels[0]);
                 return layer.Kind == MarkKind.RuleY
                     ? $"{name} (horizontal rule at y = {position})."
                     : $"{name} (vertical rule at x = {position}).";
@@ -123,6 +141,13 @@ public sealed class PreparedFigure
                 var size = layer.Table!.SourceRows.Sum(rows => rows.Length);
                 return string.Create(CultureInfo.InvariantCulture,
                     $"{name} (empirical cumulative distribution), {Count(size, "observation")}, {Count(count, "jump")}.");
+            }
+
+            if (layer.Source is StepSource step)
+            {
+                var at = step.Position == StepPosition.Start ? "start" : "end";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (step line, changes at interval {at}), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
             if (layer.Source is FunctionSource)
@@ -146,15 +171,8 @@ public sealed class PreparedFigure
             {
                 if (layer.Table!.Interval is { } interval)
                 {
-                    var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
-                    var meaning = interval.Kind switch
-                    {
-                        IntervalKind.MeanConfidence => "confidence band for the mean",
-                        IntervalKind.Prediction => "prediction band",
-                        _ => "credible band",
-                    };
                     return string.Create(CultureInfo.InvariantCulture,
-                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {Count(count, "interval")}, {layer.Table.OmittedRows.Length} omitted.");
+                        $"{name} ({DescribeInterval(interval)}, level {interval.Level:R}), {Count(count, "interval")}, {layer.Table.OmittedRows.Length} omitted.");
                 }
 
                 var kind = layer.Kind switch
@@ -170,6 +188,9 @@ public sealed class PreparedFigure
         });
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
         return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
+
+        static string Coordinate(PreparedColumn column) =>
+            column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
 
         static string Describe(PreparedScale scale, string name)
         {
@@ -201,7 +222,7 @@ public sealed class PreparedFigure
     internal ImmutableArray<PreparedPanel> Panels { get; }
 
     /// <summary>Returns the table of the layer that has a key.</summary>
-    /// <param name="key">The key of a layer that draws a statistic, range or band.</param>
+    /// <param name="key">The key of a layer that provides a table.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No layer has the key, several panels use the key or the layer has no table.

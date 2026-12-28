@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
 using Axiotypic.Numerics.RandomNumbers;
@@ -47,7 +47,7 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
         for (var i = 0; i < n; i++)
         {
             z[i] = NormalDistribution.Standard.Sample(rng);
-            values[i] += TensorPrimitives.Dot<double>(lower.Slice(i * n, i + 1), z[..(i + 1)]);
+            values[i] += PinnedPrimitives.Dot(lower.Slice(i * n, i + 1), z[..(i + 1)]);
         }
     }
 
@@ -65,7 +65,7 @@ internal sealed class GaussianProcessNode(string name, double[] inputs, Gaussian
         {
             for (var i = 0; i < n; i++)
             {
-                output[i] = TensorPrimitives.Dot<double>(lower.Slice(i * n, i + 1), x[..(i + 1)]);
+                output[i] = PinnedPrimitives.Dot(lower.Slice(i * n, i + 1), x[..(i + 1)]);
             }
         }
         else

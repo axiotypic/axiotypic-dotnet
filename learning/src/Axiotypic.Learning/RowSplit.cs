@@ -52,6 +52,16 @@ public sealed class RowSplit
         }
     }
 
+    // Forward windows supply disjoint ranges with exclusive ends. The gap and future rows belong to neither.
+    internal RowSplit(int rowCount, int trainingStart, int trainingEnd, int testStart, int testEnd)
+    {
+        RowCount = rowCount;
+        Training = Enumerable.Range(trainingStart, trainingEnd - trainingStart).ToArray();
+        Test = Enumerable.Range(testStart, testEnd - testStart).ToArray();
+        TrainingRows = ImmutableCollectionsMarshal.AsImmutableArray(Training);
+        TestRows = ImmutableCollectionsMarshal.AsImmutableArray(Test);
+    }
+
     // Existing rules already guarantee valid, disjoint sides. Only they use the complement for training.
     internal RowSplit(int[] assignments, int fold, int testCount)
     {

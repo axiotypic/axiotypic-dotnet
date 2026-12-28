@@ -47,7 +47,7 @@ internal static class ExponentialKernels
             }
         }
 
-        TensorPrimitives.Exp(x, destination);
+        PinnedPrimitives.Exp(x, destination);
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ internal static class ExponentialKernels
             return;
         }
 
-        TensorPrimitives.Sigmoid(x, destination);
+        PinnedPrimitives.Sigmoid(x, destination);
     }
 
     // MaxAbs returns NaN if there is one, which is not ordinary.
@@ -103,7 +103,7 @@ internal static class ExponentialKernels
             var output = destination[..length];
             x[..length].CopyTo(values);
             CopyOrdinary(values, output);
-            TensorPrimitives.Exp(output, output);
+            PinnedPrimitives.Exp(output, output);
             for (var i = NextExtreme(values, 0); i < length; i = NextExtreme(values, i + 1))
             {
                 output[i] = Math.Exp(values[i]);
@@ -119,7 +119,7 @@ internal static class ExponentialKernels
         // As for Exp. A longer destination keeps the values after the results.
         destination = destination[..x.Length];
         CopyOrdinary(x, destination);
-        TensorPrimitives.Sigmoid(destination, destination);
+        PinnedPrimitives.Sigmoid(destination, destination);
         for (var i = NextExtreme(x, 0); i < x.Length; i = NextExtreme(x, i + 1))
         {
             // In the negative tail 1 + exp(x) rounds to one, and exp(-x) can overflow.

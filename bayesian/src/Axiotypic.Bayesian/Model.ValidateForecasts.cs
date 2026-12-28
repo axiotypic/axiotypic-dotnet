@@ -24,10 +24,46 @@ public sealed partial class Model
         double minimumEffectiveSampleSize = 0, SamplingCheckOptions? checks = null,
         Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(origins);
+        return RunForecasts(name, horizon, origins, [], options, rebuild, refitEveryOrigin, minimumEffectiveSampleSize,
+            checks, progress, cancellationToken);
+    }
+
+    /// <summary>Forecasts the next horizon rows after each supplied training prefix.</summary>
+    /// <remarks>
+    /// Each cutoff is the number of rows known at the origin. Supply strictly increasing positive cutoffs
+    /// with a complete window after each one. For example, 4 and 7 predict from rows 0 through 3 and
+    /// 0 through 6 respectively. The report covers the data through the last forecast window.
+    /// The schedule is copied before any callbacks. Each origin reserves options.Seed plus its position
+    /// in the schedule. Appending later observations leaves these origins and streams unchanged.
+    /// As in <see cref="ValidateForecasts"/>, learn transformations on the training rows only.
+    /// A rejected importance update triggers a full refit. A failed rebuild or fit is recorded by origin.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The name, cutoffs, horizon, sampler settings or weight limit is invalid.</exception>
+    /// <exception cref="InvalidOperationException">Observation keys are missing or automatic deletion is unsafe.</exception>
+    /// <exception cref="OverflowException">The prediction count, stream schedule or total score overflows.</exception>
+    public ForecastValidationReport ValidateForecastsAt(string name, int horizon, ReadOnlySpan<int> trainingCutoffs,
+        NutsOptions options, Func<ValidationSplit, ValidationModel>? rebuild = null, bool refitEveryOrigin = false,
+        double minimumEffectiveSampleSize = 0, SamplingCheckOptions? checks = null,
+        Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
+    {
+        if (trainingCutoffs.IsEmpty)
+        {
+            throw new ArgumentException("Supply at least one training cutoff.", nameof(trainingCutoffs));
+        }
+
+        return RunForecasts(name, horizon, trainingCutoffs.Length, trainingCutoffs, options, rebuild, refitEveryOrigin,
+            minimumEffectiveSampleSize, checks, progress, cancellationToken);
+    }
+
+    private ForecastValidationReport RunForecasts(string name, int horizon, int origins, ReadOnlySpan<int> trainingCutoffs,
+        NutsOptions options, Func<ValidationSplit, ValidationModel>? rebuild, bool refitEveryOrigin,
+        double minimumEffectiveSampleSize, SamplingCheckOptions? checks,
+        Action<RefitProgress>? progress, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(horizon);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(origins);
         if (!double.IsFinite(minimumEffectiveSampleSize) || minimumEffectiveSampleSize < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(minimumEffectiveSampleSize));
@@ -36,9 +72,21 @@ public sealed partial class Model
         var target = ValidationTarget(name);
         var identity = target.Identity ?? throw new InvalidOperationException(
             "Use IdentifyObservations to declare time keys and what is known at each forecast origin.");
-        if ((long)horizon + origins > identity.RowKeys.Count)
+        var last = identity.RowKeys.Count - horizon;
+        if (trainingCutoffs.IsEmpty && origins > last)
         {
             throw new ArgumentException("Every origin needs at least one training row and a complete forecast window.", nameof(origins));
+        }
+
+        var prior = 0;
+        foreach (var cutoff in trainingCutoffs)
+        {
+            if (cutoff <= prior || cutoff > last)
+            {
+                throw new ArgumentException("Use increasing positive cutoffs with a complete window after each one.", nameof(trainingCutoffs));
+            }
+
+            prior = cutoff;
         }
 
         if ((long)horizon * origins > Array.MaxLength)
@@ -47,12 +95,13 @@ public sealed partial class Model
         }
 
         rebuild ??= AutomaticRefit(target);
-        var first = identity.RowKeys.Count - horizon - origins + 1;
+        var first = last - origins + 1;
         var jobs = new RefitJob[origins];
         var attempts = new ForecastAttempt[origins];
         for (var i = 0; i < origins; i++)
         {
-            jobs[i] = new RefitJob(first + i, options, i);
+            var cutoff = trainingCutoffs.IsEmpty ? first + i : trainingCutoffs[i];
+            jobs[i] = new RefitJob(cutoff, options, i);
             attempts[i] = new ForecastAttempt(jobs[i], identity, horizon);
         }
 

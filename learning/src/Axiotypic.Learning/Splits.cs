@@ -11,9 +11,10 @@ namespace Axiotypic.Learning;
 /// Every random choice uses the seed of the run, so the same <see cref="FitOptions.Seed"/> gives the same split again.
 /// </para>
 /// <para>
-/// A label can be a string, a number or any other value that implements <see cref="IEquatable{T}"/>. Two rows belong
-/// together if their labels are equal. The labels of a series with declared categories are compared by the rules of its
-/// category set, and a category without rows is ignored. A split does not keep the labels, so you can change them later.
+/// A group or class label can be a string, a number or any other value that implements <see cref="IEquatable{T}"/>.
+/// Two rows belong together if their labels are equal. The labels of a series with declared categories are compared
+/// by the rules of its category set, and a category without rows is ignored. A split does not keep the labels, so you
+/// can change them later.
 /// </para>
 /// </remarks>
 public static class Splits
@@ -24,7 +25,7 @@ public static class Splits
     public static SplitSequence Repeat(ValidationSplit split, int repetitions)
     {
         ArgumentNullException.ThrowIfNull(split);
-        return new SplitSequence(split, null, repetitions);
+        return new SplitSequence(split, repetitions);
     }
 
     /// <summary>Copies a sequence of explicit splits of one source. A row can be tested in several splits.</summary>
@@ -40,7 +41,33 @@ public static class Splits
             throw new ArgumentException("Supply at least one split, all with the same source row count.", nameof(splits));
         }
 
-        return new SplitSequence(null, copy, repetitions);
+        return new SplitSequence(copy, repetitions);
+    }
+
+    /// <summary>Uses earlier time points for training and moves each test forward by a fixed step.</summary>
+    /// <remarks>
+    /// Sizes count distinct observed times. A comparison of zero keeps rows together. The sequence copies the
+    /// time values, so use immutable values. It makes one pass of complete tests and drops any incomplete last test.
+    /// A step smaller than the test size tests some rows more than once.
+    /// </remarks>
+    /// <typeparam name="T">The ordered time value, such as a date or a period number.</typeparam>
+    /// <param name="times">One time per source row in nondecreasing order.</param>
+    /// <param name="initialTrainingSize">The number of time points in the first fit.</param>
+    /// <param name="testSize">The number of time points in each test.</param>
+    /// <param name="step">The number of time points between consecutive test starts.</param>
+    /// <param name="gap">The number of time points to omit between each fit and its test.</param>
+    /// <param name="growing">Whether training starts at the first row each time. If false, keep its initial size.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A size or step is not positive, or the gap is negative.</exception>
+    /// <exception cref="ArgumentException">A time is missing, nonfinite or out of order, or no complete test fits.</exception>
+    public static ForwardSplitSequence<T> Forward<T>(IReadOnlyList<T> times, int initialTrainingSize, int testSize,
+        int step, int gap = 0, bool growing = true) where T : notnull, IComparable<T>
+    {
+        ArgumentNullException.ThrowIfNull(times);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(initialTrainingSize);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(testSize);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(step);
+        ArgumentOutOfRangeException.ThrowIfNegative(gap);
+        return new ForwardSplitSequence<T>(times, initialTrainingSize, testSize, step, gap, growing);
     }
 
     /// <summary>

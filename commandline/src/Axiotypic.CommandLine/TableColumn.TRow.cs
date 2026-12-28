@@ -25,5 +25,5 @@ public sealed class TableColumn<TRow> : TableColumn
     /// </summary>
     public string? Format { get; init; }
 
-    internal string TextOf(TRow item) => DisplayText.Of(_value(item), Format);
+    internal string TextOf(TRow item) => DisplayText.Of(ResultValue.Of(_value(item), Format));
 }

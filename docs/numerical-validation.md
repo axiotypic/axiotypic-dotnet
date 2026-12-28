@@ -13,8 +13,8 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Nonlinear least squares | All 27 NIST datasets | None that needs work now |
 | Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems, starting with [root finding](#10-published-root-finding-problems) |
-| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | [One list of checks](#9-one-list-of-checks-for-every-regression-model) for every family, with and without groups |
-| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | The [list of checks](#9-one-list-of-checks-for-every-regression-model) for models with groups |
+| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
+| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | None that needs work now |
 | Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
@@ -494,6 +494,29 @@ Run each check below on Gaussian, binomial and Poisson fits, with and without gr
   factor. The list adds to the reference values and does not replace them.
 
 **Done when** one test runs the list on every family, and adding a family without it fails a test.
+
+#### What the list does
+
+[DataChangeTests](../numerics/test/Axiotypic.Numerics.Regression.Tests/DataChangeTests.cs) fits 60 rows in ten groups,
+makes each change and fits them again. It covers every family without groups, and with groups by every method. Those are
+maximum likelihood and REML for Gaussian data, and the Laplace approximation and adaptive quadrature for counts. The
+nine models need 50 checks.
+
+- **Comparison.** Each check compares the coefficients, their variances and their covariances. The limit is a millionth
+  of a standard error, and a millionth of the product of two standard errors for a covariance. The largest difference
+  was 1.2e-9.
+- **Units.** One more check divides the predictor by a million. In a trial, a search for the group variances that
+  ignored the units of the predictor passed with the factor of 1,000 and failed with this one.
+- **Groups.** The models give each group a level and a slope of its own. Adaptive quadrature allows only one of them, so
+  there the model has only the slope.
+- **New models.** The test takes the families from the library, so a new one fails until the test has data for it. A
+  second test fails when a family accepts a link or a method that the list does not have. In trials, a new family, a new
+  link and a new method each failed.
+- **Deliberate errors.** In trials, the list failed for eleven of twelve errors. Among them were a fit that ignores the
+  offset, a binomial weight without the number of trials, and quadrature that expects the rows of a group to be
+  together. It passed when the variances of the models with groups were 21% too large, as the plan expects.
+- **Limits.** The older tests find all twelve errors, so the list adds little for the present families. It is there for
+  the models that come later. It does not check robust or small-sample standard errors.
 
 ### 10. Published root-finding problems
 

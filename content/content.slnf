@@ -4,6 +4,7 @@
     "projects": [
       "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj",
+      "content/test/Axiotypic.Content.Guide.Tests/Axiotypic.Content.Guide.Tests.csproj",
       "content/test/Axiotypic.Content.Samples.Tests/Axiotypic.Content.Samples.Tests.csproj",
       "content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj"
     ]

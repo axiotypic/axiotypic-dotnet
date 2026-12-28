@@ -1,0 +1,8 @@
+{
+  "axes": [
+    ["rollover", "no", "yes"],
+    ["ejection", "no", "yes"],
+    ["severity", "less severe", "severe"]
+  ],
+  "counts": [46, 9, 34, 29, 32, 19, 28, 37]
+}

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.Globalization;
 
 namespace Axiotypic.Content;
@@ -31,6 +32,21 @@ public sealed class TextContentWriter : ContentWriter
         using (var writer = new TextContentWriter(output, options))
         {
             writer.Write(value);
+        }
+
+        return output.ToString();
+    }
+
+    /// <summary>Writes blocks as text. Unlike <see cref="Render"/>, it does not make a trimmed program keep the content of other types.</summary>
+    internal static string RenderBlocks(ImmutableArray<Block> blocks)
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        using (var writer = new TextContentWriter(output))
+        {
+            foreach (var block in blocks)
+            {
+                writer.WriteBlock(block);
+            }
         }
 
         return output.ToString();

@@ -31,6 +31,19 @@ public sealed class ContentTests
     }
 
     [Fact]
+    public async Task Redirecting_a_wide_frame_keeps_every_column()
+    {
+        var frame = DataFrame.Create([.. Enumerable.Range(1, 150).Select(column => Series.Create([column], name: $"c{column}"))]);
+        var writer = new ResultWriter<DataFrame> { Content = (data, options) => options.GetContent(data) };
+        foreach (var format in new[] { OutputFormat.Text, OutputFormat.Markdown, OutputFormat.Html })
+        {
+            using var output = new StringWriter();
+            await writer.WriteAsync(frame, format, output, TestContext.Current.CancellationToken);
+            Assert.All(Enumerable.Range(1, 150), column => Assert.Matches($@"\bc{column}\b", output.ToString()));
+        }
+    }
+
+    [Fact]
     public async Task HTML_takes_the_first_heading_as_its_title_and_uses_the_output_encoding_and_line_ending()
     {
         var writer = new ResultWriter<int>
@@ -70,13 +83,14 @@ public sealed class ContentTests
     }
 
     [Fact]
-    public void The_buffer_uses_the_terminal_width_encoding_styles_and_limits()
+    public async Task The_buffer_uses_the_terminal_width_encoding_styles_and_limits()
     {
         var writer = new ResultWriter<string>
         {
             Content = (text, options) =>
             {
                 Assert.Equal(ContentOptions.Default.MaxRows, options.MaxRows);
+                Assert.Equal(ContentOptions.Default.MaxColumns, options.MaxColumns);
                 Assert.Equal(ContentOptions.Default.MaxDigits, options.MaxDigits);
                 return options.GetContent(RichText.Strong(text));
             },
@@ -84,7 +98,7 @@ public sealed class ContentTests
         var terminal = new TerminalSettings { Width = 5, Encoding = Encoding.ASCII, UsesEscapes = true };
         using var buffer = new StringWriter { NewLine = "\n" };
 
-        writer.WriteContent("café lines", OutputFormat.Text, buffer, terminal, TestContext.Current.CancellationToken);
+        await writer.WriteAsync("café lines", OutputFormat.Text, buffer, terminal, TestContext.Current.CancellationToken);
 
         Assert.Equal("\e[1mcaf?\e[22m\n\e[1mlines\e[22m\n", buffer.ToString());
     }
@@ -123,7 +137,7 @@ public sealed class ContentTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Cancellation_while_making_the_content_or_image_stops_a_terminal_before_it_saves_the_page(bool beforeImage)
+    public async Task Cancellation_while_making_the_content_or_image_stops_a_terminal_before_it_saves_the_page(bool beforeImage)
     {
         using var cancellation = new CancellationTokenSource();
         using var buffer = new StringWriter();
@@ -145,8 +159,71 @@ public sealed class ContentTests
             },
         };
 
-        Assert.Throws<OperationCanceledException>(() =>
-            writer.WriteContent(0, OutputFormat.Text, buffer, new TerminalSettings { Width = 80 }, cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            writer.WriteAsync(0, OutputFormat.Text, buffer, new TerminalSettings { Width = 80 }, cancellation.Token));
         Assert.Empty(buffer.ToString());
+    }
+
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("the second figure")]
+    [InlineData("a cancellation before the next block")]
+    [InlineData("a cancellation after the last block")]
+    [InlineData("the output")]
+    public async Task A_figure_stays_only_if_the_result_reaches_the_output(string problem)
+    {
+        using var cancellation = new CancellationTokenSource();
+        using var buffer = new StringWriter();
+        using var broken = new BrokenWriter();
+        // The name of the page comes from the title, so no other test or program has a page with this name.
+        var title = $"first-{Guid.NewGuid():N}";
+        string? saved = null;
+        var second = ImageSource.Svg(_ =>
+        {
+            saved = Directory.EnumerateDirectories(Path.GetTempPath(), "axiotypic-*")
+                .Select(directory => Path.Combine(directory, $"{title}.html"))
+                .Single(File.Exists);
+            if (problem is "the second figure")
+            {
+                throw new InvalidOperationException();
+            }
+
+            if (problem.StartsWith("a cancellation", StringComparison.Ordinal))
+            {
+                cancellation.Cancel();
+            }
+        });
+        var content = RichContent.Create(new ImageBlock("One", ImageSource.Svg(_ => { })) { Title = title }, new ImageBlock("Two", second));
+        if (problem is "a cancellation before the next block")
+        {
+            content = content.Add(new ParagraphBlock("End"));
+        }
+
+        var writer = new ResultWriter<RichContent> { Content = (result, _) => result };
+
+        var error = await Record.ExceptionAsync(() => writer.WriteAsync(
+            content, OutputFormat.Text, problem is "the output" ? broken : buffer, new TerminalSettings { Width = 80 }, cancellation.Token));
+
+        Assert.NotNull(saved);
+        var directory = Path.GetDirectoryName(saved)!;
+        if (problem is "nothing")
+        {
+            Assert.Null(error);
+            Assert.Contains(saved, buffer.ToString(), StringComparison.Ordinal);
+            Assert.Equal(2, Directory.GetFiles(directory).Length);
+            Directory.Delete(directory, recursive: true);
+            return;
+        }
+
+        var expected = problem is "the output" ? typeof(IOException)
+            : problem is "the second figure" ? typeof(InvalidOperationException) : typeof(OperationCanceledException);
+        Assert.IsType(expected, error);
+        Assert.Empty(buffer.ToString());
+        Assert.False(Directory.Exists(directory));
+    }
+
+    private sealed class BrokenWriter : StringWriter
+    {
+        public override Task WriteAsync(ReadOnlyMemory<char> buffer, CancellationToken cancellationToken = default) => throw new IOException();
     }
 }

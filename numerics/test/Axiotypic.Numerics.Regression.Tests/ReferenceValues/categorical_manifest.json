@@ -1,0 +1,26 @@
+{
+  "caseId": "C09-synthetic",
+  "source": "Original synthetic table, ReferenceValues/README.md, C09 synthetic injury table",
+  "version": 1,
+  "created": "2026-12-28",
+  "license": "MIT",
+  "permission": "original",
+  "input": "categorical_input.json",
+  "sha256": "DCECAC0B5970435EC92961E27481C12A6E009BF9908017B20820699B247CBBBC",
+  "reference": "categorical_reference.json",
+  "unit": "one fictional occupant",
+  "event": "severe",
+  "order": "rollover, ejection, severity (fastest)",
+  "support": "all eight cells",
+  "transform": "No omissions or offsets. Group by rollover and ejection using all occupants as denominators.",
+  "sampling": ["independent Poisson", "fixed AB totals"],
+  "algorithm": "Match the three pair margins with zero three-way log contrast. Verify with grouped logistic regression.",
+  "randomness": "deterministic, no seed",
+  "precision": "Exact counts and ratios. Deviance rounded to 16 decimal places after integer summation at 40 places.",
+  "tolerances": {
+    "absolute": 1e-10,
+    "relative": 1e-8,
+    "devianceRounding": 5e-17,
+    "scaledMargin": 1e-9
+  }
+}

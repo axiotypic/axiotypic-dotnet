@@ -177,8 +177,7 @@ For estimated settings, Frank Buckley chose **weighted draws** after the
 [comparison of four settings](https://github.com/axiotypic/axiotypic-dotnet/issues/235#issuecomment-8044976338).
 Average over the settings by default and report the best single setting alongside the average. Weight each draw by
 its likelihood times its prior density divided by its proposal density, in the same coordinates. Report the effective
-count `1 / sum(w²)` and the largest normalized weight. Set the priors, refinement budget and rule for unstable
-estimates before fitting. Check sensitivity to the prior on short histories and concentration on long ones.
+count `1 / sum(w²)` and the largest normalized weight.
 
 - Add a level, then an optional trend, damped trend and season, then known drivers. Require future values of each
   driver, because a forecast that uses demand needs a forecast of demand.
@@ -189,6 +188,73 @@ estimates before fitting. Check sensitivity to the prior on short histories and 
 
 **Done when** the worked example matches exactly, the Nile fit matches [the reference](#reference-values), and a
 committed simulation reproduces the last column of the yearly total table within bounds set in advance.
+
+#### Estimate the variances
+
+The best single setting maximizes the exact diffuse likelihood. Let `a` be the steady-state gain and `s` the
+steady-state one-step innovation variance. Then `Q = s a²` and `R = s(1 − a)`. The actual gain can vary at the
+start and after a gap. Try both endpoints, including a constant level at zero and a noiseless random walk at one.
+Require at least three observed readings. A constant history has no positive scale estimate.
+
+Let `n` count observed readings and `m = n − 1` count finite innovations. At unit scale let `D` be the sum of
+log innovation variances and `B` the sum of squared residuals divided by their innovation variances. The log
+likelihood is `−(n log(2π) + D + m log s + B/s)/2`. At each gain the maximizing scale is `B/m`. Search the
+profile on 65 points clustered at the endpoints and check against a doubled scan. Refine local optima and
+check one-sided scores at both boundaries. Report unresolved ties or exhaustion of 1,024 distinct evaluations.
+
+Keep the hand example exact and small batch comparisons within 1e−12 absolute. For the 100 Nile readings use
+statsmodels 0.14.6, exact diffuse initialization and zero burn-in. The two checks answer different questions.
+
+| Check | Target | Limit |
+| --- | --- | --- |
+| Supplied R = 15,099 and Q = 1,469.1 | Log likelihood −633.4645636488787 and published −633.4646 | 1e−9 and 0.00005 absolute respectively |
+| Estimated measurement and level variances | R = 15098.51832409628 and Q = 1469.176360309515 | 1e−8 plus 1e−7 times each reference magnitude |
+| Maximum log likelihood | −633.464563636246 | 1e−9 absolute and more than 1e−8 above the fixed result |
+| Derivatives with respect to log R and log Q | Both zero | 1e−5 absolute each |
+
+#### Average over settings
+
+Use a flat initial location, a uniform prior on gain from zero to one without endpoint masses and independent
+scale density proportional to `1/s`. Require four observations for finite posterior variance means. After
+integrating out scale, the target density is proportional to `p(a) exp(−D/2) B^(−m/2)`. For each path draw
+one gain and one conditional scale `B/χ²(m)`. Compare Beta(2,2) and Beta(½,½) gain priors at 24 and 36 months.
+Test concentration at 120 and 240 months.
+
+Freeze a proposal mixing 80% normalized piecewise linear pilot density with 20% uniform density. Use stratified
+midpoints of its cumulative distribution. Divide by the full proposal density, include any change of coordinates
+once and normalize in log space. Double from 128 to 4,096 draws, using a fresh estimate at each size. Require
+two consecutive doublings to pass all these checks.
+
+- The effective count is at least `max(64, 0.1 N)` and the largest weight at most `min(0.02, 10/N)` for N draws.
+- Mean gain changes by at most 1e−4. Neither variance mean changes by more than 1e−3 of their combined mean.
+- For the first month and the next twelve months together, changes in the mean and both 90% endpoints are at
+  most 1e−4 of the new interval width. Require equality for a zero width.
+
+Report the diagnostics and an unstable fit if work runs out. Never silently switch to the best setting.
+For fixed weights check total mass to 1e−14 and small examples of moments and probabilities to 1e−12 absolute.
+Against independent integration require mean gain and endpoint probabilities within 2e−4, variance means within
+0.2%, and the level and endpoints within 0.05% of the corresponding 90% width. Check separated mode masses
+within 0.005 absolute. For simulated endpoints compare counts at eight mixture quantiles using 65,536 paths
+and two-sided exact binomial limits with 1% family error.
+
+#### Verify annual coverage
+
+Start at zero, add an independent standard normal surprise to the previous level for each reading and move
+the level by 0.3 times that surprise. Use 5,000 independent histories per row. Compare the next twelve months'
+realized total with the central 90% range from whole paths. Record seeds and runs, include every series and
+investigate any missing forecast. Report the integrated calculation, best setting and both simple forecasts too.
+
+| History | Published coverage | Acceptable covered totals out of 5,000 |
+| ---: | ---: | ---: |
+| 24 months | 92% | 4,486–4,701 |
+| 36 months | 91% | 4,432–4,656 |
+| 60 months | 90% | 4,378–4,610 |
+| 120 months | 90% | 4,378–4,610 |
+
+Allow every historical count that rounds to the published percentage, including both ties. For each such count
+and the new count, condition on their sum in 10,000 trials. The new count has a hypergeometric distribution
+under equal coverage. Accept if twice the smaller inclusive tail probability is at least 0.01/4 for any
+admissible historical count. This allows for both simulations and controls family error at 1% over four rows.
 
 ### 4. Regression errors for data in time (M)
 
@@ -268,5 +334,5 @@ Accepting the plan settled three choices:
 
 Part 5 settles its two small choices. For part 3, the comparison of weighted draws and NUTS found similar coverage
 of the yearly total with four settings. Frank Buckley chose weighted draws. They keep fitting within Forecasting
-and avoid a dependency on Bayesian. [The model design](#3-the-forecasting-model-m) lists the decisions still needed
-on priors, refinement and how to handle unstable estimates.
+and avoid a dependency on Bayesian. [The model design](#average-over-settings) specifies the priors,
+refinement limits and response to unstable estimates.
