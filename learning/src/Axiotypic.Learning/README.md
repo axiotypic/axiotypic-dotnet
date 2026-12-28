@@ -589,16 +589,16 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 Note: The scores of the folds are not independent, because the rows that one fold tests help to train the models of the others. Do not use the spread of the scores as a standard error.
 ```
 
-- **Undefined scores** show as `NaN`, and a note gives the reason.
-- **Nested validation.** The result of [`EvaluateSelection`](#test-the-selection-procedure) prints the same table for the
+* **Undefined scores** show as `NaN`, and a note gives the reason.
+* **Nested validation.** The result of [`EvaluateSelection`](#test-the-selection-procedure) prints the same table for the
   outer folds. One more column gives the plan that each fold chose. The result of `EvaluateThreshold` also has a column
   for the threshold.
-- **Many folds.** The table shows the first and last folds, 20 in all, and says how many it leaves out. The mean and the
+* **Many folds.** The table shows the first and last folds, 20 in all, and says how many it leaves out. The mean and the
   pooled score always show.
-- **Many measures.** The text has a column for each one. To fit a terminal, write the report with `ConsoleContentWriter`
+* **Many measures.** The text has a column for each one. To fit a terminal, write the report with `ConsoleContentWriter`
   from [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
   It leaves out measures from the middle and says how many.
-- **Training scores and timings** are not in the table. Read them from `Metrics` and `Timings`.
+* **Training scores and timings** are not in the table. Read them from `Metrics` and `Timings`.
 
 Any writer of that package can write the report, for example to Markdown or HTML. To change the digits, the culture or
 the number of folds, pass options:
