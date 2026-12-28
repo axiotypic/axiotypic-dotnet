@@ -1,5 +1,8 @@
 # Choosing the NUTS target acceptance
 
+The [follow-up study](Replication.md) compares independent datasets, checks posterior accuracy and both tails,
+and repeats GrowthCurve with twelve more seeds. The original experiment and its replication commands follow.
+
 Use **0.9** as the starting point for a new model. Keep the last 50 warm-up transitions for step-size adaptation
 alone. In this comparison 0.9 reduced divergences on the grouped binomial and GrowthCurve examples. The cost was
 8.5–20.8% more gradient evaluations per fit across the five applications at 500 warm-up transitions. This choice

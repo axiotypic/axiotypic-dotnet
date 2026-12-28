@@ -408,6 +408,7 @@ words:
   - nologo
   - nonblank
   - noncentered
+  - noncentering
   - nonconstant
   - nonconvergence
   - nonconvex
