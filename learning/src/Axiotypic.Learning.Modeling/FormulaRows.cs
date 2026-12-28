@@ -55,6 +55,10 @@ internal sealed class FormulaRows
         return design;
     }
 
+    // The complete subset needs one row. Only the empty subset can be common to several queries.
+    internal Int128 Evaluations(bool sharedBase) => _columns.Length == 0 ? QueryCount :
+        QueryCount + (Int128)ReferenceCount * ((long)QueryCount * ((1 << _columns.Length) - 2) + (sharedBase ? 1 : QueryCount));
+
     private static FrameColumnIndex Index(IReadOnlyDataFrame frame, string parameter)
     {
         var index = new FrameColumnIndex(frame);
