@@ -92,7 +92,9 @@ For a padded length p, the implementation compares the estimated number of overl
 for binary operations and 12 p log₂(p) for autocovariance and autocorrelation. The latter reuse one spectrum. In
 separate sweeps on the processor below, with signals of up to 32,768 samples, the FFT overtook direct products at
 about 22 to 25 p log₂(p) for convolution and correlation, and at about 11 to 13 p log₂(p) for autocovariance. The
-factors approximate those crossovers and can vary in suitability with hardware, padding and signal lengths. Specify
+factors approximate those crossovers and can vary in suitability with hardware, padding and signal lengths.
+
+Those sweeps are older than the SIMD butterflies too, so the FFT can now overtake direct products sooner. Specify
 `ConvolutionMethod.Direct` or `ConvolutionMethod.Fft` to fix the method.
 
 ## Reproduce
