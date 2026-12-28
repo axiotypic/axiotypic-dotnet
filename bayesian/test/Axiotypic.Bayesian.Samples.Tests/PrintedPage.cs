@@ -16,7 +16,7 @@ internal sealed class PrintedPage
         for (var i = 1; i < lines.Length; i++)
         {
             // The dashes under the headings show where each column starts and ends.
-            if (lines[i].StartsWith('-') && lines[i].All(mark => mark is '-' or ' '))
+            if (lines[i] is ['-', ..] && lines[i].All(mark => mark is '-' or ' '))
             {
                 var columns = Columns(lines[i]);
                 _tables.Add((Cells(lines[i - 1], columns),
