@@ -83,6 +83,7 @@ Axiotypic.Learning.ConfusionMatrix.TruePositives.get -> int
 Axiotypic.Learning.ConfusionMatrix.TruePositiveWeight.get -> double
 Axiotypic.Learning.CrossValidationResult.Metrics.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.MetricScores!>!
 Axiotypic.Learning.CrossValidationResult.Timings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.FoldTiming!>!
+Axiotypic.Learning.CrossValidationResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.TrainingData.get -> Axiotypic.Numerics.Serialization.SavedTrainingData
 Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>.PredictLabels(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> double[]!
@@ -145,9 +146,11 @@ Axiotypic.Learning.NestedValidationResult
 Axiotypic.Learning.NestedValidationResult.Decisions.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Learning.NestedValidationResult.Outer.get -> Axiotypic.Learning.CrossValidationResult!
 Axiotypic.Learning.NestedValidationResult.Selections.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.FoldSelection!>!
+Axiotypic.Learning.NestedValidationResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Learning.NestedValidationResult<TModel>
 Axiotypic.Learning.NestedValidationResult<TModel>.Outer.get -> Axiotypic.Learning.CrossValidationResult<TModel>!
 Axiotypic.Learning.NestedValidationResult<TModel>.Selections.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.FoldSelection!>!
+Axiotypic.Learning.NestedValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Learning.PlanScores.Metrics.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.MetricScores!>!
 Axiotypic.Learning.PlanScores.Thresholds.get -> Axiotypic.Learning.ThresholdCurve?
 Axiotypic.Learning.PlanScores.Timings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.FoldTiming!>!
@@ -254,7 +257,10 @@ Axiotypic.Learning.ValidationSnapshot.CompletedFolds.get -> long
 Axiotypic.Learning.ValidationSnapshot.FoldCount.get -> long
 Axiotypic.Learning.ValidationSnapshot.Searches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ValidationSearchProgress!>!
 override Axiotypic.Learning.ClassificationPipeline<TModel>.AcceptsWeights.get -> bool
+override Axiotypic.Learning.CrossValidationResult.ToString() -> string!
 override Axiotypic.Learning.LogisticClassifier.AcceptsWeights.get -> bool
+override Axiotypic.Learning.NestedValidationResult.ToString() -> string!
+override Axiotypic.Learning.NestedValidationResult<TModel>.ToString() -> string!
 override Axiotypic.Learning.PositiveShareClassifier.AcceptsWeights.get -> bool
 override Axiotypic.Learning.ThresholdPoint.GetHashCode() -> int
 static Axiotypic.Learning.LogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.LogisticClassificationModel!

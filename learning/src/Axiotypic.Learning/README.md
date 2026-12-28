@@ -553,6 +553,28 @@ is canceled as well, the exception comes from the first fold, in fold order, tha
 Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
 the median, whatever their size. R² is undefined (`NaN`) for constant targets.
 
+### Print validation scores
+
+Print `report` for a table with one row per fold. Each named measure has its own column. A single unnamed
+metric appears under `Score`. The `Mean` row weights folds equally. The `Pooled` row scores all held-out
+predictions together. The two can differ even when the folds are the same size.
+
+```csharp
+Console.Write(report);
+var markdown = Axiotypic.Content.MarkdownContentWriter.Render(report);
+```
+
+```fsharp
+System.Console.Write(report)
+let markdown = Axiotypic.Content.MarkdownContentWriter.Render(report)
+```
+
+A nested result also shows the zero-based index of the plan chosen in each outer fold. Folds reuse observations,
+so their scores are not independent. Their spread is not a standard error.
+
+By default the table shows up to 20 folds. It keeps the first and last folds and counts those it skips. Both summaries
+use all folds. Pass `ContentOptions` to the writer to change `MaxRows`, `MaxDigits` or the culture.
+
 ### Keep each fold's model
 
 Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find

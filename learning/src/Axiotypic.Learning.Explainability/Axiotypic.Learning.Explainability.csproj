@@ -4,6 +4,7 @@
     <Description>Exact and sampled Shapley values for predictions from fitted regressors and binary classifiers.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Trees" />
   </ItemGroup>
