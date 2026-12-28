@@ -11,7 +11,8 @@ public sealed class Contrast
 {
     private readonly double[] _weights;
 
-    // The two rows that a difference came from, or null. The array itself is null if no row is a difference.
+    // For each row, the two encoded rows that it is the difference of, or null for another kind of row. The array is null if
+    // no row can be a difference.
     private readonly (double[] First, double[] Second)?[]? _sources;
 
     private Contrast(DesignSchema schema, double[] weights, string[] labels, (double[] First, double[] Second)?[]? sources = null)
@@ -170,6 +171,8 @@ public sealed class Contrast
 
     /// <summary>Writes L V Lᵀ from a finite coefficient covariance matrix V in schema order.</summary>
     /// <remarks>Both views can be strided. The caller supplies a valid covariance matrix.</remarks>
+    /// <exception cref="ArgumentException">The shapes do not fit, or an entry is not finite. Nothing is written.</exception>
+    /// <exception cref="OverflowException">A result is too large. The destination can then hold part of the results.</exception>
     public void TransformCovariance(ReadOnlyTensorSpan<double> covariance, TensorSpan<double> destination)
     {
         if (covariance.Rank != 2 || covariance.Lengths[0] != ColumnCount || covariance.Lengths[1] != ColumnCount)

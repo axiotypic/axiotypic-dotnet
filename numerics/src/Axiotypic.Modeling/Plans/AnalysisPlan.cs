@@ -233,8 +233,8 @@ public sealed class AnalysisPlan
     /// <summary>Writes the plan as readable JSON in UTF-8, and leaves the stream open.</summary>
     /// <remarks>The same plan gives the same bytes from any language, in any culture and on any system.</remarks>
     /// <param name="destination">Receives nothing if the plan cannot be saved.</param>
-    /// <param name="limits">The limits that the file must meet, or null for the defaults. The limits on the manifest and on
-    /// columns apply.</param>
+    /// <param name="limits">The limits that the file must meet, or null for the defaults. The limits on the manifest, the
+    /// file, nesting and columns apply.</param>
     /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         PlanFormat.Save(destination, this, limits ?? SavedFileLimits.Default);

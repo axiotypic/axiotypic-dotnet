@@ -1,15 +1,8 @@
 # Rules for saved files
 
-Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in
-Bayesian, and pipelines, frame predictors, classifiers and boosted trees in Learning. They share these rules. A saved file
-outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
-
-Four tasks write the code:
-
-- [S4](https://github.com/axiotypic/axiotypic-dotnet/issues/61) for schemas;
-- [S5](https://github.com/axiotypic/axiotypic-dotnet/issues/62) for fits;
-- [N4](https://github.com/axiotypic/axiotypic-dotnet/issues/73) for draws;
-- [L2](https://github.com/axiotypic/axiotypic-dotnet/issues/84) for pipelines.
+Four libraries save a model to a file: design schemas, analysis plans and run records in Modeling, fits in Regression,
+draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in Learning. They share these rules. A
+saved file outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
 
 Some words used below:
 
@@ -78,7 +71,9 @@ The top level has exactly two fields:
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
 `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
-`axiotypic.binary-classifier` and `axiotypic.boosted-trees`.
+`axiotypic.binary-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
+`axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -1395,7 +1390,7 @@ A changed plan adds this to `parent`:
 
 ## The rules in each format
 
-| Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning (L2, L11b) |
+| Rule | Design schema | Regression fit | Posterior draws | Learning |
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |

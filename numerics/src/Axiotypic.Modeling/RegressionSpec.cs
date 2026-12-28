@@ -181,9 +181,15 @@ public sealed class RegressionSpec
     public double InverseLink(double linearPredictor) => Mean(Link, linearPredictor);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on the training rows with their original offsets.</summary>
+    /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
+    /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
+    /// <exception cref="OverflowException">The predictor or the expected count overflows for a row with complete inputs.</exception>
     public double[] PredictMean(CoefficientVector coefficients) => PredictMean(Design, coefficients, Offset);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on new rows. Supply new offsets when the model uses them.</summary>
+    /// <exception cref="ArgumentException">The schema or offsets do not match the specification or rows.</exception>
+    /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
+    /// <exception cref="OverflowException">The predictor or the expected count overflows for a row with complete inputs.</exception>
     public double[] PredictMean(DesignMatrix rows, CoefficientVector coefficients, Offset? offset = null) =>
         EvaluateRows(rows, coefficients, offset, Link);
 
