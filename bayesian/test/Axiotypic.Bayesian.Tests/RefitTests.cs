@@ -360,6 +360,8 @@ public sealed class RefitTests
         Assert.Throws<ArgumentOutOfRangeException>(() => score.RefitFlagged(Short, Build, workers: 0, cancellationToken: Token));
         Assert.Throws<OverflowException>(() => score.RefitFlagged(Short with { Seed = ulong.MaxValue - 3 }, Build, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => score.RefitFlagged(Short with { Seed = 38 }, Build, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>("options.Warmup",
+            () => score.RefitFlagged(Short with { Warmup = 0 }, Build, cancellationToken: Token));
         Assert.Equal(0, calls);
     }
 

@@ -26,6 +26,8 @@ public static class NutsWarmup
     /// A supplied initial step size skips the search. Continue the same generator for sampling.
     /// The caller's initial state is preserved. Cancellation is checked before each leapfrog step.
     /// </remarks>
+    /// <exception cref="ArgumentException">A setting is out of range.</exception>
+    /// <exception cref="InvalidOperationException">No usable step size was found.</exception>
     public static NutsWarmupResult Run(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)
@@ -37,6 +39,9 @@ public static class NutsWarmup
     /// With fewer than 20 iterations the initial mass stays fixed. Each mass change triggers a new
     /// step-size search and restarts dual averaging. Only the initial search can be skipped.
     /// </remarks>
+    /// <exception cref="ArgumentException">A setting is out of range.</exception>
+    /// <exception cref="InvalidOperationException">No usable step size or inverse mass was found. A density that cannot be
+    /// normalized can cause this.</exception>
     public static NutsWarmupResult RunAdaptive(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance = NutsOptions.DefaultTargetAcceptance, double? initialStepSize = null, int maxDepth = 10,
         double maxEnergyIncrease = 1000, CancellationToken cancellationToken = default)

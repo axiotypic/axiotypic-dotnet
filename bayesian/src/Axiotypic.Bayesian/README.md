@@ -1969,9 +1969,9 @@ updates and counts can lag a stop. A count tells you neither whether the chains 
 finish. The monitor keeps no draws or starting positions and stays out of the record and replay.
 
 `snapshot.Status` describes the whole run. It changes from `Waiting` to `Running` during setup. The sampler waits
-for all workers before reporting `Completed`, `Failed` or `Canceled`. A rejected start or a worker failure returns a
-failed run. Cancellation throws `OperationCanceledException` with the caller's token. The last counts remain readable
-in either case. Reusing the monitor throws `InvalidOperationException`.
+for all workers before reporting `Completed`, `Failed` or `Canceled`. A rejected start or an exception from the target
+returns a failed run. Cancellation throws `OperationCanceledException` with the caller's token. The last counts remain
+readable in either case. Reusing the monitor throws `InvalidOperationException`.
 
 ## Inspect named posterior draws
 
