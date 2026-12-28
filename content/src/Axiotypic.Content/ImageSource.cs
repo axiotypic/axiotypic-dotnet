@@ -34,4 +34,12 @@ public sealed class ImageSource
         ArgumentNullException.ThrowIfNull(output);
         _write(output);
     }
+
+    /// <summary>The whole image. This is safe even if the function closes the stream, which it need not do.</summary>
+    internal byte[] ToBytes()
+    {
+        using var output = new MemoryStream();
+        _write(output);
+        return output.ToArray();
+    }
 }
