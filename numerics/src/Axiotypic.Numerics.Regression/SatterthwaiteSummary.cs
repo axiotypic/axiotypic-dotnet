@@ -16,6 +16,8 @@ namespace Axiotypic.Numerics.Regression;
 /// </remarks>
 internal sealed class SatterthwaiteSummary
 {
+    private const string NotEstimable = "The contrast variance uncertainty is not estimable.";
+
     private readonly CholeskyFactorization _factor;
 
     /// <exception cref="NumericsArgumentException">The information is not positive definite.</exception>
@@ -68,10 +70,20 @@ internal sealed class SatterthwaiteSummary
         }
 
         PinnedPrimitives.Divide<double>(gradient, scales, gradient);
-        var relativeVariance = PinnedPrimitives.Dot<double>(gradient, _factor.Solve(gradient));
+        double relativeVariance;
+        try
+        {
+            relativeVariance = PinnedPrimitives.Dot<double>(gradient, _factor.Solve(gradient));
+        }
+        catch (Exception error) when (error is NumericsArgumentException or OverflowException)
+        {
+            // A file with extreme numbers can take the gradient or the solution out of the range of a double.
+            throw new InvalidOperationException(NotEstimable, error);
+        }
+
         if (!(relativeVariance > 0) || !double.IsFinite(relativeVariance))
         {
-            throw new InvalidOperationException("The contrast variance uncertainty is not estimable.");
+            throw new InvalidOperationException(NotEstimable);
         }
 
         return 2 / relativeVariance;

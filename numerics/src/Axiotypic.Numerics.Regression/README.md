@@ -1296,7 +1296,8 @@ scaling one. For independent joint restrictions the reported F statistic include
 Degrees of freedom depend on the restrictions. ML and count models require a different method. Unidentifiable variance
 components cannot supply the adjustment. The components count as unidentifiable if rounding could change the adjusted
 variances or the degrees of freedom by more than about 1%. A test with fewer than 0.01 degrees of freedom has no result.
-In each case the request throws `InvalidOperationException`.
+The calculation needs memory that grows with the square of the number of group effects, and works for at most 46,340 of
+them. In each case the request throws `InvalidOperationException`.
 
 The implementation uses the linear covariance components of the Gaussian model and expected
 REML information. It projects the group design using the joint penalized system, avoiding an
