@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The fold counts and searches at the time of one read.</summary>
@@ -11,7 +13,7 @@ public sealed class ValidationSnapshot
         FoldCount = foldCount;
         CompletedFolds = completedFolds;
         CandidateCount = candidateCount;
-        Searches = Array.AsReadOnly(searches);
+        Searches = ImmutableCollectionsMarshal.AsImmutableArray(searches);
     }
 
     /// <summary>Gets the number of folds to score, excluding refits.</summary>

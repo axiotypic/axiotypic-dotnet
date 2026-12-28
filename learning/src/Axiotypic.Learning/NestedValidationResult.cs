@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Content;
 
 namespace Axiotypic.Learning;
@@ -14,8 +15,8 @@ public sealed class NestedValidationResult : IContentSource
     internal NestedValidationResult(CrossValidationResult outer, FoldSelection[] selections, double[]? decisions = null)
     {
         Outer = outer;
-        Selections = Array.AsReadOnly(selections);
-        Decisions = decisions is null ? [] : Array.AsReadOnly(decisions);
+        Selections = ImmutableCollectionsMarshal.AsImmutableArray(selections);
+        Decisions = decisions is null ? [] : ImmutableCollectionsMarshal.AsImmutableArray(decisions);
     }
 
     /// <summary>Gets each outer decision in the original labels, or an empty list unless a threshold was tuned.</summary>
