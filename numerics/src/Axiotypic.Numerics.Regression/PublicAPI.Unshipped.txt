@@ -1,4 +1,9 @@
 #nullable enable
+Axiotypic.Numerics.Regression.WaldLogit
+Axiotypic.Numerics.Regression.WaldLogitResult
+Axiotypic.Numerics.Regression.WaldLogitResult.Fit.get -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.BinomialFit!>?
+Axiotypic.Numerics.Regression.WaldLogitResult.Outcome.get -> Axiotypic.Modeling.MethodOutcome!
+const Axiotypic.Numerics.Regression.WaldLogit.Kind = "wald-logit" -> string!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedFitOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.MixedModelFit!>!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic, int quadratureOrder = 25) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.RegressionFit!>
@@ -6,3 +11,5 @@ static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypi
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitBinomial(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.BinomialFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.CountFitOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.PoissonFit!>!
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.PoissonFit!>
+static Axiotypic.Numerics.Regression.WaldLogit.Plan(string! id, Axiotypic.Numerics.Regression.CountFitOptions! options, double level, params string![]! estimandIds) -> Axiotypic.Modeling.MethodSpec!
+static Axiotypic.Numerics.Regression.WaldLogit.Run(Axiotypic.Modeling.BoundAnalysis! bound, string! methodId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Regression.WaldLogitResult!
