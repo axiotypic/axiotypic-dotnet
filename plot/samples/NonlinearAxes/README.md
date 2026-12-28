@@ -1,0 +1,20 @@
+# Read intervals on nonlinear axes
+
+The three doses are 1, 10 and 100 milligrams. Each dose is ten times the previous one, so the base-10 logarithmic
+axis places them equal distances apart.
+
+The count ranges are 0 to 1, 1 to 4 and 4 to 9. Their endpoints have square roots of 0, 1, 2 and 3. On a square-root
+axis the three intervals have the same height. The labels still show the original counts.
+
+## Run the sample
+
+Run [NonlinearAxes.cs](NonlinearAxes.cs) or [NonlinearAxes.fsx](NonlinearAxes.fsx) from the repository root.
+Each command uses the SDK in `global.json` and builds what it needs on the first run.
+
+```shell
+dotnet run --file plot/samples/NonlinearAxes/NonlinearAxes.cs -c Release --
+dotnet fsi plot/samples/NonlinearAxes/NonlinearAxes.fsx
+```
+
+Both commands write `artifacts/plots/NonlinearAxes.svg` and print its path. Open the file in a browser.
+To choose another directory, pass its path after `--` in C# or after the script name in F#.

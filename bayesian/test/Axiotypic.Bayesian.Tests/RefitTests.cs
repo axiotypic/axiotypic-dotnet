@@ -28,7 +28,10 @@ public sealed class RefitTests
             var model = new Model();
             var mu = model.Parameter("intercept", new Normal(0, 1));
             var mean = mu + 0.5 * (Expr.Constant(x) - x.Average());
+            model.Deterministic("prediction", mu + 0.5 * (3 - x.Average()));
             model.Observe("y", new Normal(mean, Expr.Constant([1.0, 1, 1, 1, 1, 0.35])), [-1, -0.5, 0, 0.5, 1, last]);
+            var target = new ObservationTarget("y", ["a", "b", "c", "d", "e", "f"], "measurement", "known x");
+            model.IdentifyObservations(target);
             var options = new NutsOptions(7140) { Chains = 4, Warmup = 500, Draws = 2000 };
             var full = model.Sample(options, cancellationToken: Token);
             var loo = model.LogLikelihood(full, "y", Token).Loo(Token);
@@ -48,6 +51,30 @@ public sealed class RefitTests
             var fit = refit.Training.Sample(attempt.Options, cancellationToken: Token);
             var score = refit.LogPredictiveDensity(fit, Token);
             Assert.Equal(attempt.Elpd, score);
+            // Replay this stream for influence. Keep the original warning, even after a successful estimate.
+            var quantity = new InfluenceTarget(target, "prediction", "expected measurement at x = 3");
+            var influence = loo.Influence(full, quantity, ["f"], options with { Seed = 7150 }, Rebuild, cancellationToken: Token);
+            var row = Assert.Single(influence.Rows);
+            Assert.Equal(loo.Pointwise[5], row.Attempt.Original);
+            Assert.True(row.Attempt.Original.HasWarning);
+            Assert.Equal(fit["prediction"].Summary().Mean, row.Omitted!.Mean);
+            Assert.Equal(row.Omitted.Mean - full["prediction"].Summary().Mean, row.Change);
+            Assert.Null(row.Attempt.Elpd);
+
+            var failed = loo.Influence(full, quantity, ["f"], options with { Seed = 7160 },
+                _ => throw new InvalidOperationException("training failed"), cancellationToken: Token);
+            Assert.Equal(RefitStatus.Failed, failed.Rows[0].Attempt.Status);
+            Assert.Equal(loo.Pointwise[5], failed.Rows[0].Attempt.Original);
+            Assert.Null(failed.Rows[0].Change);
+            Assert.Null(failed.Rows[0].Attempt.Elpd);
+
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            stop.Cancel();
+            var canceled = loo.Influence(full, quantity, ["f"], options with { Seed = 7150 }, Rebuild,
+                cancellationToken: stop.Token);
+            Assert.True(canceled.Rows[0].Attempt.Original.HasWarning);
+            Assert.Null(canceled.Rows[0].Change);
+            Assert.Null(canceled.Rows[0].Attempt.Elpd);
             Assert.Throws<ArgumentException>(() => refit.LogPredictiveDensity(full, Token));
             foreach (var value in fit["prediction"].Draws())
             {

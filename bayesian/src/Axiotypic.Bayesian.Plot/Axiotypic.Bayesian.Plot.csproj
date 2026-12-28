@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Statistical figures for Bayesian fits, predictions and model rankings.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+  </ItemGroup>
+</Project>

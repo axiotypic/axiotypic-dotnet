@@ -34,6 +34,8 @@ public sealed class RefitSplit
         HeldOutRows = Array.AsReadOnly(_heldOut);
     }
 
+    internal ScoringTarget Target => _target;
+
     /// <summary>Gets the original contribution, including its unit key and Pareto warning.</summary>
     public PointwiseScore Original { get; }
 

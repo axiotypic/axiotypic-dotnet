@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Bayesian.Plot</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Bayesian.Plot/Axiotypic.Bayesian.Plot.csproj" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Compile Include="../../samples/Gallery/GalleryFigures.cs" Link="GalleryFigures.cs" />
+    <Content Include="BayesianOnly.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../../eng/samples/Sample.fs" Link="eng/samples/Sample.fs" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Gallery/Gallery.fsx;../../samples/Gallery/BuildPlot.fs"
+             Link="programs/samples/Gallery/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -9,9 +9,12 @@
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
       "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
       "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
+      "drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj",
+      "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",
       "plot/benchmarks/Axiotypic.Plot.Benchmarks/Axiotypic.Plot.Benchmarks.csproj",
       "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
       "plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj",
+      "plot/src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj",
       "plot/test/Axiotypic.Plot.Samples.Tests/Axiotypic.Plot.Samples.Tests.csproj",
       "plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj",
       "plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj"

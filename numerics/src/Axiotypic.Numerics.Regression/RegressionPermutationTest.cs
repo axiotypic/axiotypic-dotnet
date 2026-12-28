@@ -69,13 +69,20 @@ public sealed class RegressionPermutationTest
     /// <remarks>
     /// Supply one block label per row or omit blocks for a single exchangeable sample.
     /// Freedman-Lane is generally approximate with nuisance predictors, even after complete enumeration.
+    /// A Gaussian solve or count score calculation in progress can finish before the worker observes cancellation.
+    /// The method waits for all workers to stop before it throws.
     /// </remarks>
     /// <exception cref="InvalidOperationException">
     /// The observed statistic is undefined, or the residuals of the reduced fit could be only rounding.
     /// </exception>
     public static RegressionPermutationTest Compare(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks = default, PermutationScheme scheme = PermutationScheme.ExchangeableResponses,
-        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default) =>
+        CompareCore(reduced, full, permutations, seed, blocks, scheme, maxDegreeOfParallelism, cancellationToken);
+
+    internal static RegressionPermutationTest CompareCore(RegressionFit reduced, RegressionSpec full, int permutations,
+        ulong seed, ReadOnlySpan<int> blocks, PermutationScheme scheme, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken, Action? solveStarted = null)
     {
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
@@ -95,7 +102,8 @@ public sealed class RegressionPermutationTest
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
             CancellationToken = cancellationToken,
         };
-        cancellationToken.ThrowIfCancellationRequested();
+        var cancellation = new FitCancellation(cancellationToken);
+        cancellation.Check();
         var residuals = scheme == PermutationScheme.FreedmanLane;
         if (residuals && reduced is not GaussianFit)
         {
@@ -115,7 +123,8 @@ public sealed class RegressionPermutationTest
         else
         {
             var small = (GaussianFit)reduced;
-            if (GeneralizedLinearModel.FitGaussian(full).Value is not GaussianFit { HasResidualVariance: true } large)
+            if (full.Response is not GaussianResponse ||
+                GeneralizedLinearModel.Fit(full, cancellationToken).Value is not GaussianFit { HasResidualVariance: true } large)
             {
                 throw new ArgumentException("The full design needs independent columns and residual degrees of freedom.", nameof(full));
             }
@@ -154,7 +163,7 @@ public sealed class RegressionPermutationTest
                 }
             }
 
-            evaluate = new GaussianPermutations(small, large, residuals, rows).Evaluate;
+            evaluate = new GaussianPermutations(small, large, residuals, rows, cancellation, solveStarted).Evaluate;
         }
 
         if (double.IsNaN(observed) || (reduced is CountFit && !double.IsFinite(observed)))
@@ -162,11 +171,13 @@ public sealed class RegressionPermutationTest
             throw new InvalidOperationException("The observed test statistic is undefined.");
         }
 
+        cancellation.Check();
         var total = EnumerationSize(groups, permutations);
         var statistics = new double[total ?? permutations];
         var identity = Enumerable.Range(0, n).ToArray();
         Parallel.For(0, statistics.Length, options, () => new int[n], (index, _, order) =>
         {
+            cancellation.Check();
             // Every index has its own stream or mixed-radix permutation, independent of scheduling.
             var rng = total.HasValue ? null : PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPermutation, job: index);
             var rank = index;
@@ -175,6 +186,7 @@ public sealed class RegressionPermutationTest
             {
                 for (var j = 1; j < group.Length; j++)
                 {
+                    cancellation.CheckRow(j);
                     var digit = rng?.NextInt32(j + 1) ?? rank % (j + 1);
                     rank /= j + 1;
                     var a = group[j];
@@ -185,6 +197,7 @@ public sealed class RegressionPermutationTest
 
             try
             {
+                cancellation.Check();
                 var value = evaluate(order);
                 statistics[index] = reduced is CountFit && !double.IsFinite(value) ? double.NaN : value;
             }
@@ -196,14 +209,16 @@ public sealed class RegressionPermutationTest
             return order;
         }, static _ => { });
 
+        cancellation.Check();
         return new RegressionPermutationTest(observed, scheme, seed, total.HasValue, statistics)
         {
             RequestedPermutations = permutations,
         };
-    }
 
-    private static GaussianFit Uncorrected(RegressionSpec spec) =>
-        (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false, checkColumns: false).GetFitOrThrow();
+        GaussianFit Uncorrected(RegressionSpec spec) =>
+            (GaussianFit)GeneralizedLinearModel.FitCore(spec, correct: false, checkColumns: false,
+                cancellation: cancellation).GetFitOrThrow();
+    }
 
     private static int[][] Partition(RegressionSpec spec, ReadOnlySpan<int> blocks, bool residuals)
     {
@@ -298,17 +313,25 @@ public sealed class RegressionPermutationTest
         private readonly (double Lowest, double Highest)? _bounds;
         private readonly FixedDesign _reduced;
         private readonly FixedDesign _full;
+        private readonly FitCancellation _cancellation;
+        private readonly Action? _solveStarted;
 
-        internal GaussianPermutations(GaussianFit small, GaussianFit large, bool residuals, Lazy<IdenticalRows> rows)
+        internal GaussianPermutations(GaussianFit small, GaussianFit large, bool residuals, Lazy<IdenticalRows> rows,
+            FitCancellation cancellation, Action? solveStarted)
         {
+            _cancellation = cancellation;
+            _solveStarted = solveStarted;
             var full = large.Specification;
             _small = small;
             _original = (GaussianResponse)full.Response;
             _offset = full.Offset;
             _residuals = residuals;
             _rows = rows;
+            cancellation.Check();
             _reduced = new(small.Specification.Design);
+            cancellation.Check();
             _full = new(full.Design);
+            cancellation.Check();
             _observed = GaussianStatistic(small.Solution, large.Solution);
             _scale = Math.Sqrt((double)large.DegreesOfFreedom / (large.Rank - small.Rank));
 
@@ -331,6 +354,7 @@ public sealed class RegressionPermutationTest
             var values = new double[order.Length];
             for (var i = 0; i < values.Length; i++)
             {
+                _cancellation.CheckRow(i);
                 var j = order[i];
                 // y + (P - I)e avoids rounding the restored null fit again on fixed rows.
                 values[i] = !_residuals ? _original.Values[j]
@@ -353,11 +377,19 @@ public sealed class RegressionPermutationTest
                 PredictorOrigins.Shift(shifted);
             }
 
-            var reduced = _reduced.Solve(_reduced.Shifts ? shifted : values);
-            var larger = _full.Solve(_full.Shifts ? shifted : values);
+            var reduced = Solve(_reduced);
+            var larger = Solve(_full);
+            _cancellation.Check();
             var statistic = GaussianStatistic(reduced, larger);
             return IsDecided(statistic, GetBounds(reduced, larger, statistic)) ? statistic
                 : _rows.Value.KeepsStatistic(order) ? _observed : double.NaN;
+
+            LeastSquaresResult Solve(FixedDesign design)
+            {
+                _cancellation.Check();
+                _solveStarted?.Invoke();
+                return design.Solve(design.Shifts ? shifted : values);
+            }
         }
 
         // Gets the lowest and the highest F that rounding could hide, or null if the smaller model could fit the order exactly, which

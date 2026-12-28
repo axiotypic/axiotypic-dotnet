@@ -5,8 +5,8 @@
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Axiotypic.Drawing.Raster" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Plot" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Plot.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Plot.Raster" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>

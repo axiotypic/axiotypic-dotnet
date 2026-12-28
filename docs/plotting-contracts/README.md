@@ -39,7 +39,8 @@ later change to the types that leave it.
 | Drawing | The text bridge | `PictureBuilder`, `PathBuilder`, `Path2D`, `FillRule`, `PointD`, `RectD`, `Rgba32` |
 | Drawing | Plot | The types in the row above, with `VectorD`, `SizeD`, `Affine2D`, `Colors`, `Pen`, `Picture`, `SvgWriter`, `SvgOptions` and the bridge's `DrawText` and `ToRectD` |
 | Drawing.Raster | Applications, in C# and F# | `Rasterizer`, `RasterBitmap` and `PngWriter` |
-| Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException`, `PlotSvg` and the factories that the examples call |
+| Plot | Applications, in C# and F# | `Figure`, `PreparedFigure`, `PlotLayout`, `PanelLayout`, `PlotScale`, `PlotDiagnostic`, `PlotDiagnosticCode`, `PlotException` and the factories that the examples call |
+| Plot.Raster | Applications, in C# and F# | `WritePng` and `ToBitmap` on `Figure` and `PlotLayout` |
 
 Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T>`, `IReadOnlySeries<T>` and
 `IReadOnlyDataFrame` from Numerics. The check uses the real libraries for those.
@@ -129,9 +130,9 @@ names, the axis has no title.
 | `Column.ofOptions` in F# | The [API page](../plotting-api.md#make-the-language-boundary-deliberate) asks for `option` as well as `voption`. |
 | `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
 
-The examples use the library for `PlotSvg`, `PlotDiagnostic.Label`, `PlotDiagnostic.Text`, `UnsupportedLabel`,
-`Bins.Edges`, `HistogramScale`, `Mark.Histogram` and `Plots.Counts`. The overloads of `Layout`, `TryLayout` and
-`PlotSvg.Write` that take a culture apply it only to the tick labels. The mapping to glyphs uses the supplied style.
+The examples use the library for `WriteSvg`, `PlotDiagnostic.Label`, `PlotDiagnostic.Text`, `UnsupportedLabel`,
+`Bins.Edges`, `HistogramScale`, `Mark.Histogram` and `Plots.Counts`. The overloads of `Layout` and `TryLayout`
+that take a culture apply it only to the tick labels. The mapping to glyphs uses the supplied style.
 
 These are the nine choices that the owner accepted with the first signatures.
 

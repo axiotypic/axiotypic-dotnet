@@ -2,9 +2,18 @@
 
 ## Run a sample
 
-Choose [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/) or [Ordered counts](samples/OrderedCounts/).
 Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`.
 On macOS and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
+
+| Topic | Samples |
+| --- | --- |
+| Fit and count | [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
+| Axes | [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
+| Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/) |
+| Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
+| Data sources | [Frame and tensor](samples/FrameAndTensor/) |
+| Lines and legends | [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
+| Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
 ## Test the gallery
 

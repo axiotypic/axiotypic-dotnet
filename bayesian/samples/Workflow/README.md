@@ -48,3 +48,33 @@ under the original labels. Equal counts can hide a swap of batch keys. The compa
 
 [Independent checks](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
 give the exact beta calculations, numerical integration and allowances for sampling error.
+
+## How much does one batch change the answer?
+
+Read the two `Omit` rows for the separate model. Batches 09 and 11 each have five successes. The programs
+remove one batch at a time and estimate the same quantity in each fit, the expected number of successes in ten
+trials of B minus that for A. The table reports **omitted minus full**. A positive change means the omitted
+batch pulled the full estimate down.
+
+With the original labels, batch 09 belongs to A. Removing it lowers A's posterior mean probability from
+30/104 to 25/94 and leaves B at 74/104. Removing batch 11 from B raises B's probability to 69/94 and leaves
+A at 30/104. Both deletions increase the difference by about 0.225. With balanced labels each process starts
+at 52/104. Dropping either batch leaves the affected process at 47/94, so the exact change is zero.
+
+| Labels | Batch | Original Pareto k | Full mean | Omitted mean | Change |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Original | 09 | 0.1655 | 4.22517 | 4.45316 | +0.22799 |
+| Original | 11 | 0.2432 | 4.22517 | 4.45874 | +0.23357 |
+| Balanced | 09 | 0.1076 | −0.00434 | −0.00287 | +0.00147 |
+| Balanced | 11 | 0.0688 | −0.00434 | 0.00294 | +0.00729 |
+
+Both programs add the original row position to 7150, giving seeds 7158 and 7160. They reuse those seeds
+across assignments to isolate the label change. No selected row has a warning. Pareto k assesses the accuracy
+of the approximate score. It cannot tell you how much the batch changes the process contrast.
+
+`InfluenceTarget` names the calculation and its units. Batch keys select rows for deletion. The two laws use
+`split.Training` and `split.HeldOut` to select process labels. Both processes must remain represented in training.
+The groups used to display predictive checks do not determine which rows to remove.
+
+Read `Attempt.Check` and `Attempt.Failure` for an unsuccessful refit. A missing estimate stays unavailable.
+The report retains the original score and its warning even when a refit succeeds.

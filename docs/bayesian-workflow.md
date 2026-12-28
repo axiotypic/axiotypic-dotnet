@@ -144,6 +144,12 @@ These questions can give different answers. In the separate model, removing a ba
 the mean probability for A from 30/104 to 25/94. The expected gap **increases by 0.225** successes per ten, even though
 the approximation raised no warning. Whether that matters depends on the precision the analyst needs.
 
+The [C# and F# batch examples](../bayesian/samples/Workflow/README.md#how-much-does-one-batch-change-the-answer)
+use `PredictiveScore.Influence` to select batches 09 and 11 by their original keys. Each training fit omits one
+batch. Both fits retain A and B, use the same calculation of expected B minus A and report the change as
+omitted minus full. Under the balanced labels the exact change is zero. Inspect the original Pareto k and
+sampling check alongside each estimate. Failed or canceled attempts have no change to report.
+
 Keep three safeguards.
 
 1. Choose the unit from the question. For a [new participant][heldout], integrate a shared new effect over the joint

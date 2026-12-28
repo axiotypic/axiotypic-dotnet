@@ -89,10 +89,13 @@ public sealed class BootstrapRefits
         };
 
     internal static FitResult<RegressionFit> Fit(RegressionSpec spec, bool correct, bool restore,
-        BootstrapRefits? capture, int index, bool deleteOne = false, bool checkColumns = true)
+        BootstrapRefits? capture, int index, FitCancellation cancellation, bool deleteOne = false, bool checkColumns = true)
     {
+        cancellation.Check();
         var record = capture is null ? null : new FitRecord(spec, capture.Count) { Policy = capture.Policy };
-        var result = GeneralizedLinearModel.FitCore(spec, correct, restore, checkColumns: checkColumns, record: record);
+        var result = GeneralizedLinearModel.FitCore(spec, correct, restore, checkColumns: checkColumns, record: record,
+            cancellation: cancellation);
+        cancellation.Check();
         if (capture is not null)
         {
             record!.Complete(result);
@@ -102,9 +105,10 @@ public sealed class BootstrapRefits
         return result;
     }
 
-    internal FitResult<MixedModelFit> FitMixed(RegressionSpec spec, int? index)
+    internal FitResult<MixedModelFit> FitMixed(RegressionSpec spec, int? index, CancellationToken cancellationToken)
     {
-        var result = GeneralizedLinearMixedModel.Fit(spec, Mixed!);
+        var result = GeneralizedLinearMixedModel.Fit(spec, Mixed!, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         result.Record.Policy = Policy;
         if (result.Record.Preliminary is { } population)
         {

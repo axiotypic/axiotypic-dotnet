@@ -1,0 +1,176 @@
+diff --git a/bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs b/bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
+index 4af1a6e9..733fd3e5 100644
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
+@@ -123,10 +123,11 @@ internal bool TryStart(LeapfrogState state, ReadOnlySpan<double> position, ReadO
+         return CommitIfFinite(state, logDensity);
+     }
+
+-    internal LeapfrogState WithMomentum(LeapfrogState source, ReadOnlySpan<double> momentum)
++    internal LeapfrogState WithMomentum(LeapfrogState source, ReadOnlySpan<double> momentum,
++        LeapfrogState? destination = null)
+     {
+         ValidateMomentum(momentum);
+-        var copy = new LeapfrogState(this);
++        var copy = destination ?? new LeapfrogState(this);
+         source.Position.CopyTo(copy.TrialPosition);
+         source.Gradient.CopyTo(copy.TrialGradient);
+         momentum.CopyTo(copy.TrialMomentum);
+diff --git a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+index 9087a004..090a9bb1 100644
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+@@ -173,9 +173,10 @@ NutsChain SampleChain(int i, CancellationToken token)
+             var state = warm.State;
+             var values = new double[length];
+             var diagnostics = new NutsDrawDiagnostics[options.Draws];
++            var workspace = new NutsWorkspace(warm.Trajectory.Integrator, options.MaxDepth);
+             for (var draw = 0; draw < options.Draws; draw++)
+             {
+-                var next = warm.Trajectory.Transition(state, rng, token);
++                var next = warm.Trajectory.Transition(state, rng, workspace, token);
+                 state = next.State;
+                 state.Position.CopyTo(values.AsSpan(draw * integrator.CoordinateCount));
+                 diagnostics[draw] = new(state.LogDensity, state.Hamiltonian, next.Termination, next.Depth,
+diff --git a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
+index af5a9ab7..4184ed8e 100644
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
+@@ -57,17 +57,39 @@ public NutsTransition Transition(LeapfrogState previous, IRandomSource rng)
+
+     /// <summary>Refreshes momentum and checks for cancellation before each attempted leapfrog step.</summary>
+     public NutsTransition Transition(LeapfrogState previous, IRandomSource rng, CancellationToken cancellationToken)
++        => Transition(previous, rng, null, cancellationToken);
++
++    // Only chain loops may borrow a result until the next transition. Public results stay independent.
++    internal NutsTransition Transition(LeapfrogState previous, IRandomSource rng, NutsWorkspace? workspace,
++        CancellationToken cancellationToken)
+     {
+         Validate(previous, rng);
+         cancellationToken.ThrowIfCancellationRequested();
+-        return new Expansion(this, rng, RefreshMomentum(previous, rng), cancellationToken).Run();
++        if (workspace is not null && workspace.Integrator != Integrator)
++        {
++            throw new ArgumentException("The workspace belongs to another integrator.", nameof(workspace));
++        }
++
++        var start = RefreshMomentum(previous, rng, workspace?.Get(0));
++        try
++        {
++            return new Expansion(this, rng, start, cancellationToken, workspace).Run();
++        }
++        finally
++        {
++            // Drop overflow states and avoid handing out the same state from both the stack and a slot.
++            workspace?.Available.Clear();
++        }
+     }
+
+-    internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
++    internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng, LeapfrogState? start = null)
+     {
+-        var momentum = NormalDistribution.Standard.Sample(Integrator.CoordinateCount, rng);
++        // The selection can itself be slot zero. Its current buffer stays intact until commit.
++        start ??= new LeapfrogState(Integrator);
++        var momentum = start.TrialMomentum;
++        NormalDistribution.Standard.Sample(momentum, rng);
+         Integrator.ScaleMomentum(momentum);
+-        return previous.Copy(momentum);
++        return Integrator.WithMomentum(previous, momentum, start);
+     }
+
+     /// <summary>Builds from an already refreshed state, preserving the supplied momentum and input buffers.</summary>
+@@ -136,10 +158,11 @@ internal void RecycleExcept(Tree retained, Stack<LeapfrogState> available)
+         private bool Contains(LeapfrogState state) => state == Left || state == Right || state == Selected;
+     }
+
+-    // Scratch and counters belong to one transition. No state is shared between calls.
+-    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
++    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start,
++        CancellationToken cancellationToken, NutsWorkspace? workspace = null)
+     {
+-        private readonly Stack<LeapfrogState> _available = new();
++        private readonly Stack<LeapfrogState> _available = workspace?.Available ?? new();
++        private int _nextSlot = 1;
+         // The starting state itself can be recycled after a doubling.
+         private readonly (double Total, double Remainder) _initialEnergy = start.Energy;
+         private int _steps;
+@@ -210,15 +233,12 @@ private static bool Turns(Tree first, Tree second, bool forward)
+         private Tree? Step(LeapfrogState edge, bool forward)
+         {
+             _steps++;
+-            if (_available.TryPop(out var next))
+-            {
+-                edge.CopyTo(next);
+-            }
+-            else
++            if (!_available.TryPop(out var next))
+             {
+-                next = edge.Copy();
++                next = workspace?.Get(_nextSlot++) ?? new LeapfrogState(settings.Integrator);
+             }
+
++            edge.CopyTo(next);
+             var size = forward ? settings.StepSize : -settings.StepSize;
+             cancellationToken.ThrowIfCancellationRequested();
+             var error = settings.Integrator.TryStep(next, size)
+diff --git a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
+index a99a0c70..3afa2c69 100644
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
+@@ -81,11 +81,12 @@ IStepAdaptation Start(double step) => optimizer is null
+         var divergences = 0;
+         var depthHits = 0;
+         long steps = 0;
++        var workspace = new NutsWorkspace(start.Integrator, maxDepth);
+         for (var i = 0; i < iterations; i++)
+         {
+             cancellationToken.ThrowIfCancellationRequested();
+             writer?.Warmup(i, sampler.StepSize, mass?.Updates ?? 0, divergences);
+-            var transition = sampler.Transition(state, rng, cancellationToken);
++            var transition = sampler.Transition(state, rng, workspace, cancellationToken);
+             state = transition.State;
+             acceptance += transition.MeanAcceptance;
+             steps += transition.LeapfrogSteps;
+@@ -102,6 +103,7 @@ IStepAdaptation Start(double step) => optimizer is null
+             {
+                 var integrator = state.Integrator.WithInverseMass(inverseMass, mass.Correction);
+                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
++                workspace = new NutsWorkspace(integrator, maxDepth);
+                 // Only the original window boundaries restart step tuning.
+                 if (mass.RestartStep)
+                 {
+diff --git a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs
+new file mode 100644
+index 00000000..07a5d160
+--- /dev/null
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs
+@@ -0,0 +1,28 @@
++// Licensed to Indelvi under one or more agreements.
++// Indelvi licenses this file to you under the MIT license.
++
++namespace Axiotypic.Bayesian.Sampling;
++
++// One chain, one integrator. Keep at most 1 MiB of numeric buffers across transitions.
++// Each state has a current and a trial buffer, both holding position, momentum and gradient.
++internal sealed class NutsWorkspace
++{
++    private const int BufferBytes = 1024 * 1024;
++    private readonly LeapfrogState?[] _states;
++
++    internal NutsWorkspace(LeapfrogIntegrator integrator, int maxDepth)
++    {
++        Integrator = integrator;
++        var bytesPerState = 6L * sizeof(double) * integrator.CoordinateCount;
++        // At most three points per pending tree level plus the leaf being built.
++        _states = new LeapfrogState?[Math.Min(3 * maxDepth + 1, (int)(BufferBytes / bytesPerState))];
++    }
++
++    internal LeapfrogIntegrator Integrator { get; }
++    internal Stack<LeapfrogState> Available { get; } = new();
++
++    // Issue each slot once per transition. Overflow states can still be recycled within the tree.
++    internal LeapfrogState Get(int slot) => slot < _states.Length
++        ? _states[slot] ??= new LeapfrogState(Integrator)
++        : new LeapfrogState(Integrator);
++}

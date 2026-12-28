@@ -10,6 +10,7 @@ on:
   # A change to the check itself also runs the long version.
   pull_request:
     paths:
+      - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationFixture.cs'
       - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs'
       - '.github/workflows/calibration.yml'
   workflow_dispatch:

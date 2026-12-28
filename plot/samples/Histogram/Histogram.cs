@@ -4,7 +4,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 double[] values = [0, 1, 1, 2, 4];
 double[] edges = [0, 1, 4];
@@ -15,5 +14,5 @@ var figure = Figure.Single(Panel.Create(layer));
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "Histogram.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

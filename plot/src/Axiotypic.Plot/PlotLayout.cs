@@ -6,19 +6,29 @@ using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A figure at one size, ready to write. Make one with <see cref="PreparedFigure.Layout(SizeD, Typography.TextStyle)"/>.</summary>
+/// <summary>A figure at one size, ready to write. Make one with <see cref="Figure.Layout()"/> or a prepared figure.</summary>
 /// <remarks>
 /// It never changes, and threads can share one. Another size needs another layout, because the size decides the ticks and the
 /// margins. A viewer that only enlarges the picture does not.
 /// </remarks>
 public sealed class PlotLayout
 {
-    internal PlotLayout(Picture picture, ImmutableArray<PanelLayout> panels, ImmutableArray<PlacedLabel> labels, ImmutableArray<PlotDiagnostic> diagnostics)
+    private readonly string? _title;
+    private readonly string _description;
+
+    internal PlotLayout(
+        Picture picture,
+        ImmutableArray<PanelLayout> panels,
+        ImmutableArray<PlacedLabel> labels,
+        ImmutableArray<PlotDiagnostic> diagnostics,
+        PreparedFigure figure)
     {
         Picture = picture;
         Panels = panels;
         Labels = labels;
         Diagnostics = diagnostics;
+        _title = figure.Title;
+        _description = figure.Description ?? figure.Summary;
     }
 
     /// <summary>Gets the drawing. It includes the labels as outlines.</summary>
@@ -32,6 +42,22 @@ public sealed class PlotLayout
 
     /// <summary>Gets the room that the layout keeps for each text.</summary>
     internal ImmutableArray<PlacedLabel> Labels { get; }
+
+    /// <summary>Writes the drawing as SVG with outlined labels and leaves the stream open.</summary>
+    /// <remarks>
+    /// The title defaults to "Plot" and the description to <see cref="PreparedFigure.Summary"/>.
+    /// Characters that XML cannot represent in the title or summary become U+FFFD.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    public void WriteSvg(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        SvgWriter.Write(Picture, stream, new()
+        {
+            Title = string.IsNullOrWhiteSpace(_title) ? "Plot" : SvgText.ToXml(_title),
+            Description = SvgText.ToXml(_description),
+        });
+    }
 }
 
 /// <summary>What a text on the page is for.</summary>

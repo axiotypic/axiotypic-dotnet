@@ -54,8 +54,19 @@ public sealed partial class Model
     /// <exception cref="InvalidOperationException">The score or model does not support automatic deletion.</exception>
     public RefitModel LeaveOut(PredictiveScore score, int unit)
     {
-        var prepare = AutomaticRefit(score);
+        ArgumentNullException.ThrowIfNull(score);
+        var prepare = AutomaticRefit(score.Target);
         return prepare(score.LeaveOut(unit));
+    }
+
+    /// <summary>Builds the automatic refit for a selected split with fixed, common distribution inputs.</summary>
+    /// <remarks>Pass this method as the builder for <see cref="PredictiveScore.Influence"/>.</remarks>
+    /// <exception cref="ArgumentException">The split belongs to a different model.</exception>
+    /// <exception cref="InvalidOperationException">Automatic deletion would be unsafe.</exception>
+    public RefitModel LeaveOut(RefitSplit split)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        return AutomaticRefit(split.Target)(split);
     }
 
     /// <summary>Refits each warned LOO unit with common distribution inputs. Each fit uses one worker.</summary>
@@ -70,13 +81,13 @@ public sealed partial class Model
     public RefitReport RefitFlagged(PredictiveScore score, NutsOptions options, int workers = 1,
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
     {
-        var prepare = AutomaticRefit(score);
+        ArgumentNullException.ThrowIfNull(score);
+        var prepare = AutomaticRefit(score.Target);
         return score.RefitFlagged(options, prepare, workers, checks, progress, cancellationToken);
     }
 
-    private Func<RefitSplit, RefitModel> AutomaticRefit(PredictiveScore score)
+    private Func<RefitSplit, RefitModel> AutomaticRefit(ScoringTarget target)
     {
-        ArgumentNullException.ThrowIfNull(score);
         if (_hasCustomDensity)
         {
             throw new InvalidOperationException("AddLogDensity can depend on the omitted response. Rebuild the training factors explicitly.");
@@ -93,9 +104,9 @@ public sealed partial class Model
             throw new InvalidOperationException("A joint Gaussian process observation cannot be deleted one row at a time.");
         }
 
-        if (score.Target.DensityId != _densityId || score.Target.Name != observed.Name)
+        if (target.DensityId != _densityId || target.Name != observed.Name)
         {
-            throw new ArgumentException("Supply a native score from this fitted model and observation.", nameof(score));
+            throw new ArgumentException("Supply a native score from this fitted model and observation.", nameof(target));
         }
 
         var outcome = _outcomes.Single(row => row.Name == observed.Name);

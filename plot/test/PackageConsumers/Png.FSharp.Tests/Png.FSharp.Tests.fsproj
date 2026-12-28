@@ -2,7 +2,7 @@
   <ItemGroup>
     <Compile Include="Program.fs" />
     <PackageReference Include="Axiotypic.Plot.FSharp" />
-    <PackageReference Include="Axiotypic.Drawing.Raster" />
+    <PackageReference Include="Axiotypic.Plot.Raster" />
     <PackageReference Include="FSharp.Core" />
   </ItemGroup>
 </Project>

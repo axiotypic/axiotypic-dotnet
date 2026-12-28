@@ -59,10 +59,12 @@ public sealed class SavedBoostedTreesTests
         Assert.Equal(bytes, Save(loaded));
     }
 
+    internal static BoostedTreesRegressionModel LoadVersionOne() => Load("derived", Content, Arrays);
+
     [Fact]
     public void AFileOfVersionOneKeepsItsMeaning()
     {
-        var model = Load("derived", Content, Arrays);
+        var model = LoadVersionOne();
         Assert.Equal(2, model.TreeCount);
         Assert.Equal([1.5, 100], model.TotalGains.ToArray());
         Assert.Equal([1, 1], model.SplitCounts.ToArray());
@@ -195,7 +197,7 @@ public sealed class SavedBoostedTreesTests
     [Fact]
     public void LimitsApplyToBothDirections()
     {
-        var model = Load("derived", Content, Arrays);
+        var model = LoadVersionOne();
         var limits = new SavedFileLimits { MaxArrays = 5 };
         using var output = new MemoryStream();
         Assert.Throws<NotSupportedException>(() => model.Save(output, limits));
