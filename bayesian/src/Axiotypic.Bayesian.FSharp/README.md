@@ -53,8 +53,9 @@ over [a population of trials that you choose][reference-population]. Last, it co
 of zero or ten successes in ten trials in the same new group.
 
 [GrowthCurve][growth-curve] fits a smooth curve to test scores. [Updating][updating] predicts a new child's
-score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates
-a sensor's bias and the noise in a single reading.
+score after each visit and compares the last update with a joint refit. [CustomDistribution][custom] estimates a
+sensor's bias and the noise in a single reading. [Rethinking][rethinking] translates models from *Statistical
+Rethinking*.
 
 [ChangeYear][change-year] sums over the possible years of a change in the accident rate. [NormalMixture][normal-mixture]
 sums over two possible instruments for each reading. Both scripts use `addLogDensity` and record the conditional
@@ -603,6 +604,7 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
+[rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
 [custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/CustomDistribution.fsx
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx

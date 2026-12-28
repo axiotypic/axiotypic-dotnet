@@ -16,7 +16,7 @@ See the [C# and F# gallery](../../samples/Gallery/README.md) for the five figure
 | `Compare` | A `ModelRanking` | Each model's predictive score relative to the best, with one paired standard error each way |
 | `ScoreDifferences` | Paired scores and a numeric predictor from `ByUnit` | Candidate minus reference ELPD for each held-out unit |
 | `ScoreDifferencesByCategory` | Paired scores and a string predictor from `ByUnit` | The same differences grouped by category |
-| `Trace` | A `SamplingTrace` from the original fit | [One panel per chain](../../samples/Workflow/README.md#trace-an-expected-response), with points at divergent transitions |
+| `Trace` | A `SamplingTrace` from the original fit | [One panel per chain](../../samples/ChainPredictions/README.md), with points at divergent transitions |
 | `Densities` | A `PredictiveCheck` with simulations | A kernel density estimate for the observations and one per simulated data set |
 | `Pit` | A `PredictiveCheck` or leave-one-out PIT values | The empirical distribution against the uniform diagonal, with points from `CheckCalibration` |
 
@@ -54,7 +54,7 @@ let figure = BayesPlots.ScoreDifferences(rows, "Age (years)", "participant", "ba
 
 Positive differences in expected log predictive density (ELPD) favor the candidate. Equal coordinates overlap.
 Keep the table with the figure so readers can look up each key, both scores and both diagnostics. The
-[batch examples](../../samples/Plots/README.md) use the same table for two views.
+[batch examples](../../samples/BatchPlots/README.md) use the same table for two views.
 
 The legend flags an unresolved warning or an exact replacement on either model. A pair can have both. A failed
 refit keeps the warned score. Check the refit report to tell failure from a warning where no one tried a refit.
