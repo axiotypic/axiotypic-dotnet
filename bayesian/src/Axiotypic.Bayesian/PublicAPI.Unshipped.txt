@@ -86,7 +86,7 @@ static Axiotypic.Bayesian.DistributionSupport.Between(double lower, double upper
 static Axiotypic.Bayesian.DistributionSupport.Positive.get -> Axiotypic.Bayesian.DistributionSupport!
 static Axiotypic.Bayesian.DistributionSupport.Real.get -> Axiotypic.Bayesian.DistributionSupport!
 static Axiotypic.Bayesian.DistributionSupport.Unit.get -> Axiotypic.Bayesian.DistributionSupport!
-virtual Axiotypic.Bayesian.DrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.IRandomSource! rng) -> double
+virtual Axiotypic.Bayesian.DrawFunction.Invoke(System.ReadOnlySpan<double> inputs, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double
 Axiotypic.Bayesian.CountDistribution.LogProbabilities(Axiotypic.Modeling.PoissonResponse! counts) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.CountDistribution.LogProbabilities(System.ReadOnlySpan<Axiotypic.Bayesian.CountRange> counts) -> Axiotypic.Bayesian.Expr!
 Axiotypic.Bayesian.DirichletMultinomial.LogProbabilities(Axiotypic.Modeling.MultinomialResponse! counts) -> Axiotypic.Bayesian.Expr!
@@ -255,7 +255,7 @@ Axiotypic.Bayesian.RefitAttempt.Failure.get -> System.Exception?
 Axiotypic.Bayesian.RefitAttempt.Options.get -> Axiotypic.Bayesian.NutsOptions!
 Axiotypic.Bayesian.RefitAttempt.Original.get -> Axiotypic.Bayesian.PointwiseScore
 Axiotypic.Bayesian.RefitAttempt.Status.get -> Axiotypic.Bayesian.RefitStatus
-Axiotypic.Bayesian.RefitAttempt.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Bayesian.RefitAttempt.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 Axiotypic.Bayesian.RefitModel
 Axiotypic.Bayesian.RefitModel.LogPredictiveDensity(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> double
 Axiotypic.Bayesian.RefitModel.Split.get -> Axiotypic.Bayesian.RefitSplit!
@@ -293,5 +293,15 @@ static Axiotypic.Bayesian.ModelRanking.Create(System.Collections.Generic.IEnumer
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, Axiotypic.Modeling.BinomialResponse! counts, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
-static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
-static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
+static Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
+static Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, int iterations, double targetAcceptance = 0.9, double? initialStepSize = null, int maxDepth = 10, double maxEnergyIncrease = 1000, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.Sampling.NutsWarmupResult!
+*REMOVED*Axiotypic.Bayesian.GaussianProcessPrediction.Sample(Axiotypic.Numerics.IRandomSource! rng) -> double[]!
+*REMOVED*Axiotypic.Bayesian.Sampling.NutsTrajectory.Build(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.IRandomSource! rng) -> Axiotypic.Bayesian.Sampling.NutsTransition!
+*REMOVED*Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.IRandomSource! rng) -> Axiotypic.Bayesian.Sampling.NutsTransition!
+*REMOVED*Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.IRandomSource! rng, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.Sampling.NutsTransition!
+*REMOVED*Axiotypic.Bayesian.Sampling.SamplingRecord.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Bayesian.GaussianProcessPrediction.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double[]!
+Axiotypic.Bayesian.Sampling.NutsTrajectory.Build(Axiotypic.Bayesian.Sampling.LeapfrogState! start, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> Axiotypic.Bayesian.Sampling.NutsTransition!
+Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> Axiotypic.Bayesian.Sampling.NutsTransition!
+Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.Sampling.NutsTransition!
+Axiotypic.Bayesian.Sampling.SamplingRecord.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!

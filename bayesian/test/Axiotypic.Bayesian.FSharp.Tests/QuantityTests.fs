@@ -108,7 +108,7 @@ let ``Trace locates the shifted prediction even without energy or termination re
     let readFit () =
         let path = IO.Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "netmc", "shifted.json")
         use file = IO.File.OpenRead path
-        ImportedPosterior.FromNetMC(file, Axiotypic.Numerics.PhiloxStreams.Scheme)
+        ImportedPosterior.FromNetMC(file, Axiotypic.Numerics.RandomNumbers.PhiloxStreams.Scheme)
 
     let fit = readFit ()
     let batch = fit.BeginUpdate()

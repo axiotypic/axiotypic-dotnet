@@ -10,6 +10,7 @@
 
 open System
 open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Sampling

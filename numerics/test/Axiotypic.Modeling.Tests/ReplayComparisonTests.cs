@@ -2,7 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using static Axiotypic.Modeling.ReplayResult;
+using Axiotypic.Modeling.Plans;
+using static Axiotypic.Modeling.Plans.ReplayResult;
 using static Axiotypic.Modeling.ReplicationStudy;
 
 namespace Axiotypic.Modeling;

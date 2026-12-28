@@ -4,8 +4,8 @@
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Content;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Bayesian;

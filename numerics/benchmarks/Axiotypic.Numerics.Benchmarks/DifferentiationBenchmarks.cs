@@ -4,6 +4,8 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.AutomaticDifferentiation;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Numerics.Benchmarks;

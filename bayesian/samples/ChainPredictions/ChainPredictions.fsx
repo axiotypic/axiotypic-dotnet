@@ -24,7 +24,7 @@ open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Plot
 open Axiotypic.Drawing
-open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 

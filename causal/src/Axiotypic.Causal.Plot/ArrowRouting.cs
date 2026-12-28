@@ -8,18 +8,18 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class ArrowRouting
 {
-    internal static ImmutableArray<DiagramArrow> Route(Dag graph, IReadOnlyList<Variable> path,
-        List<LayeredLayout.Layer> layers, Dictionary<Variable, int> ranks, Dictionary<Variable, DiagramNode> nodes,
-        double pageWidth, double em)
+    internal static ImmutableArray<DiagramArrow> Route(Dag graph, IReadOnlyList<DagVariable> path,
+        List<LayeredLayout.Layer> layers, Dictionary<DagVariable, int> ranks,
+        Dictionary<DagVariable, DiagramNode> nodes, double pageWidth, double em)
     {
-        HashSet<(Variable, Variable)> highlighted = [];
+        HashSet<(DagVariable, DagVariable)> highlighted = [];
         for (int i = 1; i < path.Count; i++)
         {
             highlighted.Add((path[i - 1], path[i]));
         }
 
         // Reserve a side lane only across the layers an arrow skips. Disjoint spans can reuse it.
-        var lanes = new Dictionary<(Variable, Variable), double>();
+        var lanes = new Dictionary<(DagVariable, DagVariable), double>();
         foreach (var from in graph.Variables)
         {
             foreach (var to in graph.Children(from))
@@ -33,8 +33,8 @@ internal static class ArrowRouting
         }
 
         // Sort ports by the direction the arrow takes. Stable ordering keeps declaration order for ties.
-        var starts = new Dictionary<(Variable, Variable), PointD>();
-        var tips = new Dictionary<(Variable, Variable), PointD>();
+        var starts = new Dictionary<(DagVariable, DagVariable), PointD>();
+        var tips = new Dictionary<(DagVariable, DagVariable), PointD>();
         foreach (var variable in graph.Variables)
         {
             var box = nodes[variable].Bounds;

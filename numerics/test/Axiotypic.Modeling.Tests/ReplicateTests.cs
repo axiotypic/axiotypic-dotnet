@@ -1,9 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
+using Axiotypic.Modeling.Plans;
+using Axiotypic.Numerics.RandomNumbers;
+using static Axiotypic.Modeling.Plans.RunIssueCode;
 using static Axiotypic.Modeling.ReplicationStudy;
-using static Axiotypic.Modeling.RunIssueCode;
 using static Axiotypic.Modeling.RunRecordTests;
 
 namespace Axiotypic.Modeling;

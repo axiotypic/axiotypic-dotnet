@@ -38,13 +38,14 @@ calculation to each dataset, including the observed one.
 
 Each [example](#repeat-the-comparison) reports the share of 8,000 simulations at or above each observed statistic.
 A zero means no such simulation in this run. The final column gives the posterior mean of the signed difference in
-expected counts, B minus A.
+expected counts, B minus A. The results come from Linux x64. On another system the
+[last digits can differ](../bayesian/samples/BatchPlots/README.md#read-the-table-first).
 
 | Model | Prior spread | Prior gap | Posterior spread | Posterior gap | Expected difference |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Common rate | 0 | 0 | 0 | 0 | 0 by construction |
-| Varying rate | 44.42% | 0.26% | 41.01% | 0.04% | 0 by construction |
-| Separate rates | 17.59% | 19.33% | 41.03% | 45.17% | 4.23 |
+| Varying rate | 44.42% | 0.26% | 40.88% | 0.04% | 0 by construction |
+| Separate rates | 17.59% | 19.33% | 41.25% | 45.05% | 4.23 |
 
 **The two richer models look almost identical on spread.** Only three posterior simulations from the varying-rate model
 had a gap as large as 4.4. A check using a variable omitted from the model exposed the problem. If we had compared only
@@ -59,8 +60,8 @@ second model. The paired standard error (SE) estimates uncertainty across batche
 
 | Change | ELPD change | Paired SE | Where the change came from |
 | --- | ---: | ---: | --- |
-| Common to varying | +9.02 | 4.36 | About +2 per batch with one or nine successes, but −0.67 at five |
-| Varying to separate | +10.97 | 2.48 | About +0.98 at two or eight, but a loss on all four batches with five |
+| Common to varying | +9.06 | 4.37 | About +2 per batch with one or nine successes, but −0.67 at five |
+| Varying to separate | +10.98 | 2.49 | About +0.98 at two or eight, but a loss on all four batches with five |
 
 As in [Figure 17](https://arxiv.org/pdf/2011.01808#page=33), the individual scores reveal a pattern hidden in the total.
 The prediction question also matters. These scores say little about a new process C, for which the separate model
@@ -68,23 +69,23 @@ specifies no probability.
 
 **Change only the labels.** Put pairs of batches with complementary counts in the same process, alternating processes.
 Each now averages five. The varying model sees exactly the same counts and still reproduces the spread. The separate
-model now misses it in all 8,000 posterior simulations. Its advantage over the varying model reverses to −11.00
-(paired SE 4.64). With a gap of zero, every simulation meets the threshold. This upper-tail check cannot tell us whether
-zero is unusually small. The lower tail counts exact ties at zero. The varying-rate model gives a tie in 3.3% of
+model now misses it in all 8,000 posterior simulations. Its advantage over the varying model reverses to −10.87
+(paired SE 4.63). With a gap of zero, every simulation meets the threshold. This upper-tail check cannot tell us whether
+zero is unusually small. The lower tail counts exact ties at zero. The varying-rate model gives a tie in 3.5% of
 posterior simulations in this run. Both tails include ties, so they can sum to more than one.
 
 **Check the calculations.** Across both runs there were no divergences, depth hits or Pareto warnings. The largest
-rank-normalized R-hat was 1.0022, the smallest bulk and tail effective sample sizes were 3,206 and 3,177, and the lowest
-chain E-BFMI was 0.85. All three models sampled well by those measures, including the ones that missed the pattern.
+rank-normalized R-hat was 1.0022, the smallest bulk and tail effective sample sizes were 3,068 and 2,779, and the lowest
+chain E-BFMI was 0.855. All three models sampled well by those measures, including the ones that missed the pattern.
 
 Two independent calculations are available for the original labels.
 
 - The separate posteriors are Beta(30, 74) and Beta(74, 30). The exact expected difference is `10 × (74 − 30) / 104`,
-  about 4.23. The sampled 90% interval of 3.16 to 5.22 describes the difference in expected counts. A difference between
+  about 4.23. The sampled 90% interval of 3.16 to 5.23 describes the difference in expected counts. A difference between
   two future counts includes more variation.
 - For each omitted batch, add the remaining successes and failures to the two prior shapes, using the relevant process
   for separate rates. Score the batch under the resulting beta-binomial. Summing log probabilities gives −56.53 for
-  common and −36.65 for separate. The approximate scores were −56.63 and −36.64. These are useful reference cases for
+  common and −36.65 for separate. The approximate scores were −56.68 and −36.63. These are useful reference cases for
   refits. The paired SE above measures a different uncertainty from Monte Carlo error.
 
 ## What the libraries can do
@@ -317,7 +318,7 @@ comparing. A list of keys supplied after a reload cannot recover the original co
 [save]: ../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
 [streams]: ../bayesian/src/Axiotypic.Bayesian/README.md#random-streams
 [replay]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
-[bound]: ../numerics/src/Axiotypic.Modeling/BoundAnalysis.cs
+[bound]: ../numerics/src/Axiotypic.Modeling/Plans/BoundAnalysis.cs
 [groups]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups
 [heldout]: ../bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
 [forecast]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data

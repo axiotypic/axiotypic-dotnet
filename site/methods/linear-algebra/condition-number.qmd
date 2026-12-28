@@ -2,8 +2,8 @@
 title: Condition number estimate
 description: Warn that the solution of a system of linear equations cannot be trusted.
 apis:
-  - Axiotypic.Numerics.LuFactorization.EstimateReciprocalConditionNumber
-  - Axiotypic.Numerics.CholeskyFactorization.EstimateReciprocalConditionNumber
+  - Axiotypic.Numerics.LinearAlgebra.LuFactorization.EstimateReciprocalConditionNumber
+  - Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.EstimateReciprocalConditionNumber
 ---
 
 ## Definition

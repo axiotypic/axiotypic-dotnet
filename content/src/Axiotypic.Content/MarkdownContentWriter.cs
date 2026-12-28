@@ -1,0 +1,274 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+
+namespace Axiotypic.Content;
+
+/// <summary>Writes Markdown that GitHub and Quarto both read.</summary>
+/// <remarks>
+/// <para>
+/// <b>Text</b> shows as it is. The writer escapes each character that has a meaning in Markdown, so a value cannot add a heading, a
+/// link or a cell. A character that could act on a terminal, or that reverses the direction of the text, shows as an escape such as
+/// <c>\u001B</c>. A browser shows several spaces in a row as one.
+/// </para>
+/// <para>
+/// <b>Images</b> become files in the directory of <see cref="Images"/>. Without one, an image shows its title and description.
+/// </para>
+/// <para>
+/// <b>Markup.</b> A <see cref="RawBlock"/> of the type <c>text/markdown</c> is written as it is.
+/// </para>
+/// </remarks>
+public sealed class MarkdownContentWriter : ContentWriter
+{
+    private bool _hasText;
+    private ListKind? _openList;
+    private ImageFiles? _files;
+
+    /// <param name="output">Gets the Markdown. Its <see cref="TextWriter.NewLine"/> ends each line.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    public MarkdownContentWriter(TextWriter output, ContentOptions? options = null)
+        : base(output, options)
+    {
+    }
+
+    /// <summary>
+    /// Where the images go, or <see langword="null"/> to write descriptions in their place. The name of each file comes from the
+    /// title of its image. A document that gives two images one title gets two files.
+    /// </summary>
+    public ImageFolder? Images { get; init; }
+
+    /// <summary>Writes one value as Markdown. An image shows its title and description.</summary>
+    /// <param name="value">The value. A <see langword="null"/> gives no text.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    /// <returns>The Markdown. Each line ends with <c>\n</c> on every system.</returns>
+    public static string Render(object? value, ContentOptions? options = null)
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+        using (var writer = new MarkdownContentWriter(output, options))
+        {
+            writer.Write(value);
+        }
+
+        return output.ToString();
+    }
+
+    /// <inheritdoc/>
+    protected override void WriteCore(Block block)
+    {
+        switch (block)
+        {
+            case HeadingBlock heading:
+                StartBlock();
+                Output.WriteLine($"{new string('#', heading.Level)} {MarkdownText.Of(heading.Text, Output.Encoding, MarkdownPlace.Heading)}".TrimEnd());
+                break;
+            case ParagraphBlock paragraph:
+                WriteParagraphs(paragraph.Lines);
+                break;
+            case ListBlock list:
+                WriteList(list);
+                break;
+            case CodeBlock code:
+                StartBlock();
+                WriteCode(code);
+                break;
+            case CalloutBlock callout:
+                StartBlock();
+                Output.WriteLine($"> {Text(RichText.Strong($"{callout.Kind}:") + " " + callout.Text)}");
+                break;
+            case TableBlock table:
+                WriteTable(table);
+                break;
+            case ImageBlock image:
+                WriteImage(image);
+                break;
+            case RawBlock raw:
+                WriteRaw(raw);
+                break;
+        }
+    }
+
+    private string Text(RichText text) => MarkdownText.Of(text, Output.Encoding);
+
+    /// <summary>Leaves a blank line after what came before.</summary>
+    private void StartBlock()
+    {
+        if (_hasText)
+        {
+            Output.WriteLine();
+        }
+
+        (_hasText, _openList) = (true, null);
+    }
+
+    /// <summary>Writes lines with a hard break between them. An empty line cannot stand in a paragraph, so it starts another.</summary>
+    private void WriteParagraphs(IEnumerable<RichText> lines)
+    {
+        var isOpen = false;
+        foreach (var line in lines)
+        {
+            if (line.Runs.IsEmpty)
+            {
+                End();
+                continue;
+            }
+
+            if (isOpen)
+            {
+                Output.WriteLine('\\');
+            }
+            else
+            {
+                StartBlock();
+            }
+
+            Output.Write(Text(line));
+            isOpen = true;
+        }
+
+        End();
+
+        void End()
+        {
+            if (isOpen)
+            {
+                Output.WriteLine();
+                isOpen = false;
+            }
+        }
+    }
+
+    private void WriteList(ListBlock list)
+    {
+        if (list.Items.IsEmpty)
+        {
+            return;
+        }
+
+        // Two lists of one kind would become one list, so a comment keeps them apart.
+        if (_openList == list.Kind)
+        {
+            StartBlock();
+            Output.WriteLine("<!-- -->");
+        }
+
+        StartBlock();
+        for (var index = 0; index < list.Items.Length; index++)
+        {
+            var mark = list.Kind is ListKind.Bulleted ? "-" : string.Create(CultureInfo.InvariantCulture, $"{index + 1}.");
+            Output.WriteLine($"{mark} {Text(list.Items[index])}".TrimEnd());
+        }
+
+        _openList = list.Kind;
+    }
+
+    private void WriteCode(CodeBlock code)
+    {
+        var text = DisplayText.Message(Output.Encoding, code.Text);
+        if (MarkdownText.HasShortcode(text))
+        {
+            // Quarto would replace part of the code. It does not look for the reference that stands for the sign.
+            Output.Write("<pre><code>");
+            Output.Write(string.Join(Output.NewLine, CodeText.Lines(HtmlText.Encode(text, Output.Encoding))));
+            Output.WriteLine("</code></pre>");
+            return;
+        }
+
+        var fence = new string('`', Math.Max(3, LongestRun(text, '`') + 1));
+        Output.WriteLine(fence + CodeText.Language(code));
+        foreach (var line in CodeText.Lines(text))
+        {
+            Output.WriteLine(line);
+        }
+
+        Output.WriteLine(fence);
+    }
+
+    private static int LongestRun(string text, char character)
+    {
+        var (longest, length) = (0, 0);
+        foreach (var next in text)
+        {
+            length = next == character ? length + 1 : 0;
+            longest = Math.Max(longest, length);
+        }
+
+        return longest;
+    }
+
+    private void WriteTable(TableBlock table)
+    {
+        if (table.Title is { } title)
+        {
+            WriteParagraphs([title.ToStrong()]);
+        }
+
+        if (table.Rows.IsEmpty && table.Omitted is null && table.EmptyText is { } empty)
+        {
+            WriteParagraphs([empty]);
+        }
+        else
+        {
+            StartBlock();
+            WriteRow(table.Columns.Select(column => column.Text));
+            Output.WriteLine($"| {string.Join(" | ", table.Columns.Select(column => column.Alignment is CellAlignment.End ? "---:" : "---"))} |");
+            for (var row = 0; row <= table.Rows.Length; row++)
+            {
+                if (table.Omitted is { } omitted && omitted.Index == row)
+                {
+                    WriteRow([RichText.Emphasis(TableNotes.Omitted(omitted, Options).ToString()), .. Enumerable.Repeat(RichText.Empty, table.Columns.Length - 1)]);
+                }
+
+                if (row < table.Rows.Length)
+                {
+                    WriteRow(table.Rows[row]);
+                }
+            }
+        }
+
+        WriteParagraphs(table.RoundedDigits is { } digits ? table.Notes.Add(TableNotes.Rounded(digits, Options)) : table.Notes);
+    }
+
+    private void WriteRow(IEnumerable<RichText> cells) =>
+        Output.WriteLine($"| {string.Join(" | ", cells.Select(cell => MarkdownText.Of(cell, Output.Encoding, MarkdownPlace.Cell)))} |");
+
+    private void WriteImage(ImageBlock image)
+    {
+        // The image can fail, so make and save all of it before the document gets any part of its block.
+        var address = Images is { } folder
+            ? (_files ??= new(folder)).Save(image.Title, image.Source.MediaType, image.Source.ToBytes())
+            : null;
+        if (image.Title is { Length: > 0 } title)
+        {
+            WriteParagraphs([RichText.Strong(title)]);
+        }
+
+        if (address is null)
+        {
+            WriteParagraphs([image.Description]);
+            return;
+        }
+
+        StartBlock();
+        Output.WriteLine($"![{MarkdownText.Description(image.Description, Output.Encoding)}]({MarkdownText.Address(address)})");
+    }
+
+    private void WriteRaw(RawBlock raw)
+    {
+        if (!raw.IsOfType("text/markdown"))
+        {
+            foreach (var other in raw.Otherwise.Blocks)
+            {
+                WriteCore(other);
+            }
+        }
+        else if (raw.Markup.Length > 0)
+        {
+            StartBlock();
+            foreach (var line in CodeText.Lines(raw.Markup))
+            {
+                Output.WriteLine(line);
+            }
+        }
+    }
+}

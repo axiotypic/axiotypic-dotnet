@@ -10,9 +10,9 @@ public import Mathlib.Tactic
 /-!
 # Every result of a bounded random integer comes from equally many words
 
-This models `NextUInt32(maxExclusive)` in `numerics/src/Axiotypic.Numerics/RandomSourceExtensions.cs`, which uses
-Lemire's multiply-and-reject method. `accepts` and `result` copy its arithmetic on 32-bit and 64-bit integers, which
-wraps around on overflow. In both, `s` stands for `maxExclusive` and `x` for one random word.
+This models `NextUInt32(maxExclusive)` in `numerics/src/Axiotypic.Numerics/RandomNumbers/RandomSourceExtensions.cs`,
+which uses Lemire's multiply-and-reject method. `accepts` and `result` copy its arithmetic on 32-bit and 64-bit
+integers, which wraps around on overflow. In both, `s` stands for `maxExclusive` and `x` for one random word.
 
 The theorems count words. They say nothing about the quality of the generator that supplies the words.
 -/

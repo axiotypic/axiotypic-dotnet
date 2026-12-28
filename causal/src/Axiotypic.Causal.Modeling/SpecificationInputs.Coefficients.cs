@@ -10,7 +10,7 @@ namespace Axiotypic.Causal.Modeling;
 
 internal sealed partial class SpecificationInputs
 {
-    public void CheckCoefficients(Variable treatment)
+    public void CheckCoefficients(DagVariable treatment)
     {
         var source = _sources.FirstOrDefault(s => s.Role == SourceRole.Predictor && s.Variable == treatment);
         if (source?.Input is not { } treatmentInput)
@@ -68,7 +68,7 @@ internal sealed partial class SpecificationInputs
 
     // The non-generic DesignInput exposes neither the center nor the reference key. Read the typed
     // encoding directly so the same check works in a trimmed application without reflection.
-    private static CoefficientReference? Reference(Variable variable, DesignInput input) => input switch
+    private static CoefficientReference? Reference(DagVariable variable, DesignInput input) => input switch
     {
         ContinuousInput<Half> value => Numeric(variable, value.Center),
         ContinuousInput<float> value => Numeric(variable, value.Center),
@@ -143,10 +143,10 @@ internal sealed partial class SpecificationInputs
         _ => null
     };
 
-    private static CoefficientReference Numeric(Variable variable, double center) =>
+    private static CoefficientReference Numeric(DagVariable variable, double center) =>
         new(variable, center, string.Create(CultureInfo.InvariantCulture, $"{variable.Id} = {center}"));
 
-    private static CoefficientReference Category<T>(Variable variable, CategoricalInput<T> input)
+    private static CoefficientReference Category<T>(DagVariable variable, CategoricalInput<T> input)
         where T : notnull, IEquatable<T>
     {
         if (input.ReferenceIndex is { } index)

@@ -4,8 +4,8 @@
 using System.Globalization;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Content;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Bayesian.SamplingDiagnostic;
 
 namespace Axiotypic.Bayesian;

@@ -11,7 +11,7 @@ public sealed partial class TotalEffectQuestion
     /// </summary>
     /// <exception cref="ArgumentNullException">The sequence or a member is null.</exception>
     /// <exception cref="ArgumentException">A member is an endpoint or does not belong to the graph.</exception>
-    public AdjustmentCheck CheckAdjustment(params IEnumerable<Variable> adjustment)
+    public AdjustmentCheck CheckAdjustment(params IEnumerable<DagVariable> adjustment)
     {
         ArgumentNullException.ThrowIfNull(adjustment);
         var included = new bool[Graph.Variables.Count];
@@ -26,14 +26,14 @@ public sealed partial class TotalEffectQuestion
             included[variable.Index] = true;
         }
 
-        IReadOnlyList<Variable> set = [.. Graph.Variables.Where(v => included[v.Index])];
+        IReadOnlyList<DagVariable> set = [.. Graph.Variables.Where(v => included[v.Index])];
         if (!IsSupported)
         {
             return new(this, set, Report);
         }
 
         List<AdjustmentDiagnostic> findings = [.. Report.Diagnostics];
-        List<Variable> descendants = [];
+        List<DagVariable> descendants = [];
         foreach (var variable in set)
         {
             if (variable.IsLatent)
@@ -90,7 +90,7 @@ public sealed partial class TotalEffectQuestion
 
         if (backDoor is not null)
         {
-            IReadOnlyList<Variable> blockers = [.. backDoor.Variables
+            IReadOnlyList<DagVariable> blockers = [.. backDoor.Variables
                 .Where(v => v != Treatment && v != Outcome && !v.IsLatent && !Forbidden(v))];
             findings.Add(new(Graph, AdjustmentCode.OpenBackDoor, blockers,
                 blockers.Count == 0 ? "No eligible variable blocks this path. Review the graph."
@@ -116,7 +116,7 @@ public sealed partial class TotalEffectQuestion
         return new(this, set, findings.Count == Report.Diagnostics.Count ? Report : new([.. findings]));
     }
 
-    private IReadOnlyList<Variable> OpeningInputs(OpenTrail trail, IReadOnlyList<Variable> set)
+    private IReadOnlyList<DagVariable> OpeningInputs(OpenTrail trail, IReadOnlyList<DagVariable> set)
     {
         if (set.Count == 1)
         {

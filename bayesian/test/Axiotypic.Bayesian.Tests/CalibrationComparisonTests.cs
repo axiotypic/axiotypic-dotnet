@@ -77,7 +77,7 @@ public sealed class CalibrationComparisonTests
         Assert.Equal(transition.MaximumEnergyIncrease, after.EnergyChange(start.Energy));
     }
 
-    private sealed class Backward : Numerics.IRandomSource
+    private sealed class Backward : Numerics.RandomNumbers.IRandomSource
     {
         public ulong NextUInt64() => ulong.MaxValue;
         public uint NextUInt32() => uint.MaxValue;

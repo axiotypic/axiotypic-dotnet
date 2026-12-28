@@ -6,7 +6,7 @@ test covers the inputs that it tries. A proof covers every input that meets its 
 | Proof | What it shows | The C# that it models |
 | --- | --- | --- |
 | [Leapfrog](Axiotypic/Bayesian/Leapfrog.lean) | A step of size -h undoes a step of size h, for any gradient function. A step preserves volume for any measurable gradient function, right or wrong. | [`LeapfrogIntegrator.TryStep`](../bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs) |
-| [BoundedRandom](Axiotypic/Numerics/BoundedRandom.lean) | For each result below `maxExclusive`, the code keeps exactly ⌊2³² / `maxExclusive`⌋ of the 2³² possible words. If every word is equally likely, a word that it keeps is equally likely to give each result. | [`NextUInt32(maxExclusive)`](../numerics/src/Axiotypic.Numerics/RandomSourceExtensions.cs) |
+| [BoundedRandom](Axiotypic/Numerics/BoundedRandom.lean) | For each result below `maxExclusive`, the code keeps exactly ⌊2³² / `maxExclusive`⌋ of the 2³² possible words. If every word is equally likely, a word that it keeps is equally likely to give each result. | [`NextUInt32(maxExclusive)`](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomSourceExtensions.cs) |
 
 Measurable is a weak condition. Every continuous function meets it, for example.
 

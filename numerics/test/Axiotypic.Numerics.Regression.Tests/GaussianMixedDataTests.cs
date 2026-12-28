@@ -55,7 +55,7 @@ public sealed class GaussianMixedDataTests
         Compare(name, "MixedModels.jl and .NET", julia, actual, 10);
     }
 
-    private static RegressionSpec Model(string name, JsonElement entry)
+    internal static RegressionSpec Model(string name, JsonElement entry)
     {
         var data = entry.GetProperty("data");
         var values = ReferenceFile.Doubles(data.GetProperty("value"));

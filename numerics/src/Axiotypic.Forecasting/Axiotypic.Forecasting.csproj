@@ -8,6 +8,7 @@
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Forecasting.Tests" />
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
   </ItemGroup>
 </Project>

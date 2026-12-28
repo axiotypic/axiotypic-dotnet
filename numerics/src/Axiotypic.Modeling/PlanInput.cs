@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
 
