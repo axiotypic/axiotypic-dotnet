@@ -25,14 +25,9 @@ public sealed partial class Model
         ArgumentNullException.ThrowIfNull(options);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
-        var observed = _observations.FirstOrDefault(o => o.Name == name)
-            ?? throw new ArgumentException("Supply a named observation.", nameof(name));
-        if (observed.Terms.Process is not null || observed.Terms.Multivariate is not null)
-        {
-            throw new InvalidOperationException("Cross-validation requires a scalar response per row.");
-        }
+        var target = ValidationTarget(name);
 
-        if (folds.Length != observed.Data.Length)
+        if (folds.Length != target.Data!.Length)
         {
             throw new ArgumentException("Supply one fold per observation.", nameof(folds));
         }
@@ -50,11 +45,6 @@ public sealed partial class Model
             throw new ArgumentException("Supply one scoring unit per observation.", nameof(units));
         }
 
-        var target = new ScoringTarget(name, observed.Kind, observed.Data, observed.Trials, null,
-            observed.UpperCounts, Identity: observed.Target)
-        {
-            DensityId = _densityId,
-        };
         rebuild ??= AutomaticRefit(target);
 
         // The held-out likelihood uses the compact row order within each fold.
@@ -75,7 +65,7 @@ public sealed partial class Model
                 throw new ArgumentException("All rows in a scoring unit must belong to the same fold.", nameof(units));
             }
 
-            return new ValidationUnit(group.Key, fold, group.ToArray(), observed.Data, positions);
+            return new ValidationUnit(group.Key, fold, group.ToArray(), target.Data!, positions);
         }).ToArray();
         var byFold = pointwise.ToLookup(unit => unit.Fold);
         var jobs = new RefitJob[rows.Length];
@@ -112,5 +102,21 @@ public sealed partial class Model
                 }
             }
         }
+    }
+
+    private ScoringTarget ValidationTarget(string name)
+    {
+        var observed = _observations.FirstOrDefault(o => o.Name == name)
+            ?? throw new ArgumentException("Supply a named observation.", nameof(name));
+        if (observed.Terms.Process is not null || observed.Terms.Multivariate is not null)
+        {
+            throw new InvalidOperationException("Validation requires a scalar response per row.");
+        }
+
+        return new ScoringTarget(name, observed.Kind, observed.Data, observed.Trials, null,
+            observed.UpperCounts, Identity: observed.Target)
+        {
+            DensityId = _densityId,
+        };
     }
 }

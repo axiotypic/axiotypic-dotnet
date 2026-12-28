@@ -3869,6 +3869,59 @@ for each run. A failed or interrupted fold contributes no scores. Other successf
 
 [group-folds]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/GroupFolds
 
+### Validate a forecast against later observations
+
+Put one observation per period in time order. Use `IdentifyObservations` to declare unique keys, the response
+scale and what will be known at each origin. The following model has a common mean and known noise. It can
+use the automatic builder. For a regression with a learned center, see the
+[C# and F# forecast examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/ForecastOrigins).
+
+```csharp
+double[] readings = [-0.3, 0.4, 1.2, 0.2, 0.7, 1.2, 1.2, 1.5, 3.4, 1.8, 2.1];
+var keys = Enumerable.Range(1, readings.Length).Select(i => $"week{i}").ToArray();
+var model = new Model();
+var mu = model.Parameter("mu", new Normal(0, 1));
+model.Observe("y", new Normal(mu, 1), readings);
+model.IdentifyObservations(new ObservationTarget("y", keys, "reading", "past weeks", "two weeks"));
+var report = model.ValidateForecasts("y", horizon: 2, origins: 4, new NutsOptions(72200));
+foreach (var attempt in report.Attempts)
+    Console.WriteLine($"{attempt.Origin} {attempt.Status} {attempt.Elpd} {attempt.RefitReason}");
+```
+
+```fsharp
+let readings = [| -0.3; 0.4; 1.2; 0.2; 0.7; 1.2; 1.2; 1.5; 3.4; 1.8; 2.1 |]
+let keys = Array.init readings.Length (fun i -> $"week{i + 1}")
+let model = Model()
+let mu = model.Parameter("mu", Normal(0., 1.))
+model.Observe("y", Normal(mu, 1.), System.ReadOnlySpan readings)
+model.IdentifyObservations(ObservationTarget("y", System.ReadOnlySpan keys, "reading", "past weeks", "two weeks"))
+let report = model.ValidateForecasts("y", 2, 4, NutsOptions 72200UL)
+for attempt in report.Attempts do
+    printfn "%s %O %O %O" attempt.Origin attempt.Status attempt.Elpd attempt.RefitReason
+```
+
+The schedule follows [Forecasting][forecast-backtest]. The first origin is week 6. Its exclusive
+`TrainingCutoff` is 6, so the fit uses rows 0 through 5 and predicts rows 6 and 7. Each origin adds one
+training row. `Keys` identifies the next two weeks, `Predictions` gives their means when available and `Elpd`
+scores the two responses jointly. Later observations never enter an earlier fit.
+
+For changing inputs, pass a builder to `ValidateForecasts`. Use `split.Prepare` and fit each transformation on
+`split.Training(column)`. Keep rows in time order and limit predictors to information available at the origin.
+Future calendar dates can be known then. Later outcomes cannot.
+
+The first origin uses a full fit. Later origins reweight the last checked fit by the ratio of the two
+training densities at each draw. This accounts for changes to earlier factors when a transform changes.
+Check `Weights` for the Pareto tail diagnostic and effective sample size. A failed tail check, too little
+effective sample size, incompatible coordinates or a non-finite ratio triggers a full refit. Inspect
+`RefitReason`, `Check` and `IsReplacement` together. Use `refitEveryOrigin` to check against full fits.
+
+A failed or canceled origin keeps its key and stream reservation. The total requires every window to
+succeed. `ElpdDifference` checks the observations, cutoffs, horizons and conditioning rules before subtracting
+two totals. Only two of these four windows can be chosen without sharing an outcome. Even those windows share
+training history, so `StandardError` is unavailable.
+
+[forecast-backtest]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
+
 ### Check calibration with LOO
 
 For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in

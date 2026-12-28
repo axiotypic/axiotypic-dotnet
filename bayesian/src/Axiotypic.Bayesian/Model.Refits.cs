@@ -44,6 +44,7 @@ public sealed partial class Model
 
     internal Model CopyForRefit() => new(this, priorsOnly: false);
     internal ObservedFactor LastObservation => _observations[^1];
+    internal Expr? LastOutcomeMean => _outcomes[^1].Mean;
 
     /// <summary>Rebuilds a model without one row or group, including an unflagged unit, using its original key.</summary>
     /// <remarks>
