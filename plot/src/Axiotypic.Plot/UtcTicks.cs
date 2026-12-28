@@ -12,7 +12,7 @@ internal static class UtcTicks
     private static readonly int[] _months = [1, 2, 3, 6, 12, 24, 60, 120, 240, 600, 1200, 2400, 6000, 12000, 24000, 60000];
     private static readonly long[] _steps = Steps();
 
-    /// <summary>Offers successively coarser choices. No step generates more than the requested number of intervals.</summary>
+    /// <summary>Offers whole months and years, then shorter steps, each from fine to coarse. No step generates more than the requested number of intervals.</summary>
     public static IEnumerable<ImmutableArray<Tick>> Choices(PreparedDomain domain, int intervals, CultureInfo culture)
     {
         var start = new DateTime((long)domain.Start.RoundToInteger(), DateTimeKind.Utc);

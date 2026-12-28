@@ -64,26 +64,21 @@ var fit = model.Sample(new NutsOptions(1));
 
 ```csharp
 var check = fit.CheckSampling();
-foreach (var finding in check.Findings)
-{
-    Console.WriteLine(finding);
-}
-foreach (var missing in check.Unavailable)
-{
-    Console.WriteLine(missing);
-}
+Console.WriteLine(check);
 
 var chosen = fit.Quantities.Where(q => q.Variable.Name is "mu" or "tau" or "theta");
 Console.WriteLine(chosen.Summary());
 ```
 
 [`CheckSampling`](../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) reports
-warnings and checks it could not run. Read both lists. Use `Quantities` to choose the rows of the summary table.
-This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
+problems and checks it could not run, and prints a warning for each. Use `Quantities` to choose the rows of the summary
+table. This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
 
 ```text
 90% central interval
+
 name      mean     sd       5%    95%   mcse  ess bulk  ess tail   rhat
+--------  ----  -----  -------  -----  -----  --------  --------  -----
 mu        4.39  3.299  -0.9704   9.94  0.044      5479      2475  1.001
 tau       3.33  2.514   0.2815   8.11  0.045      2438      1605  1.001
 theta[A]  5.84  5.084   -1.667  14.74  0.074      4870      3530  1.001
@@ -142,10 +137,18 @@ var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
 });
 Console.WriteLine(ranking);
 
-var refitted = partial.RefitFlagged(new NutsOptions(5), Rebuild);
-var byDistrict = model.CrossValidate("y", folds: district, new NutsOptions(6));
+var refitted = partial.RefitFlagged(new NutsOptions(5), split =>
+{
+    var (training, fitLaw, predict) = Laws(split.Training(errors), split.HeldOut(errors));
+    return split.Prepare(training, fitLaw, predict);
+});
+var byDistrict = model.CrossValidate("y", district, new NutsOptions(100), rebuild: split =>
+{
+    var (training, fitLaw, predict) = Laws(split.Training(errors), split.HeldOut(errors));
+    return split.Prepare(training, fitLaw, predict);
+});
 
-RefitModel Rebuild(RefitSplit split)
+static (Model, Normal, Normal) Laws(double[] train, double[] heldOut)
 {
     var training = new Model();
     var mean = training.Parameter("mu", new Normal(0, 5));
@@ -155,7 +158,7 @@ RefitModel Rebuild(RefitSplit split)
         var error = Expr.Constant(se);
         return new Normal(mean, Functions.Sqrt(spread * spread + error * error));
     }
-    return split.Prepare(training, Law(split.Training(errors)), Law(split.HeldOut(errors)));
+    return (training, Law(train), Law(heldOut));
 }
 ```
 
@@ -163,9 +166,9 @@ Here `pooled` and `pooledFit` are a second model of the same data, and `district
 school. [`RefitFlagged`](../bayesian/samples/Refits/README.md) fits the model again without each school whose
 approximate score has a warning. Each school has its own standard error, so the builder selects the corresponding
 errors for training and prediction. Integrating out each independent school effect adds its variance to the
-measurement variance. Check `refitted.Attempts` before using `refitted.Score`. The proposed `CrossValidate` leaves
-out all rows with the same number together, so it needs no type for the folds. Learning
-[already has one](machine-learning-api.md), and Bayesian does not depend on Learning.
+measurement variance. Check `refitted.Attempts` before using `refitted.Score`. `CrossValidate` holds out a whole
+district for each fit and scores the schools separately. For repeated visits, supply a participant key per row
+as `units` and [integrate a shared effect across visits](../bayesian/samples/GroupFolds/README.md).
 
 ### Start from draws made elsewhere
 
@@ -201,8 +204,7 @@ let named names (draws: DrawSet) =
 
 // Check the sampler and summarize.
 let check = fit.CheckSampling()
-check.Findings |> Seq.iter (printfn "%O")
-check.Unavailable |> Seq.iter (printfn "%O")
+printfn "%O" check
 
 let chosen = fit |> named [ "mu"; "tau"; "theta" ]
 printfn $"{chosen.Summary()}"
@@ -227,17 +229,25 @@ let complete = pooled.LogLikelihood(pooledFit, "y").Loo()
 let ranking =
     ModelRanking.Create(dict [ "partial pooling", partial; "complete pooling", complete ])
 
-let rebuild (split: RefitSplit) =
+let laws train heldOut =
     let training = Model()
     let mean = training.Parameter("mu", Normal(0., 5.))
     let spread = training.Parameter("tau", HalfNormal(5.))
     let law (se: float array) =
         let error = Expr.Constant(System.ReadOnlySpan se)
         Normal(mean, Functions.Sqrt(spread * spread + error * error))
-    split.Prepare(training, law (split.Training errors), law (split.HeldOut errors))
+    training, law train, law heldOut
+
+let rebuild (split: RefitSplit) =
+    let training, fitLaw, predict = laws (split.Training errors) (split.HeldOut errors)
+    split.Prepare(training, fitLaw, predict)
+
+let validate (split: ValidationSplit) =
+    let training, fitLaw, predict = laws (split.Training errors) (split.HeldOut errors)
+    split.Prepare(training, fitLaw, predict)
 
 let refitted = partial.RefitFlagged(NutsOptions 5UL, rebuild)
-let byDistrict = model.CrossValidate("y", district, NutsOptions 6UL)
+let byDistrict = model.CrossValidate("y", System.ReadOnlySpan district, NutsOptions 100UL, rebuild = validate)
 
 // Start from draws made elsewhere.
 let stan =

@@ -21,15 +21,7 @@ public static partial class Validation
         internal Scoring(RegressionMetric metric, BestScore best, ComparedScore compared)
         {
             ArgumentNullException.ThrowIfNull(metric);
-            if (!Enum.IsDefined(best))
-            {
-                throw new ArgumentOutOfRangeException(nameof(best), best, "The choice of the best score is unknown.");
-            }
-
-            if (!Enum.IsDefined(compared))
-            {
-                throw new ArgumentOutOfRangeException(nameof(compared), compared, "The choice of the score to compare is unknown.");
-            }
+            ValidationScore.CheckChoices(best, compared);
 
             Single = (actual, predicted, _) => metric(actual, predicted);
             Best = best;
@@ -108,7 +100,7 @@ public static partial class Validation
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.
-    private sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
+    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
     {
         private readonly ScoreValue[][] _heldOut = new ScoreValue[folds][];
         private readonly ScoreValue[][]? _training = scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
@@ -116,14 +108,14 @@ public static partial class Validation
 
         internal FoldTiming[]? Timings { get; } = scores.IncludeTimings ? new FoldTiming[folds] : null;
 
-        internal FoldMeasurements? StartFold(int fold, ValidationProgress? refit) =>
+        internal FoldMeasurements? StartFold(int fold, ValidationProgress? refit, int? search = null) =>
             Timings is null && _training is null && refit is null
-                ? null : new FoldMeasurements(this, fold, _training is not null, refit);
+                ? null : new FoldMeasurements(this, fold, _training is not null, refit, search ?? fold);
 
         internal double Measure(double[] targets, double[] predictions, double[]? weights, int? fold, bool training,
             CancellationToken cancellationToken)
         {
-            var noWeight = weights is not null && !weights.AsSpan().ContainsAnyExcept(0);
+            var noWeight = RowWeights.AllZero(weights);
             ScoreRanking? ranking = null;
             Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions = null;
             var values = new ScoreValue[scores.All.Count];
@@ -167,7 +159,7 @@ public static partial class Validation
     }
 
     // Stop both clocks before any optional training predictions or scores. A nested outer fold times its refit only.
-    private sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit)
+    internal sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit, int search)
     {
         private long _start;
         private long _fitted;
@@ -178,7 +170,7 @@ public static partial class Validation
 
         internal void StartFit()
         {
-            refit?.StartRefit(fold);
+            refit?.StartRefit(search);
             if (run.Timings is not null)
             {
                 _start = Stopwatch.GetTimestamp();
@@ -187,7 +179,7 @@ public static partial class Validation
 
         internal void StartPrediction()
         {
-            refit?.CompleteRefit(fold);
+            refit?.CompleteRefit(search);
             if (run.Timings is not null)
             {
                 _fitted = Stopwatch.GetTimestamp();

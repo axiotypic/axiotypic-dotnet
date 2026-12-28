@@ -21,6 +21,16 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
     // A small pivot or correlation eigenvalue can affect even a large mean.
     internal bool RequiresRefinement => RefinementThreshold == 1;
 
+    // The variance v of a query is at least σ²‖w‖² for the weights w = A⁻¹b, because the noise in the weighted responses
+    // adds to it. Rounding A by δA changes v by wᵀδA w, which is a relative error of at most ‖δA‖ / σ². Compared with
+    // solutions of 200 bits, smooth kernels had errors below 2n × 2^-53 × max(Aᵢᵢ) / σ² for up to 1,600 rows. If the noise
+    // is at least n × 2^-26 of the largest variance, v therefore keeps half the significand and needs only the usual
+    // cancellation test. This does not cover the covariance of two queries, which can be much smaller than either variance.
+    internal double VarianceThreshold => NoiseLimitsVarianceErrors && !RequiresRefinement
+        ? RefinementLimit : RefinementThreshold;
+
+    private bool NoiseLimitsVarianceErrors { get; init; }
+
     // The correlation eigenvalue bound n × 2^-47 allows a gain of at most
     // 2^24 on a vector of n errors each bounded by one unit in normalized
     // coordinates. Reserve 80 bits for a full significand and cancellation.
@@ -84,6 +94,7 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
         // bounds the eigenvalues from below. The pivots are close enough if they
         // come within a factor of two of that bound.
         var noiseBound = noiseVariance / largestVariance;
+        condition = condition with { NoiseLimitsVarianceErrors = noiseBound >= Math.ScaleB(n, -26) };
         if (!condition.RequiresRefinement && RefinementLimit > 2 * condition.RefinementThreshold * noiseBound)
         {
             var threshold = RefinementLimit * EstimateInverseNorm(matrix, factor, permutation);

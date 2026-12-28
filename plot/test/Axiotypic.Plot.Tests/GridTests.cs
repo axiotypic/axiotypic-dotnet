@@ -82,6 +82,21 @@ public class GridTests
     }
 
     [Fact]
+    public void AMessageGivesTheSizeOfThePanelAndListsEachKeyOnce()
+    {
+        var panel = Panel.Create(Mark.Histogram([1, 2], Bins.Edges([0, 2, 4]), HistogramScale.Count));
+        var prepared = Figure.Grid(1, 2, panel, panel).Prepare();
+
+        // The gap between the cells is 8, so each has 50 of the 108 units.
+        Assert.Null(FigureLayout.Create(prepared, new(108, 300), new FixedTextMeasurer(), out var faults, TestContext.Current.CancellationToken));
+        Assert.All(faults, fault => Assert.Contains("but the panel of 50 by 300 leaves", fault.Message, StringComparison.Ordinal));
+        Assert.EndsWith(
+            "The layers with a table are 'layer-1'. (Parameter 'key')",
+            Assert.Throws<ArgumentException>(() => prepared.GetTable("none")).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void MarksStayInTheirOwnCellsAndLeaveTheGutterAndBlankCellClear()
     {
         var line = Mark.Line(Column.Copy([-10, 10]), Column.Copy([1, 1])).WithLineWidth(6);

@@ -48,15 +48,12 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
 
 ## What we have today
 
-- **Three table layouts.** [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs),
-  [Bayesian](../bayesian/src/Axiotypic.Bayesian/TableText.cs) and
-  [BacktestReport](../numerics/src/Axiotypic.Forecasting/BacktestReport.cs) each align their own columns. Only the first
-  allows for characters that take two columns, wraps long values or handles a console that is not Unicode.
+- **A separate table layout.** [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs) aligns its own
+  columns. Bayesian and `BacktestReport` did too before stage 2, but without allowing for characters that take two
+  columns, long values or a console that is not Unicode.
 - **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
   [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
 - **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
-- **Two default cultures.** `SummaryTable` prints invariant numbers. `ModelRanking` and `BacktestReport` use the current
-  culture.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).
 
@@ -299,7 +296,9 @@ asks.
 - **Columns.** On a terminal, wrap wide columns as CommandLine does today, but never break a number. If a frame still
   does not fit, leave out middle columns and say how many. The writer cannot tell a frame from any other table, so the
   frame marks its table as one that can lose columns. The writer never drops columns from a table without that mark. A
-  column of `...` stands where the others were, and a note gives their number. Other destinations show every column.
+  column of `...` stands where the others were, and a note gives their number. A frame of 10,000 columns gave up to 2.8
+  MB of text, so every writer also shows at most 100 columns of a table with that mark. `MaxColumns` changes the limit,
+  and `null` removes it.
 - **Digits.** Show at most six significant digits of a floating-point column, but never round away a digit before the
   decimal point. So 1234567.8 appears as `1234568`, not `1.23457E+06`. From 1E+15 up, use an exponent. Add a note if
   rounding changed any value that is shown. `MaxDigits` changes the limit, and `null` removes it. A number in a sentence
@@ -339,8 +338,8 @@ var results = new ResultWriter<FileCount[]>
 These rules of the library stay:
 
 - The whole result is ready before any of it is written.
-- Redirected output is not wrapped or shortened. So `ResultWriter` sets `MaxRows` and `MaxDigits` to `null` when the
-  output is redirected, and a frame then writes every row and digit.
+- Redirected output is not wrapped or shortened. So `ResultWriter` sets `MaxRows`, `MaxColumns` and `MaxDigits` to
+  `null` when the output is redirected, and a frame then writes every row, column and digit.
 - A command writes to `InvocationConfiguration.Output`. `ConsoleContentWriter` uses terminal features only when that
   writer is `Console.Out` and is not redirected, so a test sees plain text. `ResultWriter` keeps the result in memory
   until it is ready, so the content writer never gets `Console.Out` itself. `ResultWriter` must check the real output,
@@ -354,11 +353,16 @@ These rules of the library stay:
 | `DataFrame`, `ReadOnlyDataFrame` and series | Table, with the number of rows and columns |
 | `DescriptiveStatistics<T>` | One row for each statistic |
 | `Figure`, `Panel` and `PlotLayout` | Image, with the description from `WithDescription`, or else `PreparedFigure.Summary` |
-| `SummaryTable`, `ModelRanking` and `CalibrationReport` | The tables and sentences that `ToString()` writes today, with warnings as callouts |
-| `SamplingCheck` | A callout for each finding and each check that could not run. A new layout, because only its parts have a `ToString()` today |
+| `SummaryTable` | One table, with every row and its own rule for digits |
+| `ModelRanking` | One table. A warning for each score that is unreliable, and a note for each reason to doubt the order |
+| `CalibrationReport` | A sentence for the verdict. One warning with the number of Pareto k warnings, and a table that lists them. A table of the largest contributions |
+| `SamplingCheck` | A sentence that says whether it passed. A warning for each finding, and for each check that could not run. `MaxRows` limits the findings and never the missing checks |
 | `BacktestReport` | Three tables, and its cautions as callouts |
 | Regression fits | Coefficients with their errors, tests and intervals. A mixed model adds the standard deviations between groups, and a callout if it is singular |
-| `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
+| `CrossValidationResult` and `NestedValidationResult` | A row for each fold, then the mean and the pooled score. Nested validation adds the plan of each fold, and its threshold if tuned |
+| `ShapResult` | The mean absolute SHAP value of each input, largest first |
+| `Dag` | A Mermaid diagram in Markdown, a list of arrows elsewhere |
+| `AdjustmentReport` | The verdict, and a callout for each finding |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
 figure calls `TryPrepare`, and writes the problems as text if it has any.
@@ -381,9 +385,8 @@ Four points in the libraries need attention first:
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
   SVG file. Stage 5 lets the content read them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
-  `ModelRanking` and `BacktestReport` document the current culture for `ToString()`. Stage 2 changes that, so it must
-  correct the documentation and describe the change in each pull request. `ToString(IFormatProvider)` stays, and uses
-  the provider that it gets.
+  `ToString()` on `ModelRanking` and `BacktestReport` used the current culture until stage 2.
+  `ToString(IFormatProvider)` stays, and uses the provider that it gets.
 
 ## Results of a trial
 

@@ -3,7 +3,7 @@
 The readings are 3, a missing value and 5. C# uses a mask to say which readings to use. The mask is `false` in the
 middle, so Plot ignores the stored zero. F# uses `None` for that reading.
 
-The two readings set the axis limits. Neither has a neighbor to join, so the plot shows axes without a line.
+The two readings set the axis limits. Neither has a neighbor to join, so the plot shows two dots and no line.
 Change the middle mask value to `true` or replace `None` with `Some 0.` to see the line pass through zero.
 
 ## Run the sample

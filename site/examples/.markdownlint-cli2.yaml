@@ -1,0 +1,11 @@
+# This fragment gets its heading from the page. MarkdownContentWriter uses bold labels for figures and tables.
+overrides:
+  - filter: ["_route.md"]
+    combine: merge
+    config:
+      MD041: false
+  - filter: ["_trip-times.md"]
+    combine: merge
+    config:
+      MD041: false
+      MD036: false

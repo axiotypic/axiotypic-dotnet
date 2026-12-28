@@ -13,8 +13,10 @@ namespace Axiotypic.Learning.MLNet;
 public sealed class RegressionStage<TModel>(IRegressor<TModel> regressor, string features = "Features", string label = "Label")
     : IEstimator<FittedRegressionStage> where TModel : IRegressionModel
 {
+    private readonly IRegressor<TModel> _regressor = regressor ?? throw new ArgumentNullException(nameof(regressor));
+
     /// <inheritdoc/>
-    public FittedRegressionStage Fit(IDataView input) => new(regressor.Fit(input, features, label), features);
+    public FittedRegressionStage Fit(IDataView input) => new(_regressor.Fit(input, features, label), features);
 
     /// <summary>Adds the score to the columns of the stage before.</summary>
     /// <remarks>ML.NET has no public way to describe a new column here. This asks a mapping of its own that adds the

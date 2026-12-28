@@ -48,7 +48,7 @@ public sealed class BoundAnalysis
     {
         ArgumentNullException.ThrowIfNull(id);
         return Array.Find(_estimands, estimand => estimand.Estimand.Id == id)
-            ?? throw new ArgumentException($"The plan has no estimand '{id}'.", nameof(id));
+            ?? throw new ArgumentException($"The plan has no estimand {PlanText.Show(id)}.", nameof(id));
     }
 
     /// <summary>Gets whether an issue in <see cref="Notes"/> blocks a method. Ask before you run it.</summary>
@@ -59,7 +59,7 @@ public sealed class BoundAnalysis
     {
         ArgumentNullException.ThrowIfNull(methodId);
         return Plan.FindMethod(methodId) is not null ? Notes.Any(note => note.IsBlocking && note.MethodId == methodId)
-            : throw new ArgumentException($"The plan has no method '{methodId}'.", nameof(methodId));
+            : throw new ArgumentException($"The plan has no method {PlanText.Show(methodId)}.", nameof(methodId));
     }
 
     /// <summary>Starts to record what the methods of the plan do with this study. Each call starts another run.</summary>

@@ -4,23 +4,23 @@
 
 ## Dependency direction
 
-Keep CPU training, scoring and model loading usable in a .NET process without a Python installation,
-native BLAS, a device runtime or an ML.NET context. Use the [pinned SDK](../global.json),
-[net11.0 and AOT checks](../Directory.Build.props) and [central tensor package](../Directory.Packages.props). Treat
-these as proposed boundaries. Create an assembly when it has a tested consumer or isolates an optional dependency. The
-first five components in this table exist, though not with every feature named here. The others are proposals.
+Keep CPU training, scoring and model loading usable in a .NET process without a Python installation, native BLAS, a
+device runtime or an ML.NET context. Use the [pinned SDK](../global.json), [net11.0 and AOT
+checks](../Directory.Build.props) and [central tensor package](../Directory.Packages.props). Create an assembly when it
+has a tested consumer or isolates an optional dependency. `Axiotypic.Learning.Neural`, `.FSharp` and `.OnnxRuntime` are
+proposals. The other components exist, though not with every feature named here.
 
 | Component | Direct dependencies and responsibility |
 | --- | --- |
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
 | `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
 | [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
-| `Axiotypic.Learning` | Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
-| `Axiotypic.Learning.Explainability` | Learning and Numerics. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
+| `Axiotypic.Learning` | Content and Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
+| `Axiotypic.Learning.Explainability` | Content and Learning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
 | `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Conditioning, approximation algorithms, diagnostics and probabilistic predictions. Use L-BFGS and L-BFGS-B for hyperparameter fitting. |
-| `Axiotypic.Learning.Trees` | Learning. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
+| `Axiotypic.Learning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
 | `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
-| `Axiotypic.Learning.Modeling` | Learning and Modeling. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
+| `Axiotypic.Learning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
 | `Axiotypic.Learning.Bayesian` | Learning, Bayesian and the requisite model packages. Map priors, posterior predictions and compatible parameters. |
 | `Axiotypic.Learning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
 | `Axiotypic.Learning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
@@ -62,9 +62,9 @@ owns the likelihood, penalty, parameter transforms and sign of the objective.
   representative training layouts against the [dense benchmarks](../numerics/benchmarks/Dense-operations-performance.md)
   before adding specialized kernels. Retain a portable fallback.
 * Use [`SparseMatrix<T>`](../numerics/Sparse-matrices.md) for high-dimensional inputs that are mostly zero, such as
-  text. [`Regressors.SparseRidge`](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero)
-  and cross-validation accept it, and the other estimators do not yet. Centering can destroy sparsity, so
-  `Transforms.ScaleSparse()` only scales. Report conversion costs and refuse implicit unbounded densification.
+  text. [`Regressors.SparseRidge`](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero), both
+  classifiers and validation accept it. Centering can destroy sparsity, so `Transforms.ScaleSparse()` only scales. Do
+  not make a dense matrix unless the caller asks for one.
 
 ## Parallel execution
 
@@ -85,9 +85,10 @@ splits do not guarantee bitwise floating-point agreement across hardware or runt
 
 ### Random streams
 
-Use `FitOptions.Seed` as the seed for a Learning run. When the caller omits it, generate it once and record it with
-the results. `CrossValidate` and `SelectBest` use it to split the rows and pass it to every fit. The worker limit applies
-to the folds, so each fit gets a limit of one. A standalone ridge fit can use several workers.
+Use `FitOptions.Seed` as the seed for a Learning run. When the caller omits it, generate it once and record it with the
+results. `CrossValidate` and `SelectBest` use it to split the rows and pass it to every fit. The worker limit applies to
+the folds, so each fold's fit gets a limit of one. The final fit of `SelectBest` runs alone and can use every worker. A
+standalone ridge fit can use several workers.
 
 In [nested validation](machine-learning-api.md#test-the-selection-procedure), only outer folds run in parallel.
 `Outer.Seed` controls the outer split as in `CrossValidate` (operation 256, run 0, job 0). For outer fold `i`, take the
@@ -98,11 +99,19 @@ the seed even when workers start in a different order.
 For [repeated validation](machine-learning-api.md#repeat-validation-or-choose-both-sides-of-a-split), repetition 0
 uses the original run seed. For repetition `r` above zero, `SplitSequence.SeedFor(seed, r)` takes the first
 `NextUInt64()` from operation 256 with the original seed, run 2 and job `r`. Use that value for both the split
-and every fit in the repetition. This leaves run 0 for the split itself and run 1 for nested searches.
+and every candidate fit in that repetition. `SelectBestRepeated` draws the sequence once for all candidates
+and uses the original run seed for the final fit on all rows.
 
-To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed
-rule repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition
-run in parallel. Each fit has one worker, and scores combine in a fixed order after the workers finish.
+`EvaluateSelectionRepeated` uses the outer repetition's seed to start each search. For split `i` in that repetition, use
+operation 256, run 1 and job `i` as in ordinary nested validation. The first `NextUInt64()` is the seed recorded with
+that choice. It controls the outer refit and the first inner draw. Later inner draws apply `SeedFor` to this search
+seed. With one repetition at each level, the seeds match ordinary nested validation.
+
+To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed rule
+repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition run in
+parallel. Each split fit has one worker, and scores combine in a fixed order after the workers finish. A progress
+monitor counts all candidate splits for a standalone comparison. For nested selection it counts outer splits and lists
+their searches in repetition then split order.
 
 [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) lists the permanent
 operation IDs. [PhiloxStreams](../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreams.cs) validates each field.
@@ -114,7 +123,7 @@ operation a permanent ID.
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258 |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Numerics uses operation 512 for
@@ -281,14 +290,15 @@ let predictor = training.Snapshot()
 
 ## Persistence
 
-Dense and sparse pipelines each use a format in [Rules for saved files](saved-files.md). Both store data only, and `Load`
-creates only the types that it knows. Training checkpoints and posterior archives are proposals.
+Pipelines, sparse models, models for documents or data frames, classifiers, boosted trees and posteriors each use a
+format in [Rules for saved files](saved-files.md). A file holds only data, and `Load` creates only the types that it
+knows. Training checkpoints are a proposal.
 
-Separate scoring snapshots, resumable training checkpoints and posterior archives. Checkpoints add
-optimizer moments, scheduler and step state, RNG state, data ordering and batch position. Score-only
-files exclude them. A GP or nearest-neighbor predictor may retain observations or information derived
-from them. Describe retained data before saving. Test a clean-process reload and prediction in both
-languages. Require an explicit export capability check for each target format.
+Keep files for prediction, training checkpoints and posteriors separate. Checkpoints add optimizer moments, scheduler
+and step state, RNG state, data ordering and batch position. Score-only files exclude them. A GP or nearest-neighbor
+predictor may retain observations or information derived from them. Describe retained data before saving. Test a
+clean-process reload and prediction in both languages. Require an explicit export capability check for each target
+format.
 
 ## ML.NET
 
@@ -378,7 +388,7 @@ A published adapter would also need several cursors with stable row ids, binary 
 Treat [graph interchange](https://onnx.ai/onnx/repo-docs/IR.html) and
 [ONNX Runtime execution](https://onnxruntime.ai/docs/get-started/with-csharp.html) as separate features.
 
-| Direction | Initial scope | Boundary test |
+| Direction | Scope | Boundary test |
 | --- | --- | --- |
 | Export | Lower a fitted numeric scaler and ridge to standard-domain `Sub`, `Div`, [`MatMul`](https://onnx.ai/onnx/operators/onnx__MatMul.html) and `Add`. Next add `Sigmoid` for logistic probabilities and `Relu` for dense networks. | Run the exported file in an independent CPU runtime. Test one row, many rows, constant columns and extreme values. |
 | Score external files | Optional ONNX Runtime adapter with a reusable session, explicit input and output names and owned [`OrtValue` lifetimes](https://onnxruntime.ai/docs/tutorials/csharp/basic_csharp.html) | Take an independently produced model, validate names, types and dimensions, dispose outputs and compare with recorded scores. This path adds native binaries. |
@@ -450,7 +460,7 @@ These cases stay within the limits because the terms of each prediction do not c
 | Terms that cancel | Solves again with exact arithmetic | Can keep a rounding error in proportion to the terms, not the result. On x64, with terms near 2e6 and a result of 1, the error was 1.2e-10. With terms near 2.5e30, it was 1.4e14. On Arm64 the first error was 0, because the products rounded to values that cancel exactly. |
 | A slope that a double cannot hold in full, because it is subnormal or rounds to zero | Keeps the fraction | Uses the rounded slope. The error is at most 2⁻⁵¹ for each feature, which matters only if the targets are tiny. For the targets ±4.9e-324 and a row at 2¹⁰²³, the pipeline gave 1.5e-16 and the graph gave 0. |
 | A prediction that overflows | Throws | Gives an infinity |
-| A row so far from the mean that the subtraction overflows | Scales first and gives a finite result | Gives an infinity |
+| A row so far from the mean that the subtraction overflows | Scales first and gives a finite result | Gives an infinity or NaN |
 | A NaN in the input | Throws | Gives NaN |
 | A mean with more digits than two numbers in single precision can hold | Keeps the digits | Loses them. With a mean of 1.4e-42, a scale of 4.7e-38 and a slope of 5e9, the prediction for a row near the mean was 0 instead of -37. |
 | Rows that differ by less than single precision can hold | Tells them apart | Gives them one prediction, because the caller rounded them |

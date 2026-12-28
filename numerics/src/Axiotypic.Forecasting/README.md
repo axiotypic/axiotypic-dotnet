@@ -15,6 +15,9 @@ Every backtest reports both baselines so you can compare them with your chosen m
 
 ## Forecast a year
 
+`LastSeason` repeats the previous year in the [SeasonalForecast sample](../../samples/SeasonalForecast/README.md).
+Run it in C# or F# to see the forecast and prediction interval for each month and the year.
+
 `income` holds five years of monthly income, one row for each month, starting in January.
 
 ```csharp
@@ -55,6 +58,8 @@ is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper`
 less than 1.
 
 ## Track a changing level
+
+Run the [LocalLevel sample](../../samples/LocalLevel/README.md) in C# or F# to see how the range widens each month.
 
 Use `LocalLevel` when the underlying level can change and each observation has measurement error. Supply the
 variance of a change per period and the variance of a measurement error. Both are fixed. The method assumes
@@ -123,8 +128,9 @@ nothing after it. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/blo
 with a straight line on series that wander at random, shuffled validation reported an error of 2.06, and the next 12
 months gave 3.96. Repeating the last value gave 2.59, so shuffled validation also made the worse method look better.
 
-The method below extends the straight line that fits the history best. To write a method, derive from `Forecaster` and
-`ForecastModel`. This one gives a single number for each month and no range.
+Both versions of the [Backtest sample](../../samples/Backtest/README.md) extend the straight line that fits the
+history best. To write a method, derive from `Forecaster` and `ForecastModel`. This one gives a single number for
+each month and no range.
 
 ```csharp
 using Axiotypic.Numerics.Statistics;
@@ -155,27 +161,32 @@ sealed class StraightLine() : Forecaster("Straight line")
 }
 ```
 
-In F#, the call is the same, and an object expression can stand in for the model. This method extends the line from the
-first value to the last.
+In F#, an object expression defines the fitted model.
 
 ```fsharp
-type Drift() =
-    inherit Forecaster("Drift")
+open System
+open Axiotypic.Numerics.Statistics
+
+type StraightLine() =
+    inherit Forecaster("Straight line")
 
     override _.FitCore history =
-        let first, last, steps = history[0], history[history.Length - 1], history.Length - 1
+        let length = history.Length
+        let months = Array.init length float
+        let line = LinearRegression.Fit<float, float>(ReadOnlySpan months, history)
 
         { new ForecastModel() with
             member _.ForecastCore horizon =
-                let points = [ for ahead in 1..horizon -> last + float ahead * (last - first) / float steps ]
-                Forecast(Seq.map ForecastValue.FromPoint points, ForecastValue.FromPoint(List.sum points))
+                let points = Array.init horizon (fun i -> line.Intercept + line.Slope * float (length + i))
+                Forecast(Array.map ForecastValue.FromPoint points, ForecastValue.FromPoint(Array.sum points))
         }
 
-let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+let report = Backtest.Run(StraightLine(), income, horizon = 12, origins = 24, season = 12)
 let totalError = report.LastSeason.Total.MeanAbsoluteError
+printfn "%O" report
 ```
 
-The C# program prints this, and then a table of the error for each number of months ahead:
+Both programs print these tables followed by the error for each number of months ahead.
 
 ```text
 Test on past data: 24 starting points, 12 periods ahead, season of 12.

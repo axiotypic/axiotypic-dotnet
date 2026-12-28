@@ -305,6 +305,16 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void TheLogLossOfPerfectPredictionsIsPositiveZero()
+    {
+        // Assert.Equal would accept -0, which a report prints with its sign.
+        Assert.False(double.IsNegative(Metrics.LogLoss([1, 1], [1, 1])));
+        Assert.False(double.IsNegative(Metrics.LogLoss([1, 1], [1, 1], [1, 2])));
+        Assert.False(double.IsNegative(Metrics.LogLoss([0, 0], [0, 0], [1, 2])));
+        Assert.False(double.IsNegative(Metrics.LogLoss([0, 0], [-0.0, -0.0], [1, 2])));
+    }
+
+    [Fact]
     public void ScoresThatNeedBothKindsOfRowAreNaNWithoutThem()
     {
         // Only a row with weight 0 has another label or another target.
@@ -577,6 +587,40 @@ public sealed class WeightedMetricsTests
         var halves = ranking.Divide(2);
         Assert.Equal([3, 2], halves.Select(group => group.Count));
         Assert.Equal([2, 1], halves.Select(group => group.Positives));
+    }
+
+    [Theory]
+    [InlineData(1e-11)]
+    [InlineData(1e-13)]
+    [InlineData(1e-15)]
+    [InlineData(1e-17)]
+    [InlineData(1e-160)]
+    public void EveryRowBelongsToTheWholeRankingHoweverLight(double light)
+    {
+        // The only positive row is last and has very little of the weight.
+        var ranking = Metrics.Rank([0, 1], [2, 1], [1, light]);
+        var all = ranking.Top(2);
+        Assert.Equal((2, 1.0), (all.Count, all.Recall));
+        Assert.Equal(all, ranking.TopShare(1));
+        Assert.Equal(all, ranking.TopWeight(ranking.TotalWeight));
+        Assert.Equal(all, Assert.Single(ranking.Divide(1)));
+    }
+
+    [Theory]
+    [InlineData(1e-13)]
+    [InlineData(1e-160)]
+    public void ACutAmongLightRowsIsMeasuredByTheirOwnWeight(double light)
+    {
+        var top = Metrics.Rank([1, 1, 0], [3, 2, 1], [light, light, 1]).TopWeight(2 * light);
+        Assert.Equal((2, 2 * light, 1.0), (top.Count, top.Weight, top.Recall));
+    }
+
+    [Fact]
+    public void TheMeanOfTinyScoresKeepsLightRows()
+    {
+        // The two rows have equal weights, so the mean is (1e-250 + 1e-270) / 2.
+        var mean = Metrics.Rank([1, 1, 0], [1e-250, 1e-270, 1e-310], [1e-100, 1e-100, 1]).Top(2).MeanScore;
+        Assert.Equal(1, mean / 5e-251, 1e-14);
     }
 
     [Fact]

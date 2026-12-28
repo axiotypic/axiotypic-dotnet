@@ -148,8 +148,11 @@ public sealed class ContentOptionsTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new ContentOptions { MaxRows = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new ContentOptions { MaxDigits = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ContentOptions { MaxColumns = 0 });
         Assert.Equal((20, 6), (ContentOptions.Default.MaxRows, ContentOptions.Default.MaxDigits));
+        Assert.Equal(100, ContentOptions.Default.MaxColumns);
         Assert.Null(new ContentOptions { MaxRows = null }.MaxRows);
+        Assert.Null(new ContentOptions { MaxColumns = null }.MaxColumns);
     }
 
     // The package check compiles such a program and expects the build to fail. This finds a lost message sooner.

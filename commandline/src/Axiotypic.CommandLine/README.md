@@ -1,8 +1,8 @@
 # Axiotypic.CommandLine
 
 Run a tool built with [System.CommandLine](https://learn.microsoft.com/dotnet/standard/commandline/) and end it with exit
-codes that you choose. The package targets .NET 11, needs only `System.CommandLine`, and works with trimming and Native
-AOT.
+codes that you choose. The package targets .NET 11 and depends on `System.CommandLine` and `Axiotypic.Content`.
+It works with trimming and Native AOT.
 
 You write your commands with the types of System.CommandLine. This package runs them, and covers what lies between a
 command and the shell:
@@ -11,7 +11,7 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
-- **Results.** A user chooses text, a table or JSON with `--output`.
+- **Results.** A user chooses text, a table, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
 ## Write a tool
@@ -25,12 +25,14 @@ using System.CommandLine;
 using Axiotypic.CommandLine;
 
 var file = new Argument<string>("file") { Description = "The file to read." };
-var count = new Command("count", "Count the lines of a file.") { file };
+var counter = new ResultWriter<long> { Content = (lines, options) => options.GetContent(lines) };
+var output = counter.CreateOption(OutputFormat.Text);
+var count = new Command("count", "Count the lines of a file.") { file, output };
 count.SetAction(async (parsed, cancellationToken) =>
 {
     var input = File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken);
     var lines = await input.LongCountAsync(cancellationToken);
-    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}".AsMemory(), cancellationToken);
+    await counter.WriteAsync(lines, parsed.GetRequiredValue(output), parsed.InvocationConfiguration.Output, cancellationToken);
     return lines > 0 ? 0 : 1;
 });
 
@@ -58,15 +60,26 @@ open Axiotypic.CommandLine
 
 let count =
     let file = Argument<string>("file", Description = "The file to read.")
+    let counter = ResultWriter<int64>(Content = (fun lines options -> options.GetContent lines))
+    let output = counter.CreateOption OutputFormat.Text
     let command = Command("count", "Count the lines of a file.")
     command.Add file
+    command.Add output
 
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
                 let input = File.ReadLinesAsync(parsed.GetRequiredValue file, cancellationToken)
                 let! lines = input.LongCountAsync(cancellationToken)
-                do! parsed.InvocationConfiguration.Output.WriteLineAsync((string lines).AsMemory(), cancellationToken)
+
+                do!
+                    counter.WriteAsync(
+                        lines,
+                        parsed.GetRequiredValue output,
+                        parsed.InvocationConfiguration.Output,
+                        cancellationToken
+                    )
+
                 return if lines > 0L then 0 else 1
             })
     )
@@ -102,6 +115,22 @@ let main args = tool.RunAsync(args).GetAwaiter().GetResult()
 
 A command writes to `parsed.InvocationConfiguration.Output` and `Error`, and not to `Console`. In the finished tool they
 are the console. In a test they are whatever the test supplies.
+
+### Write text, Markdown and HTML from one function
+
+In the example above, `Content` turns the count into a paragraph. `CreateOption` gives the user three choices.
+By default, `counter count notes.txt` prints the number. Add `-o markdown` for Markdown or `-o html` for a complete
+page that you can save with `> count.html`. The first heading supplies the page title. Without a heading the writer
+uses the program name.
+
+Pass the options to `GetContent` so that a value such as a data frame can use the command's culture and limits.
+At a terminal, text fits the available width where possible. A frame shows up to 20 rows and rounds numbers to
+six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows` and
+`MaxDigits` to `null` so the frame keeps all rows and digits.
+
+HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also
+saves each figure as a temporary HTML page and prints its path. The page can contain private data. Delete it
+when you finish with it.
 
 ## Write a result
 
@@ -270,8 +299,17 @@ sources. One wide cell in a table can add padding to every row.
 
 ### Choose the formats
 
-A command supports the formats that you set: `Text`, `Table`, `Json` or some of them. The option accepts only those, and
-help and completion list only those. You choose the default, and other names if you like:
+The option, help and completion use only the formats that you set.
+
+| Property | Values of `--output` |
+| --- | --- |
+| `Content` | `text`, `markdown`, `html` |
+| `Text` | `text`, even when you also set `Content` |
+| `Table` | `table` |
+| `Json` | `json` |
+
+If you set both `Text` and `Content`, the writer calls `Text` for plain text. You choose the default format
+and can change the name of the option.
 
 ```csharp
 var format = results.CreateOption(OutputFormat.Text, "--format", "-f");

@@ -126,23 +126,34 @@ public sealed class RegressionLoss
 
         RowWeights.Check(weights, targets.Length);
         var scaled = RowWeights.Scale(weights);
-        var (sum, total) = (0.0, 0.0);
-        for (var i = 0; i < targets.Length; i++)
+
+        // The sum of the losses can overflow although their mean fits. Each scaled weight is below 1, so dividing it by a
+        // power of two above the number of rows keeps the sum in range. Do that only for such a sum, because it can round
+        // the smallest losses to zero.
+        foreach (var share in (ReadOnlySpan<double>)[1, Math.ScaleB(1, -1 - Math.ILogB(targets.Length))])
         {
-            if (scaled[i] == 0)
+            var (sum, total) = (0.0, 0.0);
+            for (var i = 0; i < targets.Length; i++)
             {
-                // The loss can be infinite, and 0 times infinity is NaN.
-                continue;
+                if (scaled[i] == 0)
+                {
+                    // The loss can be infinite, and 0 times infinity is NaN.
+                    continue;
+                }
+
+                var weight = scaled[i] * share;
+                var error = Math.Abs(targets[i] - predictions[i]);
+                sum += weight * (error <= threshold ? 0.5 * error * error : threshold * (error - (0.5 * threshold)));
+                total += weight;
             }
 
-            var error = Math.Abs(targets[i] - predictions[i]);
-            sum += scaled[i] * (error <= threshold ? 0.5 * error * error : threshold * (error - (0.5 * threshold)));
-            total += scaled[i];
+            if (double.IsFinite(sum))
+            {
+                return sum / total;
+            }
         }
 
-        return double.IsFinite(sum)
-            ? sum / total
-            : throw new OverflowException("The Huber loss is outside the finite double range.");
+        throw new OverflowException("The Huber loss is outside the finite double range.");
     }
 
     // The mean or median of values with positive weights, or of values that all count once.

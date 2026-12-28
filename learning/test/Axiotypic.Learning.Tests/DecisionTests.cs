@@ -319,6 +319,14 @@ public sealed class DecisionTests
         Assert.Contains("fold 0", error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void DecisionsWithoutRowsNameTheLabels()
+    {
+        _ = Assert.Throws<ArgumentException>("labels", () => Metrics.DecisionsFromLabels([], [], new LabelRule(), []));
+        _ = Assert.Throws<ArgumentException>("labels", () => Metrics.DecisionsFromProbabilities([], [], new LabelRule(), []));
+        _ = Assert.Throws<ArgumentException>("weights", () => Metrics.DecisionsFromLabels([1], [1], new LabelRule(), []));
+    }
+
     private sealed class ColumnPlan(int column) : BinaryClassifier<ColumnModel>
     {
         protected override ColumnModel FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,

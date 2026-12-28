@@ -14,7 +14,7 @@ namespace Axiotypic.Learning;
 internal static class PipelineFormat
 {
     public const string StandardizerKind = "standardizer";
-    private const string RidgeKind = "ridge";
+    public const string RidgeKind = "ridge";
     private const string LeastSquaresKind = "ordinaryLeastSquares";
     private const string MeanKind = "mean";
     private const string ElementType = "float64";
@@ -45,25 +45,48 @@ internal static class PipelineFormat
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
+        WriteFile(destination, s_format, trainingData, limits, standardizer.FeatureCount, null,
+            writer => Write(writer, standardizer), writer => Write(writer, model));
+    }
+
+    /// <summary>Writes a file with steps. The destination receives nothing until every check has passed.</summary>
+    /// <param name="destination">Receives the file.</param>
+    /// <param name="format">The format.</param>
+    /// <param name="trainingData">What the file keeps from the training rows.</param>
+    /// <param name="limits">The limits that the file must meet.</param>
+    /// <param name="features">The number of features of every step.</param>
+    /// <param name="writeOthers">Writes the fields that the format has beside those of every format with steps, or null.</param>
+    /// <param name="steps">Each writes the fields of one step. A null stands for a step that the file does not have.</param>
+    public static void WriteFile(Stream destination, SavedFormat format, SavedTrainingData trainingData,
+        SavedFileLimits limits, int features, Action<Utf8JsonWriter>? writeOthers,
+        params ReadOnlySpan<Action<StepWriter>?> steps)
+    {
         var content = new ArrayBufferWriter<byte>();
         var arrays = new List<SavedArray>();
         using (var json = new Utf8JsonWriter(content, SavedJson.Options))
         {
             var writer = new StepWriter(json, arrays);
             json.WriteStartObject();
-            WriteStart(json, s_format, standardizer.FeatureCount);
+            format.Write(json);
+            json.WriteNumber("features", features);
+            json.WriteString("elementType", ElementType);
+            writeOthers?.Invoke(json);
             json.WriteStartArray("steps");
-            json.WriteStartObject();
-            Write(writer, standardizer);
-            json.WriteEndObject();
-            json.WriteStartObject();
-            Write(writer, model);
-            json.WriteEndObject();
+            foreach (var step in steps)
+            {
+                if (step is not null)
+                {
+                    json.WriteStartObject();
+                    step(writer);
+                    json.WriteEndObject();
+                }
+            }
+
             json.WriteEndArray();
             json.WriteEndObject();
         }
 
-        SavedFile.Write(destination, s_format, trainingData, writer => writer.WriteRawValue(content.WrittenSpan), arrays,
+        SavedFile.Write(destination, format, trainingData, writer => writer.WriteRawValue(content.WrittenSpan), arrays,
             limits);
     }
 
@@ -94,21 +117,16 @@ internal static class PipelineFormat
             _ => new MeanRegressionModel(features, ReadMean(steps.At(1))),
         };
         CheckTrainingData(file, TrainingDataOf(model));
-        return model is TModel typed
-            ? new FittedPipeline<TModel>(standardizer, typed)
-            : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
-                $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
+        return new FittedPipeline<TModel>(standardizer, As<TModel>(model));
     }
 
-    /// <summary>Writes the first fields, which are the same in every format with steps.</summary>
-    public static void WriteStart(Utf8JsonWriter json, SavedFormat format, int features)
-    {
-        format.Write(json);
-        json.WriteNumber("features", features);
-        json.WriteString("elementType", ElementType);
-    }
+    /// <summary>Checks that a file holds the type of model that the caller asked for.</summary>
+    public static TModel As<TModel>(object model) => model is TModel typed
+        ? typed
+        : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
+            $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
 
-    /// <summary>Reads what <see cref="WriteStart"/> writes, and finds the steps.</summary>
+    /// <summary>Reads the first fields that <see cref="WriteFile"/> writes, and finds the steps.</summary>
     /// <param name="content">The saved object.</param>
     /// <param name="others">The fields that the format has beside these. The caller reads them.</param>
     public static (int Features, SavedField Steps) ReadStart(SavedField content, params ReadOnlySpan<string> others)
@@ -270,13 +288,17 @@ internal static class PipelineFormat
 }
 
 /// <summary>Writes the fields of a step and collects its arrays.</summary>
-internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays)
+internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays, string prefix = "")
 {
     public Utf8JsonWriter Json { get; } = json;
+
+    /// <summary>Returns a writer for the same file that puts a prefix before the name of each array.</summary>
+    public StepWriter WithPrefix(string prefix) => new(Json, arrays, prefix);
 
     /// <summary>Writes a reference to an array. The array has one dimension.</summary>
     public void WriteArray<T>(string field, string name, T[] values) where T : unmanaged
     {
+        name = prefix + name;
         SavedJson.WriteReference(Json, field, name);
         arrays.Add(SavedArray.Create<T>(name, values, values.Length));
     }

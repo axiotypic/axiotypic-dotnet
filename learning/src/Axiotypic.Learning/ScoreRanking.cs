@@ -413,8 +413,11 @@ public sealed partial class ScoreRanking
         // A tiny share or weight can round to 0, but a run needs some weight. The total is at least 1/2, so this is far too
         // small to matter, and it still leaves room to multiply by a rate.
         place = Math.Max(place, Math.ScaleB(1, -900));
-        var tolerance = Math.ScaleB(_total, -40);
-        var edge = EndOf(FindIndex(place - tolerance));
+        var index = FindIndex(place);
+        var (below, above) = (LoadAt(index).Start, EndOf(index));
+        var edge = above - place < place - below ? above : below;
+        // Measure the difference against the place itself. Light rows can end a ranking that heavy ones start.
+        var tolerance = Math.ScaleB(Math.Min(place, _total), -40);
         return Math.Abs(edge - place) <= tolerance ? edge : place;
     }
 
@@ -446,9 +449,9 @@ public sealed partial class ScoreRanking
     {
         var (highest, lowest) = (_thresholds[first].Score, _thresholds[last].Score);
 
-        // Scale the scores down if their sum could overflow. There are fewer than 2³¹ rows.
+        // Bring the largest score near 1. Products with a light weight then stay normal, and their sum cannot overflow.
         var largest = Math.Max(Math.Abs(highest), Math.Abs(lowest));
-        var scale = largest > Math.ScaleB(double.MaxValue, -32) ? Math.ScaleB(1, -32) : 1;
+        var scale = Math.ScaleB(1, -Math.Clamp(Math.ILogB(largest), -1022, 1022));
         var scores = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var weights = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         var positives = 0.0;

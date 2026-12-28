@@ -7,6 +7,7 @@ open System.Numerics
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
@@ -19,6 +20,22 @@ module Bins =
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
+    /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
+    val residuals: fitted: float array -> residuals: float array -> Layer
+
+    /// Uses the solver's own residuals.
+    val residualsOfFit: fit: Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult -> Layer
+
+    /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
+    val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Layer
+
+    /// Compares ordered observations with distribution quantiles at midpoint probabilities.
+    val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Layer when 'T: not null
+
+    /// A Q–Q plot with an explicit policy for missing observations.
+    val qqPlotColumn:
+        distribution: ContinuousDistribution -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
     /// Copies the observations for a right-continuous empirical cumulative distribution.
     val ecdf: values: 'T array -> Layer when 'T: not null
 
@@ -45,7 +62,7 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, fitted line, empirical distribution, range, box plot or rule with the given stroke width.
+    /// A line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
     /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 
@@ -89,6 +106,16 @@ module Mark =
     /// Copies opposite corners and draws each complete rectangle.
     val rectangles:
         x0: 'X array -> x1: 'X array -> y0: 'Y array -> y1: 'Y array -> Layer when 'X: not null and 'Y: not null
+
+    /// Labels a band of supplied bounds with their meaning, level and coverage.
+    val uncertaintyBand:
+        interval: BandInterval -> positions: 'P array -> lower: 'T array -> upper: 'T array -> Layer
+            when 'P: not null and 'T: not null
+
+    /// Labels a band of supplied columns. Incomplete rows leave gaps.
+    val uncertaintyBandColumns:
+        interval: BandInterval -> positions: Column<'P> -> lower: Column<'T> -> upper: Column<'T> -> Layer
+            when 'P: not null and 'T: not null
 
     /// Fills between ordered bounds at strictly increasing horizontal positions. Missing values break the band.
     val bandColumns:

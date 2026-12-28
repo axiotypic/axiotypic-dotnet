@@ -20,10 +20,10 @@ public sealed class NumericFeature : Feature
         ? throw new InvalidOperationException($"Column '{Source.Name}' already requests standardization.")
         : new((ColumnRef<double>)Source, standardize: true);
 
-    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder)
+    internal override FittedFeature Fit(FrameColumnIndex train, DesignMatrixBuilder builder, int[]? sourceRows)
     {
         var column = (ColumnRef<double>)Source;
-        var values = Read(frame, column);
+        var values = Read(train, column, sourceRows, nameof(train));
         var buffer = new double[values.Length];
         var count = 0;
         foreach (var value in values)
@@ -36,7 +36,7 @@ public sealed class NumericFeature : Feature
 
         if (count == 0)
         {
-            throw new ArgumentException($"Cannot impute '{Source.Name}' without a present training value.", nameof(frame));
+            throw new ArgumentException($"Cannot impute '{Source.Name}' without a present training value.", nameof(train));
         }
 
         // Use the scaler's training mean. A rounded sum of identical values can otherwise introduce variation
@@ -59,27 +59,28 @@ public sealed class NumericFeature : Feature
                 throw new OverflowException($"Cannot represent the training scale for '{column.Name}'.", error);
             }
 
-            scaler.TransformColumn(buffer, column.Name);
+            scaler.TransformColumn(buffer, column.Name, sourceRows);
         }
 
         builder.PreparedContinuous(Source.Name, buffer);
         return new FittedNumericFeature(column, mean, scaler);
     }
 
-    internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column)
+    internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column, int[]? sourceRows,
+        string parameterName)
     {
-        var series = frame.Typed(column);
+        var series = frame.Typed(column, parameterName);
         if (series.IsCategorical)
         {
-            throw new ArgumentException($"Cannot impute category codes in '{column.Name}'.", nameof(frame));
+            throw new ArgumentException($"Cannot impute category codes in '{column.Name}'.", parameterName);
         }
 
-        var values = FrameSeries<double>.Values(series, nameof(frame));
+        var values = FrameSeries<double>.Values(series, parameterName);
         for (var row = 0; row < values.Length; row++)
         {
             if (double.IsInfinity(values[row]))
             {
-                throw new ArgumentException($"Infinite value in '{column.Name}' at row {row}.", nameof(frame));
+                throw new ArgumentException($"Infinite value in '{column.Name}' at row {sourceRows?[row] ?? row}.", parameterName);
             }
         }
 

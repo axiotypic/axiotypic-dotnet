@@ -71,6 +71,18 @@ public sealed class PoissonResponseTests
         Assert.Equal(-11.66271983168980, y.SaturatedLogLikelihood(3), 12);
     }
 
+    // Reference values with 50 digits, from a sum of logarithms.
+    [Theory]
+    [InlineData(3, 1.7917594692280550, -1.4959226032237259)]
+    [InlineData(12, 19.987214495661886, -2.1683346982058824)]
+    [InlineData(31, 78.092223553315311, -2.6386202142757770)]
+    public void SmallCountsKeepTheirDigits(int count, double logFactorial, double saturated)
+    {
+        var y = Response.Poisson([count]);
+        Assert.Equal(logFactorial, y.LogFactorial(0), 1e-15 * logFactorial);
+        Assert.Equal(saturated, y.SaturatedLogLikelihood(0), -1e-15 * saturated);
+    }
+
     [Fact]
     public void CountsExposuresAndRolesAreChecked()
     {

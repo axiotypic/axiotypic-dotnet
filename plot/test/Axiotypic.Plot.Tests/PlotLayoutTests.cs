@@ -643,8 +643,8 @@ public class PlotLayoutTests
         const string end = "Use a larger page or smaller text.";
         Assert.Equal(
             [
-                $"The title of the figure, '{shown}…', needs 420 units of width, but the page of 44.5 by 60 leaves 28. {end}",
-                $"The title of the x axis of panel 'panel-1', '{shown}…', needs 420 units of width, but the page of 44.5 by 60 leaves 14. {end}",
+                $"The title of the figure, '{shown}...', needs 420 units of width, but the page of 44.5 by 60 leaves 28. {end}",
+                $"The title of the x axis of panel 'panel-1', '{shown}...', needs 420 units of width, but the page of 44.5 by 60 leaves 14. {end}",
                 $"The title of the y axis of panel 'panel-1', 'Response', needs 48 units of height, but the page of 44.5 by 60 leaves 30. {end}",
                 $"The x axis of panel 'panel-1' needs 14 units of width to show 2 tick labels, but the page of 44.5 by 60 leaves 0. {end}",
                 $"The y axis of panel 'panel-1' needs 10 units of height to show 2 tick labels, but the page of 44.5 by 60 leaves 0. {end}",

@@ -6,16 +6,28 @@ namespace Axiotypic.Plot;
 /// <summary>Maps exact data values to fractions of a nonlinear axis. Ticks and marks use the same projection.</summary>
 internal sealed class NonlinearScale
 {
+    // Below this the cubic term of the inverse hyperbolic tangent is less than double precision.
+    private const double SmallestFraction = 1e-9;
+
     private readonly PreparedDomain _domain;
     private readonly ExactNumber? _decades;
     private readonly ExactNumber _rootChange;
 
+    // The numbers that every share needs, when a double can hold them. They find the same shares, but far faster.
+    private readonly double? _startDouble;
+    private readonly double? _endDouble;
+    private readonly double? _decadesDouble;
+
     public NonlinearScale(PreparedDomain domain, ScaleKind kind)
     {
         _domain = domain;
+        _startDouble = domain.Start.ToShort().Double;
+        _endDouble = domain.End.ToShort().Double;
         if (kind == ScaleKind.Log10)
         {
-            _decades = LogRatio(domain.End, domain.Start);
+            var decades = LogRatio(domain.End, domain.Start);
+            _decades = decades;
+            _decadesDouble = decades.ToShort().Double;
         }
         else if (!domain.Start.IsZero)
         {
@@ -25,14 +37,61 @@ internal sealed class NonlinearScale
 
     public bool IsSquareRoot => _decades is null;
 
-    public double Share(ExactNumber value)
+    /// <summary>Returns the share of the axis, rounded once more to double.</summary>
+    public double Share(ExactNumber value) => ExactShare(value).ToDouble();
+
+    /// <summary>
+    /// Finds the same share as <see cref="Share"/> without fractions. It returns false when it cannot, which includes every value
+    /// on a square-root axis that does not start at zero.
+    /// </summary>
+    /// <remarks>
+    /// Each division below is of two exact numbers, so it rounds once, as <see cref="ExactNumber.ToDouble"/> does. The rest repeats
+    /// the calculations of <see cref="LogRatio"/> and <see cref="Root"/>.
+    /// </remarks>
+    public bool TryShare(double value, out double share)
     {
-        var (start, end) = _domain;
-        if (value == start || value == end)
+        share = 0;
+        if (IsSquareRoot)
         {
-            return value == start ? 0 : 1;
+            if (_endDouble is not { } end || !_domain.Start.IsZero || !(value > 0))
+            {
+                return false;
+            }
+
+            var part = value / end;
+            share = Math.Sqrt(part);
+            return double.IsNormal(part);
         }
 
+        if (_startDouble is not { } start || _decadesDouble is not { } decades || !(value > 0))
+        {
+            return false;
+        }
+
+        var ratio = value / start;
+        if (ratio is > 0.5 and < 2)
+        {
+            if (!DoublePair.Subtract(value, start).TryDivide(DoublePair.Subtract(value, -start), out var fraction)
+                || Math.Abs(fraction) < SmallestFraction)
+            {
+                return false;
+            }
+
+            share = LogFromFraction(fraction) / decades;
+            return true;
+        }
+
+        share = Math.Log10(ratio) / decades;
+        return double.IsNormal(ratio);
+    }
+
+    /// <summary>
+    /// Returns the share of the axis as a fraction. The logarithms and roots in it are rounded, but the division is not. The start
+    /// of the axis is exactly zero and its end is exactly one.
+    /// </summary>
+    public ExactNumber ExactShare(ExactNumber value)
+    {
+        var (start, end) = _domain;
         if (_decades is { } decades)
         {
             if (value.Sign <= 0)
@@ -40,13 +99,13 @@ internal sealed class NonlinearScale
                 throw new ArgumentOutOfRangeException(nameof(value), "A logarithmic axis needs a positive value.");
             }
 
-            return (LogRatio(value, start) / decades).ToDouble();
+            return LogRatio(value, start) / decades;
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
         return start.IsZero
-            ? Root(value / end).ToDouble()
-            : (RelativeRootChange(value) / _rootChange).ToDouble();
+            ? Root(value / end)
+            : RelativeRootChange(value) / _rootChange;
     }
 
     public ExactNumber Invert(ExactNumber share)
@@ -120,6 +179,8 @@ internal sealed class NonlinearScale
         return ExactNumber.FromDouble(Math.Sqrt(scaled)) * ExactNumber.PowerOfTen(power);
     }
 
+    private static double LogFromFraction(double fraction) => 2 * Math.Atanh(fraction) / Math.Log(10);
+
     private static ExactNumber LogRatio(ExactNumber value, ExactNumber start)
     {
         var ratio = value / start;
@@ -127,13 +188,12 @@ internal sealed class NonlinearScale
         if (number is > 0.5 and < 2)
         {
             // log(x/y) = 2 atanh((x-y)/(x+y)). Subtract before rounding for narrow domains.
-            // Below 1e-9 the cubic correction is less than double precision. Keep the fraction even if it
-            // underflows, as it can be the entire span between two large integers.
+            // Keep a tiny fraction even if it underflows, as it can be the entire span between two large integers.
             var difference = (value - start) / (value + start);
             var fraction = difference.ToDouble();
-            return Math.Abs(fraction) < 1e-9
+            return Math.Abs(fraction) < SmallestFraction
                 ? difference * ExactNumber.FromDouble(2 / Math.Log(10))
-                : ExactNumber.FromDouble(2 * Math.Atanh(fraction) / Math.Log(10));
+                : ExactNumber.FromDouble(LogFromFraction(fraction));
         }
 
         if (double.IsNormal(number))

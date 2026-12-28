@@ -3,15 +3,14 @@
 
 using System.Collections;
 using System.Globalization;
-using System.Text;
-using Axiotypic.Modeling;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
 /// <summary>One summary per quantity, in the order requested.</summary>
-/// <remarks>Indexing and enumeration give the unrounded values. Only the printed table rounds them.</remarks>
-public sealed class SummaryTable : IReadOnlyList<ElementSummary>
+/// <remarks>Indexing and enumeration give the unrounded values. Only the table from <see cref="ToContent"/> rounds them.</remarks>
+public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
 {
     private readonly ElementSummary[] _rows;
 
@@ -58,73 +57,77 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>
     private Series<double> Column(string name, Converter<ElementSummary, double> value) =>
         Series.Create(Array.ConvertAll(_rows, value), name: name);
 
-    /// <summary>Prints an aligned table with invariant numbers and a dash for each unavailable statistic.</summary>
+    /// <summary>Describes the rows as a table, with a dash for each unavailable statistic.</summary>
+    /// <param name="options">The culture for the numbers.</param>
+    /// <returns>A table with every row. Its title names the interval.</returns>
     /// <remarks>
     /// The error is the Monte Carlo standard error of the mean. The effective sample sizes are for the bulk and
-    /// the tails. R-hat is rank normalized. Use the rows or <see cref="ToDataFrame"/> for calculations.
+    /// the tails. R-hat is rank normalized. The error sets the last digit of the mean, and each other column has its own
+    /// number of digits, so <see cref="ContentOptions.MaxDigits"/> has no effect. Neither has
+    /// <see cref="ContentOptions.MaxRows"/>. Use the rows or <see cref="ToDataFrame"/> for calculations.
     /// </remarks>
-    public override string ToString()
+    public RichContent ToContent(ContentOptions options)
     {
+        ArgumentNullException.ThrowIfNull(options);
         var central = Options.Interval == SummaryInterval.Central;
         var tail = (1 - Options.Level) / 2;
-        string[] header = ["name", "mean", "sd", central ? Percent(tail) : "lower", central ? Percent(1 - tail) : "upper",
-            "mcse", "ess bulk", "ess tail", "rhat"];
-        string[][] lines = [header, .. _rows.Select(FormatRow)];
-
-        var text = new StringBuilder(Percent(Options.Level)).Append(central ? " central interval" : " shortest interval");
-        if (lines.Any(line => line.AsSpan(1).Contains("-")))
+        RichText[] statistics = ["mean", "sd", central ? Percent(tail, options) : "lower",
+            central ? Percent(1 - tail, options) : "upper", "mcse", "ess bulk", "ess tail", "rhat"];
+        var rows = Array.ConvertAll(_rows, row => FormatRow(row, options));
+        return RichContent.Create(new TableBlock(
+            [new TableHeading("name"), .. statistics.Select(name => new TableHeading(name, CellAlignment.End))],
+            rows)
         {
-            text.Append("  (- means unavailable)");
-        }
-
-        TableText.Append(text.Append('\n'), lines);
-        return text.ToString(0, text.Length - 1);
+            Title = Percent(Options.Level, options) + (central ? " central interval" : " shortest interval"),
+            Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote] : [],
+        });
     }
 
-    private static string Percent(double probability)
+    /// <summary>Writes the table from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
+
+    private static RichText Percent(double probability, ContentOptions options)
     {
         // Drop the rounding noise in (1 - level) / 2, but don't label a partial interval as 100%.
         var percent = 100 * probability;
-        var digits = percent.ToString("G12", CultureInfo.InvariantCulture);
-        return (digits == "100" && probability < 1 ? percent.ToString("R", CultureInfo.InvariantCulture) : digits) + "%";
+        var hidesGap = probability < 1 && percent.ToString("G12", CultureInfo.InvariantCulture) == "100";
+        return ContentNumbers.Show(percent, hidesGap ? "R" : "G12", options) + "%";
     }
 
-    private static string[] FormatRow(ElementSummary row)
+    private static RichText[] FormatRow(ElementSummary row, ContentOptions options)
     {
         var error = row.MonteCarloStandardError;
         return
         [
-            PlanText.Escape(row.Name),
-            Mean(row.Mean, error),
-            Number(row.StandardDeviation, "G4"),
-            Number(row.Lower, "G4"),
-            Number(row.Upper, "G4"),
-            Number(error, "G2"),
-            Number(row.BulkEffectiveSampleSize, "F0"),
-            Number(row.TailEffectiveSampleSize, "F0"),
-            Number(row.RankNormalizedRHat, "F3"),
+            row.Name,
+            Mean(row.Mean, error, options),
+            ContentNumbers.Show(row.StandardDeviation, "G4", options),
+            ContentNumbers.Show(row.Lower, "G4", options),
+            ContentNumbers.Show(row.Upper, "G4", options),
+            ContentNumbers.Show(error, "G2", options),
+            ContentNumbers.Show(row.BulkEffectiveSampleSize, "F0", options),
+            ContentNumbers.Show(row.TailEffectiveSampleSize, "F0", options),
+            ContentNumbers.Show(row.RankNormalizedRHat, "F3", options),
         ];
     }
 
-    private static string Mean(double mean, double error)
+    private static RichText Mean(double mean, double error, ContentOptions options)
     {
         if (!double.IsFinite(error) || error <= 0 || !double.IsFinite(mean))
         {
-            return Number(mean, "G6");
+            return ContentNumbers.Show(mean, "G6", options);
         }
 
         // Match the last decimal of the mean to the first significant digit of its error.
         var places = -(int)Math.Floor(Math.Log10(error));
         if (places is >= 0 and <= 6 && Math.Abs(mean) < 1e9)
         {
-            return Number(mean, "F" + places.ToString(CultureInfo.InvariantCulture));
+            return ContentNumbers.Show(mean, "F" + places.ToString(CultureInfo.InvariantCulture), options);
         }
 
         // Use significant digits for scales that would need many zeros in fixed-point notation.
         var digits = mean == 0 ? 1 : Math.Clamp(1 + places + (int)Math.Floor(Math.Log10(Math.Abs(mean))), 1, 17);
-        return Number(mean, "G" + digits.ToString(CultureInfo.InvariantCulture));
+        return ContentNumbers.Show(mean, "G" + digits.ToString(CultureInfo.InvariantCulture), options);
     }
-
-    private static string Number(double value, string format) =>
-        double.IsNaN(value) ? "-" : value.ToString(format, CultureInfo.InvariantCulture);
 }

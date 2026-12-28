@@ -44,6 +44,7 @@ public sealed partial class Model
 
     internal Model CopyForRefit() => new(this, priorsOnly: false);
     internal ObservedFactor LastObservation => _observations[^1];
+    internal Expr? LastOutcomeMean => _outcomes[^1].Mean;
 
     /// <summary>Rebuilds a model without one row or group, including an unflagged unit, using its original key.</summary>
     /// <remarks>
@@ -55,7 +56,7 @@ public sealed partial class Model
     public RefitModel LeaveOut(PredictiveScore score, int unit)
     {
         ArgumentNullException.ThrowIfNull(score);
-        var prepare = AutomaticRefit(score.Target);
+        var prepare = AutomaticLeaveOut(score.Target);
         return prepare(score.LeaveOut(unit));
     }
 
@@ -66,7 +67,7 @@ public sealed partial class Model
     public RefitModel LeaveOut(RefitSplit split)
     {
         ArgumentNullException.ThrowIfNull(split);
-        return AutomaticRefit(split.Target)(split);
+        return AutomaticLeaveOut(split.Target)(split);
     }
 
     /// <summary>Refits each warned LOO unit with common distribution inputs. Each fit uses one worker.</summary>
@@ -82,11 +83,17 @@ public sealed partial class Model
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(score);
-        var prepare = AutomaticRefit(score.Target);
+        var prepare = AutomaticLeaveOut(score.Target);
         return score.RefitFlagged(options, prepare, workers, checks, progress, cancellationToken);
     }
 
-    private Func<RefitSplit, RefitModel> AutomaticRefit(ScoringTarget target)
+    private Func<RefitSplit, RefitModel> AutomaticLeaveOut(ScoringTarget target)
+    {
+        var prepare = AutomaticRefit(target);
+        return split => new RefitModel(split, prepare(split.Rows));
+    }
+
+    private Func<ValidationSplit, ValidationModel> AutomaticRefit(ScoringTarget target)
     {
         if (_hasCustomDensity)
         {

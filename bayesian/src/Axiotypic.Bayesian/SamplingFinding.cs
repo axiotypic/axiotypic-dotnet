@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
@@ -44,10 +45,19 @@ public sealed class SamplingFinding
     {
         var subject = Quantity is null ? string.Create(CultureInfo.InvariantCulture, $"Chain {Chain}") : PlanText.Escape(Quantity.Name);
         var value = double.IsNaN(Value) ? "undefined" : Value.ToString(CultureInfo.InvariantCulture);
-        var bound = Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
-            or SamplingDiagnostic.RankNormalizedRHat ? "maximum" : "minimum";
-        return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Name(Diagnostic)} {value} ({bound} {Limit}). {Advice}");
+        return string.Create(CultureInfo.InvariantCulture, $"{subject}  {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
     }
+
+    /// <summary>The same words as <see cref="ToString"/>, with the name as it is, because a writer escapes it.</summary>
+    internal RichText Describe(ContentOptions options)
+    {
+        var subject = Quantity is null ? options.Text($"Chain {Chain}") : Quantity.Name;
+        var value = double.IsNaN(Value) ? "undefined" : options.Text($"{Value}");
+        return subject + options.Text($": {Name(Diagnostic)} {value} ({Bound} {Limit}). {Advice}");
+    }
+
+    private string Bound => Diagnostic is SamplingDiagnostic.Divergences or SamplingDiagnostic.MaximumDepthHits
+        or SamplingDiagnostic.RankNormalizedRHat ? "maximum" : "minimum";
 
     internal static string Name(SamplingDiagnostic diagnostic) => diagnostic switch
     {

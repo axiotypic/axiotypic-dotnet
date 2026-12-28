@@ -8,6 +8,7 @@
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
     "Axiotypic.Bayesian": [
+      "Axiotypic.Content",
       "Axiotypic.Modeling",
       "Axiotypic.Numerics",
       "Axiotypic.Numerics.GaussianProcesses",

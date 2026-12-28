@@ -106,8 +106,7 @@ internal sealed partial class PanelPreparation
                     continue;
                 }
 
-                var exact = reader.ToExact(value);
-                var index = edges.BinarySearch(exact);
+                var index = data.Bins.Find(value, reader);
                 if (index == -1)
                 {
                     below.Add(i);
@@ -168,7 +167,7 @@ internal sealed partial class PanelPreparation
             runs, new GroupSource(), table);
     }
 
-    private ImmutableArray<int> Missing<T>(Layer layer, Column<T> values, MissingValues policy)
+    private ImmutableArray<int> Missing<T>(Layer layer, Column<T> values, MissingValues policy, string channel = "x")
         where T : notnull
     {
         var rows = ImmutableArray.CreateBuilder<int>();
@@ -179,7 +178,7 @@ internal sealed partial class PanelPreparation
                 if (policy == MissingValues.Reject)
                 {
                     faults.Add(new(PlotDiagnosticCode.InvalidData, "A statistic needs a value or explicit omission.",
-                        key, layer.Key, "x", i));
+                        key, layer.Key, channel, i));
                 }
 
                 rows.Add(i);

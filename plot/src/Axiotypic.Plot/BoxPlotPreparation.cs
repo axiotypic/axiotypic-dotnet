@@ -69,15 +69,16 @@ internal sealed partial class PanelPreparation
             OmittedRows = omitted.DrainToImmutable(),
         };
 
-        // Each run starts with the five positions in table order. Include every outlier in the same run
+        // Each run starts with the positions of the box in table order. Include every outlier in the same run
         // so that layout checks its precision along with the box and the other layers.
         var runs = ImmutableArray.CreateBuilder<RowRun>(boxes.Count);
         var x = ImmutableArray.CreateBuilder<int>();
         var y = ImmutableArray.CreateBuilder<ExactNumber>();
         foreach (var box in boxes)
         {
-            runs.Add(new(y.Count, 5 + box.Outliers.Length));
-            x.AddRange(Enumerable.Repeat(box.Category, 5 + box.Outliers.Length));
+            var length = PreparedLayer.BoxSummaryLength + box.Outliers.Length;
+            runs.Add(new(y.Count, length));
+            x.AddRange(Enumerable.Repeat(box.Category, length));
             y.Add(box.LowerWhisker);
             y.Add(box.LowerQuartile);
             y.Add(box.Median);

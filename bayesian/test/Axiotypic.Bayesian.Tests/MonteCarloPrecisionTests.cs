@@ -47,6 +47,17 @@ public sealed class MonteCarloPrecisionTests
     }
 
     [Fact]
+    public void FiveExpectedDrawsAreEnoughInEitherTailButAnyFewerAreNot()
+    {
+        var values = Enumerable.Range(0, 50).Select(i => (7 * i % 50) / 50.0).ToArray();
+        var x = Variable([values[..25], values[25..]]);
+        Assert.Null(x.QuantilePrecision(0.1).Failure);
+        Assert.Null(x.QuantilePrecision(0.9).Failure);
+        Missing(PrecisionFailure.UnresolvedQuantile, x.QuantilePrecision(double.BitDecrement(0.1)));
+        Missing(PrecisionFailure.UnresolvedQuantile, x.QuantilePrecision(double.BitIncrement(0.9)));
+    }
+
+    [Fact]
     public void IndicatorChainsKeepTheirOrderAndCountEachDrawOnce()
     {
         // Four runs of sixteen or fast alternation in every half. The marginal counts are identical.

@@ -14,7 +14,10 @@ internal static class TableNotes
     public static RichText Rounded(int digits, ContentOptions options) =>
         options.Text($"Some numbers are rounded to {digits} significant {(digits is 1 ? "digit" : "digits")} or to a whole number.");
 
-    /// <summary>What stands below a table that is too wide for a terminal, when it can leave out columns.</summary>
-    public static RichText Dropped(int count, int total, ContentOptions options) =>
-        options.Text($"{count:N0} of {total:N0} columns {(count is 1 ? "does" : "do")} not fit and {(count is 1 ? "is" : "are")} not shown.");
+    /// <summary>What stands below a table that leaves out columns, because of the limit or because a terminal is too narrow.</summary>
+    public static RichText Dropped(int count, int total, bool isTooWide, ContentOptions options)
+    {
+        var reason = !isTooWide ? "" : count is 1 ? "does not fit and " : "do not fit and ";
+        return options.Text($"{count:N0} of {total:N0} columns {reason}{(count is 1 ? "is" : "are")} not shown.");
+    }
 }

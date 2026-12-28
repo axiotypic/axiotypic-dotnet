@@ -41,7 +41,7 @@ public class EcdfTests
         Assert.Equal([first, first + 1], table.Values<long>("value"));
         Assert.Equal(["1/3", "1"], table.ExactValues("probability"));
         Assert.Equal([0, 2], table.SourceRows[1]);
-        var scale = Layout(prepared).Panels[0].X!;
+        var scale = FixedTextLayout.Create(prepared).Panels[0].X!;
         Assert.True(scale.ToPosition(first) < scale.ToPosition(first + 1));
     }
 
@@ -58,7 +58,7 @@ public class EcdfTests
             Assert.Empty(table.SourceRows);
             Assert.Empty(table.Values<double>("probability"));
             var fixedPanel = panel.WithX(Axis.Linear(new Range<int>(0, 5))).WithY(Axis.Linear(new Range<int>(0, 1)));
-            Assert.Empty(SvgFile.Read(Layout(Figure.Single(fixedPanel).Prepare()).Picture).Lines);
+            Assert.Empty(SvgFile.Read(FixedTextLayout.Create(Figure.Single(fixedPanel).Prepare()).Picture).Lines);
         }
     }
 
@@ -140,7 +140,7 @@ public class EcdfTests
 
     private static void CheckPath(Panel panel, params (double X, double Y)[] expected)
     {
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         var axes = Assert.Single(layout.Panels);
         var line = Assert.Single(SvgFile.Read(layout.Picture).Lines);
         Assert.Equal(expected.Length, line.Length);
@@ -149,14 +149,5 @@ public class EcdfTests
             Assert.Equal(axes.X!.ToPosition(expected[i].X), line[i].X, 0.001);
             Assert.Equal(axes.Y!.ToPosition(expected[i].Y), line[i].Y, 0.001);
         }
-    }
-
-    private static PlotLayout Layout(PreparedFigure prepared)
-    {
-        var layout = FigureLayout.Create(prepared, new(1200, 800), new FixedTextMeasurer(), out var faults,
-            TestContext.Current.CancellationToken);
-        Assert.Empty(faults);
-        Assert.NotNull(layout);
-        return layout;
     }
 }

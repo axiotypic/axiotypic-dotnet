@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
-using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
@@ -41,46 +39,23 @@ internal static class SparsePipelineFormat
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        var format = words is null ? s_format : s_textFormat;
-        var content = new ArrayBufferWriter<byte>();
-        var arrays = new List<SavedArray>();
-        using (var json = new Utf8JsonWriter(content, SavedJson.Options))
+        PipelineFormat.WriteFile(destination, words is null ? s_format : s_textFormat, trainingData, limits, model.FeatureCount,
+            null, words is null ? null : writer => Write(writer, words), scaler is null ? null : writer => Write(writer, scaler),
+            writer => Write(writer, (SparseRidgeRegressionModel)model));
+    }
+
+    private static void Write(StepWriter writer, FittedWordCounter words)
+    {
+        var json = writer.Json;
+        json.WriteString("kind", WordsKind);
+        json.WriteString("unicodeVersion", words.UnicodeVersion.ToString());
+        json.WriteStartArray("words");
+        foreach (var word in words.Words)
         {
-            var writer = new StepWriter(json, arrays);
-            json.WriteStartObject();
-            PipelineFormat.WriteStart(json, format, model.FeatureCount);
-            json.WriteStartArray("steps");
-            if (words is not null)
-            {
-                json.WriteStartObject();
-                json.WriteString("kind", WordsKind);
-                json.WriteString("unicodeVersion", words.UnicodeVersion.ToString());
-                json.WriteStartArray("words");
-                foreach (var word in words.Words)
-                {
-                    json.WriteStringValue(word);
-                }
-
-                json.WriteEndArray();
-                json.WriteEndObject();
-            }
-
-            if (scaler is not null)
-            {
-                json.WriteStartObject();
-                Write(writer, scaler);
-                json.WriteEndObject();
-            }
-
-            json.WriteStartObject();
-            Write(writer, (SparseRidgeRegressionModel)model);
-            json.WriteEndObject();
-            json.WriteEndArray();
-            json.WriteEndObject();
+            json.WriteStringValue(word);
         }
 
-        SavedFile.Write(destination, format, trainingData, writer => writer.WriteRawValue(content.WrittenSpan), arrays,
-            limits);
+        json.WriteEndArray();
     }
 
     public static FittedSparsePipeline<TModel> LoadPipeline<TModel>(Stream source, SavedFileLimits limits)
@@ -90,14 +65,14 @@ internal static class SparsePipelineFormat
         return scaler is null
             ? throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 $"The file holds a model alone. Load it with {nameof(SparseRidgeRegressionModel)}.Load.")
-            : new FittedSparsePipeline<TModel>(scaler, As<TModel>(model));
+            : new FittedSparsePipeline<TModel>(scaler, PipelineFormat.As<TModel>(model));
     }
 
     public static FittedTextPipeline<TModel> LoadTextPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : ISparseRegressionModel
     {
         var (words, scaler, model) = Load(source, s_textFormat, limits);
-        return new FittedTextPipeline<TModel>(words!, scaler, As<TModel>(model));
+        return new FittedTextPipeline<TModel>(words!, scaler, PipelineFormat.As<TModel>(model));
     }
 
     public static SparseRidgeRegressionModel LoadModel(Stream source, SavedFileLimits limits)
@@ -108,11 +83,6 @@ internal static class SparsePipelineFormat
             : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
                 $"The file holds a pipeline with a scaler. Load it with {nameof(SparsePipeline)}.Load.");
     }
-
-    private static TModel As<TModel>(ISparseRegressionModel model) => model is TModel typed
-        ? typed
-        : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
-            $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
 
     // The words are null in a sparse pipeline, and never in a text pipeline.
     private static (FittedWordCounter? Words, FittedSparseScaler? Scaler, SparseRidgeRegressionModel Model) Load(

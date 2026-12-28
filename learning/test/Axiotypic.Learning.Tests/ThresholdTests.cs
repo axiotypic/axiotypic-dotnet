@@ -271,6 +271,16 @@ public sealed class ThresholdTests
     private static Tensor<double> Columns(double[] first, double[] second) =>
         Tensor.Create(first.Zip(second).SelectMany(pair => new[] { pair.First, pair.Second }).ToArray(), [first.Length, 2]);
 
+    [Fact]
+    public void ZeroAndNegativeZeroGiveOneCutoffInEveryOrder()
+    {
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 1));
+        foreach (var probabilities in new double[][] { [0.5, 0.0, -0.0], [0.5, -0.0, 0.0] })
+        {
+            Assert.All(search.Find([1, 0, 0], probabilities).Points, point => Assert.False(double.IsNegative(point.Threshold)));
+        }
+    }
+
     private sealed class ColumnPlan(int column) : BinaryClassifier<ColumnModel>
     {
         private int _fits;

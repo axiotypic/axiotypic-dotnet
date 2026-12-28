@@ -15,7 +15,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems, starting with [root finding](#10-published-root-finding-problems) |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | [One list of checks](#9-one-list-of-checks-for-every-regression-model) for every family, with and without groups |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | The [list of checks](#9-one-list-of-checks-for-every-regression-model) for models with groups |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | [Published posteriors](#8-more-published-posteriors) for Gaussian processes and mixtures |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
 [Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
@@ -191,25 +191,28 @@ the combined standard error of both runs.
 
 #### What the posterior check does
 
-[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits all six
-posteriors. They take about a fifth of the processor time of all the tests, so CI runs them on two of its five builds,
-Ubuntu x64 and Windows Arm64. The [full checks](../.github/workflows/full.yml) run them on all five, one of which has no
-SIMD instructions, each night and before a release.
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits the six
+posteriors above and the three of [part 8](#8-more-published-posteriors). On four processors they take about 2 minutes
+20 seconds, and 7 to 8 minutes of processor time. So CI runs them on two of its five builds, Ubuntu x64 and Windows
+Arm64. The [full checks](../.github/workflows/full.yml) run them on all five, one of which has no SIMD instructions,
+each night and before a release.
 
-- **Comparisons.** The six posteriors have 26 parameters. Each has a mean and a mean square, which makes 52 comparisons.
+- **Comparisons.** The nine posteriors have 47 parameters. Each has a mean and a mean square, which makes 94 comparisons.
 - **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two
-  tails, gives a threshold of 4.27 combined standard errors. The test calculates it from the number of comparisons.
+  tails, gives a threshold of 4.40 combined standard errors. The test calculates it from the number of comparisons.
 - **Chains.** Each fit has four chains of 20,000 draws after a warm-up of 1,000. The seed is the same in every run.
 - **Mixing.** A fit must have no divergences and no trajectory that reaches the depth limit. Each quantity needs an
-  R-hat of at most 1.01 and at least 8,000 effective draws. The reference has about 10,000.
+  R-hat of at most 1.01 and at least 8,000 effective draws. The reference has about 10,000. The depth limit is 12 for
+  `gp_pois_regr-gp_pois_regr` and 10 for the others.
 - **Step size.** The target acceptance is 0.99. At 0.95, which Stan used for Eight Schools, one of 30 trial runs had a
   divergence.
-- **Power.** With 8,000 effective draws, the threshold is 0.06 posterior standard deviations. A second fit gives the
+- **Power.** With 8,000 effective draws, the threshold is 0.07 posterior standard deviations. A second fit gives the
   scale of Eight Schools a half-Cauchy prior of 2.5 instead of 5 and must fail. In trials, the check also caught an
-  omitted Jacobian for the residual scale of `sblrc-blr`.
-- **Limits.** Only Eight Schools tests the priors closely, and its half-Cauchy scale of 5.5 instead of 5 still passed. In
-  the other five the data outweigh the priors. The check misses a prior scale that is wrong by 10%, and an omitted
-  Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
+  omitted Jacobian for the residual scale of `sblrc-blr`. [Part 8](#what-the-three-new-posteriors-add) lists the errors
+  tried on its models.
+- **Limits.** Only Eight Schools and the two Gaussian processes test the priors closely. For Eight Schools, a half-Cauchy
+  scale of 5.5 instead of 5 still passed. In the other six the data outweigh the priors. There the check misses a prior
+  scale that is wrong by 10%, and an omitted Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
 
 The [NUTS review](bayesian-nuts/README.md) checks a different risk. On Neal’s funnel we know how often draws should
 reach the narrow end and can compare two parameterizations against that exact probability.
@@ -444,6 +447,26 @@ library with each other. Three more posteriors in posteriordb fill that gap.
   reference draws has negative binomial or Student t data, so they cannot replace part 6.
 
 **Done when** all nine posteriors pass the rules of part 2, with the depth limit of each fixed in advance.
+
+#### What the three new posteriors add
+
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits them with the rules
+of [part 2](#what-the-posterior-check-does).
+
+- **Result.** The 42 comparisons agree within 1.9 combined standard errors. In a trial, each model also passed with eight
+  other seeds, where the largest difference was 2.0.
+- **Depth limit.** At the seed of the test, a limit of 10 would also have passed. Any later change to the sampler can
+  change the path of every chain, as another seed does, so the limit of 12 stays.
+- **Translation.** Stan's name `sigma` suggests a standard deviation, but its program adds the value itself to the
+  diagonal. A second fit adds the square instead and must fail. It was wrong by 40 standard errors.
+- **Deliberate errors.** In trials, both Gaussian processes failed with a prior 10% wrong on the scale of the curve or on
+  its length scale. They also failed when the scale took the place of its square. The mixture failed with a uniform prior
+  on the share of each component. With an omitted Jacobian for the gap between its means, the chains did not agree with
+  each other.
+- **Limits.** The mixture has 1,000 values, so it says little about the priors of its components. It passed without the
+  prior on the upper mean, and with half the prior scale for the standard deviations. The Poisson model passed with
+  0.001 added to the diagonal of the covariance in place of 1e-10.
+- **Time.** On four processors the three fits took 2, 41 and 21 seconds. They run in the same builds as the first six.
 
 ### 9. One list of checks for every regression model
 

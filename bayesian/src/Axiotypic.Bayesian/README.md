@@ -58,7 +58,9 @@ estimated mean was much smaller, about 0.0026.
 
 ```text
 90% central interval
+
 name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
+----  -----  -----  ------  ------  ------  --------  --------  -----
 p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 ```
 
@@ -2099,6 +2101,38 @@ The result is a `SummaryTable`. It still implements `IReadOnlyList<ElementSummar
 before. Rebuild compiled callers of `DrawSet.Summary` and `VariableDraws.Summaries` for the new return type. If you
 need an array, call `ToArray()` in C# or `Seq.toArray` in F#.
 
+### Write results with other options
+
+`SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck` describe themselves to the writers of
+[Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
+`Console.WriteLine` prints them as plain text in the invariant culture. A writer can fit them to a terminal, write
+Markdown or HTML, put several in one report or use another culture:
+
+```csharp
+using Axiotypic.Content;
+
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = null };
+using var page = new ConsoleContentWriter(Console.Out, options);
+page.WriteHeading(1, "School effects");
+page.Write(fit.CheckSampling());
+page.Write(fit.Summary());
+```
+
+```fsharp
+open Axiotypic.Content
+
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = Nullable())
+use page = new ConsoleContentWriter(Console.Out, options)
+page.WriteHeading(1, "School effects")
+page.Write(fit.CheckSampling())
+page.Write(fit.Summary())
+```
+
+- **Digits.** Each type chooses its own digits, so `MaxDigits` has no effect. The Monte Carlo error sets those of the
+  mean in a summary table.
+- **Rows.** `MaxRows` limits the problems of a sampling check and the Pareto k warnings of a calibration report. Both
+  say how many they leave out. A summary table and a ranking show every row.
+
 ### Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
@@ -2145,26 +2179,22 @@ and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
 
-Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Print both lists so that a
-missing record does not look like a clean run.
+Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up.
 
 ```csharp
 var check = posterior.CheckSampling();
-foreach (var finding in check.Findings)
-{
-    Console.WriteLine(finding);
-}
-foreach (var missing in check.Unavailable)
-{
-    Console.WriteLine(missing);
-}
+Console.WriteLine(check);
 ```
 
 ```fsharp
 let check = posterior.CheckSampling()
-check.Findings |> Seq.iter (printfn "%O")
-check.Unavailable |> Seq.iter (printfn "%O")
+printfn "%O" check
 ```
+
+The first line says whether the check passed. A warning follows for each problem and for each check that could not run,
+so a missing record does not look like a clean run. With more than 20 problems, the text shows the first 20 and counts
+the others. `Findings` and `Unavailable` hold them all. To show them all,
+[write the result](#write-results-with-other-options) with `MaxRows` set to `null`.
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
 every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
@@ -2315,6 +2345,20 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
+For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+[Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
+meet its tolerance while an interval endpoint from the same fit needs a longer run.
+
+```csharp
+var selected = fit.Quantities.Single(q => q.Name == "p");
+var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
+```
+
+```fsharp
+let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
+```
+
 | Statistic | Values used to estimate ESS | How to read the error |
 | --- | --- | --- |
 | Probability | One for each draw satisfying the predicate, zero otherwise | Standard deviation of the indicators divided by the square root of their ESS |
@@ -2337,6 +2381,7 @@ the square root of the number of fits only for their average. A product of two p
 calculation.
 
 [precision-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Globe/README.md
+[precision-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Precision/README.md
 [precision-check]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Inspect one quantity
@@ -3620,15 +3665,20 @@ void Fit(string name, Func<Model, RealDistribution> declare)
 ```text
 Models ranked by PSIS-LOO on 20 units, best first.
 
-               ELPD  Difference  Paired SE  Weight  Warnings
+Model          ELPD  Difference  Paired SE  Weight  Warnings
+-----------  ------  ----------  ---------  ------  --------
 log-normal   -52.17        0.00       0.00    0.93         0
 exponential  -52.90       -0.73       1.27    0.07         0
 normal       -64.30      -12.13       4.48    0.00         1
 
-The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
-Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
-The best of several models tends to look better than it is, because luck helps to decide which one comes first.
+Warning: The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
+
+Note: Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
+
+Note: The best of several models tends to look better than it is, because luck helps to decide which one comes first.
 ```
+
+`ToString()` uses the invariant culture. For the culture of the machine, call `ranking.ToString(CultureInfo.CurrentCulture)`.
 
 - **Differences.** `Models` runs from best to worst. The `Comparison` of each model is the result of
   `ModelComparison.Compare` with the best model as the reference, and the same checks apply. If the data of two models
@@ -3814,6 +3864,116 @@ The full fit must pass `CheckSampling`. Results follow request order, and seeds 
 As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
 omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
 `row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
+### Predict new participants with grouped cross-validation
+
+Give `CrossValidate` a fold key for each observation in the original order. The model fits once per distinct key,
+leaving out every row in that fold. By default it scores each row separately. Supply `units` to score several
+rows jointly. A unit must lie entirely within one fold. Display groups have no effect on either choice.
+
+For the six participants above, hold out two participants at a time. Rebuild the participant indices using only
+the four training participants. The [C# and F# programs][group-folds] define the visit model and its builder.
+
+```csharp
+int[] folds = [10, 10, 10, 10, 20, 20, 20, 20, 30, 30, 30, 30];
+var report = visits.CrossValidate("y", folds, new NutsOptions(72100), units: ids, rebuild: Rebuild);
+foreach (var unit in report.Pointwise)
+    Console.WriteLine($"{unit.Fold} {unit.Unit} {unit.Elpd}");
+```
+
+```fsharp
+let folds = [| 10; 10; 10; 10; 20; 20; 20; 20; 30; 30; 30; 30 |]
+let report =
+    visits.CrossValidate("y", System.ReadOnlySpan folds, NutsOptions 72100UL, units = ids, rebuild = rebuild)
+for unit in report.Pointwise do
+    printfn "%d %d %O" unit.Fold unit.Unit unit.Elpd
+```
+
+Automatic deletion has the same restrictions as `LeaveOut`. Use `split.Prepare` for training and held-out
+laws that factor by row given the training draw. The score sums the log likelihoods within each unit before
+averaging likelihoods over draws. Learn transformations on `split.Training(column)` and reuse them for prediction.
+
+For a new participant, use `split.PrepareJoint` with a continuous training law. Its callback returns one joint
+log density per unit and population draw. Here `unit.NormalLogDensity(draw["mu"], 1, 0.6)` integrates one fresh
+normal intercept shared by all visits. It requires neither a fitted participant effect nor another random stream.
+
+When visit times differ, the [VisitTrends example][visit-trends] fits a level and a slope. Use the training
+center again for prediction. The two means follow `unit.Rows`, which gives original row indices even when visits
+from several participants are interleaved. The new participant still gets one shared effect.
+
+```csharp
+var level = draw["level"];
+var slope = draw["slope"];
+double Expected(int row) => level + slope * (day[row] - center);
+return unit.NormalLogDensity([Expected(unit.Rows[0]), Expected(unit.Rows[1])], 1, 0.6);
+```
+
+```fsharp
+let expected row = draw["level"] + draw["slope"] * (day[row] - center)
+let means = [| expected unit.Rows[0]; expected unit.Rows[1] |]
+unit.NormalLogDensity(System.ReadOnlySpan means, 1., 0.6)
+```
+
+Inspect `report.Attempts` for the fold keys, streams, sampling checks and failures. The first fold seen uses
+the supplied seed and each subsequent fold adds one, regardless of labels or worker order. Reserve a fresh range
+for each run. A failed or interrupted fold contributes no scores. Other successful units remain available, and
+`report.Elpd` is available only when every fold succeeds.
+
+[group-folds]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/GroupFolds
+[visit-trends]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/VisitTrends
+
+### Validate a forecast against later observations
+
+Put one observation per period in time order. Use `IdentifyObservations` to declare unique keys, the response
+scale and what will be known at each origin. The following model has a common mean and known noise. It can
+use the automatic builder. For a regression with a learned center, see the
+[C# and F# forecast examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/ForecastOrigins).
+
+```csharp
+double[] readings = [-0.3, 0.4, 1.2, 0.2, 0.7, 1.2, 1.2, 1.5, 3.4, 1.8, 2.1];
+var keys = Enumerable.Range(1, readings.Length).Select(i => $"week{i}").ToArray();
+var model = new Model();
+var mu = model.Parameter("mu", new Normal(0, 1));
+model.Observe("y", new Normal(mu, 1), readings);
+model.IdentifyObservations(new ObservationTarget("y", keys, "reading", "past weeks", "two weeks"));
+var report = model.ValidateForecasts("y", horizon: 2, origins: 4, new NutsOptions(72200));
+foreach (var attempt in report.Attempts)
+    Console.WriteLine($"{attempt.Origin} {attempt.Status} {attempt.Elpd} {attempt.RefitReason}");
+```
+
+```fsharp
+let readings = [| -0.3; 0.4; 1.2; 0.2; 0.7; 1.2; 1.2; 1.5; 3.4; 1.8; 2.1 |]
+let keys = Array.init readings.Length (fun i -> $"week{i + 1}")
+let model = Model()
+let mu = model.Parameter("mu", Normal(0., 1.))
+model.Observe("y", Normal(mu, 1.), System.ReadOnlySpan readings)
+model.IdentifyObservations(ObservationTarget("y", System.ReadOnlySpan keys, "reading", "past weeks", "two weeks"))
+let report = model.ValidateForecasts("y", 2, 4, NutsOptions 72200UL)
+for attempt in report.Attempts do
+    printfn "%s %O %O %O" attempt.Origin attempt.Status attempt.Elpd attempt.RefitReason
+```
+
+The schedule follows [Forecasting][forecast-backtest]. The first origin is week 6. Its exclusive
+`TrainingCutoff` is 6, so the fit uses rows 0 through 5 and predicts rows 6 and 7. Each origin adds one
+training row. `Keys` identifies the next two weeks, `Predictions` gives their means when available and `Elpd`
+scores the two responses jointly. Later observations never enter an earlier fit.
+
+For changing inputs, pass a builder to `ValidateForecasts`. Use `split.Prepare` and fit each transformation on
+`split.Training(column)`. Keep rows in time order and limit predictors to information available at the origin.
+Future calendar dates can be known then. Later outcomes cannot.
+
+The first origin uses a full fit. Later origins reweight the last checked fit by the ratio of the two
+training densities at each draw. This accounts for changes to earlier factors when a transform changes.
+Check `Weights` for the Pareto tail diagnostic and effective sample size. A failed tail check, too little
+effective sample size, incompatible coordinates or a non-finite ratio triggers a full refit. Inspect
+`RefitReason`, `Check` and `IsReplacement` together. Use `refitEveryOrigin` to check against full fits.
+
+A failed or canceled origin keeps its key and stream reservation. The total requires every window to
+succeed. `ElpdDifference` checks the observations, cutoffs, horizons and conditioning rules before subtracting
+two totals. Only two of these four windows can be chosen without sharing an outcome. Even those windows share
+training history, so `StandardError` is unavailable.
+
+[forecast-backtest]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
 
 ### Check calibration with LOO
 

@@ -160,8 +160,10 @@ Keep three safeguards.
 
 1. Choose the unit from the question. For a [new participant][heldout], integrate a shared new effect over the joint
    likelihood of all visits. `ByGroup` sums terms at the fitted effect and can have unstable weights. For a future
-   value, follow [Forecasting][forecast] and train only on the past. As in [Learning][learn], fit transformations inside
-   each training split. Also remove the held-out information from other responses and derived inputs.
+   value, use [`ValidateForecasts`](../bayesian/samples/ForecastOrigins/README.md) to move the origin forward one
+   period at a time as in [Forecasting][forecast]. Score the next window jointly. Overlapping windows share outcomes,
+   so the report leaves the standard error unavailable. As in [Learning][learn], fit transformations inside each
+   training split. Also remove the held-out information from other responses and derived inputs.
 2. Use [`RefitFlagged`](../bayesian/samples/Refits/README.md) to check each training fit before replacing a warned
    score. Compare `Original` with `Score` and inspect each attempt's diagnostics. Rebuild learned transformations on
    training rows. Automatic deletion refuses opaque factors, joint Gaussian process observations and multiple

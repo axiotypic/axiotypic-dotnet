@@ -175,6 +175,18 @@ public sealed class DataContentTests
     }
 
     [Fact]
+    public void AFrameWithManyColumnsShowsTheFirstAndLast()
+    {
+        var frame = DataFrame.Create([.. Enumerable.Range(1, 1_000).Select(number => (Series)Series.Create([number], $"c{number}"))], name: null);
+
+        var text = frame.ToString();
+
+        Assert.Contains("  c50  ...  c951  ", text, StringComparison.Ordinal);
+        Assert.Contains("1 row and 1,000 columns.\n900 of 1,000 columns are not shown.\n", text, StringComparison.Ordinal);
+        Assert.Contains("  c500  ", TextContentWriter.Render(frame, new() { MaxColumns = null }), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EmptyDataSaysWhatItIs()
     {
         Assert.Equal("A data frame with no columns.\n", new DataFrame().ToString());

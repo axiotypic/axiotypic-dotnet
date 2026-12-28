@@ -146,6 +146,14 @@ public class PreparationTests
     }
 
     [Fact]
+    public void ARuleOnACategoryAxisIsReportedOnce()
+    {
+        AssertFaults(
+            Panel.Create(Mark.RuleX("a")).WithX(Axis.Category()),
+            new Fault(PlotDiagnosticCode.AxisTypeMismatch, "layer-1", "x", null, "A numeric layer needs a numeric axis."));
+    }
+
+    [Fact]
     public void AnInfiniteCategoryIsReportedToo()
     {
         var x = new Series<double>([0, double.PositiveInfinity, double.PositiveInfinity])
@@ -187,7 +195,7 @@ public class PreparationTests
             {
                 Assert.Same(key, diagnostic.Layer);
                 Assert.InRange(diagnostic.Message.Length, 1, 400);
-                Assert.Contains("😀…'", diagnostic.Message, StringComparison.Ordinal);
+                Assert.Contains("😀...'", diagnostic.Message, StringComparison.Ordinal);
             });
         }
     }

@@ -209,7 +209,8 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 Omitted = table.Omitted is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
                 Notes = [.. notes],
                 EmptyMessage = table.EmptyText is { } text ? Show(text) : default(StyledText?),
-                DroppedColumns = table.CanDropColumns ? (count, total) => Show(TableNotes.Dropped(count, total, options)) : null,
+                DroppedColumns = table.CanDropColumns ? (count, total, isTooWide) => Show(TableNotes.Dropped(count, total, isTooWide, options)) : null,
+                MostColumns = options.MaxColumns ?? int.MaxValue,
             },
             output,
             terminal.Width);

@@ -63,8 +63,9 @@ public sealed record ContentOptions
     public static ContentOptions Default { get; }
     public IFormatProvider FormatProvider { get; init; } // the invariant culture
     public ContentFormatters Formatters { get; init; }
-    public int? MaxRows { get; init; }   // 20
-    public int? MaxDigits { get; init; } // 6
+    public int? MaxRows { get; init; }    // 20
+    public int? MaxColumns { get; init; } // 100, for a table that has CanDropColumns
+    public int? MaxDigits { get; init; }  // 6
     public RichText Text(string text);
     public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text);
     public RichText Format(FormattableString text); // for F#
@@ -171,7 +172,7 @@ Two names differ from the first sketch:
   both.
 
 `TableBlock.Create` never leaves out a row, whatever `MaxRows` says. Only a type of unlimited size reads `MaxRows`, and
-it sets `Omitted`.
+it sets `Omitted`. A writer applies `MaxColumns`, because a terminal can also have to leave out columns.
 
 Stage 1 added a few members to the first list. These four change how the types are used:
 
@@ -299,12 +300,9 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
   rounds and formats it. The first plan was a method that takes a format and a provider, but that would have repeated the
   rules for rounding and dates. Do not implement `IFormattable`, because that
   [changes what programs print today](content-plan.md#types-to-support-first).
-- **A frame with very many columns gives very long text.** A frame of 10,000 columns and 1,000 rows gave 1.5 MB of
-  text with small integers and 2.8 MB with `double` values, on lines of up to 129,000 characters. With 100 columns it
-  gave 11 KB and 25 KB. **Proposal:** add `MaxColumns` to `ContentOptions`, with a default of 100, for tables that
-  have `CanDropColumns`. Each writer would leave out columns from the middle and say how many, as a terminal does.
-  This changes the [rule that other destinations show every column](content-plan.md#6-never-hide-what-is-left-out), so
-  it needs a decision first.
+- **Limit the columns.** Without a limit, a frame of 10,000 columns and 1,000 rows gave 1.5 MB of text with small
+  integers and 2.8 MB with `double` values, on lines of up to 129,000 characters. So `MaxColumns` in `ContentOptions` is
+  100. Each writer applies it to a table that has `CanDropColumns`, leaves out columns from the middle and says how many.
 - **Regression.** `RegressionFit`, `RobustInference` and `MixedModelFit`. One table has the coefficients, with the
   columns of `RobustInference.ToDataFrame` apart from the method, which a note names. Other notes give the number of rows,
   the residual degrees of freedom and the level of the intervals. A mixed model has no residual degrees of freedom to
@@ -318,11 +316,17 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
 - **Bayesian.** `SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck`. Warnings become callouts.
   `SummaryTable` keeps its own rule for digits, which follows the Monte Carlo error, and does not use `MaxDigits`. Pass
   names as they are, because `PlanText.Escape` followed by a writer would escape them twice. `TableText` in Bayesian
-  goes.
+  goes. A model can have thousands of quantities, so `MaxRows` limits the findings of `SamplingCheck` and the Pareto k
+  warnings of `CalibrationReport`. Both count what they leave out, and `SamplingCheck` names every check that could not
+  run. `SummaryTable` shows every row, as it did before.
 - **Forecasting.** `BacktestReport`, with its cautions as callouts. Its private `AppendTable` goes.
-- **Learning.** Start with the results of cross-validation and `ShapResult`. A `ShapResult` can hold a value for every
-  row and input, so show the mean absolute value for each input, not the whole table. The owner of the
-  [Learning stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) settles the layout.
+- **Learning.** `CrossValidationResult`, `NestedValidationResult` and `ShapResult`. Validation scores have a row for each
+  fold and a column for each measure, because ten columns of folds do not fit 80 characters. The mean and the pooled score
+  come below, and `MaxRows` never hides them. Nested validation adds the plan that each fold chose, and the threshold if
+  the search tuned it. Notes say where a score is undefined, and that the scores of the folds are not independent.
+- **Many measures.** The table of scores has `CanDropColumns`, so a terminal leaves out measures from the middle.
+- **SHAP values.** A `ShapResult` can hold a value for every row and input, so the table shows the mean absolute value for
+  each input, largest first. The base value is in a note, with the same limit on digits as the table.
 - **Culture.** `ToString()` on `ModelRanking` and `BacktestReport` changes from the current culture to the invariant
   one, so correct its documentation. `ToString(IFormatProvider?)` still uses the current culture for `null`, as
   documented.
@@ -416,11 +420,15 @@ the link and the path work.
   until a writer asks for the image, because a text writer never does.
 - `ToString()` on a figure never throws. It calls `TryPrepare` and writes the problems if there are any.
 - **Causal graphs.** `Dag` gives a Mermaid diagram in Markdown and a list of arrows elsewhere. `AdjustmentReport` gives
-  its verdict and a callout for each diagnostic. `Axiotypic.Causal` has no dependencies today, and this adds its first.
-  The owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) must agree to that.
+  its verdict and a callout for each diagnostic. `Axiotypic.Content` is the first dependency of `Axiotypic.Causal`. The
+  owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) agreed to that.
+- **Large graphs.** Mermaid 11 refuses a diagram of more than 500 arrows or 50,000 characters, so a larger graph is a list
+  in Markdown too. `MaxRows` does not shorten the list, because a graph without some of its arrows makes other assumptions.
 - **Names in a diagram come from data.** Give each variable an identifier that we make, such as `v0`, and put its name
   in a quoted label. Escape the quotation mark, the backtick, `<`, `>`, `&`, `#` and line breaks. A name of three
-  backticks must not end the code block.
+  backticks must not end the code block. That list is too short for Mermaid 11, which also reads settings such as
+  `%%{init: ...}%%` inside a label, and Markdown such as `1. age`. So write the number of every character except ASCII
+  letters and digits, and a space, hyphen or underscore between two of them.
 
 **Exit test.** A limit of 1.2 appears as `1.2`, a limit of 4/15 stays `4/15`, and the `long` 1152921504606846976 keeps
 every digit. For each limit from a `double`, the text reads back as the same `double`, over 100,000 random values.
@@ -479,5 +487,5 @@ Spectre.Console through `TableWriter`, as the guide does today.
 | A sample test loses a strict check when the sample prints fewer digits | Each such check moves to a library test first |
 | A release has escape sequences that show as text on an old console | Tests cover the switch. The check by hand follows, and the fix ships in the next release |
 | A private figure stays in a temporary directory | Files are saved only at a terminal by default. The path is shown and the guide says that the file stays |
-| A frame with thousands of columns gives very long text in a log or a debugger | Stage 2 measured 1.5 to 2.8 MB for 10,000 columns, and [proposes a limit](#stage-2-let-results-describe-themselves) |
+| A frame with thousands of columns gives very long text in a log or a debugger | Every writer shows [at most 100 columns](#stage-2-let-results-describe-themselves) of a table that can lose some |
 | Moving layout out of CommandLine changes the output of a tool | Its existing tests must pass unchanged |

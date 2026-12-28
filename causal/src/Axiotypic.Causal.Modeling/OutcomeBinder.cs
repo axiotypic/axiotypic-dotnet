@@ -11,7 +11,7 @@ public static class OutcomeBinder
 {
     /// <summary>
     /// Checks the actual predictors and snapshots the two interventions using the fitted training schema.
-    /// Supply one Bernoulli observation per row, a binary treatment and discrete baseline inputs.
+    /// Supply one Bernoulli or Gaussian observation per row, a binary treatment and discrete baseline inputs.
     /// </summary>
     /// <exception cref="ArgumentNullException">The question, formula or frame is null.</exception>
     /// <exception cref="ArgumentException">The mapping is invalid or the formula cannot bind the supplied columns.</exception>
@@ -40,9 +40,9 @@ public static class OutcomeBinder
         List<ModelDiagnostic> findings = [.. report.Diagnostics.Where(d =>
             d.Code is ModelCode.MissingValues or ModelCode.UnsupportedTerm)];
 
-        if (spec.Response is not BinomialResponse)
+        if (spec.Response is not (BinomialResponse or GaussianResponse))
         {
-            findings.Add(new(ModelCode.UnsupportedTerm, "Use one Bernoulli outcome per row.", [question.Outcome],
+            findings.Add(new(ModelCode.UnsupportedTerm, "Use one Bernoulli or Gaussian outcome per row.", [question.Outcome],
                 ModelSeverity.Unverified, spec.Response.Name));
         }
 

@@ -14,9 +14,6 @@ internal static class TableText
     // No double or decimal is longer. A longer integer breaks, so that it cannot make every row of the table too wide.
     private const int LongestNumber = 32;
 
-    // What stands in place of the columns that are left out. ASCII shows in every encoding.
-    private const string Gone = "...";
-
     public static void Write(TextTable table, TextWriter output, int? width)
     {
         if (table.Title is { } title)
@@ -32,9 +29,9 @@ internal static class TableText
         else
         {
             var (widths, least) = ColumnWidths(table);
-            if (width is { } available && table.DroppedColumns is { } describe)
+            if (table.DroppedColumns is { } describe)
             {
-                (table, widths, least) = DropColumns(table, widths, least, available, describe);
+                (table, widths, least) = DropColumns(table, widths, least, width ?? int.MaxValue, describe);
             }
 
             WriteRows(table, output, widths, least, width);
@@ -77,19 +74,21 @@ internal static class TableText
         text.Any(char.IsAsciiDigit) && text.All(character => character is 'E' || !(char.IsLetter(character) || char.IsWhiteSpace(character)));
 
     /// <summary>
-    /// Leaves out columns from the middle if the table is too wide even when its wide columns wrap. It always keeps the first.
+    /// Leaves out columns from the middle if there are too many, or if the table is too wide even when its wide columns wrap. It
+    /// always keeps the first.
     /// </summary>
     private static (TextTable Table, int[] Widths, int[] Least) DropColumns(
-        TextTable table, int[] widths, int[] least, int available, Func<int, int, StyledText> describe)
+        TextTable table, int[] widths, int[] least, int available, Func<int, int, bool, StyledText> describe)
     {
-        if (widths.Length is 1 || least.Sum(width => width + Gap) - Gap <= available)
+        if (widths.Length is 1 || (widths.Length <= table.MostColumns && least.Sum(width => width + Gap) - Gap <= available))
         {
             return (table, widths, least);
         }
 
         // Keep as many as fit beside the mark, and take them from the two ends in turn.
         var (first, last) = (1, 0);
-        for (var used = least[0] + Gap + Gone.Length; first + last < widths.Length - 1;)
+        var most = Math.Min(widths.Length - 1, table.MostColumns);
+        for (var used = least[0] + Gap + TableLimit.Mark.Length; first + last < most;)
         {
             var isLast = first > last;
             used += least[isLast ? widths.Length - 1 - last : first] + Gap;
@@ -104,13 +103,13 @@ internal static class TableText
         return (
             table with
             {
-                Headings = Keep<StyledText>(table.Headings, Gone),
+                Headings = Keep<StyledText>(table.Headings, TableLimit.Mark),
                 AlignsEnd = Keep(table.AlignsEnd, false),
-                Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, Gone))],
-                Notes = [.. table.Notes, describe(widths.Length - first - last, widths.Length)],
+                Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, TableLimit.Mark))],
+                Notes = [.. table.Notes, describe(widths.Length - first - last, widths.Length, first + last < table.MostColumns)],
             },
-            Keep(widths, Gone.Length),
-            Keep(least, Gone.Length));
+            Keep(widths, TableLimit.Mark.Length),
+            Keep(least, TableLimit.Mark.Length));
 
         T[] Keep<T>(T[] values, T mark) => [.. values[..first], mark, .. values[^last..]];
     }

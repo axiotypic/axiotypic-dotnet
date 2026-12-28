@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
-/// <summary>Makes a panel with one layer in a single call.</summary>
+/// <summary>Makes a panel in a single call.</summary>
 /// <remarks>
 /// <c>Plots.Points(x, y)</c> gives the same panel as <c>Panel.Create(Mark.Points(x, y))</c>. A method that does not
 /// take columns first copies its values into them.

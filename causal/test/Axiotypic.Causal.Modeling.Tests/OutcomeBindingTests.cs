@@ -113,12 +113,41 @@ public sealed class OutcomeBindingTests
     }
 
     [Fact]
+    public void GaussianOutcomesUseTheSameSupportCheckAndTheOriginalScoreScale()
+    {
+        var frame = Frame();
+        var question = Question();
+        var recipe = Formula.Gaussian<int>("y").On(Formula.Intercept + Treatment * Baseline);
+        var comparison = question.BindOutcome(recipe, frame).RequirePlan().Compare(1, 0);
+        var coefficients = comparison.Plan.Specification.Design.Schema.BindCoefficients([-10, 8, 30, -4]);
+        var rows = comparison.Predict(coefficients);
+        Assert.Equal([5.0, 11.0, 6.0], rows.Select(row => row.Value));
+        Assert.All(rows, row => Assert.Equal(EffectInterval.None, row.Interval));
+
+        frame["t"] = Series.Create([0, 1, 0, 0]);
+        var unsupported = question.BindOutcome(recipe, frame);
+        Assert.True(unsupported.Report.Passed);
+        Assert.Equal(2, Reject(unsupported, ModelCode.EmptyStratum).Row);
+    }
+
+    [Fact]
+    public void ASharedInterceptCannotRoundAwayASmallGaussianDifference()
+    {
+        var recipe = Formula.Gaussian<int>("y").On(Formula.Intercept + Treatment);
+        var comparison = Question().BindOutcome(recipe, Frame()).RequirePlan().Compare(1, 0);
+        var coefficients = comparison.Plan.Specification.Design.Schema.BindCoefficients([1e17, 1]);
+        var rows = comparison.Predict(coefficients);
+        Assert.Equal(rows[0].Value, rows[1].Value);
+        Assert.Equal(1, rows[2].Value);
+    }
+
+    [Fact]
     public void UnsupportedOutcomesAndContinuousBaselineMeasurementsHaveNoPlan()
     {
         var frame = Frame();
         var question = Question();
-        var gaussian = Formula.Gaussian<int>("y").On(Formula.Intercept + Treatment + Baseline);
-        var response = question.BindOutcome(gaussian, frame);
+        var counts = Formula.Poisson("y").On(Formula.Intercept + Treatment + Baseline);
+        var response = question.BindOutcome(counts, frame);
         Assert.True(response.Report.Passed);
         Assert.Equal("y", Reject(response, ModelCode.UnsupportedTerm).SourceName);
 

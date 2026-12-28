@@ -17,24 +17,24 @@ public sealed class FittedTreatmentFeature : FittedFeature
     /// <summary>Gets the reserved key for unseen values, or null if they fail.</summary>
     public string? UnknownLevel { get; }
 
-    internal override double[] Prepare(FrameColumnIndex frame)
+    internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
     {
-        var series = frame.Typed((ColumnRef<string>)Source);
-        var rules = FrameKeys.Rules(FrameSeries<string>.Categories(series, nameof(frame)), nameof(frame));
+        var series = data.Typed((ColumnRef<string>)Source, nameof(data));
+        var rules = FrameKeys.Rules(FrameSeries<string>.Categories(series, nameof(data)), nameof(data));
         if (Membership(rules) != Membership(Levels.Comparers))
         {
-            throw new ArgumentException($"The comparer for '{Source.Name}' differs from training.", nameof(frame));
+            throw new ArgumentException($"The comparer for '{Source.Name}' differs from training.", nameof(data));
         }
 
-        var values = FrameSeries<string>.Values(series, nameof(frame));
+        var values = FrameSeries<string>.Values(series, nameof(data));
         var codes = new double[values.Length];
         for (var row = 0; row < values.Length; row++)
         {
-            var key = values[row]?.Trim() ?? throw TreatmentFeature.Missing(Source.Name, row);
+            var key = values[row]?.Trim() ?? throw TreatmentFeature.Missing(Source.Name, sourceRows?[row] ?? row, nameof(data));
             var position = Levels.IndexOf(key);
             if (position < 0 && UnknownLevel is null)
             {
-                throw new ArgumentException($"Unknown level of '{Source.Name}' at row {row}.", nameof(frame));
+                throw new ArgumentException($"Unknown level of '{Source.Name}' at row {sourceRows?[row] ?? row}.", nameof(data));
             }
 
             codes[row] = position < 0 ? Levels.Keys.Count - 1 : position;

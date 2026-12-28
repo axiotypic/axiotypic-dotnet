@@ -51,6 +51,8 @@ Axiotypic.Content.ContentOptions.FormatProvider.init -> void
 Axiotypic.Content.ContentOptions.Formatters.get -> Axiotypic.Content.ContentFormatters!
 Axiotypic.Content.ContentOptions.Formatters.init -> void
 Axiotypic.Content.ContentOptions.GetContent(object? value) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ContentOptions.MaxColumns.get -> int?
+Axiotypic.Content.ContentOptions.MaxColumns.init -> void
 Axiotypic.Content.ContentOptions.MaxDigits.get -> int?
 Axiotypic.Content.ContentOptions.MaxDigits.init -> void
 Axiotypic.Content.ContentOptions.MaxRows.get -> int?

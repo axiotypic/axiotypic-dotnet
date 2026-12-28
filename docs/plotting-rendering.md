@@ -1,6 +1,6 @@
 # From numerical data to a chart
 
-**Implementation proposal for the [plotting plan](plotting-plan.md).** The [public API](plotting-api.md)
+**Implementation design for the [plotting plan](plotting-plan.md).** The [public API](plotting-api.md)
 builds a description with typed data. All Plot assemblies and their package dependencies are
 managed .NET. The bold boundary in the diagram leads out to a Windows application that already
 owns its UI. Neither data preparation nor rendering requires that application.
@@ -21,7 +21,7 @@ flowchart TD
     Layout --> Scene["Drawing.Picture"]
     Layout --> Queries["Plot transforms, and later hit regions"]
     Scene --> SVG["SVG"]
-    Scene -->|next increment| Bitmap["Bitmap in memory"]
+    Scene --> Bitmap["Bitmap in memory"]
     Bitmap --> PNG["PNG stream"]
     PNG -.->|selected layers in a later release| SVG
     Scene --> Surface["Future interactive surface"]
@@ -41,7 +41,7 @@ asking every output to infer scales and calculate statistics would make the same
 | Layout → drawing | A `Picture` of paths, rectangles, symbols and positioned text. Plot retains the domain transforms, and later the hit regions. | SVG encoding, raster surface and device scale |
 | Prepared panel → native adapter | Capability result or a validated plan for axes, data handles, series, styles and updates | SDK version, projection into WinRT collections and host lifetime |
 
-Drawing owns the internal commands. Expose read-only prepared panels for inspection and application integration. Include
+Drawing owns the internal commands. Prepared panels are internal until an application needs them. They include
 the exact columns, mark kinds, scales, domains, units, keys and presentation requirements that a host needs to assess
 support. Keep UI types and serialization of arbitrary callbacks outside this contract.
 
@@ -58,31 +58,10 @@ vector when needed. A fitted line refers to a model and its input selection if k
 value. Never manufacture an observation identity for a derived point. Default row numbers are local to one snapshot.
 Require application keys to persist a selection across reordering.
 
-### A sketch of the prepared panel
+### The prepared panel
 
-The names are for review. The types stay internal until the two consumers below agree on them.
-
-```csharp
-sealed class PreparedPanel
-{
-    string Key { get; }
-    PreparedScale X { get; }                          // kind, exact domain, unit, reversal
-    PreparedScale Y { get; }
-    ImmutableArray<PreparedLayer> Layers { get; }     // paint order
-    ImmutableArray<PlotDiagnostic> Diagnostics { get; }
-}
-
-sealed class PreparedLayer
-{
-    string Key { get; }
-    MarkKind Kind { get; }
-    string? Title { get; }
-    ImmutableArray<PreparedChannel> Channels { get; } // name, typed column, validity
-    ImmutableArray<int> RunStarts { get; }            // where a path or group begins
-    SourceMap Source { get; }                         // rows, row sets, model or parameter
-    PreparedTable? Table { get; }                     // exact values behind a statistic
-}
-```
+The types are internal. [PreparedPanel.cs](../plot/src/Axiotypic.Plot/PreparedPanel.cs) defines the panel, its scales and
+its layers.
 
 The two running examples fill it like this.
 
@@ -97,13 +76,13 @@ The two running examples fill it like this.
 
 ### A second consumer for tests
 
-One consumer cannot show that a contract is complete, since it can reach around it. Add a
-table emitter in the test project. It reads prepared panels only and writes every scale, layer,
-channel, source map and table as plain text. It references neither Drawing nor Typography.
+One consumer cannot show that a contract is complete, since it can reach around it. The Plot tests have a second one, a
+[table emitter](../plot/test/Axiotypic.Plot.Tests/TableEmitter.cs). It reads prepared panels only and writes every scale,
+layer, channel, source map and table as plain text.
 
-* Check in its output for each gallery figure. The stage table above is the first expected file.
-* Forbid the portable layout from reading the figure once it has the prepared panels. Anything
-  it would need from elsewhere is a missing member, and the emitter must then print it too.
+* Its output for each gallery figure is [checked in](../plot/test/Axiotypic.Plot.Tests/ExpectedText/).
+* A test stops the portable layout from reading the figure once it has the prepared panels. Anything it needs from
+  elsewhere is a missing member, and the emitter must then print it too.
 * Treat WinUI Chart as a third reader. It covers categorical x only, so it cannot stand in for
   the emitter on continuous scales.
 
@@ -165,19 +144,18 @@ channel of a layer. Check projected `SourceIndices` or application keys across s
 equal x values, following [Plotly's connected lines](https://plotly.com/python/line-charts/). Separate data filters,
 which change the statistical sample, from viewport clipping, which leaves it intact.
 
-| Condition | Proposed default |
+| Condition | Rule |
 | --- | --- |
 | NA, floating NaN, null, absent option or false validity bit | Treat the whole required pair as missing. Omit its point or bar. Split lines, areas and ribbons into contiguous runs as in [Matplotlib's masked data](https://matplotlib.org/stable/gallery/lines_bars_and_markers/masked_demo.html). |
 | Missing inputs to a statistic | Reject with row information unless the caller requests omission. For omission, compact complete rows jointly and record exclusions before calling the kernel. Preserve `CategoryCounts`' documented missing policy for counts. |
-| Infinity or value outside a scale's mathematical domain | Report a domain error by default. An explicit gap policy can split the path and report the count. |
+| Infinity or value outside a scale's mathematical domain | Report `InvalidData` with the row. |
 | No usable rows | Return an accessible empty state. Preserve an explicit category domain with zero counts. Do not fabricate continuous limits or a fitted model. |
-| Unknown or repeated category text | Identify by key and original equality. Reject unknown keys for a fixed domain. Disambiguate repeated display text or decline a host that merges it. |
+| Unknown or repeated category text | Identify by key and original equality. Report `InvalidData` for a key outside the declared categories, and for display text that is blank or repeated. |
 
-For nominal categories, freeze a caller-supplied order or use first appearance, appending unused declared levels
-in snapshot order. Reindex counts to that order. Preserve ordinal rank exactly. `CategoryLookup<T>` rejects missing
-keys. If an unordered set explicitly counts a missing category, carry it as a distinct bucket outside the lookup. A
-zero value with a false presence bit never contributes to statistics. Omitting a row upstream loses the gap unless a
-source mapping or calendar grid is supplied.
+For nominal categories, freeze a caller-supplied order or use first appearance, appending unused declared levels in
+snapshot order. Reindex counts to that order. Preserve ordinal rank exactly. `CategoryLookup<T>` rejects missing keys,
+so a missing category that an unordered set declares is left out. A zero value with a false presence bit never
+contributes to statistics. Omitting a row upstream loses the gap unless a source mapping or calendar grid is supplied.
 
 ### Statistical recipes
 
@@ -201,14 +179,24 @@ source mapping or calendar grid is supplied.
   Draw each outlier at its value and retain every source index, even when points coincide. A constant sample leaves
   one horizontal line. Transform positions after computing the statistics. Clip vertical strokes to the limits and
   draw horizontal edges, medians, caps and points only at their original positions.
-* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits
-  describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
-  lower and upper series with their level and meaning for mean, prediction and credible intervals.
-  For posterior curves retain draw weights and distinguish pointwise from simultaneous coverage.
-* **Functions.** Start with an explicit domain and sample count. For Q–Q plots use, for example,
-  `(i + 0.5) / n` for zero-based ranks and record this convention. Model tail probabilities with the
-  distribution's upper-tail methods. Split discontinuities. Later bound adaptive sampling by screen
-  error, recursion depth and evaluation count. Keep functions out of persisted data.
+* **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits describe a parameter.
+  They cannot supply a confidence band for the fitted mean. Require explicit lower and upper series for uncertainty
+  bands. Keep the kind (confidence for the mean, prediction or credible), level and pointwise or simultaneous coverage
+  in both the table and the summary. A gap splits the geometry and leaves the interval description unchanged.
+  Account for any draw weights before supplying posterior bounds.
+* **Residuals.** Use the supplied fitted values on x and signed residuals on y in observation order.
+  Retain the solver's residuals even when subtracting a rounded fitted value would give zero. Omit each
+  incomplete pair from both domains. A residual panel puts the zero rule behind the points only when at
+  least one pair remains. The table keeps the complete pairs before clipping.
+* **Q–Q plots.** Sort the included observations in their original type. Give each tied observation a separate
+  rank in source order. Record the exact probability `(i + 0.5) / n` for zero-based rank i among n observations.
+  Use the distribution's quantile through the median. Above it, pass `(n - i - 0.5) / n` directly to
+  `UpperQuantile` to avoid losing precision by subtracting a rounded probability from one.
+* **Functions.** For n samples on [a, b], round each interior position `a + i * (b - a) / (n - 1)` once
+  to double. Keep both endpoints. Check that the grid increases strictly before evaluating the function.
+  Store only the samples. Use the distribution's upper-tail method for small tail probabilities. A nonfinite
+  result breaks the path. A fixed grid cannot detect a discontinuity between positions. Bound any future
+  adaptive sampling by screen error, recursion depth and evaluation count.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.
@@ -218,8 +206,8 @@ source mapping or calendar grid is supplied.
 **Scales.** Resolve shared domains from full, valid, transformed layers, including interval bounds and a zero baseline
 for ordinary bars. Compute statistics in source units before applying a display scale. Explicit limits override padding.
 Reject an empty `Range<T>`. Expand a constant auto-domain by a documented type-appropriate step with an extrema check.
-Keep axis reversal separate. A categorical band returns a key on inverse lookup. Continuous inversion gives a coordinate
-estimate. Nearest-point queries then resolve the actual observation.
+Keep axis reversal separate. A category axis returns a zero-based position in the declared order on inverse lookup.
+Continuous inversion gives a coordinate estimate. Nearest-point queries then resolve the actual observation.
 
 **Ranges.** Compare bounds in the source type before reversing axes. Omit incomplete rows from both domains.
 Clip each segment to the endpoint axis. Skip positions outside the other axis. Keep the true ends visible even
@@ -227,15 +215,16 @@ when a dash ends early. Draw solid eight-unit caps at visible endpoints of error
 give one cap or, for a plain range, a round dot.
 
 **Bands.** Split at every missing position or bound. Trace the lower boundary in source order and the upper one in
-reverse to close each run. Clip each polygon against all four limits in exact data coordinates before projecting it.
-Reversing an axis changes only the projection. Fill all contours in one operation so adjacent intervals share a
-seamless translucent fill. SVG and raster output replay the same path with the layer's opacity.
+reverse to close each run. Clip each polygon against all four limits before rounding any position. On a linear axis this
+uses exact data coordinates, and on a nonlinear axis exact shares of the axis. Reversing an axis changes only the
+projection. Fill all contours in one operation so adjacent intervals share a seamless translucent fill. SVG and raster
+output replay the same path with the layer's opacity.
 
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
-a power of ten. Compute ticks from integer indices to avoid accumulated drift. Escalate precision or add an explicit
-offset if adjacent labels coincide. Make culture, number format and theme explicit inputs. Use invariant
-formatting for SVG geometry independently of display labels. Style precedence runs from theme through figure, panel and
-layer to point overrides. Build legends from the resolved scale so repeated layers share entries.
+a power of ten. Compute ticks from integer indices to avoid accumulated drift. Write each label exactly, so that two
+ticks never share one. Make culture, number format and theme explicit inputs. Use invariant
+formatting for SVG geometry independently of display labels. A setting of the layer
+overrides the theme. Build legends from the resolved scale so repeated layers share entries.
 
 **UTC scales.** Keep UTC ticks as integers through domain selection and clipping. Scale by elapsed time,
 so successive calendar months can have different widths. Try Gregorian year and month boundaries for long
@@ -247,10 +236,11 @@ Project equal instants to the same point and report `PrecisionLoss` when distinc
 after projection. Invert the page fraction exactly and round to the nearest UTC tick with ties to even.
 Keep the original offsets in the [forecast table](../plot/test/Axiotypic.Plot.Tests/ExpectedText/utc.txt).
 
-**Nonlinear scales.** Clip segments in data units and connect the projected vertices. Project ticks and marks
-with the same function. On a base-10 log axis use powers of ten, skipping decades when space is tight. On a
-square-root axis square decimal steps in root space exactly. When fewer than two ticks remain, choose steps
-in the original units and measure the gaps after projection. Keep the scale name and original limits in the summary.
+**Nonlinear scales.** Clip the straight segments that join the projected vertices, so that a limit never moves the part
+of a line that stays visible. Project ticks and marks with the same function. On a base-10 log axis use powers of ten,
+skipping decades when space is tight. On a square-root axis square decimal steps in root space exactly. When fewer than
+two ticks remain, choose steps in the original units and measure the gaps after projection. Keep the scale name and
+original limits in the summary.
 
 Compare exact limits before projection. Compute logarithms of ratios and rationalize differences of roots so
 two nearby integers can remain distinct even when they round to the same double. Evaluate the transcendental
@@ -265,7 +255,7 @@ alpha to each stroke and fill, including point outlines and patterns. Record the
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
 **Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
-titles, labels and guides. Limit to three passes and choose a sparser tick set if they oscillate. When space runs out,
+titles, labels and guides. Try sparser ticks until the labels fit. When space runs out,
 report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
 a pixel offset can coexist. Clip paths to the panel.
 
@@ -315,8 +305,7 @@ belongs to Typography or the bridge. A poor choice of tick density belongs to Pl
 
 ## Bitmap and vector export
 
-**Offer SVG in the first release and bitmaps in the next increment.** Both read the same picture, so the order changes
-the delivery date and leaves the design alone. SVG stores drawing instructions. A single line can have thousands of
+SVG and bitmaps read the same picture. SVG stores drawing instructions. A single line can have thousands of
 vertices in one path. A scatter plot can have thousands of separately styled markers. Both the amount of geometry and
 the way it is encoded affect file size and viewer cost. A bitmap stores the resulting pixels. At a fixed resolution,
 drawing more points can take longer and change how well the image compresses, but the pixel buffer stays the same size.
@@ -488,7 +477,7 @@ fit must fail preflight without changing the existing native chart.
 | Numerical | Exact edges, keys, masks, counts and table values. Check density area, tied ranks, constant samples and source mapping. Compare fitted values with Numerics within a stated tolerance. |
 | Mapping | Monotonicity and inverse round trips within numerical or pixel tolerance. Include reversed axes, full integer range, decimal neighbors, subnormal and extreme doubles, gaps and clipped segments. |
 | Prepared contract | Compare the [table emitter](#a-second-consumer-for-tests) output for every gallery figure with its checked-in text. Fail the build when the portable layout reads the figure after preparation. |
-| Rendering | Parse SVG and compare element order, finite coordinates, outline geometry, text escaping and clips. From the bitmap increment, decode PNG independently, verify dimensions and alpha, and compare mark positions at 1× and 2×. Check pixel copies with padded strides. Use pinned fonts and reviewed tolerances for antialiasing. |
+| Rendering | Parse SVG and compare element order, finite coordinates, outline geometry, text escaping and clips. Decode PNG independently, verify dimensions and alpha, and compare mark positions at 1× and 2×. Check pixel copies with padded strides. Use pinned fonts and reviewed tolerances for antialiasing. |
 | Managed dependencies | Inspect the transitive restore graph, package contents and publish output for each supported runtime identifier. Reject package-supplied native assets, and native imports or dynamic library loading in our assemblies and their package dependencies. Reject external rendering processes. The shared framework's own native components are allowed, so compare with a bare .NET publish. Render the gallery with no UI stack or installed fonts. |
 | Language and platform | Compile the [paired examples](plotting-api.md). Run the portable suite on Windows and Ubuntu, x64 and Arm64. Publish a trimmed [Native AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/) smoke app for each language. Publish a browser WebAssembly client on a machine without the `wasm-tools` workload and render one figure in it. Run native binding and automation checks separately on Windows. |
 | Performance | Benchmark snapshot, statistics, layout, drawing, encoding, redraw and hit tests separately. Compare raw SVG, compressed SVG and PNG bytes, viewer load time, allocations, peak working set and latency distribution with hardware, dataset and backend. |

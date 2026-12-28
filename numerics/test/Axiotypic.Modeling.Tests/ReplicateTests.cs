@@ -110,6 +110,25 @@ public sealed class ReplicateTests
     }
 
     [Fact]
+    public void ALongNameIsNotRepeatedForEachMethod()
+    {
+        // Every sampler of the new plan would draw some of the numbers of the first one, so each message names that one.
+        var name = new string('m', 10_000);
+        var plan = PlanDifferenceTests.Change(("\"id\": \"nuts\"", $"\"id\": \"{name}\""));
+        for (var i = 0; i < 50; i++)
+        {
+            plan = plan.WithMethod(MethodSpec.Create($"m{i}", "k", 1, Effect).WithStreams(RandomStreamOperation.BayesianFit, 1));
+        }
+
+        var first = plan.Bind(Data(Original, "original"), OriginalRequest);
+        var original = Finish(first, MethodOutcome.Failed(first, name, "r"));
+        var issues = plan.Check(Data(Replication), Replicate(original, 4101)).Issues;
+        Assert.Equal(Enumerable.Repeat(StreamOverlap, 51), issues.Select(issue => issue.Code));
+        Assert.All(issues.Skip(1), issue => Assert.InRange(issue.Message.Length, 1, 400));
+        Assert.Contains($"as '{new string('m', 60)}...' did for 'original'", issues[50].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UnknownStreamsMatterOnlyIfAnEarlierMethodDrewRandomNumbers()
     {
         // A first study has nothing to compare, and an earlier run in which only the Wald method started drew nothing.

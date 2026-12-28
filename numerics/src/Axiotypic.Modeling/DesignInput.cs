@@ -25,7 +25,7 @@ public abstract class DesignInput
 
     internal abstract TermKind TermKind { get; }
     internal abstract double[] Read(IReadOnlySeries data);
-    internal abstract double ReadGroupKey(GroupIndex groups, int row);
+    internal abstract double ReadGroupKey(GroupIndex groups, int row, string parameter);
 
     /// <summary>Writes every main-effect column for one value. A missing value gives NaN in each.</summary>
     /// <returns>False if a column overflows.</returns>

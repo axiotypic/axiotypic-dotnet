@@ -1,7 +1,8 @@
-# Estimate a probability difference with logistic regression
+# Estimate causal differences with regression
 
 `Axiotypic.Causal.Regression` fits a [checked outcome comparison](../Axiotypic.Causal.Modeling/README.md).
-It is in development and has no package yet.
+Use logistic regression for a probability or [least squares for an exam score](#estimate-a-difference-in-exam-scores).
+The library is in development and has no package yet.
 
 How much would the chance of passing change if all 200 students received tutoring compared with none?
 In this [synthetic example](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md),
@@ -123,3 +124,68 @@ A passing graph check cannot guarantee a finite fit. For example, if every tutor
 student fails, the fitter can report `Separated`. Inspect `result.Fit.Value` for the fitted `BinomialFit` or the
 fitter's diagnostic. On failure, `Summary` is empty and `StandardError` is null. The original check and adjustment
 formula remain available through `result.Comparison.Plan.Report`.
+
+## Estimate a difference in exam scores
+
+What would the mean score be if all twelve students had tutoring, compared with none? In this
+[synthetic example](../../test/Axiotypic.Causal.Regression.Tests/ReferenceValues/README.md#gaussian-scores),
+eight students have lower prior attainment and four have higher prior attainment. The model lets the effect
+of tutoring differ between those groups. Use the same imports as in the probability example.
+
+### Gaussian outcomes in C\#
+
+```csharp
+var builder = new DagBuilder();
+var t = builder.Observed("tutoring");
+var s = builder.Observed("prior");
+var y = builder.Observed("score");
+var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+DataFrame students = [
+    Series.Create([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], name: "prior"),
+    Series.Create([0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1], name: "tutoring"),
+    Series.Create([38d, 42, 46, 54, 48, 52, 49, 51, 67, 73, 64, 68], name: "score")
+];
+var terms = Formula.Continuous<int>("tutoring") * Formula.Continuous<int>("prior");
+var recipe = Formula.Gaussian("score").On(Formula.Intercept + terms);
+var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
+var result = plan.Compare(treated: 1, control: 0).FitGaussian();
+foreach (var row in result.Summary)
+{
+    Console.WriteLine($"{row.Measure} {row.Value:F2}");
+}
+```
+
+### Gaussian outcomes in F\#
+
+```fsharp
+let builder = DagBuilder()
+let t = builder.Observed "tutoring"
+let s = builder.Observed "prior"
+let y = builder.Observed "score"
+let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+let students = DataFrame()
+students.Add(Series.Create([| 0; 0; 0; 0; 0; 0; 0; 0; 1; 1; 1; 1 |], name = "prior"))
+students.Add(Series.Create([| 0; 0; 1; 1; 1; 1; 1; 1; 0; 0; 1; 1 |], name = "tutoring"))
+students.Add(Series.Create([| 38.; 42.; 46.; 54.; 48.; 52.; 49.; 51.; 67.; 73.; 64.; 68. |], name = "score"))
+let terms = Formula.Cross(Formula.Continuous<int>("tutoring"), Formula.Continuous<int>("prior"))
+let recipe = Formula.Gaussian("score").On(Formula.Intercept + terms)
+let plan = question.AdjustFor([| s |]).BindOutcome(recipe, students).RequirePlan()
+let result = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0).FitGaussian()
+for row in result.Summary do
+    printfn "%A %.2f" row.Measure row.Value
+```
+
+### Read the score difference
+
+`FitGaussian` fits least squares. In the lower group the fitted means are 40 without tutoring and 50 with tutoring.
+In the higher group they are 70 and 66. Averaging over the same twelve students gives a control mean of 50 and
+a treated mean of 55.33. The change is **5.33 points**, since `(8 × 10 + 4 × (−4)) / 12 = 16/3`.
+The causal interpretation depends on the graph and adjustment assumptions.
+
+The standard error is 1.9673 points. The 95% confidence interval runs from 0.7967 to 9.8700 points. It uses
+one contrast of the paired designs and a Student t distribution with eight residual degrees of freedom.
+The calculation assumes independent Gaussian errors of common variance and fixed target weights.
+
+If there are no residual degrees of freedom, `result.Fit.GetFitOrThrow().HasResidualVariance` is false and the three
+point estimates have no standard error or interval. A failed fit, such as a rank-deficient design, gives an
+empty summary. Inspect `result.Fit.Value` for the diagnostic and `result.Comparison.Plan.Report` for the graph check.

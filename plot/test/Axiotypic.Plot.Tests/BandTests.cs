@@ -10,6 +10,74 @@ namespace Axiotypic.Plot.Tests;
 
 public class BandTests
 {
+    [Theory]
+    [InlineData(IntervalKind.MeanConfidence, IntervalCoverage.Pointwise, "pointwise confidence band for the mean")]
+    [InlineData(IntervalKind.Prediction, IntervalCoverage.Simultaneous, "simultaneous prediction band")]
+    [InlineData(IntervalKind.Credible, IntervalCoverage.Pointwise, "pointwise credible band")]
+    public void IntervalDescribesTheBoundsWithoutChangingTheirGeometry(IntervalKind kind, IntervalCoverage coverage, string label)
+    {
+        var interval = new BandInterval(kind, 0.975, coverage);
+        var x = Column.Copy<int>([0, 1, 2, 3, 4]);
+        var lower = Column.FromNullable<int>([1, 2, null, 2, 1]);
+        var upper = Column.Copy<int>([5, 6, 99, 6, 5]);
+        var ordinary = Prepare(Mark.Band(x, lower, upper));
+        Assert.Equal(Mark.Band(x, lower, upper, interval), FSharp.Mark.uncertaintyBandColumns(interval, x, lower, upper));
+        var labeled = Prepare(Mark.Band(x, lower, upper, interval));
+        var table = labeled.GetTable("limits");
+        Assert.Null(ordinary.GetTable("limits").Interval);
+        Assert.Equal(new BandInterval(kind, 0.975, coverage), table.Interval);
+        Assert.Contains($"Forecast ({label}, level 0.975), 4 intervals, 1 omitted.", labeled.Summary, StringComparison.Ordinal);
+        Assert.Equal([2], table.OmittedRows);
+        Assert.Equal([0, 1, 3, 4], table.SourceRows.Select(rows => Assert.Single(rows)));
+        Assert.Equal([5, 6, 6, 5], table.Values<int>("upper"));
+        Assert.Equal(Path(ordinary), Path(labeled));
+
+        // The band has two closed runs. The legend swatch has only one.
+        static string Path(PreparedFigure figure) =>
+            Assert.Single(BlueFills(Layout(figure)), fill => fill.Attribute("d")?.Value.Count(c => c == 'Z') == 2).Attribute("d")!.Value;
+
+        static PreparedFigure Prepare(Layer band) =>
+            Figure.Single(Panel.Create(band.WithKey("limits").WithTitle("Forecast").WithColor(Colors.Blue).WithOpacity(0.4))
+                .WithX(Axis.Linear(new Range<double>(0.5, 3.5)).Reverse())
+                .WithY(Axis.Linear(new Range<int>(2, 5)).Reverse())).Prepare();
+    }
+
+    [Fact]
+    public void IntervalSurvivesEmptyAndExactSingleRowTables()
+    {
+        var interval = new BandInterval(IntervalKind.Credible, 0.9, IntervalCoverage.Simultaneous);
+        var empty = Mark.Band(Array.Empty<int>(), Array.Empty<int>(), Array.Empty<int>(), interval);
+        var prepared = Figure.Single(Panel.Create(empty)).Prepare();
+        Assert.True(prepared.IsEmpty);
+        Assert.Equal(interval, prepared.GetTable("layer-1").Interval);
+        Assert.Contains("simultaneous credible band, level 0.9", prepared.Summary, StringComparison.Ordinal);
+
+        const long first = 1L << 53;
+        long[] upper = [first + 1];
+        var layer = Mark.Band([0], [first], upper, interval);
+        upper[0] = 0;
+        var table = Figure.Single(Panel.Create(layer)).Prepare().GetTable("layer-1");
+        Assert.Equal([first + 1], table.Values<long>("upper"));
+        Assert.Equal(interval, table.Interval);
+        Assert.NotEqual(layer, Mark.Band([0], [first], [first + 1]));
+    }
+
+    [Fact]
+    public void IntervalRejectsUnknownKindsCoverageAndInvalidLevels()
+    {
+        foreach (var level in new[] { 0, 1, -0.1, 1.1, double.NaN, double.NegativeInfinity, double.PositiveInfinity })
+        {
+            Assert.Throws<ArgumentOutOfRangeException>("level",
+                () => new BandInterval(IntervalKind.Prediction, level, IntervalCoverage.Pointwise));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>("kind", () => new BandInterval((IntervalKind)99, 0.9, IntervalCoverage.Pointwise));
+        Assert.Throws<ArgumentOutOfRangeException>("coverage", () => new BandInterval(IntervalKind.Credible, 0.9, (IntervalCoverage)99));
+        Assert.Throws<ArgumentNullException>("interval", () => Mark.Band([0], [1], [2], null!));
+        var x = Column.Copy<int>([0]);
+        Assert.Throws<ArgumentNullException>("interval", () => Mark.Band(x, x, x, null!));
+    }
+
     [Fact]
     public void AGapLeavesTwoClosedRegionsAndTheOriginalRowNumbers()
     {
@@ -89,7 +157,7 @@ public class BandTests
     [Fact]
     public void BandsRequireThreeEquallyLongNumericColumnsAndHaveNoStroke()
     {
-        Assert.Throws<ArgumentException>(() => Mark.Band([1, 2], [1], [2, 3]));
+        Assert.Throws<ArgumentException>("lower", () => Mark.Band([1, 2], [1], [2, 3]));
         Assert.Throws<InvalidOperationException>(() => BrokenBand().WithLineWidth(2));
         var band = Mark.Band(["a", "b"], [1, 2], [3, 4]);
         Assert.False(Figure.Single(Panel.Create(band)).TryPrepare(out _, out var diagnostics));

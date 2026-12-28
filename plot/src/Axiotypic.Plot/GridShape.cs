@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -35,11 +36,11 @@ internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells
     {
         ArgumentNullException.ThrowIfNull(panelKey);
         var index = Keys.IndexOf(panelKey);
-        return index >= 0 ? index : throw new ArgumentException($"No panel has the key '{panelKey}'.", nameof(panelKey));
+        return index >= 0 ? index : throw new ArgumentException($"No panel has the key '{MessageText.Describe(panelKey)}'.", nameof(panelKey));
     }
 
     public static ArgumentException Ambiguous(string key) =>
-        new($"Multiple panels have a layer with the key '{key}'. Supply a panel key as well.", nameof(key));
+        new($"Multiple panels have a layer with the key '{MessageText.Describe(key)}'. Supply a panel key as well.", nameof(key));
 }
 
 internal readonly record struct GridSharing(AxisSharing X, AxisSharing Y, bool Legend);

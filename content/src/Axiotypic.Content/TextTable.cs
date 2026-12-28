@@ -24,8 +24,11 @@ internal sealed record TextTable
     public StyledText? EmptyMessage { get; init; }
 
     /// <summary>
-    /// Makes the note that says how many columns are left out, and of how many. If it is <see langword="null"/>, the table keeps
-    /// every column.
+    /// Makes the note that says how many columns are left out, of how many, and whether the width is why. If it is
+    /// <see langword="null"/>, the table keeps every column.
     /// </summary>
-    public Func<int, int, StyledText>? DroppedColumns { get; init; }
+    public Func<int, int, bool, StyledText>? DroppedColumns { get; init; }
+
+    /// <summary>The most columns to show, if the table can leave out any.</summary>
+    public int MostColumns { get; init; } = int.MaxValue;
 }

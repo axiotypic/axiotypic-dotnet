@@ -4,6 +4,7 @@
     <RootNamespace>Axiotypic.Causal</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Markdig" />
     <ProjectReference Include="../../src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

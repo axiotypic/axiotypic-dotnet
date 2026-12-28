@@ -138,9 +138,21 @@ public sealed class ShapResult : IContentSource
         var table = TableBlock.Create(options, ranked,
             new("Input", item => item.Input),
             new("Mean absolute SHAP", item => item.Mean));
+
+        // A table cell limits its digits and records whether it lost any. A sentence would show every digit.
+        var baseValue = TableBlock.Create(options, [BaseValue], new ContentColumn<double>("Base value", value => value));
+        List<RichText> notes =
+            [options.Text($"{Method} SHAP for {rows} {(rows == 1 ? "row" : "rows")}. The base value is {baseValue.Rows[0][0]}.")];
+        if (Method is ShapMethod.Permutation)
+        {
+            // For an error e with mean zero, the mean of |v + e| is at least |v|, by Jensen's inequality.
+            notes.Add("Sampling error tends to make a mean absolute value too large.");
+        }
+
         return RichContent.Create(new TableBlock(table)
         {
-            Notes = [options.Text($"{Method} SHAP for {rows} {(rows == 1 ? "row" : "rows")}. The base value is {BaseValue}.")],
+            Notes = [.. notes],
+            RoundedDigits = table.RoundedDigits ?? baseValue.RoundedDigits,
             Omitted = shown < InputCount ? new OmittedRows(shown, InputCount - shown) : null,
         });
     }

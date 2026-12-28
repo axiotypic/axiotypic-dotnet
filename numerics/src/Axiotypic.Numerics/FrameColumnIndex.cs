@@ -68,11 +68,11 @@ internal sealed class FrameColumnIndex
         return position;
     }
 
-    internal IReadOnlySeries<T> Typed<T>(ColumnRef<T> field) where T : IEquatable<T> =>
-        (IReadOnlySeries<T>)_columns[Require(field, "frame")].Series;
+    internal IReadOnlySeries<T> Typed<T>(ColumnRef<T> field, string parameterName = "frame") where T : IEquatable<T> =>
+        (IReadOnlySeries<T>)_columns[Require(field, parameterName)].Series;
 
-    internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field) where T : IEquatable<T> =>
-        FrameSeries<T>.Values(Typed(field), "frame");
+    internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field, string parameterName = "frame") where T : IEquatable<T> =>
+        FrameSeries<T>.Values(Typed(field, parameterName), parameterName);
 
     internal static int GetColumnCount(IReadOnlyDataFrame frame)
     {

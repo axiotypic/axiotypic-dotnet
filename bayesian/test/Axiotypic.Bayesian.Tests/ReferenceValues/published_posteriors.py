@@ -23,6 +23,9 @@ POSTERIORS = {
     "radon_mn-radon_pooled": ("log_radon", "floor_measure"),
     "wells_data-wells_dist100_model": ("switched", "dist"),
     "nes_logit_data-nes_logit_model": ("vote", "income"),
+    "gp_pois_regr-gp_regr": ("x", "y"),
+    "gp_pois_regr-gp_pois_regr": ("x", "k"),
+    "low_dim_gauss_mix-low_dim_gauss_mix": ("y",),
 }
 
 

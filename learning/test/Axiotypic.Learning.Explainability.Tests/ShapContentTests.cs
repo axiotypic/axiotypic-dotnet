@@ -74,6 +74,37 @@ public sealed class ShapContentTests
         Assert.Equal(double.MaxValue.ToString(CultureInfo.InvariantCulture), table.Rows[0][1].ToString());
     }
 
+    [Fact]
+    public void TheBaseValueHasTheSameLimitOnDigitsAsTheTable()
+    {
+        // The mean prediction for the reference rows is 1/3. The only contribution is 2/3, less rounding.
+        var model = new TestRegressor(1, x => x[0]);
+        var result = Shap.Exact(model, Tensor.Create<double>([0, 0, 1], [3, 1]), Tensor.Create<double>([1], [1, 1]), cancellationToken: Token);
+
+        Assert.Contains("The base value is 0.333333.", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The base value is 0,333.", TextContentWriter.Render(result,
+            new ContentOptions { MaxDigits = 3, FormatProvider = CultureInfo.GetCultureInfo("de-DE") }), StringComparison.Ordinal);
+        Assert.Contains($"The base value is {result.BaseValue.ToString(CultureInfo.InvariantCulture)}.",
+            TextContentWriter.Render(result, new ContentOptions { MaxDigits = null }), StringComparison.Ordinal);
+
+        // Only the base value loses digits here, and the table still says that numbers are rounded.
+        var whole = Shap.Exact(model, Tensor.Create<double>([0, 0, 1], [3, 1]), Tensor.Create<double>([1d / 3], [1, 1]), cancellationToken: Token);
+        Assert.Equal("0", Table(whole, ContentOptions.Default).Rows[0][1].ToString());
+        Assert.Equal(6, Table(whole, ContentOptions.Default).RoundedDigits);
+    }
+
+    [Fact]
+    public void OnlySampledValuesHaveANoteAboutSamplingError()
+    {
+        const string Note = "Sampling error tends to make a mean absolute value too large.";
+        var model = new TestRegressor(2, x => x[0] * x[1]);
+        var reference = Tensor.Create<double>([0, 0], [1, 2]);
+        var rows = Tensor.Create<double>([1, 2], [1, 2]);
+
+        Assert.Contains(Note, Shap.Permutation(model, reference, rows, 2, 42, cancellationToken: Token).ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain(Note, Shap.Exact(model, reference, rows, cancellationToken: Token).ToString(), StringComparison.Ordinal);
+    }
+
     private static TableBlock Table(ShapResult result, ContentOptions options) =>
         Assert.IsType<TableBlock>(Assert.Single(result.ToContent(options).Blocks));
 }

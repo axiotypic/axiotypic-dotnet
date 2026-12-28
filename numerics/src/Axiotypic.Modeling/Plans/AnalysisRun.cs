@@ -30,7 +30,7 @@ public sealed class AnalysisRun
 
         if (!_outcomes.TryAdd(outcome.MethodId, outcome))
         {
-            throw new ArgumentException($"The run has an outcome for '{outcome.MethodId}' already.", nameof(outcome));
+            throw new ArgumentException($"The run has an outcome for {PlanText.Show(outcome.MethodId)} already.", nameof(outcome));
         }
     }
 

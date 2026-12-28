@@ -44,6 +44,9 @@ public sealed class FittedStandardizer
     public ReadOnlySpan<double> Scales => _inputScaling?.ReportedScales ?? _scales;
 
     /// <summary>Returns a new row-major tensor with the same shape as the input.</summary>
+    /// <exception cref="ArgumentException">The number of columns differs from the training data, or a value is not
+    /// finite.</exception>
+    /// <exception cref="OverflowException">A standardized value is outside the finite double range.</exception>
     public Tensor<double> Transform(Tensor<double> features)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -56,6 +59,9 @@ public sealed class FittedStandardizer
     }
 
     /// <summary>Writes the flattened row-major result into a disjoint buffer of exactly rows × columns values.</summary>
+    /// <exception cref="ArgumentException">The number of columns differs from the training data, a value is not finite,
+    /// or the destination has the wrong length or overlaps the features.</exception>
+    /// <exception cref="OverflowException">A standardized value is outside the finite double range.</exception>
     public void TransformInto(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
         if (OutputLength(features) != destination.Length)
@@ -99,12 +105,12 @@ public sealed class FittedStandardizer
     }
 
     // The frame adapter has already filled and checked the column. Avoid a second array and one tensor slice per row.
-    internal void TransformColumn(Span<double> values, string name)
+    internal void TransformColumn(Span<double> values, string name, int[]? sourceRows)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(FeatureCount, 1);
         for (var row = 0; row < values.Length; row++)
         {
-            values[row] = TransformValue(values[row], row, 0, name);
+            values[row] = TransformValue(values[row], sourceRows?[row] ?? row, 0, name);
         }
     }
 

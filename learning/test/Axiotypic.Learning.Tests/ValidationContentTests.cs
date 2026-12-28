@@ -89,6 +89,83 @@ public sealed class ValidationContentTests
         Assert.Contains(@"Test \|", MarkdownContentWriter.Render(result), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ATunedThresholdIsBesideThePlanOfEachFold()
+    {
+        IBinaryClassifier<LogisticClassificationModel>[] plans = [Classifiers.Logistic(1), Classifiers.Logistic(10)];
+        double[] x = [.. Enumerable.Range(0, 60).Select(row => row * 37 % 60 / 7d)];
+        double[] labels = [.. Enumerable.Range(0, 60).Select(row => (row * 37 % 60) + (row % 3 * 12) > 40 ? 1d : 0)];
+        var result = Validation.EvaluateThreshold(plans, Tensor.Create(x, [60, 1]), labels, Splits.KFold(4),
+            _ => Splits.KFold(3), new ThresholdSearch(ValidationScore.Accuracy(new LabelRule())), new FitOptions { Seed = 42 }, Token);
+
+        var table = Table(result, new ContentOptions { MaxDigits = null });
+
+        Assert.Equal(["Fold", "Plan", "Threshold", "Score"], table.Columns.Select(c => c.Text.ToString()));
+        Assert.Equal(
+            [.. result.Selections.Select(s => s.LabelRule!.Threshold.ToString(CultureInfo.InvariantCulture)), "", ""],
+            table.Rows.Select(row => row[2].ToString()));
+    }
+
+    [Fact]
+    public void TenFoldsWithEightMeasuresFit80Columns()
+    {
+        double[] x = [.. Enumerable.Range(0, 60).Select(row => row * 37 % 60 / 7d)];
+        double[] labels = [.. Enumerable.Range(0, 60).Select(row => (row * 37 % 60) + (row % 3 * 12) > 40 ? 1d : 0)];
+        var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.BrierScore, ValidationScore.AreaUnderRocCurve,
+            ValidationScore.AveragePrecision, ValidationScore.MeanAbsoluteError, ValidationScore.RootMeanSquaredError,
+            ValidationScore.RSquared, ValidationScore.MedianAbsoluteError);
+        var result = Validation.CrossValidate(scores, Classifiers.Logistic(1), Tensor.Create(x, [60, 1]), labels,
+            Splits.KFold(10), new FitOptions { Seed = 42 }, Token);
+        using var output = new StringWriter();
+        using (var page = new ConsoleContentWriter(output) { Terminal = new() { Width = 80 } })
+        {
+            page.Write(result);
+        }
+
+        var lines = output.ToString().ReplaceLineEndings("\n").Split('\n');
+        Assert.All(lines, line => Assert.True(line.Length <= 80, line));
+        Assert.Contains(lines, line => line.Contains("columns do not fit", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("Fold", StringComparison.Ordinal) && line.Contains("LogLoss", StringComparison.Ordinal));
+        Assert.Contains("MeanAbsoluteError", result.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANoteNamesTheFoldsOfAnUndefinedScore()
+    {
+        // Fold 0 has only negative rows, and fold 2 has only positive ones.
+        var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.AreaUnderRocCurve);
+        var result = Validation.CrossValidate(scores, Classifiers.PositiveShare(), s_features, [0, 0, 0, 1, 1, 1],
+            Splits.KFold(3, shuffle: false), cancellationToken: Token);
+
+        var notes = Notes(result);
+        Assert.Contains("AreaUnderRocCurve is undefined for folds 0, 2. The area under the ROC curve needs both positive and negative rows.", notes);
+        Assert.Contains("If a fold is undefined, so is the mean.", notes);
+        Assert.DoesNotContain(notes, note => note.StartsWith("LogLoss", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnUndefinedScoreWithoutAReasonStillHasANote()
+    {
+        double[] folds = [.. Enumerable.Repeat(double.NaN, 12), 1];
+        var many = new CrossValidationResult(1, [.. Enumerable.Range(0, 13)], new double[13], folds, double.NaN);
+        var pooled = new CrossValidationResult(1, [0, 1], [0, 0], [1, 2], double.NaN);
+
+        Assert.Contains("Score is undefined for folds 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 and 2 more and for the pooled score.", Notes(many));
+        Assert.Contains("Score is undefined for the pooled score.", Notes(pooled));
+        Assert.DoesNotContain("If a fold is undefined, so is the mean.", Notes(pooled));
+    }
+
+    [Fact]
+    public void OnlySeveralFoldsNeedTheCautionAboutTheirSpread()
+    {
+        const string Caution = "Fold scores are not independent. Their spread is not a standard error.";
+        Assert.DoesNotContain(Caution, Notes(new CrossValidationResult(1, [-1, 0], [double.NaN, 0], [2], 2)));
+        Assert.Contains(Caution, Notes(new CrossValidationResult(1, [0, 1], [0, 0], [2, 3], 2)));
+    }
+
+    private static string[] Notes(IContentSource source) =>
+        [.. Table(source, ContentOptions.Default).Notes.Select(note => note.ToString())];
+
     private static TableBlock Table(IContentSource source, ContentOptions options) =>
         Assert.IsType<TableBlock>(Assert.Single(source.ToContent(options).Blocks));
 

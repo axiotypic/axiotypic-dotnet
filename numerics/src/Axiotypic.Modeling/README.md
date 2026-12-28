@@ -159,7 +159,7 @@ All four give the same fitted values. The test of a coefficient against zero ask
 whatever order you list them in. Text is sorted by character code, so `B` comes before `a`. R sorts by the rules of the
 language, and in English its reference is then `a`. Name the reference with `Coding.Treatment` if you compare
 coefficients with R. To choose the whole order, use `new CategorySet<string>(["C", "A", "B"], ordered: true)`, or pass
-`levels:` to `Categorical`. Keys of other types need one of these.
+`levels:` to `Categorical`. Keys of other types, such as `NaValue<string>`, need one of these.
 
 ## Vary intercepts and slopes by group
 
@@ -215,7 +215,6 @@ schema.TransformInto(frame, destination); // Two unused entries at the end of ea
 
 Columns match by ordinal name and exact element type. Extra series are ignored. Use
 `frame.Column<double>("age")` to select a named training column with the same checks.
-Modeling's `RequireUniqueSeries<double>("age")` forwards to this Numerics lookup.
 
 Supply a model name explicitly for unnamed series or aliases. A design needs a positive row count.
 For an intercept alone use `new DesignMatrixBuilder(9).Intercept().Build()` and `schema.Transform(rowCount: 2)`
@@ -306,7 +305,8 @@ using (var file = File.Create("study.plan.json"))
 }
 ```
 
-The second study loads the plan. It gives its own grid, which lists the groups and ages in its protocol.
+The second study loads the plan. It gives its own grid, which lists the groups and ages in its protocol. Here `frame`
+holds its nine rows, with the columns `cell`, `age`, `group`, `successes` and `trials`.
 
 ```fsharp
 open System.IO
@@ -331,7 +331,8 @@ Fit `bound.Specification` with a method for counts, then evaluate `effect.Contra
 `Check` and throws if an issue blocks the study. To save the answer as well,
 [record what each method did](#record-what-each-method-did).
 
-**What the check finds.** Each issue has a code, a message and, where it applies, a column, a row or an estimand.
+**What the check finds.** Each issue has a code, a message and, where it applies, a column, a row, an estimand or a
+method.
 
 | Question | Codes that block the study |
 | --- | --- |
@@ -362,7 +363,8 @@ The check stops before the last group if an earlier one has an issue. Correct th
 
 **What a plan can hold.** The formula must be `Formula.Binomial` over two named columns, with a logit link and a list of
 levels for each category. It can have numeric inputs, categories and interactions of two. `AnalysisPlan.Create` throws
-`NotSupportedException` for an offset, for effects that vary by group and for another family.
+`NotSupportedException` for an offset, for effects that vary by group, for one common number of trials and for another
+family. It throws `ArgumentException` for a category with no levels.
 
 **What a check cannot show.** It cannot show that two studies are independent, that a unit is true, or that someone wrote
 the plan before they saw the data. It compares one number at a time with its range. With two numeric inputs, each can lie
@@ -373,8 +375,8 @@ with no rows in group C can still compare A with B, but `FitBinomial` needs ever
 one, rounding can hide whether the rows determine an estimand, and the check can then give the wrong answer.
 
 **Privacy.** A plan holds no rows, and its levels can still be names. A message gives the row of a repeated key or of an
-unknown category, and not the key or the category. It can still quote a number from the study, such as an age or a count,
-so keep it as private as the data.
+unknown category, and not the key or the category. It can still quote a group that the plan or the grid names, or a number
+from the study, such as an age or a count. Keep it as private as the data.
 
 The file is plain JSON that people can read and compare. [Rules for saved files](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-an-analysis-plan)
 lists its fields. The [plan tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/PlanCheckTests.cs)
@@ -393,7 +395,8 @@ plan = plan
     .WithMethod(MethodSpec.Create("wald", "wald-logit", 1, "B-A-at-12")
         .WithSettings(MethodValues.Empty.With("level", 0.95).With("maxIterations", 50).With("tolerance", 1e-9)))
     .WithMethod(MethodSpec.Create("nuts", "nuts-logit", 1, "B-A-at-12")
-        .WithSettings(MethodValues.Empty.With("chains", 4).With("warmup", 1000).With("draws", 2000))
+        .WithSettings(MethodValues.Empty.With("chains", 4).With("warmup", 1000).With("draws", 2000)
+            .With("priorStandardDeviation", 1))
         .WithStreams(RandomStreamOperation.BayesianFit, 4));
 ```
 
@@ -408,6 +411,20 @@ Modeling runs no method. Run each one yourself with the settings of the plan, th
 [Axiotypic.Numerics.Regression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/src/Axiotypic.Numerics.Regression).
 
 ```csharp
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Regression;
+
+DataFrame frame =
+[
+    Series.Create(["o1", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o9"], name: "cell"),
+    Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age"),
+    Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "group"),
+    Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "successes"),
+    Series.Create([10, 10, 10, 10, 10, 10, 10, 10, 10], name: "trials")
+];
+var data = StudyData.FromFrame("original", "v1", frame).WithUnit("age", "year");
+var request = RunRequest.Original(4101).WithExpectedGrid(BinomialGrid.Create(["A", "B", "C"], [8, 10, 12], 10));
+
 var bound = plan.Bind(data, request);
 var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, maxIterations: 50, tolerance: 1e-9).GetFitOrThrow();
 var estimate = fit.Estimate(bound.Resolve("B-A-at-12").Contrast)[0];
@@ -467,7 +484,8 @@ lists its fields.
 ### Replicate a study
 
 A replication asks the same question of new, independent data. `RunRequest.Replicate` takes the record of the first study.
-The check then also looks for signs that the two studies are not independent. Say in your own words why they are.
+The check then also looks for signs that the two studies are not independent. Say in your own words why they are. In the
+next examples, `data` is the new study.
 
 ```csharp
 RunRecord original;
@@ -506,9 +524,9 @@ Each issue has a `Scope`, which says what it stops.
 | `PlanChangeUnexplained` | `Plan` | The first study had another plan, and the request does not say why. `Bind` throws. |
 | `PlanUnchanged` | `Plan` | The request says why the plan was changed, and it was not. `Bind` throws. |
 | `StreamOverlap` | `Method` | The method would draw some of the random numbers of the first run again. Use another seed. The other methods can run. |
-| `StreamIdentityUnknown` | `Method` | The check cannot tell whether the method would draw some of the random numbers of the first run again. The methods that draw none can run. |
-| `PlanChanged` | `Comparison` | The two studies have different plans, and the request says why. Every method can run. |
-| `SuspectedReuse` | `Comparison` | The two studies have the same counts. Every method can run. Find out why before you compare the studies as independent. |
+| `StreamIdentityUnknown` | `Method` | The check cannot tell whether the method would draw some of the random numbers of the first run again. Another seed does not help. The other methods can run. |
+| `PlanChanged` | `Comparison` | The two studies have different plans, and the request says why. This blocks no method. |
+| `SuspectedReuse` | `Comparison` | The two studies have the same counts. This blocks no method. Find out why before you compare the studies as independent. |
 | `ReuseNotChecked` | `Comparison` | The plan has no grid, or the first plan did not describe the same one. The check can miss a copy, such as one with other keys or another order. This is a note and blocks nothing. |
 
 - **Equal counts do not prove a copy, and other counts do not prove independence.** Two small studies can have equal
@@ -525,7 +543,8 @@ Each issue has a `Scope`, which says what it stops.
 ### Change the plan of a replication
 
 A replication normally has the plan of the first study. If you have to change the plan, for example to use a wider prior,
-say why with `WithPlanChange`. Without a reason, `Bind` throws, so that nobody uses the wrong plan by accident.
+say why with `WithPlanChange`. Without a reason, `Bind` throws, so that nobody uses the wrong plan by accident. Here
+`plan` is the first plan, declared again with a `priorStandardDeviation` of 2.
 
 ```csharp
 var request = RunRequest.Replicate(original, 9203, "Other schools, and no pupil took part in both")
@@ -551,9 +570,9 @@ for difference in PlanDifference.Find(original.Plan, plan) do
     printfn $"{difference}"
 ```
 
-- **Every method can run, and the comparison is held back.** The issue `PlanChanged` lists the first five differences.
-  Two estimates from different plans can differ because the plans do. Find out whether both still answer the same
-  question before you compare them. `FrequentistComparison` in Axiotypic.Numerics.Regression still compares two
+- **A changed plan holds back the comparison, and blocks no method.** The issue `PlanChanged` lists the first five
+  differences. Two estimates from different plans can differ because the plans do. Find out whether both still answer
+  the same question before you compare them. `FrequentistComparison` in Axiotypic.Numerics.Regression still compares two
   estimates if the plans differ only in their name, in another method or in another estimand.
 - **`PlanDifference.Find` lists everything that differs.** Each difference has the `Part` of the plan, the `Name` of
   the input, estimand or method, the `Field`, and both values as JSON. A new name for the plan is also a difference,
@@ -567,7 +586,7 @@ for difference in PlanDifference.Find(original.Plan, plan) do
 
 A replay does the same run again on the same rows. It checks that the calculation still gives the numbers in the record.
 A replication is another matter, because it needs new data. `RunRequest.Replay` takes the seed and any grid from the
-record. Run the methods and record them as before, then compare the two records.
+record. Run the methods and record them as before, then compare the two records. Here `data` is the first study again.
 
 ```csharp
 var bound = original.Plan.Bind(data, RunRequest.Replay(original));
@@ -760,8 +779,7 @@ schema and the column indices of reduced models even when a category disappears.
   or `Scale.SampleStandardDeviation`. The default transformation preserves units. The divisor must be
   finite and positive. A categorical series needs explicit numeric scores before continuous use.
 - `Categorical("group", groups, levels: ["A", "B", "C"])` specifies keys for raw data. A typed series
-  supplies its own category set. Preserve declared ordinal order. For unordered strings use ordinal
-  sorting, and for integer keys use numeric order. Supply explicit levels for other key types.
+  supplies its own category set. [Its order](#choose-the-reference-level) decides the reference level.
   The [category lookup](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/CategoryLookup.cs)
   preserves membership and retains unused levels. Unknown keys and equivalent duplicates are errors.
 - Treatment coding uses the first level unless specified, for example `Coding.Treatment("B")`.
@@ -785,6 +803,5 @@ schema and the column indices of reduced models even when a category disappears.
 
 See the [design and prediction tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/DesignMatrixTests.cs)
 and [Gaussian and contrast tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Modeling.Tests/RegressionSpecTests.cs).
-The [F# consumer](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/design-graph.fsx)
-and [Bayesian regression example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md)
-use the same design in a differentiable model.
+The [Bayesian regression example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md)
+uses the same design in a differentiable model.
