@@ -4,8 +4,8 @@
 namespace Axiotypic.Learning;
 
 /// <summary>A run of neighboring rows in a ranking, such as the first 100.</summary>
-/// <param name="Count">The number of rows. If the run has a given weight or share, this includes every row that a cut
-/// divides.</param>
+/// <param name="Count">The number of rows. In a ranking with weights, a run with a given weight or share counts every row
+/// that a cut divides. Without weights, the count is the weight of the run, rounded up.</param>
 /// <param name="HighestScore">The highest score among the rows.</param>
 /// <param name="LowestScore">The lowest score among the rows.</param>
 /// <param name="MeanScore">The mean score of the rows. This is the predicted rate if the scores are
