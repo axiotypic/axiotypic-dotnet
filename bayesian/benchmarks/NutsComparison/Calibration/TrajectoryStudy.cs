@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
@@ -15,8 +14,8 @@ internal static class TrajectoryStudy
     {
         var options = Study.OptionsFor(problem.Options, arm);
         var rng = InferenceStreams.Create(options.Seed, InferenceOperation.Fit, 0, 0);
-        var initial = NutsSampler.DrawStart(problem.Target, new LeapfrogIntegrator(problem.Target),
-            rng, 0, null, default);
+        var recorder = new EndpointRecorder(problem.Target);
+        var initial = NutsSampler.DrawStart(recorder, new LeapfrogIntegrator(recorder), rng, 0, null, default);
         List<WarmupStep> tuning = [];
         var warm = NutsWarmup.RunChain(initial, rng, options, MassAdaptationMode.Position, out _, default,
             Study.Optimizer(arm), tuning.Add);
@@ -48,8 +47,9 @@ internal static class TrajectoryStudy
             }
 
             divergences++;
-            var (before, after, signed) = Replay(start, step, transition);
-            gradientError = Math.Max(gradientError, Math.Max(GradientError(problem, before), GradientError(problem, after)));
+            var (before, after, signed) = Replay(start, sampler, transition, recorder);
+            var error = Math.Max(GradientError(problem, before), GradientError(problem, after));
+            gradientError = Math.Max(gradientError, error);
             var largest = 0;
             for (var j = 1; j < after.Gradient.Length; j++)
             {
@@ -67,8 +67,9 @@ internal static class TrajectoryStudy
             Console.WriteLine($"gradient {parameter.Name} {before.Gradient[largest]:G6} {after.Gradient[largest]:G6} " +
                 $"kick {Kick(before, step, largest):G6} {Kick(after, step, largest):G6} " +
                 $"coordinate {before.Position[largest]:G6} {after.Position[largest]:G6}");
-            Console.WriteLine($"local {Math.Abs(after.EnergyChange(before.Energy)):G6} {LocalError(before, signed, 2):G6} " +
-                $"{LocalError(before, signed, 4):G6} {LocalError(before, signed, 8):G6}");
+            Console.WriteLine($"local {Math.Abs(after.EnergyChange(before.Energy)):G6} " +
+                $"{LocalError(before, signed, 2):G6} {LocalError(before, signed, 4):G6} " +
+                $"{LocalError(before, signed, 8):G6}");
         }
 
         Array.Sort(curvature);
@@ -100,12 +101,28 @@ internal static class TrajectoryStudy
     private static double Kick(LeapfrogState state, double step, int coordinate) =>
         0.5 * step * Math.Sqrt(state.Integrator.InverseMass[coordinate]) * Math.Abs(state.Gradient[coordinate]);
 
-    // A doubling extends one end of the path. Both ends are integer numbers of signed steps from the
-    // refreshed state. Match the exact energy increase at the first crossing, without consuming any RNG.
-    internal static (LeapfrogState Before, LeapfrogState After, double SignedStep) Replay(LeapfrogState start,
-        double step, NutsTransition transition)
+    // A finite divergence stops expansion at the last density evaluation. The state selected by NUTS
+    // can lie elsewhere, and opposite steps can have the same energy increase.
+    internal sealed class EndpointRecorder(ILogDensity target) : ILogDensity
     {
-        foreach (var signed in new[] { step, -step })
+        private readonly double[] _last = new double[target.CoordinateCount];
+        public int CoordinateCount => target.CoordinateCount;
+        internal ReadOnlySpan<double> LastPosition => _last;
+
+        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
+        {
+            position.CopyTo(_last);
+            return target.Evaluate(position, gradient);
+        }
+    }
+
+    // Both ends of the path are integer numbers of signed steps from the refreshed state.
+    internal static (LeapfrogState Before, LeapfrogState After, double SignedStep) Replay(LeapfrogState start,
+        NutsTrajectory sampler, NutsTransition transition, EndpointRecorder recorder)
+    {
+        // Replay evaluates the same target, so snapshot the failed endpoint before trying either direction.
+        var endpoint = recorder.LastPosition.ToArray();
+        foreach (var signed in new[] { sampler.StepSize, -sampler.StepSize })
         {
             var state = start.Copy();
             for (var i = 0; i < transition.LeapfrogSteps; i++)
@@ -117,12 +134,12 @@ internal static class TrajectoryStudy
                 }
 
                 var increase = state.EnergyChange(start.Energy);
-                if (increase == transition.MaximumEnergyIncrease)
+                if (increase == transition.MaximumEnergyIncrease && state.Position.SequenceEqual(endpoint))
                 {
                     return (before, state, signed);
                 }
 
-                if (increase > transition.MaximumEnergyIncrease)
+                if (increase > sampler.MaxEnergyIncrease)
                 {
                     break;
                 }

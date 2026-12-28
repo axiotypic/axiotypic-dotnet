@@ -125,10 +125,10 @@ chains visited different regions. A fixed margin on the step cannot guarantee st
 
 ### Replay of the final leapfrog step
 
-From the refreshed position and momentum, replay signed steps to reproduce the recorded maximum energy
-increase exactly. The diagnostic then divides only the final step into equal substeps over the same time
-interval. It never substitutes these points into a chain. The columns show medians of the absolute local
-Hamiltonian error from the state immediately before that step. Earlier errors can persist.
+Replay signed steps from the refreshed state to match both the last evaluated position and the maximum energy
+increase exactly. Opposite steps can have the same energy. Divide only the last step into equal substeps over the
+same time interval, leaving the chain untouched. Each column gives the median absolute Hamiltonian error relative
+to the state immediately before that step. Earlier errors can persist.
 
 | Family and index | Run | Events | One step | Two | Four | Eight |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -209,4 +209,5 @@ The first program run prints all three seeds, with an `events` line for each aff
 step size, mean acceptance and every divergent transition index, all indices zero-based. `--trace` prints the adapted
 diagonal, curvature, gradients and energy errors for the selected fits. `--tails` uses the original seed and then
 increments the high 32 bits of the sampler seed by 1 through 32. `--checks` repeats the short calibration and deliberate
-errors. Parallelism is across datasets or reference chains. Every NUTS fit uses one worker.
+errors. Both rank comparisons report every batch and exit with code 1 if a rank check gives an unexpected result.
+Parallelism is across datasets or reference chains. Every NUTS fit uses one worker.

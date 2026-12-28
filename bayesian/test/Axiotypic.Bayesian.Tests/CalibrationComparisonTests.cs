@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
@@ -16,7 +15,8 @@ public sealed class CalibrationComparisonTests
     {
         var problem = Generate(Family.Poisson, Short, Seed, 17, new());
         var options = problem.Options with { Draws = 12 };
-        var expected = NutsSampler.Sample(problem.Target, options, cancellationToken: TestContext.Current.CancellationToken).Chains[0];
+        var expected = NutsSampler.Sample(problem.Target, options,
+            cancellationToken: TestContext.Current.CancellationToken).Chains[0];
         var baseline = Study.Sample(new Counter(problem.Target), options, Study.Arm.Main).Chains[0];
         Assert.Equal(expected.Values, baseline.Values);
         Assert.Equal(expected.Diagnostics, baseline.Diagnostics);
@@ -53,20 +53,34 @@ public sealed class CalibrationComparisonTests
     }
 
     [Fact]
-    public void TheCurvatureUsesTheInverseMassAndTheSignedReplayFindsTheFailedStep()
+    public void TheCurvatureUsesTheInverseMass()
     {
         var target = new StandardNormal();
         var integrator = new LeapfrogIntegrator(target, [4.0]);
         var start = integrator.CreateState([1.0], [0.5]);
         Assert.Equal(9, TrajectoryStudy.Curvature(target, start, 1.5), 1e-8);
+    }
 
+    [Fact]
+    public void ReplayFindsTheBackwardStepEvenWhenBothDirectionsHaveTheSameEnergy()
+    {
+        var target = new TrajectoryStudy.EndpointRecorder(new StandardNormal());
+        var integrator = new LeapfrogIntegrator(target, [4.0]);
+        var start = integrator.CreateState([0.0], [0.5]);
         var trajectory = new NutsTrajectory(integrator, 10);
-        var transition = trajectory.Build(start, new Numerics.Philox(1, 0));
+        var transition = trajectory.Build(start, new Backward());
         Assert.Equal(NutsTermination.Divergence, transition.Termination);
-        var (before, after, signed) = TrajectoryStudy.Replay(start, trajectory.StepSize, transition);
+        var (before, after, signed) = TrajectoryStudy.Replay(start, trajectory, transition, target);
         Assert.Equal(start.Position, before.Position);
-        Assert.Equal(10, Math.Abs(signed));
+        Assert.Equal(-10, signed);
+        Assert.Equal(-20, after.Position[0]);
         Assert.Equal(transition.MaximumEnergyIncrease, after.EnergyChange(start.Energy));
+    }
+
+    private sealed class Backward : Numerics.IRandomSource
+    {
+        public ulong NextUInt64() => ulong.MaxValue;
+        public uint NextUInt32() => uint.MaxValue;
     }
 
     private sealed class StandardNormal : ILogDensity

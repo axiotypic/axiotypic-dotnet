@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Diagnostics;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
@@ -49,7 +48,8 @@ internal static class Study
                     var sample = Sample(problem.Target, problem.Options, arm);
                     problem.Ranks(Posterior.From(sample, problem.Model, default));
                 }
-                catch (ArithmeticException e) when (e.Message.Contains($"Invalid '{parameter}'", StringComparison.Ordinal))
+                catch (ArithmeticException e) when (
+                    e.Message.Contains($"Invalid '{parameter}'", StringComparison.Ordinal))
                 {
                     Console.WriteLine($"{arm} invalid {parameter} at dataset {i}");
                     break;
@@ -63,7 +63,8 @@ internal static class Study
         }
     }
 
-    internal static void Compare(Family family, Settings settings, uint seed, Fault? fault = null)
+    internal static bool Compare(Family family, Settings settings, uint seed, Fault? fault = null,
+        Predicate<Result>? expected = null)
     {
         var arms = Enum.GetValues<Arm>();
         var results = arms.Select(_ => new Fit[settings.Datasets]).ToArray();
@@ -79,6 +80,7 @@ internal static class Study
             }
         });
         Console.WriteLine($"{family} {seed} {settings} {fault} elapsed {clock.Elapsed}");
+        var passed = true;
         for (var i = 0; i < arms.Length; i++)
         {
             var fits = results[i];
@@ -98,12 +100,20 @@ internal static class Study
                 $"tail {1000 * fits.Sum(f => f.Tail) / calls:F4} undefined {undefined}");
             Console.WriteLine($"min p {ranks.MinimumPValue:G5} rejected {rejected}");
             Console.WriteLine(ranks.Report);
+            if (!(expected?.Invoke(ranks) ?? ranks.Passes))
+            {
+                Console.Error.WriteLine($"Unexpected ranks for {family} {seed} {settings} {fault} {arms[i]}.");
+                passed = false;
+            }
+
             foreach (var fit in fits.Where(f => f.Events.Length > 0))
             {
                 Console.WriteLine($"events {arms[i]} {fit.Index} {fit.Step:G6} " +
                     $"{fit.Acceptance:F5} {string.Join(' ', fit.Events)}");
             }
         }
+
+        return passed;
     }
 
     private sealed record Fit(int Index, int[] Ranks, double Step, int WarmDivergences, int WarmDepth,

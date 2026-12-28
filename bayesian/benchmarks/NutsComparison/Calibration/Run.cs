@@ -11,7 +11,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-
 using System.Globalization;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Modeling;
@@ -19,13 +18,15 @@ using static Axiotypic.Bayesian.CalibrationFixture;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 Family[] families = [Family.Poisson, Family.Gaussian, Family.Binomial];
+// Report every batch even if an earlier one missed its expected rank checks.
+var passed = true;
 if (args is [])
 {
     foreach (var seed in new uint[] { Seed, 20261223, 20261224 })
     {
         foreach (var family in families)
         {
-            Study.Compare(family, seed == Seed ? Long : Long with { Datasets = 500 }, seed);
+            passed &= Study.Compare(family, seed == Seed ? Long : Long with { Datasets = 500 }, seed);
         }
     }
 }
@@ -35,16 +36,20 @@ else if (args is ["--checks"])
     Study.CheckImproper("group.slope.scale");
     foreach (var family in families)
     {
-        Study.Compare(family, Short, Seed);
-        Study.Compare(family, Short with { Datasets = 1000 }, Seed, new(OmittedJacobian: Correlation));
-        Study.Compare(family, Short, Seed, new(IgnoresData: true));
+        passed &= Study.Compare(family, Short, Seed);
+        passed &= Study.Compare(family, Short with { Datasets = 1000 }, Seed, new(OmittedJacobian: Correlation),
+            result => result.Rejects("correlation"));
+        passed &= Study.Compare(family, Short, Seed, new(IgnoresData: true),
+            result => result.Quantities.All(q => result.Rejects(q) == (q == "log likelihood")));
         if (family != Family.Gaussian)
         {
-            Study.Compare(family, Short, Seed, new(ExtraSize: 1));
+            passed &= Study.Compare(family, Short, Seed, new(ExtraSize: 1),
+                result => result.Rejects("population intercept"));
         }
     }
 
-    Study.Compare(Family.Gaussian, Short with { Datasets = 3000 }, Seed, new(OmittedJacobian: "sigma"));
+    passed &= Study.Compare(Family.Gaussian, Short with { Datasets = 3000 }, Seed, new(OmittedJacobian: "sigma"),
+        result => result.Rejects("residual scale"));
 }
 else if (args is ["--trace"] or ["--tails"])
 {
@@ -84,4 +89,4 @@ else
     return 2;
 }
 
-return 0;
+return passed ? 0 : 1;
