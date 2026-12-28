@@ -1,0 +1,126 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Bayesian.FSharp.Tests.BayesianLogitTests
+
+open System.IO
+open Axiotypic.Bayesian
+open Axiotypic.Modeling
+open Axiotypic.Modeling.Plans
+open Axiotypic.Numerics
+open Axiotypic.Numerics.Regression
+open Xunit
+
+let private effect = "B-A-at-12"
+
+/// The plan of the two studies in docs/statistical-replication.md, with both methods.
+let private plan =
+    let age = Formula.Continuous<float>("age", Center.At 10.0)
+    let group = Formula.Categorical("group", Coding.Treatment "A", [| "A"; "B"; "C" |])
+    let at12 = Profile.Empty.With("age", 12.0)
+
+    AnalysisPlan
+        .Create("task-success-v1", Formula.Binomial("successes", "trials").On(Formula.Intercept + age * group))
+        .WithUnit("age", "year")
+        .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+        .WithEstimand(Estimand.LogOddsRatio(effect, at12.With("group", "B"), at12.With("group", "A")))
+        .WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, effect))
+        .WithMethod(
+            BayesianLogit.Plan(
+                "nuts",
+                CoefficientPrior.IndependentNormal(0.0, 1.0),
+                NutsRecipe(Chains = 4, Warmup = 1000, Draws = 2000),
+                0.95,
+                effect
+            )
+        )
+
+let private bind name (request: RunRequest) (groups: string) (ages: float array) (successes: int array) trials =
+    let rows =
+        [|
+            for group in groups do
+                for age in ages -> string group, age
+        |]
+
+    let frame = DataFrame()
+    frame.Add(Series.Create(Array.init rows.Length (fun row -> $"r{row}"), name = "cell"))
+    frame.Add(Series.Create(Array.map snd rows, name = "age"))
+    frame.Add(Series.Create(Array.map fst rows, name = "group"))
+    frame.Add(Series.Create(successes, name = "successes"))
+    frame.Add(Series.Create(Array.create rows.Length trials, name = "trials"))
+
+    let grid = BinomialGrid.Create([| for group in groups -> string group |], ages, trials)
+    plan.Bind(StudyData.FromFrame(name, "v1", frame).WithUnit("age", "year"), request.WithExpectedGrid grid)
+
+let private original () =
+    bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+
+/// Runs each method of the plan, saves the record and loads it again.
+let private analyze (bound: BoundAnalysis) =
+    let run = bound.StartRun()
+
+    for m in bound.Plan.Methods do
+        match m.Kind with
+        | WaldLogit.Kind -> run.Record(WaldLogit.Run(bound, m.Id).Outcome)
+        | BayesianLogit.Kind -> run.Record(BayesianLogit.Run(bound, m.Id).Outcome)
+        | kind -> run.Record(MethodOutcome.Blocked(bound, m.Id, $"This program cannot run {kind}."))
+
+    use stream = new MemoryStream()
+    run.Finish().Save stream
+    stream.Position <- 0L
+    RunRecord.Load stream
+
+[<Fact>]
+let ``Each study gives a posterior mean from the settings of the plan`` () =
+    let first = analyze (original ())
+
+    let second =
+        bind
+            "replication"
+            (RunRequest.Replicate(first, 9203UL, "Other schools"))
+            "CBA"
+            [| 10.0; 12.0; 14.0 |]
+            [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |]
+            20
+        |> analyze
+
+    // An R program integrates over a grid to give these means. See ReferenceValues/replication.csv in the C# test project.
+    for record, expected in [ first, 0.91689716280725619; second, 1.0189595322550054 ] do
+        Assert.Equal(RunStatus.Succeeded, record.Status)
+        let answer = record.Effect("nuts", effect)
+        Assert.Equal(EstimateKind.PosteriorMean, answer.Kind)
+
+        match answer.Details.TryGetNumber "estimateSimulationError" with
+        | true, error ->
+            Assert.InRange(error, 1e-5, 0.03)
+            Assert.InRange(answer.Estimate, expected - 5.0 * error, expected + 5.0 * error)
+        | _ -> failwith "the simulation error is missing"
+
+[<Fact>]
+let ``A study without a group runs one method and not the other`` () =
+    let bound = bind "partial" (RunRequest.Original 1UL) "AB" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7 |] 10
+    let record = analyze bound
+    Assert.Equal(RunStatus.Partial, record.Status)
+    Assert.False(record.MethodSucceeded "wald")
+    Assert.True(record.MethodSucceeded "nuts")
+
+[<Fact>]
+let ``A reused seed blocks the sampler and leaves the other method`` () =
+    let first = analyze (original ())
+
+    let bound =
+        bind
+            "replication"
+            (RunRequest.Replicate(first, 4101UL, "Other schools"))
+            "CBA"
+            [| 10.0; 12.0; 14.0 |]
+            [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |]
+            20
+
+    let result = BayesianLogit.Run(bound, "nuts")
+    Assert.Null result.Sampling
+    Assert.Null result.Posterior
+    let record = analyze bound
+    Assert.Equal(RunStatus.Partial, record.Status)
+    Assert.True(record.MethodSucceeded "wald")
+    Assert.StartsWith("StreamOverlap: ", result.Outcome.Reason)

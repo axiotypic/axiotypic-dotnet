@@ -3518,6 +3518,137 @@ weights. This corrects the bias of a small sample. Axiotypic omits that correcti
 fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
 other `SavedFileLimits`.
 
+## Run logistic regression from an analysis plan
+
+An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies)
+says what to estimate before anyone sees the data. `BayesianLogit.Plan` adds a logistic regression with a prior to a
+plan. `BayesianLogit.Run` samples the posterior of one study with those settings. This uses the `plan`, `data` and
+`request` from that section.
+
+```csharp
+plan = plan.WithMethod(BayesianLogit.Plan("nuts", CoefficientPrior.IndependentNormal(0, 1),
+    new NutsRecipe { Chains = 4, Warmup = 1000, Draws = 2000 }, 0.95, "B-A-at-12"));
+
+var bound = plan.Bind(data, request);
+var result = BayesianLogit.Run(bound, "nuts");
+var run = bound.StartRun();
+run.Record(result.Outcome);
+var record = run.Finish();
+
+if (result.Check is { Passed: true })
+{
+    var effect = record.Effect("nuts", "B-A-at-12");
+    Console.WriteLine($"{effect.Estimate} from {effect.Lower} to {effect.Upper}");
+}
+else
+{
+    Console.WriteLine(result.Check?.ToString() ?? result.Outcome.Reason);
+}
+```
+
+```fsharp
+let plan =
+    plan.WithMethod(
+        BayesianLogit.Plan(
+            "nuts",
+            CoefficientPrior.IndependentNormal(0.0, 1.0),
+            NutsRecipe(Chains = 4, Warmup = 1000, Draws = 2000),
+            0.95,
+            "B-A-at-12"
+        )
+    )
+
+let bound = plan.Bind(data, request)
+let result = BayesianLogit.Run(bound, "nuts")
+let run = bound.StartRun()
+run.Record result.Outcome
+let record = run.Finish()
+
+match Option.ofObj result.Check with
+| Some check when check.Passed ->
+    let effect = record.Effect("nuts", "B-A-at-12")
+    printfn $"{effect.Estimate} from {effect.Lower} to {effect.Upper}"
+| Some check -> printfn $"{check}"
+| None -> printfn $"{result.Outcome.Reason}"
+```
+
+Each estimate is the posterior mean of a log odds ratio. Its interval leaves out the same probability at each end. The
+estimates of that example are 0.90, from -0.60 to 2.47. The [exact values][replication-reference] are 0.92, from -0.60
+to 2.49. The difference is simulation error.
+
+**A successful method can have draws that you should not use.** If the draws fail
+[their check](#check-convergence-and-sampling-precision), the outcome is still `Succeeded` and has the estimates. Its
+detail `samplingCheck` is then `failed`, and `samplingProblems` says what was wrong. Look at `Check`, or at that detail
+in a saved record, before you use an estimate. The plan holds the limits of the check, which `NutsRecipe.Checks` sets, so
+that nobody can choose them after seeing the draws.
+
+**One prior serves every coefficient, and this includes the intercept.** That is rarely what you know. The intercept is
+the log odds at the center of each number and the reference of each category. A slope is a change for each unit of its
+input, so the same prior says something else about a slope for each month than about one for each year. Choose units and
+centers that make one prior reasonable. The details `impliedPriorMean` and `impliedPriorStandardDeviation` say what the
+prior of the coefficients means for the estimate. With a standard deviation of 1 for each coefficient, it is √5, or
+about 2.2, in this example. To give each column its own prior, build a model with `CoefficientsByColumn`.
+
+**The prior fills in what the study does not say.** A study with no rows in group C can still compare A with B, and
+`BayesianLogit` runs where `WaldLogit` refuses the design. The coefficients of C then come from the prior alone. Do not
+report them as results of the study.
+
+| `Outcome.Status` | Cause | `Sampling` | `Posterior` and `Check` |
+| --- | --- | --- | --- |
+| `Succeeded` | The sampler finished. The draws can still fail their check. | The record of the starts and the warm-up | The draws and their check |
+| `Failed` | There are no draws, or they are too large to summarize. `Outcome.Reason` says why. | The record, or null if the plan asks for too many draws | Null, unless the draws are too large |
+| `Blocked` | The check of the plan blocked the method, for example because an earlier study used the same seed. The sampler never starts. | Null | Null |
+| `Canceled` | The caller canceled the token. | Null | Null |
+
+The posterior has the variable `coefficients`, and the variable `estimands` with one element for each estimand of the
+method. A saved run holds neither the draws nor the starts. [Save them](#save-and-reload-draws) as files of their own.
+
+Each effect has these details. A number that cannot be calculated is text that says why.
+
+| Detail | Meaning |
+| --- | --- |
+| `probabilityPositive` | The share of the draws above zero |
+| `posteriorStandardDeviation` | How uncertain the quantity is, given the data and the prior |
+| `estimateSimulationError`, `lowerSimulationError`, `upperSimulationError`, `probabilitySimulationError` | The Monte Carlo standard error of each reported number. More draws make it smaller. |
+| `rHat`, `bulkEss`, `tailEss` | The measures of convergence of the draws of this quantity |
+| `impliedPriorMean`, `impliedPriorStandardDeviation` | What the prior says about the quantity before any data |
+
+### Repeat the draws of a plan
+
+The plan and the seed of the request decide the draws. The number of workers does not, so it is a parameter of `Run` and
+the plan leaves it out. The draws are the same if `RunRecord.Environment` is the same.
+
+Another processor can round the last digit in another way, and each draw depends on the one before. A chain can then
+take another path, and the rest of its draws are new. We fitted the two studies in the [design][replication-design] on
+one computer, and let .NET use vectors of 512, 256 and 128 bits and none. Of five fits with different seeds, four hardly
+changed. Their means moved by less than 1e-7 and their limits by less than 1e-4. In the fifth, the mean moved by up to
+0.010 and the lower limit by up to 0.040. That is what another seed would do.
+
+When you [replay a
+run](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#replay-a-run) on
+another computer, compare each change with the simulation error of that number. Two sets of draws seldom differ by more
+than five times that error. The largest of the errors of the estimate and its two limits, times five, is therefore a
+reasonable tolerance. It cannot find a fault that is smaller than that. In the same environment the draws must be equal.
+
+### Settings in the plan
+
+The kind of the method is `BayesianLogit.Kind`, and its version is 1. The plan has every setting, also those that you
+leave at their defaults. `Run` throws `NotSupportedException` if one is missing or not valid, or if the plan has a
+version or a setting that this library does not know.
+
+| Setting | Value |
+| --- | --- |
+| `level` | The level of each interval, between 0 and 1 |
+| `priorMean`, `priorStandardDeviation` | The normal prior of each coefficient |
+| `chains`, `warmup`, `draws` | The number of chains, and of transitions in each |
+| `start` | How a chain starts. It is always `uniform-minus2-plus2-v1`, which draws each start at random. |
+| `adaptMass`, `targetAcceptance`, `maxDepth`, `maxEnergyIncrease` | The settings of [NUTS](#adapt-the-diagonal-mass-and-run-independent-chains) with these names |
+| `initialStepSize` | The first step size, left out if the sampler looks for one |
+| `maxRHat`, `minEssPerChain`, `minEbfmi`, `maxDivergencesPerChain`, `maxDepthHitsPerChain` | The limits of the check, as in `SamplingCheckOptions` |
+
+[replication-design]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-replication.md#2-the-worked-study
+[replication-reference]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#grouped-binomial-replication
+
 ## Compare models by their evidence
 
 How probable is each model after seeing the data? Start with prior model probabilities. Within each model,
