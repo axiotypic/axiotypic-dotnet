@@ -122,3 +122,54 @@ tell whether the author chose the name.
 Inspect `Diagnostics` for the source, row, term and graph evidence. An unknown predictor fails the check. An
 offset, varying effects or a trial count other than one leaves the check `Unverified`. A failure takes precedence
 over an unverified finding. Missing observations remain in the specification and have zero-based row numbers.
+
+## Compare two treatment levels
+
+Use `BindOutcome` with a formula and its training frame. An existing `RegressionSpec` alone lacks the raw columns.
+The binding checks both the graph and the data before it offers a plan. It keeps the training rows fixed, giving
+each row equal weight. After the call you can change the frame without changing the plan.
+
+These examples use the graph and students above. The four coefficients are supplied for illustration. No fit
+is needed to check the comparison.
+
+```csharp
+var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + t * s);
+var binding = question.AdjustFor(prior).BindOutcome(recipe, students);
+if (binding.TryGetPlan(out var plan))
+{
+    var comparison = plan.Compare(treated: 1, control: 0);
+    var beta = plan.Specification.Design.Schema.BindCoefficients([-1, 0.5, 1, 0.25]);
+    var rows = comparison.Predict(beta);
+    var difference = rows.Single(row => row.Measure == EffectMeasure.ProbabilityDifference);
+    Console.WriteLine($"{difference.Target}  {difference.Value}");
+}
+```
+
+```fsharp
+let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s))
+let binding = question.AdjustFor([| prior |]).BindOutcome(recipe, students)
+let plan = binding.RequirePlan()
+let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+let beta = plan.Specification.Design.Schema.BindCoefficients(System.ReadOnlySpan [| -1.; 0.5; 1.; 0.25 |])
+let rows = comparison.Predict(beta)
+let difference = rows |> Seq.find (fun row -> row.Measure = EffectMeasure.ProbabilityDifference)
+printfn "%s  %g" difference.Target difference.Value
+```
+
+The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the comparison requirements.
+`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its `Binding` retains
+both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
+
+- Use one Bernoulli observation per independent row and exactly two observed treatment levels. Pass those
+  values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
+- Use discrete baseline inputs. Declare categories explicitly or supply integer codes. Continuous measurements,
+  offsets, varying terms and grouped counts are outside this comparison. `PostTreatmentInput` rules out holding a
+  descendant of treatment fixed even when it passes the graph check.
+- `MissingValues` identifies missing inputs. No row is dropped. `NonBinaryTreatment` means the number of observed
+  levels differs from two. `EmptyStratum` identifies the first row whose combination of baseline values lacks
+  one treatment level.
+
+The plan applies the training schema to both interventions, preserving centering, category coding and
+interactions. `Predict` takes coefficients from that schema and averages probabilities after applying the inverse
+link. It returns the control probability, the treated probability and the average of the row-by-row differences
+in that order. Each row names both interventions and the target. Fixed coefficients supply no uncertainty interval.
