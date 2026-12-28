@@ -1,8 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
-using System.Text;
+using Axiotypic.Content;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.Statistics;
 
@@ -13,7 +12,7 @@ namespace Axiotypic.Bayesian;
 /// The test is approximate. Values that move together can cause false alarms. A posterior check reuses the training
 /// data. Even a leave-one-out check can be unreliable when <see cref="ParetoWarnings"/> is nonempty.
 /// </remarks>
-public sealed class CalibrationReport
+public sealed class CalibrationReport : IContentSource
 {
     private const int DisplayCount = 3;
     private readonly bool _reusesData;
@@ -101,50 +100,75 @@ public sealed class CalibrationReport
         };
     }
 
-    /// <summary>Describes the evidence, leading positions and any reliability warnings in the invariant culture.</summary>
-    public override string ToString()
+    /// <summary>Describes the verdict, the reasons for caution and the observations that contribute most.</summary>
+    /// <param name="options">The culture, and the most Pareto k warnings to list.</param>
+    /// <returns>
+    /// A paragraph with the verdict. A note says if the check reuses the training data. If there are Pareto k warnings, a
+    /// callout gives their number and a table lists them. Another table holds <see cref="LeadingObservations"/>.
+    /// </returns>
+    /// <remarks>
+    /// The numbers have four significant digits, so <see cref="ContentOptions.MaxDigits"/> has no effect. If there are more
+    /// Pareto k warnings than <see cref="ContentOptions.MaxRows"/>, the table lists the first ones and says how many it leaves
+    /// out.
+    /// </remarks>
+    public RichContent ToContent(ContentOptions options)
     {
-        var culture = CultureInfo.InvariantCulture;
-        var text = new StringBuilder(IsLeaveOneOut ? "The leave-one-out PIT test " : "The predictive PIT test ");
-        text.Append(RejectsUniformity ? "rejects" : "does not reject");
-        text.Append(culture, $" an even spread (p = {PValue:G4}, level = {Level:G4}).");
+        ArgumentNullException.ThrowIfNull(options);
+        var test = IsLeaveOneOut ? "leave-one-out" : "predictive";
+        var verdict = options.Text($"The {test} PIT test {(RejectsUniformity ? "rejects" : "does not reject")} an even spread ") +
+            options.Text($"(p = {PValue:G4}, level = {Level:G4}).");
         if (RejectsUniformity)
         {
-            text.Append(Direction switch
+            verdict += Direction switch
             {
                 CalibrationDirection.TooWide => " Predictions look too wide.",
                 CalibrationDirection.TooNarrow => " Predictions look too narrow.",
                 CalibrationDirection.TooHigh => " Predictions look too high.",
                 CalibrationDirection.TooLow => " Predictions look too low.",
                 _ => " The direction is unclear.",
-            });
+            };
         }
 
+        var content = RichContent.Create(new ParagraphBlock(verdict));
         if (_reusesData)
         {
-            text.Append(" This posterior check reuses the training data.");
-        }
-
-        foreach (var row in ParetoWarnings.Take(DisplayCount))
-        {
-            text.Append(culture, $" Pareto k warning at position {row.Unit} (k = {row.ParetoK:G4}).");
-        }
-
-        if (ParetoWarnings.Count > DisplayCount)
-        {
-            text.Append(culture, $" There are {ParetoWarnings.Count} Pareto k warnings in total.");
+            content = content.Add(new CalloutBlock(CalloutKind.Note, "This posterior check reuses the training data."));
         }
 
         if (ParetoWarnings.Count > 0)
         {
-            text.Append(" The leave-one-out percentiles may be unreliable.");
+            content = content.Add(DescribeParetoWarnings(options));
         }
 
-        foreach (var row in LeadingObservations)
+        return LeadingObservations.Count == 0 ? content : content.Add(new TableBlock(TableBlock.Create(options, LeadingObservations,
+            new("Position", row => row.Position),
+            new("PIT", row => row.Pit) { Format = "G4" },
+            new("Contribution", row => row.Contribution) { Format = "G4" }))
         {
-            text.Append(culture, $" Position {row.Position} (PIT {row.Pit:G4}) contributes {row.Contribution:G4}.");
-        }
-
-        return text.ToString();
+            Title = "Largest contributions to the test",
+        });
     }
+
+    private Block[] DescribeParetoWarnings(ContentOptions options)
+    {
+        var count = ParetoWarnings.Count;
+        var shown = Math.Min(count, options.MaxRows ?? count);
+        var table = TableBlock.Create(options, ParetoWarnings.Take(shown),
+            new("Position", row => row.Unit),
+            new("Pareto k", row => row.ParetoK) { Format = "G4" });
+        return
+        [
+            new CalloutBlock(CalloutKind.Warning, options.Text($"{count} {(count == 1 ? "observation has" : "observations have")} ") +
+                "a Pareto k warning. The leave-one-out percentiles may be unreliable."),
+            new TableBlock(table)
+            {
+                Title = "Pareto k warnings",
+                Omitted = shown < count ? new OmittedRows(shown, count - shown) : null,
+            },
+        ];
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 }
