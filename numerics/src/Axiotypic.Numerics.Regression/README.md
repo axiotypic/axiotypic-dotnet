@@ -841,7 +841,8 @@ let fit = GeneralizedLinearModel.FitEstimable(aliasedSpec).GetFitOrThrow()
 let gap = Contrast.Linear(design.Schema, ReadOnlySpan [| 0.0; -1.0; 1.0 |], "B - A")
 
 if fit.DesignRank.IsEstimable gap then
-    printfn $"{fit.Estimate(gap)[0].Estimate}"
+    let estimate = fit.Estimate(gap)[0]
+    printfn $"{estimate.Estimate}"
 ```
 
 `Estimate` gives the estimates, their covariance, and a standard error, test and interval for each row. `WaldTest` tests
