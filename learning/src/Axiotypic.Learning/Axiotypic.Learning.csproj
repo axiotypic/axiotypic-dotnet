@@ -10,7 +10,7 @@
     <PackageReference Include="Meziantou.Framework.Unicode" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
-    <!-- A frame branch standardizes a private filled column in place. -->
+    <!-- Frame plans use the same standardization and validation runs as tensor plans. -->
     <InternalsVisibleTo Include="Axiotypic.Learning.Modeling" />
     <!-- The exporter reads the unrounded state of the standardizer, and its tests make that state. -->
     <InternalsVisibleTo Include="Axiotypic.Learning.Onnx" />

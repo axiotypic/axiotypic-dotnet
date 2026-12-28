@@ -23,7 +23,9 @@ public sealed class FittedFeaturePlan
     /// <summary>Returns an owned dense matrix with one row per observation and no intercept column.</summary>
     /// <exception cref="ArgumentException">The frame is empty, a predictor is incompatible or the matrix is too large.</exception>
     /// <exception cref="OverflowException">A standardized result is outside the finite double range.</exception>
-    public DesignMatrix Transform(IReadOnlyDataFrame data)
+    public DesignMatrix Transform(IReadOnlyDataFrame data) => Transform(data, null);
+
+    internal DesignMatrix Transform(IReadOnlyDataFrame data, int[]? sourceRows)
     {
         var frame = Index(data);
         if ((long)frame.RowCount * Schema.ColumnCount > Array.MaxLength)
@@ -31,7 +33,7 @@ public sealed class FittedFeaturePlan
             throw new ArgumentException("The dense matrix is too large. Transform fewer rows at a time.", nameof(data));
         }
 
-        return Schema.Create(frame.RowCount, Prepare(frame));
+        return Schema.Create(frame.RowCount, Prepare(frame, sourceRows));
     }
 
     /// <summary>Writes to a rows by features matrix. Checks the shape before preparing any values.</summary>
@@ -42,7 +44,7 @@ public sealed class FittedFeaturePlan
     {
         var frame = Index(data);
         Schema.ValidateDestination(frame.RowCount, destination);
-        Schema.Write(Prepare(frame), destination);
+        Schema.Write(Prepare(frame, null), destination);
     }
 
     private static FrameColumnIndex Index(IReadOnlyDataFrame data)
@@ -53,12 +55,12 @@ public sealed class FittedFeaturePlan
         return frame;
     }
 
-    private double[][] Prepare(FrameColumnIndex frame)
+    private double[][] Prepare(FrameColumnIndex frame, int[]? sourceRows)
     {
         var values = new double[Features.Count][];
         for (var i = 0; i < values.Length; i++)
         {
-            values[i] = Features[i].Prepare(frame);
+            values[i] = Features[i].Prepare(frame, sourceRows);
         }
 
         return values;

@@ -17,7 +17,7 @@ public sealed class FittedTreatmentFeature : FittedFeature
     /// <summary>Gets the reserved key for unseen values, or null if they fail.</summary>
     public string? UnknownLevel { get; }
 
-    internal override double[] Prepare(FrameColumnIndex frame)
+    internal override double[] Prepare(FrameColumnIndex frame, int[]? sourceRows)
     {
         var series = frame.Typed((ColumnRef<string>)Source);
         var rules = FrameKeys.Rules(FrameSeries<string>.Categories(series, nameof(frame)), nameof(frame));
@@ -30,11 +30,11 @@ public sealed class FittedTreatmentFeature : FittedFeature
         var codes = new double[values.Length];
         for (var row = 0; row < values.Length; row++)
         {
-            var key = values[row]?.Trim() ?? throw TreatmentFeature.Missing(Source.Name, row);
+            var key = values[row]?.Trim() ?? throw TreatmentFeature.Missing(Source.Name, sourceRows?[row] ?? row);
             var position = Levels.IndexOf(key);
             if (position < 0 && UnknownLevel is null)
             {
-                throw new ArgumentException($"Unknown level of '{Source.Name}' at row {row}.", nameof(frame));
+                throw new ArgumentException($"Unknown level of '{Source.Name}' at row {sourceRows?[row] ?? row}.", nameof(frame));
             }
 
             codes[row] = position < 0 ? Levels.Keys.Count - 1 : position;

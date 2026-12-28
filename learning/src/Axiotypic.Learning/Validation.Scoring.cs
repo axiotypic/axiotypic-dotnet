@@ -108,7 +108,7 @@ public static partial class Validation
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.
-    private sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
+    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
     {
         private readonly ScoreValue[][] _heldOut = new ScoreValue[folds][];
         private readonly ScoreValue[][]? _training = scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
@@ -167,7 +167,7 @@ public static partial class Validation
     }
 
     // Stop both clocks before any optional training predictions or scores. A nested outer fold times its refit only.
-    private sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit)
+    internal sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit)
     {
         private long _start;
         private long _fitted;

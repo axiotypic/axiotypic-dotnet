@@ -136,7 +136,7 @@ public static partial class DataFrameExtensions
         return new(ReadOnlyListCollection.CreateUnsafe(result), frame.Name);
     }
 
-    private static ReadOnlySeries View(FrameColumnIndex index, int position)
+    internal static ReadOnlySeries View(FrameColumnIndex index, int position)
     {
         var (name, series) = index[position];
         return Series.OperationsFor(series).View(series, name, 0, index.RowCount);

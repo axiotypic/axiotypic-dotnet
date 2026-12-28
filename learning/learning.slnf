@@ -2,6 +2,7 @@
   "solution": {
     "path": "../Axiotypic.slnx",
     "projects": [
+      "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
       "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
@@ -28,6 +29,7 @@
       "learning/test/Axiotypic.Learning.Explainability.Tests/Axiotypic.Learning.Explainability.Tests.csproj",
       "learning/test/Axiotypic.Learning.Explainability.Plot.Tests/Axiotypic.Learning.Explainability.Plot.Tests.csproj",
       "learning/test/Axiotypic.Learning.Modeling.Tests/Axiotypic.Learning.Modeling.Tests.csproj",
+      "learning/test/Axiotypic.Learning.Samples.Tests/Axiotypic.Learning.Samples.Tests.csproj",
       "learning/test/Axiotypic.Learning.Bayesian.Tests/Axiotypic.Learning.Bayesian.Tests.csproj",
       "learning/test/Axiotypic.Learning.MLNet.Tests/Axiotypic.Learning.MLNet.Tests.csproj",
       "learning/test/Axiotypic.Learning.GaussianProcesses.Tests/Axiotypic.Learning.GaussianProcesses.Tests.csproj",

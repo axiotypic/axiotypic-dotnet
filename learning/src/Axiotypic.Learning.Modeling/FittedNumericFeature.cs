@@ -17,12 +17,12 @@ public sealed class FittedNumericFeature : FittedFeature
     /// <summary>Gets the scaler fitted on the filled column, or null for mean filling alone.</summary>
     public FittedStandardizer? Standardizer { get; }
 
-    internal override double[] Prepare(FrameColumnIndex frame)
+    internal override double[] Prepare(FrameColumnIndex frame, int[]? sourceRows)
     {
-        var values = NumericFeature.Read(frame, (ColumnRef<double>)Source);
+        var values = NumericFeature.Read(frame, (ColumnRef<double>)Source, sourceRows);
         var buffer = new double[values.Length];
         NumericFeature.Fill(values, buffer, FillValue);
-        Standardizer?.TransformColumn(buffer, Source.Name);
+        Standardizer?.TransformColumn(buffer, Source.Name, sourceRows);
         return buffer;
     }
 }
