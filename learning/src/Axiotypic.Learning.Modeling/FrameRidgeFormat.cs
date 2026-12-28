@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
-using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
@@ -30,56 +28,51 @@ internal static class FrameRidgeFormat
             throw SavedFileError.Save(SavedFileError.RepeatedKey, "Give each encoded column a distinct name.");
         }
 
-        var content = new ArrayBufferWriter<byte>();
-        var arrays = new List<SavedArray>();
-        using (var json = new Utf8JsonWriter(content, SavedJson.Options))
+        var steps = new Action<StepWriter>[encoder.Features.Count + 1];
+        for (var i = 0; i < encoder.Features.Count; i++)
         {
-            json.WriteStartObject();
-            PipelineFormat.WriteStart(json, s_format, fitted.Model.FeatureCount);
+            var (feature, prefix) = (encoder.Features[i], FormattableString.Invariant($"input{i}."));
+            steps[i] = writer => WriteFeature(writer, feature, prefix);
+        }
+
+        steps[^1] = writer =>
+        {
+            writer.Json.WriteString("kind", PipelineFormat.RidgeKind);
+            RidgeFormat.Write(writer, fitted.Model);
+        };
+        PipelineFormat.WriteFile(destination, s_format, fitted.TrainingData, limits, fitted.Model.FeatureCount, json =>
+        {
             json.WriteNumber("pipelineVersion", PipelineVersion);
             json.WritePropertyName("schema");
             SchemaFormat.Write(json, schema);
-            json.WriteStartArray("steps");
-            for (var i = 0; i < encoder.Features.Count; i++)
-            {
-                var feature = encoder.Features[i];
-                json.WriteStartObject();
-                json.WriteString("input", feature.Source.Name);
-                json.WriteNumber("version", BranchVersion);
-                switch (feature)
-                {
-                    case FittedNumericFeature numeric:
-                        json.WriteString("kind", Numeric);
-                        SavedJson.WriteFiniteNumber(json, "fill", numeric.FillValue);
-                        if (numeric.Standardizer is { } scaler)
-                        {
-                            json.WriteStartObject("scaler");
-                            PipelineFormat.Write(new StepWriter(json, arrays, FormattableString.Invariant($"input{i}.")), scaler);
-                            json.WriteEndObject();
-                        }
+        }, steps);
+    }
 
-                        break;
-                    case FittedTreatmentFeature treatment:
-                        json.WriteString("kind", Treatment);
-                        json.WriteBoolean("unknownLast", treatment.UnknownLevel is not null);
-                        break;
-                    default:
-                        throw SavedFileError.Save(SavedFileError.UnknownStep, "The feature has no saved form.");
+    private static void WriteFeature(StepWriter writer, FittedFeature feature, string prefix)
+    {
+        var json = writer.Json;
+        json.WriteString("input", feature.Source.Name);
+        json.WriteNumber("version", BranchVersion);
+        switch (feature)
+        {
+            case FittedNumericFeature numeric:
+                json.WriteString("kind", Numeric);
+                SavedJson.WriteFiniteNumber(json, "fill", numeric.FillValue);
+                if (numeric.Standardizer is { } scaler)
+                {
+                    json.WriteStartObject("scaler");
+                    PipelineFormat.Write(writer.WithPrefix(prefix), scaler);
+                    json.WriteEndObject();
                 }
 
-                json.WriteEndObject();
-            }
-
-            json.WriteStartObject();
-            json.WriteString("kind", PipelineFormat.RidgeKind);
-            RidgeFormat.Write(new StepWriter(json, arrays), fitted.Model);
-            json.WriteEndObject();
-            json.WriteEndArray();
-            json.WriteEndObject();
+                break;
+            case FittedTreatmentFeature treatment:
+                json.WriteString("kind", Treatment);
+                json.WriteBoolean("unknownLast", treatment.UnknownLevel is not null);
+                break;
+            default:
+                throw SavedFileError.Save(SavedFileError.UnknownStep, "The feature has no saved form.");
         }
-
-        SavedFile.Write(destination, s_format, fitted.TrainingData, writer => writer.WriteRawValue(content.WrittenSpan),
-            arrays, limits);
     }
 
     public static FittedFrameRidge Load(Stream source, SavedFileLimits limits)
