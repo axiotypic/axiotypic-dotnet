@@ -469,7 +469,7 @@ public sealed class LogSumExpTests
         Assert.True(Rejects(x => LogSumExp(Gather(Log(x), [1, 1])), [-1, 1]));
     }
 
-    // The README shows both forms. The first loses its largest term without a warning.
+    // bayesian/Custom-models.md shows both forms. The first loses its largest term without a warning.
     [Fact]
     public void AProbabilityThatRoundsToZeroIsLeftOutButItsLogarithmIsNot()
     {

@@ -1,5 +1,34 @@
 # Model groups
 
+In a hierarchical model each group has effects of its own, and the groups share a distribution that the fit estimates. A
+small group then borrows information from the others. The first three sections continue the
+[school model](src/Axiotypic.Bayesian/README.md#fit-hierarchical-models).
+
+## Declare group effects
+
+A term such as `(line | school)` declares one block of effects. The terms on its left, here an intercept and a slope,
+are the local design, and set the order of the coefficients. Each block gets one scale prior per column. It can be any
+continuous distribution that gives only positive values, such as `HalfNormal` or `LogNormal`. A single coefficient uses
+`GaussianGroupPrior.Diagonal(new HalfNormal(1))`. For independent intercepts and slopes use
+`Varying(line, school, Covariance.Diagonal)` and `GaussianGroupPrior.Diagonal(new HalfNormal(1), new HalfNormal(0.5))`.
+Give each crossed or nested block its own name and pass all effects to `Observe` in declaration order. Gaussian
+observations also need `standardDeviation:`. The linear predictor includes the offset and all deviations once, before
+the inverse link. To record the log odds of success, use `spec.LinearPredictor(beta, varying: [u])`. `PredictMean` gives
+the probability per trial. `PredictExpectedResponse` gives the expected number of successes. If `Observe` takes
+deviations of your own as `additionalPredictor`, pass them to `LinearPredictor` or `PredictMean` too, because adding
+them after the inverse link gives another value.
+
+For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have independent
+standard normal priors. The graph gathers the relevant deviations by key and multiplies by the local columns.
+`school.intercept.effect` and `school.slope.effect` each contain one value per declared group in fitted key order. A
+summary shows the key, such as `school.slope.effect[C]`. With several slopes the names use `slope1`, `slope2` and so on
+in local column order. Corresponding `.scale` and `.z` draws are available.
+
+The [LKJ construction][lkj] uses one logit per partial correlation. `school.correlation.logits` stores these coordinates.
+`school.correlation` stores ordinary correlations in strict lower-triangle row order. With three coefficients the pairs
+are (1,0), (2,0), (2,1). The transformed density includes the Jacobian once. Both prior simulation and NUTS use this
+parameterization.
+
 ## Predict for fitted groups
 
 Transform both designs using their training schemas and map each new key through the fitted lookup. Rows for school C
@@ -139,8 +168,9 @@ have no mapping to its entries. The program prints how many planned trials depen
 
 ## Compose a varying intercept
 
-Use the same design with a new model. The first and last observations belong to group 1. The middle
-observation belongs to group 0. Both group effects share one positive scale.
+You can also write the group effects yourself. Use the design of the
+[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) with a new model. The first and last
+observations belong to group 1. The middle observation belongs to group 0. Both group effects share one positive scale.
 
 ```csharp
 var varying = new Model();
@@ -187,3 +217,4 @@ proper and the model is identifiable.
 [design-graph]: ../docs/design-graph.fsx
 [hierarchical-tests]: test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs
 [fsharp-tests]: test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
+[lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

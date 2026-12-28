@@ -1,9 +1,13 @@
 # Predict and check outcomes
 
+Use the draws to predict an average, simulate new data or check whether the model could have given the data you saw.
+The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+
 ## Predict means and simulate outcomes
 
-Continue the Gaussian example. `Model` and its immutable `CompiledModel` snapshot both expose the
-following operations. Use the compiled snapshot for repeated calls on a fixed graph.
+Continue the [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression), where `target` is the
+compiled model. `Model` and its immutable `CompiledModel` snapshot both expose the following operations. Use the
+compiled snapshot for repeated calls on a fixed graph.
 
 ```csharp
 var prior = target.SamplePrior(draws: 1000, seed: 91);
@@ -39,8 +43,9 @@ declare again in the same way. A prediction cannot be supplied as new parameter 
 
 ## Predict at new rows
 
-Declare `Outcome` on the same model to add future responses without dummy observations.
-This example uses the earlier logistic regression. Supply the actual number of new trials.
+Declare `Outcome` on the same model to add future responses without dummy observations. This example uses `design`,
+`counts`, `effects` and `logistic` from the [logistic regression](Likelihoods.md#compile-logistic-regression). Supply
+the actual number of new trials.
 
 ```csharp
 var fitted = logistic.Sample(new NutsOptions(123));

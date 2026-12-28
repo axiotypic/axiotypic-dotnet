@@ -1,8 +1,15 @@
 # Compare models
 
+Two questions need different answers. [How well does each model predict data that it has not
+seen?](#compare-predictive-accuracy) Compare leave-one-out (LOO) scores. [How probable is each model, given its
+priors?](#compare-models-by-their-evidence) Compare the evidence. To score data that you hold out yourself, or a whole
+new group, see [Score held-out data](Held-out-data.md).
+
 ## Compare predictive accuracy
 
-Use the fitted Gaussian model above as a reference and vary the coefficient prior.
+Take the fitted [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) as a reference and
+vary the coefficient prior. `target` is its compiled model, and `fit` comes from
+[Predict means and simulate outcomes](Predictions.md#predict-means-and-simulate-outcomes).
 
 ```csharp
 var observed = target.LogLikelihood(fit, "y");

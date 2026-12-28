@@ -1,7 +1,11 @@
 # Update a posterior with new evidence
 
-Start from the Gaussian `fit` above. Suppose another observation arrives at x = 2 with a
-known zero offset and the same observation standard deviation. Encode it with the training schema.
+An update gives each draw of a fit a weight from the new data, so you need not fit again. It works when the new data
+agree with enough of the draws. Start from the `design` of the
+[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) and the `fit` from
+[Predict means and simulate outcomes](Predictions.md#predict-means-and-simulate-outcomes). Suppose another observation
+arrives at x = 2 with a known zero offset and the same observation standard deviation. Encode it with the training
+schema.
 
 ```csharp
 var batch = new Axiotypic.Numerics.DataFrame();

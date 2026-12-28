@@ -1,5 +1,9 @@
 # Fit curves with Gaussian processes
 
+A Gaussian process is a prior on a whole curve. Nearby inputs get similar values, and a length scale says how near. The
+time for an [exact process](#fit-exact-gaussian-processes) grows with the cube of the number of inputs. For many inputs,
+use an [approximate curve](#fit-an-approximate-curve). The [design page](../docs/gaussian-processes.md) explains the calculations.
+
 ## Fit exact Gaussian processes
 
 Use one-dimensional finite inputs. The default kernel is squared exponential. `GaussianProcessKernel.Matern32` and

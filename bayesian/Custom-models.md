@@ -1,5 +1,8 @@
 # Write your own distributions and expressions
 
+Use this guide if the library has no [distribution](Likelihoods.md) for your data or prior, or if you want to add terms
+to the density yourself. The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+
 ## Define a distribution
 
 The [sensor sample][custom-sample] defines a normal distribution for measurement errors and an exponential prior

@@ -1,6 +1,8 @@
 # Check convergence and sampling precision
 
-Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up.
+The sampler runs several chains of draws. This guide shows how to tell whether they agree, and how precise an estimate
+from them is. Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Here
+`posterior` is the fit from [Inspect named posterior draws](Posterior-draws.md#inspect-named-posterior-draws).
 
 ```csharp
 var check = posterior.CheckSampling();
@@ -26,6 +28,10 @@ every region.** For example, all the chains can miss the same mode. Use several 
 | Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
 | Quantity | Rank-normalized split R-hat is above 1.01 |
 | Quantity | Bulk or tail ESS is below 100 times the number of chains, so below 400 for four chains |
+
+R-hat compares the chains with each other, and is near 1 when they agree. The effective sample size (ESS) estimates how
+many independent draws would give similar precision. Bulk ESS is for the center of the distribution, and tail ESS for
+the ends of an interval.
 
 A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
 element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
@@ -233,7 +239,9 @@ on each unweighted chain summary. Weighted draws and particles resampled across 
 if the chains stayed separate. The Monte Carlo standard error of the mean uses mean ESS.
 
 - `RankNormalizedRHat` takes the larger split R-hat from normal scores of the draws and of absolute deviations from the
-  pooled median. Folding helps detect differences in scale even when chain means agree.
+  pooled median. The second part, called folding, helps detect differences in scale even when chain means agree. In the
+  [unequal-spread test][unequal-spread], every half-chain has mean zero. The classic split R-hat is 0.99, and the
+  rank-normalized one is 1.87.
 - `BulkEffectiveSampleSize` uses the normal scores of the split draws.
 - `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled
   5th percentile and at or above the 95th percentile.
@@ -289,3 +297,4 @@ energies. `Sampler` is null for draws that began with the prior. A [saved file](
 [precision-check]: test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 [chain-diagnostics]: src/Axiotypic.Bayesian/ChainDiagnostics.cs
 [rank-diagnostics]: src/Axiotypic.Bayesian/RankDiagnostics.cs
+[unequal-spread]: test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs

@@ -1,5 +1,8 @@
 # Read the draws
 
+A fit holds draws of every parameter and named calculation. This guide summarizes them, names their elements and writes
+them to a table or a report. [Check the chains](Convergence.md) before you rely on the numbers.
+
 ## Inspect named posterior draws
 
 ```csharp
@@ -13,10 +16,11 @@ var summary = coefficients.Summary(1, level: 0.9);
 var probability = posterior.Probability(row => row["beta", 1] > 0 && row["mu", 2] > 4);
 ```
 
-The example uses the Gaussian model above. `Model.Sample` compiles a snapshot. You can also call `Sample` on a compiled
-graph. If you already have the raw result from `NutsSampler.Sample(compiled, settings)`, call `ToPosterior()` on it to
-project those same draws without running the sampler again. Custom log densities lack the names and transforms needed
-for this projection. Use their raw positions.
+The example uses `design`, `spec`, `beta` and `model` from the
+[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression). `Model.Sample` compiles a snapshot.
+You can also call `Sample` on a compiled graph. If you already have the raw result from
+`NutsSampler.Sample(compiled, settings)`, call `ToPosterior()` on it to project those same draws without running the
+sampler again. Custom log densities lack the names and transforms needed for this projection. Use their raw positions.
 
 [Posterior][posterior] restores each parameter to its declared scale. `Deterministic` records an expression for
 evaluation once per retained draw. Its nodes are outside the density and gradient unless separately used in a likelihood
@@ -162,7 +166,7 @@ page.Write(fit.Summary())
 ## Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
-in F#. This example uses the model above.
+in F#. This example uses the `labeled` model from [Name the elements in a summary](#name-the-elements-in-a-summary).
 
 ```csharp
 var prior = labeled.SamplePrior(draws: 100, seed: 7);

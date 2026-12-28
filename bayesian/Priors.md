@@ -1,5 +1,9 @@
 # Choose and check priors
 
+A prior says which values of a parameter you find plausible before you see the data. This guide shows which distributions
+you can use and how to set their inputs. The last two sections check what a prior implies and how much it affects a fit.
+The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+
 ## Choose a prior
 
 `Parameter` takes any continuous distribution. The sampler moves along the whole real line, so the model chooses a

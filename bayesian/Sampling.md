@@ -1,5 +1,9 @@
 # Control the sampler
 
+Start with the default settings. The first three sections change the target acceptance, keep a record of a run and follow
+its progress. The next four use the parts of the No-U-Turn Sampler (NUTS) directly. The last says which random numbers
+each operation uses.
+
 ## Choose a target acceptance
 
 `NutsOptions.TargetAcceptance`, `NutsWarmup.Run` and `NutsWarmup.RunAdaptive` default to **0.9**. This is a target
@@ -116,10 +120,11 @@ This section and the next three use the parts of the sampler directly. They are 
 `Axiotypic.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step. For a model,
 call [`Model.Sample`](Posterior-draws.md#inspect-named-posterior-draws). It and `NutsOptions` are in `Axiotypic.Bayesian`.
 
-[LeapfrogIntegrator][leapfrog] advances a position and momentum for any
-[ILogDensity][log-density]. It uses the two half momentum updates and full position update in
+[LeapfrogIntegrator][leapfrog] advances a position and momentum for any [ILogDensity][log-density]. It uses the two half
+momentum updates and full position update in
 [Neal, MCMC Using Hamiltonian Dynamics, equations 2.28–2.30](https://arxiv.org/abs/1206.1901). The example uses the
-compiled regression above with a diagonal inverse mass. Omitting the second constructor argument gives unit mass.
+compiled [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression), `target`, with a diagonal
+inverse mass. Omitting the second constructor argument gives unit mass.
 
 ```csharp
 using Axiotypic.Bayesian.Sampling;
@@ -153,7 +158,7 @@ enough to hide changes in the log density itself.
 ## Build a No-U-Turn trajectory
 
 Use the same integrator for successive [NUTS transitions][trajectory]. The starting state
-owns a cached evaluation of the Gaussian target above. Each `Transition` samples fresh Gaussian
+owns a cached evaluation of the same target. Each `Transition` samples fresh Gaussian
 momentum with covariance equal to the mass, then reuses that evaluation.
 
 ```csharp

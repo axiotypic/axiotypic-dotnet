@@ -1,5 +1,18 @@
 # Choose a likelihood
 
+A likelihood says how probable the data are for given values of the parameters. Choose a distribution that can give the
+values you observed. The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`. If none of these
+distributions fits, [write your own](Custom-models.md).
+
+| Data | Section |
+| --- | --- |
+| Measurements, shares and other real numbers | [Fit continuous data](#fit-continuous-data) |
+| Several related measurements in each row | [Fit several measurements together](#fit-several-measurements-together) |
+| Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
+| Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more |
+| Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
+| Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
+
 ## Fit continuous data
 
 `Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
@@ -118,6 +131,8 @@ the last argument for independent factors. A fit rejects a position if the full 
 the Cholesky factorization. This can happen through rounding when two columns are nearly perfectly correlated.
 
 ## Compile logistic regression
+
+This example and the next use `design` from the [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression).
 
 ```csharp
 var counts = new RegressionSpec(design, Response.Binomial([2, 4, 7], 10), Link.Logit);

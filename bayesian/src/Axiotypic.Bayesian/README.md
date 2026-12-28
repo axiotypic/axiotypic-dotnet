@@ -7,29 +7,30 @@ Version 0.22.0 and earlier do not include this package.
 F# callers can use the graph directly or compose models with the optional [computation expression][fsharp], which is in
 a package of its own.
 
-**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
-`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
-[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
-shows how.
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how.
 
 ## Guides
 
-| Guide | Topics |
+The first examples are below. The guides have the rest, and most show both C# and F#.
+
+| Guide | What it covers |
 | --- | --- |
-| [Choose a likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md) | Continuous data, several measurements per row, regressions, counts, categories, ranges and number types |
-| [Write your own distributions and expressions](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md) | Custom densities, functions for expressions, sums over a few possibilities and how a model runs |
-| [Choose and check priors](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md) | Distributions and bounds, order of the inputs, prior checks and sensitivity to the prior |
-| [Model groups](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md) | Fitted and new groups, which group a rate describes and averages over a population |
-| [Fit curves with Gaussian processes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md) | Exact and approximate curves |
-| [Read the draws](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md) | Summaries, credible intervals, names, tables and reports |
-| [Check convergence and sampling precision](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md) | Sampling warnings, Monte Carlo error, effective sample size and energy |
-| [Control the sampler](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md) | Target acceptance, records and progress, the parts of NUTS and random streams |
-| [Predict and check outcomes](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md) | New rows, predictive checks, calibration and a mediator |
-| [Update a posterior with new evidence](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md) | New data, new groups, resampling and moves |
-| [Save and reload draws](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md) | Prediction after a reload, ArviZ and what a file holds |
-| [Compare models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md) | LOO, WAIC, rankings and evidence |
-| [Score held-out data](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md) | New groups, refits, influence, cross-validation, forecasts and LOO calibration |
-| [Move from NetMC](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Move-from-NetMC.md) | The replacement for each call and the import of a saved fit |
+| [Choose a likelihood][likelihoods] | Continuous data, several measurements per row, regressions, counts, categories, ranges and number types |
+| [Choose and check priors][priors] | Distributions and bounds, the order of inputs, prior checks and how much the prior matters |
+| [Model groups][groups] | Fitted and new groups, which group a rate describes and averages over a population |
+| [Fit curves with Gaussian processes][curves] | Exact and approximate curves |
+| [Write your own distributions and expressions][custom-models] | Custom densities, functions, sums over a few possibilities and how a model runs |
+| [Check convergence and sampling precision][convergence] | Sampling warnings, R-hat, effective sample size, Monte Carlo error and energy |
+| [Read the draws][draws] | Summaries, credible intervals, element names, tables and reports |
+| [Control the sampler][sampling] | Target acceptance, records and progress, the parts of NUTS and random streams |
+| [Predict and check outcomes][predictions] | New rows, predictive checks, calibration and a mediator |
+| [Update a posterior with new evidence][updates] | New data, new groups, resampling and moves |
+| [Save and reload draws][saved] | Prediction after a reload, ArviZ, log likelihoods and what a file holds |
+| [Compare models][comparison] | LOO, WAIC, rankings and evidence |
+| [Score held-out data][held-out] | New groups, refits, influence, cross-validation, forecasts and LOO calibration |
+| [Move from NetMC][netmc] | The replacement for each call and the import of a saved fit |
 
 ## Predict the next nine tosses
 
@@ -87,66 +88,83 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
   earlier parameters. `Observe` registers evidence. `SamplePrior` ignores that evidence. Simulating from these prior
   draws gives `before`. Every count from 0 through 9 has probability 1/10.
 - `Sample` uses the evidence to produce a `Posterior` containing joint draws. Check divergences, R-hat and effective
-  sample sizes
-  [before interpreting the draws](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md). Six
-  hits and three misses give a Beta(7, 4) posterior with mean 7/11.
+  sample sizes [before interpreting the draws](#check-convergence-and-sampling-precision). Six hits and three misses
+  give a Beta(7, 4) posterior with mean 7/11.
 - At each draw, `PredictExpectedResponse` gives the expected count 9p. `Simulate` replicates the row with fresh binomial
   noise. The replicated count has a beta-binomial distribution. Both arrays have theoretical mean 63/11. Their
   variances are 189/121 and 420/121 respectively. The second includes the variation in nine actual tosses.
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
-Run the [Globe sample in C# or F#](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe). See
-the [F# version with predictions][fsharp-globe],
-[how to read the table](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#read-a-summary-table)
-and the [checks against exact results][globe-tests].
+Run the [Globe sample in C# or F#][globe]. See the [F# version with predictions][fsharp-globe],
+[how to read the table][table] and the [checks against exact results][globe-tests].
 
-[Translate models from *Statistical Rethinking*](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md)
+[Translate models from *Statistical Rethinking*][rethinking]
 pairs the book's R notation with C# and F#, and fits four more kinds of model.
 
-## Start with a complete program
+## Check convergence and sampling precision
 
-The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
-[four rates](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe),
-[estimates a plan's success rate](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population)
-and checks the answers after loading the saved draws. Run the [C# file-based app][quickstart-csharp] or
-[F# script][quickstart-fsharp] from the repository root. Both commands build the local libraries as needed.
+This section and the next three continue the globe example. Check a fit before you use its draws.
 
-```shell
-dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
-dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
+```csharp
+var check = fit.CheckSampling();
+Console.WriteLine(check);
 ```
 
-Start with `RankNormalizedRHat`. Look for a finite value close to 1. The classic split statistic, `RHat`, can miss
-differences in spread when the chains have the same mean. In the [unequal-spread test][unequal-spread], every half-chain
-has mean zero. Classic split R-hat is 0.99. Ranking the distances from the median reveals the difference in spread and
-raises rank-normalized R-hat to 1.87.
+The check looks for steps where the sampler failed, chains that disagree and too few effective draws. `Passed` is true
+only when every check ran and found no problem. That does not prove that the sampler reached every region. All the
+chains can miss the same one. The [guide][convergence] lists the limits and says what to do about each warning.
 
-Effective sample size (ESS) estimates how many independent draws would give similar precision. Check bulk ESS for the
-center of the distribution and tail ESS for the ends of the interval. In the first table, the rows from `zeroRate`
-onward come from updates. They report ESS for the mean and show `NaN` for the
-[rank diagnostics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md).
+The draws also have a Monte Carlo error, which falls as you take more of them.
+`fit["p"].ProbabilityPrecision(v => v > 0.5)` estimates the probability that water covers more than half the globe, with
+[its error][precision].
 
-To see how the choice of prior affects predictions before the model sees the data,
-[compare two priors for the spread](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#check-the-prior-for-a-new-group).
+## Predict means and simulate outcomes
 
-Two more programs follow children's scores on a test. Both use synthetic data and repeat their predictions from
-saved draws. Replace `QuickStart` in both the folder and file names to run either sample.
+Suppose you toss the globe 20 more times. Declare the new row and use the same fit.
 
-- **GrowthCurve** ([C#][growth-curve-csharp], [F#][growth-curve-fsharp]) fits a straight line plus a smooth
-  departure. Compare the log odds, the expected score and one child's score at each age. The file keeps the curve
-  at the seven reporting ages, so it can answer the same questions after loading.
-- **Updating** ([C#][updating-csharp], [F#][updating-fsharp]) predicts for a new child before any tests and again
-  after each of three tests. Compare the last prediction with a fit that includes all the children.
+```csharp
+model.Outcome("next", new Binomial(p), trials: [20]);
+var expectedHits = model.PredictExpectedResponse(fit)["next"].Summary();
+var simulatedHits = model.Simulate(fit, 5)["next"].Summary();
+```
 
-The
-[Mediation example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#simulate-a-mediator-and-an-outcome)
-follows a change in one input through two responses. The
-[CustomDistribution sample](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution)
-separates a sensor's bias from the noise in a single reading.
+Both have a mean of about 12.7 hits. The standard deviation of the expected count is about 2.8, from the uncertainty in
+p alone. That of the simulated count is about 3.5, because it adds the variation of 20 actual tosses. See the
+[guide][predictions] for [new rows of a regression][new-rows] and for [checks of a model][checks] against the data.
 
-Two samples show how to sum over a small set of possibilities. [ChangeYear][change-year] estimates when the rate
-of coal mining accidents changed. [NormalMixture][normal-mixture] estimates which instrument gave each reading.
+## Update a posterior with new evidence
+
+Ten more tosses give seven hits. Use them without another fit.
+
+```csharp
+var batch = fit.BeginUpdate();
+batch.Observe("more", new Binomial(batch.Retain("p")), Response.Binomial([7], 10));
+var updated = batch.Update();
+Console.WriteLine(updated.Summary());
+if (updated.UpdateDiagnostics.RefitRecommended)
+    Console.WriteLine("Fit the model again with all the data.");
+```
+
+The update gives each draw a weight, the likelihood of the new data at that draw. The exact posterior is Beta(14, 7),
+with mean 2/3. Supply only the new data, because the draws already hold the first nine tosses. If few draws agree with
+the new data, their weights are too uneven and `RefitRecommended` is true. The [guide][updates] also adds a new group.
+
+## Save and reload draws
+
+```csharp
+using (var file = File.Create("globe.axiotypic"))
+{
+    fit.Save(file);
+}
+
+using var saved = File.OpenRead("globe.axiotypic");
+var loaded = ParameterDraws.Load<Posterior>(saved);
+```
+
+A reloaded fit gives the same summaries, updates and simulated outcomes, bit for bit, with the same version of the
+library on the same platform. A file does not hold the model or its data, so keep the code that declares the model. It
+can reveal some of the data, for example through group names. See [what a file holds][saved] before you share one.
 
 ## Compile Gaussian regression
 
@@ -212,46 +230,120 @@ var fit = model.Sample(new NutsOptions(123) { Chains = 2, Warmup = 500, Draws = 
 var rho = fit["school.correlation"].Summary();
 ```
 
-The local design defines coefficient order. Each block gets one scale prior per column. It can be any
-continuous distribution that gives only positive values, such as `HalfNormal` or `LogNormal`. A single
-coefficient uses `GaussianGroupPrior.Diagonal(new HalfNormal(1))`. For independent intercepts and slopes use
-`Varying(line, school, Covariance.Diagonal)` and `GaussianGroupPrior.Diagonal(new HalfNormal(1), new HalfNormal(0.5))`.
-Give each crossed or nested block its own name and pass all effects to `Observe` in declaration order. Gaussian
-observations also need `standardDeviation:`. The linear predictor includes the offset and all deviations once, before
-the inverse link. To record the log odds of success, use `spec.LinearPredictor(beta, varying: [u])`.
-`PredictMean` gives the probability per trial. `PredictExpectedResponse` gives the expected number of successes.
-If `Observe` takes deviations of your own as `additionalPredictor`, pass them to `LinearPredictor` or `PredictMean`
-too, because adding them after the inverse link gives another value.
+`(line | school)` gives each school its own intercept and slope, as deviations from the common line. The fit estimates
+how much schools vary and how the two deviations go together. `fit["school.slope.effect"]` holds the deviation of each
+school's slope. The guide to [groups][groups] explains the parameters and predicts for these schools and for new ones.
 
-For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have independent
-standard normal priors. The graph gathers the relevant deviations by key and multiplies by the local columns.
-`school.intercept.effect` and `school.slope.effect` each contain one value per declared group in fitted key order. A
-summary shows the key, such as `school.slope.effect[C]`. With several slopes the names use `slope1`, `slope2` and so on
-in local column order. Corresponding `.scale` and `.z` draws are available.
+## Compare predictive accuracy
 
-The [LKJ construction][lkj] uses one logit per partial
-correlation. `school.correlation.logits` stores these coordinates. `school.correlation` stores ordinary correlations
-in strict lower-triangle row order. With three coefficients the pairs are (1,0), (2,0), (2,1). The transformed density
-includes the Jacobian once. Both prior simulation and NUTS use this parameterization.
+Do these 20 made-up counts vary more than a Poisson model allows? Fit two models and compare how well each predicts a
+count that it has not seen. The scores estimate this from one fit per model.
+
+```csharp
+var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6, 0, 4, 1, 12, 2, 0, 7, 3, 1, 8, 0, 5]);
+var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
+{
+    ["Poisson"] = Score((_, mean) => new Poisson(mean)),
+    ["negative binomial"] = Score((m, mean) =>
+        new NegativeBinomial(mean, m.Parameter("precision", new Exponential(0.5)))),
+});
+Console.WriteLine(ranking);
+
+PredictiveScore Score(Func<Model, Expr, CountDistribution> law)
+{
+    var candidate = new Model();
+    candidate.Observe("events", law(candidate, candidate.Parameter("mean", new Gamma(2, 1))), counts);
+    return candidate.LogLikelihood(candidate.Sample(new NutsOptions(1)), "events").Loo();
+}
+```
+
+```text
+Models ranked by PSIS-LOO on 20 units, best first.
+
+Model                ELPD  Difference  Paired SE  Weight  Warnings
+-----------------  ------  ----------  ---------  ------  --------
+negative binomial  -49.40        0.00       0.00    1.00         0
+Poisson            -63.11      -13.71       6.28    0.00         0
+```
+
+A higher expected log predictive density (`ELPD`) is better. The Poisson model scores 13.7 lower, which is more than
+twice the standard error of the difference. The guides explain [each column][ranking] and how to
+[leave out a whole group][new-group].
+
+## Run a sample
+
+Each program below has a C# and an F# version. Run it from the root of the repository. Both commands build the local
+libraries as needed. For another sample, replace `QuickStart` in both the folder and the file name.
+
+```shell
+dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
+dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
+```
+
+- **[QuickStart][quickstart]** estimates a success rate for each of eight groups and how much the groups vary. It
+  compares [four rates][group-rates], [estimates a plan's success rate][population] and checks the answers after loading
+  the saved draws.
+- **[GrowthCurve][growth-curve]** fits a straight line plus a smooth departure to children's scores on a test. The data
+  are synthetic. Compare the log odds, the expected score and one child's score at each age.
+- **[Updating][updating]** predicts a new child's score before any tests and again after each of three tests. Compare the
+  last prediction with a fit that includes all the children.
+- **[Mediation][mediation]** follows a change in one input through two responses. The [guide][mediation-guide] explains
+  the calculation.
+- **[CustomDistribution][custom]** separates a sensor's bias from the noise in a single reading.
+- **[ChangeYear][change-year]** estimates when the rate of coal mining accidents changed, and
+  **[NormalMixture][normal-mixture]** which instrument gave each reading. Both sum over a small set of possibilities.
+
+The [samples folder][samples] has more.
+
+## Random streams
+
+The same seed gives the same draws with the same version of the library on the same runtime and hardware, whatever the
+number of threads. Record the version with the seed. Each chain and each kind of operation has
+[a stream of its own][streams].
 
 ## Evidence
 
 The [tests][tests] compare densities with separate calculations, gradients with finite differences, and the sampler with
 exact and published posteriors. The [validation page][validation] says what these checks can and cannot find.
 
+[likelihoods]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md
+[priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md
+[groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md
+[curves]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md
+[custom-models]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md
+[convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
+[draws]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md
+[sampling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md
+[predictions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md
+[updates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md
+[saved]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md
+[comparison]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md
+[held-out]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md
+[netmc]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Move-from-NetMC.md
+[table]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#read-a-summary-table
+[precision]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-the-precision-of-a-reported-statistic
+[new-rows]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#predict-at-new-rows
+[checks]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#check-each-observed-response
+[ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md#rank-several-models
+[new-group]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md#score-an-entire-new-group
+[group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
+[population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
+[mediation-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#simulate-a-mediator-and-an-outcome
+[streams]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#random-streams
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/README.md
 [normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/README.md
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md
 [fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md
 [fsharp-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/README.md#predict-the-next-nine-tosses
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/GlobeTests.cs
-[quickstart-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.cs
-[unequal-spread]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/RankDiagnosticsTests.cs
-[quickstart-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
-[growth-curve-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.cs
-[growth-curve-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
-[updating-csharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.cs
-[updating-fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
-[lkj]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/multiple-varying-slopes.md#implement-the-lkj-prior
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/test/Axiotypic.Bayesian.Tests
 [validation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/numerical-validation.md
+[quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/README.md
+[growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/README.md
+[updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/README.md
+[mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/README.md
+[custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md
+[samples]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples
+[globe]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe
+[rethinking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app

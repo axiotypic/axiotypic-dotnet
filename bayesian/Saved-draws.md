@@ -1,6 +1,7 @@
 # Save and reload draws
 
-Save draws to a stream and load them later in C# or F#. The type argument says which kind of draws to expect.
+Save draws to a stream and load them later in C# or F#. The type argument says which kind of draws to expect. Here `fit`
+comes from the [school model](src/Axiotypic.Bayesian/README.md#fit-hierarchical-models).
 
 ```csharp
 using (var file = File.Create("schools.axiotypic"))

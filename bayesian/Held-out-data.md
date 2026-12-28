@@ -1,5 +1,9 @@
 # Score held-out data
 
+[Leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) estimate how a model predicts one row that it has
+not seen. Use this guide when a row is not the right unit, when a score has a warning, or when time decides what the model
+may know. It also checks whether the predictions are calibrated.
+
 ## Score an entire new group
 
 Leaving out one visit predicts another visit for a participant whose other visits are known. Leaving out the whole

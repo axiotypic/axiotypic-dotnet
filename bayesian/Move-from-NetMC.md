@@ -302,9 +302,9 @@ In an update, call `FittedCurve` on the reloaded draws.
 | `Posterior.Load("fit.json")`, for a file from NetMC | `ImportedPosterior.FromNetMC(stream, PhiloxStreams.Scheme)` |
 | `InvalidDataException` for a damaged file | `FormatException` |
 
-An imported file keeps the draws, raw weights, seed, number of updates and moves, and the statistics of the original run.
-You can update it straight away, and save it in the new format. [Import a fit from NetMC][import] has an example. It also
-lists what the file does not say.
+An imported file keeps the draws, raw weights, seed, number of updates and moves, and the statistics of the original
+run. You can update it straight away, and save it in the new format. The [next section](#import-a-fit-from-netmc) has an
+example, and lists what the file does not say.
 
 **A curve in a file from NetMC.** The import keeps the interval, so `CurveBasis` gives the functions. The file holds
 standard normal values, which still need their scale. With a length scale ℓ and a height a, this takes the place of
@@ -336,8 +336,7 @@ number if the old model had a constant there. If you keep `trend weights` in the
 
 ## Import a fit from NetMC
 
-To convert a program, see the [guide to moving from NetMC](#move-from-netmc-to-axiotypicbayesian).
-[NetMC](https://github.com/frankbuckley/netmc) saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
+NetMC saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
 it with a call of its own and save the result to a new file:
 
 ```csharp
@@ -535,7 +534,6 @@ gives other draws here, from the same distribution.
 
 [custom]: Custom-models.md#define-a-distribution
 [design]: ../numerics/src/Axiotypic.Modeling/README.md
-[import]: #import-a-fit-from-netmc
 [interval]: Curves.md#choose-the-interval-and-the-number-of-functions
 [moves]: Updates.md#resample-and-move
 [predict]: Updates.md#predict-before-and-after-an-update
