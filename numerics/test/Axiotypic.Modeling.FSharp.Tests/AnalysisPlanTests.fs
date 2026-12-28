@@ -178,6 +178,7 @@ let private saveRecord (record: RunRecord) =
 let ``A record gives an estimate only for a method that succeeded`` () =
     let record = createRecord (createPlan ())
     Assert.Equal(RunStatus.Partial, record.Status)
+    Assert.Same(RunEnvironment.Current, record.Environment)
 
     let estimates =
         [

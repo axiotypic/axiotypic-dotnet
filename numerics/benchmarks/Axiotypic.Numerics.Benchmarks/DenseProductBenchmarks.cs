@@ -58,10 +58,7 @@ public class DenseProductBenchmarks<T> where T : struct, IFloatingPointIeee754<T
         for (var i = 0; i < expected.Length; i++)
         {
             var tolerance = typeof(T) == typeof(float) ? 5e-5 : 1e-12;
-            if (!T.IsFinite(_output[i]) || double.CreateChecked(T.Abs(_output[i] - expected[i])) > tolerance)
-            {
-                throw new InvalidOperationException("Product differs from the scalar reference.");
-            }
+            BenchmarkCheck.Near(double.CreateChecked(expected[i]), double.CreateChecked(_output[i]), tolerance);
         }
     }
 

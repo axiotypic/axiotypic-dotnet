@@ -98,6 +98,24 @@ public sealed class CountRangeTests
         Assert.Equal(0.125, gradient[1] / Mean, 1e-14);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATinyMeanKeepsItsWeightedSlopeForBothExactCountsAndRanges(bool negativeBinomial)
+    {
+        var model = new Model();
+        var mean = model.FreeParameter("mean");
+        CountDistribution law = negativeBinomial ? new NegativeBinomial(mean, 1) : new Poisson(mean);
+        var terms = law.LogProbabilities([new CountRange(1), new CountRange(1, 2)]);
+        model.AddLogDensity(Functions.Sum(Functions.LogAddExp(terms, 0)));
+
+        // Each probability is μ to first order. Although the log slope 1/μ overflows, the weight
+        // is about μ, so each derivative is one. This subnormal mean has about four digits.
+        var actual = Evaluate(model, 1e-320);
+        Assert.Equal(2e-320, actual[0], 1e-322);
+        Assert.Equal(2, actual[1], 0.01);
+    }
+
     [Fact]
     public void NegativeBinomialRangesHaveTheGradientOfTheSumWithSharedAndGatheredInputs()
     {

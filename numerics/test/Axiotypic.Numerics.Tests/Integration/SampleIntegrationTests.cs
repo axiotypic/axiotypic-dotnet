@@ -100,6 +100,22 @@ public sealed class SampleIntegrationTests
     }
 
     [Fact]
+    public void SimpsonPreservesTinySamplesWhenTheLargeTermsCancel()
+    {
+        var tiny = Math.ScaleB(1, -400);
+        double[] y = [double.MaxValue, tiny, -double.MaxValue];
+        Assert.Equal(4 * tiny, Integrate.Simpson(y, 3));
+        Assert.Equal(-4 * tiny, Integrate.CumulativeSimpson(y, [6, 3, 0])[^1]);
+        Assert.Equal(4 * double.Epsilon, Integrate.Simpson([1, double.Epsilon, -1], 3));
+
+        // The first interval has weights (5, 8, -1) / 12.
+        Assert.Equal(5 * tiny / 12, Integrate.CumulativeSimpson([tiny, double.MaxValue / 8, double.MaxValue])[1]);
+
+        // At spacings 1 and 2 the first sample has zero weight in the full integral.
+        Assert.Equal(2 * double.Epsilon, Integrate.Simpson([double.MaxValue, double.Epsilon, 0], [0, 1, 3]));
+    }
+
+    [Fact]
     public void SimpsonUsesTheFullWidthOfTwoSubnormalIntervals()
     {
         double[] x = [0, double.Epsilon, 3 * double.Epsilon];

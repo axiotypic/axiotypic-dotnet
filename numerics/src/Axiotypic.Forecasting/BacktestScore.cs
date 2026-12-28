@@ -16,14 +16,68 @@ public sealed class BacktestScore
     internal BacktestScore(BacktestPrediction[] predictions)
     {
         Predictions = ImmutableCollectionsMarshal.AsImmutableArray(predictions);
-        double[] scaled = [.. predictions.Select(p => p.ScaledError).Where(e => !double.IsNaN(e))];
-        bool[] held = [.. predictions.Select(p => p.IsHeld).OfType<bool>()];
-        Count = predictions.Count(p => !double.IsNaN(p.Outcome));
-        MeanAbsoluteError = GetMeanAbsoluteError(predictions, Count);
-        ScaledCount = scaled.Length;
-        MeanAbsoluteScaledError = History.Mean(scaled);
-        CoverageCount = held.Length;
-        Coverage = held.Length == 0 ? double.NaN : (double)held.Count(h => h) / held.Length;
+        var errors = new ExactProductSum();
+        var scaledErrors = new ExactProductSum();
+        var infinite = false;
+        var scaledInfinite = false;
+        var held = 0;
+        foreach (var prediction in predictions)
+        {
+            if (double.IsNaN(prediction.Outcome))
+            {
+                continue;
+            }
+
+            Count++;
+            if (prediction.IsHeld is bool inside)
+            {
+                CoverageCount++;
+                if (inside)
+                {
+                    held++;
+                }
+            }
+
+            var scaled = prediction.ScaledError;
+            var hasScale = !double.IsNaN(scaled);
+            if (hasScale)
+            {
+                ScaledCount++;
+            }
+
+            // An infinite outcome is an already rounded total. Its size cannot be recovered.
+            if (double.IsInfinity(prediction.Outcome))
+            {
+                infinite = true;
+                scaledInfinite |= hasScale;
+                continue;
+            }
+
+            var error = new ExactProductSum();
+            error.AddProduct(prediction.Outcome, 1.0);
+            error.AddProduct(prediction.Point, -1.0);
+            errors.AddMagnitude(error);
+            if (hasScale && error.Sign != 0)
+            {
+                // A ratio can overflow or lose digits near zero even when its mean is representable.
+                if (double.IsNormal(scaled))
+                {
+                    scaledErrors.AddProduct(scaled, 1.0);
+                }
+                else
+                {
+                    var (value, exponent) = error.GetNormalizedSum(prediction.PastChange);
+                    scaledErrors.AddProduct(Math.Abs(value), 1.0, exponent);
+                }
+            }
+        }
+
+        MeanAbsoluteError = Mean(errors, Count, infinite);
+        MeanAbsoluteScaledError = Mean(scaledErrors, ScaledCount, scaledInfinite);
+        Coverage = CoverageCount == 0 ? double.NaN : (double)held / CoverageCount;
+
+        static double Mean(ExactProductSum sum, int count, bool infinite) =>
+            count == 0 ? double.NaN : infinite ? double.PositiveInfinity : sum.GetSum(count);
     }
 
     /// <summary>Gets the forecasts, including any whose outcome is missing.</summary>
@@ -45,7 +99,8 @@ public sealed class BacktestScore
 
     /// <summary>
     /// Gets the mean of the errors after each is divided by the mean change from one period to the next in its own
-    /// history. NaN if <see cref="ScaledCount"/> is zero.
+    /// history. NaN if <see cref="ScaledCount"/> is zero. An individual scaled error can exceed the range of a
+    /// <see cref="double"/> while its mean is finite.
     /// </summary>
     /// <remarks>
     /// It has no unit, so it can compare series of different sizes. A value of 1 means that the forecasts missed by as
@@ -73,31 +128,4 @@ public sealed class BacktestScore
     /// large to compare.
     /// </summary>
     public int CoverageCount { get; }
-
-    private static double GetMeanAbsoluteError(BacktestPrediction[] predictions, int count)
-    {
-        if (count == 0)
-        {
-            return double.NaN;
-        }
-
-        var sum = new ExactProductSum();
-        foreach (var prediction in predictions)
-        {
-            if (double.IsInfinity(prediction.Outcome))
-            {
-                return double.PositiveInfinity;
-            }
-
-            if (!double.IsNaN(prediction.Outcome))
-            {
-                var error = new ExactProductSum();
-                error.AddProduct(prediction.Outcome, 1.0);
-                error.AddProduct(prediction.Point, -1.0);
-                sum.AddMagnitude(error);
-            }
-        }
-
-        return sum.GetSum(count);
-    }
 }

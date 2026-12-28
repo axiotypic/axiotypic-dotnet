@@ -217,6 +217,11 @@ Clip each segment to the endpoint axis. Skip positions outside the other axis. K
 when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds
 give one cap or, for a plain range, a round dot.
 
+**Bands.** Split at every missing position or bound. Trace the lower boundary in source order and the upper one in
+reverse to close each run. Clip each polygon against all four limits in exact data coordinates before projecting it.
+Reversing an axis changes only the projection. Fill all contours in one operation so adjacent intervals share a
+seamless translucent fill. SVG and raster output replay the same path with the layer's opacity.
+
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Escalate precision or add an explicit
 offset if adjacent labels coincide. Calendar ticks advance calendar units in the display zone. Test repeated local
@@ -230,11 +235,17 @@ with the same pen and fill. Multiply straight alpha by the opacity once, roundin
 alpha to each stroke and fill, including point outlines and patterns. Record the marks in layer order so SVG
 and raster output composite the same drawing commands. See the [units and defaults](../plot/src/Axiotypic.Plot/README.md#style-a-layer).
 
-**Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings,
-then reserve margins for titles, labels and guides. Limit to three passes and choose a sparser tick
-set if they oscillate. When space runs out, report a layout diagnostic. Keep transforms for data,
-panel-relative and device coordinates so a rule, an inset label and a pixel offset can coexist.
-Clip paths to the panel. Keep shared grid edges aligned in a later multi-panel pass.
+**Layout.** Use logical units. Reserve a plot rectangle, generate ticks, measure actual strings, then reserve margins for
+titles, labels and guides. Limit to three passes and choose a sparser tick set if they oscillate. When space runs out,
+report a layout diagnostic. Keep transforms for data, panel-relative and device coordinates so a rule, an inset label and
+a pixel offset can coexist. Clip paths to the panel.
+
+**Independent panels.** Reserve the measured figure title once. Divide the rest of the page into equal cells with eight
+logical units between neighbors. Count cells from one, left to right and then top to bottom. A blank reserves its space
+and number. Measure ticks, axis titles and legends within each occupied cell. A wider label can narrow its own plot area
+without moving the other panels' axes. Clip each panel to its cell. Use page coordinates for cell bounds, plot areas,
+labels and scale transforms. Keep the same panel order in the summary, diagnostics and drawing. A grid of one cell uses
+the single-panel layout, including its title placement.
 
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.

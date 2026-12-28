@@ -26,6 +26,11 @@ internal static class TableEmitter
     {
         var text = new StringBuilder();
         Line(text, 0, $"figure{Quote(" ", figure.Title)}");
+        if (figure.Shape != GridShape.Single)
+        {
+            Line(text, 1, $"grid {figure.Shape.Rows} by {figure.Shape.Columns}");
+        }
+
         foreach (var panel in figure.Panels)
         {
             Line(text, 0, $"panel {panel.Key}");
@@ -50,6 +55,7 @@ internal static class TableEmitter
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
+            MarkKind.Band => "band",
             MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
             MarkKind.RangeY => layer.Caps ? "vertical error bars" : "vertical ranges",
             _ => throw new NotSupportedException($"{layer.Kind}"),

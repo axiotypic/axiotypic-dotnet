@@ -19,15 +19,14 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
     /// <exception cref="ArgumentException">A key is missing, or equals another.</exception>
     public CategoryLookup(ReadOnlySpan<T> keys, IEqualityComparer<T>? comparer = null)
         : this(
-            keys,
             new CategoryComparers<T>(comparer ?? SeededEqualityComparer<T>.Instance ?? EqualityComparer<T>.Default),
-            null)
+            keys.ToArray())
     {
     }
 
     /// <summary>
-    /// Copies the categories and equality rules of a set. The keys list every category once, in the order wanted. For an
-    /// ordered set that must be its own order.
+    /// Copies the categories and equality rules of a set. List every category once in <paramref name="keys"/>.
+    /// For an ordered set, use the order in which the set enumerates its categories.
     /// </summary>
     /// <remarks>
     /// The rules of a set of an unknown type are not known. Wrap such a set with
@@ -37,36 +36,41 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
     /// <exception cref="ArgumentException">The rules of the set are not known, the set lists a missing category, or the
     /// keys do not match the categories and their order.</exception>
     public CategoryLookup(IReadOnlyCategorySet<T> categories, ReadOnlySpan<T> keys)
-        : this(keys, CategorySet.GetComparers(categories ?? throw new ArgumentNullException(nameof(categories))), categories)
+        : this(CheckCategories(categories, keys), keys.ToArray(), categories)
     {
     }
 
-    private CategoryLookup(ReadOnlySpan<T> keys, CategoryComparers<T> comparers, IReadOnlyCategorySet<T>? categories)
+    private static CategoryComparers<T> CheckCategories(IReadOnlyCategorySet<T> categories, ReadOnlySpan<T> keys)
     {
+        ArgumentNullException.ThrowIfNull(categories);
+        var comparers = CategorySet.GetComparers(categories);
         if (comparers.Equality is null && comparers.Sort is null)
         {
             throw new ArgumentException("Supply an explicit comparer for this category set.", nameof(categories));
         }
 
-        if (categories is not null)
+        foreach (var key in categories)
         {
-            foreach (var key in categories)
+            if (CategorySet.IsMissing(key))
             {
-                if (CategorySet.IsMissing(key))
-                {
-                    throw new ArgumentException("A lookup cannot include a missing category.", nameof(categories));
-                }
+                throw new ArgumentException("A lookup cannot include a missing category.", nameof(categories));
             }
         }
 
+        ArgumentOutOfRangeException.ThrowIfNotEqual(keys.Length, categories.Count, nameof(keys));
+        return comparers;
+    }
+
+    // Takes ownership of keys. Each caller has already made a private copy.
+    private CategoryLookup(CategoryComparers<T> comparers, T[] keys, IReadOnlyCategorySet<T>? categories = null)
+    {
         _comparers = comparers;
         _positions = comparers.Sort is null
             ? new Dictionary<T, int>(keys.Length, comparers.GetTableEquality(keys.Length))
             : new SortedDictionary<T, int>(comparers.Sort);
-        var snapshot = keys.ToArray();
-        for (var i = 0; i < snapshot.Length; i++)
+        for (var i = 0; i < keys.Length; i++)
         {
-            if (CategorySet.IsMissing(snapshot[i]) || !_positions.TryAdd(snapshot[i], i))
+            if (CategorySet.IsMissing(keys[i]) || !_positions.TryAdd(keys[i], i))
             {
                 throw new ArgumentException("Keys must be present and distinct.", nameof(keys));
             }
@@ -74,24 +78,30 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
 
         if (categories is not null)
         {
-            ArgumentOutOfRangeException.ThrowIfNotEqual(keys.Length, categories.Count, nameof(keys));
-            var seen = new bool[keys.Length];
+            // An ordered set lists keys by position. Its default IndexOf would rescan the set for each key.
+            var seen = categories.IsOrdered ? null : new bool[keys.Length];
+            var position = 0;
             foreach (var key in categories)
             {
                 var index = IndexOf(key);
-                if (index < 0 || seen[index] || (categories.IsOrdered && categories.IndexOf(key) != index))
+                if (index < 0 || (seen is null ? index != position : seen[index]))
                 {
                     throw new ArgumentException("Keys must match the categories and any declared order.", nameof(keys));
                 }
 
                 // Preserve the source spelling even if a supplied key is an equivalent alias.
-                snapshot[index] = key;
-                seen[index] = true;
+                keys[index] = key;
+                if (seen is not null)
+                {
+                    seen[index] = true;
+                }
+
+                position++;
             }
         }
 
         // The snapshot belongs to the lookup. A read-only wrapper exposes it through ICollection.SyncRoot.
-        Keys = ImmutableCollectionsMarshal.AsImmutableArray(snapshot);
+        Keys = ImmutableCollectionsMarshal.AsImmutableArray(keys);
     }
 
     /// <summary>Gets the equality or sort order that decides which keys match.</summary>
@@ -101,12 +111,12 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
     public IReadOnlyList<T> Keys { get; }
 
     /// <summary>Appends distinct new keys in first occurrence order, retaining the original positions and equality rules.</summary>
-    /// <remarks>The original lookup is unchanged.</remarks>
+    /// <remarks>The original lookup is unchanged. If it already contains every key, the method returns it.</remarks>
     /// <exception cref="ArgumentException">A key is missing.</exception>
     public CategoryLookup<T> Extend(ReadOnlySpan<T> values)
     {
-        ISet<T> seen = _comparers.Sort is null ? new HashSet<T>(_comparers.Equality) : new SortedSet<T>(_comparers.Sort);
-        var extra = new List<T>();
+        ISet<T>? seen = null;
+        List<T>? extra = null;
         foreach (var key in values)
         {
             if (CategorySet.IsMissing(key))
@@ -114,13 +124,19 @@ public sealed class CategoryLookup<T> where T : notnull, IEquatable<T>
                 throw new ArgumentException("A lookup cannot include a missing category.", nameof(values));
             }
 
-            if (!_positions.ContainsKey(key) && seen.Add(key))
+            if (_positions.ContainsKey(key))
             {
-                extra.Add(key);
+                continue;
+            }
+
+            seen ??= _comparers.Sort is null ? new HashSet<T>(_comparers.Equality) : new SortedSet<T>(_comparers.Sort);
+            if (seen.Add(key))
+            {
+                (extra ??= []).Add(key);
             }
         }
 
-        return extra.Count == 0 ? this : new CategoryLookup<T>([.. Keys, .. extra], _comparers, null);
+        return extra is null ? this : new CategoryLookup<T>(_comparers, [.. Keys, .. extra]);
     }
 
     /// <summary>Returns the key position, or -1 for a missing or unrecognized key.</summary>

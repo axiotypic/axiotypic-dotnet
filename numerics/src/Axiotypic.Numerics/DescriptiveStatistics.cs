@@ -23,7 +23,7 @@ public readonly record struct DescriptiveStatistics<T>
     /// <summary>Gets the arithmetic mean.</summary>
     public required T Mean { get; init; }
 
-    /// <summary>Gets the sample standard deviation, which divides by <c>Count - 1</c>.</summary>
+    /// <summary>Gets the square root of the sample variance, whose divisor is <c>Count - 1</c>.</summary>
     public required T StandardDeviation { get; init; }
 
     /// <summary>Gets the smallest value.</summary>
@@ -44,6 +44,6 @@ public readonly record struct DescriptiveStatistics<T>
     /// <summary>Gets the sample skewness.</summary>
     public required T Skewness { get; init; }
 
-    /// <summary>Gets the sample excess kurtosis, which is zero for a normal distribution.</summary>
+    /// <summary>Gets the sample excess kurtosis. The population value is zero for a normal distribution.</summary>
     public required T Kurtosis { get; init; }
 }

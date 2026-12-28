@@ -20,9 +20,10 @@ public sealed class NutsTrajectory
         double maxEnergyIncrease = 1000)
     {
         ArgumentNullException.ThrowIfNull(integrator);
-        if (!double.IsFinite(stepSize) || 0.5 * stepSize <= 0)
+        if (!IsValidStepSize(stepSize))
         {
-            throw new ArgumentOutOfRangeException(nameof(stepSize), stepSize, "The step size must be positive and finite.");
+            throw new ArgumentOutOfRangeException(nameof(stepSize), stepSize,
+                "The step size must be positive and finite. Half the step size must also be positive.");
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
@@ -38,6 +39,8 @@ public sealed class NutsTrajectory
         MaxDepth = maxDepth;
         MaxEnergyIncrease = maxEnergyIncrease;
     }
+
+    internal static bool IsValidStepSize(double stepSize) => double.IsFinite(stepSize) && 0.5 * stepSize > 0;
 
     /// <summary>Gets the integrator that owns the input and returned states.</summary>
     public LeapfrogIntegrator Integrator { get; }

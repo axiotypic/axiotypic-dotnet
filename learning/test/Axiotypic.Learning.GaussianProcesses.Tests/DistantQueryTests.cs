@@ -96,7 +96,7 @@ public sealed class DistantQueryTests
         var expected = excess * Math.Exp(-450.5) / (1.5 + Math.Exp(-2));
         Assert.Equal(0, Math.Exp(-0.5 * 50 * 50));
         Assert.Equal(1, Assert.Single(model.Predict(query)) / expected, 1e-12);
-        Assert.Equal(1, model.PredictLatent(query).Mean[0] / expected, 1e-12);
+        Assert.Equal(1, model.PredictLatent(query, Token).Mean[0] / expected, 1e-12);
     }
 
     [Fact]
@@ -124,12 +124,12 @@ public sealed class DistantQueryTests
         foreach (var distance in new[] { 12.0, 24, 38, 50, 80 })
         {
             var query = Column(x[^1] + distance * LengthScale);
-            Assert.Equal(1.3, model.PredictLatent(query).Variance[0]);
+            Assert.Equal(1.3, model.PredictLatent(query, Token).Variance[0]);
             Assert.Equal(ResultBytes, AllocationCounter.Allocated(() => model.PredictLatent(query)));
         }
 
         var near = Column(x[^1] + 0.5 * LengthScale);
-        Assert.InRange(model.PredictLatent(near).Variance[0], 1e-12, 1);
+        Assert.InRange(model.PredictLatent(near, Token).Variance[0], 1e-12, 1);
         Assert.NotEqual(ResultBytes, AllocationCounter.Allocated(() => model.PredictLatent(near)));
     }
 
@@ -142,7 +142,7 @@ public sealed class DistantQueryTests
         foreach (var distance in new[] { 40.0, 50, 80 })
         {
             var query = Column(x[^1] + distance * LengthScale);
-            Assert.Equal(0, model.PredictLatent(query).Mean[0]);
+            Assert.Equal(0, model.PredictLatent(query, Token).Mean[0]);
             Assert.Equal(ResultBytes, AllocationCounter.Allocated(() => model.PredictLatent(query)));
         }
 
@@ -158,7 +158,7 @@ public sealed class DistantQueryTests
         double[] point = [1e-310, 1e-130];
         var query = Tensor.Create(point, [1, 2]);
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(x, [2, 3], cancellationToken: Token);
-        var latent = model.PredictLatent(query);
+        var latent = model.PredictLatent(query, Token);
         Assert.Equal(0, latent.Variance[0]);
         Assert.Equal(1, latent.Mean[0] / 3e-130, 1e-14);
         Assert.Equal(latent.Mean[0], Assert.Single(model.Predict(query)));
@@ -176,8 +176,8 @@ public sealed class DistantQueryTests
         var query = Tensor.Create(point, [1, 3]);
         var model = GaussianProcessRegressors.Exact(kernel, 1).Fit(x, [1e135, -1e135, 0], cancellationToken: Token);
         Assert.Equal(0, Assert.Single(model.Predict(query)));
-        Assert.Equal(0, model.PredictLatent(query).Mean[0]);
-        Assert.Equal(0, model.PredictJointLatent(query).Mean[0]);
+        Assert.Equal(0, model.PredictLatent(query, Token).Mean[0]);
+        Assert.Equal(0, model.PredictJointLatent(query, Token).Mean[0]);
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public sealed class DistantQueryTests
         double[] point = [134217727, 1e-9, 1e-310];
         var model = GaussianProcessRegressors.Exact(Kernels.Linear(1), 0).Fit(x, [1], cancellationToken: Token);
         CheckRepeated(model, Tensor.Create([.. point, .. point], [2, 3]), 18014398241046530);
-        Assert.Equal(18014398241046530, model.PredictLatent(Tensor.Create(point, [1, 3])).Variance[0]);
+        Assert.Equal(18014398241046530, model.PredictLatent(Tensor.Create(point, [1, 3]), Token).Variance[0]);
     }
 
     [Theory]
@@ -217,7 +217,7 @@ public sealed class DistantQueryTests
                 Assert.Equal(distance == 66 ? 2 : 1, (expected / unit - 1.5) * Math.ScaleB(1, 52));
             }
 
-            Assert.Equal(expected, model.PredictLatent(Column(point)).Variance[0]);
+            Assert.Equal(expected, model.PredictLatent(Column(point), Token).Variance[0]);
             CheckRepeated(model, Column(point, point), expected);
         }
 
@@ -234,8 +234,8 @@ public sealed class DistantQueryTests
         double[] points = [x[^1] + 30 * LengthScale, x[^1] + 31 * LengthScale, x[^1] + 0.5 * LengthScale];
         var query = Column(points);
         var model = GaussianProcessRegressors.Exact(kernel, 0.01).Fit(Column(x), y, cancellationToken: Token);
-        var joint = model.PredictJointLatent(query);
-        var marginal = model.PredictLatent(query);
+        var joint = model.PredictJointLatent(query, Token);
+        var marginal = model.PredictLatent(query, Token);
         for (var i = 0; i < points.Length; i++)
         {
             Assert.Equal(marginal.Mean[i], joint.Mean[i]);
@@ -293,8 +293,9 @@ public sealed class DistantQueryTests
         var targets = Array.ConvertAll(permutation, i => y[i]);
         var halfQuadratic = 0.5 * TensorPrimitives.Dot<double>(targets, factor.Solve(targets));
         var system = new TrainingSystem(kernel, noise, training, 1, factor);
-        return (system.RefineMean(query, first, targets, Math.ILogB(halfQuadratic) + 1),
-            QueryProjection.Covariance(new KernelProjection(system, query, first), new KernelProjection(system, query, second)));
+        return (system.RefineMean(query, first, targets, Math.ILogB(halfQuadratic) + 1, Token),
+            QueryProjection.Covariance(new KernelProjection(system, query, first, Token),
+                new KernelProjection(system, query, second, Token)));
     }
 
     private static (double[] X, double[] Y) Curve(int count, double range)

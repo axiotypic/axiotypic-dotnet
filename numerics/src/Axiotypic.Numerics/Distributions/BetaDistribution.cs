@@ -4,8 +4,8 @@
 namespace Axiotypic.Numerics.Distributions;
 
 /// <summary>
-/// The beta distribution, for a share or a probability between 0 and 1. The larger the two shapes, the closer the values
-/// are to the mean.
+/// The beta distribution, for a share or a probability between 0 and 1. Increasing both shapes in the same proportion
+/// concentrates the values around the same mean.
 /// </summary>
 /// <remarks>
 /// Suppose that every probability of a success is equally likely at first. After s successes and f failures, the

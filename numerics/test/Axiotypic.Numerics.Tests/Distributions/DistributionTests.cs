@@ -308,7 +308,9 @@ public sealed class DistributionTests
                 }
                 else
                 {
-                    Assert.True(density < 1e-300 ? logDensity < -700.0 : logDensity > 700.0, $"{name} at {x:R}");
+                    Assert.True(
+                        density >= 0.0 && (density < 1e-300 ? logDensity < -700.0 : logDensity > 700.0),
+                        $"{name} at {x:R}");
                 }
             }
         }
@@ -469,7 +471,7 @@ public sealed class DistributionTests
     [Fact]
     public void StudentT_FarFromZero_DoesNotOverflow()
     {
-        // The tail of one degree of freedom is 1 / (πx), although the square of these does not fit in a double.
+        // Far from zero the Cauchy tail approaches 1 / (πx). Squaring these arguments would overflow.
         var cauchy = new StudentTDistribution(1);
 
         AssertRelative(1 / Math.PI / 1e200, cauchy.UpperProbability(1e200));

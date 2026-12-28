@@ -105,6 +105,9 @@ public sealed class PlotScale
         return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
     }
 
+    /// <summary>Gets the exact limits for clipping before projection, even when the axis is reversed.</summary>
+    internal PreparedDomain Domain => _domain;
+
     /// <summary>Gets the position of zero, or null when the limits exclude it.</summary>
     internal double? ZeroPosition =>
         _domain.Start.Sign <= 0 && _domain.End.Sign >= 0 ? ToPosition(ExactNumber.FromInteger(0)) : null;

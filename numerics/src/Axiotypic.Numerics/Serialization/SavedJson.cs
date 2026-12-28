@@ -15,7 +15,7 @@ internal static class SavedJson
     public const string NegativeInfinity = "-Infinity";
 
     /// <summary>Gets the options for a manifest, which keep text such as <c>β</c> readable.</summary>
-    /// <remarks>The relaxed encoder is unsafe only for text that is placed in HTML.</remarks>
+    /// <remarks>The manifest is UTF-8 JSON. Do not embed it directly in HTML or a script.</remarks>
     public static JsonWriterOptions Options { get; } = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     /// <summary>Rejects half of a surrogate pair, which the JSON writer would replace with another character.</summary>

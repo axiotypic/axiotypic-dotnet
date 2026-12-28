@@ -1,8 +1,9 @@
 # How ArviZ compares with the .NET libraries
 
 [ArviZ](https://www.arviz.org/) is the Python library that people use to check, summarize and plot Bayesian models. This
-page lists what it offers and says what the .NET libraries have for each item. The [proposal](bayesian-exploration.md)
-uses the result to design an API, and the [plan](bayesian-exploration-plan.md) turns it into tasks.
+page records the comparison used to design the [proposal](bayesian-exploration.md) and the
+[plan](bayesian-exploration-plan.md). The counts reflect the libraries at the time of the review. See the
+[Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md) for the current API.
 
 **Result.** ArviZ 1.4.0 has 59 functions for statistics and 38 for plots.
 

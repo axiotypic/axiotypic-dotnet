@@ -193,7 +193,7 @@ public sealed partial class Interpolation
                 return 0;
             }
 
-            return double.IsFinite(y1 - y0) && double.IsFinite(width) ? secant : ExactSlope(x0, x1, y0, y1);
+            return double.IsFinite(y1 - y0) && double.IsFinite(width) ? secant : ExactProductSum.Slope(x0, x1, y0, y1);
         }
 
         var a = _coefficients[reverse ? interval + 1 : interval];

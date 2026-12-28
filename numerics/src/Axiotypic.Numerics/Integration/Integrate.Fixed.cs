@@ -165,8 +165,11 @@ public static partial class Integrate
             return least;
         }
 
-        // The weights add up to 1 only to within rounding. Keep an average of probabilities between 0 and 1.
-        return Math.Clamp(WeightedSum(samples, rule.Weights), least, greatest);
+        // A weight can round a tiny sample to zero before the sum reaches a representable value.
+        // Positive weights sum to one within rounding, so large samples need no scaling.
+        var exponent = Math.Min(0, NormalizationExponent(Math.Max(Math.Abs(least), Math.Abs(greatest))));
+        var average = WeightedSum(samples, rule.Weights, exponent);
+        return Math.Clamp(exponent == 0 ? average : Math.ScaleB(average, exponent), least, greatest);
     }
 
     private static double Gaussian(Func<double, double> function, double a, double b, GaussLegendreRule rule,
@@ -184,6 +187,7 @@ public static partial class Integrate
         var nodes = rule.Nodes;
         Span<double> samples = stackalloc double[nodes.Length];
         var magnitude = 0.0;
+        var smallest = double.PositiveInfinity;
         for (var i = 0; i < nodes.Length; i++)
         {
             // On a very narrow interval the rounded midpoint can be an endpoint.
@@ -196,20 +200,36 @@ public static partial class Integrate
             }
 
             samples[i] = sample;
-            magnitude = Math.Max(magnitude, Math.Abs(sample));
+            var size = Math.Abs(sample);
+            magnitude = Math.Max(magnitude, size);
+            if (size > 0)
+            {
+                smallest = Math.Min(smallest, size);
+            }
         }
 
         var exponent = NormalizationExponent(magnitude);
+        if (smallest < SmallSampleThreshold(exponent))
+        {
+            var sum = SpectralProduct.ExactDot(samples, rule.Weights);
+            return ScaleByHalfWidth(a, b, sum.Value, sum.Exponent);
+        }
+
+        return ScaleByHalfWidth(a, b, WeightedSum(samples, rule.Weights, exponent), exponent);
+    }
+
+    // When larger terms cancel, a sample that loses precision during scaling or weighting
+    // can determine the whole integral. Compare with the threshold in the original units.
+    private static double SmallSampleThreshold(int exponent) =>
+        exponent == 0 ? DenseMatrix.SmallProductSum : Math.ScaleB(DenseMatrix.SmallProductSum, exponent);
+
+    private static double WeightedSum(Span<double> samples, ReadOnlySpan<double> weights, int exponent)
+    {
         if (exponent != 0)
         {
             ScaleSamples(samples, exponent);
         }
 
-        return ScaleByHalfWidth(a, b, WeightedSum(samples, rule.Weights), exponent);
-    }
-
-    private static double WeightedSum(ReadOnlySpan<double> samples, ReadOnlySpan<double> weights)
-    {
         var sum = NewSum();
         for (var i = 0; i < samples.Length; i++)
         {
@@ -277,13 +297,15 @@ public static partial class Integrate
         }
 
         var denominator = intervals * (simpson ? 3.0 : 2.0);
-        var value = Finish(fine.GetSum());
-        var change = Finish(fine.GetSum() - 2 * coarse.GetSum());
-        return Estimate(value, Math.Abs(change) / (simpson ? 15 : 3), intervals + 1);
+        var total = fine.GetSum();
+        var value = Finish(total, denominator);
+        // The change between grids can overflow even when both estimates and their scaled difference fit.
+        var error = Finish(total - 2 * coarse.GetSum(), denominator * (simpson ? 15 : 3));
+        return Estimate(value, Math.Abs(error), intervals + 1);
 
         static int Weight(int i, bool endpoint, bool simpson) => endpoint ? 1 : simpson && (i & 1) != 0 ? 4 : 2;
 
-        double Finish(double sum)
+        double Finish(double sum, double divisor)
         {
             var exponent = scale;
             if (sum != 0 && Math.Abs(sum) < 1e-290)
@@ -293,8 +315,8 @@ public static partial class Integrate
                 exponent += adjustment;
             }
 
-            return double.IsFinite(width) ? RescaleProduct(width, sum / denominator, exponent)
-                : RescaleProduct(HalfWidth(a, b), sum / denominator, exponent + 1);
+            return double.IsFinite(width) ? RescaleProduct(width, sum / divisor, exponent)
+                : RescaleProduct(HalfWidth(a, b), sum / divisor, exponent + 1);
         }
     }
 

@@ -80,24 +80,30 @@ public static partial class Matrix
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">A row is null.</exception>
+    /// <exception cref="OverflowException">The number of cells overflows <see cref="int"/>.</exception>
     public static NumericMatrix<T> Create<T>(IReadOnlyList<IReadOnlyList<T>> source)
         where T : struct, INumber<T>
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        if (source.Count == 0)
+        var rows = source.Count;
+        if (rows == 0)
         {
             return NumericMatrix<T>.Empty;
         }
 
-        var firstRow = source[0] ?? throw new ArgumentException("Every row must be non-null.", nameof(source));
-        var rows = source.Count;
-        var columns = firstRow.Count;
+        // Padding to the first row's width can make the result much larger than the input.
+        // Check all rows before sizing the result, as for the jagged matrix constructor.
+        var columns = GetRow(0).Count;
+        for (var i = 1; i < rows; i++)
+        {
+            _ = GetRow(i);
+        }
 
         var data = new T[checked(rows * columns)];
         for (var i = 0; i < rows; i++)
         {
-            var row = source[i] ?? throw new ArgumentException("Every row must be non-null.", nameof(source));
+            var row = GetRow(i);
 
             var width = Math.Min(columns, row.Count);
             for (var j = 0; j < width; j++)
@@ -107,5 +113,8 @@ public static partial class Matrix
         }
 
         return new NumericMatrix<T>(data, rows, columns);
+
+        IReadOnlyList<T> GetRow(int index) =>
+            source[index] ?? throw new ArgumentException("Every row must be non-null.", nameof(source));
     }
 }

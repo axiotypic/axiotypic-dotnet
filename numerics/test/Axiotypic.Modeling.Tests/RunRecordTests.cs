@@ -28,6 +28,7 @@ public sealed class RunRecordTests
         Assert.Equal(("study", "v1", 9, 4101UL), (record.StudyId, record.Revision, record.RowCount, record.Request.Seed));
         Assert.Same(bound.Request.ExpectedGrid, record.Request.ExpectedGrid);
         Assert.Empty(record.Notes);
+        Assert.Same(RunEnvironment.Current, record.Environment);
 
         // The outcomes have the order of the plan and not of the calls.
         Assert.Equal([(Wald, MethodStatus.Succeeded), (Nuts, MethodStatus.Failed)], record.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status)));
@@ -299,7 +300,9 @@ public sealed class RunRecordTests
     internal static BoundAnalysis Bind(Cell[] cells) =>
         Plan().Bind(Data(cells), cells[0].Trials == 10 ? OriginalRequest : ReplicationRequest);
 
-    internal static RunRecord Finish(BoundAnalysis bound, params MethodOutcome[] outcomes)
+    internal static RunRecord Finish(BoundAnalysis bound, params MethodOutcome[] outcomes) => Finish(bound, RunEnvironment.Current, outcomes);
+
+    internal static RunRecord Finish(BoundAnalysis bound, RunEnvironment environment, MethodOutcome[] outcomes)
     {
         var run = bound.StartRun();
         foreach (var outcome in outcomes)
@@ -307,7 +310,7 @@ public sealed class RunRecordTests
             run.Record(outcome);
         }
 
-        return run.Finish();
+        return run.Finish(environment);
     }
 
     // The rounded values for the original study in docs/statistical-replication.md.

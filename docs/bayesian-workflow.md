@@ -155,7 +155,7 @@ Keep three safeguards.
    training rows. Automatic deletion refuses opaque factors, joint Gaussian process observations and multiple
    observation factors. For an analytic correction use [`WithExactRefits`][heldout]. A predictive percentile or an
    effect estimate still needs predictions or draws from the refit.
-3. Use the planned stacking weights for combining predictions from credible alternatives on the same target. Retain
+3. Use `ModelRanking.MixPredictions` to combine predictions from credible alternatives on the same target. Retain
    the simple baselines and failed fits for explanation. Exclude them from averaging by default. Repeatedly choosing
    the largest score can overfit the comparison. For a large search, investigate projection from a well-checked
    reference model separately ([Sections 8.2–8.3](https://arxiv.org/pdf/2011.01808#page=44)). If the data suggested

@@ -52,7 +52,6 @@ public sealed class RobustInference
         _movements = movements is null || _smallest == 0 ? [] : RoundingLimit.Triangle(movements, p);
         _width = Math.Min(count, p);
 
-        _covariance = new double[checked(p * p)];
         var rows = new double[checked(p * _width)];
         var weights = new double[p];
         for (var i = 0; i < p; i++)
@@ -60,12 +59,9 @@ public sealed class RobustInference
             weights[i] = 1;
             _ = EstimateRow(weights, rows.AsSpan(i * _width, _width));
             weights[i] = 0;
-            for (var j = 0; j <= i; j++)
-            {
-                _covariance[i * p + j] = _covariance[j * p + i] =
-                    TensorPrimitives.Dot<double>(rows.AsSpan(i * _width, _width), rows.AsSpan(j * _width, _width));
-            }
         }
+
+        _covariance = CoefficientFactor.GetCovariance(rows, p);
     }
 
     /// <summary>Gets the method.</summary>

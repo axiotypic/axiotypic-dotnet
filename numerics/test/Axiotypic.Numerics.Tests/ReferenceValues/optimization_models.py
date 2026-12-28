@@ -34,7 +34,7 @@ def logistic(name, y, penalty):
 
 
 def poisson():
-    # Counts that double at each step, with a log link. The loss omits the log-factorial constant.
+    # Counts that roughly double at each step, with a log link. The loss omits the log-factorial constant.
     x = np.arange(6)
     y = np.array([1, 2, 4, 7, 16, 30])
     design = np.column_stack((np.ones_like(x), x))

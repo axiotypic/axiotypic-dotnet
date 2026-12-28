@@ -147,13 +147,13 @@ public sealed class OrderedCategorySetJsonTests
     [Fact]
     public void AnOrderedSetOfText_SurvivesARoundTripInItsOwnOrder()
     {
-        // Not the alphabetical order, and not the order a hash set would give.
         var set = CategorySet.CreateOrdered("never", "rarely", "sometimes", "often", "always", "b", "a");
 
         var read = Assert.IsType<CategorySet<string>>(Read(Write(set)));
 
         Assert.True(read.IsOrdered);
-        Assert.Equal(set, read);
+        // Set equality alone would miss a change in order.
+        Assert.Equal(set.ToArray(), read.ToArray());
         Assert.Equal(4, read.IndexOf("always"));
     }
 

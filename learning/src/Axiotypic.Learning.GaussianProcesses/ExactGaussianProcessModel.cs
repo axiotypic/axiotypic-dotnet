@@ -25,6 +25,7 @@ namespace Axiotypic.Learning.GaussianProcesses;
 /// </remarks>
 public sealed class ExactGaussianProcessModel : RegressionModel
 {
+    private const int QueryBlockSize = 64;
     private readonly TrainingSystem _system;
     private readonly ScaledLinearSolution _weights;
     private readonly double[] _targets;
@@ -130,6 +131,33 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     internal TrainingCovariances Covariances => _system.Covariances;
 
+    /// <inheritdoc cref="RegressionModel.Predict"/>
+    /// <param name="features">One query per row.</param>
+    /// <param name="cancellationToken">Stops the calculation, including refinement of a single mean.</param>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public double[] Predict(Tensor<double> features, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
+        var queries = features.AsReadOnlyTensorSpan();
+        var means = new double[ValidateFeatures(queries)];
+        PredictMeans(queries, means, cancellationToken);
+        return means;
+    }
+
+    /// <inheritdoc cref="RegressionModel.PredictInto"/>
+    /// <param name="features">One query per row.</param>
+    /// <param name="destination">Receives one mean per row. Must be disjoint from the features.</param>
+    /// <param name="cancellationToken">Stops the calculation, including refinement of a single mean.</param>
+    /// <exception cref="OperationCanceledException">The destination can be partly written if canceled.</exception>
+    public void PredictInto(in ReadOnlyTensorSpan<double> features, Span<double> destination,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        CheckBuffer(features, ValidateFeatures(features), destination, nameof(destination));
+        PredictMeans(features, destination, cancellationToken);
+    }
+
     /// <summary>Returns the mean and variance of the latent function at each query row.</summary>
     /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
     /// finite.</exception>
@@ -137,7 +165,12 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// is one of the values calculated, so this can happen where the posterior mean and variance are finite. The mean
     /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
-    public GaussianMarginals PredictLatent(Tensor<double> features) => PredictMarginals(features, 0);
+    public GaussianMarginals PredictLatent(Tensor<double> features) => PredictLatent(features, CancellationToken.None);
+
+    /// <inheritdoc cref="PredictLatent(Tensor{double})"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public GaussianMarginals PredictLatent(Tensor<double> features, CancellationToken cancellationToken) =>
+        PredictMarginals(features, 0, cancellationToken);
 
     /// <summary>Returns the mean and variance for a new noisy observation at each query row.</summary>
     /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
@@ -146,13 +179,19 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// is one of the values calculated, so this can happen where the posterior mean and variance are finite. The mean
     /// alone, from <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
-    public GaussianMarginals PredictObservations(Tensor<double> features) => PredictMarginals(features, NoiseVariance);
+    public GaussianMarginals PredictObservations(Tensor<double> features) =>
+        PredictObservations(features, CancellationToken.None);
+
+    /// <inheritdoc cref="PredictObservations(Tensor{double})"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public GaussianMarginals PredictObservations(Tensor<double> features, CancellationToken cancellationToken) =>
+        PredictMarginals(features, NoiseVariance, cancellationToken);
 
     /// <summary>Writes the mean and variance of the latent function at each query row into your own buffers.</summary>
     /// <remarks>
-    /// The values are the same as from <see cref="PredictLatent"/>, but the call creates no arrays for them. An
-    /// <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be partly
-    /// written.
+    /// The values match <see cref="PredictLatent(Tensor{double})"/>. The call creates no arrays for them.
+    /// An <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be
+    /// partly written.
     /// </remarks>
     /// <param name="features">One query per row. The call only borrows them.</param>
     /// <param name="mean">Receives one posterior mean per query row, and has exactly that length.</param>
@@ -161,17 +200,22 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// <exception cref="ArgumentException">The features have another width than the training rows, a value is not
     /// finite, a buffer has the wrong length, or a buffer overlaps the features or the other buffer.</exception>
     /// <exception cref="OverflowException">A result is outside the range of a double, as for
-    /// <see cref="PredictLatent"/>.</exception>
+    /// <see cref="PredictLatent(Tensor{double})"/>.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public int PredictLatentInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance) =>
-        PredictMarginalsInto(features, mean, variance, 0);
+        PredictLatentInto(features, mean, variance, CancellationToken.None);
+
+    /// <inheritdoc cref="PredictLatentInto(in ReadOnlyTensorSpan{double}, Span{double}, Span{double})"/>
+    /// <exception cref="OperationCanceledException">Either buffer can be partly written if canceled.</exception>
+    public int PredictLatentInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance,
+        CancellationToken cancellationToken) => PredictMarginalsInto(features, mean, variance, 0, cancellationToken);
 
     /// <summary>Writes the mean and variance for a new noisy observation at each query row into your own
     /// buffers.</summary>
     /// <remarks>
-    /// The values are the same as from <see cref="PredictObservations"/>, but the call creates no arrays for them. An
-    /// <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be partly
-    /// written.
+    /// The values match <see cref="PredictObservations(Tensor{double})"/>. The call creates no arrays for them.
+    /// An <see cref="ArgumentException"/> leaves both buffers unchanged. After another exception they can be
+    /// partly written.
     /// </remarks>
     /// <param name="features">One query per row. The call only borrows them.</param>
     /// <param name="mean">Receives one posterior mean per query row, and has exactly that length.</param>
@@ -181,10 +225,16 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// <exception cref="ArgumentException">The features have another width than the training rows, a value is not
     /// finite, a buffer has the wrong length, or a buffer overlaps the features or the other buffer.</exception>
     /// <exception cref="OverflowException">A result is outside the range of a double, as for
-    /// <see cref="PredictObservations"/>.</exception>
+    /// <see cref="PredictObservations(Tensor{double})"/>.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
     public int PredictObservationsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean,
-        Span<double> variance) => PredictMarginalsInto(features, mean, variance, NoiseVariance);
+        Span<double> variance) => PredictObservationsInto(features, mean, variance, CancellationToken.None);
+
+    /// <inheritdoc cref="PredictObservationsInto(in ReadOnlyTensorSpan{double}, Span{double}, Span{double})"/>
+    /// <exception cref="OperationCanceledException">Either buffer can be partly written if canceled.</exception>
+    public int PredictObservationsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance,
+        CancellationToken cancellationToken) =>
+        PredictMarginalsInto(features, mean, variance, NoiseVariance, cancellationToken);
 
     /// <summary>
     /// Returns latent means and their full symmetric covariance in query order.
@@ -197,9 +247,15 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// happen where the posterior means and covariances are finite. The means alone, from
     /// <see cref="RegressionModel.Predict"/>, can then succeed.</exception>
     /// <exception cref="InvalidOperationException">A result cannot be calculated to working precision.</exception>
-    public JointGaussianPrediction PredictJointLatent(Tensor<double> features)
+    public JointGaussianPrediction PredictJointLatent(Tensor<double> features) =>
+        PredictJointLatent(features, CancellationToken.None);
+
+    /// <inheritdoc cref="PredictJointLatent(Tensor{double})"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public JointGaussianPrediction PredictJointLatent(Tensor<double> features, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
         var queries = features.AsReadOnlyTensorSpan();
         var count = ValidateFeatures(queries);
         var n = _system.Order;
@@ -210,22 +266,34 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             throw new OverflowException("A joint prediction matrix exceeds the maximum array length.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var means = new double[count];
         var covariance = new double[square];
-        Kernel.Symmetric(queries, covariance);
+        FillPrior(queries, covariance, count, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var solved = new double[rectangle];
-        Span<CrossRefinement> refine = count <= 64 ? stackalloc CrossRefinement[count] : new CrossRefinement[count];
-        PredictBlock(queries, means, solved, refine, covariance, count + 1);
+        Span<CrossRefinement> refine = count <= QueryBlockSize
+            ? stackalloc CrossRefinement[count] : new CrossRefinement[count];
+        for (var start = 0; start < count; start += QueryBlockSize)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var length = Math.Min(QueryBlockSize, count - start);
+            var block = queries.Slice([start..(start + length), 0..]);
+            PredictBlock(block, means.AsSpan(start, length), solved.AsSpan(start * n, length * n),
+                refine.Slice(start, length), covariance.AsSpan(start * (count + 1)), count + 1, cancellationToken);
+        }
+
         var clamped = 0;
         // Cache only within this prediction. A query can occur in many pairs.
         var projections = new QueryProjection?[count];
         var projectionNorms = new double[count];
         for (var i = 0; i < count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var row = solved.AsSpan(i * n, n);
             var diagonal = i * count + i;
             covariance[diagonal] = LatentVariance(queries, i, covariance[diagonal], row,
-                refine[i], ref clamped, out var reduction, projections);
+                refine[i], ref clamped, out var reduction, projections, cancellationToken);
             projectionNorms[i] = ProjectionNorm(row, reduction);
         }
 
@@ -234,42 +302,76 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             var row = solved.AsSpan(i * n, n);
             for (var j = i + 1; j < count; j++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 // A function value with zero posterior variance is deterministic.
                 var value = covariance[i * count + i] == 0 || covariance[j * count + j] == 0
-                    ? 0 : PosteriorCovariance(queries, i, j, covariance[i * count + j],
+                    ? 0 : PosteriorCovariance(queries, i, j, covariance[j * count + i],
                         TensorPrimitives.Dot(row, solved.AsSpan(j * n, n)), projections,
                         LostRange(refine[i]) || LostRange(refine[j]),
-                        projectionNorms[i] * projectionNorms[j]);
+                        projectionNorms[i] * projectionNorms[j], cancellationToken);
                 covariance[i * count + j] = covariance[j * count + i] = value;
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return new JointGaussianPrediction(means, covariance, clamped);
 
         // Another query can lift a lost covariance back into range, even one that is negligible here.
         static bool LostRange(CrossRefinement refine) => refine is CrossRefinement.Projection or CrossRefinement.Covariance;
     }
 
+    private void FillPrior(in ReadOnlyTensorSpan<double> queries, Span<double> covariance, int count,
+        CancellationToken cancellationToken)
+    {
+        if (!cancellationToken.CanBeCanceled || count <= QueryBlockSize)
+        {
+            Kernel.Symmetric(queries, covariance);
+            return;
+        }
+
+        // The full symmetric kernel has no stop point. Only the lower triangle is read before
+        // the posterior replaces both halves, so compute one row of that triangle at a time.
+        for (var i = 0; i < count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var row = covariance.Slice(i * count, i + 1);
+            Kernel.Cross(queries.Slice([i..(i + 1), 0..]), queries.Slice([0..(i + 1), 0..]), row);
+        }
+    }
+
     /// <inheritdoc/>
     protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
     {
-        PredictBlocks(features, destination, default, 0);
+        PredictBlocks(features, destination, default, 0, CancellationToken.None);
     }
 
-    private GaussianMarginals PredictMarginals(Tensor<double> features, double queryNoise)
+    private void PredictMeans(in ReadOnlyTensorSpan<double> queries, Span<double> means,
+        CancellationToken cancellationToken)
+    {
+        PredictBlocks(queries, means, default, 0, cancellationToken);
+        if (!TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)means))
+        {
+            throw new OverflowException("A prediction is outside the finite double range.");
+        }
+    }
+
+    private GaussianMarginals PredictMarginals(Tensor<double> features, double queryNoise,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(features);
+        cancellationToken.ThrowIfCancellationRequested();
         var queries = features.AsReadOnlyTensorSpan();
         var count = ValidateFeatures(queries);
         var means = new double[count];
         var variances = new double[count];
-        var clamped = WriteMarginals(queries, means, variances, queryNoise);
+        var clamped = PredictBlocks(queries, means, variances, queryNoise, cancellationToken);
         return new GaussianMarginals(means, variances, clamped);
     }
 
     private int PredictMarginalsInto(in ReadOnlyTensorSpan<double> features, Span<double> mean, Span<double> variance,
-        double queryNoise)
+        double queryNoise, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var count = ValidateFeatures(features);
         CheckBuffer(features, count, mean, nameof(mean));
         CheckBuffer(features, count, variance, nameof(variance));
@@ -278,7 +380,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             throw new ArgumentException("The variances overlap the means.", nameof(variance));
         }
 
-        return WriteMarginals(features, mean, variance, queryNoise);
+        return PredictBlocks(features, mean, variance, queryNoise, cancellationToken);
     }
 
     private static void CheckBuffer(in ReadOnlyTensorSpan<double> features, int count, ReadOnlySpan<double> buffer,
@@ -295,19 +397,12 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
     }
 
-    // The variances start as the prior variances, which the blocks then reduce.
-    private int WriteMarginals(in ReadOnlyTensorSpan<double> queries, Span<double> means, Span<double> variances,
-        double queryNoise)
-    {
-        Kernel.Diagonal(queries, variances);
-        return PredictBlocks(queries, means, variances, queryNoise);
-    }
-
     private int PredictBlocks(in ReadOnlyTensorSpan<double> queries, Span<double> means,
-        Span<double> variances, double queryNoise)
+        Span<double> variances, double queryNoise, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var n = _system.Order;
-        var blockSize = Math.Min(64, means.Length);
+        var blockSize = Math.Min(QueryBlockSize, means.Length);
         Span<CrossRefinement> refine = stackalloc CrossRefinement[blockSize];
         var workspace = ArrayPool<double>.Shared.Rent(checked(n * blockSize));
         var clamped = 0;
@@ -315,23 +410,31 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         {
             for (var start = 0; start < means.Length;)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var count = Math.Min(blockSize, means.Length - start);
                 var block = queries.Slice([start..(start + count), 0..]);
+                var prior = variances.IsEmpty ? default : variances.Slice(start, count);
+                if (!prior.IsEmpty)
+                {
+                    Kernel.Diagonal(block, prior);
+                }
+
                 PredictBlock(block, means.Slice(start, count), workspace.AsSpan(0, count * n), refine[..count],
-                    variances.IsEmpty ? default : variances.Slice(start, count));
+                    prior, 1, cancellationToken);
                 if (!variances.IsEmpty)
                 {
                     for (var i = 0; i < count; i++)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         var row = workspace.AsSpan(i * n, n);
                         var variance = LatentVariance(block, i, variances[start + i], row,
-                            refine[i], ref clamped, out _);
+                            refine[i], ref clamped, out _, null, cancellationToken);
                         var total = variance + queryNoise;
                         if (queryNoise > 0 && total >= double.MaxValue / 2)
                         {
                             // Rounding the latent variance before adding noise can
                             // move the observation to either side of overflow.
-                            var projection = Project(block, i);
+                            var projection = Project(block, i, null, cancellationToken);
                             total = QueryProjection.Covariance(projection, projection, queryNoise);
                         }
 
@@ -347,22 +450,26 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             ArrayPool<double>.Shared.Return(workspace);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return clamped;
     }
 
     // Store K(query, training) so each right-hand side is contiguous and can be solved in place.
     private void PredictBlock(in ReadOnlyTensorSpan<double> queries, Span<double> means, Span<double> cross,
-        Span<CrossRefinement> refine, ReadOnlySpan<double> prior, int diagonalStride = 1)
+        Span<CrossRefinement> refine, ReadOnlySpan<double> prior, int diagonalStride,
+        CancellationToken cancellationToken)
     {
         var n = _system.Order;
         Kernel.CrossForPrediction(queries, _system.Rows, _weights, cross, means, refine, prior.IsEmpty, _minimumCrossMagnitude);
         if (!prior.IsEmpty)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             ProjectBlock(cross, refine);
         }
 
         for (var i = 0; i < means.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var row = cross.Slice(i * n, n);
             if (refine[i] == CrossRefinement.None)
             {
@@ -378,7 +485,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             {
                 // Rebuild the cross terms from the original features. A flagged
                 // mean-only row can contain an unrepresentable covariance.
-                means[i] = CheckResult(_system.RefineMean(queries, i, _targets, _targetNormPower));
+                means[i] = CheckResult(_system.RefineMean(queries, i, _targets, _targetNormPower, cancellationToken));
             }
         }
     }
@@ -579,7 +686,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         double.IsNormal(squaredNorm) ? Math.Sqrt(squaredNorm) : DenseMatrix.Norm(row);
 
     private double PosteriorCovariance(in ReadOnlyTensorSpan<double> queries, int i, int j, double prior,
-        double reduction, QueryProjection?[]? projections, bool refine, double projectionBound = 0)
+        double reduction, QueryProjection?[]? projections, bool refine, double projectionBound,
+        CancellationToken cancellationToken)
     {
         var residual = prior - reduction;
         // Errors in the triangular solves can rotate nearly orthogonal projections.
@@ -598,12 +706,13 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             return 0;
         }
 
-        var first = Project(queries, i, projections);
-        var second = i == j ? first : Project(queries, j, projections);
+        var first = Project(queries, i, projections, cancellationToken);
+        var second = i == j ? first : Project(queries, j, projections, cancellationToken);
         return CheckResult(QueryProjection.Covariance(first, second));
     }
 
-    private QueryProjection Project(in ReadOnlyTensorSpan<double> queries, int row, QueryProjection?[]? cache = null)
+    private QueryProjection Project(in ReadOnlyTensorSpan<double> queries, int row, QueryProjection?[]? cache,
+        CancellationToken cancellationToken)
     {
         if (cache?[row] is { } cached)
         {
@@ -611,8 +720,8 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
 
         QueryProjection projection = _affine is var (linear, constant)
-            ? new AffineProjection(_system, linear, constant, queries, row)
-            : new KernelProjection(_system, queries, row);
+            ? new AffineProjection(_system, linear, constant, queries, row, cancellationToken)
+            : new KernelProjection(_system, queries, row, cancellationToken);
         if (cache is not null)
         {
             cache[row] = projection;
@@ -623,7 +732,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
 
     private double LatentVariance(in ReadOnlyTensorSpan<double> queries, int index, double prior,
         ReadOnlySpan<double> solved, CrossRefinement refine, ref int clamped, out double reduction,
-        QueryProjection?[]? projections = null)
+        QueryProjection?[]? projections, CancellationToken cancellationToken)
     {
         reduction = TensorPrimitives.Dot(solved, solved);
         if (NoiseVariance == 0)
@@ -664,7 +773,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         }
 
         var variance = PosteriorCovariance(queries, index, index, prior, reduction, projections,
-            refine == CrossRefinement.Projection);
+            refine == CrossRefinement.Projection, 0, cancellationToken);
         if (variance >= 0)
         {
             return variance;

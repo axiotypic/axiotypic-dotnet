@@ -19,6 +19,7 @@ public sealed class SavedRunTests
         "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
         "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b"},
         "request":{"seed":"4101","grid":{"groups":["A","B","C"],"values":[8,10,12],"trialsPerCell":10}},
+        "environment":{"library":"0.25.0","runtime":".NET 11.0.1","operatingSystem":"Ubuntu 24.04.5 LTS","architecture":"x64","vectorBits":256},
         "notes":[],
         "outcomes":[{"method":"wald","status":"succeeded","effects":[{"estimand":"B-A-at-12","kind":"maximumLikelihood",
         "estimate":1.239,"level":0.95,"lower":-0.452,"upper":2.93,"details":[{"name":"standardError","value":0.863}]}],
@@ -37,6 +38,7 @@ public sealed class SavedRunTests
         "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
         "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
         "randomizedMethods":["nuts"],"evidence":"Other schools and other pupils"}},
+        "environment":{"library":"0.25.0","runtime":".NET 11.0.1","operatingSystem":"Ubuntu 24.04.5 LTS","architecture":"x64","vectorBits":256},
         "notes":[{"code":"streamOverlap","message":"OVERLAP","method":"nuts"},
         {"code":"suspectedReuse","message":"REUSE"}],
         "outcomes":[{"method":"wald","status":"canceled","effects":[],"details":[]},
@@ -55,6 +57,7 @@ public sealed class SavedRunTests
         "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
         "randomizedMethods":["nuts"],"evidence":"Other schools and other pupils",
         "planChange":{"plan":{"array":"earlierPlan"},"kind":"plannedAmendment","reason":"A wider prior"}}},
+        "environment":{"library":"0.25.0","runtime":".NET 11.0.1","operatingSystem":"Ubuntu 24.04.5 LTS","architecture":"x64","vectorBits":256},
         "notes":[{"code":"planChanged","message":"CHANGED"}],
         "outcomes":[{"method":"wald","status":"canceled","effects":[],"details":[]},
         {"method":"nuts","status":"notAttempted","effects":[],"details":[]}]}
@@ -110,6 +113,16 @@ public sealed class SavedRunTests
         // The saved request makes the same check again.
         var again = record.Plan.Check(Data(CopyCells), record.Request);
         Assert.Equal(record.Notes.Select(note => note.ToString()), again.Issues.Select(note => note.ToString()));
+    }
+
+    [Fact]
+    public void ALoadedRecordKeepsTheSystemThatMadeIt()
+    {
+        // The words of a later system can be new to this version.
+        var content = s_versionOne.Replace("\"x64\"", "\"later\"", StringComparison.Ordinal).Replace("\"vectorBits\":256", "\"vectorBits\":1024", StringComparison.Ordinal)
+            .Replace("Ubuntu 24.04.5 LTS", "a\\u001b[31mb", StringComparison.Ordinal);
+        Assert.Equal("Axiotypic 0.25.0, .NET 11.0.1, a\\u001B[31mb, later, 1024-bit vectors", Load(Build(content)).Environment.ToString());
+        Assert.Equal(s_environment.ToString(), Load(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "original.v1.run"))).Environment.ToString());
     }
 
     [Theory]
@@ -190,7 +203,7 @@ public sealed class SavedRunTests
 
         // Without the earlier plan, the note about a change has nothing to refer to.
         var start = s_changedPlan.IndexOf(",\"planChange\"", StringComparison.Ordinal);
-        var end = s_changedPlan.IndexOf("}},\"notes\"", StringComparison.Ordinal);
+        var end = s_changedPlan.IndexOf("}},\"environment\"", StringComparison.Ordinal);
         AssertInvalid("InvalidValue", Build(s_changedPlan[..start] + s_changedPlan[end..], PlanText(ReplicateTests.ChangedPlan())));
     }
 
@@ -300,6 +313,7 @@ public sealed class SavedRunTests
         Assert.Equal(record.Notes.Select(Describe), loaded.Notes.Select(Describe));
         Assert.Equal(record.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())),
             loaded.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())));
+        Assert.Equal(s_environment.ToString(), loaded.Environment.ToString());
 
         static (RunIssueCode, string, bool, string?, string?, string?, int?) Describe(RunIssue note) =>
             (note.Code, note.Message, note.IsBlocking, note.Column, note.EstimandId, note.MethodId, note.Row);
@@ -352,6 +366,15 @@ public sealed class SavedRunTests
     [InlineData("UnknownField", "\"notes\":[]", "\"notes\":[],\"rows\":[]")]
     [InlineData("MissingField", "\"notes\":[],", "")]
     [InlineData("InvalidValue", "\"id\":\"study\"", "\"id\":\"\"")]
+    [InlineData("MissingField", "\"library\":\"0.25.0\",", "")]
+    [InlineData("MissingField", ",\"vectorBits\":256", "")]
+    [InlineData("UnknownField", "\"vectorBits\":256", "\"vectorBits\":256,\"user\":\"me\"")]
+    [InlineData("InvalidValue", "\"library\":\"0.25.0\"", "\"library\":\"\"")]
+    [InlineData("InvalidValue", "\"runtime\":\".NET 11.0.1\"", "\"runtime\":\" \"")]
+    [InlineData("InvalidValue", "\"operatingSystem\":\"Ubuntu 24.04.5 LTS\"", "\"operatingSystem\":\"\"")]
+    [InlineData("InvalidValue", "\"architecture\":\"x64\"", "\"architecture\":64")]
+    [InlineData("InvalidValue", "\"vectorBits\":256", "\"vectorBits\":-1")]
+    [InlineData("InvalidValue", "\"vectorBits\":256", "\"vectorBits\":25.6")]
     [InlineData("InvalidValue", "\"rows\":9", "\"rows\":8")]
     [InlineData("InvalidValue", "\"rows\":9", "\"rows\":0")]
     [InlineData("InvalidValue", "rows-v1:883f", "rows-v2:883f")]
@@ -435,6 +458,7 @@ public sealed class SavedRunTests
     public void AGridNeedsNumbersThatItsColumnCanHoldAndTellApart()
     {
         AssertInvalid("InvalidValue", Build(Grid("[8,10,12.5]"), Typed("int32")));
+        AssertInvalid("InvalidValue", Build(Grid("[8,10,9223372036854775808]"), Typed("int64")));
         AssertInvalid("InvalidValue", Build(Grid("[8,10,10.0000001]"), Typed("float32")));
         Assert.Equal(12.1, Load(Build(Grid("[8,10,12.1]"), Typed("float32"))).Request.ExpectedGrid!.Values[2]);
         Assert.Equal(12, Load(Build(s_versionOne, Typed("int32"))).Request.ExpectedGrid!.Values[2]);
@@ -541,6 +565,11 @@ public sealed class SavedRunTests
 
         static IEnumerable<string> Words<T>() where T : struct, Enum => Enum.GetValues<T>().Select(SavedWord.Of);
     }
+
+    // The system in every record here, so that the bytes of a file do not depend on the computer that runs the tests.
+    private static readonly RunEnvironment s_environment = new("0.25.0", ".NET 11.0.1", "Ubuntu 24.04.5 LTS", "x64", 256);
+
+    private static RunRecord Finish(BoundAnalysis bound, params MethodOutcome[] outcomes) => RunRecordTests.Finish(bound, s_environment, outcomes);
 
     private static RunRecord Example()
     {

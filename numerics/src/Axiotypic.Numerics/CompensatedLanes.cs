@@ -9,9 +9,9 @@ using System.Runtime.Intrinsics.X86;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Compensated sums and products evaluated for several independent results at once, one per vector lane.
-/// Each lane rounds the same values in the same order as the scalar code it replaces, so the bits do not
-/// depend on the vector width.
+/// Compensated sums and products across vector lanes. <see cref="Combine"/> keeps each result in one lane
+/// and preserves the scalar rounding order. <see cref="Dot"/> combines lanes, so its last bits can depend
+/// on the vector width.
 /// </summary>
 internal static class CompensatedLanes
 {
@@ -90,7 +90,7 @@ internal static class CompensatedLanes
         return j;
     }
 
-    /// <summary>Gets Σᵢ xᵢ yᵢ with a rounding error that does not grow with the length.</summary>
+    /// <summary>Gets Σᵢ xᵢ yᵢ with compensation for rounding when adding blocks of products.</summary>
     /// <remarks>
     /// A plain sum rounds after each term. If a long column repeats a value, every rounding can go the same way, and
     /// the error then grows with the number of rows. Here each step first adds up at most eight products in pairs, which

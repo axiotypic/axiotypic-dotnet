@@ -47,6 +47,28 @@ internal static class ParetoLeaveOneOut
     internal static int TailSize(int n, double efficiency)
         => (int)Math.Floor(Math.Min(n / 5.0, 3 * Math.Sqrt(n / efficiency)));
 
+    // Predictions or parameters can differ between draws with the same ratio. Share their fitted mass equally
+    // so the arbitrary sort order within a tie cannot affect the estimate. LOO itself only needs the total.
+    internal static void AverageTies(ReadOnlySpan<double> sorted, Span<double> tail)
+    {
+        for (var i = 0; i < tail.Length;)
+        {
+            var end = i + 1;
+            var total = tail[i];
+            while (end < tail.Length && sorted[i] == sorted[end])
+            {
+                total += tail[end++];
+            }
+
+            if (end > i + 1)
+            {
+                tail[i..end].Fill(total / (end - i));
+            }
+
+            i = end;
+        }
+    }
+
     // A common Pareto fit for both LOO and sequential importance sampling. The input
     // is sorted in decreasing ratio order. Tail weights are relative to the raw maximum.
     internal static (double Shape, double[] Tail) FitTail(ReadOnlySpan<double> negativeLogRatios, double efficiency)

@@ -187,7 +187,7 @@ execution. A second formula language would create a second set of semantics to t
 | Owner | Proposed public types | Responsibility |
 | --- | --- | --- |
 | Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
 | Axiotypic.Numerics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
 | Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
@@ -330,10 +330,19 @@ static ReportedEffect Create(
 RunStatus Status { get; }
 string RowFingerprint { get; }
 string? ObservedCellFingerprint { get; }   // Null if the plan has no grid
+RunEnvironment Environment { get; }
 bool MethodSucceeded(string methodId);
 ReportedEffect Effect(string methodId, string estimandId);
 void Save(Stream destination, SavedFileLimits? limits = null);
 static RunRecord Load(Stream source, SavedFileLimits? limits = null);
+
+// RunEnvironment
+static RunEnvironment Current { get; }
+string LibraryVersion { get; }   // With the commit, if the build knew it
+string Runtime { get; }
+string OperatingSystem { get; }
+string Architecture { get; }
+int VectorBits { get; }   // 0 if .NET used no vectors
 ```
 
 `AnalysisPlan` is immutable. Each `With…` returns a copy with one more part and checks IDs with ordinal comparison. It
@@ -897,6 +906,9 @@ rule that uses it.
 - **Provenance.** Record the library build and source revision, consumer code revision and dirty state if supplied, .NET
   SDK and runtime, OS, CPU architecture, numerical backend, JIT or AOT, worker settings and the dependency lockfile
   reference. Capture values once per run. Machine paths and user names add privacy risk and little scientific value.
+  `RunEnvironment` holds what the library can find out itself. It also has the vector width, because a sum with wider
+  vectors adds its numbers in another order. It leaves out JIT or AOT, because
+  `RuntimeFeature.IsDynamicCodeCompiled` is also false under the JIT if a project sets `PublishAot`.
 
 - **Identity.** Retain separate digests for canonical plan bytes, original input bytes when available, the realized
   design including denominators, offsets and group codes, and the scoring target without predictors. Associate the named

@@ -420,11 +420,12 @@ let original =
     RunRecord.Load file
 
 for outcome in original.Outcomes do
+    let name = System.Text.Json.JsonEncodedText.Encode(outcome.MethodId)
     match outcome.Status with
     | MethodStatus.Succeeded ->
         let effect = original.Effect(outcome.MethodId, "B-A-at-12")
-        printfn $"{outcome.MethodId}: {effect.Estimate} from {effect.Lower} to {effect.Upper}"
-    | status -> printfn $"{outcome.MethodId}: {status}. {outcome.Reason}"
+        printfn $"{name}: {effect.Estimate} from {effect.Lower} to {effect.Upper}"
+    | status -> printfn $"{name}: {status}. {outcome.Reason}"
 ```
 
 - **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of the
@@ -433,6 +434,9 @@ for outcome in original.Outcomes do
 - **Two fingerprints say which rows a study had.** `RowFingerprint` changes with any key, value or order of rows.
   `ObservedCellFingerprint` leaves out the keys and the order. If two studies have the same one, look for a copy. Two
   independent studies can also have equal counts by chance.
+- **`Environment` says what made the record.** It has the version of the library, the version of .NET, the operating
+  system, the kind of processor and the width of its vectors. The same calculation can give other last digits if one of
+  these differs. If your own numbers differ from a record, compare its `Environment` with `RunEnvironment.Current` first.
 - **Keep a record as private as the data.** It has no rows. With a small study, someone can still try each possible count
   until a fingerprint matches.
 - **A record from someone else can have control characters in its names.** A reason and the text of a set of values show

@@ -67,6 +67,28 @@ public sealed class DistancesTests
     }
 
     [Fact]
+    public void NormalSumOfSubnormalSquaresKeepsTheLowBits()
+    {
+        // Each square loses a quarter of double.Epsilon. Together those lost bits are representable.
+        const int length = 1024;
+        var difference = Math.ScaleB(1 + Math.ScaleB(1, -22), -516);
+        var norm = 32 * difference;
+        var x = Enumerable.Repeat(difference, length).ToArray();
+        var y = new double[length];
+        foreach (var metric in new[] { DistanceMetric.Euclidean, DistanceMetric.SquaredEuclidean })
+        {
+            var expected = metric == DistanceMetric.Euclidean ? norm : norm * norm;
+            Assert.Equal(expected, Distances.Between(x, y, metric));
+
+            // Enough pairs for the vectorized path, with each input row repeated.
+            var cross = new double[16 * 16];
+            Distances.Cross(new ReadOnlyTensorSpan<double>(x, [16, length], [0, 1]),
+                new ReadOnlyTensorSpan<double>(y, [16, length], [0, 1]), cross, metric);
+            Assert.All(cross, value => Assert.Equal(expected, value));
+        }
+    }
+
+    [Fact]
     public void SquaredNormKeepsRepresentableSumOfTinySquares()
     {
         var x = Enumerable.Repeat(Math.ScaleB(1.0, -540), 64).ToArray();

@@ -28,10 +28,10 @@ public static partial class SampleShape
     /// </para>
     /// </remarks>
     /// <param name="sample">The values, in any order.</param>
-    /// <param name="count">The number of dots. It can be more than the number of values.</param>
+    /// <param name="count">The number of dots, from 1 to <see cref="Array.MaxLength"/>.</param>
     /// <param name="method">How to estimate each quantile.</param>
     /// <exception cref="EmptySequenceException">The sample is empty.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is not positive, or
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is outside its range, or
     /// <paramref name="method"/> is not a named method.</exception>
     public static double[] QuantileDots<T>(
         ReadOnlySpan<T> sample, int count, QuantileMethod method = QuantileMethod.Linear)
@@ -39,20 +39,11 @@ public static partial class SampleShape
     {
         EmptySequenceException.ThrowIfEmpty(sample);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Array.MaxLength);
         Stats.ValidateQuantileMethod(method);
 
-        // Cut the sample into two parts for each dot. Every second cut is the middle of a share. A cut keeps its
-        // probability as a fraction, so one that falls on a value is exact.
-        using var buffer = new PooledBuffer<double>(checked((2 * count) - 1));
-        var cuts = buffer.Values;
-        Stats.Quantiles<T, double>(sample, cuts, method);
-
         var dots = new double[count];
-        for (var i = 0; i < dots.Length; i++)
-        {
-            dots[i] = cuts[2 * i];
-        }
-
+        Stats.WriteQuantileDots(sample, dots, method);
         return dots;
     }
 

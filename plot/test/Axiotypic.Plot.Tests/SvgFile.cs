@@ -41,7 +41,7 @@ internal sealed record SvgFile(string[] Layers, string[] Colors, PointD[] Points
         return element.Name.LocalName == "path";
     }
 
-    private static PointD[] ReadPart(string part)
+    internal static PointD[] ReadPart(string part)
     {
         return [.. part.Split('L').Select(point => point.Split(' ')).Select(pair => new PointD(Number(pair[0]), Number(pair[1])))];
     }

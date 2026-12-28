@@ -110,6 +110,34 @@ public sealed class PairsBootstrapTests
     }
 
     [Fact]
+    public void RoundingInEachResponseIsDiscountedByItsLeverage()
+    {
+        // The columns are perpendicular to (1, 1, -1), so I - H projects onto that vector.
+        // Each diagonal of I - H is therefore 1/3. None of the responses is a whole number.
+        var design = new DesignMatrixBuilder().Continuous("x", [1, 0, 1]).Continuous("z", [0, 1, 1]).Build();
+        double[] responses = [0.125, 0.25, 0.5];
+        var spec = new RegressionSpec(design, Response.Gaussian(responses), Link.Identity);
+        var sizes = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow().GetRoundedSizes();
+        for (var i = 0; i < responses.Length; i++)
+        {
+            Assert.Equal(responses[i] / 3, sizes[i], 1e-15);
+        }
+    }
+
+    [Fact]
+    public void ASaturatedGaussianFitReportsFailedDeleteOneFits()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0, 1]).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([1, 2]), Link.Identity);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+        var result = PairsBootstrap.ConfidenceIntervals(fit, 20, 7,
+            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(2, result.FailedJackknife);
+        Assert.All(result.Jackknife, row => Assert.Equal(FitStatus.RankDeficient, row.Status));
+        Assert.All(result.Intervals, interval => Assert.True(double.IsNaN(interval.Lower) && double.IsNaN(interval.Upper)));
+    }
+
+    [Fact]
     public void MissingCategoryFailsInPlaceIncludingDeleteOneFits()
     {
         var design = new DesignMatrixBuilder().Intercept()

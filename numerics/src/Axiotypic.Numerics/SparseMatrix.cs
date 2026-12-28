@@ -182,20 +182,28 @@ public static class SparseMatrix
             throw new NumericsArgumentException("The matrix has too many rows or columns.", nameof(matrix));
         }
 
-        // With no rows, the scratch storage below would be for a row that does not exist.
         var offsets = new int[rows + 1];
         if (rows == 0 || columns == 0)
         {
             return new SparseMatrix<T>(columns, offsets, [], []);
         }
 
-        using var scratch = new PooledBuffer<T>(columns);
+        // A zero column stride repeats one value across a row, so counting it needs neither a copy nor a scan.
+        var repeated = matrix.Strides[1] == 0;
+        using var lanes = repeated ? default : new MatrixLanes<T>(matrix, reread: false);
         var count = 0L;
         for (var i = 0; i < rows; i++)
         {
-            foreach (var value in TensorViews.ReadLane(matrix, [i, 0], 1, scratch.Values))
+            if (repeated)
             {
-                count += value != T.Zero ? 1 : 0;
+                count += matrix[i, 0] != T.Zero ? columns : 0;
+            }
+            else
+            {
+                foreach (var value in lanes.Get(i))
+                {
+                    count += value != T.Zero ? 1 : 0;
+                }
             }
 
             if (count > Array.MaxLength)
@@ -208,10 +216,26 @@ public static class SparseMatrix
 
         var columnIndices = new int[count];
         var values = new T[count];
-        var next = 0;
         for (var i = 0; i < rows; i++)
         {
-            var row = TensorViews.ReadLane(matrix, [i, 0], 1, scratch.Values);
+            var next = offsets[i];
+            if (next == offsets[i + 1])
+            {
+                continue;
+            }
+
+            if (repeated)
+            {
+                values.AsSpan(next, columns).Fill(matrix[i, 0]);
+                for (var j = 0; j < columns; j++)
+                {
+                    columnIndices[next + j] = j;
+                }
+
+                continue;
+            }
+
+            var row = lanes.Get(i);
             for (var j = 0; j < row.Length; j++)
             {
                 if (row[j] != T.Zero)

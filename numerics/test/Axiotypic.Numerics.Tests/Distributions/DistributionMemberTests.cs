@@ -37,7 +37,7 @@ public sealed class DistributionMemberTests
                 else
                 {
                     Assert.True(
-                        density < 1.0 ? logDensity < -690.0 : logDensity > 690.0,
+                        density >= 0.0 && (density < 1.0 ? logDensity < -690.0 : logDensity > 690.0),
                         $"{name} at {x:R}: {logDensity:R} does not suit a density of {density:R}.");
                 }
             }
@@ -87,7 +87,7 @@ public sealed class DistributionMemberTests
     [Fact]
     public void LogDensity_WhereTheDensityIsOutOfRange_IsFinite()
     {
-        // The references are mpmath's. The density itself is zero or infinite at each of these.
+        // The references are mpmath's. The density itself is extremely small or overflows.
         Check(-800.9189385332047, NormalDistribution.Standard, 40);
         Check(712.8824402949494, new NormalDistribution(0, 1e-310), 0);
         Check(713.5755874755095, new HalfNormalDistribution(1e-310), 0);

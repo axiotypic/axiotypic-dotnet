@@ -13,11 +13,16 @@ internal sealed partial class PanelPreparation
         where T : notnull
     {
         var horizontal = data.Kind == MarkKind.RangeX;
+        var band = data.Kind == MarkKind.Band;
+        var positionReader = band ? NumberReader.Find<TPosition>() : null;
+        var previousRow = -1;
         var reader = NumberReader.Find<T>();
         var sources = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
         var omitted = ImmutableArray.CreateBuilder<int>();
         var runs = FindRuns(data.Positions.Values.Length, Complete);
-        var position = (horizontal ? _y : _x).Bind(layer.Key!, data.Positions, runs);
+        var position = band
+            ? _x.BindLinear(layer.Key!, data.Positions, runs)
+            : (horizontal ? _y : _x).Bind(layer.Key!, data.Positions, runs);
         var scale = horizontal ? _x : _y;
         var lower = scale.BindLinear(layer.Key!, data.Lower, runs);
         var upper = scale.BindLinear(layer.Key!, data.Upper, runs);
@@ -42,6 +47,21 @@ internal sealed partial class PanelPreparation
             }
 
             // Compare in the original type, even when two integers have the same nearest double.
+            if (positionReader is not null && positionReader.IsFinite(data.Positions.Values[row]))
+            {
+                // Keep the order across a gap as well. A later run must not fold back over an earlier one.
+                if (previousRow >= 0 && Comparer<TPosition>.Default.Compare(data.Positions.Values[previousRow], data.Positions.Values[row]) >= 0)
+                {
+                    faults.Add(new(
+                        PlotDiagnosticCode.InvalidData,
+                        string.Create(CultureInfo.InvariantCulture,
+                            $"Band positions must increase. Check row {row} of layer '{Preparation.Shorten(layer.Key!)}'."),
+                        key, layer.Key, "x", row));
+                }
+
+                previousRow = row;
+            }
+
             var low = data.Lower.Values[row];
             var high = data.Upper.Values[row];
             if (reader is not null && reader.IsFinite(low) && reader.IsFinite(high) && Comparer<T>.Default.Compare(low, high) > 0)

@@ -339,13 +339,19 @@ public sealed class InterpolationCalculusTests
                 y[i] = y[i - 1] + (rng.NextDouble() - 0.3) * Math.Pow(10, -8 * rng.NextDouble());
             }
 
+            if (repeat % 2 == 0)
+            {
+                y[4] = y[3];
+            }
+
             var curve = Interpolation.Pchip(x, y);
             for (var i = 1; i < x.Length; i++)
             {
                 double[] points = [x[i - 1], Math.BitIncrement(x[i - 1]), .. Enumerable.Range(1, 30).Select(
                     j => x[i - 1] + (x[i] - x[i - 1]) * (j / 31.0)), Math.BitDecrement(x[i])];
+                var direction = Math.Sign(y[i] - y[i - 1]);
                 Assert.All(curve.Derivative(points),
-                    slope => Assert.NotEqual(-Math.Sign(y[i] - y[i - 1]), Math.Sign(slope)));
+                    slope => Assert.True(slope == 0 || Math.Sign(slope) == direction));
             }
         }
     }
@@ -374,7 +380,7 @@ public sealed class InterpolationCalculusTests
     [InlineData(1e15)]
     public void Integral_KeepsItsDigitsFarFromZero(double origin)
     {
-        // Seconds or milliseconds since 1970 are this far from zero. Subtracting the origin from a limit is exact.
+        // These offsets model timestamps in seconds, milliseconds or microseconds. Subtracting the origin is exact.
         var cubic = Interpolation.CubicSpline(Shift([0, 1, 2, 3, 4]), [0, 1, 8, 27, 64]);
         var line = Interpolation.Linear(Shift([0, 1, 2]), [0, 1, 2]);
         var pchip = Interpolation.Pchip(Shift([0, 1, 2]), [0, 1, 1]);

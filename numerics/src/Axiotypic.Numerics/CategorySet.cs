@@ -75,7 +75,7 @@ public static class CategorySet
     internal static ISet<T> CopyStorage<T>(IReadOnlyCategorySet<T> source)
         where T : IEquatable<T>
     {
-        var (equality, sort, isExplicit) = GetComparers(source);
+        var (equality, sort, _) = GetComparers(source);
         if (source.IsOrdered)
         {
             var ordered = new OrderedCategories<T>(source.Count, equality);
@@ -102,7 +102,8 @@ public static class CategorySet
         }
 
         var copy = new HashSet<T>(source, equality);
-        if (isExplicit && copy.Count != source.Count)
+        // Default equality can also merge values when the source hides its comparer.
+        if (copy.Count != source.Count)
         {
             throw MergedCategories();
         }

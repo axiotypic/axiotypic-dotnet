@@ -118,6 +118,8 @@ public sealed class ColumnStatisticsTests
     [InlineData(1e150, 1e-20)]
     [InlineData(1e10, 1e-150)]
     [InlineData(1e-10, 1e-150)]
+    [InlineData(1e300, 1e-150)]
+    [InlineData(1e170, 1e-150)]
     public void Covariance_KeepsSmallProductsBesideLargeValues(double large, double small)
     {
         // Each large value is beside a zero, so only the last two rows count. Both means are zero.
@@ -125,6 +127,19 @@ public sealed class ColumnStatisticsTests
         var expected = 2.0 * small * small / 5.0;
 
         Assert.Equal(1.0, ColumnStatistics.CovarianceMatrix(table)[0, 1] / expected, Tolerance);
+    }
+
+    [Fact]
+    public void Covariance_KeepsTheMeanOfOffsetsTooSmallAfterScaling()
+    {
+        // Only the last row contributes to the dot product. Its x is also the sum of the first column.
+        double[] x = [1e300, -1e300, 1e-150];
+        double[] y = [1, 1, 4];
+        var tensor = ColumnStatistics.CovarianceMatrix(CreateTable(x, y));
+        var series = ColumnStatistics.CovarianceMatrix([Series.Create(x), Series.Create(y)]);
+
+        Assert.Equal(1.0, tensor[0, 1] / 1e-150, Tolerance);
+        Assert.Equal(tensor[0, 1], series[1, 0]);
     }
 
     [Fact]

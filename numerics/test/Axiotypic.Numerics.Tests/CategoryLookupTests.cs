@@ -64,6 +64,34 @@ public sealed class CategoryLookupTests
     }
 
     [Fact]
+    public void CheckingAnExternalOrderDoesNotScanTheSetForEachPosition()
+    {
+        int[] keys = [.. Enumerable.Range(0, 100)];
+        var categories = new OrderedKeys(keys);
+        var lookup = new CategoryLookup<int>(categories, keys);
+
+        Assert.Equal(keys, lookup.Keys);
+        Assert.InRange(categories.Scans, 1, 2);
+        Array.Reverse(keys);
+        Assert.Throws<ArgumentException>("keys", () => new CategoryLookup<int>(categories, keys));
+    }
+
+    [Fact]
+    public void ExtendingWithKnownKeysDoesNotAllocate()
+    {
+        var lookup = new CategoryLookup<string>(["A", "B"], StringComparer.OrdinalIgnoreCase);
+        string[] keys = ["a", "B", "b"];
+        Assert.Same(lookup, lookup.Extend(keys));
+
+        var before = AllocationCounter.Start();
+        var result = lookup.Extend(keys);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Same(lookup, result);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void AListedMissingCategoryIsRejectedBeforeCheckingTheOrder()
     {
         var categories = new CategorySet<double> { 1, double.NaN };
@@ -112,5 +140,22 @@ public sealed class CategoryLookupTests
         var readOnly = new ReadOnlyCategorySet<string>(["b", "a"]);
         Assert.Equal(0, new CategoryLookup<string>(mutable, ["a", "b"]).IndexOf("a"));
         Assert.Equal(1, new CategoryLookup<string>(readOnly, ["a", "b"]).IndexOf("b"));
+    }
+
+    // IndexOf on the interface scans from the first key on each call.
+    private sealed class OrderedKeys(int[] keys) : SortedSet<int>(keys),
+        IReadOnlyCategorySet<int>, ICategorySetComparerProvider<int>
+    {
+        public bool IsEmpty => Count == 0;
+        public bool IsOrdered => true;
+        public int Scans { get; private set; }
+
+        IEqualityComparer<int> ICategorySetComparerProvider<int>.Comparer => EqualityComparer<int>.Default;
+
+        IEnumerator<int> IEnumerable<int>.GetEnumerator()
+        {
+            Scans++;
+            return GetEnumerator();
+        }
     }
 }

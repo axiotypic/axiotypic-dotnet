@@ -20,7 +20,7 @@ def solve(name, objective, derivative, start, lower, upper):
                             options=dict(gtol=1e-11, ftol=1e-15, maxiter=3000, maxls=80))
     gradient = derivative(fit.x)
     projected = fit.x - np.clip(fit.x - gradient, lower, upper)
-    if not fit.success or np.linalg.norm(projected, np.inf) > 1e-6:
+    if not (fit.success and np.linalg.norm(projected, np.inf) <= 1e-6):
         raise ValueError(f"{name}: {fit.message}, gradient {projected}")
     return dict(name=name, start=start, lower=bounds(lower), upper=bounds(upper),
                 point=fit.x, value=fit.fun, gradient=gradient)

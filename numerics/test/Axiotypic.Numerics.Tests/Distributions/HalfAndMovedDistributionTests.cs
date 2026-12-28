@@ -167,6 +167,19 @@ public sealed class HalfAndMovedDistributionTests
     }
 
     [Fact]
+    public void StudentT_FarFromTheCenterAtASubnormalDistance_HasAFiniteDensity()
+    {
+        // At 2^40 scales the Cauchy density is 1 / (π scale (1 + 2^80)). The one rounds away.
+        var distance = Math.ScaleB(double.Epsilon, 40);
+        var expected = Math.ScaleB(1.0 / Math.PI, 1074 - 80);
+        AssertRelative(expected, new StudentTDistribution(1, 0, double.Epsilon).Density(distance));
+        AssertRelative(2 * expected, new HalfStudentTDistribution(1, double.Epsilon).Density(distance));
+
+        // With a thinner tail the density underflows even after scaling.
+        Assert.Equal(0.0, new StudentTDistribution(100, 0, double.Epsilon).Density(distance));
+    }
+
+    [Fact]
     public void StudentT_WithATinyScale_DoesNotOverflow()
     {
         // With so few degrees of freedom the tail is not small even here. The references are mpmath's. The first value is

@@ -7,7 +7,7 @@ using BenchmarkDotNet.Attributes;
 namespace Axiotypic.Numerics.Benchmarks;
 
 /// <summary>
-/// Decomposes the covariance matrix of three observations for each variable. With two units, half of the variables are
+/// Decomposes the Gram matrix of a design with three times as many rows as columns. With two units, half the columns are
 /// a million times as large as the others, and the library uses Jacobi rotations at every order.
 /// </summary>
 [MemoryDiagnoser]

@@ -19,12 +19,12 @@ internal static class Preparation
         var panels = ImmutableArray.CreateBuilder<PreparedPanel>(figure.Panels.Length);
         foreach (var panel in figure.Panels)
         {
-            var key = string.Create(CultureInfo.InvariantCulture, $"panel-{panels.Count + 1}");
+            var key = figure.PanelKeys[panels.Count];
             panels.Add(new PanelPreparation(key, panel, found).Prepare());
         }
 
         faults = found.DrainToImmutable();
-        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable(), figure.Description, figure.Theme) : null;
+        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable(), figure.Shape, figure.Description, figure.Theme) : null;
     }
 
     /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>

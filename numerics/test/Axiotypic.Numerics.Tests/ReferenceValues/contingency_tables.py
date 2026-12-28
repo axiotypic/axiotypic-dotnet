@@ -202,7 +202,7 @@ def rectangle_entry(index, values):
     x0, x1, y0, y1, correlation = map(mpf, values)
     probability = rectangle(x0, x1, y0, y1, correlation)
     check = rectangle_by_x(x0, x1, y0, y1, correlation)
-    if abs(check / probability - 1) > mpf(10) ** -20:
+    if not abs(check / probability - 1) <= mpf(10) ** -20:
         raise ArithmeticError(f"The two integrals differ for rectangle {values}: {probability} and {check}")
     # JSON has no infinity, so a missing limit is null.
     ends = [None if np.isinf(value) else value for value in values[:4]]

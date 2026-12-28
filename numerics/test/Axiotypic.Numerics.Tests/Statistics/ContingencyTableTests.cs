@@ -18,7 +18,7 @@ public sealed class ContingencyTableTests
     // table is sin(2π(1/3 - 1/4)), which is the sine of 30 degrees.
     private static readonly int[] s_example = [20, 10, 10, 20];
 
-    /// <summary>The name and the function of every statistic.</summary>
+    /// <summary>The name of each statistic in the table.</summary>
     public static TheoryData<string> Statistics => [.. s_statistics.Keys];
 
     private static readonly Dictionary<string, Func<ReadOnlyNumericMatrix<double>, double>> s_statistics = new()
@@ -170,7 +170,7 @@ public sealed class ContingencyTableTests
     }
 
     [Fact]
-    public void EmptyRowOrColumn_MattersOnlyToPhiAndV()
+    public void EmptyRowOrColumn_MakesVUndefinedButLeavesInformationAndPolychoricUnchanged()
     {
         var table = Matrix.Create<int>([9, 4, 2, 3, 8, 7], 2, 3);
         var padded = Matrix.Create<int>([9, 4, 0, 2, 0, 0, 0, 0, 3, 8, 0, 7], 3, 4);

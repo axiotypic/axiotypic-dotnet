@@ -16,7 +16,7 @@ public sealed partial class ModelRanking
     /// <remarks>
     /// The number of draws from each model is its weight times the total, rounded up or down at random. The mix has the
     /// variables that every model predicts and leaves out the others. Predict the same rows in the same order with every
-    /// model. The mix cannot check this unless the elements have names.
+    /// model. Element names must agree wherever supplied. Check the order of unnamed elements yourself.
     /// </remarks>
     /// <exception cref="ArgumentException">
     /// The names are not those of the ranking, or a model has weighted draws. Or the models have no variable in common,
@@ -34,14 +34,24 @@ public sealed partial class ModelRanking
             throw new ArgumentException("The models predict no variable in common.", nameof(predictions));
         }
 
-        for (var k = 1; k < sources.Length; k++)
+        foreach (var template in templates)
         {
-            foreach (var template in templates)
+            var reference = template;
+            var index = 0;
+            for (var k = 1; k < sources.Length; k++)
             {
-                if (Difference(template, sources[k][template.Name]) is { } reason)
+                var candidate = sources[k][template.Name];
+                if (Difference(reference, candidate) is { } reason)
                 {
-                    throw new ArgumentException($"Cannot mix '{template.Name}' from {PlanText.Show(Models[0].Name)} and " +
-                        $"{PlanText.Show(Models[k].Name)}. {reason}", nameof(predictions));
+                    throw new ArgumentException($"Cannot mix {PlanText.Show(template.Name)} from " +
+                        $"{PlanText.Show(Models[index].Name)} and {PlanText.Show(Models[k].Name)}. {reason}", nameof(predictions));
+                }
+
+                // The highest-ranked model may have no labels. Use the first labeled prediction to check the rest.
+                if (reference.Dimension?.HasLabels != true && candidate.Dimension is { HasLabels: true })
+                {
+                    reference = candidate;
+                    index = k;
                 }
             }
         }

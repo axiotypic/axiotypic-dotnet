@@ -58,7 +58,7 @@ public class OdeBenchmarks
         };
         var decay = ScalarDecay();
         CheckSuccess(decay);
-        CheckClose(Math.Exp(-4), decay.FinalValue, decayTolerance);
+        BenchmarkCheck.Near(Math.Exp(-4), decay.FinalValue, decayTolerance);
 
         _solution = DenseOscillator();
         var crossings = ZeroCrossings();
@@ -81,7 +81,7 @@ public class OdeBenchmarks
 
         for (var i = 0; i < crossings.Events.Count; i++)
         {
-            CheckClose((i + 0.5) * Math.PI, crossings.Events[i].Time, Math.Min(oscillatorTolerance, 0.003));
+            BenchmarkCheck.Near((i + 0.5) * Math.PI, crossings.Events[i].Time, Math.Min(oscillatorTolerance, 0.003));
         }
     }
 
@@ -125,16 +125,8 @@ public class OdeBenchmarks
         var (sin, cos) = Math.SinCos(time);
         for (var i = 0; i < state.Length; i += 2)
         {
-            CheckClose(cos, state[i], tolerance);
-            CheckClose(-sin, state[i + 1], tolerance);
-        }
-    }
-
-    private static void CheckClose(double expected, double actual, double tolerance)
-    {
-        if (!(Math.Abs(expected - actual) <= tolerance))
-        {
-            throw new InvalidOperationException("The result differs from the analytical solution.");
+            BenchmarkCheck.Near(cos, state[i], tolerance);
+            BenchmarkCheck.Near(-sin, state[i + 1], tolerance);
         }
     }
 }

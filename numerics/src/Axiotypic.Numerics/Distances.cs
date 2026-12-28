@@ -72,7 +72,8 @@ public static partial class Distances
     }
 
     // The norm can be representable even when its square overflows or underflows.
-    private static bool NeedsScaling(double squares) => !double.IsNormal(squares) && !double.IsNaN(squares);
+    private static bool NeedsScaling(double squares) =>
+        squares <= DenseMatrix.SmallProductSum || double.IsPositiveInfinity(squares);
 
     private static double Difference<T>(T x, T y)
         where T : struct, INumberBase<T>

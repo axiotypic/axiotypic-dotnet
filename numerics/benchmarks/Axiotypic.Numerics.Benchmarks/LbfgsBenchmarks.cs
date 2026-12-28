@@ -43,7 +43,7 @@ public class LbfgsBenchmarks
         return sum / 2;
     }
 
-    private static double ChainedRosenbrock(ReadOnlySpan<double> point, Span<double> gradient)
+    internal static double ChainedRosenbrock(ReadOnlySpan<double> point, Span<double> gradient)
     {
         var sum = 0.0;
         gradient[0] = 0;

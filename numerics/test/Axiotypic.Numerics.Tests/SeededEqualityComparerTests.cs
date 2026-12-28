@@ -136,7 +136,7 @@ public class SeededEqualityComparerTests
     }
 
     [Fact]
-    public void WideTypesThatNoSeriesHolds_AndShareADefaultHash_AreSpread()
+    public void WideValuesThatShareADefaultHash_AreSpread()
     {
         UInt128[] values = [.. s_equalHalves.Select(static bits => new UInt128((ulong)bits, (ulong)bits))];
 

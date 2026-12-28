@@ -29,8 +29,8 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
     }
 
-    // The score and the row log likelihood, less a constant that differs from that of LogKernel. Use it only to compare
-    // values of eta. It costs much less than Evaluate.
+    // The score and the row log likelihood, less a constant. For Poisson counts the constant differs from that of
+    // LogKernel. Use this only to compare values of eta. It costs much less than Evaluate.
     internal static (double Score, double LogLikelihood) Compare(Response response, int index, double eta)
     {
         if (response is PoissonResponse poisson)
@@ -475,7 +475,7 @@ internal sealed class CountSolver
         return Project(initial);
     }
 
-    // The basis times η gives the coefficients of the closest predictor in the column space.
+    // The transpose of the basis times η gives the coefficients of the closest predictor in the column space.
     private double[] Project(ReadOnlySpan<double> predictor)
     {
         var beta = new double[_p];

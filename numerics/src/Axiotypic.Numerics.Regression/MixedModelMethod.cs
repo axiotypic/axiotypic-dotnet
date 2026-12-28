@@ -15,8 +15,8 @@ public enum MixedModelMethod
     /// <summary>First-order Laplace approximation to the marginal count likelihood.</summary>
     Laplace,
     /// <summary>
-    /// Adaptive Gauss–Hermite quadrature of the marginal count likelihood, for one varying block with one column. It is more
-    /// accurate than Laplace if groups have few observations.
+    /// Adaptive Gauss–Hermite quadrature of the marginal count likelihood, for one varying block with one column.
+    /// With several nodes it can be more accurate than Laplace when groups have few observations.
     /// </summary>
     AdaptiveQuadrature,
 }

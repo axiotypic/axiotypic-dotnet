@@ -16,6 +16,19 @@ namespace Axiotypic.Plot.Tests;
 public class GalleryTests
 {
     [Fact]
+    public void IndependentPanels()
+    {
+        var height = Panel.Create(Mark.RangeY([1, 2], [10, 20], [15, 25], caps: false).WithKey("limits"))
+            .WithY(Axis.Linear().WithTitle("Height (cm)"));
+        var mass = Panel.Create(Mark.RangeY([1, 2], [3, 4], [5, 6], caps: false).WithKey("limits"))
+            .WithY(Axis.Linear().WithTitle("Mass (g)"));
+        var time = Plots.Line([1, 2], [7, 9]).WithY(Axis.Linear().WithTitle("Time (s)"));
+        var figure = Figure.Grid(2, 2, height, mass, null, time).WithTitle("Measurements");
+
+        Compare("grid", figure, Gallery.grid());
+    }
+
+    [Fact]
     public void FittedLine()
     {
         int[] x = [0, 1, 10];
@@ -73,6 +86,19 @@ public class GalleryTests
         var figure = Figure.Single(Panel.Create(ranges.WithKey("limits"), estimates)).WithTitle("Estimates by stage");
 
         Compare("ranges", figure, Gallery.ranges());
+    }
+
+    [Fact]
+    public void BandWithAMissingBound()
+    {
+        var x = Column.Copy<int>([0, 1, 2, 3, 4]);
+        var lower = Column.FromNullable<int>([1, 2, null, 2, 1]);
+        var upper = Column.Copy<int>([5, 6, 99, 6, 5]);
+        var band = Mark.Band(x, lower, upper).WithKey("limits").WithOpacity(0.5);
+        var line = Mark.Line(x, Column.Copy<int>([3, 4, 5, 4, 3]));
+        var figure = Figure.Single(Panel.Create(band, line)).WithTitle("Range over time");
+
+        Compare("band", figure, Gallery.band());
     }
 
     [Fact]

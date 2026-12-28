@@ -123,7 +123,7 @@ public sealed class GaussianProcessConditionTests
         var query = new double[2 * (rows + 1)];
         query[rows - 1] = query[2 * rows] = 1;
         (query[rows], query[2 * rows + 1]) = (e, -e);
-        var prediction = model.PredictJointLatent(Tensor.Create(query, [2, rows + 1]));
+        var prediction = model.PredictJointLatent(Tensor.Create(query, [2, rows + 1]), Token);
         Assert.Equal(1, prediction.Covariance[0, 0] / (e * e), 1e-7);
         Assert.Equal(-1, prediction.Covariance[0, 1] / (e * e), 1e-7);
         Assert.Equal(1, prediction.Covariance[1, 1] / (e * e), 1e-7);

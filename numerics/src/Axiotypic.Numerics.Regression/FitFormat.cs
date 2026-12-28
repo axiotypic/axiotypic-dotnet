@@ -390,7 +390,7 @@ internal static class FitFormat
         return VectorKernels.AllFinite(values.Span) ? values : throw field.Invalid("finite numbers");
     }
 
-    /// <summary>Checks that a matrix is symmetric in every bit but the sign of zero.</summary>
+    /// <summary>Checks exact symmetry, treating both signs of zero as equal and all NaNs as equal.</summary>
     internal static void CheckSymmetric(SavedField field, ReadOnlySpan<double> values, int p)
     {
         for (var i = 0; i < p; i++)

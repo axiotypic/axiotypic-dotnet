@@ -637,8 +637,7 @@ public class NaIntTests
         Assert.True(success);
         Assert.Equal(sizeof(int), bytesWritten);
 
-        // Verify the bytes represent 42
-        var result = BitConverter.ToInt32(buffer);
+        var result = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(buffer);
         Assert.Equal(42, result);
     }
 
@@ -862,7 +861,7 @@ public class NaIntTests
         Assert.False(NaInt<int>.TryParse(sentinelStr, NumberStyles.Integer, null, out _));
 
         _ = Assert.Throws<OverflowException>(() => NaInt<int>.TryConvertFromChecked(int.MaxValue, out _));
-        _ = Assert.Throws<OverflowException>(() => CreateCheckedCore<NaInt<int>, int>(int.MaxValue));
+        _ = Assert.Throws<OverflowException>(() => NaScalarsMath.CreateChecked<NaInt<int>, int>(int.MaxValue));
         Assert.True(NaInt<int>.TryConvertFromSaturating(int.MaxValue, out var saturated));
         Assert.Equal(NaInt<int>.MaxValue, saturated);
         Assert.True(NaInt<int>.TryConvertFromSaturating((long)int.MaxValue, out var saturatedLong));
@@ -873,19 +872,12 @@ public class NaIntTests
         var valid = new NaInt<int>(42);
         Assert.True(NaInt<int>.TryConvertFromChecked(valid, out var fromChecked));
         Assert.Equal(valid, fromChecked);
-        Assert.Equal(valid, CreateCheckedCore<NaInt<int>, int>(42));
+        Assert.Equal(valid, NaScalarsMath.CreateChecked<NaInt<int>, int>(42));
         Assert.Equal(42, int.CreateChecked(valid));
         Assert.True(NaInt<int>.TryConvertFromSaturating(NaInt<int>.Na, out var fromSaturating));
         Assert.True(fromSaturating.IsNa);
         Assert.True(NaInt<int>.TryConvertFromTruncating(valid, out var fromTruncating));
         Assert.Equal(valid, fromTruncating);
-    }
-
-    private static TDest CreateCheckedCore<TDest, TSource>(TSource value)
-        where TDest : INumberBase<TDest>
-        where TSource : INumberBase<TSource>
-    {
-        return TDest.CreateChecked(value);
     }
 
     [Fact]

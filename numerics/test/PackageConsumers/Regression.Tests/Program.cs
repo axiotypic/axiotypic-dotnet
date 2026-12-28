@@ -11,7 +11,7 @@ using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.
-// Every expected value is an exact fraction near 1, so this absolute tolerance allows for rounding only.
+// The expected values lie between 0 and 6 and are exactly representable.
 const double Tolerance = 1e-12;
 
 // The shared Gaussian test in docs/statistical-modelling-plan.md.

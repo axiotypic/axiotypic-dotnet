@@ -59,15 +59,11 @@ public class SeriesMetadataTests
     [Fact]
     public void WithName_DoesNotThrow_WhenCategoriesGetterWasTouched_ButSeriesIsNonCategorical()
     {
-        // Regression: accessing .Categories on a non-categorical series lazily creates
-        // an empty CategorySet<T> in the backing field. Passing that empty set to the
-        // ctor would trip the non-empty-set validation ("no series element is in the
-        // set") even though the caller is only changing Name. The builder should
-        // normalize the empty lazy set to null when forwarding.
+        // Reading Categories creates an empty set. Renaming must still leave IsCategorical false.
         var series = new Series<int>([1, 2, 3]);
-        _ = series.Categories; // force lazy init to an empty CategorySet<T>
+        _ = series.Categories;
 
-        var renamed = series.WithName("x"); // must not throw
+        var renamed = series.WithName("x");
 
         Assert.Equal("x", renamed.Name);
         Assert.False(renamed.IsCategorical);
@@ -76,8 +72,6 @@ public class SeriesMetadataTests
     [Fact]
     public void WithValueLabels_DoesNotThrow_WhenCategoriesGetterWasTouched_ButSeriesIsNonCategorical()
     {
-        // Same regression: WithValueLabels forwards _categories through the ctor and
-        // would otherwise throw on the empty lazy set.
         var series = new Series<int>([1, 2, 3]);
         _ = series.Categories;
 
@@ -85,7 +79,7 @@ public class SeriesMetadataTests
         {
             { 1, "one" }
         };
-        var updated = series.WithValueLabels(labels); // must not throw
+        var updated = series.WithValueLabels(labels);
 
         Assert.Same(labels, updated.ValueLabels);
         Assert.False(updated.IsCategorical);
@@ -228,13 +222,10 @@ public class SeriesMetadataTests
     [Fact]
     public void ReadOnly_WithName_DoesNotThrow_WhenCategoriesGetterWasTouched_ButSeriesIsNonCategorical()
     {
-        // Same regression as Series<T>: accessing .Categories lazily creates an empty
-        // ReadOnlyCategorySet<T>; forwarding it through the ctor must not throw when
-        // the caller is only changing Name.
         var series = new ReadOnlySeries<int>([1, 2, 3]);
         _ = series.Categories;
 
-        var renamed = series.WithName("x"); // must not throw
+        var renamed = series.WithName("x");
 
         Assert.Equal("x", renamed.Name);
         Assert.False(renamed.IsCategorical);
@@ -250,7 +241,7 @@ public class SeriesMetadataTests
         {
             { 1, "one" }
         };
-        var updated = series.WithValueLabels(labels.AsReadOnly()); // must not throw
+        var updated = series.WithValueLabels(labels.AsReadOnly());
 
         _ = Assert.Single(updated.ValueLabels);
         Assert.False(updated.IsCategorical);
@@ -280,8 +271,6 @@ public class SeriesMetadataTests
         Assert.False(uncategorized.IsCategorical);
     }
 
-    // -------- ReadOnlySeries<T>.WithValueLabels --------
-
     [Fact]
     public void ReadOnly_WithCategories_Validates_Against_New_Set()
     {
@@ -289,6 +278,8 @@ public class SeriesMetadataTests
 
         _ = Assert.Throws<NumericsArgumentException>(() => series.WithCategories([1, 2]));
     }
+
+    // -------- ReadOnlySeries<T>.WithValueLabels --------
 
     [Fact]
     public void ReadOnly_WithValueLabels_Returns_NewInstance_With_UpdatedLabels()

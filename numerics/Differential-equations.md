@@ -143,11 +143,11 @@ step short enough for the fastest part, even after that part has settled. Otherw
 The solve can then need far more steps than the shape of the solution suggests, and stop with `StepLimit` or
 `EvaluationLimit`.
 
-A long or rapidly changing problem can reach the same limits without being stiff. To tell them apart, solve a shorter
-range twice, the second time with both tolerances 100 times smaller. If accuracy decides the step size, RK45 needs about
-2.5 times as many steps. If the number of steps hardly changes, and `MaxStep` is not holding it, the problem is stiff. A
-mildly stiff problem can give either answer, because stiffness decides the step size at loose tolerances and accuracy
-decides it at tight ones. Robertson's chemical reactions are a standard example of a very stiff problem.
+A long or rapidly changing problem can reach the same limits without being stiff. As a check, solve a shorter range
+twice, the second time with both tolerances 100 times smaller. If accuracy decides the step size, RK45 typically needs
+about 2.5 times as many steps. If the solver still takes many small steps and the count hardly changes, check
+`MaxStep` and consider stiffness. On a mildly stiff problem, stability can decide the step size at loose tolerances
+and accuracy at tight ones. Robertson's chemical reactions are a standard example of a very stiff problem.
 
 ```csharp
 using Axiotypic.Numerics.DifferentialEquations;
@@ -172,6 +172,9 @@ var final = Ode.Solve(reactions, 0, [1, 0, 0], 1000, raised); // Converged, afte
 ```
 
 ```fsharp
+open System
+open Axiotypic.Numerics.DifferentialEquations
+
 let reactions = OdeFunction(fun _ y dy ->
     dy[0] <- -0.04 * y[0] + 1e4 * y[1] * y[2]
     dy[2] <- 3e7 * y[1] * y[1]
@@ -200,9 +203,9 @@ one contiguous state per requested time, in caller order, into a disjoint destin
 reached are rejected. The solution can be sampled concurrently with independent destinations. At extreme magnitudes an
 interpolated value can overflow even when both endpoints are finite.
 
-Dense output keeps about 48 bytes per component for each accepted step. Set `DenseOutput = false` to discard each
-step's polynomial after locating events. Only the initial and final times can then be queried. The solver still stores
-a state snapshot for each event it records.
+Dense output stores 48 bytes per component plus 16 bytes for the step length and endpoint time per accepted step,
+before storage overhead. Set `DenseOutput = false` to discard each step's polynomial after locating events. Only the
+initial and final times can then be queried. The solver still stores a state snapshot for each event it records.
 
 ## F# example
 

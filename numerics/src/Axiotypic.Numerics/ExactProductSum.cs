@@ -15,6 +15,18 @@ internal struct ExactProductSum
     private BigInteger _sum;
     private int _exponent;
 
+    // Either difference can overflow even when the slope fits.
+    internal static double Slope(double x0, double x1, double y0, double y1) =>
+        Difference(y1, y0).GetSum(Difference(x1, x0));
+
+    internal static ExactProductSum Difference(double left, double right)
+    {
+        var difference = new ExactProductSum();
+        difference.AddProduct(left, 1);
+        difference.AddProduct(right, -1);
+        return difference;
+    }
+
     // Accumulate x * y * 2^exponent exactly, using the finest spacing seen so far.
     internal void AddProduct(double x, double y, int exponent = 0)
     {
