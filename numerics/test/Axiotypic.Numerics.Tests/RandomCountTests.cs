@@ -47,12 +47,6 @@ public sealed class RandomCountTests
         Assert.Throws<OverflowException>(() => rng.NextPoisson(int.MaxValue));
     }
 
-    private sealed class ScriptedSource(params ulong[] words) : RandomSource
-    {
-        private int _index;
-        public override ulong NextUInt64() => words[_index++];
-    }
-
     [Theory]
     [InlineData(0, 0.1)]
     [InlineData(0, 9.99)]

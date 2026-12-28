@@ -130,19 +130,21 @@ public sealed class RandomSourceTests
     public void Fill_KeepsTheValuesDrawnBeforeACallersSourceThrows()
     {
         var words = new ulong[4];
-        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words(1, 2, 3).Fill(words.AsSpan()));
+        _ = Assert.Throws<IndexOutOfRangeException>(() => new ScriptedSource(1, 2, 3).Fill(words.AsSpan()));
         Assert.Equal([1, 2, 3, 0], words);
 
         var halves = new uint[4];
-        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words((2UL << 32) | 1).Fill(halves.AsSpan()));
+        _ = Assert.Throws<IndexOutOfRangeException>(() => new ScriptedSource((2UL << 32) | 1).Fill(halves.AsSpan()));
         Assert.Equal([1, 2, 0, 0], halves);
 
         var doubles = new double[4];
-        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words(1UL << 63, 1UL << 62).Fill(doubles.AsSpan()));
+        _ = Assert.Throws<IndexOutOfRangeException>(
+            () => new ScriptedSource(1UL << 63, 1UL << 62).Fill(doubles.AsSpan()));
         Assert.Equal([0.5, 0.25, 0, 0], doubles);
 
         var singles = new float[4];
-        _ = Assert.Throws<IndexOutOfRangeException>(() => new Words((1UL << 63) | (1UL << 30)).Fill(singles.AsSpan()));
+        _ = Assert.Throws<IndexOutOfRangeException>(
+            () => new ScriptedSource((1UL << 63) | (1UL << 30)).Fill(singles.AsSpan()));
         Assert.Equal([0.25f, 0.5f, 0, 0], singles);
     }
 
@@ -163,7 +165,7 @@ public sealed class RandomSourceTests
     [Fact]
     public void UniformDraws_IncludeZeroButExcludeOne()
     {
-        var rng = new Words(0, ulong.MaxValue, 0, ulong.MaxValue);
+        var rng = new ScriptedSource(0, ulong.MaxValue, 0, ulong.MaxValue);
         Assert.Equal(0, rng.NextDouble());
         Assert.Equal(double.BitDecrement(1), rng.NextDouble());
         Assert.Equal(0, rng.NextSingle());
@@ -175,7 +177,7 @@ public sealed class RandomSourceTests
     [Fact]
     public void Sampling_RedrawsZeroBeforeTakingAQuantile()
     {
-        var rng = new Words(0, 1, 1UL << 63, ulong.MaxValue);
+        var rng = new ScriptedSource(0, 1, 1UL << 63, ulong.MaxValue);
         Assert.Equal(0.0, NormalDistribution.Standard.Sample(rng));
         Assert.True(double.IsFinite(NormalDistribution.Standard.Sample(rng)));
     }
@@ -184,12 +186,12 @@ public sealed class RandomSourceTests
     public void BoundedDraws_RejectIncompleteIntervalsAndSupportExtremeBounds()
     {
         // Draws of zero fall in the rejection region for these non-power-of-two bounds.
-        var small = new Words(0xffff_ffff_0000_0000);
+        var small = new ScriptedSource(0xffff_ffff_0000_0000);
         Assert.Equal(9, small.NextInt32(10));
-        var large = new Words(0, ulong.MaxValue);
+        var large = new ScriptedSource(0, ulong.MaxValue);
         Assert.Equal(ulong.MaxValue - 1, large.NextUInt64(ulong.MaxValue));
 
-        var extremes = new Words(1, 1, ulong.MaxValue);
+        var extremes = new ScriptedSource(1, 1, ulong.MaxValue);
         Assert.Equal(int.MinValue, extremes.NextInt32(int.MinValue, int.MaxValue));
         Assert.Equal(long.MinValue, extremes.NextInt64(long.MinValue, long.MaxValue));
         Assert.Equal(long.MaxValue - 1, extremes.NextInt64(long.MinValue, long.MaxValue));
@@ -223,7 +225,7 @@ public sealed class RandomSourceTests
         // Reading the next word shows that the draw took no more words than it needed.
         void Check(uint expected, params ulong[] words)
         {
-            var rng = new Words(words);
+            var rng = new ScriptedSource(words);
             Assert.Equal(expected, rng.NextUInt32(bound));
             Assert.Equal(next, rng.NextUInt32());
         }
@@ -234,7 +236,7 @@ public sealed class RandomSourceTests
     [Fact]
     public void BoundedUInt32_DrawsAgainAfterEachRejectedWord()
     {
-        var rng = new Words(0x1999999a_00000000, 0x12345678_66666667);
+        var rng = new ScriptedSource(0x1999999a_00000000, 0x12345678_66666667);
         Assert.Equal(4u, rng.NextUInt32(10));
         Assert.Equal(0x12345678u, rng.NextUInt32());
     }
@@ -243,7 +245,7 @@ public sealed class RandomSourceTests
     public void BoundedUInt64_UsesTheSmallestWordAndPreservesTheSavedHalf()
     {
         const ulong width = 1UL << 32;
-        var rng = new Words(0x12345678_ffffffffUL, ulong.MaxValue);
+        var rng = new ScriptedSource(0x12345678_ffffffffUL, ulong.MaxValue);
 
         // Exactly 2^32 outcomes use the low half. One more requires a full word.
         Assert.Equal(width - 1, rng.NextUInt64(width));
@@ -254,7 +256,7 @@ public sealed class RandomSourceTests
     [Fact]
     public void EmptyDrawsAndSingletonRanges_ConsumeNoWords()
     {
-        var rng = new Words();
+        var rng = new ScriptedSource();
         rng.Fill(Span<ulong>.Empty);
         rng.Fill(Span<uint>.Empty);
         rng.Fill(Span<float>.Empty);
@@ -273,7 +275,7 @@ public sealed class RandomSourceTests
     public void Bootstrap_PropagatesMissingValuesPerReplicateAndKeepsDrawing()
     {
         NaInt<int>[] sample = [NaInt<int>.Na, 42];
-        var rng = new Words(0, ulong.MaxValue);
+        var rng = new ScriptedSource(0, ulong.MaxValue);
         var means = Bootstrap.Mean(sample, 2, rng);
         Assert.True(double.IsNaN(means[0]));
         Assert.Equal(42, means[1]);
@@ -284,7 +286,7 @@ public sealed class RandomSourceTests
     [Fact]
     public void InvalidArguments_AreRejectedBeforeDrawing()
     {
-        var rng = new Words();
+        var rng = new ScriptedSource();
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Philox(-1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => new Pcg64Dxsm(-1));
         _ = Assert.Throws<ArgumentOutOfRangeException>(() => rng.NextUInt64(0));
@@ -326,13 +328,5 @@ public sealed class RandomSourceTests
                 value = _next++;
             }
         }
-    }
-
-    // A finite script also fails a test if a sampler consumes too many words.
-    private sealed class Words(params ulong[] words) : RandomSource
-    {
-        private int _index;
-
-        public override ulong NextUInt64() => words[_index++];
     }
 }
