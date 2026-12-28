@@ -5,9 +5,9 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 /// <summary>Detect a zero of a continuous function, optionally stopping integration there.</summary>
 /// <remarks>
-/// Each accepted step brackets at most one root per function. Reduce MaxStep to separate crossings. An undirected event
-/// that is zero at the initial time occurs there. A directed one takes its direction from the sign at the end of the
-/// first accepted step.
+/// The solver detects at most one crossing per function per step. Reduce MaxStep to separate crossings.
+/// An undirected initial zero counts immediately. A directed initial zero needs a nonzero value at the first
+/// accepted endpoint to establish direction. Later endpoint zeros count only on arrival.
 /// </remarks>
 public sealed record OdeEvent(OdeEventFunction Function, OdeEventDirection Direction = OdeEventDirection.Any,
     bool IsTerminal = false);
