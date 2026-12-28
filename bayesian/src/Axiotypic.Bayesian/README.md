@@ -1922,6 +1922,50 @@ continues at the same point in the stream. It copies supplied positions without 
 Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
 starting positions leaves the assignment unchanged.
 
+### Follow a recorded fit
+
+Give `NutsSampler.SampleRecorded` a fresh `SamplingProgress` for each run. The call stays synchronous. If your
+application needs to stay responsive, queue the call once and read the monitor on a display timer. The overload
+requires all five arguments. Pass `null` for random starts and `CancellationToken.None` if you do not need to stop.
+
+Here `starts` is an array of vectors, one per chain. Copy both levels before queuing if the caller may change them
+while the job waits. The sampler takes its own copy when the call starts. Keep the compiled model available until
+the task ends. A custom target must support concurrent evaluation if several workers can run.
+
+```csharp
+var progress = new SamplingProgress(options.Chains);
+var owned = Array.ConvertAll(starts, row => (double[])row.Clone());
+var work = Task.Run(() => NutsSampler.SampleRecorded(compiled, options, owned, progress, token),
+    CancellationToken.None);
+var snapshot = progress.Read(); // A display timer can repeat this call.
+var run = await work;
+```
+
+In an F# task expression:
+
+```fsharp
+let progress = SamplingProgress(options.Chains)
+let owned = Array.map Array.copy starts
+let sample () = NutsSampler.SampleRecorded(compiled, options, owned, progress, token)
+let work = Task.Run(sample, CancellationToken.None)
+let snapshot = progress.Read() // A display timer can repeat this call.
+let! run = work
+```
+
+The examples pass the caller's `token` to the sampler. They let the queue start the call even if the caller has
+already requested a stop. Otherwise the queue could skip the call and leave the monitor in `Waiting`. To stop,
+cancel the source of `token` and await the original task. A target evaluation already in progress can delay the stop.
+
+`snapshot.Chains[i]` gives the latest `Phase`, completed `Warmup` transitions and `Retained` draws for chain `i`.
+Chains start in `Waiting`, then report `Warmup`, `Sampling` and `Completed`. They publish in batches. Reads can miss
+updates and counts can lag a stop. A count tells you neither whether the chains have converged nor when they will
+finish. The monitor keeps no draws or starting positions and stays out of the record and replay.
+
+`snapshot.Status` describes the whole run. It changes from `Waiting` to `Running` during setup. The sampler waits
+for all workers before reporting `Completed`, `Failed` or `Canceled`. A rejected start or a worker failure returns a
+failed run. Cancellation throws `OperationCanceledException` with the caller's token. The last counts remain readable
+in either case. Reusing the monitor throws `InvalidOperationException`.
+
 ## Inspect named posterior draws
 
 ```csharp
