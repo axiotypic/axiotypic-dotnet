@@ -76,8 +76,8 @@ public sealed class FrequentistComparison
     /// other than their name, another method or another estimand.
     /// </para>
     /// <para>
-    /// A replication holds no estimate of the first study. This method therefore cannot tell the first record from a later run
-    /// of the same plan on the same rows with the same seed.
+    /// The replication request records the study, revision, fingerprints, plan, seed and which methods started. It keeps no earlier
+    /// estimates, so this check cannot tell two runs apart if they agree on all those facts.
     /// </para>
     /// </remarks>
     /// <param name="original">The record of the first study.</param>

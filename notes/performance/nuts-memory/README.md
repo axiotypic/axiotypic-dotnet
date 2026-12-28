@@ -52,12 +52,11 @@ changing the sampler.
 
 ## Checks on the draws
 
-The [diagnostics](../../../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) help
-separate faster computation from a loss of precision. R-hat compares variation within and between chains. Effective
-sample size (ESS) estimates how many independent draws would give similar precision near the center (bulk) or the
-ends (tails) of the distribution. For the 256-coordinate model, the current sampler delivered a median of 2,443
-effective samples per second with one worker and 6,396 with four. These rates use the smallest bulk ESS over all
-coordinates divided by the median fit time for that seed, including warm-up.
+The [diagnostics](../../../bayesian/Convergence.md) help separate faster computation from a loss of precision. R-hat
+compares variation within and between chains. Effective sample size (ESS) estimates how many independent draws would
+give similar precision near the center (bulk) or the ends (tails) of the distribution. For the 256-coordinate model, the
+current sampler delivered a median of 2,443 effective samples per second with one worker and 6,396 with four. These
+rates use the smallest bulk ESS over all coordinates divided by the median fit time for that seed, including warm-up.
 
 For each model and seed, all four configurations gave identical checksums for the draws, tuning and diagnostics.
 Across the 12 distinct fits, the largest rank-normalized split R-hat was 1.0088, the lowest bulk ESS was 866 and

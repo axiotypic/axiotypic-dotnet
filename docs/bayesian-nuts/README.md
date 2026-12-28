@@ -145,7 +145,7 @@ would need its own evidence on premature convergence and reproducibility across 
 [progress-trial]: ../../bayesian/benchmarks/NutsComparison/Progress.md
 [correction]: https://statmodeling.stat.columbia.edu/2026/09/02/confirmation-bias-in-software-testing-walnutpie-edition/
 [revision]: https://github.com/axiotypic/axiotypic-dotnet/tree/c8899d223c86aa7e3d6a16d9781e36055eb31b3e4b1856b3c74e92b7a4322a18/bayesian
-[sampler]: ../../bayesian/src/Axiotypic.Bayesian/README.md#adapt-the-diagonal-mass-and-run-independent-chains
+[sampler]: ../../bayesian/Sampling.md#adapt-the-diagonal-mass-and-run-independent-chains
 [driver]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
 [trajectory]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
 [warmup]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs

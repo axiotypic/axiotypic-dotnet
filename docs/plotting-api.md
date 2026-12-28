@@ -271,6 +271,16 @@ Each grouped bar table retains the original `category` and `height` columns for 
 `SourceRows` and `OmittedRows`. Counts keep their frequencies and group membership. The summary gives
 the position of each series in the group.
 
+### Stacked bars
+
+Choose `BarLayout.Stacked` to [add the contributions within each category](../plot/samples/StackedBars/).
+The same category rules apply as for grouped bars. The layers accumulate in paint order from zero,
+with separate totals for positive and negative values. Missing pairs contribute nothing.
+
+Each bar or count table also gives the exact `start` and `end` of each segment. Read them with
+`ExactValues` even when a cumulative sum exceeds the range of the original type. The original height
+or count, category and source rows remain available. The summary reports segments and omissions.
+
 ### A histogram that remains inspectable
 
 ```csharp

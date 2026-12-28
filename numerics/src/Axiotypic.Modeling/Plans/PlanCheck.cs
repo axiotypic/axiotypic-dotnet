@@ -34,21 +34,21 @@ public sealed class PlanCheck
     /// <exception cref="InvalidOperationException">The study cannot be bound to the plan. The message can quote the study.</exception>
     public void ThrowIfInvalid()
     {
-        var blocking = Issues.Where(issue => issue.StopsBinding).ToArray();
-        if (blocking.Length == 0)
+        var count = Issues.Count(issue => issue.StopsBinding);
+        if (count == 0)
         {
             return;
         }
 
         var message = new StringBuilder("The study cannot be bound to the plan.");
-        foreach (var issue in blocking.Take(MostInMessage))
+        foreach (var issue in Issues.Where(issue => issue.StopsBinding).Take(MostInMessage))
         {
             message.Append(' ').Append(issue);
         }
 
-        if (blocking.Length > MostInMessage)
+        if (count > MostInMessage)
         {
-            message.Append(CultureInfo.InvariantCulture, $" There are {blocking.Length - MostInMessage} more in Issues.");
+            message.Append(CultureInfo.InvariantCulture, $" There are {count - MostInMessage} more in Issues.");
         }
 
         throw new InvalidOperationException(message.ToString());

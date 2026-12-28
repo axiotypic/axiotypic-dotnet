@@ -1,0 +1,210 @@
+# Read the draws
+
+A fit holds draws of every parameter and named calculation. This guide summarizes them, names their elements and writes
+them to a table or a report. [Check the chains](Convergence.md) before you rely on the numbers.
+
+## Inspect named posterior draws
+
+```csharp
+model.Deterministic("mu", spec.PredictMean(beta));
+model.Deterministic("change", Contrast.Difference(design, 2, 0).Evaluate(beta));
+var posterior = model.Sample(new NutsOptions(Seed: 412) { Chains = 4, Draws = 1000 });
+var coefficients = posterior["beta"];
+var firstChain = coefficients.ChainValues(0);
+double slope = firstChain[100, 1];
+var summary = coefficients.Summary(1, level: 0.9);
+var probability = posterior.Probability(row => row["beta", 1] > 0 && row["mu", 2] > 4);
+```
+
+The example uses `design`, `spec`, `beta` and `model` from the
+[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression). `Model.Sample` compiles a snapshot.
+You can also call `Sample` on a compiled graph. If you already have the raw result from
+`NutsSampler.Sample(compiled, settings)`, call `ToPosterior()` on it to project those same draws without running the
+sampler again. Custom log densities lack the names and transforms needed for this projection. Use their raw positions.
+
+[Posterior][posterior] restores each parameter to its declared scale. `Deterministic` records an expression for
+evaluation once per retained draw. Its nodes are outside the density and gradient unless separately used in a likelihood
+or prior. An invalid output stops projection with the variable, chain, draw and element indices. The raw sampler still
+permits inspection of the underlying positions.
+
+Use `GetDraw(chain, draw)` or `Probability` for joint events. `Keep("beta", "mu")` shares the selected immutable buffers
+and preserves their alignment. Coefficient blocks retain their training schema and column labels. Vector variables
+retain their declared dimension. Sampling diagnostics in `Statistics(chain)`, `Divergences`, `MaximumDepthHits` and
+[`Ebfmi(chain)`](Convergence.md#check-that-the-chains-reach-the-edges) exclude warm-up.
+
+Get a draw from the posterior before reading a scalar or a vector element. Both indexers throw
+`InvalidOperationException` on `default(JointDraw)`. If a draw may be absent, use `JointDraw?` in C# or
+`JointDraw option` in F# and check for a value before indexing.
+
+```csharp
+var draw = posterior.GetDraw(0, 100);
+double change = draw["change"];
+double coefficient = draw["beta", 1];
+```
+
+```fsharp
+let draw = posterior.GetDraw(0, 100)
+let change = draw["change"]
+let coefficient = draw["beta", 1]
+```
+
+| Operation | Axes | Ownership |
+| --- | --- | --- |
+| `v.ChainValues(c)` | draw, element | Borrowed read-only view |
+| `v.CopyDrawsTo(destination)` | chain, draw, element | Caller buffer |
+| `v.CopyDrawsTo(element, destination)` | chain, draw | Caller buffer |
+| `v.ByChain(element)` | One array per chain | Independent copies |
+| `v.Draws(element)` | All draws in chain order | Independent copy |
+| `posterior.CopyWeightsTo(destination)` | chain, draw | Caller buffer |
+
+Keep the element axis even for scalars. The NUTS posterior has uniform weights summing to one.
+`Weights()` exports an independent flat array in the same order as `Draws()`.
+
+## Choose a credible interval
+
+`Summary()` gives a central 90% interval. Its `Lower` and `Upper` are the 5th and 95th percentiles. At other levels the
+two tails still get equal shares of the remaining probability. Ordinary draws use linear interpolation between sorted
+values. Reweighted draws use the weighted empirical distribution without interpolation.
+
+For a skewed distribution, the shortest interval can put more of the remaining probability in one tail. Compare the
+two intervals for the probability of water in the globe example, or ask for an interval for a future count.
+
+```csharp
+var central = fit["p"].Summary(level: 0.5);
+var shortest = fit["p"].ShortestInterval(level: 0.5);
+var hits = model.Simulate(fit, 4)["water"].ShortestInterval();
+```
+
+```fsharp
+let central = fit["p"].Summary(level = 0.5)
+let shortest = fit["p"].ShortestInterval(level = 0.5)
+let hits = model.Simulate(fit, 4UL).["water"].ShortestInterval()
+```
+
+`ShortestInterval` also defaults to 90%. It pools the chains and finds the narrowest closed interval containing at
+least the requested fraction of draws. For 50% of nine draws it needs at least five. After reweighting, it counts
+normalized weight instead and skips zero weights. Both endpoints are observed values, with no interpolation. Among
+equally short intervals it takes the one with the lowest `Lower`.
+
+`CoveredMass` includes every draw tied at either endpoint. For example, if six of ten equally weighted predictions
+are four hits, the shortest 50% interval is [4, 4] and covers 60%. A single interval can span a gap between modes.
+A highest-density set can have separate parts.
+
+Choose the scale before computing the interval. A nonlinear transformation such as a logarithm compresses large
+values more than small ones, so a different group of draws can give the shortest interval on the new scale.
+
+## Name the elements in a summary
+
+A summary shows one line for each element of a parameter or a calculation. Give a `Dimension` a name for each element
+to show those names. A dimension of groups shows the group keys.
+
+```csharp
+var region = new Dimension("region", ["North", "South"]);
+var schoolGroups = GroupIndex.Create(Series.Create(["B", "A", "B"], name: "school"), ["A", "B"]);
+var labeled = new Model();
+labeled.Parameter("rate", new Normal(0, 1), region);
+labeled.Parameter("effect", new Normal(0, 1), Dimension.ForGroups(schoolGroups));
+labeled.Parameter("other", new Normal(0, 1), new Dimension("item", 2));
+var lines = labeled.SamplePrior(draws: 100, seed: 7).Summary();
+// rate[North], rate[South], effect[A], effect[B], other[0], other[1]
+```
+
+- A name cannot be null, blank or repeated. `North` and `north` are two names.
+- Methods such as `Summary(1)` and `Draws(1)` still find an element by its position.
+- Numbers and dates in group keys have the same text in every culture. If you use a key type of your own and two keys
+  give the same text, the summary shows positions for all of them.
+- A saved file keeps the names and the keys.
+- If a calculation has the same names as a parameter or a named calculation in it, or the same group keys, they must be
+  in the same order. Another order gives an error. To change the order of the values, use `Functions.Gather`.
+
+## Read a summary table
+
+`fit.Summary()` prints one row per quantity. To limit the table to one variable, use `fit["rate"].Summaries()`.
+The default central 90% interval runs from the 5th to the 95th percentile. The table uses the draw weights after an
+update. It prints a dash for each unavailable statistic.
+
+- `mean` and `sd` describe the draws. `mcse` estimates the Monte Carlo standard error of the mean. For example, an
+  error of 0.05 calls for two decimal places in the printed mean. The row keeps the unrounded number.
+- `ess bulk` and `ess tail` report effective sample sizes for the center and tails. `rhat` is the rank-normalized
+  R-hat. See [convergence and sampling precision](Convergence.md).
+
+The result is a `SummaryTable`. It implements `IReadOnlyList<ElementSummary>`, so indexing and loops work. If you need
+an array, call `ToArray()` in C# or `Seq.toArray` in F#.
+
+## Write results with other options
+
+`SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck` describe themselves to the writers of
+[Axiotypic.Content](../content/src/Axiotypic.Content/README.md).
+`Console.WriteLine` prints them as plain text in the invariant culture. A writer can fit them to a terminal, write
+Markdown or HTML, put several in one report or use another culture:
+
+```csharp
+using Axiotypic.Content;
+
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = null };
+using var page = new ConsoleContentWriter(Console.Out, options);
+page.WriteHeading(1, "School effects");
+page.Write(fit.CheckSampling());
+page.Write(fit.Summary());
+```
+
+```fsharp
+open Axiotypic.Content
+
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = Nullable())
+use page = new ConsoleContentWriter(Console.Out, options)
+page.WriteHeading(1, "School effects")
+page.Write(fit.CheckSampling())
+page.Write(fit.Summary())
+```
+
+- **Digits.** Each type chooses its own digits, so `MaxDigits` has no effect. In a summary table, the Monte Carlo error
+  sets those of the mean, and the limits of an interval go to a tenth of the standard deviation or finer.
+- **Rows.** `MaxRows` limits the problems of a sampling check and the Pareto k warnings of a calibration report. Both
+  say how many they leave out. A summary table and a ranking show every row.
+
+## Choose quantities
+
+`Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
+in F#. This example uses the `labeled` model from [Name the elements in a summary](#name-the-elements-in-a-summary).
+
+```csharp
+var prior = labeled.SamplePrior(draws: 100, seed: 7);
+var chosen = prior.Quantities.Where(q => q.Variable.Name is "rate" or "effect").ToArray();
+var table = chosen.Summary(new SummaryOptions(0.8, SummaryInterval.Shortest));
+Console.WriteLine(table);
+var frame = table.ToDataFrame();
+var south = prior.Quantities.Single(q => q.Name == "rate[South]");
+double firstDraw = south.ChainValues(0)[0];
+double average = south.Draws().Average();
+```
+
+```fsharp
+let prior = labeled.SamplePrior(draws = 100, seed = 7UL)
+
+let chosen =
+    prior.Quantities
+    |> Seq.filter (fun q -> List.contains q.Variable.Name [ "rate"; "effect" ])
+    |> Seq.toArray
+
+let table = chosen.Summary(SummaryOptions(0.8, SummaryInterval.Shortest))
+printfn "%O" table
+let frame = table.ToDataFrame()
+let south = prior.Quantities |> Seq.find (fun q -> q.Name = "rate[South]")
+let firstDraw = south.ChainValues(0)[ReadOnlySpan [| 0n |]]
+let average = south.Draws() |> Array.average
+```
+
+This table shows the shortest contiguous interval covering at least 80% of the weight. The rows follow the order of
+the selection. `ToDataFrame()` copies every unrounded statistic, including the classic `rHat` and the effective sample
+size for the mean, into a new data frame. Unavailable values are `NaN`.
+
+Each `ElementDraws` has its `Variable`, its position in `Element`, its `Name` and its `Source`, which is the set that you
+took it from. Prior draws, posteriors, updated draws and predictions all have the list.
+
+`ChainValues(chain)` borrows the draws of one chain and never copies them. `Draws()` copies those of every chain. The
+average above counts each draw equally. After an update, multiply each draw by its weight from `Source.Weights()`, which
+has the same order as `Draws()`, and add the products. Leave out any draw with a weight of zero. Its value can be NaN,
+and that would make the whole sum NaN.
+
+[posterior]: src/Axiotypic.Bayesian/Posterior.cs

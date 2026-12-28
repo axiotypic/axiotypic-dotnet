@@ -17,6 +17,9 @@ shows how.
 
 ## Fit and predict in C#
 
+Run [RidgeRegression](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/RidgeRegression)
+to compare ridge with ordinary least squares.
+
 ```csharp
 using Axiotypic.Learning;
 using System.Numerics.Tensors;
@@ -1457,6 +1460,9 @@ unweighted and a weighted delegate. A measure made with `FromRanking` shares the
 A measure with only an unweighted delegate can still use `FitOnly`.
 
 ## Save and load a pipeline
+
+Run [SavedPipeline](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/SavedPipeline)
+to exchange a ridge pipeline between C# and F#.
 
 Save a fitted pipeline to predict in another program or on another day.
 

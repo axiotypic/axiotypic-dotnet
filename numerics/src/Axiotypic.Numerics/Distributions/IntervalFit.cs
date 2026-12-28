@@ -35,32 +35,39 @@ internal static class IntervalFit
         StudentTInference.ValidateLevel(level);
     }
 
-    /// <summary>Gets the middle of a range and half its width, neither of which overflows.</summary>
-    public static (double Center, double HalfWidth) GetCenter(double lower, double upper)
+    /// <summary>Gets the middle of a range without overflow.</summary>
+    public static double GetCenter(double lower, double upper)
     {
         var sum = lower + upper;
-        var width = upper - lower;
-
-        return (double.IsInfinity(sum) ? (0.5 * lower) + (0.5 * upper) : 0.5 * sum,
-            double.IsInfinity(width) ? (0.5 * upper) - (0.5 * lower) : 0.5 * width);
+        return double.IsInfinity(sum) ? (0.5 * lower) + (0.5 * upper) : 0.5 * sum;
     }
 
-    /// <summary>Gets the scale that puts an end of a range at half its width from the center.</summary>
-    /// <param name="halfWidth">Half the width of the range.</param>
-    /// <param name="getDistance">Gets the distance of the ends from the center for a scale.</param>
-    /// <param name="level">The probability of the range, for the exception.</param>
+    /// <summary>Gets the normal or t scale that fits a central range.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The scale is zero or infinite.</exception>
-    public static double GetScale(double halfWidth, Func<double, double> getDistance, double level)
+    public static double GetScale(double lower, double upper, double level, HalfStudentTDistribution? student = null)
     {
-        var distance = getDistance(1.0);
-        var scale = halfWidth / distance;
+        var width = upper - lower;
+        var (distance, units) = GetDistance(level, student);
+        double scale;
 
-        if (!IsInRange(distance))
+        if (width < 2.0 * DoubleConstants.SmallestNormal)
         {
-            // Another scale keeps the distance in range, with all its digits. It is the square of a power of two, so that
-            // no product of the parts is out of range unless the result is.
-            var root = Math.ScaleB(1.0, distance < 1.0 ? 250 : -537);
-            scale = halfWidth * root / getDistance(root * root) * root;
+            // Half the width can round to zero even when the scale is near one.
+            scale = width * units / (2.0 * distance);
+        }
+        else
+        {
+            var halfWidth = double.IsInfinity(width) ? (0.5 * upper) - (0.5 * lower) : 0.5 * width;
+            scale = halfWidth * units / distance;
+
+            if (double.IsInfinity(distance) && student is not null)
+            {
+                // A t quantile can exceed the largest double. Use the smallest scale and split it into
+                // two equal factors to keep the intermediate product in range.
+                var root = Math.ScaleB(1.0, -537);
+                var tiny = new HalfStudentTDistribution(student.DegreesOfFreedom, double.Epsilon);
+                scale = halfWidth * root / tiny.Quantile(level) * root;
+            }
         }
 
         return scale > 0.0 && double.IsFinite(scale)
@@ -69,22 +76,20 @@ internal static class IntervalFit
                 nameof(level), level, "No distribution in the range of a double has this level for these ends.");
     }
 
-    /// <summary>Gets the ends of a range that is the same on both sides of a center.</summary>
-    /// <param name="center">The center.</param>
-    /// <param name="scale">The scale of the distribution.</param>
-    /// <param name="getDistance">Gets the distance of the ends from the center for a scale.</param>
-    public static (double Lower, double Upper) GetRange(double center, double scale, Func<double, double> getDistance)
+    /// <summary>Gets the distance from the center of a standard normal or t distribution, multiplied by units.</summary>
+    public static (double Distance, double Units) GetDistance(double level, HalfStudentTDistribution? student = null)
     {
-        var distance = getDistance(1.0);
+        // At a tiny level the density is flat to double precision. Scale the level before finding the distance
+        // so that even the smallest level retains all its digits.
+        var units = level < 1e-300 ? 1L << 60 : 1.0;
+        var probability = level * units;
+        return (student?.Quantile(probability) ?? NormalFunctions.MagnitudeWithin(probability), units);
+    }
 
-        if (IsInRange(distance))
-        {
-            // The product alone can overflow.
-            return (Math.FusedMultiplyAdd(-distance, scale, center), Math.FusedMultiplyAdd(distance, scale, center));
-        }
-
-        distance = getDistance(scale);
-        return (center - distance, center + distance);
+    /// <summary>Gets both ends even when the product alone overflows.</summary>
+    public static (double Lower, double Upper) GetRange(double center, double scale, double distance)
+    {
+        return (Math.FusedMultiplyAdd(-distance, scale, center), Math.FusedMultiplyAdd(distance, scale, center));
     }
 
     /// <summary>
@@ -179,9 +184,6 @@ internal static class IntervalFit
         return new ArgumentOutOfRangeException(
             nameof(upper), upper, "The ends are too close together, or too far apart, for this distribution.");
     }
-
-    /// <summary>Gets whether a distance is finite and keeps all its digits.</summary>
-    private static bool IsInRange(double distance) => distance > 1e-290 && double.IsFinite(distance);
 
     private static void ValidateEnd(double value, double minimum, double maximum, string name)
     {

@@ -8,8 +8,8 @@ public enum OdeEventDirection
 {
     /// <summary>Detect either direction.</summary>
     Any,
-    /// <summary>Detect a change from negative to positive.</summary>
+    /// <summary>Detect arrival at or above zero from below, or departure from an initial zero to a positive value.</summary>
     Rising,
-    /// <summary>Detect a change from positive to negative.</summary>
+    /// <summary>Detect arrival at or below zero from above, or departure from an initial zero to a negative value.</summary>
     Falling,
 }

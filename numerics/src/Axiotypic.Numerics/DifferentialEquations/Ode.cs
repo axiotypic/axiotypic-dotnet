@@ -41,14 +41,14 @@ public static partial class Ode
 
     /// <summary>Integrate a system from a nonempty initial state. The callback must write all derivatives.</summary>
     /// <remarks>
-    /// Invalid arguments throw before the first call of a function. Inspect the solution status for early termination
-    /// during integration. An exception from the function or from an event propagates to the caller.
+    /// The solver copies the initial state, tolerances and event list and validates them before calling any derivative
+    /// or event function. Callback exceptions propagate to the caller. Inspect the solution status for early termination.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A time is not finite, the length of the interval overflows, or an
     /// option is out of range.</exception>
-    /// <exception cref="ArgumentException">The initial state is empty or holds a value that is not finite, the number of
-    /// absolute tolerances does not match it, or the options hold an invalid event.</exception>
+    /// <exception cref="ArgumentException">The initial state is empty, too large for the workspace or contains a
+    /// non-finite value, the number of absolute tolerances does not match it, or an event is invalid.</exception>
     public static OdeSolution Solve(OdeFunction function, double initialTime, ReadOnlySpan<double> initialState,
         double finalTime, OdeOptions? options = null)
     {
@@ -63,25 +63,27 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(finalTime), "The time and interval length must be finite.");
         }
 
-        if (initialState.IsEmpty || !VectorKernels.AllFinite(initialState))
+        options = Validate(options ?? s_default, initialState.Length, out var events);
+        var stageCount = StageCount(options.Method);
+        // Two states, scratch, the method's stages and, only if needed, the dense polynomial.
+        var width = 3 + stageCount + (options.DenseOutput || events.Length != 0 ? OdeInterpolation.Width : 0);
+        if (initialState.Length > Array.MaxLength / width)
+        {
+            throw new ArgumentException("The system is too large for the solver workspace.", nameof(initialState));
+        }
+
+        var initial = initialState.ToArray();
+        if (initial.Length == 0 || !VectorKernels.AllFinite(initial))
         {
             throw new ArgumentException("Supply at least one component and only finite values.", nameof(initialState));
         }
 
-        options ??= s_default;
-        Validate(options, initialState.Length);
-        if (!options.AbsoluteTolerances.IsEmpty)
-        {
-            options = options with { AbsoluteTolerances = options.AbsoluteTolerances.ToArray() };
-        }
-
-        // Two states, scratch, seven stages and one interpolation block per component.
-        var size = checked((10 + OdeInterpolation.Width) * initialState.Length);
+        var size = width * initial.Length;
         double[]? rented = null;
         Span<double> work = size <= 256 ? stackalloc double[size] : (rented = ArrayPool<double>.Shared.Rent(size));
         try
         {
-            return new Solver(function, initialTime, initialState.ToArray(), finalTime, options).Run(work[..size]);
+            return new Solver(function, initialTime, initial, finalTime, options, events).Run(work[..size], stageCount);
         }
         finally
         {
@@ -92,7 +94,7 @@ public static partial class Ode
         }
     }
 
-    private static void Validate(OdeOptions options, int dimension)
+    private static OdeOptions Validate(OdeOptions options, int dimension, out OdeEvent[] events)
     {
         if (options.Method is < OdeMethod.Euler or > OdeMethod.RK45)
         {
@@ -124,7 +126,14 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(options), "Tolerances must be finite and non-negative.");
         }
 
-        for (var i = 0; i < dimension; i++)
+        // Validate the same snapshots the solver will use, even for caller-backed memory or lists.
+        if (!options.AbsoluteTolerances.IsEmpty)
+        {
+            options = options with { AbsoluteTolerances = options.AbsoluteTolerances.ToArray() };
+        }
+
+        var toleranceCount = options.AbsoluteTolerances.IsEmpty ? 1 : dimension;
+        for (var i = 0; i < toleranceCount; i++)
         {
             var absolute = AbsoluteTolerance(options, i);
             if (!double.IsFinite(absolute) || absolute < 0 || (absolute == 0 && options.RelativeTolerance == 0))
@@ -134,18 +143,29 @@ public static partial class Ode
             }
         }
 
-        ArgumentNullException.ThrowIfNull(options.Events);
-        foreach (var item in options.Events)
+        ArgumentNullException.ThrowIfNull(options.Events, nameof(options));
+        events = options.Events.ToArray();
+        foreach (var item in events)
         {
             if (item?.Function is null || item.Direction is < OdeEventDirection.Any or > OdeEventDirection.Falling)
             {
                 throw new ArgumentException("Supply an event function and a valid direction.", nameof(options));
             }
         }
+
+        return options;
     }
 
     private static double AbsoluteTolerance(OdeOptions options, int i) =>
         options.AbsoluteTolerances.IsEmpty ? options.AbsoluteTolerance : options.AbsoluteTolerances.Span[i];
+
+    private static int StageCount(OdeMethod method) => method switch
+    {
+        OdeMethod.Euler => 1,
+        OdeMethod.Midpoint => 2,
+        OdeMethod.RK4 or OdeMethod.RK23 => 4,
+        _ => 7,
+    };
 
     // A weighted slope can be smaller than the least subnormal even when
     // multiplying it by the time interval gives a normal increment. Shift
@@ -266,24 +286,24 @@ public static partial class Ode
         return VectorKernels.AllFinite(derivative);
     }
 
-    private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options)
+    private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options,
+        OdeEvent[] events)
     {
         private readonly OdeHistory? _history = options.DenseOutput ? new(start, initial.Length) : null;
-        private readonly OdeEventTracker? _events = options.Events.Count == 0
-            ? null : new([.. options.Events], initial.Length);
+        private readonly OdeEventTracker? _events = events.Length == 0 ? null : new(events, initial.Length);
         private int _accepted;
         private int _rejected;
         private int _evaluations;
         private double? _lastErrorNorm;
 
-        internal OdeSolution Run(Span<double> work)
+        internal OdeSolution Run(Span<double> work, int stageCount)
         {
             var n = initial.Length;
             var y = work[..n];
             var next = work.Slice(n, n);
             var scratch = work.Slice(2 * n, n);
-            var stages = work.Slice(3 * n, 7 * n);
-            var coefficients = work[(10 * n)..];
+            var stages = work.Slice(3 * n, stageCount * n);
+            var coefficients = work[((3 + stageCount) * n)..];
             initial.CopyTo(y);
 
             var t = start;
@@ -323,14 +343,8 @@ public static partial class Ode
             }
 
             step = Math.Clamp(step, options.MinStep, options.MaxStep);
-            var calls = options.Method switch
-            {
-                OdeMethod.Euler => 1,
-                OdeMethod.Midpoint => 2,
-                OdeMethod.RK4 => 4,
-                OdeMethod.RK23 => 3,
-                _ => 6,
-            };
+            // Both adaptive methods already have the first slope at the start of each attempt.
+            var calls = adaptive ? stageCount - 1 : stageCount;
             var direction = Math.Sign(target - start);
             // Rounding can move successive grid points apart or together by one spacing of doubles. Adjusting those
             // steps to the bounds would let the grid drift and leave a remainder at the end. Where the spacing is
@@ -370,6 +384,11 @@ public static partial class Ode
                     end = target;
                 }
 
+                if (adaptive && end == t)
+                {
+                    end = direction > 0 ? Math.BitIncrement(t) : Math.BitDecrement(t);
+                }
+
                 // Adding a bound can round in either direction at large time origins.
                 // Move inward by one representable time if the rounded endpoint is outside.
                 if (direction * (end - t) > longest)
@@ -401,7 +420,8 @@ public static partial class Ode
                     ? AdaptiveStep(options.Method, function, t, end, y, next, stages, scratch, options,
                         ref _evaluations, out error)
                     : FixedStep(options.Method, function, t, end, y, next, stages, scratch, ref _evaluations);
-                finite = status == OdeStatus.Converged && VectorKernels.AllFinite(next) && !double.IsNaN(error);
+                // The adaptive endpoint derivative already checked the proposed state.
+                finite = status == OdeStatus.Converged && (adaptive ? !double.IsNaN(error) : VectorKernels.AllFinite(next));
                 if (!finite)
                 {
                     if (!adaptive)
@@ -437,7 +457,7 @@ public static partial class Ode
                             }
                         }
 
-                        step = Math.Max(options.MinStep, Math.Abs(h) * factor);
+                        step = Math.Max(Math.Max(options.MinStep, TimeSpacing(t, target)), Math.Abs(h) * factor);
                         // A retry must have room for a distinct endpoint at or above MinStep.
                         var shorter = direction > 0 ? Math.BitDecrement(end) : Math.BitIncrement(end);
                         step = Math.Min(step, Math.Abs(shorter - t));

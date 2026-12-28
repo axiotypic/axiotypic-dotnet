@@ -227,6 +227,46 @@ public sealed class PlanCheckTests
     }
 
     [Fact]
+    public void RowMessagesShortenTheNameAndKeepTheColumn()
+    {
+        var column = "age-" + new string('x', 10_000);
+        var frame = Frame(Original);
+        frame[1] = Series.Create(Original.Select(_ => double.NaN).ToArray(), name: column);
+        var formula = Formula.Binomial("successes", "trials").On(Formula.Intercept + Formula.Continuous<double>(column));
+        var plan = AnalysisPlan.Create("p", formula).WithUnit(column, "year").WithSample(SampleRule.RequireComplete("cell"))
+            .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With(column, 12d), Profile.Empty.With(column, 10d)));
+        var data = StudyData.FromFrame("s", "v1", frame).WithUnit(column, "year");
+        var issues = plan.Check(data, RunRequest.Original(1)).Issues;
+
+        Assert.Equal(Original.Length, issues.Count);
+        Assert.All(issues, issue =>
+        {
+            Assert.Equal((MissingValue, column), (issue.Code, issue.Column));
+            Assert.Contains("age-", issue.Message, StringComparison.Ordinal);
+        });
+        Assert.InRange(issues.Sum(issue => issue.Message.Length), 1, 500 * issues.Count);
+    }
+
+    [Fact]
+    public void GridMessagesShortenARepeatedGroupLabel()
+    {
+        var label = "arm-" + new string('g', 10_000);
+        var rows = Original.Select(cell => cell with { Group = label }).ToArray();
+        var group = Formula.Categorical("group", levels: [label, "B"]);
+        var formula = Formula.Binomial("successes", "trials").On(Formula.Intercept + Formula.Continuous<double>("age") + group);
+        var plan = AnalysisPlan.Create("p", formula).WithUnit("age", "year")
+            .WithSample(SampleRule.RequireComplete("cell").RequireBinomialGrid("group", "age", "trials"))
+            .WithEstimand(Estimand.LogOddsRatio("e", At(12, label), At(10, label)));
+        var request = RunRequest.Original(1).WithExpectedGrid(BinomialGrid.Create([label], [8], 10));
+        var issues = plan.Check(Data(rows), request).Issues;
+
+        Assert.Equal(2, issues.Count(issue => issue.Code == DuplicateCell));
+        Assert.Equal(6, issues.Count(issue => issue.Code == UnexpectedCell));
+        Assert.All(issues, issue => Assert.Contains("'arm-", issue.Message, StringComparison.Ordinal));
+        Assert.InRange(issues.Sum(issue => issue.Message.Length), 1, 500 * issues.Count);
+    }
+
+    [Fact]
     public void AGridOfNumbersThatShareAHashTakesLinearTime()
     {
         // The default hash of a double is its high half XOR its low half.

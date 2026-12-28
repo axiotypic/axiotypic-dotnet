@@ -214,6 +214,11 @@ series, divide it equally among bar and count layers in paint order. Center each
 of the place for its width. Leave gaps for missing pairs. Reversing the category axis also reverses the order within
 each group. Other marks keep their original positions.
 
+**Stacked bars.** Keep a positive and a negative total for each category in each panel. Add each
+height or count to the appropriate total in exact source units. A zero height leaves the positive
+total unchanged. Include cumulative extremes in automatic and shared limits. Transform and clip
+both ends of each segment after addition. A stack uses the width of a single bar.
+
 **Ranges.** Compare bounds in the source type before reversing axes. Omit incomplete rows from both domains.
 Clip each segment to the endpoint axis. Skip positions outside the other axis. Keep the true ends visible even
 when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds

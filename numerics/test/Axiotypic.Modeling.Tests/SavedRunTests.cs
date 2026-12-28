@@ -7,6 +7,7 @@ using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Testing;
 using static Axiotypic.Modeling.ReplicationStudy;
 using static Axiotypic.Modeling.RunRecordTests;
 
@@ -162,6 +163,25 @@ public sealed class SavedRunTests
         // A run that is not a replay has no field.
         AssertInvalid("InvalidValue", Build(content.Replace("\"replay\":true", "\"replay\":false", StringComparison.Ordinal)));
         AssertInvalid("InvalidValue", Build(content.Replace("\"replay\":true", "\"replay\":1", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AReplayChecksTheRowCountAndBothFingerprints()
+    {
+        Check(Plan(), OriginalRequest, OriginalCells, ReplicationCells);
+        Check(ReplayTests.WithoutAGrid(), RunRequest.Original(1), "\"rows\":9", "\"rows\":8");
+
+        static void Check(AnalysisPlan plan, RunRequest request, string old, string replacement)
+        {
+            var data = Data(Original);
+            var original = Finish(plan.Bind(data, request));
+            // The file alone cannot show that this value disagrees with the rows.
+            var content = Content(Bytes(original)).Replace(old, replacement, StringComparison.Ordinal);
+            var changed = Load(Build(content, PlanText(plan)));
+            var issue = Assert.Single(plan.Check(data, RunRequest.Replay(changed)).Issues);
+            Assert.Equal(RunIssueCode.ReplayRowsChanged, issue.Code);
+            Assert.Throws<ArgumentException>("replay", () => ReplayComparison.Compare(original, changed));
+        }
     }
 
     [Fact]
@@ -509,6 +529,40 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void APopulationNoteNeedsPermissionToExtrapolate()
+    {
+        var target = PopulationTarget.Create("rate", "Census", "visit", PopulationPrediction.ProbabilityPerTrial,
+            new PopulationCell(At(14, "A"), 1));
+        var plan = Plan().WithPopulation(target.AllowExtrapolation());
+        var bytes = Bytes(Finish(plan.Bind(Data(Original), OriginalRequest)));
+        var loaded = Load(bytes);
+        var note = Assert.Single(loaded.Notes);
+        Assert.Equal((RunIssueCode.OutsideObservedRange, "rate", "age", false), (note.Code, note.EstimandId, note.Column, note.IsBlocking));
+        Assert.Equal(bytes, Bytes(loaded));
+
+        AssertInvalid("InvalidValue", Build(Content(bytes), PlanText(Plan().WithPopulation(target))));
+    }
+
+    [Fact]
+    public void SavingStopsBeforeEveryNoteRepeatsALongPopulationName()
+    {
+        var id = new string('x', 32_768);
+        var cells = Enumerable.Repeat(new PopulationCell(At(14, "A"), 1), 256).ToArray();
+        var target = PopulationTarget.Create(id, "Census", "visit", PopulationPrediction.ProbabilityPerTrial, cells);
+        var plan = Plan().WithPopulation(target.AllowExtrapolation());
+        var record = Finish(plan.Bind(Data(Original), OriginalRequest));
+        Assert.Equal(cells.Length, record.Notes.Count);
+
+        // The plan fits. The IDs alone would take 8 MiB if the writer waited for the complete manifest.
+        var limits = new SavedFileLimits { MaxManifestBytes = 128 * 1024 };
+        plan.Save(Stream.Null, limits);
+        using var stream = new MemoryStream();
+        var allocated = AllocationCounter.Allocated(() => Assert.Throws<NotSupportedException>(() => record.Save(stream, limits)));
+        Assert.InRange(allocated, 0, id.Length * cells.Length);
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
     public void AGridNeedsNumbersThatItsColumnCanHoldAndTellApart()
     {
         AssertInvalid("InvalidValue", Build(Grid("[8,10,12.5]"), Typed("int32")));
@@ -602,6 +656,8 @@ public sealed class SavedRunTests
         Assert.Equal(["notAttempted", "succeeded", "failed", "blocked", "canceled"], Words<MethodStatus>());
         Assert.Equal(["maximumLikelihood", "posteriorMean"], Words<EstimateKind>());
         Assert.Equal(["plannedAmendment", "exploratoryAnalysis"], Words<PlanChangeKind>());
+        Assert.Equal(["probabilityPerTrial", "expectedSuccesses"], Words<PopulationPrediction>());
+        Assert.Equal(["fitted", "newGroup", "averageOverGroups"], Words<PopulationGroup>());
         Assert.Equal(
         [
             "planIncomplete", "expectedGridRequired", "expectedGridUnused", "columnUnavailable", "unitMismatch", "missingValue", "duplicateRowKey",

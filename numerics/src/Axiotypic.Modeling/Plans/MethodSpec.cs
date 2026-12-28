@@ -87,7 +87,7 @@ public sealed class MethodSpec
     /// <summary>Copies the method and states which random numbers it draws.</summary>
     /// <remarks>
     /// The method uses run 0 of the operation, and jobs 0 to <paramref name="count"/> minus 1. The seed comes from the
-    /// request, so two studies with different seeds draw different numbers.
+    /// request, so two studies with different seeds use distinct streams.
     /// </remarks>
     /// <param name="operation">The operation that <see cref="PhiloxStreams"/> has for this method.</param>
     /// <param name="count">The number of jobs with a stream of their own, such as the number of chains.</param>

@@ -208,7 +208,7 @@ F# otherwise needs spans or generic numeric conversions. No process-wide registr
 
 These are member signatures in Modeling, grouped by declaring type. Existing types such as `RegressionFormula`,
 `RegressionSpec`, `Contrast`, `Posterior` and `IReadOnlyDataFrame` keep their roles. The two method adapters in the
-examples are the first built-in implementations.
+examples illustrate the implemented Wald method and the proposed Bayesian method.
 
 ```csharp
 // AnalysisPlan
@@ -216,6 +216,7 @@ static AnalysisPlan Create(string id, RegressionFormula formula);
 AnalysisPlan WithUnit(string column, string unit);
 AnalysisPlan WithSample(SampleRule rule);
 AnalysisPlan WithEstimand(Estimand quantity);
+AnalysisPlan WithPopulation(PopulationTarget population);
 AnalysisPlan WithMethod(MethodSpec method);
 PlanCheck Check(StudyData data, RunRequest request);
 BoundAnalysis Bind(StudyData data, RunRequest request);
@@ -224,11 +225,16 @@ static AnalysisPlan Load(Stream source, SavedFileLimits? limits = null);
 
 // Profile
 static Profile Empty { get; }
-Profile With<T>(string name, T value);
+Profile With<T>(string name, T value) where T : notnull, IEquatable<T>;
 
 // Estimand
 static Estimand LogOddsRatio(string id, Profile first, Profile second);
 Estimand AllowExtrapolation();
+
+// PopulationTarget
+static PopulationTarget Create(string id, string source, string unit,
+    PopulationPrediction prediction, params PopulationCell[] cells);
+PopulationTarget AllowExtrapolation();
 
 // SampleRule
 static SampleRule RequireComplete(string keyColumn);
@@ -305,6 +311,7 @@ void ThrowIfInvalid();
 RegressionSpec Specification { get; }
 IReadOnlyList<RunIssue> Notes { get; }
 BoundEstimand Resolve(string id);
+BoundPopulation? Population { get; }
 bool IsBlocked(string methodId);
 AnalysisRun StartRun();
 
@@ -351,14 +358,13 @@ string LibraryVersion { get; }   // With the commit, if the build knew it
 string Runtime { get; }
 string OperatingSystem { get; }
 string Architecture { get; }
-int VectorBits { get; }   // 0 if .NET used no vectors
+int VectorBits { get; }   // 0 if .NET reports no hardware acceleration for vectors
 ```
 
 `AnalysisPlan` is immutable. Each `With…` returns a copy with one more part and checks IDs with ordinal comparison. It
-refuses to replace a unit, a sample rule or an estimand that the plan already has. Freeze arrays, levels,
-keys, profile values and nested settings on construction. A change to a registered plan creates a new revision with its
-parent, author-supplied reason and explicit classification as planned amendment or exploratory analysis. Preserve the
-previous bytes. A local save alone cannot prove preregistration.
+refuses to replace a unit, sample rule, estimand, population or method. Keep the bytes of each registered revision.
+For a replication with a changed plan, record the reason and whether it was a planned amendment or an exploratory
+analysis. A local save alone cannot prove preregistration.
 
 `MethodSpec` holds a stable method ID, a versioned method kind, bounded data-only settings and the estimand IDs to
 evaluate. The method factory produces the settings and its own adapter reads them. The shared layer checks the envelope.
@@ -401,11 +407,9 @@ limits in the plan keep their estimates, and the outcome says that the check fai
 partial draws. Each outcome has the method ID, status, reason, streams, details and effects.
 Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
 
-A `ReportedEffect` includes quantity ID, scale, unit, point statistic, estimate and interval kind, level and bounds. Its
-method-specific detail holds either sampling SE, reference distribution, degrees of freedom and test target, or
-posterior SD, event definition, probability, ESS and Monte Carlo SE. A failed estimate has no numeric value and a typed
-reason. Never treat a posterior SD as a Monte Carlo error. Only summaries, diagnostics and artifact references enter the
-run record.
+A `ReportedEffect` names the estimand and gives the kind of estimate, its value, the interval level and both bounds.
+The plan defines the quantity and input units. `Details` holds method-specific values such as the Wald standard error.
+A failed method records a reason and no effects. Population predictions use `BoundAnalysis.Population` separately.
 
 ### Scientific quantities
 
@@ -434,8 +438,9 @@ transformation, its version and its parameters. Do not infer units from a column
 `RunRequest.Original(seed)` records the first fit. `RunRequest.Replicate(originalRecord, seed, evidence)` carries the
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
 It supplies no coefficients or posterior draws. A plan other than that of the original run gives the blocking issue
-`PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts it. Every method can then run, the record holds both
-plans, and `PlanChanged` holds back each comparison that uses a changed part. `PlanDifference.Find` lists what changed.
+`PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts the change. Stream checks can still block individual
+methods. The record holds both plans, and `PlanChanged` holds back each comparison that uses a changed part.
+`PlanDifference.Find` lists what changed.
 `RunRequest.Replay(record)` restores the original grid and seed. Binding then stops if the plan, the study, its version
 or its ordered rows differ from those of the record. `ReplayComparison.Compare(original, replay, tolerance)` compares
 the new estimates. Prespecify the seed schedule or its derivation before examining outcomes.
@@ -444,9 +449,9 @@ the new estimates. Prespecify the seed schedule or its derivation before examini
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
 column can be any numeric input, such as an age or a dose. `WithExpectedGrid` supplies the protocol’s immutable grid on
 the request. `BinomialGrid.Create` requires nonempty lists of distinct group labels and distinct finite values, plus a
-positive trial count. It copies the inputs and expands their Cartesian product exactly once. Compare pairs by ordinal
-group label and value in the declared unit, independently of row order. Never derive expectations from the frame being
-checked. A valid new cohort may have a different prespecified grid under the same plan.
+positive trial count. It copies the two lists. Binding checks for exactly one row per pair without building the full
+grid. It compares group labels by ordinal equality and values in the declared unit, independently of row order.
+Never derive expectations from the frame being checked. A new cohort may have its own prespecified grid.
 
 An observation key identifies a row. A participant key may repeat across visits. A group key describes dependence, and a
 permutation block describes exchangeability. Treat these roles separately. For resampling, keep source row identity and

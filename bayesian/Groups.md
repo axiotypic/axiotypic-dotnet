@@ -1,0 +1,220 @@
+# Model groups
+
+In a hierarchical model each group has effects of its own, and the groups share a distribution that the fit estimates. A
+small group then borrows information from the others. The first three sections continue the
+[school model](src/Axiotypic.Bayesian/README.md#fit-hierarchical-models).
+
+## Declare group effects
+
+A term such as `(line | school)` declares one block of effects. The terms on its left, here an intercept and a slope,
+are the local design, and set the order of the coefficients. Each block gets one scale prior per column. It can be any
+continuous distribution that gives only positive values, such as `HalfNormal` or `LogNormal`. A single coefficient uses
+`GaussianGroupPrior.Diagonal(new HalfNormal(1))`. For independent intercepts and slopes use
+`Varying(line, school, Covariance.Diagonal)` and `GaussianGroupPrior.Diagonal(new HalfNormal(1), new HalfNormal(0.5))`.
+Give each crossed or nested block its own name and pass all effects to `Observe` in declaration order. Gaussian
+observations also need `standardDeviation:`. The linear predictor includes the offset and all deviations once, before
+the inverse link. To record the log odds of success, use `spec.LinearPredictor(beta, varying: [u])`. `PredictMean` gives
+the probability per trial. `PredictExpectedResponse` gives the expected number of successes. If `Observe` takes
+deviations of your own as `additionalPredictor`, pass them to `LinearPredictor` or `PredictMean` too, because adding
+them after the inverse link gives another value.
+
+For each group the non-centered deviations are `diag(scale) L z`, where the entries of `z` have independent
+standard normal priors. The graph gathers the relevant deviations by key and multiplies by the local columns.
+`school.intercept.effect` and `school.slope.effect` each contain one value per declared group in fitted key order. A
+summary shows the key, such as `school.slope.effect[C]`. With several slopes the names use `slope1`, `slope2` and so on
+in local column order. Corresponding `.scale` and `.z` draws are available.
+
+The [LKJ construction][lkj] uses one logit per partial correlation. `school.correlation.logits` stores these coordinates.
+`school.correlation` stores ordinary correlations in strict lower-triangle row order. With three coefficients the pairs
+are (1,0), (2,0), (2,1). The transformed density includes the Jacobian once. Both prior simulation and NUTS use this
+parameterization.
+
+## Predict for fitted groups
+
+Transform both designs using their training schemas and map each new key through the fitted lookup. Rows for school C
+use the same fitted school deviations within each draw. Simulation generates separate observation noise for each row.
+
+```csharp
+ReadOnlyDataFrame frame = [ReadOnlySeries.Create([0d, 1, -1], name: "age10")];
+var rows = spec.Design.Schema.Transform(frame);
+var local = u.Block.Design.Schema.Transform(frame);
+var keys = (GroupIndex<string>)u.Block.Groups;
+var future = u.ForRows(local, keys.Map(["C", "A", "C"]));
+model.Outcome("next", spec, rows, beta, varying: [future], trials: [10, 12, 10]);
+var means = model.PredictExpectedResponse(fit)["next"];
+var simulated = model.Simulate(fit, seed: 456)["next"];
+```
+
+Call `ForRows` explicitly for a new population design even when an intercept-only block keeps its original local design
+and membership. A predictor that doubles as a grouping must match the mapped keys on every row. The mapping rejects
+missing or unseen keys. Adding observations for genuinely new groups requires [an explicit update model](Updates.md). A
+plain prediction without the group terms is rejected. For reusable components, pass `model.Scope("school")` into an
+ordinary method. Nested scopes qualify parameter and output names on the same model. [The F# example][design-graph]
+checks a component against the diagonal formula, and [the C# tests][hierarchical-tests] compare a correlated component
+with the formula and the independent two-slope fixture.
+
+## Predict for previously unseen groups
+
+Use `ForPrediction` to mix existing and new schools in the same outcome. Reuse the
+transformed `rows` and `local` designs above. School A is fitted and school D is new.
+
+```csharp
+var schools = u.ForPrediction<string>(local, ["D", "A", "D"]);
+model.OutcomeWithNewGroups("future", spec, rows, beta, [schools], trials: [10, 12, 10]);
+var expected = model.PredictExpectedResponseWithNewGroups(fit, seed: 456)["future"];
+var counts = model.Simulate(fit, seed: 456)["future"];
+```
+
+For each joint prior or posterior draw, school A uses its stored deviations. School D gets one fresh intercept and
+slope using that draw's scales and correlation factor. The first and third rows share this pair even though their ages
+differ. Other outcomes registered with the same `GroupEffect` reuse the pair for D. Separate blocks draw independently,
+including crossed groupings. Supply one mapping per block in formula order.
+
+`PredictExpectedResponseWithNewGroups` gives expected success counts conditional on the simulated deviations.
+`Simulate` with the same seed reuses the deviations and adds independent observation noise. Average over draws
+with their weights to estimate the mean across possible new groups. If any outcome needs a new deviation, seedless
+`PredictExpectedResponse` rejects the request. A declared but unused level already has a fitted coordinate.
+Missing keys remain invalid and the fitted comparer determines which keys are equivalent.
+
+Prediction adds no parameters or evidence. To learn from observed counts at D, use [an update model](Updates.md) or
+refit. The [F# test][fsharp-tests] registers the same kind of outcome in a named scope using `Step.ofFunc`.
+
+## Which group does the rate describe?
+
+In QuickStart, each draw gives a pair of population parameters, the average log odds `m` and the spread `s`. A group
+with deviation `z` has success probability `p = logistic(m + s z)`. Compare these rows in the [C#][quickstart-csharp]
+and [F#][quickstart-fsharp] output. The intervals describe rates before any observation noise.
+
+| Row | What happens to z in each draw? | What does the 90% interval describe? |
+| --- | --- | --- |
+| `rate[0]` | Use the first group's fitted deviation, informed by 3 successes in 12 trials. | The rate in that same group. |
+| `zeroRate` | Set z to zero. | The rate at the average log odds. |
+| `newRate` | Draw one fresh standard normal z. | The rate in one new group, including variation between groups. |
+| `populationRate` | Average p over the standard normal distribution of z. | The population mean rate, giving each group equal weight. |
+
+Even if we knew that `m = 1` and `s = 1`, the central 90% of new group rates would range from about 0.344 to 0.934.
+The population mean would be known exactly, about 0.697. The rate at zero deviation would be higher, about 0.731,
+because the inverse link is nonlinear. At `s = 0` all groups have the same rate.
+
+The [C# calculation][group-prediction] and its F# counterpart average over a grid from −8 to 8 in steps of 0.1.
+Within each draw, keep `m` and `s` together and weight each probability by the standard normal density at its grid
+point. Divide by the sum of the densities. This gives one population mean per draw. Check the grid again if you
+change the model, especially if the spread can be much larger.
+
+Across draws, `Summary()` uses the draw weights, equal here. Averaging `newRate` this way also estimates the overall
+mean for a new group, with extra sampling error. Its quantiles still describe single groups. To get an interval for
+the population mean, take the quantiles of `populationRate` instead. With these data the posterior means are about
+0.442 at zero deviation and 0.448 averaged over groups.
+
+How likely are zero or ten successes in ten trials in **one** new group? All ten trials share the same p. Average
+`p^10 + (1-p)^10` over z first, then over the model draws. Using the population mean in the powers would give each
+trial a fresh group. With `Normal(0, 1.5)` for m and `HalfNormal(1)` for s, the probability falls from about 0.188
+under the prior to 0.035 after fitting. See [prior sensitivity][prior-sensitivity] and
+[prediction for a held-out group][held-out-group] for related checks.
+
+In [brms][brms-groups], `re_formula = NA` omits group effects. Allowing new levels and choosing
+`sample_new_levels = "gaussian"` draws fresh effects from the fitted population. [Stan's mixed predictive
+replication][stan-mixed] also keeps each draw's population parameters, draws new group effects and simulates
+observations, as `Simulate` does for school D above.
+
+## Average over a reference population
+
+Suppose we plan 200 more trials: 60 in group 2, 40 in group 4 and 100 in groups that we have not seen. What share do we
+expect to succeed? The answer depends on the mix of groups, so describe the population first. In QuickStart the unit is
+one trial, and each cell is a group with its number of trials. The [C# calculation][reference-population] and its
+[F# counterpart][reference-population-fsharp] then use two kinds of weight.
+
+1. **Cell counts apply within a draw.** Use the inverse link to get the rate in each group. Multiply each rate by the
+   group's share of the trials, then add them up. This gives one probability per draw.
+2. **Draw weights apply across draws.** `Summary()` uses them for the mean and quantiles of those probabilities. They
+   are equal after `Sample` and can differ after [an update](Updates.md).
+
+You can check this by hand with two draws of the rates in two groups. The groups have 1 trial and 3 trials.
+
+| Draw | Draw weight | Rate in group 0 | Rate in group 1 | Average over the four trials |
+| --- | ---: | ---: | ---: | --- |
+| First | 3 | 0.2 | 0.8 | (0.2 + 3 × 0.8) / 4 = 0.65 |
+| Second | 1 | 0.8 | 0.2 | (0.8 + 3 × 0.2) / 4 = 0.35 |
+
+Equal draw weights would give (0.65 + 0.35) / 2 = 0.5. The posterior mean with the stated weights is
+(3 × 0.65 + 0.35) / 4 = 0.575. If you average the log odds in each draw and then apply the inverse link,
+you get about 0.583, which is not the mean probability.
+
+QuickStart does the same with the fitted rates.
+
+| Row | Population | What does it describe? | Posterior mean |
+| --- | --- | --- | ---: |
+| `studyRate` | The 296 trials in the data, in the same eight groups | Probability per trial | About 0.47 |
+| `planRate` | 200 trials, including 100 spread over many new groups | Probability per trial | About 0.39 |
+| `planCount` | Same plan | Expected successes, 200 times `planRate` | About 78 |
+| `oneGroupRate` | 200 trials, including 100 together in one new group | Probability per trial | About 0.39 |
+| `oneGroupCount` | Same plan with one new group | Expected successes, 200 times `oneGroupRate` | About 78 |
+
+- **A new population is a new question.** The first two rows use the same draws of the same fit. They differ only
+  because the plan has another mix of groups, so neither one corrects the other. Report the population with the result.
+- **The intervals describe expected counts.** They leave out the binomial variation in the trials themselves.
+  Use `Simulate` to predict the number that you will observe.
+- **Fitted groups need no integration.** Each uses its own deviation from the same draw.
+- **A population average integrates over new groups.** For `planRate`, use `populationRate`, the average over z in
+  each draw. Setting z to zero gives a different answer because the inverse link is nonlinear. This calculation
+  assumes the new groups come from the same population as the eight in the data. Its interval leaves out variation
+  from selecting a particular set of new groups.
+- **One new group needs a fresh effect.** For `oneGroupRate`, the 100 trials share the same `newRate` within each
+  draw. The mean agrees with `planRate` up to sampling error. The interval also includes variation between groups.
+
+The calculation refuses a negative count, a population with no trials and a group that the model did not fit. To allow
+the last, pass a single rate per draw for all unfitted cells. The helper rejects a vector of rates because the cells
+have no mapping to its entries. The program prints how many planned trials depend on that choice.
+
+## Compose a varying intercept
+
+You can also write the group effects yourself. Use the design of the
+[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) with a new model. The first and last
+observations belong to group 1. The middle observation belongs to group 0. Both group effects share one positive scale.
+
+```csharp
+var varying = new Model();
+var population = varying.Coefficients("beta", design.Schema, new Normal(0, 1));
+var scale = varying.Parameter("scale", new HalfNormal(1));
+var z = varying.Parameter("z", new Normal(0, 1), new Dimension("group", 2));
+var byRow = Functions.Gather(scale * z, [1, 0, 1]);
+varying.Observe("y", spec, population, standardDeviation: 1, additionalPredictor: byRow);
+var compiled = varying.Compile(); // beta[0], beta[1], log(scale), z[0], z[1]
+```
+
+Each block in `compiled.Parameters` records its coordinate transform and optional named `Dimension`.
+For coefficient blocks, `Schema.Columns` supplies the column labels in parameter order.
+`compiled.CoordinateCount` counts all unconstrained coordinates.
+
+A `HalfNormal` prior transforms each unconstrained position u to exp(u). Its log factor includes the
+half-normal normalization and the log Jacobian u, once for each value. The reverse pass sums derivatives at repeated group
+indices and at a scalar used across a vector. For a custom target declare real coordinates with
+`model.FreeParameter(name)` and add a scalar factor with `model.AddLogDensity(expression)`. Include the
+Jacobian yourself for any transformation you introduce when defining a density on another scale.
+Without such a factor, the prior density of a free parameter is flat. One call to `AddLogDensity` prevents prior
+sampling and prior scoring for the whole model. The model cannot tell which factors describe priors and which
+describe data. To keep these operations available, [define a distribution](Custom-models.md#define-a-distribution).
+
+Suppose `z` is a free vector of length two and the log density reads only `Functions.Gather(z, [0])`. The density is
+constant along `z[1]`, so its integral diverges. You can compile and evaluate this expression. NUTS refuses to sample
+and names the unused element. Saving `z[1]` as an output leaves the problem in place. Give the vector a proper prior,
+include the missing element in a suitable density or remove it.
+
+This check covers vectors read only by direct gathers in the density. A nested gather can hide an unused element.
+For example, `Functions.Gather(Functions.Gather(z, [0, 1]), [0])` reads both elements in the inner gather, so the
+check passes even though only the first contributes to the result. You still need to check that the posterior is
+proper and the model is identifiable.
+
+[quickstart-csharp]: samples/QuickStart/QuickStart.cs
+[group-prediction]: samples/QuickStart/GroupPrediction.cs
+[reference-population]: samples/QuickStart/ReferencePopulation.cs
+[reference-population-fsharp]: samples/QuickStart/ReferencePopulation.fs
+[prior-sensitivity]: Priors.md#how-much-does-the-prior-matter
+[held-out-group]: Held-out-data.md#score-an-entire-new-group
+[brms-groups]: https://github.com/paul-buerkner/brms/blob/79e84a3b592f01d541d4f735d11228fadf7f002a/man/prepare_predictions.Rd#L44-L63
+[stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
+[quickstart-fsharp]: samples/QuickStart/QuickStart.fsx
+[design-graph]: ../docs/design-graph.fsx
+[hierarchical-tests]: test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs
+[fsharp-tests]: test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
+[lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

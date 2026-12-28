@@ -41,7 +41,7 @@ public sealed class OdeSolution
     public ReadOnlySpan<double> FinalState => _final;
 
     /// <summary>Value at FinalTime for a scalar problem.</summary>
-    /// <exception cref="InvalidOperationException">The problem is a system.</exception>
+    /// <exception cref="InvalidOperationException">The state has more than one component.</exception>
     public double FinalValue => _final.Length == 1 ? _final[0]
         : throw new InvalidOperationException("Use FinalState for systems.");
 
@@ -63,7 +63,7 @@ public sealed class OdeSolution
     /// <summary>Scaled RMS local error estimate for the last accepted adaptive step, before any event truncation.</summary>
     public double? LastErrorNorm { get; }
 
-    /// <summary>Located events in integration order.</summary>
+    /// <summary>Located events in integration order, with equal times ordered by event index.</summary>
     public IReadOnlyList<OdeEventOccurrence> Events { get; }
 
     /// <summary>Initial and accepted times in integration order. Empty when dense output is disabled.</summary>
@@ -71,8 +71,8 @@ public sealed class OdeSolution
 
     /// <summary>Evaluate a scalar solution inside the interval reached.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The time is outside the interval reached.</exception>
-    /// <exception cref="InvalidOperationException">The problem is a system, or the time is between the initial and final
-    /// times and the solve did not keep dense output.</exception>
+    /// <exception cref="InvalidOperationException">The state has more than one component, or the time is between
+    /// the initial and final times and the solve did not keep dense output.</exception>
     public double Evaluate(double time)
     {
         if (_final.Length != 1)

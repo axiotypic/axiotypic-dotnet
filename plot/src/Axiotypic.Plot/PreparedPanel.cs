@@ -87,7 +87,7 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 /// <param name="Title">The caller's title, or null.</param>
 /// <param name="Channels">
 /// Position columns in paint order. Ranges and bands have a position first, then the lower and upper bounds.
-/// A filled area has a position, the curve height and the baseline.
+/// A filled area has a position, the curve height and the baseline. Stacked bars have a position, a start and an end.
 /// </param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in any channel is in none of them. A line joins the rows of one
@@ -117,6 +117,8 @@ internal sealed record PreparedLayer(
     public bool Caps { get; init; }
 
     public BarGroup? Group { get; init; }
+
+    public bool IsStacked { get; init; }
 
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 
