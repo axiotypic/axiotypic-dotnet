@@ -1,0 +1,13 @@
+figure "Observed values"
+panel panel-1
+  x: linear from 0 to 5, "Value"
+  y: linear from 0 to 1, "Cumulative probability"
+  layer readings: empirical cumulative distribution, "Readings"
+    source: groups
+    rows 0 to 2
+    x (Int32): 1, 2, 4
+    y (exact): 1/6, 0.5, 1
+    table
+      value (Int32): 1, 2, 4
+      count (Int32): 1, 2, 3
+      probability (exact): 1/6, 0.5, 1

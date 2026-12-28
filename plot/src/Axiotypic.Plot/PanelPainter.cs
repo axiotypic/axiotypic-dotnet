@@ -22,7 +22,7 @@ internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, boo
                 group.Any(layer => layer.UsesFill),
                 group.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles),
                 group.Any(layer => layer.UsesStroke),
-                group.Any(layer => layer.Kind == MarkKind.Points)))];
+                group.Any(layer => layer.UsesPoints)))];
     }
 }
 
@@ -309,9 +309,15 @@ internal static partial class PanelPainter
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
                 builder.DrawPath(MakeLine(layer, x, y, cancellationToken), Stroke(layer, color));
                 break;
+            case MarkKind.Ecdf:
+                builder.DrawPath(MakeEcdf(layer, x, y, cancellationToken), Stroke(layer, color));
+                break;
             case MarkKind.RangeX:
             case MarkKind.RangeY:
                 PaintRanges(builder, layer, x, y, Stroke(layer, color), cancellationToken);
+                break;
+            case MarkKind.BoxPlot:
+                PaintBoxPlots(builder, layer, x, y, Stroke(layer, color), theme, cancellationToken);
                 break;
             case MarkKind.Band:
                 builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);

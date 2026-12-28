@@ -187,11 +187,20 @@ source mapping or calendar grid is supplied.
   counts are 1 and 4. Density is count divided by the number included and the bin width. Return
   an empty result for zero included observations. Draw the true edges. Group comparisons must
   share edges. Add weights, automatic bin rules and cumulative modes only with explicit conventions.
-* **ECDF and box plots.** Combine ties and draw right-continuous steps. Check the last probability
-  is one. Use `QuantileMethod.Linear` unless specified. Name the method in the result. For a
-  [Tukey-style box](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.boxplot.html)
-  use the most extreme observations within 1.5 interquartile ranges of the box for whiskers. Retain
-  outlier keys. Document constant samples and ties. Flag approximations for decimal quantiles.
+* **ECDF.** Sort row indices in the observation type. Converting to double first could merge distinct
+  integers or decimals. Combine ties, keep their source rows and divide the cumulative count by the
+  number of included observations as an exact fraction. Draw right-continuous steps from zero to one.
+  A jump before the displayed range still determines the height at its left limit in data order.
+  A constant sample has one jump. An empty sample contributes no limits or steps.
+* **Box plots.** Record `QuantileMethod.Linear`. For probability p, interpolate between the two values bracketing
+  zero-based rank (n − 1)p, including ties. Keep exact fractions through interpolation and comparison to avoid
+  rounding an observation onto a fence. For a
+  [Tukey-style box](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.boxplot.html),
+  record the most extreme observations within 1.5 interquartile ranges of the box, including either fence.
+  Draw a whisker and cap only if its observation extends past the corresponding quartile.
+  Draw each outlier at its value and retain every source index, even when points coincide. A constant sample leaves
+  one horizontal line. Transform positions after computing the statistics. Clip vertical strokes to the limits and
+  draw horizontal edges, medians, caps and points only at their original positions.
 * **Models.** Consume fits and diagnostics already computed by Numerics. Slope confidence limits
   describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
   lower and upper series with their level and meaning for mean, prediction and credible intervals.

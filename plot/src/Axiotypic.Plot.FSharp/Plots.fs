@@ -9,6 +9,10 @@ open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]
 module Plots =
+    let ecdf (values: 'T array) : Panel = Plots.Ecdf<'T>(values)
+
+    let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.Ecdf(values, missing)
+
     let points (x: 'X array) (y: 'Y array) : Panel = Plots.Points(x, y)
 
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Panel = Plots.Points(x, y)
@@ -30,5 +34,14 @@ module Plots =
     let lineSeries (x: IReadOnlySeries<'X>) (y: IReadOnlySeries<'Y>) : Panel = Plots.Line(x, y)
 
     let counts (values: IReadOnlySeries<'T>) : Panel = Plots.Counts values
+
+    let boxPlot (values: 'T array) : Panel = Plots.BoxPlot values
+
+    let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.BoxPlot(values, missing)
+
+    let boxPlotBy (categories: 'Key array) (values: 'T array) : Panel = Plots.BoxPlot(categories, values)
+
+    let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Panel =
+        Plots.BoxPlot(categories, values, missing)
 
     let bars (categories: 'T array) (heights: 'Y array) : Panel = Plots.Bars(categories, heights)
