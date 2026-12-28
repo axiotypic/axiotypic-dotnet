@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Causal.Regression</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
+    <None Update="ReferenceValues/tutoring.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
