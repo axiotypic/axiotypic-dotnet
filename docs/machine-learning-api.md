@@ -105,7 +105,8 @@ Documents are a list of strings. `Transforms.CountWords()` learns a list of word
 counts. `TextPipeline` joins it to an optional `ScaleSparse()` and a sparse regressor, so the fitted model takes
 documents. It is a third class, for the same reason as `SparsePipeline`: an overload of `SparsePipeline.Start` would break
 F# 11 code that passes on a parameter without a type. A plan for documents has no interface yet, because there is only
-one. `Validation.CrossValidate` accepts the plan and learns the words inside each fold.
+one. `Validation.CrossValidate`, `SelectBest` and `EvaluateSelection` accept the plan and learn the words inside
+each fold. See [selection on documents](#selection-on-documents).
 
 * **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
@@ -375,7 +376,7 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
-| Candidates | The caller lists the plans. The list holds an interface, such as `IRegressor<TModel>`. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
+| Candidates | The caller lists the plans. Use `TextRegressionPipeline<TModel>` for documents or a plan interface such as `IRegressor<TModel>` for numerical features. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
 | Folds | Draw them once, from the run seed. | Two plans with different folds differ by chance as well. |
 | Direction | The caller specifies the direction for a delegate. A named measure includes it. | A `RegressionMetric` returns a number without saying whether smaller or larger is better. |
 | Compared score | A delegate defaults to the pooled score. A named measure specifies its own rule. Both allow the mean of the fold scores. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
@@ -383,6 +384,21 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Failures | Stop at the first plan that fails or has a primary test score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
 | Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
+
+### Selection on documents
+
+Pass the [original documents](../learning/src/Axiotypic.Learning/README.md#choose-a-text-pipeline) in source
+order. Each fit counts how many training documents contain each word, applies the plan's minimum and learns any
+scales from the resulting sparse counts. Only then can it count known words in the test documents. An empty
+vocabulary stops the search and identifies the candidate and fold.
+
+`SelectBest` returns a `PlanSelection<FittedTextPipeline<TModel>>`. Its `Model` learns a new vocabulary from all
+supplied documents. With `ValidationScores.KeepModels`, the winner's fold models each keep their own vocabulary.
+In `EvaluateSelection`, the retained models are the outer refits. Each knows only the words of its outer training
+documents. Saving any of these pipelines records its own word list, any fitted scales and the fitted regressor.
+
+The scoring, seed and tie rules match sparse regression. Use `WeightUse.ScoreOnly` for scoring weights.
+The word counter counts documents once each, so a request for fitting weights fails before any fit.
 
 ### Score the same predictions several ways
 
