@@ -333,9 +333,10 @@ matrix with dependent columns. Tests on random matrices found errors of up to ab
 U diag(σ) Vᵀ.
 
 Within each column the entries still share the precision and exponent range of a double. Very small components can
-disappear during scaling or cancellation. The solver uses compensated products and sums for projections and can
-recompute exceptional sums using integer products. This permits a projection to exceed the double range before division
-by its singular value. It cannot recover precision already lost in the input or factors.
+disappear during scaling or cancellation. A sweep uses compensated sums for the lengths and correlations of columns, so
+their error does not grow with the number of rows, even if many rows are equal. The solver uses compensated products and
+sums for projections and can recompute exceptional sums using integer products. This permits a projection to exceed the
+double range before division by its singular value. It cannot recover precision already lost in the input or factors.
 
 ## Symmetric eigenproblems
 

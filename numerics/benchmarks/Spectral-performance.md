@@ -26,7 +26,8 @@ variation between iterations in these short runs.
 The order 32 times that include an SVD come from sweeps alone. The library now
 [rotates](../Linear-algebra.md#singular-value-decomposition) a 128 by 32 matrix in blocks first, which takes less time.
 The order 32 times of `Eigenvalues` and `Eigenpairs` come from Jacobi rotations. The library now uses a
-[faster method](#symmetric-matrices-of-a-higher-order) at that order.
+[faster method](#symmetric-matrices-of-a-higher-order) at that order. The times with an SVD also predate the compensated
+sums in each sweep, with which a small matrix can take up to 25% longer.
 
 | Method | Order | Mean | StdDev | Allocated |
 | --- | ---: | ---: | ---: | ---: |
