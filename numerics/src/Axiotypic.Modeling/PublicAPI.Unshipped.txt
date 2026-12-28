@@ -357,11 +357,28 @@ Axiotypic.Modeling.Tables.CountTable.GetCoordinates(int cell) -> int[]!
 Axiotypic.Modeling.Tables.CountTable.GetIndex(params int[]! levels) -> int
 Axiotypic.Modeling.Tables.CountTable.Support.get -> Axiotypic.Modeling.Tables.CellMask!
 Axiotypic.Modeling.Tables.CountTable.Total.get -> long
+Axiotypic.Modeling.Tables.SamplingKind
+Axiotypic.Modeling.Tables.SamplingKind.Multinomial = 1 -> Axiotypic.Modeling.Tables.SamplingKind
+Axiotypic.Modeling.Tables.SamplingKind.Poisson = 0 -> Axiotypic.Modeling.Tables.SamplingKind
+Axiotypic.Modeling.Tables.SamplingKind.ProductMultinomial = 2 -> Axiotypic.Modeling.Tables.SamplingKind
+Axiotypic.Modeling.Tables.SamplingPlan
+Axiotypic.Modeling.Tables.SamplingPlan.Apply(Axiotypic.Modeling.Tables.CountTable! table) -> Axiotypic.Modeling.Tables.TableSample!
+Axiotypic.Modeling.Tables.SamplingPlan.FixedAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
+Axiotypic.Modeling.Tables.SamplingPlan.Kind.get -> Axiotypic.Modeling.Tables.SamplingKind
 Axiotypic.Modeling.Tables.TableAxis
 Axiotypic.Modeling.Tables.TableAxis.Label.get -> string!
 Axiotypic.Modeling.Tables.TableAxis.LevelCount.get -> int
 Axiotypic.Modeling.Tables.TableAxis.Levels<T>() -> Axiotypic.Numerics.CategoryLookup<T>!
 Axiotypic.Modeling.Tables.TableAxis.Name.get -> string!
+Axiotypic.Modeling.Tables.TableSample
+Axiotypic.Modeling.Tables.TableSample.ActiveCells.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.Tables.TableSample.FixedAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
+Axiotypic.Modeling.Tables.TableSample.FixedTotals.get -> System.ReadOnlySpan<long>
+Axiotypic.Modeling.Tables.TableSample.IsEmptyStratum(int stratum) -> bool
+Axiotypic.Modeling.Tables.TableSample.Kind.get -> Axiotypic.Modeling.Tables.SamplingKind
+Axiotypic.Modeling.Tables.TableSample.StratumByCell.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.Tables.TableSample.StratumSupport.get -> Axiotypic.Modeling.Tables.CellMask!
+Axiotypic.Modeling.Tables.TableSample.Table.get -> Axiotypic.Modeling.Tables.CountTable!
 const Axiotypic.Modeling.Tables.CountTable.DefaultMaxCells = 1048576 -> int
 override Axiotypic.Modeling.Plans.MethodValues.ToString() -> string!
 override Axiotypic.Modeling.Plans.PlanDifference.ToString() -> string!
@@ -391,4 +408,7 @@ static Axiotypic.Modeling.Plans.SampleRule.RequireComplete(string! keyColumn) ->
 static Axiotypic.Modeling.Plans.StudyData.FromFrame(string! studyId, string! revision, Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.Plans.StudyData!
 static Axiotypic.Modeling.Tables.CellMask.Create(bool[]! allowed, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CellMask!
 static Axiotypic.Modeling.Tables.CountTable.Create(Axiotypic.Modeling.Tables.TableAxis![]! axes, long[]! counts, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
+static Axiotypic.Modeling.Tables.SamplingPlan.FixedBy(params Axiotypic.Modeling.Tables.TableAxis![]! axes) -> Axiotypic.Modeling.Tables.SamplingPlan!
+static Axiotypic.Modeling.Tables.SamplingPlan.FixedTotal.get -> Axiotypic.Modeling.Tables.SamplingPlan!
+static Axiotypic.Modeling.Tables.SamplingPlan.Poisson.get -> Axiotypic.Modeling.Tables.SamplingPlan!
 static Axiotypic.Modeling.Tables.TableAxis.Create<T>(string! name, T[]! levels, string? label = null) -> Axiotypic.Modeling.Tables.TableAxis!

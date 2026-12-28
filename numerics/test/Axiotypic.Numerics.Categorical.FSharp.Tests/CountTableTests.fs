@@ -23,3 +23,14 @@ let ``a dense table keeps mixed key types and rejects an excluded count`` () =
     let support = CellMask.Create([| true; false; true; true |])
 
     Assert.Throws<ArgumentException>(fun () -> CountTable.Create(axes, counts, support = support) |> ignore) |> ignore
+
+[<Fact>]
+let ``empty fixed profiles keep their positions but supply no active cells`` () =
+    let group = TableAxis.Create("group", [| "a"; "b" |])
+    let result = TableAxis.Create("result", [| 0; 1 |])
+    let table = CountTable.Create([| group; result |], [| 0L; 0L; 3L; 0L |])
+    let sample = SamplingPlan.FixedBy(group).Apply(table)
+
+    Assert.True(sample.IsEmptyStratum(0))
+    Assert.Equal<int>([| 2; 3 |], sample.ActiveCells.ToArray())
+    Assert.Equal<int64>([| 0L; 3L |], sample.FixedTotals.ToArray())

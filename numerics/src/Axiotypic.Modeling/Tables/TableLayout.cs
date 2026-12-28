@@ -8,16 +8,10 @@ internal sealed class TableLayout
 {
     internal TableLayout(TableAxis[] axes, int maxCells)
     {
-        ArgumentNullException.ThrowIfNull(axes);
-        ArgumentOutOfRangeException.ThrowIfZero(axes.Length, nameof(axes));
-        var names = new HashSet<string>(StringComparer.Ordinal);
+        CheckAxes(axes);
         long cells = 1;
         foreach (var axis in axes)
-        {
-            if (axis is null || !names.Add(axis.Name))
-                throw new ArgumentException("Axes must be present and have distinct names.", nameof(axes));
             cells = checked(cells * axis.LevelCount);
-        }
 
         CheckSize(cells, maxCells);
         Size = (int)cells;
@@ -44,5 +38,44 @@ internal sealed class TableLayout
                 $"The full layout needs {cells} cells. The dense limit is {limit}.");
     }
 
+    internal static void CheckAxes(TableAxis[] axes)
+    {
+        ArgumentNullException.ThrowIfNull(axes);
+        ArgumentOutOfRangeException.ThrowIfZero(axes.Length, nameof(axes));
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var axis in axes)
+        {
+            if (axis is null || !names.Add(axis.Name))
+                throw new ArgumentException("Axes must be present and have distinct names.", nameof(axes));
+        }
+    }
+
+    internal int[] Resolve(IReadOnlyList<TableAxis> axes, string parameter)
+    {
+        var positions = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < Axes.Count; i++)
+            positions.Add(Axes[i].Name, i);
+
+        var result = new int[axes.Count];
+        for (var i = 0; i < axes.Count; i++)
+        {
+            var axis = axes[i];
+            if (!positions.Remove(axis.Name, out var position) || !axis.SameKeys(Axes[position]))
+                throw new ArgumentException($"Axis '{axis.Name}' must occur once with the same ordered keys.", parameter);
+            result[i] = position;
+        }
+
+        return result;
+    }
+
     internal int Level(int cell, int axis) => cell / Strides[axis] % Axes[axis].LevelCount;
+
+    // The empty selection identifies a single grand total. A subset cannot exceed the validated full size.
+    internal int IndexOn(int cell, int[] positions)
+    {
+        var index = 0;
+        foreach (var axis in positions)
+            index = index * Axes[axis].LevelCount + Level(cell, axis);
+        return index;
+    }
 }

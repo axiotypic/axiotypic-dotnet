@@ -39,9 +39,14 @@ public abstract class TableAxis
     public CategoryLookup<T> Levels<T>() where T : notnull, IEquatable<T> =>
         this is Ordered<T> axis ? axis.Lookup : throw new ArgumentException($"Wrong key type for '{Name}'.");
 
+    internal abstract bool SameKeys(TableAxis other);
+
     private sealed class Ordered<T>(string name, T[] levels, string? label) : TableAxis(name, label, levels.Length)
         where T : notnull, IEquatable<T>
     {
         internal CategoryLookup<T> Lookup { get; } = new(levels);
+
+        internal override bool SameKeys(TableAxis other) =>
+            other is Ordered<T> typed && (this == other || Lookup.Keys.SequenceEqual(typed.Lookup.Keys));
     }
 }
