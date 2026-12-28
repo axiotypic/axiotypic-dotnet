@@ -165,7 +165,7 @@ The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for t
 `RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its `Binding` retains
 both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
 
-- Use one Bernoulli observation per independent row and exactly two observed treatment levels. Pass those
+- Use one Bernoulli or Gaussian observation per independent row and exactly two observed treatment levels. Pass those
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
 - For categorical inputs, the training category set decides which values belong to the same level. For example,
   a case-insensitive set groups `yes` and `YES` together. `Compare` accepts either spelling if it occurs in the
@@ -178,6 +178,12 @@ both reports. An invalid variable map or a formula that cannot bind the frame th
   one treatment level.
 
 The plan applies the training schema to both interventions, preserving centering, category coding and
-interactions. `Predict` takes coefficients from that schema and averages probabilities after applying the inverse
-link. It returns the control probability, the treated probability and the average of the row-by-row differences
-in that order. Each row names both interventions and the target. Fixed coefficients supply no uncertainty interval.
+interactions. `Predict` takes coefficients from that schema and returns the control mean, the treated mean and
+the average paired difference in that order. Each row names both interventions and the target. Fixed coefficients
+supply no uncertainty interval.
+
+For a Bernoulli outcome the means are probabilities after applying the inverse link. For a
+[Gaussian outcome](../Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores) they stay in
+the original units. With the identity link, `MeanDifferenceContrast` averages the treated design rows minus
+the corresponding control rows. Its weights include any treatment interactions. For a Bernoulli response
+this property is null because the probability difference depends on the coefficients.

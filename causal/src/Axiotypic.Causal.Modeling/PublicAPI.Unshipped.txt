@@ -93,6 +93,7 @@ Axiotypic.Causal.Modeling.OutcomeComparison
 Axiotypic.Causal.Modeling.OutcomeComparison.Control.get -> Axiotypic.Numerics.SeriesValue
 Axiotypic.Causal.Modeling.OutcomeComparison.ControlLabel.get -> string!
 Axiotypic.Causal.Modeling.OutcomeComparison.ControlRows.get -> Axiotypic.Modeling.DesignMatrix!
+Axiotypic.Causal.Modeling.OutcomeComparison.MeanDifferenceContrast.get -> Axiotypic.Modeling.Contrast?
 Axiotypic.Causal.Modeling.OutcomeComparison.Plan.get -> Axiotypic.Causal.Modeling.OutcomePlan!
 Axiotypic.Causal.Modeling.OutcomeComparison.Predict(Axiotypic.Modeling.CoefficientVector! coefficients) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
 Axiotypic.Causal.Modeling.OutcomeComparison.Treated.get -> Axiotypic.Numerics.SeriesValue

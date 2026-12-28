@@ -1,0 +1,160 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Causal.Modeling;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Regression;
+
+namespace Axiotypic.Causal.Regression;
+
+public sealed class GaussianTests
+{
+    // Set before either fit. See the cell means and the independent R calculation in ReferenceValues.
+    private const double Tolerance = 1e-10;
+
+    [Fact]
+    public void StandardizedScoresAndPairedUncertaintyMatchTheCellMeansAndLeastSquaresInR()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("tutoring");
+        var s = builder.Observed("prior");
+        var y = builder.Observed("score");
+        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame students = [
+            Series.Create([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], name: "prior"),
+            Series.Create([0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1], name: "tutoring"),
+            Series.Create([38d, 42, 46, 54, 48, 52, 49, 51, 67, 73, 64, 68], name: "score")
+        ];
+        var terms = Formula.Continuous<int>("tutoring", Center.Mean, Scale.By(2)) * Formula.Continuous<int>("prior");
+        var recipe = Formula.Gaussian("score").On(Formula.Intercept + terms);
+        var plan = question.AdjustFor(s).BindOutcome(recipe, students).RequirePlan();
+        students.Clear();
+        var comparison = plan.Compare(treated: 1, control: 0);
+        var result = comparison.FitGaussian();
+        var fit = Assert.IsType<GaussianFit>(result.Fit.Value);
+        Assert.Same(plan.Specification, fit.Specification);
+        Assert.Same(comparison, result.Comparison);
+        Assert.Equal(8, fit.DegreesOfFreedom);
+        Assert.Equal(76, fit.ResidualSumOfSquares, Tolerance);
+
+        var rows = result.Summary;
+        Assert.Equal([EffectMeasure.ControlMean, EffectMeasure.TreatedMean, EffectMeasure.MeanDifference],
+            rows.Select(row => row.Measure));
+        Assert.All(rows, row =>
+        {
+            Assert.Equal("tutoring = 1", row.Treated);
+            Assert.Equal("tutoring = 0", row.Control);
+            Assert.Equal("All 12 training rows, equally weighted", row.Target);
+        });
+        var predicted = comparison.Predict(fit.Coefficients);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Assert.Equal(predicted[i].Value, rows[i].Value, Tolerance);
+        }
+
+        // Eight students have lower prior attainment and four have higher prior attainment.
+        Assert.Equal((2 * 40 + 70) / 3d, rows[0].Value, Tolerance);
+        Assert.Equal((2 * 50 + 66) / 3d, rows[1].Value, Tolerance);
+        Assert.Equal((2 * 10 - 4) / 3d, rows[2].Value, Tolerance);
+        Assert.Equal(Math.Sqrt(209d / 54), result.StandardError!.Value, Tolerance);
+        Assert.Equal(EffectInterval.None, rows[0].Interval);
+        Assert.Equal(EffectInterval.None, rows[1].Interval);
+        Assert.Equal(EffectInterval.Confidence, rows[2].Interval);
+        // R's lm, vcov and qt, with the original treatment coding.
+        Assert.Equal(50.00000000000002, rows[0].Value, Tolerance);
+        Assert.Equal(55.333333333333336, rows[1].Value, Tolerance);
+        Assert.Equal(5.333333333333314, rows[2].Value, Tolerance);
+        Assert.Equal(1.9673256899584162, result.StandardError.Value, Tolerance);
+        Assert.Equal(0.7966721569958164, rows[2].Lower!.Value, Tolerance);
+        Assert.Equal(9.86999450967081, rows[2].Upper!.Value, Tolerance);
+
+        var reverse = plan.Compare(treated: 0, control: 1).FitGaussian();
+        Assert.Equal(rows[1].Value, reverse.Summary[0].Value, Tolerance);
+        Assert.Equal(rows[0].Value, reverse.Summary[1].Value, Tolerance);
+        Assert.Equal(-rows[2].Value, reverse.Summary[2].Value, Tolerance);
+        Assert.Equal(result.StandardError.Value, reverse.StandardError!.Value, Tolerance);
+        Assert.Equal(-rows[2].Upper!.Value, reverse.Summary[2].Lower!.Value, Tolerance);
+        Assert.Equal(-rows[2].Lower!.Value, reverse.Summary[2].Upper!.Value, Tolerance);
+    }
+
+    [Fact]
+    public void SharedBaselineCoefficientsCancelFromThePairedStandardError()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame frame = [
+            Series.Create([0, 0, 0, 1, 0, 1, 1, 1], name: "t"),
+            Series.Create([0, 0, 0, 0, 1, 1, 1, 1], name: "s"),
+            Series.Create([-1d, 0, 1, 5, 10, 14, 15, 16], name: "y")
+        ];
+        var terms = Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
+        var recipe = Formula.Gaussian("y").On(terms);
+        var result = question.BindOutcome(recipe, frame).RequirePlan().Compare(1, 0).FitGaussian();
+
+        // The residual variance is 4/5. Centering treatment within the two groups gives a sum of squares
+        // of 2 * (3/4), so only the treatment slope contributes (4/5) / (3/2) to the variance.
+        Assert.Equal(5, result.Summary[2].Value, Tolerance);
+        Assert.Equal(Math.Sqrt(8d / 15), result.StandardError!.Value, Tolerance);
+    }
+
+    [Fact]
+    public void RankDeficiencyPreservesTheCheckAndTheFitterDiagnostic()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame frame = [
+            Series.Create([0, 1, 0, 1], name: "t"),
+            Series.Create([1, 1, 1, 1], name: "s"),
+            Series.Create([-2d, -3, 7, 8], name: "y")
+        ];
+        var terms = Formula.Intercept + Formula.Continuous<int>("t") + Formula.Continuous<int>("s");
+        var recipe = Formula.Gaussian("y").On(terms);
+        var comparison = question.BindOutcome(recipe, frame).RequirePlan().Compare(1, 0);
+        var result = comparison.FitGaussian();
+        var diagnostic = Assert.IsType<RankDeficient>(result.Fit.Value);
+        Assert.Equal(GeneralizedLinearModel.FitGaussian(comparison.Plan.Specification).Value, diagnostic);
+        Assert.Same(comparison, result.Comparison);
+        Assert.True(result.Comparison.Plan.Report.Passed);
+        Assert.Empty(result.Summary);
+        Assert.Null(result.StandardError);
+    }
+
+    [Fact]
+    public void AFullRankFitWithoutResidualDegreesOfFreedomHasOnlyPointEstimates()
+    {
+        var recipe = Formula.Gaussian<int>("y").On(Formula.Intercept + Formula.Continuous<int>("t"));
+        var result = Compare(recipe).FitGaussian();
+        Assert.False(result.Fit.GetFitOrThrow().HasResidualVariance);
+        Assert.Equal(-1, result.Summary[2].Value, Tolerance);
+        Assert.All(result.Summary, row => Assert.Equal(EffectInterval.None, row.Interval));
+        Assert.Null(result.StandardError);
+    }
+
+    [Fact]
+    public void EachFitterRequiresItsOwnResponse()
+    {
+        var terms = Formula.Intercept + Formula.Continuous<int>("t");
+        var binary = Compare(Formula.Bernoulli("y").On(terms));
+        var gaussian = Compare(Formula.Gaussian<int>("y").On(terms));
+        Assert.Null(binary.MeanDifferenceContrast);
+        Assert.Throws<ArgumentException>(() => binary.FitGaussian());
+        Assert.Throws<ArgumentException>(() => gaussian.FitGlm());
+    }
+
+    private static OutcomeComparison Compare(RegressionFormula recipe)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [Series.Create([0, 1], name: "t"), Series.Create([1, 0], name: "y")];
+        return question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
+    }
+}

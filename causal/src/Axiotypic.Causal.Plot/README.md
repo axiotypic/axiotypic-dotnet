@@ -225,3 +225,8 @@ Use `effects.Summary` for a text version. To draw the two pictures on another su
 `effects.Compose(diagram, plotSize, style)`. The size applies to the figure alone. The diagram keeps its own
 size on the left. The [F# test program](../../test/Axiotypic.Causal.Plot.Tests/Effects.fsx) runs both fits
 and writes both SVGs to a stream.
+
+For a [Gaussian outcome](../Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores), pass
+`result.Summary` from `FitGaussian` to `CausalPlot.Effects`. The panels show the two means and their difference
+in outcome units, such as exam points. The vertical range follows the means. Use the same units for all
+estimates in one plot. Combining mean rows and probability rows raises an argument error.
