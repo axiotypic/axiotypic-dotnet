@@ -3,15 +3,17 @@
 
 using System.CommandLine;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine;
 
-/// <summary>Writes the result of a command as text, a table or JSON.</summary>
+/// <summary>Writes the result of a command in the format that the user chooses.</summary>
 /// <typeparam name="T">The type of the result.</typeparam>
 /// <remarks>
-/// <para>A command supports the formats that are set here: <see cref="Text"/>, <see cref="Table"/> and <see cref="Json"/>.</para>
+/// <para>A command supports the formats that are set here.</para>
 /// <para>
 /// The whole result is made first and then written in one piece. If making it fails, nothing is written. A
 /// <see cref="TableWriter"/> of the tool's own writes to the output itself, so it must keep to this rule by itself.
@@ -19,7 +21,17 @@ namespace Axiotypic.CommandLine;
 /// </remarks>
 public sealed class ResultWriter<T>
 {
-    /// <summary>Writes the result as lines of text.</summary>
+    /// <summary>Makes the content for text, Markdown and HTML. Use the options to format values for the output.</summary>
+    /// <remarks>
+    /// <para>The options use <see cref="Culture"/>. Redirected output has no limit on rows or digits.</para>
+    /// <para>
+    /// At a terminal, text saves each figure as a temporary HTML page and shows its path. The page can hold private data
+    /// and the writer leaves it in place. Redirected text and Markdown describe each figure. HTML embeds it in the page.
+    /// </para>
+    /// </remarks>
+    public Func<T, ContentOptions, RichContent>? Content { get; init; }
+
+    /// <summary>Writes the result as lines of text, in place of <see cref="Content"/> if both are set.</summary>
     public Action<T, LineWriter>? Text { get; init; }
 
     /// <summary>Makes a table of the result.</summary>
@@ -32,8 +44,8 @@ public sealed class ResultWriter<T>
     public JsonTypeInfo<T>? Json { get; init; }
 
     /// <summary>
-    /// The culture for numbers and dates in text and tables. The default is the invariant culture. It is the current culture
-    /// while <see cref="Text"/>, <see cref="Table"/> and <see cref="TableWriter"/> run.
+    /// The culture for numbers and dates in content, text and tables. The default is the invariant culture. It is the current culture
+    /// while <see cref="Content"/>, <see cref="Text"/>, <see cref="Table"/> and <see cref="TableWriter"/> run.
     /// </summary>
     public CultureInfo Culture
     {
@@ -89,7 +101,7 @@ public sealed class ResultWriter<T>
             throw new ArgumentException(NotSet(defaultFormat), nameof(defaultFormat));
         }
 
-        OutputFormat[] formats = [.. new[] { OutputFormat.Text, OutputFormat.Table, OutputFormat.Json }.Where(IsSet)];
+        OutputFormat[] formats = [.. OutputFormat.All.Where(IsSet)];
         return new Option<OutputFormat>(name, aliases)
         {
             Description = "How to write the result.",
@@ -106,7 +118,7 @@ public sealed class ResultWriter<T>
     /// Gets the result, and nothing else. In a command this is <see cref="InvocationConfiguration.Output"/>.
     /// </param>
     /// <param name="cancellationToken">
-    /// Checked before making the result and again before writing it or calling <see cref="TableWriter"/>.
+    /// Checked before making the result, saving figures, writing the result or calling <see cref="TableWriter"/>.
     /// </param>
     /// <returns>A task that ends when the result is written.</returns>
     /// <exception cref="ArgumentException">The format is not set here.</exception>
@@ -130,7 +142,7 @@ public sealed class ResultWriter<T>
         await output.WriteAsync(text.AsMemory(), CancellationToken.None).ConfigureAwait(false);
     }
 
-    /// <summary>Makes text or a table. The result is <see langword="null"/> if the tool's own table writer has written it.</summary>
+    /// <summary>Formats the result. The result is <see langword="null"/> if the tool's own table writer has written it.</summary>
     private string? Show(T result, OutputFormat format, TextWriter output, CancellationToken cancellationToken)
     {
         var previous = CultureInfo.CurrentCulture;
@@ -145,14 +157,18 @@ public sealed class ResultWriter<T>
                 return null;
             }
 
-            using var lines = new StringWriter(Culture) { NewLine = output.NewLine };
-            if (format == OutputFormat.Text)
+            using var lines = new Buffer(Culture, output.Encoding) { NewLine = output.NewLine };
+            if (format == OutputFormat.Text && Text is { } write)
             {
-                Text!(result, new LineWriter(lines, output.Encoding));
+                write(result, new LineWriter(lines, output.Encoding));
+            }
+            else if (format == OutputFormat.Table)
+            {
+                EncodedTable.Of(Table!(result), output.Encoding).WriteTo(lines, TableWidth ?? TerminalSettings.For(output).Width);
             }
             else
             {
-                TableText.Write(EncodedTable.Of(Table!(result), output.Encoding), lines, TableWidth ?? TerminalWidth(output));
+                WriteContent(result, format, lines, TerminalSettings.For(output), cancellationToken);
             }
 
             return lines.ToString();
@@ -163,26 +179,72 @@ public sealed class ResultWriter<T>
         }
     }
 
-    private bool IsSet(OutputFormat format) =>
-        format == OutputFormat.Text ? Text is { } : format == OutputFormat.Table ? Table is { } : Json is { };
+    internal void WriteContent(T result, OutputFormat format, TextWriter lines, TerminalSettings terminal, CancellationToken cancellationToken)
+    {
+        var options = new ContentOptions { FormatProvider = Culture };
+        if (!terminal.IsTerminal)
+        {
+            options = options with { MaxRows = null, MaxDigits = null };
+        }
+
+        var content = Content!(result, options);
+        cancellationToken.ThrowIfCancellationRequested();
+        using var writer = CreateWriter();
+
+        foreach (var block in content.Blocks)
+        {
+            // At a terminal a figure can create a file before the buffer reaches the output.
+            cancellationToken.ThrowIfCancellationRequested();
+            writer.WriteBlock(block);
+        }
+
+        ContentWriter CreateWriter()
+        {
+            if (format == OutputFormat.Html)
+            {
+                var title = content.Blocks.OfType<HeadingBlock>().FirstOrDefault()?.Text.ToString();
+                var page = new HtmlPage(string.IsNullOrWhiteSpace(title) ? AppDomain.CurrentDomain.FriendlyName : title);
+                return new HtmlContentWriter(lines, options) { Page = page };
+            }
+
+            if (format == OutputFormat.Markdown)
+            {
+                return new MarkdownContentWriter(lines, options);
+            }
+
+            return new ConsoleContentWriter(lines, options)
+            {
+                Terminal = terminal,
+                MakeTemporaryDirectory = () =>
+                {
+                    // Making the first image can take time. Check again before creating any files.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return Directory.CreateTempSubdirectory("axiotypic-").FullName;
+                },
+            };
+        }
+    }
+
+    private bool IsSet(OutputFormat format)
+    {
+        if (format == OutputFormat.Text)
+        {
+            return Text is not null || Content is not null;
+        }
+
+        if (format == OutputFormat.Table)
+        {
+            return Table is not null;
+        }
+
+        return format == OutputFormat.Json ? Json is not null : Content is not null;
+    }
 
     private static string NotSet(OutputFormat format) => $"This result cannot be written as {format}.";
 
-    private static int? TerminalWidth(TextWriter output)
+    // The Markdown and HTML writers escape characters that the final output cannot encode.
+    private sealed class Buffer(CultureInfo culture, Encoding encoding) : StringWriter(culture)
     {
-        if (!ReferenceEquals(output, Console.Out) || Console.IsOutputRedirected)
-        {
-            return null;
-        }
-
-        try
-        {
-            // Some terminals move to the next line as soon as a line is full, and a line ending would then leave a gap.
-            return Console.WindowWidth is > 1 and var width ? width - 1 : null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
+        public override Encoding Encoding => encoding;
     }
 }

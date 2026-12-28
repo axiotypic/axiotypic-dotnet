@@ -4,4 +4,5 @@
 #I "bin"
 #r "System.Linq.AsyncEnumerable.dll"
 #r "System.CommandLine.dll"
+#r "Axiotypic.Content.dll"
 #r "Axiotypic.CommandLine.dll"

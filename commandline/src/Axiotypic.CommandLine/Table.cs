@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.CommandLine;
 
 /// <summary>A result as rows and columns. A tool makes a <see cref="Table{TRow}"/>.</summary>
@@ -36,4 +38,39 @@ public abstract class Table
 
     /// <summary>The rows. Each has one value for each column.</summary>
     public abstract IReadOnlyList<IReadOnlyList<string>> Rows { get; }
+
+    // Only the columns of a command-line table wrap. Its title, empty message and notes each keep their own line.
+    internal void WriteTo(TextWriter output, int? width)
+    {
+        if (Title is { } title)
+        {
+            output.WriteLine(title);
+            output.WriteLine();
+        }
+
+        if (Rows.Count is 0 && EmptyMessage is { } message)
+        {
+            output.WriteLine(message);
+        }
+        else
+        {
+            var table = new TextTable
+            {
+                Headings = [.. Columns.Select(column => new StyledText(column.Heading))],
+                AlignsEnd = [.. Columns.Select(column => column.Alignment is TableAlignment.Right)],
+                Rows = [.. Rows.Select(row => row.Select(value => new StyledText(value)).ToArray())],
+            };
+            TableText.Write(table, output, width);
+        }
+
+        if (Notes.Count > 0)
+        {
+            output.WriteLine();
+        }
+
+        foreach (var note in Notes)
+        {
+            output.WriteLine(note);
+        }
+    }
 }

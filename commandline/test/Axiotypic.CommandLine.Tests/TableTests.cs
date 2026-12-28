@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text;
+using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine.Tests;
 
@@ -80,6 +81,17 @@ public sealed class TableTests
         await AssertWritesAsync(Table([], "Files", ["Looked in ."], "No files."), null, "Files", "", "No files.", "", "Looked in .");
         await AssertWritesAsync(Table([]), null, "File  Lines  Note", "----  -----  ----");
     }
+
+    [Fact]
+    public async Task A_narrow_table_keeps_each_title_message_and_note_on_one_line() =>
+        await AssertWritesAsync(
+            Table([], "The full list of files", ["Looked in the given folder."], "There are no files."),
+            10,
+            "The full list of files",
+            "",
+            "There are no files.",
+            "",
+            "Looked in the given folder.");
 
     [Fact]
     public async Task A_table_that_is_not_for_a_terminal_never_wraps()
