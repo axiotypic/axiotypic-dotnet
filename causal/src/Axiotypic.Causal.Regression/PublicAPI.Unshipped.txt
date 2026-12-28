@@ -1,0 +1,8 @@
+#nullable enable
+Axiotypic.Causal.Regression.GlmEstimation
+Axiotypic.Causal.Regression.GlmResult
+Axiotypic.Causal.Regression.GlmResult.Comparison.get -> Axiotypic.Causal.Modeling.OutcomeComparison!
+Axiotypic.Causal.Regression.GlmResult.Fit.get -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.BinomialFit!>
+Axiotypic.Causal.Regression.GlmResult.StandardError.get -> double?
+Axiotypic.Causal.Regression.GlmResult.Summary.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.EffectRow!>!
+static Axiotypic.Causal.Regression.GlmEstimation.FitGlm(this Axiotypic.Causal.Modeling.OutcomeComparison! comparison) -> Axiotypic.Causal.Regression.GlmResult!
