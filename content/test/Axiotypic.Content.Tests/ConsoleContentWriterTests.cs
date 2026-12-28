@@ -309,7 +309,7 @@ public sealed partial class ConsoleContentWriterTests
     private static string Write(RichContent content, TerminalSettings terminal)
     {
         using var output = new StringWriter { NewLine = "\n" };
-        using (var page = new ConsoleContentWriter(output) { Terminal = terminal })
+        using (var page = new ConsoleContentWriter(output) { Terminal = terminal, Files = SavedFiles.Never })
         {
             page.Write(content);
         }

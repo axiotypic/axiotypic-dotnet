@@ -215,8 +215,8 @@ public sealed record HtmlPage(string Title)
 public sealed class ConsoleContentWriter : ContentWriter
 {
     public TerminalSettings Terminal { get; init; } // from the output, unless the caller sets it
-    public SavedFiles Files { get; init; }
-    public string? FileDirectory { get; init; }
+    public SavedFiles Files { get; init; } // AtTerminal
+    public string? FileDirectory { get; init; } // null for a temporary directory
 }
 
 public sealed record TerminalSettings
@@ -232,10 +232,13 @@ public enum SavedFiles { AtTerminal, Always, Never }
 ```
 
 `TerminalSettings` is separate so that CommandLine can read it from the real output and give it to a writer that writes
-to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take. `For`
-gives one less than the terminal has, because some terminals move to the next line as soon as a line is full. `Encoding`
-can be `null`, so that a caller who sets only a width still has each character replaced that the output lacks. Stage 4
-adds `SavedFiles`, `Files` and `FileDirectory`.
+to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take.
+`For` gives one less than the terminal has, because some terminals move to the next line as soon as a line is full.
+`Encoding` can be `null`, so that a caller who sets only a width still has each character replaced that the output
+lacks.
+
+`Files` says when to save a figure and `FileDirectory` says where. For `AtTerminal`, settings with a width or escape
+sequences are a terminal. So a tool that writes to memory with the settings of the real output still saves its figures.
 
 ## Stage 1. Print a value
 
@@ -380,7 +383,7 @@ comparison that leaves a sample test is named beside the library test that now m
 - At a terminal, save a figure as an HTML page, with its description and the tables behind it. Use one temporary
   directory for each writer, and make it only when the first file needs it. Follow
   [the rules for saved files](content-plan.md#5-save-what-a-terminal-cannot-show), including the ones for a failure.
-- Show the full path as the text of the link.
+- Show the full path as the text of the link, on one line.
 
 ### A check by hand
 
@@ -415,11 +418,15 @@ the link and the path work.
   until a writer asks for the image, because a text writer never does.
 - `ToString()` on a figure never throws. It calls `TryPrepare` and writes the problems if there are any.
 - **Causal graphs.** `Dag` gives a Mermaid diagram in Markdown and a list of arrows elsewhere. `AdjustmentReport` gives
-  its verdict and a callout for each diagnostic. `Axiotypic.Causal` has no dependencies today, and this adds its first.
-  The owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) must agree to that.
+  its verdict and a callout for each diagnostic. `Axiotypic.Content` is the first dependency of `Axiotypic.Causal`. The
+  owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) agreed to that.
+- **Large graphs.** Mermaid 11 refuses a diagram of more than 500 arrows or 50,000 characters, so a larger graph is a list
+  in Markdown too. `MaxRows` does not shorten the list, because a graph without some of its arrows makes other assumptions.
 - **Names in a diagram come from data.** Give each variable an identifier that we make, such as `v0`, and put its name
   in a quoted label. Escape the quotation mark, the backtick, `<`, `>`, `&`, `#` and line breaks. A name of three
-  backticks must not end the code block.
+  backticks must not end the code block. That list is too short for Mermaid 11, which also reads settings such as
+  `%%{init: ...}%%` inside a label, and Markdown such as `1. age`. So write the number of every character except ASCII
+  letters and digits, and a space, hyphen or underscore between two of them.
 
 **Exit test.** A limit of 1.2 appears as `1.2`, a limit of 4/15 stays `4/15`, and the `long` 1152921504606846976 keeps
 every digit. For each limit from a `double`, the text reads back as the same `double`, over 100,000 random values.

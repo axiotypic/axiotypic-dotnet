@@ -594,7 +594,7 @@ adapters to the existing libraries.
 
 | Proposed project | References and responsibility |
 | --- | --- |
-| `Axiotypic.Causal` | Base .NET libraries. Variables, immutable graphs, queries, adjustment, mechanism declarations and typed reports. |
+| `Axiotypic.Causal` | Content, which describes a graph or a report as text, Markdown or HTML. Variables, immutable graphs, queries, adjustment, mechanism declarations and typed reports. |
 | `Axiotypic.Causal.Modeling` | Causal and Modeling. Bind formulas, check specifications, track sources, prepare paired designs and weights. |
 | `Axiotypic.Causal.Regression` | Causal.Modeling and Numerics.Regression. Fit, propagate covariance and report failures. |
 | `Axiotypic.Causal.Bayesian` | Causal.Modeling and Bayesian. Register observations, paired deterministic quantities and draw summaries. |

@@ -36,6 +36,9 @@ public sealed record TerminalSettings
     /// </summary>
     public bool UsesEscapes { get; init; }
 
+    /// <summary>Whether these settings describe a terminal and not plain text.</summary>
+    internal bool IsTerminal => Width is not null || UsesEscapes;
+
     /// <summary>Finds out what an output can show.</summary>
     /// <param name="output">The output.</param>
     /// <returns>

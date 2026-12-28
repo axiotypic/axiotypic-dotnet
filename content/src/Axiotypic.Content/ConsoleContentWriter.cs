@@ -19,7 +19,19 @@ namespace Axiotypic.Content;
 /// </para>
 /// <para>
 /// <b>Values.</b> A character that could act on the terminal shows as an escape such as <c>\u001B</c>, and one that the encoding
-/// of the terminal lacks is replaced. An image shows its title and description, and a link shows its address after its text.
+/// of the terminal lacks is replaced. A link shows its address after its text.
+/// </para>
+/// <para>
+/// <b>Figures.</b> A terminal cannot show an image, so the writer saves a web page with the image, its title, its description and
+/// its <see cref="ImageBlock.Data"/>. The text has the title, the description and the full path of the page, which is a link if the
+/// terminal supports links. The path stays on one line, so that it can be copied. The writer never opens the page and never
+/// deletes it, and the page can hold private data. If the output is redirected, the writer saves nothing. Set <see cref="Files"/>
+/// and <see cref="FileDirectory"/> to choose.
+/// </para>
+/// <para>
+/// <b>Errors.</b> If the writer cannot save a page in its temporary directory, the reason takes the place of the path. If you chose
+/// the directory, the error reaches you. An error from the <see cref="ImageSource"/> always does. After an error that reaches you,
+/// the output has nothing of the figure.
 /// </para>
 /// </remarks>
 [UnsupportedOSPlatform("browser")]
@@ -48,7 +60,54 @@ public sealed class ConsoleContentWriter : ContentWriter
         }
     }
 
-    private TextLayout Layout => _layout ??= new(Output, Options, Terminal);
+    /// <summary>
+    /// When to save the figures. The default is <see cref="SavedFiles.AtTerminal"/>. It applies with or without a
+    /// <see cref="FileDirectory"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of those of <see cref="SavedFiles"/>.</exception>
+    public SavedFiles Files
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)value, (uint)SavedFiles.Never, nameof(value));
+            field = value;
+        }
+    }
+
+    /// <summary>
+    /// The full path of the directory for the figures. A relative path starts from the current directory when you set it. The
+    /// default is <see langword="null"/>, for a new temporary directory. On Linux and macOS only the user can read that one.
+    /// </summary>
+    /// <remarks>
+    /// <para>The writer makes the directory when it saves its first figure, and only if <see cref="Files"/> lets it save one.</para>
+    /// <para>
+    /// Use a directory of your own for these files alone. The name of a file comes from the title of its figure, and the writer
+    /// replaces a file from an earlier writer that has that name. Two figures with one title get two files.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The path is empty or not valid.</exception>
+    public string? FileDirectory
+    {
+        get;
+        init
+        {
+            if (value is not null)
+            {
+                ArgumentException.ThrowIfNullOrWhiteSpace(value);
+                value = Path.GetFullPath(value);
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>Makes the temporary directory. A test can put one that fails in its place.</summary>
+    internal Func<string> MakeTemporaryDirectory { get; init; } = () => Directory.CreateTempSubdirectory("axiotypic-").FullName;
+
+    private TextLayout Layout => _layout ??= new(Output, Options, Terminal, SavesFigures ? new(Options, FileDirectory, MakeTemporaryDirectory) : null);
+
+    private bool SavesFigures => Files is SavedFiles.Always || (Files is SavedFiles.AtTerminal && Terminal.IsTerminal);
 
     /// <inheritdoc/>
     protected override void WriteCore(Block block) => Layout.WriteBlock(block);
