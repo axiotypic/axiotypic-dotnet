@@ -293,6 +293,41 @@ Axiotypic.Bayesian.RefitSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic
 Axiotypic.Bayesian.RefitSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.SuccessDistribution! training, Axiotypic.Bayesian.SuccessDistribution! heldOut) -> Axiotypic.Bayesian.RefitModel!
 Axiotypic.Bayesian.RefitSplit.Training<T>(System.Collections.Generic.IReadOnlyList<T>! column) -> T[]!
 Axiotypic.Bayesian.RefitSplit.TrainingRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Bayesian.CrossValidationReport
+Axiotypic.Bayesian.CrossValidationReport.Attempts.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ValidationFold!>!
+Axiotypic.Bayesian.CrossValidationReport.Completed.get -> int
+Axiotypic.Bayesian.CrossValidationReport.Elpd.get -> double?
+Axiotypic.Bayesian.CrossValidationReport.IsComplete.get -> bool
+Axiotypic.Bayesian.CrossValidationReport.Pointwise.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ValidationUnit!>!
+Axiotypic.Bayesian.Model.CrossValidate(string! name, System.ReadOnlySpan<int> folds, Axiotypic.Bayesian.NutsOptions! options, System.Collections.Generic.IReadOnlyList<int>? units = null, System.Func<Axiotypic.Bayesian.ValidationSplit!, Axiotypic.Bayesian.ValidationModel!>? rebuild = null, int workers = 1, Axiotypic.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.CrossValidationReport!
+Axiotypic.Bayesian.ValidationFold
+Axiotypic.Bayesian.ValidationFold.Check.get -> Axiotypic.Bayesian.SamplingCheck?
+Axiotypic.Bayesian.ValidationFold.Failure.get -> System.Exception?
+Axiotypic.Bayesian.ValidationFold.Fold.get -> int
+Axiotypic.Bayesian.ValidationFold.Options.get -> Axiotypic.Bayesian.NutsOptions!
+Axiotypic.Bayesian.ValidationFold.Status.get -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.ValidationFold.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+Axiotypic.Bayesian.ValidationFold.Units.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ValidationUnit!>!
+Axiotypic.Bayesian.ValidationModel
+Axiotypic.Bayesian.ValidationModel.Split.get -> Axiotypic.Bayesian.ValidationSplit!
+Axiotypic.Bayesian.ValidationModel.Training.get -> Axiotypic.Bayesian.CompiledModel!
+Axiotypic.Bayesian.ValidationSplit
+Axiotypic.Bayesian.ValidationSplit.Fold.get -> int
+Axiotypic.Bayesian.ValidationSplit.HeldOut<T>(System.Collections.Generic.IReadOnlyList<T>! column) -> T[]!
+Axiotypic.Bayesian.ValidationSplit.HeldOutRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Bayesian.ValidationSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.CountDistribution! training, Axiotypic.Bayesian.CountDistribution! heldOut) -> Axiotypic.Bayesian.ValidationModel!
+Axiotypic.Bayesian.ValidationSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.RealDistribution! training, Axiotypic.Bayesian.RealDistribution! heldOut) -> Axiotypic.Bayesian.ValidationModel!
+Axiotypic.Bayesian.ValidationSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.SuccessDistribution! training, Axiotypic.Bayesian.SuccessDistribution! heldOut) -> Axiotypic.Bayesian.ValidationModel!
+Axiotypic.Bayesian.ValidationSplit.PrepareJoint(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.RealDistribution! training, System.Func<Axiotypic.Bayesian.JointDraw, Axiotypic.Bayesian.ValidationUnit!, double>! logLikelihood) -> Axiotypic.Bayesian.ValidationModel!
+Axiotypic.Bayesian.ValidationSplit.Training<T>(System.Collections.Generic.IReadOnlyList<T>! column) -> T[]!
+Axiotypic.Bayesian.ValidationSplit.TrainingRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Bayesian.ValidationUnit
+Axiotypic.Bayesian.ValidationUnit.Elpd.get -> double?
+Axiotypic.Bayesian.ValidationUnit.Fold.get -> int
+Axiotypic.Bayesian.ValidationUnit.NormalLogDensity(double mean, double standardDeviation, double groupStandardDeviation) -> double
+Axiotypic.Bayesian.ValidationUnit.Observations.get -> System.Collections.Generic.IReadOnlyList<double>!
+Axiotypic.Bayesian.ValidationUnit.Rows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Bayesian.ValidationUnit.Unit.get -> int
 Axiotypic.Bayesian.RefitStatus
 Axiotypic.Bayesian.RefitStatus.Canceled = 6 -> Axiotypic.Bayesian.RefitStatus
 Axiotypic.Bayesian.RefitStatus.CheckFailed = 4 -> Axiotypic.Bayesian.RefitStatus
