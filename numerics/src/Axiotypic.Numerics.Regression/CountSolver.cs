@@ -30,6 +30,22 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
         return new(y * q - failures * p, Math.Sqrt(n * p * q), 2 * deviance, y * logP + failures * logQ);
     }
 
+    /// <summary>Gets how much rounding in the linear predictors can change the deviance of the rows.</summary>
+    /// <remarks>
+    /// An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large counts
+    /// this exceeds the rounding of the deviance itself.
+    /// </remarks>
+    internal static double GetDevianceRounding(ReadOnlySpan<CountRow> rows)
+    {
+        var scores = 0.0;
+        foreach (ref readonly var row in rows)
+        {
+            scores += Math.Abs(row.Score);
+        }
+
+        return 1e-13 * scores;
+    }
+
     // The score and the row log likelihood, less a constant. For Poisson counts the constant differs from that of
     // LogKernel. Use this only to compare values of eta. It costs much less than Evaluate.
     internal static (double Score, double LogLikelihood) Compare(Response response, int index, double eta)
@@ -259,13 +275,11 @@ internal sealed class CountSolver
             }
 
             var largest = 0.0;
-            var scores = 0.0;
             Predict(direction, _change);
             for (var i = 0; i < _n; i++)
             {
                 _cancellation.CheckRow(i);
                 largest = Math.Max(largest, Math.Abs(_change[i]));
-                scores += Math.Abs(_rows[i].Score);
             }
 
             if (!double.IsFinite(largest))
@@ -278,14 +292,13 @@ internal sealed class CountSolver
                 return new Separated(iteration);
             }
 
-            // An error of e in one linear predictor changes the deviance by 2e times the score of its row. With large
-            // counts this exceeds the rounding of the deviance itself, so allow for it too if the step is small. A weight
-            // changes by a factor of at most exp(|d|) when its linear predictor changes by d, so a full step with no |d|
-            // above 1 cannot raise the exact deviance. A larger step can, and a large score must not hide that.
+            // Allow for rounding in the linear predictors too if the step is small. A weight changes by a factor of at
+            // most exp(|d|) when its linear predictor changes by d, so a full step with no |d| above 1 cannot raise the
+            // exact deviance. A larger step can, and a large score must not hide that.
             var allowance = 1e-13 * Math.Max(1, deviance);
             if (largest <= 1)
             {
-                allowance += 1e-13 * scores;
+                allowance += CountRow.GetDevianceRounding(_rows);
             }
 
             // Backtrack on the deviance. A shortened step cannot establish convergence.
