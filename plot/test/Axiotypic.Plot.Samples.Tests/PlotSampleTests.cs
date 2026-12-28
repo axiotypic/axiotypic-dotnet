@@ -38,6 +38,14 @@ public sealed class PlotSampleTests
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
 
     [Fact]
+    public Task Residuals() =>
+        CheckBothAsync(
+            "Residuals",
+            Gallery.residuals(),
+            "Residuals against fitted values",
+            "residuals (observed minus fitted), 3 observations, 0 omitted.");
+
+    [Fact]
     public Task QqPlot() =>
         CheckBothAsync("QqPlot", Gallery.quantiles(), "Normal quantile comparison", "(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.");
 

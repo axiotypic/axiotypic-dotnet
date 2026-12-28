@@ -14,6 +14,9 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a
+[residual plot][residuals] with a horizontal reference at zero.
+
 Use `Plots.functionCurve (Range<float>(0., 4.)) 9 model.Density` for a [sampled function][functions].
 The layer keeps the values and leaves a gap at each nonfinite result.
 
@@ -87,6 +90,7 @@ See the [API design][plotting-api] for the proposed calls in both languages.
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
+[residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band

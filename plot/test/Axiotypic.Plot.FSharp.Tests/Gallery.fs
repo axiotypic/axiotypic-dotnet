@@ -57,6 +57,11 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let residuals () =
+    Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+    |> Figure.single
+    |> Figure.withTitle "Residuals against fitted values"
+
 let quantiles () =
     Mark.qqPlot NormalDistribution.Standard [| 1; 0; -1; 0 |]
     |> Mark.withKey "scores"

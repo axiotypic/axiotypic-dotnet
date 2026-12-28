@@ -68,6 +68,16 @@ public class GalleryTests
     }
 
     [Fact]
+    public void Residuals()
+    {
+        var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+        var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
+
+        Compare("residuals", figure, Gallery.residuals());
+        Assert.Contains("residuals (observed minus fitted), 3 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void QqPlot()
     {
         var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
