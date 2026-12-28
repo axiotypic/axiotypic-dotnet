@@ -39,7 +39,8 @@ public sealed partial class CountTable
         ArgumentNullException.ThrowIfNull(counts);
         var layout = new TableLayout(axes, maxCells);
         ArgumentOutOfRangeException.ThrowIfNotEqual(counts.Length, layout.Size, nameof(counts));
-        return new CountTable(layout, (long[])counts.Clone(), CheckSupport(layout, support));
+        var mask = CheckSupport(layout, support);
+        return new CountTable(layout, (long[])counts.Clone(), mask);
     }
 
     private static CellMask CheckSupport(TableLayout layout, CellMask? support)

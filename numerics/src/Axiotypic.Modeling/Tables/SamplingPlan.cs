@@ -1,15 +1,17 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
+
 namespace Axiotypic.Modeling.Tables;
 
 /// <summary>An explicit sampling choice, independent of the observed cell counts.</summary>
 public sealed class SamplingPlan
 {
-    private SamplingPlan(SamplingKind kind, TableAxis[] axes)
+    private SamplingPlan(SamplingKind kind, ImmutableArray<TableAxis> axes)
     {
         Kind = kind;
-        FixedAxes = Array.AsReadOnly(axes);
+        FixedAxes = axes;
     }
 
     /// <summary>Gets the sampling experiment.</summary>
@@ -25,11 +27,9 @@ public sealed class SamplingPlan
     public static SamplingPlan FixedTotal { get; } = new(SamplingKind.Multinomial, []);
 
     /// <summary>Fixes the joint margin of one or more distinct axes, with one sample per profile.</summary>
-    public static SamplingPlan FixedBy(params TableAxis[] axes)
-    {
-        TableLayout.CheckAxes(axes);
-        return new SamplingPlan(SamplingKind.ProductMultinomial, (TableAxis[])axes.Clone());
-    }
+    /// <remarks>Keep empty profiles even when there is only one profile. Their conditional probabilities are undefined.</remarks>
+    public static SamplingPlan FixedBy(params TableAxis[] axes) =>
+        new(SamplingKind.ProductMultinomial, TableLayout.CopyAxes(axes));
 
     /// <summary>Computes fixed totals and the active cells in the table's own order.</summary>
     /// <exception cref="ArgumentException">The conditioning axes disagree with the table or a single fixed total is zero.</exception>

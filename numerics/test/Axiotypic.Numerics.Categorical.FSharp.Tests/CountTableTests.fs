@@ -34,3 +34,4 @@ let ``empty fixed profiles keep their positions but supply no active cells`` () 
     Assert.True(sample.IsEmptyStratum(0))
     Assert.Equal<int>([| 2; 3 |], sample.ActiveCells.ToArray())
     Assert.Equal<int64>([| 0L; 3L |], sample.FixedTotals.ToArray())
+    Assert.Throws<ArgumentException>(fun () -> SamplingPlan.FixedBy(group, group) |> ignore) |> ignore
