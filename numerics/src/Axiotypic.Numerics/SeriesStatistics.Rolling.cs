@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>Gets the sample variance of each value and the ones just before it.</summary>
     /// <inheritdoc cref="RollingVariance{T, TResult}(IReadOnlySeries{T}, int)"/>

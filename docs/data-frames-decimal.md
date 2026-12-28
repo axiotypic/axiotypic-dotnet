@@ -57,8 +57,8 @@ Here is a single column with six entries. The example omits the name, categories
 
 The following examples write a mutable frame and read it back as a read-only frame. The second row has a missing
 fee. The third row keeps the two decimal places in `12.50`. The default comparer also lets you retrieve its label
-with `12.5`. The [C#][tests] and [F#][fsharp] tests exercise both `NumericsJsonSharedOptions.Reflected` and
-`NumericsJsonSharedOptions.SourceGenerated`.
+with `12.5`. The [C#][tests] and [F#][fsharp] tests exercise both `DataFrameJsonSharedOptions.Reflected` and
+`DataFrameJsonSharedOptions.SourceGenerated`.
 
 ```csharp
 using System.Text.Json;
@@ -71,7 +71,7 @@ NaValue<decimal>[] data = [0m, NaValue<decimal>.Na, 12.50m, 1.0000000000000001m,
 var column = Series.Create(data, name: "fee");
 column.ValueLabels.Add(12.50m, "standard");
 DataFrame frame = [column];
-var options = NumericsJsonSharedOptions.SourceGenerated;
+var options = DataFrameJsonSharedOptions.SourceGenerated;
 var json = JsonSerializer.Serialize(frame, options);
 var copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options)!;
 var missing = copy.Rows[1][0].ToNaDecimal().IsNa;      // true
@@ -93,7 +93,7 @@ let data =
 let column = Series.Create(data, name = "fee")
 column.ValueLabels.Add(amount 12.50M, "standard")
 let frame = DataFrame.Create(column)
-let options = NumericsJsonSharedOptions.SourceGenerated
+let options = DataFrameJsonSharedOptions.SourceGenerated
 let json = JsonSerializer.Serialize(frame, options)
 let copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options) |> nonNull
 let missing = (copy.Rows[1][0]).ToNaDecimal().IsNa // true
@@ -149,7 +149,7 @@ or an exact text projection for a source with wider precision.
 | [Category checks](../numerics/src/Axiotypic.Numerics/MissingValue.cs) and [equality](../numerics/src/Axiotypic.Numerics/SeededEqualityComparer.cs) | Under default equality, `1m` and `1.00m` match the same key. Two missing wrappers compare equal by `Equals` and unequal by C# `==`. |
 | [Custom category comparisons](../numerics/src/Axiotypic.Numerics/ExactEqualityComparer.cs) | A set can distinguish values by scale or the sign of zero. When a set hides its comparer, the lookup checks those details before reusing a category position. |
 | [Codec](../numerics/src/Axiotypic.Numerics/Serialization/SeriesJsonCodec.cs) | The decimal reader checks exactness and the same length limits as other series. The generic `NaNumber` reader requires `INaNumber`, which the wrapper does not implement. |
-| [Generated JSON](../numerics/src/Axiotypic.Numerics/Serialization/NumericsJsonSerializationContext.cs) | The context includes the wrapper, mutable series and read-only series. |
+| [Generated JSON](../numerics/src/Axiotypic.Numerics/Serialization/DataFrameJsonSerializationContext.cs) | The context includes the wrapper, mutable series and read-only series. |
 
 ### Numeric operations and downstream consumers
 

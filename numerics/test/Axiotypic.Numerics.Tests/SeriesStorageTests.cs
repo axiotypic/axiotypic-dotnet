@@ -138,7 +138,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 120).Select(i => (sbyte)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 120).Select(i => (sbyte)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (short)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(0, 500).Select(i => (ushort)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(0, 500).Select(i => (ushort)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (short)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -186,7 +186,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (long)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -210,7 +210,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (long)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -218,7 +218,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [0.496f, 1.235f, 200.8469874f, -4682.169845f, 981635.123548715f],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [0.496f, 1.235f, 200.8469874f, -4682.169845f, 981635.123548715f, float.NaN, float.NegativeInfinity, float.PositiveInfinity],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [0.496, 1.235, 200.8469874, -4682.169845, 981635.123548715, double.NaN, double.NegativeInfinity, double.PositiveInfinity],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -242,21 +242,21 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [0.496, 1.235, 200.8469874, -4682.169845, 981635.123548715],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserializeReflectedDate64()
     {
         var elements = Enumerable.Range(1, 20).Select(i => new DateTime64(i * 1000L * 60 * 60 * 24 * 365)).ToArray();
-        TestSerializeDeserialize(elements, NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize(elements, DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserializeSourceGeneratedDate64()
     {
         var elements = Enumerable.Range(1, 20).Select(i => new DateTime64(i * 1000L * 60 * 60 * 24 * 365)).ToArray();
-        TestSerializeDeserialize(elements, NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize(elements, DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(1, 500).Select(i => $"item {i}")],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -272,7 +272,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(1, 500).Select(i => $"item {i}")],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 78).Select(i => (char)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 78).Select(i => (char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 591).Select(i => (NaValue<char>)(char)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -304,7 +304,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 591).Select(i => (NaValue<char>)(char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (NaInt<int>)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -320,7 +320,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (NaInt<int>)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -328,7 +328,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (NaInt<long>)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -336,7 +336,7 @@ public partial class SeriesStorageTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(-10, 500).Select(i => (NaInt<long>)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -384,13 +384,13 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, DataFrameJsonSharedOptions.Reflected);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         Assert.NotNull(json);
 
-        var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected);
+        var deserialized = JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.Reflected);
 
         RoundTrip.AssertSeries(series, deserialized);
     }
@@ -400,13 +400,13 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated);
+        var json = JsonSerializer.Serialize(series, DataFrameJsonSharedOptions.SourceGenerated);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         Assert.NotNull(json);
 
-        var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.SourceGenerated);
+        var deserialized = JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.SourceGenerated);
 
         RoundTrip.AssertSeries(series, deserialized);
     }
@@ -416,13 +416,13 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, DataFrameJsonSharedOptions.Reflected);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         Assert.NotNull(json);
 
-        var deserialized = JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.Reflected);
+        var deserialized = JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.Reflected);
 
         RoundTrip.AssertSeries(series, Assert.IsType<Series<int>>(deserialized));
     }
@@ -432,13 +432,13 @@ public partial class SeriesStorageTests
     {
         var series = Series.Create([1, 2, 3, 4, 5]);
 
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated);
+        var json = JsonSerializer.Serialize(series, DataFrameJsonSharedOptions.SourceGenerated);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
         Assert.NotNull(json);
 
-        var deserialized = JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated);
+        var deserialized = JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.SourceGenerated);
 
         RoundTrip.AssertSeries(series, Assert.IsType<Series<int>>(deserialized));
     }
@@ -574,8 +574,8 @@ public partial class SeriesStorageTests
     public void SerializeDeserialize_EmptySeries()
     {
         var series = Series.Create<int>(0);
-        var json = JsonSerializer.Serialize(series, NumericsJsonSharedOptions.Reflected);
-        var deserialized = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(series, DataFrameJsonSharedOptions.Reflected);
+        var deserialized = JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(deserialized);
         Assert.True(deserialized.IsEmpty);
     }

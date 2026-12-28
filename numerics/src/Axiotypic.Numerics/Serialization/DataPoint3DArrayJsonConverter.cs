@@ -31,17 +31,17 @@ public class DataPoint3DArrayJsonConverter<T> : JsonConverter<DataPoint3D<T>>
             throw new JsonException("Expected the start of an array.");
         }
 
-        if (!reader.Read() || !DataPointCoordinateJson.TryRead<T>(ref reader, options, out var x))
+        if (!reader.Read() || !NumberJson.TryRead<T>(ref reader, options, out var x))
         {
             throw new JsonException("Failed to read x value.");
         }
 
-        if (!reader.Read() || !DataPointCoordinateJson.TryRead<T>(ref reader, options, out var y))
+        if (!reader.Read() || !NumberJson.TryRead<T>(ref reader, options, out var y))
         {
             throw new JsonException("Failed to read y value.");
         }
 
-        if (!reader.Read() || !DataPointCoordinateJson.TryRead<T>(ref reader, options, out var z))
+        if (!reader.Read() || !NumberJson.TryRead<T>(ref reader, options, out var z))
         {
             throw new JsonException("Failed to read z value.");
         }
@@ -60,9 +60,9 @@ public class DataPoint3DArrayJsonConverter<T> : JsonConverter<DataPoint3D<T>>
         ArgumentNullException.ThrowIfNull(writer);
 
         writer.WriteStartArray();
-        DataPointCoordinateJson.Write(writer, value.X, options);
-        DataPointCoordinateJson.Write(writer, value.Y, options);
-        DataPointCoordinateJson.Write(writer, value.Z, options);
+        NumberJson.Write(writer, value.X, options);
+        NumberJson.Write(writer, value.Y, options);
+        NumberJson.Write(writer, value.Z, options);
         writer.WriteEndArray();
     }
 }

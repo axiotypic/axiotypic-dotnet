@@ -11,7 +11,7 @@ namespace Axiotypic.Numerics.Serialization;
 /// </summary>
 public class CoverageJsonCategorySetTests
 {
-    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+    private static readonly JsonSerializerOptions s_options = DataFrameJsonSharedOptions.Reflected;
 
     public static TheoryData<string> Tags => CoverageJson.Tags;
 

@@ -183,10 +183,10 @@ public class DataFrameTests
 
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrame>(
             "{\"name\":\"a\",\"name\":\"b\",\"col\":[]}",
-            NumericsJsonSharedOptions.Reflected));
+            DataFrameJsonSharedOptions.Reflected));
         var duplicate = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrame>(
             "{\"col\":[],\"col\":[]}",
-            NumericsJsonSharedOptions.Reflected));
+            DataFrameJsonSharedOptions.Reflected));
         Assert.Contains("only once", duplicate.Message, StringComparison.Ordinal);
     }
 

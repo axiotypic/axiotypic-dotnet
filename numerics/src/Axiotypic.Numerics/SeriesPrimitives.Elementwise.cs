@@ -12,8 +12,9 @@ namespace Axiotypic.Numerics;
 /// calls the matching <see cref="TensorPrimitives"/> method, except where that method is inaccurate, overflows or
 /// depends on the memory address: <c>Sinh</c>, <c>Cosh</c>, <c>Tanh</c>, <c>Exp</c>, <c>Sin</c>, <c>Cos</c>, <c>Tan</c>,
 /// <c>Sigmoid</c> and <c>SoftMax</c>. The result has the name of the series, or of the left one of two. It has no
-/// categories or value labels, which need not fit the new values. The statistics call <see cref="Stats"/>. To write into
-/// an existing buffer or to work in place, call <see cref="TensorPrimitives"/> with the spans of the series.
+/// categories or value labels, which need not fit the new values. To write into an existing buffer or to work in place,
+/// call <see cref="TensorPrimitives"/> with the spans of the series. For means and other statistics, call
+/// <c>SeriesStatistics</c>, in Axiotypic.Statistics.
 /// </summary>
 /// <remarks>
 /// <para>

@@ -9,31 +9,31 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// Pre-configured <see cref="JsonSerializerOptions"/> sets for Numerics JSON
+/// Pre-configured <see cref="JsonSerializerOptions"/> sets for data frame JSON
 /// serialization. Two flavors: a reflection-based one that uses runtime
 /// converters, and a source-generated one (<see cref="SourceGenerated"/>) that
 /// is AOT-safe.
 /// </summary>
 /// <remarks>
 /// Both use snake-case property and dictionary-key names, relaxed escaping and named
-/// floating-point literals, with the Numerics converters. They carry no converters for
+/// floating-point literals, with the converters for data points. They carry no converters for
 /// other libraries' types: add those to a copy of the options.
 /// </remarks>
-public static class NumericsJsonSharedOptions
+public static class DataFrameJsonSharedOptions
 {
     private static readonly Lazy<JsonSerializerOptions> s_reflected = new(CreateReflected);
 
     private static readonly Lazy<JsonSerializerOptions> s_sourceGenerated = new(() =>
     {
         var options = Create();
-        options.TypeInfoResolverChain.Add(NumericsJsonSerializationContext.Default);
+        options.TypeInfoResolverChain.Add(DataFrameJsonSerializationContext.Default);
         options.MakeReadOnly();
         return options;
     });
 
     /// <summary>
     /// Reflection-based options. Not AOT-safe. They are shared and read-only: to add a converter, add it to a copy,
-    /// such as <c>new JsonSerializerOptions(NumericsJsonSharedOptions.Reflected)</c>.
+    /// such as <c>new JsonSerializerOptions(DataFrameJsonSharedOptions.Reflected)</c>.
     /// </summary>
     public static JsonSerializerOptions Reflected => s_reflected.Value;
 
@@ -74,7 +74,7 @@ public static class NumericsJsonSharedOptions
             NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
         };
 
-        options.AddDefaultNumericsJsonConverters();
+        options.AddDefaultDataFrameJsonConverters();
 
         return options;
     }

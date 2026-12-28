@@ -35,7 +35,7 @@ public class JsonTextTests
 
         static void AssertRejected<T>(T value)
         {
-            var error = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(value, NumericsJsonSharedOptions.SourceGenerated));
+            var error = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(value, DataFrameJsonSharedOptions.SourceGenerated));
             Assert.Contains("surrogate", error.Message, StringComparison.Ordinal);
         }
     }
@@ -47,8 +47,8 @@ public class JsonTextTests
         var labels = new ValueLabelCollection<string>(texts.Select(static text => new ValueLabel<string>(text, text)));
         var series = new Series<string>(texts, texts[3], new CategorySet<string>(texts), labels);
 
-        var json = JsonSerializer.Serialize<Series>(series, NumericsJsonSharedOptions.SourceGenerated);
-        var read = Assert.IsType<Series<string>>(JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated));
+        var json = JsonSerializer.Serialize<Series>(series, DataFrameJsonSharedOptions.SourceGenerated);
+        var read = Assert.IsType<Series<string>>(JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.SourceGenerated));
 
         Assert.Equal(texts, read.ToArray());
         Assert.Equal(texts[3], read.Name);
@@ -62,7 +62,7 @@ public class JsonTextTests
         var categories = new CategorySet<string>(["a", null!]);
 
         _ = Assert.Throws<JsonException>(() => CoverageJson.Write(
-            writer => CategorySetJsonWriter.WriteCategorySet(writer, categories, NumericsJsonSharedOptions.Reflected)));
+            writer => CategorySetJsonWriter.WriteCategorySet(writer, categories, DataFrameJsonSharedOptions.Reflected)));
     }
 
     [Theory]
@@ -102,7 +102,7 @@ public class JsonTextTests
     [InlineData("""{"name":"#"}""")]
     public void ReadSeriesFramesAndCollections_InvalidText_ThrowsJsonException(string json)
     {
-        var options = NumericsJsonSharedOptions.Reflected;
+        var options = DataFrameJsonSharedOptions.Reflected;
 
         AssertRejected(json, (ref reader) => SeriesJsonConverter.Default.Read(ref reader, typeof(Series), options));
         AssertRejected(json, (ref reader) => DataFrameJsonConverter.Default.Read(ref reader, typeof(DataFrame), options));
@@ -116,7 +116,7 @@ public class JsonTextTests
     [InlineData("#")]
     public void ReadNumbersAndPoints_InvalidText_ThrowsJsonException(string text)
     {
-        var options = NumericsJsonSharedOptions.Reflected;
+        var options = DataFrameJsonSharedOptions.Reflected;
 
         AssertRejected(
             $"[1,\"{text}\"]",

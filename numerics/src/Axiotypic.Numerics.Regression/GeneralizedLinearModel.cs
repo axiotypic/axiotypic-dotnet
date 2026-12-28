@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
 

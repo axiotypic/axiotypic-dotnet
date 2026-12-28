@@ -35,14 +35,14 @@ public sealed class ValueLabelCollectionJsonConverterTests
     [MemberData(nameof(Scalars))]
     public void TypeErasedCollectionsRoundTripEveryRegisteredScalar(string dataType, string value)
     {
-        AssertRoundTrip(dataType, value, NumericsJsonSharedOptions.Reflected);
+        AssertRoundTrip(dataType, value, DataFrameJsonSharedOptions.Reflected);
     }
 
     [Theory]
     [MemberData(nameof(Scalars))]
     public void SourceGeneratedCollectionsRoundTripEveryRegisteredScalar(string dataType, string value)
     {
-        AssertRoundTrip(dataType, value, NumericsJsonSharedOptions.SourceGenerated);
+        AssertRoundTrip(dataType, value, DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     private static void AssertRoundTrip(string dataType, string value, JsonSerializerOptions options)
@@ -104,7 +104,7 @@ public sealed class ValueLabelCollectionJsonConverterTests
     [InlineData("{\"d\":\"int32\",\"l\":0,\"v\":{},\"v\":{}}")]
     public void MalformedLabelsAreJsonFailures(string json)
     {
-        foreach (var options in new[] { NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.SourceGenerated })
+        foreach (var options in new[] { DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.SourceGenerated })
         {
             _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ValueLabelCollection>(json, options));
             _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyValueLabelCollection>(json, options));
@@ -115,7 +115,7 @@ public sealed class ValueLabelCollectionJsonConverterTests
     public void MetadataMayPrecedeValuesInEitherOrder()
     {
         const string json = "{\"l\":1,\"d\":\"int32\",\"v\":{\"label\":42}}";
-        foreach (var options in new[] { NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.SourceGenerated })
+        foreach (var options in new[] { DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.SourceGenerated })
         {
             var mutable = Assert.IsType<ValueLabelCollection<int>>(JsonSerializer.Deserialize<ValueLabelCollection>(json, options));
             var readOnly = Assert.IsType<ReadOnlyValueLabelCollection<int>>(JsonSerializer.Deserialize<ReadOnlyValueLabelCollection>(json, options));

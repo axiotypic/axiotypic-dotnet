@@ -20,7 +20,7 @@ internal static class DataFrameJsonReader
             throw new JsonException("Expected start of object");
         }
 
-        var isFrame = arrayProperty == NumericsPropertyNames.Columns;
+        var isFrame = arrayProperty == DataFramePropertyNames.Columns;
         string? name = null;
         var seenName = false;
         var seenArray = false;
@@ -28,7 +28,7 @@ internal static class DataFrameJsonReader
 
         while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (property == NumericsPropertyNames.Name)
+            if (property == DataFramePropertyNames.Name)
             {
                 if (seenName)
                 {

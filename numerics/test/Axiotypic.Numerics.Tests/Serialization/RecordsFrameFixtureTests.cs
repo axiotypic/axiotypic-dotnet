@@ -74,7 +74,7 @@ public sealed class RecordsFrameFixtureTests
                 PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
                 DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower,
             },
-            "numerics" => NumericsJsonSharedOptions.Default,
+            "numerics" => DataFrameJsonSharedOptions.Default,
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }

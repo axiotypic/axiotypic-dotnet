@@ -391,52 +391,7 @@ public static partial class Stats
         var fraction = index - lower;
         return fraction == 0.5 && !T.IsNaN(midpoint) && sorted[lower] < T.Zero && sorted[lower + 1] > T.Zero
             ? midpoint
-            : WeightedMean(sorted[lower], sorted[lower + 1], fraction);
-    }
-
-    /// <summary>Weights the second value by <paramref name="fraction"/> in [0, 1) and the first by its complement.</summary>
-    internal static T WeightedMean<T>(T a, T b, double fraction)
-        where T : struct, IFloatingPointIeee754<T>
-    {
-        if (a == b || fraction == 0.0)
-        {
-            return a;
-        }
-
-        if (!T.IsFinite(a) || !T.IsFinite(b))
-        {
-            // A weight could round to zero, and zero times an infinity is NaN.
-            return a + b;
-        }
-
-        if (fraction == 0.5)
-        {
-            // Rounds as Median does, so that the two agree.
-            return MeanOfTwo(a, b);
-        }
-
-        // Work from the nearer end. Above a half the subtraction is exact.
-        if (fraction > 0.5)
-        {
-            (a, b) = (b, a);
-            fraction = 1.0 - fraction;
-        }
-
-        var w = T.CreateChecked(fraction);
-        var diff = b - a;
-        var halve = !T.IsFinite(diff);
-        if (halve)
-        {
-            var two = T.One + T.One;
-            a /= two;
-            b /= two;
-            diff = b - a;
-        }
-
-        // Near zero the rounding error in the difference can account for the entire result.
-        var error = FloatingPointSummation<T>.RoundingError(b, -a, diff);
-        var value = T.FusedMultiplyAdd(w, error, T.FusedMultiplyAdd(w, diff, a));
-        return halve ? value + value : value;
+            : Reduction.WeightedMean(sorted[lower], sorted[lower + 1], fraction);
     }
 
     private static void ValidateProbability(double probability, string parameterName)

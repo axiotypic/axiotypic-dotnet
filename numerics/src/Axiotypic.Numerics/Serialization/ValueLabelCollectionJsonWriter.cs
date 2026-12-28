@@ -50,16 +50,16 @@ internal static class ValueLabelCollectionJsonWriter
         writer.WriteStartObject();
 
         writer.WriteString(
-            NumericsPropertyNames.DataType,
+            DataFramePropertyNames.DataType,
             Series.GetDataTypeLabel(dataType));
 
         writer.WriteNumber(
-            NumericsPropertyNames.Length,
+            DataFramePropertyNames.Length,
             labels.Count);
 
         if (labels.Count > 0)
         {
-            writer.WritePropertyName(NumericsPropertyNames.Values);
+            writer.WritePropertyName(DataFramePropertyNames.Values);
 
             writer.WriteStartObject();
 

@@ -13,7 +13,7 @@ public sealed class OrderedCategorySetJsonTests
 {
     private const string OrderedInts = "{\"d\":\"int32\",\"l\":3,\"ord\":true,\"v\":[50,10,90]}";
 
-    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+    private static readonly JsonSerializerOptions s_options = DataFrameJsonSharedOptions.Reflected;
 
     private static ICategorySet? Read(string json)
     {
@@ -219,7 +219,7 @@ public sealed class OrderedCategorySetJsonTests
                 PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
                 DictionaryKeyPolicy = JsonNamingPolicy.SnakeCaseLower,
             },
-            _ => NumericsJsonSharedOptions.Default,
+            _ => DataFrameJsonSharedOptions.Default,
         };
 
         Assert.Equal(Fixture(), JsonSerializer.Serialize(CreateFrame(), serializerOptions));

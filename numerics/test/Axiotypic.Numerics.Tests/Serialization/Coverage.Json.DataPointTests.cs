@@ -12,7 +12,7 @@ namespace Axiotypic.Numerics.Serialization;
 /// </summary>
 public class CoverageJsonDataPointTests
 {
-    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+    private static readonly JsonSerializerOptions s_options = DataFrameJsonSharedOptions.Reflected;
 
     private static DataPoint<int> Read2D(string json, bool isFinalBlock = true)
     {
@@ -140,7 +140,7 @@ public class CoverageJsonDataPointTests
 
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataPoint<int>>(json, s_options));
         _ = Assert.Throws<JsonException>(
-            () => JsonSerializer.Deserialize<DataPoint<int>>(json, NumericsJsonSharedOptions.SourceGenerated));
+            () => JsonSerializer.Deserialize<DataPoint<int>>(json, DataFrameJsonSharedOptions.SourceGenerated));
     }
 
     [Theory]
@@ -161,7 +161,7 @@ public class CoverageJsonDataPointTests
 
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataPoint3D<int>>(json, s_options));
         _ = Assert.Throws<JsonException>(
-            () => JsonSerializer.Deserialize<DataPoint3D<int>>(json, NumericsJsonSharedOptions.SourceGenerated));
+            () => JsonSerializer.Deserialize<DataPoint3D<int>>(json, DataFrameJsonSharedOptions.SourceGenerated));
     }
 
     [Theory]
@@ -199,9 +199,9 @@ public class CoverageJsonDataPointTests
     [Fact]
     public void DefaultOptions_AreTheSourceGeneratedOptions()
     {
-        Assert.Same(NumericsJsonSharedOptions.SourceGenerated, NumericsJsonSharedOptions.Default);
-        Assert.NotSame(NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.Default);
-        Assert.True(NumericsJsonSharedOptions.Default.IsReadOnly);
-        Assert.True(NumericsJsonSharedOptions.Reflected.IsReadOnly);
+        Assert.Same(DataFrameJsonSharedOptions.SourceGenerated, DataFrameJsonSharedOptions.Default);
+        Assert.NotSame(DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.Default);
+        Assert.True(DataFrameJsonSharedOptions.Default.IsReadOnly);
+        Assert.True(DataFrameJsonSharedOptions.Reflected.IsReadOnly);
     }
 }

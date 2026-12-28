@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>Gets the sample excess kurtosis of a series of at least four numbers.</summary>
     /// <inheritdoc cref="Stats.Kurtosis{T, TResult}(ReadOnlySpan{T})"/>

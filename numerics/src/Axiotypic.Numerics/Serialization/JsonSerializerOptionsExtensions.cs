@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// Extension methods for registering Numerics-specific converters on a
+/// Extension methods for registering the converters for data points on a
 /// <see cref="JsonSerializerOptions"/> or on a list of converters.
 /// </summary>
 public static class JsonSerializerOptionsExtensions
@@ -34,7 +34,7 @@ public static class JsonSerializerOptionsExtensions
     /// <see cref="DataPoint3DArrayJsonConverter{T}"/> instances for every
     /// default coordinate type. Each call appends the converters to <paramref name="options"/>.
     /// </summary>
-    public static void AddDefaultNumericsJsonConverters(this JsonSerializerOptions options)
+    public static void AddDefaultDataFrameJsonConverters(this JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
 

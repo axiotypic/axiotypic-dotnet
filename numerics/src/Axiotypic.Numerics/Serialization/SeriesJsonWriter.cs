@@ -20,17 +20,17 @@ internal static class SeriesJsonWriter
 
         if (series.IsCategorical)
         {
-            writer.WritePropertyName(NumericsPropertyNames.Categories);
+            writer.WritePropertyName(DataFramePropertyNames.Categories);
             CategorySetJsonWriter.WriteCategorySet(writer, series.Categories, options);
         }
 
         if (series.HasValueLabels)
         {
-            writer.WritePropertyName(NumericsPropertyNames.Labels);
+            writer.WritePropertyName(DataFramePropertyNames.Labels);
             ValueLabelCollectionJsonWriter.WriteCollection(writer, series.ValueLabels, options);
         }
 
-        writer.WritePropertyName(NumericsPropertyNames.Data);
+        writer.WritePropertyName(DataFramePropertyNames.Data);
 
         SeriesValuesJsonWriter.WriteValues(writer, series, options);
 

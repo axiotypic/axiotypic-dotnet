@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace Axiotypic.Numerics;
 
 /// <summary>
@@ -36,13 +34,7 @@ internal static class CategoryValidation
         // A comparer for observed categories need not handle missing values.
         if (!MissingValue<T>.Is(value) && !categories.Contains(value))
         {
-            ThrowNotCategory(value);
+            NumericsArgumentException.ThrowNotInSet(value);
         }
-    }
-
-    [DoesNotReturn]
-    public static void ThrowNotCategory<T>(T value)
-    {
-        NumericsArgumentException.Throw($"Value {MessageText.Describe(value)} is not in the set.");
     }
 }

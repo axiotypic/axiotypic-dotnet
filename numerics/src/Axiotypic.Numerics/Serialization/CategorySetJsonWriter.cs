@@ -54,19 +54,19 @@ public static class CategorySetJsonWriter
         writer.WriteStartObject();
 
         writer.WriteString(
-            NumericsPropertyNames.DataType,
+            DataFramePropertyNames.DataType,
             Series.GetDataTypeLabel(dataType));
 
-        writer.WriteNumber(NumericsPropertyNames.Length, categorySet.Count);
+        writer.WriteNumber(DataFramePropertyNames.Length, categorySet.Count);
 
         // Written only for an ordered set, so the payload of an unordered set is unchanged. It comes
         // before the values so that a reader knows what their order means when it reaches them.
         if (categorySet.IsOrdered)
         {
-            writer.WriteBoolean(NumericsPropertyNames.Ordered, true);
+            writer.WriteBoolean(DataFramePropertyNames.Ordered, true);
         }
 
-        writer.WritePropertyName(NumericsPropertyNames.Values);
+        writer.WritePropertyName(DataFramePropertyNames.Values);
 
         writer.WriteStartArray();
 

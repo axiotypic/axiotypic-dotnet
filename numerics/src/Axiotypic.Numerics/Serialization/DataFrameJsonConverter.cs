@@ -29,7 +29,7 @@ public class DataFrameJsonConverter : JsonConverter<DataFrame>
     public override DataFrame Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var (name, columns) = DataFrameJsonReader.Read(
-            ref reader, options, NumericsPropertyNames.Columns, SeriesJsonConverter.Default);
+            ref reader, options, DataFramePropertyNames.Columns, SeriesJsonConverter.Default);
 
         try
         {

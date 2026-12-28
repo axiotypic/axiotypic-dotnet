@@ -86,7 +86,7 @@ public static partial class SeriesPrimitives
     /// Gets the position of each value's category by the rules of the set. Returns <see langword="false"/> if a value is
     /// missing, after it has checked them all.
     /// </summary>
-    private static bool TryGetPositions<T>(
+    internal static bool TryGetPositions<T>(
         ReadOnlySpan<T> values, IReadOnlyCategorySet<T> categories, Span<int> positions)
         where T : IEquatable<T>
     {
@@ -198,7 +198,7 @@ public static partial class SeriesPrimitives
     /// <remarks>
     /// The result is always one of the categories. It depends only on their order, so it is the same
     /// whatever values stand for them. It is the category whose position
-    /// <see cref="QuantileMethod.InvertedCdf"/> gives for the positions of the elements. If any element
+    /// the <c>InvertedCdf</c> method of a quantile gives for the positions of the elements. If any element
     /// is missing, the result is that missing value.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="series"/> is <see langword="null"/>.</exception>
@@ -293,7 +293,7 @@ public static partial class SeriesPrimitives
         {
             // A series checks its elements, but its storage and its category set can both be changed
             // from outside it.
-            CategoryValidation.ThrowNotCategory(value);
+            NumericsArgumentException.ThrowNotInSet(value);
         }
 
         return index;
@@ -329,7 +329,7 @@ public static partial class SeriesPrimitives
         return -1;
     }
 
-    private static IReadOnlyCategorySet<T> GetCategories<T>(
+    internal static IReadOnlyCategorySet<T> GetCategories<T>(
         IReadOnlySeries<T> series, [CallerArgumentExpression(nameof(series))] string? name = null)
         where T : IEquatable<T>
     {
@@ -397,7 +397,7 @@ public static partial class SeriesPrimitives
                 {
                     if (!missing)
                     {
-                        CategoryValidation.ThrowNotCategory(value);
+                        NumericsArgumentException.ThrowNotInSet(value);
                     }
 
                     return -1;

@@ -37,7 +37,7 @@ public static partial class SeriesPrimitives
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return Stats.SumChecked<T, TResult>(series.AsReadOnlySpan());
+        return Reduction.SumChecked<T, TResult>(series.AsReadOnlySpan());
     }
 
     /// <summary>Returns the overflow-checked sum of all elements.</summary>
@@ -45,7 +45,7 @@ public static partial class SeriesPrimitives
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return Stats.SumChecked(series.AsReadOnlySpan());
+        return Reduction.SumChecked<T, T>(series.AsReadOnlySpan());
     }
 
     /// <summary>
@@ -60,6 +60,6 @@ public static partial class SeriesPrimitives
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
         ArgumentNullException.ThrowIfNull(series);
-        return Stats.SumChecked<T, TResult>(series.AsReadOnlySpan(), summation);
+        return Reduction.SumChecked<T, TResult>(series.AsReadOnlySpan(), summation);
     }
 }

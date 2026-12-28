@@ -12,6 +12,23 @@ public sealed class NormalSamplingTests
     private const double Smallest = 1.0 / (1UL << 53);
     private const double Largest = 1.0 - Smallest;
 
+    // The gamma sampler of Numerics takes normal values from this function, because it cannot see the distributions.
+    [Fact]
+    public void TheQuantileFunctionHasTheBitsOfTheStandardDistribution()
+    {
+        double[] probabilities =
+        [
+            Smallest, Largest, 1e-12, 0.001, 0.2, 0.77, 0.999,
+            .. Around(Math.Exp(-16.0)), .. Around(0.125), .. Around(0.5), .. Around(0.875),
+        ];
+        foreach (var probability in probabilities)
+        {
+            Assert.Equal(
+                BitConverter.DoubleToInt64Bits(NormalDistribution.Standard.Quantile(probability)),
+                BitConverter.DoubleToInt64Bits(NormalFunctions.Quantile(probability)));
+        }
+    }
+
     [Fact]
     public void QuantilesOfABlockMatchSingleQuantilesInEveryPosition()
     {
@@ -43,8 +60,6 @@ public sealed class NormalSamplingTests
                 }
             }
         }
-
-        static double[] Around(double value) => [Math.BitDecrement(value), value, Math.BitIncrement(value)];
     }
 
     [Theory]
@@ -142,5 +157,10 @@ public sealed class NormalSamplingTests
             Used++;
             return word;
         }
+    }
+
+    private static double[] Around(double value)
+    {
+        return [Math.BitDecrement(value), value, Math.BitIncrement(value)];
     }
 }

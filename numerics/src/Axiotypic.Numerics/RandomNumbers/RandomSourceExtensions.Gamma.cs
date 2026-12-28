@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics.Distributions;
-
 namespace Axiotypic.Numerics.RandomNumbers;
 
 public static partial class RandomSourceExtensions
@@ -37,7 +35,7 @@ public static partial class RandomSourceExtensions
         var c = 1.0 / (3.0 * Math.Sqrt(d));
         while (true)
         {
-            var x = NormalDistribution.Standard.Sample(rng);
+            var x = NormalFunctions.Quantile(rng.NextOpenDouble());
             var step = c * x;
             var root = 1.0 + step;
             var logUniform = Math.Log(rng.NextOpenDouble());

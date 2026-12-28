@@ -46,11 +46,11 @@ public static class SeriesValuesJsonWriter
 
         writer.WriteStartObject();
 
-        writer.WriteString(NumericsPropertyNames.DataType, Series.GetDataTypeLabel(series.DataType));
+        writer.WriteString(DataFramePropertyNames.DataType, Series.GetDataTypeLabel(series.DataType));
 
-        writer.WriteNumber(NumericsPropertyNames.Length, series.Length);
+        writer.WriteNumber(DataFramePropertyNames.Length, series.Length);
 
-        writer.WritePropertyName(NumericsPropertyNames.Values);
+        writer.WritePropertyName(DataFramePropertyNames.Values);
 
         writer.WriteStartArray();
 

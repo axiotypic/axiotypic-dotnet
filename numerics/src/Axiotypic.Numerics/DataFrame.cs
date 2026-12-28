@@ -55,7 +55,7 @@ public sealed class DataFrame : IList<Series>, IReadOnlyDataFrame, IContentSourc
     public DataFrame(ListCollection<Series> columns, string? name)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        NumericsArgumentException.ValidateColumns(columns.AsSpan());
+        SeriesArgumentExtensions.ValidateColumns(columns.AsSpan());
 
         Name = name;
 

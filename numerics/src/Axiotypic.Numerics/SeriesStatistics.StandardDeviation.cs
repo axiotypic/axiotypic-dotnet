@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>
     /// Gets the sample standard deviation (square root of the sample variance) of a

@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>Gets the sample skewness of a series of at least three numbers.</summary>
     /// <inheritdoc cref="Stats.Skewness{T, TResult}(ReadOnlySpan{T})"/>

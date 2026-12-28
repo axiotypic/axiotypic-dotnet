@@ -51,52 +51,7 @@ public static partial class Stats
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
-        EmptySequenceException.ThrowIfEmpty(span);
-
-        if (NumericsNumberHelper.IsMeanComputedInDecimal128<T, TResult>())
-        {
-            return TResult.CreateChecked(Mean<T, Decimal128>(span));
-        }
-
-        if (NumericsNumberHelper.IsStatisticComputedInDouble<TResult>())
-        {
-            return TResult.CreateChecked(FloatingReduction.Apply<T, double, FloatingMean>(span, default));
-        }
-
-        var sum = SumChecked<T, TResult>(span);
-        return sum / TResult.CreateChecked(span.Length);
-    }
-
-    private readonly struct FloatingMean : FloatingReduction.IOperation<double>
-    {
-        public double Missing => double.NaN;
-
-        public double Invoke<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T>
-        {
-            if (TrySumInt32Exactly(values, out var sum))
-            {
-                return sum / values.Length;
-            }
-
-            if (typeof(T) == typeof(double))
-            {
-                return MeanAccumulator.Mean(SpanViews.As<T, double>(values));
-            }
-
-            var mean = new MeanAccumulator();
-
-            foreach (var item in values)
-            {
-                if (NumericsNumberHelper.IsKnownFloatingPointIeee754Type<T>() && T.IsNaN(item))
-                {
-                    return double.NaN;
-                }
-
-                mean.Add(NumericsNumberHelper.ConvertInputChecked<T, double>(item));
-            }
-
-            return mean.GetMean();
-        }
+        return Reduction.Mean<T, TResult>(span);
     }
 
     /// <summary>

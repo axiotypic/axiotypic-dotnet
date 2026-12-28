@@ -22,13 +22,13 @@ public class DataPoint3DTests
     {
         var point = DataPoint.Create(1, 2, 3);
 
-        var json = JsonSerializer.Serialize(point, NumericsJsonSharedOptions.Reflected);
+        var json = JsonSerializer.Serialize(point, DataFrameJsonSharedOptions.Reflected);
 
         Assert.NotNull(json);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
-        var deserialized = JsonSerializer.Deserialize<DataPoint3D<int>>(json, NumericsJsonSharedOptions.Reflected);
+        var deserialized = JsonSerializer.Deserialize<DataPoint3D<int>>(json, DataFrameJsonSharedOptions.Reflected);
 
         Assert.Equal(1, deserialized.X);
         Assert.Equal(2, deserialized.Y);
@@ -41,13 +41,13 @@ public class DataPoint3DTests
     {
         var point = DataPoint.Create(1, 2, 3);
 
-        var json = JsonSerializer.Serialize(point, NumericsJsonSharedOptions.SourceGenerated);
+        var json = JsonSerializer.Serialize(point, DataFrameJsonSharedOptions.SourceGenerated);
 
         Assert.NotNull(json);
 
         TestContext.Current.TestOutputHelper?.WriteLine(json);
 
-        var deserialized = JsonSerializer.Deserialize<DataPoint3D<int>>(json, NumericsJsonSharedOptions.SourceGenerated);
+        var deserialized = JsonSerializer.Deserialize<DataPoint3D<int>>(json, DataFrameJsonSharedOptions.SourceGenerated);
 
         Assert.Equal(1, deserialized.X);
         Assert.Equal(2, deserialized.Y);

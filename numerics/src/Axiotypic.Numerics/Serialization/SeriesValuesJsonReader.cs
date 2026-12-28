@@ -44,7 +44,7 @@ public static class SeriesValuesJsonReader
 
         while (TryReadPropertyName(ref reader, out var property))
         {
-            if (property == NumericsPropertyNames.DataType)
+            if (property == DataFramePropertyNames.DataType)
             {
                 if (dataType is not null)
                 {
@@ -53,7 +53,7 @@ public static class SeriesValuesJsonReader
 
                 dataType = ReadDataType(ref reader);
             }
-            else if (property == NumericsPropertyNames.Length)
+            else if (property == DataFramePropertyNames.Length)
             {
                 if (length >= 0)
                 {
@@ -68,7 +68,7 @@ public static class SeriesValuesJsonReader
                         : "Declared length does not match the number of values");
                 }
             }
-            else if (categorySet && property == NumericsPropertyNames.Ordered)
+            else if (categorySet && property == DataFramePropertyNames.Ordered)
             {
                 if (ordered.HasValue)
                 {
@@ -82,7 +82,7 @@ public static class SeriesValuesJsonReader
 
                 ordered = reader.GetBoolean();
             }
-            else if (property == NumericsPropertyNames.Values)
+            else if (property == DataFramePropertyNames.Values)
             {
                 if (values is not null)
                 {

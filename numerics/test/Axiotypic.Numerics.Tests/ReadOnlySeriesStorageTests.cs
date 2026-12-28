@@ -63,7 +63,7 @@ public sealed class ReadOnlySeriesStorageTests
     [InlineData(true)]
     public void NumericSeriesRoundTripAsMutableAndReadOnly(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         AssertRoundTrips([0.496f, 1.235f, 200.8469874f, -4682.169845f, 981635.123548715f], options);
         var dates = Enumerable.Range(1, 20).Select(i => new DateTime64(i * 365L * 86_400_000)).ToArray();
         AssertRoundTrips(dates, options);

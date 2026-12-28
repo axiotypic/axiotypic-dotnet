@@ -583,26 +583,26 @@ public class BugFixesTests
     public void JsonRoundTrip_NaBoolSeries_And_SeriesWithValueLabels()
     {
         var vec = Series.Create<NaValue<bool>>([true, default, false]);
-        var vecJson = System.Text.Json.JsonSerializer.Serialize(vec, Serialization.NumericsJsonSharedOptions.Reflected);
-        var vecDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<NaValue<bool>>>(vecJson, Serialization.NumericsJsonSharedOptions.Reflected);
+        var vecJson = System.Text.Json.JsonSerializer.Serialize(vec, Serialization.DataFrameJsonSharedOptions.Reflected);
+        var vecDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<NaValue<bool>>>(vecJson, Serialization.DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(vecDeserialized);
         Assert.Equal(vec, vecDeserialized);
 
         var series = Series.Create([1, 2], "s", valueLabels: new ValueLabelCollection<int> { new(1, "One"), new(2, "Two") });
-        var seriesJson = System.Text.Json.JsonSerializer.Serialize<Series>(series, Serialization.NumericsJsonSharedOptions.Reflected);
-        var seriesDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series>(seriesJson, Serialization.NumericsJsonSharedOptions.Reflected);
+        var seriesJson = System.Text.Json.JsonSerializer.Serialize<Series>(series, Serialization.DataFrameJsonSharedOptions.Reflected);
+        var seriesDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series>(seriesJson, Serialization.DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(seriesDeserialized);
         Assert.Equal(series, seriesDeserialized);
 
         var stringCatSeries = Series.Create(["a", "b"], "str_cat", categories: new CategorySet<string>(["a", "b", "c"]));
-        var stringCatJson = System.Text.Json.JsonSerializer.Serialize(stringCatSeries, Serialization.NumericsJsonSharedOptions.Reflected);
-        var stringCatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<string>>(stringCatJson, Serialization.NumericsJsonSharedOptions.Reflected);
+        var stringCatJson = System.Text.Json.JsonSerializer.Serialize(stringCatSeries, Serialization.DataFrameJsonSharedOptions.Reflected);
+        var stringCatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<string>>(stringCatJson, Serialization.DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(stringCatDeserialized);
         Assert.Equal(stringCatSeries, stringCatDeserialized);
 
         var naIntCatSeries = Series.Create<NaInt<int>>([1, NaInt<int>.Na, 2], "naint_cat", categories: new CategorySet<NaInt<int>>([1, 2, NaInt<int>.Na]));
-        var naIntCatJson = System.Text.Json.JsonSerializer.Serialize(naIntCatSeries, Serialization.NumericsJsonSharedOptions.Reflected);
-        var naIntCatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<NaInt<int>>>(naIntCatJson, Serialization.NumericsJsonSharedOptions.Reflected);
+        var naIntCatJson = System.Text.Json.JsonSerializer.Serialize(naIntCatSeries, Serialization.DataFrameJsonSharedOptions.Reflected);
+        var naIntCatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<NaInt<int>>>(naIntCatJson, Serialization.DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(naIntCatDeserialized);
         Assert.Equal(naIntCatSeries, naIntCatDeserialized);
 
@@ -613,8 +613,8 @@ public class BugFixesTests
             {
                 new(double.PositiveInfinity, "Inf"),
             });
-        var floatJson = System.Text.Json.JsonSerializer.Serialize(floatSeries, Serialization.NumericsJsonSharedOptions.Reflected);
-        var floatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<double>>(floatJson, Serialization.NumericsJsonSharedOptions.Reflected);
+        var floatJson = System.Text.Json.JsonSerializer.Serialize(floatSeries, Serialization.DataFrameJsonSharedOptions.Reflected);
+        var floatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<double>>(floatJson, Serialization.DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(floatDeserialized);
         Assert.Equal(floatSeries, floatDeserialized);
 
@@ -626,8 +626,8 @@ public class BugFixesTests
                 new(double.PositiveInfinity, "Inf"),
                 new(NaFloat<double>.Na, "Missing"),
             });
-        var naFloatJson = System.Text.Json.JsonSerializer.Serialize(naFloatSeries, Serialization.NumericsJsonSharedOptions.Reflected);
-        var naFloatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<NaFloat<double>>>(naFloatJson, Serialization.NumericsJsonSharedOptions.Reflected);
+        var naFloatJson = System.Text.Json.JsonSerializer.Serialize(naFloatSeries, Serialization.DataFrameJsonSharedOptions.Reflected);
+        var naFloatDeserialized = System.Text.Json.JsonSerializer.Deserialize<Series<NaFloat<double>>>(naFloatJson, Serialization.DataFrameJsonSharedOptions.Reflected);
         Assert.NotNull(naFloatDeserialized);
         Assert.Equal(naFloatSeries, naFloatDeserialized);
     }

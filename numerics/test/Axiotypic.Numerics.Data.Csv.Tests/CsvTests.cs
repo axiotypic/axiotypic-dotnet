@@ -60,7 +60,7 @@ public sealed class CsvTests
         Assert.True(output.CanWrite);
         output.Position = 0;
         var roundTrip = await Csv.ReadFrameAsync(output, schema, options, ct);
-        var jsonOptions = NumericsJsonSharedOptions.SourceGenerated;
+        var jsonOptions = DataFrameJsonSharedOptions.SourceGenerated;
         var json = JsonSerializer.Serialize(result.Frame, jsonOptions);
         var tagged = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, jsonOptions)!;
         foreach (var frame in new[] { result.Frame, roundTrip, tagged })

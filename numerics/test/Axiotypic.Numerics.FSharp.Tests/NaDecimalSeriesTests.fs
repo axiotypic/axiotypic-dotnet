@@ -17,7 +17,7 @@ let private readCell (json: string) (settings: JsonSerializerOptions) =
     JsonSerializer.Deserialize(json, typeof<SeriesValue>, settings) |> Assert.IsType<SeriesValue>
 
 let private options generated =
-    if generated then NumericsJsonSharedOptions.SourceGenerated else NumericsJsonSharedOptions.Reflected
+    if generated then DataFrameJsonSharedOptions.SourceGenerated else DataFrameJsonSharedOptions.Reflected
 
 [<Fact>]
 let ``the array reader keeps the scale of an exact decimal`` () =

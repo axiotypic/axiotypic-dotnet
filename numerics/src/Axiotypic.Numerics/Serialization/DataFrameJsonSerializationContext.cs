@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 namespace Axiotypic.Numerics.Serialization;
 
 /// <summary>
-/// Source-generated <see cref="JsonSerializerContext"/> for the Numerics types.
-/// <see cref="NumericsJsonSharedOptions.SourceGenerated"/> uses it.
+/// Source-generated <see cref="JsonSerializerContext"/> for data frames, series and data points.
+/// <see cref="DataFrameJsonSharedOptions.SourceGenerated"/> uses it.
 /// </summary>
 /// <remarks>
 /// To exchange files, use those options and not <c>Default</c>. The context alone has neither their converters for
@@ -149,4 +149,4 @@ namespace Axiotypic.Numerics.Serialization;
 [JsonSerializable(typeof(DateTimeOffset))]
 [JsonSerializable(typeof(decimal))]
 [JsonSerializable(typeof(string))]
-public sealed partial class NumericsJsonSerializationContext : JsonSerializerContext;
+public sealed partial class DataFrameJsonSerializationContext : JsonSerializerContext;

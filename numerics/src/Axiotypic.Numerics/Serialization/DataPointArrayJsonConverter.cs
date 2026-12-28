@@ -31,12 +31,12 @@ public class DataPointArrayJsonConverter<T> : JsonConverter<DataPoint<T>>
             throw new JsonException("Expected the start of an array.");
         }
 
-        if (!reader.Read() || !DataPointCoordinateJson.TryRead<T>(ref reader, options, out var x))
+        if (!reader.Read() || !NumberJson.TryRead<T>(ref reader, options, out var x))
         {
             throw new JsonException("Failed to read x value.");
         }
 
-        if (!reader.Read() || !DataPointCoordinateJson.TryRead<T>(ref reader, options, out var y))
+        if (!reader.Read() || !NumberJson.TryRead<T>(ref reader, options, out var y))
         {
             throw new JsonException("Failed to read y value.");
         }
@@ -55,8 +55,8 @@ public class DataPointArrayJsonConverter<T> : JsonConverter<DataPoint<T>>
         ArgumentNullException.ThrowIfNull(writer);
 
         writer.WriteStartArray();
-        DataPointCoordinateJson.Write(writer, value.X, options);
-        DataPointCoordinateJson.Write(writer, value.Y, options);
+        NumberJson.Write(writer, value.X, options);
+        NumberJson.Write(writer, value.Y, options);
         writer.WriteEndArray();
     }
 }

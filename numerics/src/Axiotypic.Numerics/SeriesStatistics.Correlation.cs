@@ -5,7 +5,15 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+/// <summary>
+/// Descriptive statistics of an <see cref="IReadOnlySeries{T}"/>: means, spread, quantiles, shape and correlations. Each
+/// member gives the result of the member of <see cref="Stats"/> with the same name.
+/// </summary>
+/// <remarks>
+/// Call a member as an extension method, as in <c>series.Mean()</c>. For element-wise math over series, sums, minimums and
+/// maximums, call <see cref="SeriesPrimitives"/>.
+/// </remarks>
+public static partial class SeriesStatistics
 {
     /// <summary>
     /// Gets the Pearson correlation of two series of the same length, with at least two pairs.
@@ -201,10 +209,10 @@ public static partial class SeriesPrimitives
         }
 
         Stats.ValidatePairs(labels.Length, numbers.Length);
-        var categories = GetCategories(groups);
+        var categories = SeriesPrimitives.GetCategories(groups);
         using var positions = new PooledBuffer<int>(labels.Length);
 
-        return TryGetPositions(labels, categories, positions.Values)
+        return SeriesPrimitives.TryGetPositions(labels, categories, positions.Values)
             ? TResult.CreateChecked(
                 Stats.GetCorrelationRatio(positions.Values, categories.Count, numbers))
             : TResult.NaN;

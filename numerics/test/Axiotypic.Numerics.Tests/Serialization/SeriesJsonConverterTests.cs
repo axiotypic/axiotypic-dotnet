@@ -14,7 +14,7 @@ public class SeriesJsonConverterTests
     public void DeserializeSeries_AcceptsMatchingLabelCounts(string labels)
     {
         var json = "{\"vec\":{\"d\":\"int32\",\"v\":[1,2]},\"lbl\":" + labels + "}";
-        var series = JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected);
+        var series = JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.Reflected);
 
         Assert.NotNull(series);
         Assert.Equal(2, series.Length);
@@ -33,7 +33,7 @@ public class SeriesJsonConverterTests
     {
         var json = "{\"vec\":{\"d\":\"int32\",\"v\":[1,2]},\"lbl\":" + labels + "}";
 
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.Reflected));
     }
 
     [Theory]
@@ -50,7 +50,7 @@ public class SeriesJsonConverterTests
     [InlineData("{\"vec\":{\"d\":\"int32\",\"v\":[1,2]")]
     public void DeserializeSeries_WithMismatchedCategoriesOrElementType_ThrowsJsonException(string json)
     {
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<int>>(json, NumericsJsonSharedOptions.Reflected));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<int>>(json, DataFrameJsonSharedOptions.Reflected));
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class SeriesJsonConverterTests
             new JsonReaderOptions { CommentHandling = JsonCommentHandling.Allow });
         _ = okReader.Read();
         var parsed = Assert.IsType<ValueLabelCollection<int>>(
-            converter.Read(ref okReader, typeof(ValueLabelCollection), NumericsJsonSharedOptions.Reflected));
+            converter.Read(ref okReader, typeof(ValueLabelCollection), DataFrameJsonSharedOptions.Reflected));
         Assert.Equal("one", parsed[1]);
 
         foreach (var truncated in new[]
@@ -77,7 +77,7 @@ public class SeriesJsonConverterTests
             {
                 var r = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(truncated), isFinalBlock: false, state: default);
                 _ = r.Read();
-                _ = converter.Read(ref r, typeof(ValueLabelCollection), NumericsJsonSharedOptions.Reflected);
+                _ = converter.Read(ref r, typeof(ValueLabelCollection), DataFrameJsonSharedOptions.Reflected);
             });
         }
     }

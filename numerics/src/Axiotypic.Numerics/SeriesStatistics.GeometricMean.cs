@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>
     /// Gets the geometric mean <c>exp(mean(log(x)))</c> of a non-empty series.

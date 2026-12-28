@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>
     /// Gets the harmonic mean of a non-empty series: <c>n / Σ(1/xᵢ)</c>.

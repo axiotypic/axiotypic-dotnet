@@ -28,7 +28,7 @@ public class DataFrameCollectionJsonConverter : JsonConverter<DataFrameCollectio
     public override DataFrameCollection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var (name, frames) = DataFrameJsonReader.Read(
-            ref reader, options, NumericsPropertyNames.Frames, DataFrameJsonConverter.Default);
+            ref reader, options, DataFramePropertyNames.Frames, DataFrameJsonConverter.Default);
         return new DataFrameCollection(frames, name);
     }
 

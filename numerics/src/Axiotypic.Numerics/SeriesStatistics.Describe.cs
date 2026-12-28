@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>Summarizes a non-empty series of numbers.</summary>
     /// <inheritdoc cref="Stats.Describe{T, TResult}(ReadOnlySpan{T}, QuantileMethod)"/>

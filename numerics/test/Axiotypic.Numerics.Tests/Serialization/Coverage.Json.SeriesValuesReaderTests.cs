@@ -47,7 +47,7 @@ public class CoverageJsonSeriesValuesReaderTests
             var values = JsonSerializer.Serialize(new[] { element });
             var json = "{\"cat\":{\"d\":\"string\",\"v\":[\"a\"]},\"vec\":{\"d\":\"string\",\"v\":" + values + "}}";
             var error = Assert.Throws<JsonException>(
-                () => JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.Reflected)).ToString();
+                () => JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.Reflected)).ToString();
 
             Assert.DoesNotContain("\nFORGED", error, StringComparison.Ordinal);
             Assert.DoesNotContain('\u2028', error);

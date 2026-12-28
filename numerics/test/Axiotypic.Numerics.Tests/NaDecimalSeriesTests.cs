@@ -56,7 +56,7 @@ public sealed class NaDecimalSeriesTests
     [InlineData(true)]
     public void TypedAndUntypedSeriesPreserveTheSharedFixture(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         var path = Path.Combine(AppContext.BaseDirectory, "Serialization", "Fixtures", "na-decimal.json");
         var json = File.ReadAllText(path).TrimEnd('\r', '\n');
         NaValue<decimal>[] data = [0m, default, 12.50m, 1.0000000000000001m];
@@ -83,7 +83,7 @@ public sealed class NaDecimalSeriesTests
     [InlineData(true)]
     public void FramesKeepTheLimitsOrderedCategoriesAndLabels(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         NaValue<decimal>[] data = [decimal.MinValue, default, 0m, 1.00m, decimal.MaxValue];
         // The category, label and observation compare equal but have different scales.
         var levels = CategorySet.CreateOrdered<NaValue<decimal>>(decimal.MinValue, 0m, 1.000m, decimal.MaxValue);
@@ -115,7 +115,7 @@ public sealed class NaDecimalSeriesTests
     [InlineData(true)]
     public void AllTaggedPositionsRequireExactDecimals(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         const string Cell = """{"d":"na_decimal","v":TOKEN}""";
         const string Vector = """{"vec":{"d":"na_decimal","l":1,"v":[TOKEN]}}""";
         const string Category = """{"cat":{"d":"na_decimal","l":1,"v":[TOKEN]},"vec":{"d":"na_decimal","l":1,"v":[null]}}""";
@@ -148,7 +148,7 @@ public sealed class NaDecimalSeriesTests
     [InlineData("""{"lbl":{"d":"na_decimal","l":2,"v":{"one":1,"same":1.00}},"vec":{"d":"na_decimal","l":1,"v":[1]}}""")]
     public void MetadataRejectsDuplicateKeysAndMissingOrderedKeys(string json)
     {
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.Reflected));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.Reflected));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.SourceGenerated));
     }
 }

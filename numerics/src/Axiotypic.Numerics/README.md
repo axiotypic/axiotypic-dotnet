@@ -1972,7 +1972,7 @@ using Axiotypic.Numerics.Serialization;
 
 NaValue<decimal>[] fees = [0m, NaValue<decimal>.Na, 12.50m];
 DataFrame frame = [Series.Create(fees, name: "fee")];
-var options = NumericsJsonSharedOptions.SourceGenerated;
+var options = DataFrameJsonSharedOptions.SourceGenerated;
 var json = JsonSerializer.Serialize(frame, options);
 var copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options)!;
 bool missing = copy.Rows[1][0].ToNaDecimal().IsNa;      // true
@@ -1988,7 +1988,7 @@ open Axiotypic.Numerics.Serialization
 let present (value: decimal) = NaValue<decimal>.op_Implicit(value)
 let fees = [| present 0M; NaValue<decimal>.Na; present 12.50M |]
 let frame = DataFrame.Create(Series.Create(fees, name = "fee"))
-let options = NumericsJsonSharedOptions.SourceGenerated
+let options = DataFrameJsonSharedOptions.SourceGenerated
 let json = JsonSerializer.Serialize(frame, options)
 let copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options) |> nonNull
 let missing = (copy.Rows[1][0]).ToNaDecimal().IsNa // true
@@ -2511,8 +2511,8 @@ The type-erased mutable and read-only value-label converters read the embedded `
 `l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
 `v`. Each metadata property may occur only once. Read-only label collections are snapshots.
 
-`NumericsJsonSharedOptions.SourceGenerated`, which is also `Default`, knows only the types that
-`NumericsJsonSerializationContext` lists. For another type, such as a `NaInt<int>` or a `CategorySet<int>` on
+`DataFrameJsonSharedOptions.SourceGenerated`, which is also `Default`, knows only the types that
+`DataFrameJsonSerializationContext` lists. For another type, such as a `NaInt<int>` or a `CategorySet<int>` on
 its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of your own to a copy of the options.
 
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain array when it

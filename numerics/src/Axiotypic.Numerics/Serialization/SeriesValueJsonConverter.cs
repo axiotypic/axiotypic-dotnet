@@ -29,7 +29,7 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
 
         while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (property == NumericsPropertyNames.DataType)
+            if (property == DataFramePropertyNames.DataType)
             {
                 if (codec is not null)
                 {
@@ -38,7 +38,7 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
 
                 codec = SeriesJsonCodec.Get(SeriesValuesJsonReader.ReadDataType(ref reader));
             }
-            else if (property == NumericsPropertyNames.Values)
+            else if (property == DataFramePropertyNames.Values)
             {
                 if (value is not null)
                 {
@@ -73,8 +73,8 @@ public sealed class SeriesValueJsonConverter : JsonConverter<SeriesValue>
         JsonExceptionHelper.ThrowIfWideInteger(value.DataType);
 
         writer.WriteStartObject();
-        writer.WriteString(NumericsPropertyNames.DataType, Series.GetDataTypeLabel(value.DataType));
-        writer.WritePropertyName(NumericsPropertyNames.Values);
+        writer.WriteString(DataFramePropertyNames.DataType, Series.GetDataTypeLabel(value.DataType));
+        writer.WritePropertyName(DataFramePropertyNames.Values);
         SeriesJsonCodec.Get(value.DataType).WriteValue(writer, value);
         writer.WriteEndObject();
     }

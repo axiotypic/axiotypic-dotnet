@@ -23,7 +23,7 @@ public static class DataFrameJsonWriter
 
         writer.WriteName(value.Name);
 
-        writer.WritePropertyName(NumericsPropertyNames.Columns);
+        writer.WritePropertyName(DataFramePropertyNames.Columns);
 
         writer.WriteStartArray();
 
@@ -45,7 +45,7 @@ public static class DataFrameJsonWriter
 
         writer.WriteName(name);
 
-        writer.WritePropertyName(NumericsPropertyNames.Frames);
+        writer.WritePropertyName(DataFramePropertyNames.Frames);
 
         writer.WriteStartArray();
 

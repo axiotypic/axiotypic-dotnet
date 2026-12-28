@@ -17,7 +17,7 @@ public class CoverageJsonDataFrameAndDataFrameCollectionTests
     private const string LongColumn = "{\"name\":\"c\",\"vec\":{\"d\":\"int32\",\"l\":3,\"v\":[1,2,3]}}";
     private const string Frame = "{\"name\":\"f\",\"col\":[" + ColumnA + "," + ColumnB + "]}";
 
-    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+    private static readonly JsonSerializerOptions s_options = DataFrameJsonSharedOptions.Reflected;
     private static readonly ReadOnlyDataFrameCollectionJsonConverter s_readOnlyDataFrameCollectionConverter = new();
 
     private static IReadOnlyDataFrame ReadFrame(string json, bool readOnly, bool allowComments = false, bool isFinalBlock = true)
@@ -163,7 +163,7 @@ public class CoverageJsonDataFrameAndDataFrameCollectionTests
         Assert.Contains(expectedMessage, readOnly.Message, StringComparison.Ordinal);
 
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrame>(json, s_options));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, NumericsJsonSharedOptions.SourceGenerated));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, DataFrameJsonSharedOptions.SourceGenerated));
     }
 
     [Theory]
@@ -194,7 +194,7 @@ public class CoverageJsonDataFrameAndDataFrameCollectionTests
         var frames = ReadReadOnlySet(json);
         Assert.Null(frames[0][0].Name);
         Assert.Same(frames[0][1], frames[0]["0"]);
-        Assert.Equal(json, JsonSerializer.Serialize(frames, NumericsJsonSharedOptions.SourceGenerated));
+        Assert.Equal(json, JsonSerializer.Serialize(frames, DataFrameJsonSharedOptions.SourceGenerated));
         Assert.Equal("1", ReadSet(json)[0][0].Name);
     }
 
@@ -238,7 +238,7 @@ public class CoverageJsonDataFrameAndDataFrameCollectionTests
             var readOnly = ReadReadOnlySet(json);
             Assert.Null(readOnly.Name);
             Assert.Empty(readOnly);
-            Assert.Equal("{\"frames\":[]}", JsonSerializer.Serialize(readOnly, NumericsJsonSharedOptions.SourceGenerated));
+            Assert.Equal("{\"frames\":[]}", JsonSerializer.Serialize(readOnly, DataFrameJsonSharedOptions.SourceGenerated));
         }
     }
 
@@ -281,7 +281,7 @@ public class CoverageJsonDataFrameAndDataFrameCollectionTests
         var readOnly = Assert.Throws<JsonException>(() => ReadReadOnlySet(json));
         Assert.Contains(expectedMessage, readOnly.Message, StringComparison.Ordinal);
 
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrameCollection>(json, NumericsJsonSharedOptions.SourceGenerated));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrameCollection>(json, DataFrameJsonSharedOptions.SourceGenerated));
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlyDataFrameCollection>(json, s_options));
     }
 

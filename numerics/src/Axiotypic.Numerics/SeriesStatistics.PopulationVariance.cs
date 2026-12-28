@@ -5,7 +5,7 @@ using System.Numerics;
 
 namespace Axiotypic.Numerics;
 
-public static partial class SeriesPrimitives
+public static partial class SeriesStatistics
 {
     /// <summary>Returns the population variance as a <see cref="double"/>, dividing by <c>n</c>.</summary>
     /// <param name="series">The numbers.</param>

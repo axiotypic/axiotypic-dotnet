@@ -13,7 +13,7 @@ namespace Axiotypic.Numerics;
 /// </summary>
 public class DefectFixTests
 {
-    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+    private static readonly JsonSerializerOptions s_options = DataFrameJsonSharedOptions.Reflected;
 
     // -------- JSON: numbers the element type cannot hold --------
 
@@ -466,7 +466,7 @@ public class DefectFixTests
         _ = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize<Series>(nullable, s_options));
         _ = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(frame, s_options));
         _ = Assert.Throws<NotSupportedException>(
-            () => JsonSerializer.Serialize(series, NumericsJsonSharedOptions.SourceGenerated));
+            () => JsonSerializer.Serialize(series, DataFrameJsonSharedOptions.SourceGenerated));
         _ = Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize<ValueLabelCollection>(
             new ValueLabelCollection<Int128>([new(Int128.One, "one")]), s_options));
     }
@@ -520,7 +520,7 @@ public class DefectFixTests
         {
             var json = "{\"vec\":{\"d\":\"" + tag + "\",\"v\":[1]}}";
 
-            foreach (var options in new[] { NumericsJsonSharedOptions.SourceGenerated, NumericsJsonSharedOptions.Reflected })
+            foreach (var options in new[] { DataFrameJsonSharedOptions.SourceGenerated, DataFrameJsonSharedOptions.Reflected })
             {
                 _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<T>>(json, options));
                 _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlySeries<T>>(json, options));

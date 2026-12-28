@@ -13,6 +13,9 @@ namespace Axiotypic.Numerics.Serialization;
 /// </summary>
 internal static class NumberValueJsonWriter
 {
+    // The converters of 128-bit integers need options but read nothing from them.
+    private static readonly JsonSerializerOptions s_options = new();
+
     /// <summary>
     /// Writes the specified <typeparamref name="T"/> value as a JSON number, dispatching to the
     /// appropriate <see cref="Utf8JsonWriter"/> overload for the underlying numeric type.
@@ -158,11 +161,11 @@ internal static class NumberValueJsonWriter
             // Match the range of the exact integer reader, including unsigned coordinates.
             if (T.IsNegative(value))
             {
-                JsonMetadataServices.Int128Converter.Write(writer, Int128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                JsonMetadataServices.Int128Converter.Write(writer, Int128.CreateChecked(value), s_options);
             }
             else
             {
-                JsonMetadataServices.UInt128Converter.Write(writer, UInt128.CreateChecked(value), NumericsJsonSharedOptions.SourceGenerated);
+                JsonMetadataServices.UInt128Converter.Write(writer, UInt128.CreateChecked(value), s_options);
             }
         }
         else

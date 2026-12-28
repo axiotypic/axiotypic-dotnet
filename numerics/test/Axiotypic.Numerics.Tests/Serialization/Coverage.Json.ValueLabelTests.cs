@@ -21,7 +21,7 @@ public class CoverageJsonValueLabelTests
     {
         return CoverageJson.Read(
             json,
-            (ref reader) => s_converter.Read(ref reader, typeof(ValueLabelCollection), NumericsJsonSharedOptions.Reflected),
+            (ref reader) => s_converter.Read(ref reader, typeof(ValueLabelCollection), DataFrameJsonSharedOptions.Reflected),
             allowComments,
             isFinalBlock);
     }
@@ -33,7 +33,7 @@ public class CoverageJsonValueLabelTests
             (ref reader) => s_readOnlyConverter.Read(
                 ref reader,
                 typeof(ReadOnlyValueLabelCollection),
-                NumericsJsonSharedOptions.Reflected),
+                DataFrameJsonSharedOptions.Reflected),
             allowComments,
             isFinalBlock);
     }
@@ -119,7 +119,7 @@ public class CoverageJsonValueLabelTests
         Assert.Equal(string.Empty, labels[2]);
         Assert.Equal(
             "{\"d\":\"int32\",\"l\":2,\"v\":{\"caf\u00e9 \\\"x\\\"\":1,\"\":2}}",
-            JsonSerializer.Serialize<ValueLabelCollection>(labels, NumericsJsonSharedOptions.Reflected));
+            JsonSerializer.Serialize<ValueLabelCollection>(labels, DataFrameJsonSharedOptions.Reflected));
     }
 
     [Theory]
@@ -194,17 +194,17 @@ public class CoverageJsonValueLabelTests
         ReadOnlyValueLabelCollection readOnly = new ReadOnlyValueLabelCollection<Guid>([new(Guid.Empty, "empty")]);
 
         var exception = Assert.Throws<JsonException>(
-            () => JsonSerializer.Serialize(labels, NumericsJsonSharedOptions.Reflected));
+            () => JsonSerializer.Serialize(labels, DataFrameJsonSharedOptions.Reflected));
         Assert.Contains("Unsupported series type", exception.Message, StringComparison.Ordinal);
 
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(readOnly, NumericsJsonSharedOptions.Reflected));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(readOnly, DataFrameJsonSharedOptions.Reflected));
     }
 
     [Fact]
     public void Write_RejectsExcessiveLengthBeforeEnumerating()
     {
         _ = Assert.Throws<JsonException>(() => CoverageJson.Write(writer =>
-            ValueLabelCollectionJsonWriter.WriteCollection(writer, new OversizedLabels(), NumericsJsonSharedOptions.Reflected)));
+            ValueLabelCollectionJsonWriter.WriteCollection(writer, new OversizedLabels(), DataFrameJsonSharedOptions.Reflected)));
     }
 
     private sealed class OversizedLabels : IReadOnlyValueLabelCollection<int>
@@ -228,12 +228,12 @@ public class CoverageJsonValueLabelTests
         var labels = new ValueLabelCollection<int>([new(1, "one")]);
 
         _ = Assert.Throws<ArgumentNullException>(
-            () => s_converter.Write(null!, labels, NumericsJsonSharedOptions.Reflected));
+            () => s_converter.Write(null!, labels, DataFrameJsonSharedOptions.Reflected));
         _ = Assert.Throws<ArgumentNullException>(
-            () => CoverageJson.Write(writer => s_converter.Write(writer, null!, NumericsJsonSharedOptions.Reflected)));
+            () => CoverageJson.Write(writer => s_converter.Write(writer, null!, DataFrameJsonSharedOptions.Reflected)));
         _ = Assert.Throws<ArgumentNullException>(
-            () => s_readOnlyConverter.Write(null!, labels.AsReadOnly(), NumericsJsonSharedOptions.Reflected));
+            () => s_readOnlyConverter.Write(null!, labels.AsReadOnly(), DataFrameJsonSharedOptions.Reflected));
         _ = Assert.Throws<ArgumentNullException>(
-            () => CoverageJson.Write(writer => s_readOnlyConverter.Write(writer, null!, NumericsJsonSharedOptions.Reflected)));
+            () => CoverageJson.Write(writer => s_readOnlyConverter.Write(writer, null!, DataFrameJsonSharedOptions.Reflected)));
     }
 }

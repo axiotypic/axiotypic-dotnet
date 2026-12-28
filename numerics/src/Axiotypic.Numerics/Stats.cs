@@ -24,7 +24,7 @@ namespace Axiotypic.Numerics;
 /// </para>
 /// <para>
 /// <see cref="Sequence"/> has reductions over an <see cref="IEnumerable{T}"/>, and
-/// <see cref="SeriesPrimitives"/> has these statistics for a series. <see cref="TensorStatistics"/> reduces one
+/// <see cref="SeriesStatistics"/> has these statistics for a series. <see cref="TensorStatistics"/> reduces one
 /// dimension of a tensor. For element-wise math over spans, call <see cref="TensorPrimitives"/>.
 /// </para>
 /// </remarks>

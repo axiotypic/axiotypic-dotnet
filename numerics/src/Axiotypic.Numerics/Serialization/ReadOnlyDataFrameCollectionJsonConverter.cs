@@ -23,7 +23,7 @@ public class ReadOnlyDataFrameCollectionJsonConverter : JsonConverter<ReadOnlyDa
     public override ReadOnlyDataFrameCollection Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         var (name, frames) = DataFrameJsonReader.Read(
-            ref reader, options, NumericsPropertyNames.Frames, ReadOnlyDataFrameJsonConverter.Default);
+            ref reader, options, DataFramePropertyNames.Frames, ReadOnlyDataFrameJsonConverter.Default);
         return new ReadOnlyDataFrameCollection(frames.AsReadOnly(), name);
     }
 

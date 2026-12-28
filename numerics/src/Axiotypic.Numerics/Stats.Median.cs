@@ -124,7 +124,7 @@ public static partial class Stats
             // A value can be outside a narrow type that the mean fits, and rounding it first would round twice.
             _ when NumericsNumberHelper.IsStatisticComputedInDouble<TResult>() => TResult.CreateChecked(
                 MidpointAsDouble(span[mid - 1], span[mid])),
-            _ => MeanOfTwo(TResult.CreateChecked(span[mid - 1]), TResult.CreateChecked(span[mid])),
+            _ => Reduction.MeanOfTwo(TResult.CreateChecked(span[mid - 1]), TResult.CreateChecked(span[mid])),
         };
     }
 
@@ -153,7 +153,7 @@ public static partial class Stats
                 : double.CreateChecked(a + b) * 0.5;
         }
 
-        return MeanOfTwo(double.CreateChecked(a), double.CreateChecked(b));
+        return Reduction.MeanOfTwo(double.CreateChecked(a), double.CreateChecked(b));
     }
 
     private static void ValidateMedianMethod(MedianMethod median)
@@ -164,38 +164,5 @@ public static partial class Stats
         {
             throw new ArgumentOutOfRangeException(nameof(median), median, "Invalid median method.");
         }
-    }
-
-    private static TResult MeanOfTwo<TResult>(TResult a, TResult b)
-        where TResult : struct, INumberBase<TResult>
-    {
-        var two = TResult.One + TResult.One;
-
-        if (TResult.IsNegative(a) != TResult.IsNegative(b))
-        {
-            return (a + b) / two;
-        }
-
-        if (TResult.One / two == TResult.Zero)
-        {
-            var qa = a / two;
-            var qb = b / two;
-            var ra = a - (qa * two);
-            var rb = b - (qb * two);
-            return qa + qb + ((ra + rb) / two);
-        }
-
-        // In base ten, a sum that gains a digit can round, and half of it can then lie outside the two values. A sum of
-        // decimals can also throw. The difference between values of the same sign always fits, and adding half of it
-        // stays between them.
-        if ((typeof(TResult) == typeof(decimal) || NumericsNumberHelper.IsDecimalFloatingPoint<TResult>())
-            && TResult.IsFinite(a)
-            && TResult.IsFinite(b))
-        {
-            return a + ((b - a) / two);
-        }
-
-        var sum = a + b;
-        return TResult.IsFinite(sum) ? sum / two : (a / two) + (b / two);
     }
 }

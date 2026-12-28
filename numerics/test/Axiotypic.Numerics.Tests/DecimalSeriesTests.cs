@@ -37,7 +37,7 @@ public sealed class DecimalSeriesTests
     public void MetadataRejectsInexactAndDuplicateValues(string metadata)
     {
         var json = Vector("1")[..^1] + "," + metadata + "}";
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.SourceGenerated));
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class DecimalSeriesTests
     [InlineData(true)]
     public void FrameRoundTripsTypedAndErasedCellsWithMetadata(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         decimal[] data = [1m, Next, decimal.MinValue, decimal.MaxValue];
         var column = Series.Create(data, "amount", new CategorySet<decimal>(data));
         column.ValueLabels.Add(Next, "next");
@@ -128,7 +128,7 @@ public sealed class DecimalSeriesTests
     [InlineData(true)]
     public void SeriesJsonPreservesDecimalScale(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         decimal[] values = [12.50m, 0.10m, 0.000m, -123.4000m];
         var json = JsonSerializer.Serialize(Series.Create(values), options);
         var restored = JsonSerializer.Deserialize<Series<decimal>>(json, options)!;
@@ -159,15 +159,15 @@ public sealed class DecimalSeriesTests
     public void InvalidOrInexactNumbersAreRejected(string number)
     {
         var json = Vector(number);
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<decimal>>(json, NumericsJsonSharedOptions.SourceGenerated));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.Reflected));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series<decimal>>(json, DataFrameJsonSharedOptions.SourceGenerated));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.Reflected));
     }
 
     [Fact]
     public void ExactExponentsAndRedundantZeroesAreAccepted()
     {
         static decimal Parse(string token) =>
-            JsonSerializer.Deserialize<ReadOnlySeries<decimal>>(Vector(token), NumericsJsonSharedOptions.SourceGenerated)![0];
+            JsonSerializer.Deserialize<ReadOnlySeries<decimal>>(Vector(token), DataFrameJsonSharedOptions.SourceGenerated)![0];
 
         Assert.Equal(decimal.MaxValue, Parse("7922816251426433759354395033500e-2"));
         Assert.Equal(decimal.MinValue, Parse("-7.9228162514264337593543950335E+28"));
@@ -205,7 +205,7 @@ public sealed class DecimalSeriesTests
     [InlineData(true)]
     public void ADecimalSplitAcrossBuffersMustStillBeExact(bool generated)
     {
-        var options = generated ? NumericsJsonSharedOptions.SourceGenerated : NumericsJsonSharedOptions.Reflected;
+        var options = generated ? DataFrameJsonSharedOptions.SourceGenerated : DataFrameJsonSharedOptions.Reflected;
         Assert.Equal(Next, Read("000000000000001"));
         _ = Assert.Throws<JsonException>(() => Read("0000000000000000000000000001"));
 

@@ -43,7 +43,7 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
     public ReadOnlyDataFrame(ReadOnlyListCollection<ReadOnlySeries> columns, string? name)
     {
         ArgumentNullException.ThrowIfNull(columns);
-        NumericsArgumentException.ValidateColumns(columns.AsSpan());
+        SeriesArgumentExtensions.ValidateColumns(columns.AsSpan());
 
         Name = name;
 

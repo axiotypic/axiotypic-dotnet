@@ -187,7 +187,7 @@ public static partial class SampleShape
         for (var i = 1; i < bins; i++)
         {
             // If the values are only a few units in the last place apart, two edges can round to the same number.
-            var edge = Stats.WeightedMean(minimum, maximum, (double)i / bins);
+            var edge = Reduction.WeightedMean(minimum, maximum, (double)i / bins);
             if (edge > edges[last] && edge < maximum)
             {
                 edges[++last] = edge;

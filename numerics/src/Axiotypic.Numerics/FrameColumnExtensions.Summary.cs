@@ -51,7 +51,7 @@ public static partial class FrameColumnExtensions
             return DecimalMean<decimal>((ColumnRef<decimal>)(object)column, missing, static x => x);
         }
 
-        return Reduce(column, missing, static x => x, double.NaN, static values => Stats.Mean<T, double>(values));
+        return Reduce(column, missing, static x => x, double.NaN, static values => Reduction.Mean<T, double>(values));
     }
 
     /// <summary>Computes a checked decimal mean, returning NA for an all-missing group or a propagated missing value.</summary>
@@ -60,7 +60,7 @@ public static partial class FrameColumnExtensions
 
     private static GroupSummary DecimalMean<T>(ColumnRef<T> column, Missing missing, Func<T, decimal> unwrap)
         where T : IEquatable<T> =>
-        Reduce(column, missing, unwrap, NaValue<decimal>.Na, static values => Stats.Mean<decimal>(values));
+        Reduce(column, missing, unwrap, NaValue<decimal>.Na, static values => Reduction.Mean<decimal, decimal>(values));
 
     private static GroupSummary Reduce<T, TValue, TResult>(ColumnRef<T> column, Missing missing,
         Func<T, TValue> unwrap, TResult absent, Func<ReadOnlySpan<TValue>, TResult> mean)

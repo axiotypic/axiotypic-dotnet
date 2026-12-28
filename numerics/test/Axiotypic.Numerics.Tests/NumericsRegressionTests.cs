@@ -57,7 +57,7 @@ public sealed class NumericsRegressionTests
     public void ConcreteValueLabelCollections_WriteThePublishedArrayShape()
     {
         const string PublishedJson = """[{"value":1,"label":"One"},{"value":2,"label":"Two"}]""";
-        var options = NumericsJsonSharedOptions.Reflected;
+        var options = DataFrameJsonSharedOptions.Reflected;
 
         var labels = JsonSerializer.Deserialize<ValueLabelCollection<int>>(PublishedJson, options);
         Assert.NotNull(labels);
@@ -72,7 +72,7 @@ public sealed class NumericsRegressionTests
     {
         const string PublishedJson = """{"d":"int32","l":1,"v":{"One":1}}""";
 
-        foreach (var options in new[] { NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.SourceGenerated })
+        foreach (var options in new[] { DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.SourceGenerated })
         {
             var mutable = Assert.IsType<ValueLabelCollection<int>>(
                 JsonSerializer.Deserialize<ValueLabelCollection>(PublishedJson, options));
@@ -93,7 +93,7 @@ public sealed class NumericsRegressionTests
         var col1 = ReadOnlySeries.Create(["a", "b"], name: "named");
         var frame = new ReadOnlyDataFrame([col0, col1], "test");
 
-        foreach (var options in new[] { NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.SourceGenerated })
+        foreach (var options in new[] { DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.SourceGenerated })
         {
             var json = JsonSerializer.Serialize(frame, options);
             var deserialized = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options);
@@ -127,9 +127,9 @@ public sealed class NumericsRegressionTests
     [Fact]
     public void NumericsJsonSharedOptions_SourceGeneratedHasContextFirst_EvenAfterReflectedUse()
     {
-        _ = JsonSerializer.Serialize(Series.Create([1, 2]), NumericsJsonSharedOptions.Reflected);
-        Assert.True(NumericsJsonSharedOptions.SourceGenerated.IsReadOnly);
-        Assert.Same(NumericsJsonSerializationContext.Default, NumericsJsonSharedOptions.SourceGenerated.TypeInfoResolverChain[0]);
+        _ = JsonSerializer.Serialize(Series.Create([1, 2]), DataFrameJsonSharedOptions.Reflected);
+        Assert.True(DataFrameJsonSharedOptions.SourceGenerated.IsReadOnly);
+        Assert.Same(DataFrameJsonSerializationContext.Default, DataFrameJsonSharedOptions.SourceGenerated.TypeInfoResolverChain[0]);
     }
 
     [Fact]

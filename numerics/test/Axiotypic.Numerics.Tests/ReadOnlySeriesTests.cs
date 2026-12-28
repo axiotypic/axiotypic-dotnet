@@ -56,13 +56,13 @@ public sealed class ReadOnlySeriesTests
     [Fact]
     public void JsonRoundtrip_Reflected()
     {
-        JsonRoundtrip(NumericsJsonSharedOptions.Reflected);
+        JsonRoundtrip(DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void JsonRoundtrip_SourceGen()
     {
-        JsonRoundtrip(NumericsJsonSharedOptions.SourceGenerated);
+        JsonRoundtrip(DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]

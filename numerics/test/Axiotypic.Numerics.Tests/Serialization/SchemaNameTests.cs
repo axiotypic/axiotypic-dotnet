@@ -17,7 +17,7 @@ public class SchemaNameTests
     // Reflection finds every constant, so a new one fails here until the reader knows it.
     private static readonly string[] s_names =
     [
-        .. new[] { typeof(NumericsPropertyNames), typeof(SeriesDataTypeLabel) }
+        .. new[] { typeof(DataFramePropertyNames), typeof(SeriesDataTypeLabel) }
             .SelectMany(static type => type.GetFields(BindingFlags.Public | BindingFlags.Static))
             .Where(static field => field.IsLiteral)
             .Select(static field => (string)field.GetRawConstantValue()!),

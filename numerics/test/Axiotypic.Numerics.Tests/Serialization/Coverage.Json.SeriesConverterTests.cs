@@ -14,7 +14,7 @@ public class CoverageJsonSeriesConverterTests
     private const string IntValues = "{\"d\":\"int32\",\"l\":2,\"v\":[1,2]}";
     private const string IntLabels = "{\"d\":\"int32\",\"l\":1,\"v\":{\"one\":1}}";
 
-    private static readonly JsonSerializerOptions s_options = NumericsJsonSharedOptions.Reflected;
+    private static readonly JsonSerializerOptions s_options = DataFrameJsonSharedOptions.Reflected;
     private static readonly ReadOnlySeriesJsonConverter s_readOnlyConverter = new();
 
     public static TheoryData<string> Tags => CoverageJson.Tags;
@@ -147,7 +147,7 @@ public class CoverageJsonSeriesConverterTests
         Assert.Contains(expectedMessage, readOnly.Message, StringComparison.Ordinal);
 
         _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Series>(json, s_options));
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlySeries>(json, NumericsJsonSharedOptions.SourceGenerated));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadOnlySeries>(json, DataFrameJsonSharedOptions.SourceGenerated));
     }
 
     [Theory]
@@ -163,7 +163,7 @@ public class CoverageJsonSeriesConverterTests
         var json = "{\"cat\":{\"d\":\"int32\",\"v\":[" + categories + "]},\"vec\":{\"d\":\"int32\",\"v\":[" + values + "]}}";
         var frame = "{\"col\":[" + json + "]}";
 
-        foreach (var options in new[] { NumericsJsonSharedOptions.Reflected, NumericsJsonSharedOptions.SourceGenerated })
+        foreach (var options in new[] { DataFrameJsonSharedOptions.Reflected, DataFrameJsonSharedOptions.SourceGenerated })
         {
             Func<object?>[] reads =
             [

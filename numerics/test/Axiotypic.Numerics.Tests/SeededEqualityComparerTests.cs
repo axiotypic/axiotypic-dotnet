@@ -229,12 +229,12 @@ public class SeededEqualityComparerTests
             added.Add(label);
         }
 
-        var json = JsonSerializer.Serialize<ValueLabelCollection>(added, NumericsJsonSharedOptions.SourceGenerated);
+        var json = JsonSerializer.Serialize<ValueLabelCollection>(added, DataFrameJsonSharedOptions.SourceGenerated);
 
         AssertSpread(added);
         AssertSpread(new ValueLabelCollection<long>(labels));
         AssertSpread(added.AsReadOnly());
-        AssertSpread(JsonSerializer.Deserialize<ValueLabelCollection>(json, NumericsJsonSharedOptions.SourceGenerated)!);
+        AssertSpread(JsonSerializer.Deserialize<ValueLabelCollection>(json, DataFrameJsonSharedOptions.SourceGenerated)!);
 
         static void AssertSpread(object collection)
         {
@@ -360,7 +360,7 @@ public class SeededEqualityComparerTests
     {
         var series = JsonSerializer.Deserialize<Series<long>>(
             """{"cat":{"d":"int64","l":0,"v":[]},"vec":{"d":"int64","l":0,"v":[]}}""",
-            NumericsJsonSharedOptions.SourceGenerated)!;
+            DataFrameJsonSharedOptions.SourceGenerated)!;
 
         series.WithName("view").Categories.Add(1);
 
@@ -376,8 +376,8 @@ public class SeededEqualityComparerTests
         where T : IEquatable<T>
     {
         var json = JsonSerializer.Serialize<Series>(
-            Series.Create([], "series", new CategorySet<T>(values, ordered)), NumericsJsonSharedOptions.SourceGenerated);
-        var series = (Series<T>)JsonSerializer.Deserialize<Series>(json, NumericsJsonSharedOptions.SourceGenerated)!;
+            Series.Create([], "series", new CategorySet<T>(values, ordered)), DataFrameJsonSharedOptions.SourceGenerated);
+        var series = (Series<T>)JsonSerializer.Deserialize<Series>(json, DataFrameJsonSharedOptions.SourceGenerated)!;
 
         Assert.Equal(values.Length, series.Categories.Count);
         return series.Categories.Comparers.Equality!;

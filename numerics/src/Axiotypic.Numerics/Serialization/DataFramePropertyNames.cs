@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Numerics.Serialization;
 
-internal static class NumericsPropertyNames
+internal static class DataFramePropertyNames
 {
     public const string Categories = "cat";
     public const string Columns = "col";

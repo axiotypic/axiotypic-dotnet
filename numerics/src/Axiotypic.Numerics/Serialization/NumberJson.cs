@@ -17,7 +17,7 @@ namespace Axiotypic.Numerics.Serialization;
 /// The type is asked what it holds, through <see cref="INumberBase{TSelf}"/>, so a type
 /// such as <see cref="NaFloat{T}"/> is read and written like the type it wraps.
 /// </remarks>
-internal static class DataPointCoordinateJson
+internal static class NumberJson
 {
     public static bool TryRead<T>(ref Utf8JsonReader reader, JsonSerializerOptions options, out T value)
         where T : struct, INumber<T>

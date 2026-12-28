@@ -58,9 +58,9 @@ public class DecimalSeriesBenchmarks<T> where T : struct, INumber<T>
 
     [Benchmark]
     public byte[] Serialize() =>
-        JsonSerializer.SerializeToUtf8Bytes(_frame, NumericsJsonSerializationContext.Default.DataFrame);
+        JsonSerializer.SerializeToUtf8Bytes(_frame, DataFrameJsonSerializationContext.Default.DataFrame);
 
     [Benchmark]
     public DataFrame Deserialize() =>
-        JsonSerializer.Deserialize(_json, NumericsJsonSerializationContext.Default.DataFrame)!;
+        JsonSerializer.Deserialize(_json, DataFrameJsonSerializationContext.Default.DataFrame)!;
 }

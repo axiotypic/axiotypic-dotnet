@@ -21,7 +21,7 @@ internal static class ValueLabelCollectionJsonReader
 
         while (SeriesValuesJsonReader.TryReadPropertyName(ref reader, out var property))
         {
-            if (property == NumericsPropertyNames.Length)
+            if (property == DataFramePropertyNames.Length)
             {
                 if (length >= 0)
                 {
@@ -30,7 +30,7 @@ internal static class ValueLabelCollectionJsonReader
 
                 length = SeriesValuesJsonReader.ReadLength(ref reader);
             }
-            else if (property == NumericsPropertyNames.DataType)
+            else if (property == DataFramePropertyNames.DataType)
             {
                 if (dataType is not null)
                 {
@@ -39,7 +39,7 @@ internal static class ValueLabelCollectionJsonReader
 
                 dataType = SeriesValuesJsonReader.ReadDataType(ref reader);
             }
-            else if (property == NumericsPropertyNames.Values)
+            else if (property == DataFramePropertyNames.Values)
             {
                 if (seenValues || labels is not null)
                 {

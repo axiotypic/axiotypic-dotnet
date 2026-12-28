@@ -72,8 +72,8 @@ internal static class CoverageJson
     {
         return name switch
         {
-            Reflected => NumericsJsonSharedOptions.Reflected,
-            SourceGenerated => NumericsJsonSharedOptions.SourceGenerated,
+            Reflected => DataFrameJsonSharedOptions.Reflected,
+            SourceGenerated => DataFrameJsonSharedOptions.SourceGenerated,
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown option set."),
         };
     }

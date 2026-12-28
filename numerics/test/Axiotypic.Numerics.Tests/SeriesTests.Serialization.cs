@@ -45,49 +45,49 @@ public partial class SeriesTests
     [Fact]
     public void SerializeDeserialize_Int16_Reflected()
     {
-        TestSerializeDeserialize<short>([-1, -2, 3, 4, 5, 6, 7, 8, 9], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<short>([-1, -2, 3, 4, 5, 6, 7, 8, 9], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Int16_SourceGenerated()
     {
-        TestSerializeDeserialize<short>([-1, -2, 3, 4, 5, 6, 7, 8, 9], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<short>([-1, -2, 3, 4, 5, 6, 7, 8, 9], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_Int32_Reflected()
     {
-        TestSerializeDeserialize([1, 2, 3, 4, 5, 6, 7, -8, -9], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize([1, 2, 3, 4, 5, 6, 7, -8, -9], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Int32_SourceGenerated()
     {
-        TestSerializeDeserialize([1, 2, 3, 4, 5, 6, 7, -8, -9], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize([1, 2, 3, 4, 5, 6, 7, -8, -9], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_Int64_Reflected()
     {
-        TestSerializeDeserialize<long>([-1, -2, 3, 4, 5, 6, 7, 8, 9], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<long>([-1, -2, 3, 4, 5, 6, 7, 8, 9], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Int64_SourceGenerated()
     {
-        TestSerializeDeserialize<long>([-1, -2, 3, 4, 5, 6, 7, 8, 9], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<long>([-1, -2, 3, 4, 5, 6, 7, 8, 9], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_Float64_Reflected()
     {
-        TestSerializeDeserialize([-685142.2547851, -2, 3, 4, 5, 6, 7, 8, double.NaN], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize([-685142.2547851, -2, 3, 4, 5, 6, 7, 8, double.NaN], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Float64_SourceGenerated()
     {
-        TestSerializeDeserialize([-685142.2547851, -2, 3, 4, 5, 6, 7, 8, double.NaN], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize([-685142.2547851, -2, 3, 4, 5, 6, 7, 8, double.NaN], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public partial class SeriesTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(1, 100).Select(i => $"item {i}")],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public partial class SeriesTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(1, 100).Select(i => $"item {i}")],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public partial class SeriesTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 591).Select(i => (char)i)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public partial class SeriesTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(48, 591).Select(i => (char)i)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -127,7 +127,7 @@ public partial class SeriesTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(1, 100).Select(i => i % 2 == 0)],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -135,79 +135,79 @@ public partial class SeriesTests
     {
         TestSerializeDeserialize(
             [.. Enumerable.Range(1, 100).Select(i => i % 2 == 0)],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_NaInt16_Reflected()
     {
-        TestSerializeDeserialize<NaInt<short>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<NaInt<short>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_NaInt16_SourceGenerated()
     {
-        TestSerializeDeserialize<NaInt<short>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<NaInt<short>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_NaInt32_Reflected()
     {
-        TestSerializeDeserialize<NaInt<int>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<NaInt<int>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_NaInt32_SourceGenerated()
     {
-        TestSerializeDeserialize<NaInt<int>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<NaInt<int>>([null, -1, -2, 3, 4, 5, 6, 7, 8, null], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_NaUInt32_Reflected()
     {
-        TestSerializeDeserialize<NaInt<uint>>([null, 1u, 2u, 3u, null], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<NaInt<uint>>([null, 1u, 2u, 3u, null], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_NaUInt32_SourceGenerated()
     {
-        TestSerializeDeserialize<NaInt<uint>>([null, 1u, 2u, 3u, null], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<NaInt<uint>>([null, 1u, 2u, 3u, null], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_Int16_Categorical_Reflected()
     {
-        TestSerializeDeserialize<short>([-1, -2, 3, 4], [-1, -2, 3, 4], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<short>([-1, -2, 3, 4], [-1, -2, 3, 4], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Int16_Categorical_SourceGenerated()
     {
-        TestSerializeDeserialize<short>([-1, -2, 3, 4], [-1, -2, 3, 4], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<short>([-1, -2, 3, 4], [-1, -2, 3, 4], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_Int32_Categorical_Reflected()
     {
-        TestSerializeDeserialize([-1, -2, 3, 4], [-1, -2, 3, 4], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize([-1, -2, 3, 4], [-1, -2, 3, 4], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Int32_Categorical_SourceGenerated()
     {
-        TestSerializeDeserialize([-1, -2, 3, 4], [-1, -2, 3, 4], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize([-1, -2, 3, 4], [-1, -2, 3, 4], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
     public void SerializeDeserialize_Int64_Categorical_Reflected()
     {
-        TestSerializeDeserialize<long>([-1, -2, 3, 4], [-1, -2, 3, 4], NumericsJsonSharedOptions.Reflected);
+        TestSerializeDeserialize<long>([-1, -2, 3, 4], [-1, -2, 3, 4], DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
     public void SerializeDeserialize_Int64_Categorical_SourceGenerated()
     {
-        TestSerializeDeserialize<long>([-1, -2, 3, 4], [-1, -2, 3, 4], NumericsJsonSharedOptions.SourceGenerated);
+        TestSerializeDeserialize<long>([-1, -2, 3, 4], [-1, -2, 3, 4], DataFrameJsonSharedOptions.SourceGenerated);
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public partial class SeriesTests
             [-1, -2, 3, 4],
             [-1, -2, 3, 4],
             [ValueLabel.Create(-1L, "Minus 1"), ValueLabel.Create(-2L, "Minus 2")],
-            NumericsJsonSharedOptions.Reflected);
+            DataFrameJsonSharedOptions.Reflected);
     }
 
     [Fact]
@@ -227,6 +227,6 @@ public partial class SeriesTests
             [-1, -2, 3, 4],
             [-1, -2, 3, 4],
             [ValueLabel.Create(-1L, "Minus 1"), ValueLabel.Create(-2L, "Minus 2")],
-            NumericsJsonSharedOptions.SourceGenerated);
+            DataFrameJsonSharedOptions.SourceGenerated);
     }
 }

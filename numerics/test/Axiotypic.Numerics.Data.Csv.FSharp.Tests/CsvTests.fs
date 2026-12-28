@@ -55,7 +55,7 @@ let ``two bad fields reject one observation without shifting later rows`` () =
         do! Csv.WriteAsync(output, result.Frame, schema, options, ct)
         output.Position <- 0L
         let! roundTrip = Csv.ReadFrameAsync(output, schema, options, ct)
-        let settings = NumericsJsonSharedOptions.SourceGenerated
+        let settings = DataFrameJsonSharedOptions.SourceGenerated
         let json = JsonSerializer.Serialize(result.Frame, settings)
         let tagged = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, settings) |> nonNull
         for copy in [ roundTrip; tagged ] do

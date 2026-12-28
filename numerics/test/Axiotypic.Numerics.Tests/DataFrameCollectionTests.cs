@@ -86,13 +86,13 @@ public class DataFrameCollectionTests
     [InlineData("{\"frames\":[],\"frames\":[]}")]
     public void Deserialize_WithDuplicateProperties_ThrowsJsonException(string json)
     {
-        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrameCollection>(json, NumericsJsonSharedOptions.Reflected));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataFrameCollection>(json, DataFrameJsonSharedOptions.Reflected));
     }
 
     public static TheoryData<JsonSerializerOptions> JsonOptions => new()
     {
-        NumericsJsonSharedOptions.Reflected,
-        NumericsJsonSharedOptions.SourceGenerated,
+        DataFrameJsonSharedOptions.Reflected,
+        DataFrameJsonSharedOptions.SourceGenerated,
     };
 
     private static DataFrameCollection CreateDataFrameCollection()

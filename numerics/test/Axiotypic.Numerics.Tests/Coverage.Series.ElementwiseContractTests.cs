@@ -37,8 +37,8 @@ public sealed class SeriesElementwiseContractCoverageTests
     [Fact]
     public void EveryAllocatingMember_HasADoubleCaseAndAnotherElementType()
     {
-        var members = typeof(SeriesPrimitives)
-            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+        var members = new[] { typeof(SeriesPrimitives), typeof(SeriesStatistics) }
+            .SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(m => m.ReturnType.IsGenericType && m.ReturnType.GetGenericTypeDefinition() == typeof(Series<>))
             .Select(Describe)
             .Order(StringComparer.Ordinal)
