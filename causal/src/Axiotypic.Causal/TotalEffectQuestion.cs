@@ -11,12 +11,12 @@ namespace Axiotypic.Causal;
 public sealed partial class TotalEffectQuestion
 {
     private readonly Dag _backDoor;
-    private readonly Variable?[] _fromTreatment;
-    private readonly Variable?[] _toOutcome;
-    private readonly Variable?[] _fromOutcome;
-    private readonly Variable?[] _fromMediator;
+    private readonly DagVariable?[] _fromTreatment;
+    private readonly DagVariable?[] _toOutcome;
+    private readonly DagVariable?[] _fromOutcome;
+    private readonly DagVariable?[] _fromMediator;
 
-    internal TotalEffectQuestion(Dag graph, Variable treatment, Variable outcome)
+    internal TotalEffectQuestion(Dag graph, DagVariable treatment, DagVariable outcome)
     {
         Graph = graph;
         Treatment = treatment;
@@ -52,10 +52,10 @@ public sealed partial class TotalEffectQuestion
     public Dag Graph { get; }
 
     /// <summary>Gets the treatment whose total effect is in question.</summary>
-    public Variable Treatment { get; }
+    public DagVariable Treatment { get; }
 
     /// <summary>Gets the outcome of interest.</summary>
-    public Variable Outcome { get; }
+    public DagVariable Outcome { get; }
 
     /// <summary>Gets whether both endpoints are observed, independently of whether adjustment is possible.</summary>
     public bool IsSupported => Report.Passed;
@@ -65,16 +65,17 @@ public sealed partial class TotalEffectQuestion
 
     private bool HasCausalPath => _toOutcome[Treatment.Index] is not null;
 
-    private bool IsMediator(Variable v) => v != Treatment && v != Outcome
+    private bool IsMediator(DagVariable v) => v != Treatment && v != Outcome
         && _fromTreatment[v.Index] is not null && _toOutcome[v.Index] is not null;
 
-    private bool Forbidden(Variable v) => _fromOutcome[v.Index] is not null || _fromMediator[v.Index] is not null;
+    private bool Forbidden(DagVariable v) => _fromOutcome[v.Index] is not null || _fromMediator[v.Index] is not null;
 
     // Each root points to itself. Sharing route prefixes keeps even a long chain linear in space.
-    private Variable?[] Routes(IEnumerable<Variable> roots, Func<Variable, IReadOnlyList<Variable>> neighbors)
+    private DagVariable?[] Routes(IEnumerable<DagVariable> roots,
+        Func<DagVariable, IReadOnlyList<DagVariable>> neighbors)
     {
-        var previous = new Variable?[Graph.Variables.Count];
-        Queue<Variable> queue = new();
+        var previous = new DagVariable?[Graph.Variables.Count];
+        Queue<DagVariable> queue = new();
         foreach (var root in roots)
         {
             previous[root.Index] = root;
@@ -96,7 +97,7 @@ public sealed partial class TotalEffectQuestion
         return previous;
     }
 
-    private static IEnumerable<Variable> Route(Variable start, Variable?[] towardRoot)
+    private static IEnumerable<DagVariable> Route(DagVariable start, DagVariable?[] towardRoot)
     {
         var current = start;
         while (true)
@@ -112,6 +113,6 @@ public sealed partial class TotalEffectQuestion
         }
     }
 
-    private IReadOnlyList<Variable> CausalPath(Variable mediator) =>
+    private IReadOnlyList<DagVariable> CausalPath(DagVariable mediator) =>
         [.. Route(mediator, _fromTreatment).Reverse(), .. Route(mediator, _toOutcome).Skip(1)];
 }

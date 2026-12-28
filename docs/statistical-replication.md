@@ -192,6 +192,9 @@ execution. A second formula language would create a second set of semantics to t
 | Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
 
+In Modeling, the types in the table are in the namespace `Axiotypic.Modeling.Plans`, except `Profile`, which is in
+`Axiotypic.Modeling`.
+
 Both languages consume the same CLR types. Keep the F# computation expression as an optional way of building graphs. Use
 static factories and explicit overloads with unambiguous parameter types. Provide array overloads for descriptors where
 F# otherwise needs spans or generic numeric conversions. No process-wide registry or ambient random source is required.
@@ -383,12 +386,12 @@ draws.
 ### Method adapters and results
 
 Each adapter has a static `Plan` factory returning `MethodSpec`, and a static
-`Run(BoundAnalysis bound, string methodId)` returning a method-specific result. Its `Outcome` is a `MethodOutcome`, which
-a run records, and its other members hold the objects of the engine. The adapter verifies the method kind and version,
-builds the model from the bound specification and resolves each declared estimand once. A second overload accepts a
-cancellation token. Neither adapter references the other assembly.
+`Run(BoundAnalysis bound, string methodId, CancellationToken cancellationToken = default)` returning a method-specific
+result. Its `Outcome` is a `MethodOutcome`, which a run records, and its other members hold the objects of the engine.
+The adapter verifies the method kind and version, builds the model from the bound specification and resolves each
+declared estimand once. Neither adapter references the other assembly.
 
-`WaldLogit.Run` exposes the original `FitResult<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
+`WaldLogit.Run` exposes the original `RecordedFit<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
 the `SamplingRecord` if sampling started and the `Posterior` if it completed. Blocked and canceled runs produce no
 partial draws. Each outcome includes binding ID, method ID, status, issues and any resolved controls and effects.
 Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
@@ -469,6 +472,7 @@ using System;
 using System.IO;
 using Axiotypic.Numerics;
 using Axiotypic.Modeling;
+using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics.Regression;
 using Axiotypic.Bayesian;
 
@@ -490,9 +494,9 @@ var plan = AnalysisPlan.Create("task-success-v1", formula)
     .WithSample(SampleRule.RequireComplete("cell")
         .RequireBinomialGrid("group", "age", "trials"))
     .WithEstimand(effect)
-    .WithMethod(WaldLogit.Plan("wald", effect.Id,
-        new CountFitOptions(maxIterations: 50, tolerance: 1e-9),
-        level: 0.95))
+    .WithMethod(WaldLogit.Plan("wald",
+        new CountFitOptions { MaxIterations = 50, Tolerance = 1e-9 },
+        0.95, effect.Id))
     .WithMethod(BayesianLogit.Plan("nuts", effect.Id,
         CoefficientPrior.IndependentNormal(0, 1),
         new NutsRecipe(chains: 4, warmup: 1000, draws: 2000),
@@ -564,6 +568,7 @@ see a partial run with `StreamOverlap` on NUTS and a valid Wald comparison.
 open System.IO
 open Axiotypic.Numerics
 open Axiotypic.Modeling
+open Axiotypic.Modeling.Plans
 open Axiotypic.Numerics.Regression
 open Axiotypic.Bayesian
 

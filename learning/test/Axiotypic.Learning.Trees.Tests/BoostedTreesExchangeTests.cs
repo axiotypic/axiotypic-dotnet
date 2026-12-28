@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Learning.Trees.BoostedTreesTests;
 
 namespace Axiotypic.Learning.Trees;

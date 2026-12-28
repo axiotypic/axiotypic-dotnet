@@ -12,7 +12,7 @@ open System.Numerics.Tensors
 open Axiotypic.Learning
 open Axiotypic.Learning.Explainability
 open Axiotypic.Learning.Trees
-open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Xunit
 
 [<Literal>]

@@ -1,13 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Shapley values for original inputs to fitted regression formulas.</Description>
+    <Description>Feature plans for named data frames and Shapley values for fitted regression formulas.</Description>
     <IsPackable>false</IsPackable>
     <TrackPublicApi>true</TrackPublicApi>
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
     <ProjectReference Include="../Axiotypic.Learning.Explainability/Axiotypic.Learning.Explainability.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Bayesian" />
   </ItemGroup>

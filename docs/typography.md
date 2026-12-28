@@ -60,10 +60,10 @@ open Axiotypic.Typography.Fonts
 let style = TextStyle(DejaVuSans.Regular, size = 16.)
 ```
 
-* **Why this face.** In the [evaluation](typography-evaluation.md#reading-fonts-and-outlines)
-  the tested DejaVu Sans maps 5,906 characters, including Greek, the mathematical minus and 539
-  supplementary characters. Its ten scientific labels all matched the reference shaper. The
-  tested Noto Sans has no minus sign, so `−12.5 °C` would need a second face.
+* **Why this face.** In the [evaluation](typography-evaluation.md#reading-fonts-and-outlines) the tested DejaVu Sans
+  maps 5,906 characters, including Greek, the mathematical minus and 539 supplementary characters. Its ten scientific
+  labels all matched the reference shaper. The tested Noto Sans, version 2.008, has no minus sign, so `−12.5 °C` would
+  need a second face. Version 2.015 adds the minus sign but still lacks `≤`, `≈` and `∑`.
 * **What it costs.** The file is 756,072 bytes. It is an embedded resource, read once on first use. An application that
   never touches the package can trim it away. Confirm that in the trimmed client test.
 * **What the license asks.** The [DejaVu license](https://dejavu-fonts.github.io/License.html)

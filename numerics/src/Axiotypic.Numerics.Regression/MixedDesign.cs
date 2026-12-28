@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Regression;
 

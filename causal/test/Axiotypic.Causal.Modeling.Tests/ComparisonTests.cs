@@ -33,7 +33,7 @@ public sealed class ComparisonTests
         Array.Fill(y, 1, 100, 56);
         Array.Fill(y, 1, 180, 16);
         DataFrame students = [Series.Wrap(t, "t"), Series.Wrap(s, "s"), Series.Wrap(y, "y")];
-        Variable[] requested = [prior, prior];
+        DagVariable[] requested = [prior, prior];
         var adjusted = question.AdjustFor(requested);
         Array.Fill(requested, tutoring);
         var binding = adjusted.BindOutcome(recipe, students, map);

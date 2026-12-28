@@ -1,4 +1,125 @@
-# Explain a fitted formula with Shapley values
+# Axiotypic.Learning.Modeling
+
+Reference this draft project to prepare named data for a model or explain a fitted regression formula.
+
+## Fit a feature plan
+
+The [attendance example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/data-frames.md)
+has five training visits and two new ones. Use `Features.Combine` to choose predictors and their order.
+`Fit` learns the rules. `Transform` applies them to new visits, even if the columns change order.
+
+### C#
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Learning.Modeling;
+using Axiotypic.Numerics;
+
+ReadOnlyDataFrame train =
+[
+    ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
+    ReadOnlySeries.Create([0d, 2, 0, 2, double.NaN], "hours")
+];
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create([double.NaN, 2d], "hours"),
+    ReadOnlySeries.Create([" A ", "B"], "site")
+];
+
+var hours = Col.Named<double>("hours");
+var site = Col.Named<string>("site");
+var features = Features.Combine(
+    hours.ImputeMean().Standardize(),
+    site.Trim().Treatment(reference: "A", levels: ["A", "B"]));
+
+var encoder = features.Fit(train);
+var matrix = encoder.Transform(visits);
+var name = matrix.Schema.Columns[1].DisplayName; // site[B]
+var indicator = matrix[1, 1]; // 1
+
+var buffer = new double[4];
+encoder.TransformInto(visits, new TensorSpan<double>(buffer, [2, 2]));
+```
+
+### F#
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Learning.Modeling
+open Axiotypic.Numerics
+
+let train =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| 0.; 2.; 0.; 2.; nan |], "hours")
+    )
+
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| nan; 2. |], "hours"),
+        ReadOnlySeries.Create([| " A "; "B" |], "site")
+    )
+
+let hours = Col.Named<float>("hours")
+let site = Col.Named<string>("site")
+
+let features =
+    Features.Combine(
+        hours.ImputeMean().Standardize(),
+        site.Trim().Treatment(reference = "A", levels = [| "A"; "B" |])
+    )
+
+let encoder = features.Fit(train)
+let matrix = encoder.Transform(visits)
+let name = matrix.Schema.Columns[1].DisplayName // site[B]
+let indicator = matrix[1, 1] // 1.
+
+let buffer = Array.zeroCreate<float> 4
+encoder.TransformInto(visits, TensorSpan<float>(buffer, ReadOnlySpan<nativeint>([| 2n; 2n |])))
+```
+
+### Check the rows
+
+The four recorded durations average 1 hour. Filling the gap with 1 gives five values. Their squared distances
+from 1 sum to 4, so the population standard deviation is `sqrt(4/5)`. The first new visit has no recorded
+duration. It gets the training mean, which becomes zero after centering. Site A is the reference.
+
+| New visit | `hours` | `site[B]` |
+| --- | ---: | ---: |
+| A, missing duration | 0 | 0 |
+| B, 2 hours | 1.11803398875 | 1 |
+
+Both calls produce the same values. `Transform` returns a dense matrix that owns its data. `TransformInto`
+checks the shape of your destination before it reads the values. It still uses temporary storage for the
+prepared columns. The matrix has no intercept. Supply one in the model if needed.
+
+### Reuse the training rules
+
+- Split the rows first. Fit a new encoder on each training split. Each fit keeps the rules and layout without
+  retaining the frame. `Fit` accepts an optional finite double `target` and a `splitKey` to check that roles
+  use distinct columns. It performs no split or regression. New rows need only the predictors. Both training
+  and transformation require at least one row.
+- `ImputeMean` accepts doubles. It fills NaN and rejects infinities, categorical codes and an entirely missing
+  training column. `Standardize` uses the filled training rows. A constant column has scale one. For example,
+  after training on 3 and 3, a new 5 becomes 2.
+- `Treatment` follows `Trim` on a string column. It trims supplied keys too. Declare the levels to keep an
+  indicator for a site absent from a training split. The keys must match any declared categories, including
+  their order for ordered categories. Without explicit levels, the encoder uses the declared categories
+  (ordinal key order for unordered sets) or first occurrence among training rows. Treatment needs at least
+  two levels including the reference and any reserved key.
+- Null strings fail. Unseen keys fail unless you supply a new key such as `unknownLevel: "Other"` in C#
+  or `unknownLevel = "Other"` in F#. This reserves a final indicator at fit time. Use the same key comparer
+  on new data. If a sorted set uses the default string order, the encoder keeps the training culture.
+  A change of culture then requires an explicit comparer that matches the original culture. Custom comparers
+  must keep the same behavior throughout the encoder's lifetime.
+
+Use `encoder.Features` to inspect each branch. `FittedNumericFeature` exposes the fill value and optional
+standardizer. `FittedTreatmentFeature` exposes the keys and any reserved key. A column's `TermId` indexes
+the branch. The corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference
+index. Use the encoder on raw rows. Calling the design schema directly skips all preparation.
+
+## Explain a fitted formula with Shapley values
 
 For a 12-year-old in group B, a binomial model predicts a 70% chance of success. Across the nine reference
 rows the average is 46.67%. How much of the difference goes to age and how much to group?
@@ -8,11 +129,11 @@ The formula includes an interaction. Changing age can have a different effect in
 group indicators and their products together. It averages the change from adding each input in each
 possible order. The result has one contribution per original input.
 
-## Fit and explain the same rows in C# and F#
+### Fit and explain the same rows in C# and F#
 
 Reference the draft `Axiotypic.Learning.Modeling` project. Both examples fit the nine rows from the
-[worked example](../../../docs/shap-plan.md#a-prediction-we-can-check-by-hand). Each row records the
-number of successes in ten trials. The query needs only the two predictors.
+[worked example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/shap-plan.md#a-prediction-we-can-check-by-hand).
+Each row records the number of successes in ten trials. The query needs only the two predictors.
 
 ```csharp
 using Axiotypic.Learning.Modeling;
@@ -79,7 +200,7 @@ If you use only the three rows in group B as the reference, the starting probabi
 The group never changes in that comparison, so its contribution is zero. The choice of reference
 defines the comparison. The contributions describe the model and do not establish cause and effect.
 
-## Choose what to explain
+### Choose what to explain
 
 | Fit | Output | What the prediction measures |
 | --- | --- | --- |

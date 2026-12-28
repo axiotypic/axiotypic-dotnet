@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
 
@@ -170,7 +170,7 @@ public static partial class Validation
 #pragma warning restore RS0026
 
     private static Scoring CheckPlan<TPlan>(ValidationScores scores, TPlan plan, object features, double[] targets,
-        ValidationSplit split, Action<TPlan> requireWeightedFit, bool classifier, CancellationToken cancellationToken)
+        object split, Action<TPlan> requireWeightedFit, bool classifier, CancellationToken cancellationToken)
         where TPlan : class
     {
         ArgumentNullException.ThrowIfNull(plan);

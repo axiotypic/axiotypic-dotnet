@@ -22,12 +22,20 @@ public sealed class PlotSampleTests
         CheckBothAsync("OrderedCounts", Gallery.stages(), "Responses by stage", "stage categories include 40, 10, 70.");
 
     [Fact]
+    public Task BoxPlots() =>
+        CheckBothAsync("BoxPlots", Gallery.boxes(), "Waiting times by route", "2 boxes, 9 observations, 1 outlier, 0 omitted.");
+
+    [Fact]
     public Task UtcAxis() =>
         CheckBothAsync(
             "UtcAxis",
             Gallery.utc(),
             "Plot",
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
+
+    [Fact]
+    public Task Ecdf() =>
+        CheckBothAsync("Ecdf", Gallery.ecdf(), "Observed values", "Readings (empirical cumulative distribution), 6 observations, 3 jumps.");
 
     [Fact]
     public Task NonlinearAxes() =>

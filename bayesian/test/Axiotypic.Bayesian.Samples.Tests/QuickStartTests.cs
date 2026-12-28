@@ -78,17 +78,26 @@ public sealed class QuickStartTests
         var lines = await SampleProgram.OutputAsync(sample);
         int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
         var plan = Numbers(lines, "planRate");
-        var count = Numbers(lines, "planCount");
+        var shared = Numbers(lines, "oneGroupRate");
         Check(Numbers(lines, "studyRate"), [.. trials.Select((n, group) => (n / 296.0, $"rate[{group}]"))]);
         Check(plan, [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "populationRate")]);
+        Check(shared, [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "newRate")]);
+        CheckCount(plan, Numbers(lines, "planCount"));
+        CheckCount(shared, Numbers(lines, "oneGroupCount"));
 
-        // The expected count is 200 times the probability per trial in every column. Allow for rounding both numbers.
-        for (var i = 0; i < 4; i++)
-        {
-            Assert.Equal(200 * plan[i], count[i], (200 * 0.00005) + 0.00005 + 1e-9);
-        }
-
+        // With the same fitted cells, sharing one new effect adds uncertainty about that group.
+        Assert.True(shared[1] > plan[1]);
+        Assert.True(shared[2] < plan[2] && shared[3] > plan[3]);
         Assert.Contains("100 of the 200 planned trials are in groups that the model did not fit", lines);
+
+        // The mean, standard deviation and both quantiles scale by the number of trials. Allow for rounding.
+        static void CheckCount(double[] rate, double[] count)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                Assert.Equal(200 * rate[i], count[i], (200 * 0.00005) + 0.00005 + 1e-9);
+            }
+        }
 
         // All rows use the same draws, so the mean of an average is the average of the means. The other tests compare
         // those means with NetMC and quadrature. Each printed number is rounded by at most 0.00005.
@@ -112,6 +121,7 @@ public sealed class QuickStartTests
         // ReferenceValues/README.md works these out by hand.
         var lines = await SampleProgram.OutputAsync(sample);
         Assert.Contains("Cell counts 1 and 3 within each draw 0.6500 0.3500", lines);
+        Assert.Contains("Equal draw weights across draws 0.5000", lines);
         Assert.Contains("Draw weights 3 and 1 across draws 0.5750", lines);
     }
 

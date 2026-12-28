@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Counts how often 95% intervals hold the true slope. The bounds were set before the first run.</summary>

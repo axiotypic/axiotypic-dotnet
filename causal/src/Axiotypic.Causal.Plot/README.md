@@ -5,6 +5,8 @@
 [estimates of the same comparison](#plot-the-estimates) in one [figure](../../../plot/src/Axiotypic.Plot/README.md).
 The library is in development and has no package yet.
 
+[Run the Diagram sample](../../samples/Diagram/README.md) in C# or F# to write all four views as SVG files.
+
 ## Follow a common cause
 
 Suppose interest affects both study time and the result of an exam. We cannot measure interest. Its node has a

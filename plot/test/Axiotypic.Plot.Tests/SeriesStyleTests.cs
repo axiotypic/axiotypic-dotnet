@@ -21,8 +21,10 @@ public partial class SeriesStyleTests
     [Theory]
     [InlineData("points")]
     [InlineData("line")]
+    [InlineData("ecdf")]
     [InlineData("rectangles")]
     [InlineData("bars")]
+    [InlineData("box plot")]
     [InlineData("histogram")]
     public void SixSeriesDifferWithoutColorAndThirtySixDifferWithIt(string kind)
     {
@@ -30,7 +32,7 @@ public partial class SeriesStyleTests
         var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
         var drawings = Enumerable.Range(0, 36).Select(series =>
         {
-            var before = kind == "bars" ? Mark.Bars(Array.Empty<string>(), Array.Empty<int>()) : empty;
+            var before = kind is "bars" or "box plot" ? Mark.Bars(Array.Empty<string>(), Array.Empty<int>()) : empty;
             return SvgFile.Write(Layout(Panel.Create([.. Enumerable.Repeat(before, series), Make(kind)])).Picture);
         }).ToArray();
 
@@ -127,8 +129,10 @@ public partial class SeriesStyleTests
         {
             "points" => Mark.Points(Column.Copy([0, 1]), Column.Copy([1, 2])),
             "line" => Mark.Line(Column.Copy([0, 1]), Column.Copy([1, 2])),
+            "ecdf" => Mark.Ecdf([1, 2, 2, 3]),
             "rectangles" => Mark.Rectangles([0], [1], [1], [2]),
             "bars" => Mark.Bars(["a", "b"], [1, 2]),
+            "box plot" => Mark.BoxPlot([1, 2, 3, 4, 20]),
             "histogram" => Mark.Histogram<int>([0, 1], Bins.Edges<int>([0, 1, 2]), HistogramScale.Count),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };

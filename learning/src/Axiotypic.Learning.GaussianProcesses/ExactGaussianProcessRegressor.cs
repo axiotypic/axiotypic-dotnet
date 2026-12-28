@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning.GaussianProcesses;
 

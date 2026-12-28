@@ -112,10 +112,10 @@ in Forecasting and switch only when its diffuse rank reaches zero.
    uncertainty in the initial state and coefficients. Say how much history each season requires. Require future drivers
    and distinguish inputs known in advance from observations that only become available later.
 4. **Paths and backtests.** Draw one setting and a joint terminal state per future, then propagate all months. Reserve a
-   permanent [random stream operation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs) for replay by path
-   and run. Back-transform each path before summarizing. Report the original-scale mean and median for a log model.
-   Derive intervals for periods and `Forecast.Total` from the simulated values and path totals. Summing monthly interval
-   endpoints gives an invalid range.
+   permanent [random stream operation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) for
+   replay by path and run. Back-transform each path before summarizing. Report the original-scale mean and median for a
+   log model. Derive intervals for periods and `Forecast.Total` from the simulated values and path totals. Summing
+   monthly interval endpoints gives an invalid range.
 
 Preserve the history-only fit, the point and Student t forecasts and `TryGetInterval`. Add a separate way to supply a
 driver matrix at fit time and at each forecast origin. Test the last value and last season beside the chosen method.

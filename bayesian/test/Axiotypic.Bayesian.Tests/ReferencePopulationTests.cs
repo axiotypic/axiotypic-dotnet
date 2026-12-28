@@ -55,7 +55,16 @@ public sealed class ReferencePopulationTests
     }
 
     [Fact]
-    public void ANewGroupUsesTheMeanOverPossibleGroupsInEachDraw()
+    public void UnfittedCellsNeedOneExplicitRatePerDraw()
+    {
+        var fitted = Expr.Constant([0.2, 0.8]);
+        var ambiguous = Expr.Constant([0.1, 0.9]);
+        Assert.Throws<ArgumentException>("newGroupRate", () =>
+            ReferencePopulation.RatePerTrial(fitted, [(2, 10), (3, 20)], ambiguous));
+    }
+
+    [Fact]
+    public void ANewGroupUsesTheIntegratedOrSharedRateFromTheSameDraw()
     {
         var model = new Model();
         model.Deterministic("average", 1);
@@ -63,19 +72,27 @@ public sealed class ReferencePopulationTests
         var deviation = model.Parameter("deviation", new Normal(0, 1), new Dimension("group", 2));
         model.Deterministic("rate", Functions.Logistic(1 + deviation));
         var prior = model.SamplePrior(50, 173, TestContext.Current.CancellationToken);
-        var next = GroupPrediction.Predict(prior).BeginUpdate();
+        var prediction = GroupPrediction.Predict(prior);
+        var next = prediction.BeginUpdate();
         var rate = ReferencePopulation.RatePerTrial(next.Fitted("rate"), [(1, 20), (2, 50), (3, 10)], next.Fitted("populationRate"));
         next.Deterministic("average", rate);
-        var averages = next.Update(cancellationToken: TestContext.Current.CancellationToken)["average"].Draws();
+        var shared = ReferencePopulation.RatePerTrial(next.Fitted("rate"), [(1, 20), (2, 60)], next.Fitted("newRate"));
+        next.Deterministic("shared", shared);
+        var result = next.Update(cancellationToken: TestContext.Current.CancellationToken);
+        var averages = result["average"].Draws();
+        var oneGroup = result["shared"].Draws();
 
         // Groups 2 and 3 are new. Integrate over their deviation with a separate rule on the whole real line.
         var integral = Integrate.GaussKronrod(z => Logistic(1 + z) * Math.Exp(-0.5 * z * z) / Math.Sqrt(2 * Math.PI),
             double.NegativeInfinity, double.PositiveInfinity);
         Assert.True(integral.Converged);
         var deviations = prior["deviation"].Draws(1);
+        var fresh = prediction["newDeviation"].Draws();
         for (var i = 0; i < averages.Length; i++)
         {
-            Assert.Equal(((20 * Logistic(1 + deviations[i])) + (60 * integral.Value)) / 80, averages[i], 1e-10);
+            var fitted = 20 * Logistic(1 + deviations[i]);
+            Assert.Equal((fitted + (60 * integral.Value)) / 80, averages[i], 1e-10);
+            Assert.Equal((fitted + (60 * Logistic(1 + fresh[i]))) / 80, oneGroup[i], 1e-12);
         }
 
         // Setting the deviation to zero instead would be wrong by 0.034 for a new group.

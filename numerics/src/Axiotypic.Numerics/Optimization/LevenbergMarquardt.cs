@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Optimization;
 

@@ -5,6 +5,7 @@
 module Axiotypic.Numerics.Regression.FSharp.Tests.ErrorMethodTests
 
 open System
+open Axiotypic.Content
 open Axiotypic.Modeling
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Regression
@@ -32,3 +33,19 @@ let ``Groups come from a series of keys`` () =
     let grouped = line.WithErrors(ErrorMethod.Groups schools)
     Assert.Equal(Nullable 4, grouped.DegreesOfFreedom)
     Assert.Equal(2, grouped.ToDataFrame().Rows.Count)
+
+[<Fact>]
+let ``A fit and its other errors print as tables`` () =
+    let text = string line
+    Assert.Equal(TextContentWriter.Render line, text)
+    Assert.Contains("10 rows, 8 residual degrees of freedom.", text)
+    Assert.Contains("Standard errors: HC3, which", string (line.WithErrors(ErrorMethod.UnequalVariance())))
+
+    let table =
+        line.ToContent(ContentOptions(MaxDigits = Nullable())).Blocks
+        |> Seq.pick (function
+            | :? TableBlock as table -> Some table
+            | _ -> None)
+
+    let slope: string = (table.Rows[1]).[1].Runs[0].Text
+    Assert.Equal(line.Coefficients[1], Double.Parse(slope, Globalization.CultureInfo.InvariantCulture))

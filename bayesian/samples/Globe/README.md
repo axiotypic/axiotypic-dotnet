@@ -35,6 +35,10 @@ Hits             Mean  Variance
 Prior          4.5053    8.2708
 Expected       5.7528    1.5195
 Simulated      5.7334    3.4455
+Statistic      Estimate    MCSE     ESS   Within 0.01
+Above 0.5        0.8324  0.0066    3211   yes
+Median           0.6488  0.0028    4614   yes
+SD               0.1370  0.0016    2880   yes
 ```
 
 The first three lines help you check the sampler. Look for zero divergences and an R-hat near 1, which indicates
@@ -45,5 +49,18 @@ center of the distribution.
 - **Expected** gives the average count `9p` for each draw of `p` after seeing the data.
 - **Simulated** uses each of those draws to simulate nine fresh tosses.
 
-The last two rows have the same mean in theory. The simulated counts have more than twice the variance because
+The expected and simulated counts have the same mean. Simulated counts have more than twice the variance because
 the outcome of each toss can vary even when `p` stays fixed.
+
+## How precisely did we estimate the answer?
+
+The mean of `p` is about 0.64. The probability that `p` exceeds 0.5 answers a different question. In this run,
+83.24% of the draws were above 0.5. The exact probability under Beta(7, 4) is 848/1024, or about 82.81%.
+
+We chose an error tolerance of 0.01. The estimated Monte Carlo standard error (MCSE) for the probability is
+0.0066, about two thirds of a percentage point. The median and standard deviation (SD) have their own errors
+and effective sample sizes (ESS). The SD of 0.1370 describes the spread of plausible water probabilities.
+The much smaller MCSE of 0.0016 describes the sampling error in that SD.
+
+Check the [precision guide](../../src/Axiotypic.Bayesian/README.md#check-the-precision-of-a-reported-statistic)
+for the methods and the reasons an error can be unavailable. Each program prints the reason if that happens.

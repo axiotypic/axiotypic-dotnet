@@ -5,6 +5,8 @@ namespace Axiotypic.Causal;
 
 public sealed class AdjustmentTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -18,7 +20,7 @@ public sealed class AdjustmentTests
         var dag = builder.Arrow(t, y).Build();
         var question = dag.TotalEffect(t, y);
         var check = question.CheckAdjustment();
-        var choices = question.MinimalAdjustmentSets(maxResults: 1);
+        var choices = question.MinimalAdjustmentSets(1, Token);
 
         Assert.Same(dag, question.Graph);
         Assert.Equal(!latentTreatment && !latentOutcome, question.IsSupported);
@@ -63,7 +65,7 @@ public sealed class AdjustmentTests
         Assert.Equal([t, d, y], path.Path);
         Assert.Equal([d], path.Variables);
         Assert.Equal([d], question.CheckAdjustment(d).Formula!.Variables);
-        Assert.Equal([d], Assert.Single(question.MinimalAdjustmentSets(1).Sets).Variables);
+        Assert.Equal([d], Assert.Single(question.MinimalAdjustmentSets(1, Token).Sets).Variables);
         Assert.Null(question.OptimalAdjustmentSet().Formula);
     }
 
@@ -86,7 +88,7 @@ public sealed class AdjustmentTests
         Assert.Equal([tutoring, prior, passed], unadjusted.Path);
         Assert.Equal([(prior, tutoring), (prior, passed)], unadjusted.Arrows);
         Assert.True(question.CheckAdjustment(prior).Report.Passed);
-        var choices = question.MinimalAdjustmentSets(maxResults: 1);
+        var choices = question.MinimalAdjustmentSets(1, Token);
         Assert.True(choices.HasAdjustmentSet);
         Assert.True(choices.IsComplete);
         Assert.Equal([prior], Assert.Single(choices.Sets).Variables);
@@ -209,7 +211,7 @@ public sealed class AdjustmentTests
         Assert.Empty(Assert.Single(question.CheckAdjustment().Report.Diagnostics).Variables);
         Assert.Null(question.FindAdjustmentSet().Formula);
         Assert.Null(question.OptimalAdjustmentSet().Formula);
-        var choices = question.MinimalAdjustmentSets(0);
+        var choices = question.MinimalAdjustmentSets(0, Token);
         Assert.True(choices.IsComplete);
         Assert.False(choices.HasAdjustmentSet);
         Assert.Empty(choices.Sets);
@@ -242,18 +244,18 @@ public sealed class AdjustmentTests
         var a = builder.Observed("A");
         var b = builder.Observed("B");
         var question = builder.Arrow(t, y).Arrow(a, t).Arrow(a, b).Arrow(b, y).Build().TotalEffect(t, y);
-        var zero = question.MinimalAdjustmentSets(0);
+        var zero = question.MinimalAdjustmentSets(0, Token);
         Assert.True(zero.HasAdjustmentSet);
         Assert.False(zero.IsComplete);
         Assert.Empty(zero.Sets);
-        var one = question.MinimalAdjustmentSets(1);
+        var one = question.MinimalAdjustmentSets(1, Token);
         Assert.True(one.HasAdjustmentSet);
         Assert.False(one.IsComplete);
         Assert.Equal([a], Assert.Single(one.Sets).Variables);
-        var two = question.MinimalAdjustmentSets(2);
+        var two = question.MinimalAdjustmentSets(2, Token);
         Assert.True(two.IsComplete);
         Assert.Equal([[a], [b]], two.Sets.Select(s => s.Variables));
-        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.MinimalAdjustmentSets(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("maxResults", () => question.MinimalAdjustmentSets(-1, Token));
     }
 
     [Fact]
@@ -271,7 +273,7 @@ public sealed class AdjustmentTests
         }
 
         var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
-        var choices = question.MinimalAdjustmentSets(3);
+        var choices = question.MinimalAdjustmentSets(3, Token);
         Assert.False(choices.IsComplete);
         Assert.Equal(3, choices.Sets.Count);
         Assert.All(choices.Sets, formula => Assert.Equal(64, formula.Variables.Count));
@@ -299,7 +301,7 @@ public sealed class AdjustmentTests
 
         Assert.Throws<ArgumentNullException>("adjustment", () => question.CheckAdjustment(null!));
         Assert.Throws<ArgumentNullException>("adjustment", () => question.CheckAdjustment(a, null!));
-        Variable[] inputs = [b, a, b];
+        DagVariable[] inputs = [b, a, b];
         var check = question.CheckAdjustment(inputs);
         inputs[1] = t;
         Assert.Equal([a, b], check.Variables);

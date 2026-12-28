@@ -5,7 +5,7 @@ module Axiotypic.Learning.FSharp.Tests.SparseRidgeTests
 
 open System
 open Axiotypic.Learning
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open Xunit
 
 let private ones (rows: int) (rowIndices: int array) =

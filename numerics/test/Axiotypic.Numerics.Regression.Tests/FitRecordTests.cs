@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;
@@ -19,7 +20,7 @@ public sealed class FitRecordTests
         var record = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions(), Token).Record;
         using var original = new MemoryStream();
         record.Save(original);
-        var content = SavedFitFile.Content(original.ToArray());
+        var content = SavedFitFile.ContentText(original.ToArray());
         using var changed = new MemoryStream(SavedFitFile.Wrap(content, [], trainingData));
 
         Assert.Throws<FormatException>(() => FitRecord.Load(changed));

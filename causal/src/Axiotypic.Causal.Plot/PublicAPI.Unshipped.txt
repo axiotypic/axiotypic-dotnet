@@ -8,18 +8,18 @@ Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.AdjustmentCheck! rep
 Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.Modeling.ModelCheck! report) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.Modeling.ModelCheck! report, Axiotypic.Causal.Modeling.ModelDiagnostic! diagnostic) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Highlight(Axiotypic.Causal.OpenTrail! trail) -> Axiotypic.Causal.Plot.DagDiagram!
-Axiotypic.Causal.Plot.DagDiagram.Intervene(Axiotypic.Causal.Variable! treatment, double value) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.Intervene(Axiotypic.Causal.DagVariable! treatment, double value) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Causal.Plot.DiagramLayout!
-Axiotypic.Causal.Plot.DagDiagram.WithLabel(Axiotypic.Causal.Variable! variable, string! label) -> Axiotypic.Causal.Plot.DagDiagram!
+Axiotypic.Causal.Plot.DagDiagram.WithLabel(Axiotypic.Causal.DagVariable! variable, string! label) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagDiagram.WithLayout(Axiotypic.Causal.Plot.DagLayout! layout) -> Axiotypic.Causal.Plot.DagDiagram!
 Axiotypic.Causal.Plot.DagLayout
-Axiotypic.Causal.Plot.DagLayout.Pin(Axiotypic.Causal.Variable! variable, double x, double y) -> Axiotypic.Causal.Plot.DagLayout!
+Axiotypic.Causal.Plot.DagLayout.Pin(Axiotypic.Causal.DagVariable! variable, double x, double y) -> Axiotypic.Causal.Plot.DagLayout!
 Axiotypic.Causal.Plot.DagLayout.WithPositions(System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Drawing.PointD>! positions) -> Axiotypic.Causal.Plot.DagLayout!
 Axiotypic.Causal.Plot.DiagramArrow
-Axiotypic.Causal.Plot.DiagramArrow.From.get -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.Plot.DiagramArrow.From.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.Plot.DiagramArrow.IsHighlighted.get -> bool
 Axiotypic.Causal.Plot.DiagramArrow.Points.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Drawing.PointD>
-Axiotypic.Causal.Plot.DiagramArrow.To.get -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.Plot.DiagramArrow.To.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.Plot.DiagramLayout
 Axiotypic.Causal.Plot.DiagramLayout.Arrows.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Causal.Plot.DiagramArrow!>
 Axiotypic.Causal.Plot.DiagramLayout.Caption.get -> string?
@@ -35,7 +35,7 @@ Axiotypic.Causal.Plot.DiagramNode.IsAdjusted.get -> bool
 Axiotypic.Causal.Plot.DiagramNode.IsOutcome.get -> bool
 Axiotypic.Causal.Plot.DiagramNode.IsTreatment.get -> bool
 Axiotypic.Causal.Plot.DiagramNode.Label.get -> string!
-Axiotypic.Causal.Plot.DiagramNode.Variable.get -> Axiotypic.Causal.Variable!
+Axiotypic.Causal.Plot.DiagramNode.Variable.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.Plot.EffectPlot
 Axiotypic.Causal.Plot.EffectPlot.Compose(Axiotypic.Causal.Plot.DiagramLayout! diagram, Axiotypic.Drawing.SizeD plotSize, Axiotypic.Typography.TextStyle! textStyle) -> Axiotypic.Drawing.Picture!
 Axiotypic.Causal.Plot.EffectPlot.Figure.get -> Axiotypic.Plot.Figure!

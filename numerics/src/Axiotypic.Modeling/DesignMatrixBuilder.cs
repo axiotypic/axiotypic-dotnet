@@ -92,6 +92,21 @@ public sealed class DesignMatrixBuilder
     }
 #pragma warning restore RS0026
 
+    // The feature plan transfers ownership of a private, finite column. Its fitted scaler owns any standardization.
+    internal void PreparedContinuous(string name, double[] values)
+    {
+        Validate(name, values.Length, nameof(values));
+        Add(new ContinuousInput<double>(name, values, default, default), values, null);
+    }
+
+    // The lookup can include a reserved indicator without changing the training series or its category set.
+    internal void PreparedCategorical(string name, ReadOnlySpan<string> values, CategoryLookup<string> levels, Coding coding)
+    {
+        Validate(name, values.Length, nameof(values));
+        var input = new CategoricalInput<string>(name, levels, coding);
+        Add(input, input.Snapshot(values), null);
+    }
+
     internal static CategoryLookup<T> Levels<T>(string name, IReadOnlySeries<T> series, T[]? levels)
         where T : notnull, IEquatable<T>
     {
@@ -147,18 +162,22 @@ public sealed class DesignMatrixBuilder
     /// The design has no terms or no row count, or it has no intercept and a category has no chosen coding. The second
     /// case is valid if one category uses <see cref="Coding.Indicators"/>.
     /// </exception>
-    public DesignMatrix Build()
+    public DesignMatrix Build() => BuildSchema().Create(_rows!.Value, [.. _values]);
+
+    internal DesignSchema BuildSchema()
     {
         // Intercept can follow Categorical, so this check has to wait until now.
         var error = Coding.FindMissingChoice(_intercept,
             _inputs.ConvertAll(input => (input.Name, input.UsesIndicators, input.UsesDefaultCoding)),
             _terms.Where(term => term.Right >= 0).Select(term => (_inputs[term.Left].Name, _inputs[term.Right].Name)));
-        return error is null ? BuildInOrder(null) : throw new InvalidOperationException(error);
+        return error is null ? SchemaInOrder(null) : throw new InvalidOperationException(error);
     }
 
     // Formulas register all inputs before products, then restore the requested column order. They check the codings
     // before they read any data, so the check in Build does not run for them.
-    internal DesignMatrix BuildInOrder(List<int>? order)
+    internal DesignMatrix BuildInOrder(List<int>? order) => SchemaInOrder(order).Create(_rows!.Value, [.. _values]);
+
+    private DesignSchema SchemaInOrder(List<int>? order)
     {
         if (_rows is null || (!_intercept && _inputs.Count == 0))
         {
@@ -166,8 +185,7 @@ public sealed class DesignMatrixBuilder
         }
 
         var terms = order is null ? _terms : order.ConvertAll(index => _terms[index]);
-        var schema = new DesignSchema([.. _inputs], _intercept, terms);
-        return schema.Create(_rows.Value, [.. _values]);
+        return new DesignSchema([.. _inputs], _intercept, terms);
     }
 
     internal static string SeriesName(IReadOnlySeries series)

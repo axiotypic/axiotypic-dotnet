@@ -6,6 +6,8 @@ module Axiotypic.Forecasting.FSharp.Tests.ForecastingTests
 
 open System
 open System.Globalization
+open System.IO
+open Axiotypic.Content
 open Axiotypic.Forecasting
 open Axiotypic.Numerics
 open Xunit
@@ -63,3 +65,40 @@ let ``a method written in F# can be tested on past data`` () =
     Assert.Equal(2, report.SeparateOrigins)
     Assert.True report.BeatsSimpleForecasts
     Assert.Contains("Drift", report.ToString CultureInfo.InvariantCulture, StringComparison.Ordinal)
+
+[<Fact>]
+let ``a report can be part of a page`` () =
+    let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+    let german = CultureInfo.GetCultureInfo "de-DE"
+    use output = new StringWriter(NewLine = "\n")
+    use page = new TextContentWriter(output, ContentOptions(FormatProvider = german))
+    page.WriteHeading(1, "Income")
+    page.Write report
+
+    Assert.Equal("Income\n======\n\n" + report.ToString german, output.ToString())
+
+    let tables = report.ToContent(ContentOptions.Default).Blocks |> Seq.filter (fun block -> block :? TableBlock)
+
+    Assert.Equal(3, Seq.length tables)
+
+[<Fact>]
+let ``the local level keeps calendar gaps and forecasts the total`` () =
+    let values = Series.Create([| 10.0; 12.0; 11.0; 13.0 |])
+    let method =
+        Forecasters.LocalLevel(
+            levelVariance = 0.5,
+            measurementVariance = 1.0,
+            initialLevel = 10.0,
+            initialVariance = 1.0
+        )
+    let forecast = method.Fit(values).Forecast(3)
+    let hasRange, struct (low, high) = forecast.Total.TryGetInterval(0.9)
+    Assert.Equal(36.0, forecast.Total.Point)
+    Assert.True hasRange
+    Assert.Equal(1.6448536269514722 * sqrt 14.5, (high - low) / 2.0, 1e-12)
+
+    let diffuse = Forecasters.LocalLevel(levelVariance = 0.5, measurementVariance = 1.0)
+    let gaps = Series.Create([| Double.NaN; 10.0; Double.NaN; Double.NaN; 14.0 |])
+    Assert.Equal(90.0 / 7.0, diffuse.Fit(gaps).Forecast(1).Total.Point, 1e-12)
+    let report = Backtest.Run(diffuse, income, horizon = 12, origins = 2, season = 12)
+    Assert.Equal("Local level", report.Method.Name)

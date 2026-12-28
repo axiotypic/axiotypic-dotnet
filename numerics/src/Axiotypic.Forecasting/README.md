@@ -3,7 +3,7 @@
 Forecast the next months of a series, with a range for each month and for the year. Then test how well the method would
 have worked in the past.
 
-This library is in development and has no package yet. It holds two simple forecasts and the test. The
+This library is in development and has no package yet. It offers two baselines, a changing level and backtests. The
 [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md) describes what comes next.
 
 | Method | What it says about next June |
@@ -11,7 +11,7 @@ This library is in development and has no package yet. It holds two simple forec
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
 
-Every test reports both methods so you can compare them with your own.
+Every backtest reports both baselines so you can compare them with your chosen method.
 
 ## Forecast a year
 
@@ -53,6 +53,30 @@ let hasRange, struct (low, high) = total.TryGetInterval(0.90)
 is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper` in C#, or `low` and `high` in F#.
 `GetInterval` gives the same ends, or NaN for both if there is no range. Both calls require a level greater than 0 and
 less than 1.
+
+## Track a changing level
+
+Use `LocalLevel` when the underlying level can change and each observation has measurement error. Supply the
+variance of a change per period and the variance of a measurement error. Both are fixed. The method assumes
+independent normal changes and errors and accounts for the changes shared by the periods in a total.
+
+```csharp
+var readings = Series.Create([10.0, 12, 11, 13]);
+var level = Forecasters.LocalLevel(levelVariance: 0.5, measurementVariance: 1, initialLevel: 10, initialVariance: 1);
+var next = level.Fit(readings).Forecast(3);
+var threeMonths = next.Total.Point; // 36
+```
+
+```fsharp
+let readings = Axiotypic.Numerics.Series.Create([| 10.0; 12.0; 11.0; 13.0 |])
+let level = Forecasters.LocalLevel(levelVariance = 0.5, measurementVariance = 1.0, initialLevel = 10.0, initialVariance = 1.0)
+let next = level.Fit(readings).Forecast(3)
+let threeMonths = next.Total.Point
+```
+
+The starting level and variance describe the first row before its reading. Omit both to start with an unknown level.
+The first known reading then sets the estimate. Keep a row for every month, including missing ones. A gap after a
+reading increases the variance by the number of missed changes times the variance of one change.
 
 ## What a range means
 
@@ -157,20 +181,22 @@ The C# program prints this, and then a table of the error for each number of mon
 Test on past data: 24 starting points, 12 periods ahead, season of 12.
 
 Single periods    Error  Scaled error  Held by 90% range
+----------------  -----  ------------  -----------------
 Straight line     46.34        0.9517                  -
 Last value        65.79         1.352                98%
 Last season (12)  13.66        0.2789                77%
 
 Total of 12       Error  Scaled error  Held by 90% range
+----------------  -----  ------------  -----------------
 Straight line     138.4         2.857                  -
 Last value        558.7         11.48               100%
 Last season (12)  116.7         2.369                38%
 ```
 
-It ends by comparing the errors in words. Here the straight line does not beat repeating last year, for single months or
-for the total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give the same answers to a program. Each is true
-only if the figure under **Error** is smaller for the method than for both simple forecasts. If you test one of those two
-as the method, it ties with itself, so the answer is false.
+It ends by comparing the errors in words, and then says what to be careful about. Here the straight line does not beat
+repeating last year, for single months or for the total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give
+the same answers to a program. Each is true only if the figure under **Error** is smaller for the method than for both
+simple forecasts. If you test one of those two as the method, it ties with itself, so the answer is false.
 
 - **Error** is how far the forecasts missed on average, in the unit of the series, counting misses up and down alike.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
@@ -187,6 +213,27 @@ may not be better next year.
 **Use a new instance of a method that remembers.** The test gives a method only the past, but it cannot erase what the
 method saw before. If your own class keeps data from an earlier fit, and you fitted it to the whole series first, it
 already knows the outcomes and its score means nothing. The two simple forecasts remember nothing.
+
+**Change the culture, or add the report to a page.** The text above is the same on every machine. For the numbers of
+your own culture, call `report.ToString(CultureInfo.CurrentCulture)`. A report also describes itself to the writers of
+[`Axiotypic.Content`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md),
+so it can be part of a longer page. Each caution is a callout there.
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteHeading(1, "Income");
+page.Write(report);
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out)
+page.WriteHeading(1, "Income")
+page.Write report
+```
 
 Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have scores for
 `Overall`, `Total` and each entry in `Periods`. Every score lists its `Predictions`.

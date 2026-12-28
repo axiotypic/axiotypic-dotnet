@@ -90,8 +90,8 @@ One integrator, normally the owner of F, reviews every change to these files:
 - `Axiotypic.slnx`, the `*.slnf` filters, `Directory.Packages.props` and `Directory.Build.*`;
 - the workflows and `eng/`;
 - the family table in the [README](../README.md) and the word list in `cspell.config.yaml`;
-- the operation numbers in [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs), which N,
-  L and E share and which can never be reused.
+- the operation numbers in [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs),
+  which N, L and E share and which can never be reused.
 
 Keep changes to them small and merge them quickly.
 
@@ -99,7 +99,7 @@ Keep changes to them small and merge them quickly.
 
 | Topic | Plan |
 | --- | --- |
-| Long computations | [Cancellation, progress and when to offer an awaitable operation](cancellation-and-progress.md) |
+| Long computations | [Cancellation, progress and when to await a calculation](cancellation-and-progress.md) |
 | Data frames and fitted transformations | [Design](data-frames.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |

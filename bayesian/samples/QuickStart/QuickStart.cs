@@ -41,16 +41,26 @@ var prediction = GroupPrediction.Predict(fit);
 // The plan has 200, half of them in new groups. Index 8 stands for every group that the model did not fit.
 (int Group, int Trials)[] study = [.. trials.Index()];
 (int Group, int Trials)[] plan = [(2, 60), (4, 40), (8, 100)];
-var next = prediction.BeginUpdate();
-var fitted = next.Fitted("rate");
-next.Deterministic("studyRate", ReferencePopulation.RatePerTrial(fitted, study));
-
-// Each trial in a new group gets the mean over all possible groups. Without this argument the call throws.
-var newGroups = next.Fitted("populationRate");
-var planRate = next.Deterministic("planRate", ReferencePopulation.RatePerTrial(fitted, plan, newGroups));
 var planned = plan.Sum(cell => cell.Trials);
-next.Deterministic("planCount", planned * planRate);
-var populations = next.Update();
+var populations = AverageRates(prediction);
+
+UpdatedPosterior AverageRates(UpdatedPosterior draws)
+{
+    var next = draws.BeginUpdate();
+    var fitted = next.Fitted("rate");
+    next.Deterministic("studyRate", ReferencePopulation.RatePerTrial(fitted, study));
+
+    // Average over possible new groups within each draw.
+    var planRate = ReferencePopulation.RatePerTrial(fitted, plan, next.Fitted("populationRate"));
+    next.Deterministic("planRate", planRate);
+    next.Deterministic("planCount", planned * planRate);
+
+    // Keep the same counts, but let all 100 trials in group 8 share one fresh effect per draw.
+    var shared = ReferencePopulation.RatePerTrial(fitted, plan, next.Fitted("newRate"));
+    next.Deterministic("oneGroupRate", shared);
+    next.Deterministic("oneGroupCount", planned * shared);
+    return next.Update();
+}
 
 Print([.. fit.Summary(), prediction["zeroRate"].Summary(), prediction["newRate"].Summary(),
     prediction["populationRate"].Summary(), .. populations.Summary()]);
@@ -60,8 +70,10 @@ Console.WriteLine($"{unfitted} of the {planned} planned trials are in groups tha
 
 // Cell counts weight the groups within a draw. Draw weights then average the results across draws.
 var example = ReferencePopulation.TwoDraws([(0, 1), (1, 3)])["average"];
+var averages = example.Draws();
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"Cell counts 1 and 3 within each draw {example.Draws()[0]:F4} {example.Draws()[1]:F4}{Environment.NewLine}" +
+    $"Cell counts 1 and 3 within each draw {averages[0]:F4} {averages[1]:F4}{Environment.NewLine}" +
+    $"Equal draw weights across draws {averages.Average():F4}{Environment.NewLine}" +
     $"Draw weights 3 and 1 across draws {example.Summary().Mean:F4}"));
 
 // Summary takes the weighted mean across draws after GroupPrediction has averaged over groups within each draw.
@@ -80,8 +92,10 @@ using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite,
     fit.Save(file);
     file.Position = 0;
     var loaded = ParameterDraws.Load<Posterior>(file);
+    var replay = GroupPrediction.Predict(loaded);
     var same = loaded.Summary().SequenceEqual(fit.Summary())
-        && GroupPrediction.Predict(loaded).Summary().SequenceEqual(prediction.Summary());
+        && replay.Summary().SequenceEqual(prediction.Summary())
+        && AverageRates(replay).Summary().SequenceEqual(populations.Summary());
     Console.WriteLine($"Same answers from the saved file: {same}");
 }
 
