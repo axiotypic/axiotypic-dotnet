@@ -33,9 +33,9 @@ public sealed class Generator
     internal bool Contains(Generator other)
     {
         var next = 0;
-        foreach (var axis in Axes)
+        for (var i = 0; i < Axes.Count; i++)
         {
-            if (axis.Name == other.Axes[next].Name && ++next == other.Axes.Count)
+            if (Axes[i].Name == other.Axes[next].Name && ++next == other.Axes.Count)
                 return true;
         }
 
