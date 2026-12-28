@@ -49,7 +49,8 @@ public sealed class SymmetricEigenDecomposition
     /// <summary>Decomposes the symmetric matrix that one triangle of a nonempty square matrix gives.</summary>
     /// <remarks>
     /// The other triangle is not read, so its entries can differ or be NaN. Use this for a product such as F P Fᵀ, whose
-    /// triangles can differ by rounding. It cannot find a matrix that is not symmetric by mistake.
+    /// triangles can differ by rounding. To check that both triangles agree, call
+    /// <see cref="Create{T}(in ReadOnlyTensorSpan{T})"/> instead.
     /// </remarks>
     /// <param name="matrix">The matrix that holds the triangle.</param>
     /// <param name="triangle">The triangle to read. It includes the diagonal.</param>

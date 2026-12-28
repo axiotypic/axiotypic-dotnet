@@ -13,7 +13,7 @@ def solve(name, start, objective, gradient):
     # implementations need not accept the same steps or use the same line search.
     fit = optimize.minimize(objective, start, jac=gradient, method="L-BFGS-B",
                             options=dict(ftol=0.0, gtol=1e-10, maxiter=4000, maxls=80))
-    if not fit.success or np.linalg.norm(fit.jac, np.inf) > 1e-6:
+    if not (fit.success and np.linalg.norm(fit.jac, np.inf) <= 1e-6):
         raise RuntimeError(f"{name}: {fit.message}, gradient {fit.jac}")
     return dict(name=name, start=start, point=fit.x, value=fit.fun)
 

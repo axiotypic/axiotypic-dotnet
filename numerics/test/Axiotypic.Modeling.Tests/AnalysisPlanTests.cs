@@ -206,6 +206,15 @@ public sealed class AnalysisPlanTests
     }
 
     [Fact]
+    public void AProfileEscapesControlsInBothNamesAndValues()
+    {
+        var profile = Profile.Empty.With("group\u001B[31m", "A\nB").With("marker", '\u001B');
+        Assert.Equal("group\\u001B[31m = 'A\\u000AB' and marker = \\u001B", profile.ToString());
+        Assert.True(profile.TryGetValue<string>("group\u001B[31m", out var value));
+        Assert.Equal("A\nB", value);
+    }
+
+    [Fact]
     public void AProfileMustSuitTheFormula()
     {
         var b = ReplicationStudy.At(12, "B");

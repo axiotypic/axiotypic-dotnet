@@ -147,7 +147,7 @@ public sealed class DescriptiveStatisticsTests
     [InlineData(1e300)]
     public void SkewnessAndKurtosis_OfEqualValues_AreNaN(double value)
     {
-        // The mean of ten 0.1s is not 0.1, which must not read as spread.
+        // A naive mean of ten copies of 0.1 can differ from 0.1 and suggest a spread.
         var values = Enumerable.Repeat(value, 10).ToArray();
 
         AssertNoShape(values);
@@ -171,7 +171,7 @@ public sealed class DescriptiveStatisticsTests
     [InlineData(70_000)]
     public void Statistics_InANarrowType_AreTheDoubleResultsRounded(int count)
     {
-        // The sum, the squares and, in the last case, the count are all outside Half.
+        // In the longer samples the sum and some squares exceed Half.MaxValue, as does the last sample size.
         var x = new Half[count];
         var y = new Half[count];
 
@@ -378,6 +378,31 @@ public sealed class DescriptiveStatisticsTests
     }
 
     [Fact]
+    public void Quantiles_KeepTheMidpointWhenLargeOppositeValuesNearlyCancel()
+    {
+        long[] values = [long.MaxValue, long.MinValue, long.MaxValue - 1, long.MinValue];
+        // The two middle values sum to -2. Both positive values round to the same double.
+        Assert.Equal(-1.0, Stats.Quantile<long, double>(values, 0.5));
+        Assert.Equal(-1.0, Stats.Describe<long, double>(values).Median);
+
+        Span<double> cuts = stackalloc double[3];
+        Stats.Quantiles(values, cuts);
+        Assert.Equal(-1.0, cuts[1]);
+        Stats.Quantiles(values, [1.0, 0.5, 0.0], cuts);
+        Assert.Equal(-1.0, cuts[1]);
+
+        // The input type keeps the low digits even when conversion to double gives two infinities.
+        var large = BigInteger.One << 1_100;
+        Assert.Equal(0.5, Stats.Quantile<BigInteger, double>([-large, large + 1], 0.5));
+        Assert.Equal(0.5, Stats.Median<BigInteger, double>([-large, large + 1]));
+
+        var upper = (Decimal64)9_999_999_999_999_999m;
+        var lower = (Decimal64)(-9_999_999_999_999_998m);
+        Assert.Equal(0.5, Stats.Quantile<Decimal64, double>([lower, upper], 0.5));
+        Assert.Equal(0.5, Stats.Median<Decimal64, double>([lower, upper]));
+    }
+
+    [Fact]
     public void Median_NarrowResult_IsRoundedOnce()
     {
         // The middle values do not fit in the result type, but the median does.
@@ -393,6 +418,11 @@ public sealed class DescriptiveStatisticsTests
         // Rounding each value first gives 5.7349997.
         AssertMedian<double, float>([6.98, 4.49], 5.735f);
         AssertMedian<double, NaFloat<float>>([6.98, 4.49], new(5.735f));
+
+        // These pairs round to opposite doubles, though their sums are -1, -2 and 1.
+        AssertMedian<long, double>([long.MinValue, long.MaxValue], -0.5);
+        AssertMedian<NaInt<long>, double>([long.MinValue, long.MaxValue - 1], -1.0);
+        AssertMedian<decimal, float>([decimal.MaxValue, decimal.MinValue + 1], 0.5f);
 
         static void AssertMedian<T, TResult>(T[] values, TResult expected)
             where T : struct, INumber<T>

@@ -13,10 +13,10 @@ public class NaFloatTests
         var value1 = new NaFloat<float>(1.23f);
         var value2 = new NaFloat<float>(1.23f);
 
-        Assert.False(na1 == na2); // NaN == NaN is false
-        Assert.True(na1.Equals(na2)); // Equals should return true
-        Assert.True(na1 != na2); // NaN != NaN is true
-        Assert.True(value1 == value2); // Same values are equal
+        Assert.False(na1 == na2);
+        Assert.True(na1.Equals(na2));
+        Assert.True(na1 != na2);
+        Assert.True(value1 == value2);
     }
 
     [Fact]
@@ -27,7 +27,7 @@ public class NaFloatTests
         var na = NaFloat<float>.Na;
 
         Assert.Equal(new NaFloat<float>(5.0f), value1 + value2);
-        Assert.Equal(na, value1 + na); // Any operation with NaN results in NaN
+        Assert.Equal(na, value1 + na);
     }
 
     [Fact]
@@ -53,7 +53,7 @@ public class NaFloatTests
         var na = NaFloat<float>.Na;
         var value = new NaFloat<float>(1.23f);
 
-        Assert.Equal(0, na.GetHashCode()); // NaN hash code is 0
+        Assert.Equal(0, na.GetHashCode());
         Assert.Equal(1.23f.GetHashCode(), value.GetHashCode());
 
         var negZero = new NaFloat<double>(-0.0);
@@ -151,25 +151,10 @@ public class NaFloatTests
     [Fact]
     public void CreateConversions_FromNaIntAndNaFloatNa_PreserveNa()
     {
-        Assert.True(CreateChecked<NaFloat<double>, NaInt<int>>(NaInt<int>.Na).IsNa);
-        Assert.True(CreateSaturating<NaFloat<double>, NaInt<int>>(NaInt<int>.Na).IsNa);
-        Assert.True(CreateTruncating<NaFloat<double>, NaInt<int>>(NaInt<int>.Na).IsNa);
-        Assert.True(CreateChecked<NaFloat<double>, NaFloat<float>>(NaFloat<float>.Na).IsNa);
-        Assert.True(CreateSaturating<NaFloat<double>, double>(double.NaN).IsNa);
-
-        static TTarget CreateChecked<TTarget, TSource>(TSource value)
-            where TTarget : System.Numerics.INumberBase<TTarget>
-            where TSource : System.Numerics.INumberBase<TSource> =>
-            TTarget.CreateChecked(value);
-
-        static TTarget CreateSaturating<TTarget, TSource>(TSource value)
-            where TTarget : System.Numerics.INumberBase<TTarget>
-            where TSource : System.Numerics.INumberBase<TSource> =>
-            TTarget.CreateSaturating(value);
-
-        static TTarget CreateTruncating<TTarget, TSource>(TSource value)
-            where TTarget : System.Numerics.INumberBase<TTarget>
-            where TSource : System.Numerics.INumberBase<TSource> =>
-            TTarget.CreateTruncating(value);
+        Assert.True(NaScalarsMath.CreateChecked<NaFloat<double>, NaInt<int>>(NaInt<int>.Na).IsNa);
+        Assert.True(NaScalarsMath.CreateSaturating<NaFloat<double>, NaInt<int>>(NaInt<int>.Na).IsNa);
+        Assert.True(NaScalarsMath.CreateTruncating<NaFloat<double>, NaInt<int>>(NaInt<int>.Na).IsNa);
+        Assert.True(NaScalarsMath.CreateChecked<NaFloat<double>, NaFloat<float>>(NaFloat<float>.Na).IsNa);
+        Assert.True(NaScalarsMath.CreateSaturating<NaFloat<double>, double>(double.NaN).IsNa);
     }
 }

@@ -38,12 +38,14 @@ public class StochasticOptimizerBenchmarks<T> where T : struct, IFloatingPointIe
         _adam = Optimizers.Adam().Start<T>(start);
         _clipped = _adam.Copy();
         var norm = _clipped.Step(_gradient, maxGradientNorm: 1);
+        if (!double.IsFinite(norm) || norm <= 1)
+        {
+            throw new InvalidOperationException("The gradient norm must be finite and exceed the clipping threshold.");
+        }
+
         var g = double.CreateChecked(_gradient[0]) / norm;
         var expected = -0.001 * g / (Math.Abs(g) + 1e-8);
-        if (norm <= 1 || Math.Abs(double.CreateChecked(_clipped.Parameters[0]) - expected) > 1e-10)
-        {
-            throw new InvalidOperationException("The clipped Adam step failed its setup check.");
-        }
+        BenchmarkCheck.Near(expected, double.CreateChecked(_clipped.Parameters[0]), 1e-10);
     }
 
     [Benchmark] public double Sgd() => _sgd.Step(_gradient);

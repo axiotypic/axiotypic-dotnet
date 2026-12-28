@@ -255,7 +255,7 @@ def seeded_cases():
     return {
         "bootstrap": [
             seeded_bootstrap("mean", np.mean, x, 811),
-            # The seed uses every bit of its field.
+            # The seed needs all 64 bits.
             seeded_bootstrap("median", np.median, y, 2**64 - 2),
         ],
         "permutation": [

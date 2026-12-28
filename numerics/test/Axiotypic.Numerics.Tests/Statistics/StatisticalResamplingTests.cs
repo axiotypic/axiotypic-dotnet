@@ -211,7 +211,7 @@ public sealed class StatisticalResamplingTests
     public void JackknifeAppliesTheSampleSizeFactorBeforeRoundingSubnormalBias()
     {
         double[] sample = [0, double.Epsilon, 0];
-        // Omission values are epsilon, zero and zero. Both estimates round to epsilon.
+        // The omission estimates are epsilon, zero and zero. The bias and standard error both round to epsilon.
         var result = Jackknife.Estimate(sample, s => s[0]);
         Assert.Equal(double.Epsilon, result.Bias);
         Assert.Equal(-double.Epsilon, result.BiasCorrectedEstimate);
@@ -341,7 +341,7 @@ public sealed class StatisticalResamplingTests
         Assert.True(decimals.IsExact);
         Assert.Equal(659.0 / 924, decimals.PValue);
 
-        // Each worker sees only some of the statistics.
+        // Splitting the statistics among workers should leave the count of ties unchanged.
         foreach (var workers in new[] { 1, 3 })
         {
             var shared = PermutationTest.TwoSample(Tenths(x, origin), Tenths(y, origin), Difference, 924, seed: 1, workers,
@@ -357,7 +357,8 @@ public sealed class StatisticalResamplingTests
             PermutationTest.Paired(x, y, IntegerDifference, 64, new ZeroWords()).PValue,
             PermutationTest.Paired(Tenths(x, origin), Tenths(y, origin), Difference, 64, new ZeroWords()).PValue);
 
-        static double IntegerDifference(ReadOnlySpan<int> a, ReadOnlySpan<int> b) => a.ToArray().Sum() - b.ToArray().Sum();
+        static double IntegerDifference(ReadOnlySpan<int> a, ReadOnlySpan<int> b) =>
+            Stats.SumChecked(a) - Stats.SumChecked(b);
     }
 
     [Theory]

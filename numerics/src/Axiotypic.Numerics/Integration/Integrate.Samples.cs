@@ -171,11 +171,11 @@ public static partial class Integrate
             var b = y[i - 1];
             var c = y[i];
             var (h, k, shift) = uniform ? (dx, dx, 0) : Widths(x[i - 2], x[i - 1], x[i]);
-            var exponent = NormalizeTriple(ref a, ref b, ref c);
+            var (exponent, exact) = NormalizeTriple(ref a, ref b, ref c);
             if (!destination.IsEmpty)
             {
                 var partial = sum;
-                partial.Add(FirstInterval(a, b, c, h, k, exponent + shift));
+                partial.Add(FirstInterval(a, b, c, h, k, exponent + shift, exact));
                 destination[i - 1] = partial.GetSum();
             }
 
@@ -185,7 +185,8 @@ public static partial class Integrate
                 : b + ((2 - k / h) * (a - b) + (2 - h / k) * (c - b)) / 6;
             var area = uniform ? RescaleProduct(dx, 2 * mean, exponent)
                 : ScaleByHalfWidth(x[i - 2], x[i], 2 * mean, exponent);
-            sum.Add(double.IsFinite(area) ? area : RecoverArea(area, a, b, c, h, k, exponent + shift, firstOnly: false));
+            sum.Add(!exact && double.IsFinite(area) ? area
+                : RecoverArea(area, a, b, c, h, k, exponent + shift, firstOnly: false));
             if (!destination.IsEmpty)
             {
                 destination[i] = sum.GetSum();
@@ -198,8 +199,8 @@ public static partial class Integrate
             var a = y[^1];
             var b = y[^2];
             var c = y[^3];
-            var exponent = NormalizeTriple(ref a, ref b, ref c);
-            sum.Add(FirstInterval(a, b, c, h, k, exponent + shift));
+            var (exponent, exact) = NormalizeTriple(ref a, ref b, ref c);
+            sum.Add(FirstInterval(a, b, c, h, k, exponent + shift, exact));
             if (!destination.IsEmpty)
             {
                 destination[y.Length - 1] = sum.GetSum();
@@ -218,13 +219,13 @@ public static partial class Integrate
 
     // Integral on just the first interval of a three-point quadratic.
     // The correction to the trapezoid is -h³/6 times the second divided difference.
-    private static double FirstInterval(double a, double b, double c, double h, double k, int exponent)
+    private static double FirstInterval(double a, double b, double c, double h, double k, int exponent, bool exact)
     {
         var denominator = 6 * (1 + k / h);
         var mean = (a + b) * 0.5 + ((b - a) - h / k * (c - b)) / denominator;
         var area = RescaleProduct(h, mean, exponent);
         // An infinite denominator can erase the whole correction and leave a finite area.
-        return double.IsFinite(area) && double.IsFinite(denominator)
+        return !exact && double.IsFinite(area) && double.IsFinite(denominator)
             ? area : RecoverArea(area, a, b, c, h, k, exponent, firstOnly: true);
     }
 
@@ -256,9 +257,16 @@ public static partial class Integrate
 
     // Scale before differencing. Opposite large samples can overflow even
     // when a narrow interval makes their integral small.
-    private static int NormalizeTriple(ref double a, ref double b, ref double c)
+    private static (int Exponent, bool Exact) NormalizeTriple(ref double a, ref double b, ref double c)
     {
         var exponent = NormalizationExponent(Math.Max(Math.Abs(a), Math.Max(Math.Abs(b), Math.Abs(c))));
+        var threshold = SmallSampleThreshold(exponent);
+        if ((Math.Abs(a) < threshold && a != 0) || (Math.Abs(b) < threshold && b != 0)
+            || (Math.Abs(c) < threshold && c != 0))
+        {
+            return (0, true);
+        }
+
         if (exponent != 0)
         {
             a = Math.ScaleB(a, -exponent);
@@ -266,6 +274,6 @@ public static partial class Integrate
             c = Math.ScaleB(c, -exponent);
         }
 
-        return exponent;
+        return (exponent, false);
     }
 }

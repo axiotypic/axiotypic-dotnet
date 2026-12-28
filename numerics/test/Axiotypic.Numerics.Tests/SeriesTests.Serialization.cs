@@ -12,32 +12,27 @@ public partial class SeriesTests
         where T : IEquatable<T>
     {
         var series = Series.Create([.. elements], "test");
-        var json = JsonSerializer.Serialize(series, serializerOptions);
-        Assert.NotNull(json);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        RoundTrip.AssertSeries(series, deserialized);
+        AssertRoundTrip(series, serializerOptions);
     }
 
     private static void TestSerializeDeserialize<T>(T[] elements, T[] categories, JsonSerializerOptions serializerOptions)
         where T : IEquatable<T>
     {
         var series = Series.Create([.. elements], "test", [.. categories]);
-        var json = JsonSerializer.Serialize(series, serializerOptions);
-        Assert.NotNull(json);
-
-        TestContext.Current.TestOutputHelper?.WriteLine(json);
-
-        var deserialized = JsonSerializer.Deserialize<Series<T>>(json, serializerOptions);
-        RoundTrip.AssertSeries(series, deserialized);
+        AssertRoundTrip(series, serializerOptions);
     }
 
-    private static void TestSerializeDeserialize<T>(T[] elements, T[] categories, ValueLabel<T>[] valueLabels, JsonSerializerOptions serializerOptions)
+    private static void TestSerializeDeserialize<T>(
+        T[] elements, T[] categories, ValueLabel<T>[] valueLabels, JsonSerializerOptions serializerOptions)
         where T : IEquatable<T>
     {
         var series = Series.Create([.. elements], "test", [.. categories], [.. valueLabels]);
+        AssertRoundTrip(series, serializerOptions);
+    }
+
+    private static void AssertRoundTrip<T>(Series<T> series, JsonSerializerOptions serializerOptions)
+        where T : IEquatable<T>
+    {
         var json = JsonSerializer.Serialize(series, serializerOptions);
         Assert.NotNull(json);
 

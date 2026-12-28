@@ -12,7 +12,7 @@ namespace Axiotypic.Learning.GaussianProcesses;
 // the remainder r = b - A w. The inner product of two queries x and z is their posterior covariance plus rₓᵀA⁻¹r_z.
 // That error is at most √(Eₓ E_z) for E = rᵀA⁻¹r. Each correction of w reduces E. The queries of a joint prediction can
 // therefore share their projections and correct each one only as often as some pair needs.
-internal abstract class QueryProjection(TrainingSystem system)
+internal abstract class QueryProjection(TrainingSystem system, CancellationToken cancellationToken)
 {
     // No product of a variance and two features is smaller than 2^(3 × -1074), other than zero.
     private const int SmallestPower = 3 * -1074;
@@ -21,6 +21,9 @@ internal abstract class QueryProjection(TrainingSystem system)
     private int _steps;
 
     protected TrainingSystem System { get; } = system;
+
+    // Projections belong to a single prediction. The training system is shared by all readers.
+    protected CancellationToken Token { get; } = cancellationToken;
 
     // Solved from the present remainder, but not yet applied.
     private Correction Next => _next ??= Correction.Solve(System.Factor, Remainder());
@@ -31,6 +34,7 @@ internal abstract class QueryProjection(TrainingSystem system)
     {
         while (true)
         {
+            first.Token.ThrowIfCancellationRequested();
             var sum = first.InnerProduct(second);
             sum.AddProduct(noise, 1);
             if (first.Next.IsZero || second.Next.IsZero)

@@ -26,6 +26,9 @@ internal sealed class TrainingCovariances(Kernel kernel, double[] training, int 
     // How often a training pair has been evaluated, for tests.
     internal long Evaluations => Interlocked.Read(ref _evaluations);
 
+    // Tests can interrupt a cache miss at a known pair, independently of thread scheduling.
+    internal Action<long>? Evaluating { get; set; }
+
     // The kernel depends on the weight power only through its working precision.
     // Every entry in a table has the same one, so a refinement that keeps its table
     // never combines two roundings of the same covariance. A query that needs more
@@ -102,7 +105,8 @@ internal sealed class TrainingCovariances(Kernel kernel, double[] training, int 
 
     private ExactProductSum Evaluate(int row, int column, int weightPower)
     {
-        _ = Interlocked.Increment(ref _evaluations);
+        var evaluation = Interlocked.Increment(ref _evaluations);
+        Evaluating?.Invoke(evaluation);
         var rows = new ReadOnlyTensorSpan<double>(training, [order, featureCount]);
         return kernel.ExactCovariance(rows, row, rows, column, weightPower);
     }

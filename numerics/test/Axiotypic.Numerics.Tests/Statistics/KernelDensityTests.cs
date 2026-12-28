@@ -45,7 +45,8 @@ public sealed class KernelDensityTests
         var curve = KernelDensity.Estimate(sample, options);
         var points = curve.Points.ToArray();
 
-        Assert.True(Math.Abs(Area(curve) - 1) <= AreaTolerance, $"{name}: the area is {Area(curve)}.");
+        var area = Area(curve);
+        Assert.True(Math.Abs(area - 1) <= AreaTolerance, $"{name}: the area is {area}.");
         Assert.True(points[0] >= options.Lower && points[^1] <= options.Upper, name);
         Assert.All(points.Zip(points.Skip(1)), pair => Assert.True(pair.First < pair.Second));
         Assert.All(curve.Heights.ToArray(), height => Assert.True(height >= 0 && double.IsFinite(height)));
@@ -429,6 +430,17 @@ public sealed class KernelDensityTests
 
         Assert.All(invalid, options => Assert.Equal("options",
             Assert.Throws<ArgumentOutOfRangeException>(() => KernelDensity.Estimate([1.0, 2], options)).ParamName));
+    }
+
+    [Fact]
+    public void WeightsWhoseTotalOverflowsAfterSortingAreRefused()
+    {
+        // Each small weight rounds away beside the largest one. Together they overflow the total.
+        var small = Math.ScaleB(1.0, 969);
+        double[] weights = [double.MaxValue, small, small];
+        var options = new KernelDensityOptions { Bandwidth = 1 };
+        Assert.Equal("weights", Assert.Throws<ArgumentOutOfRangeException>(
+            () => KernelDensity.Estimate([3.0, 1.0, 2.0], weights, options)).ParamName);
     }
 
     [Fact]

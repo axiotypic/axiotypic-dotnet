@@ -442,13 +442,17 @@ internal sealed class FigureLayout
         foreach (var entry in _legend)
         {
             var layer = entry.Layer;
-            var look = (PanelPainter.Style(layer.Series), entry.Fills, entry.Lines, entry.Points);
+            // A band uses a solid fill in every series. Another mark in the legend can supply a noncolor cue.
+            var onlyBands = entry.Fills && !entry.Pattern && !entry.Lines && !entry.Points;
+            var look = (onlyBands ? 0 : PanelPainter.Style(layer.Series), entry.Fills, entry.Lines, entry.Points);
             if (!seen.TryAdd(look, layer) && seen[look].Series != layer.Series)
             {
                 problems.Add(new(
                     PlotDiagnosticCode.IndistinctSeries,
                     $"The series '{Preparation.Shorten(layer.Title!)}' looks like '{Preparation.Shorten(seen[look].Title!)}' without color. "
-                        + "Only the first six series of a panel have styles of their own.",
+                        + (onlyBands || seen[look].Kind == MarkKind.Band
+                            ? "Pair a solid band with a line or points to distinguish it."
+                            : "Only the first six series of a panel have styles of their own."),
                     _panel.Key,
                     layer.Key,
                     "legend"));
@@ -470,9 +474,9 @@ internal sealed class FigureLayout
                 return;
             }
 
-            // A range or rectangle can put two coordinates per row on the same axis.
+            // A range, band or rectangle can put two coordinates per row on the same axis.
             var length = panel.Layers.Sum(layer =>
-                layer.Runs.Sum(run => run.Length) * (layer.Kind == MarkKind.Rectangles || layer.IsRange ? 2 : 1));
+                layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
             var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind == MarkKind.Bars && !layer.Runs.IsEmpty)
                 ? scale.ZeroPosition

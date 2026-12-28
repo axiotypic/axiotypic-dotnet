@@ -50,17 +50,7 @@ public closed class CountFit : RegressionFit // F# ignores closed, so the constr
             _signedDeviance[i] = Math.CopySign(Math.Sqrt(row.Deviance), row.Score);
         }
 
-        var covariance = new double[factor.Length];
-        var p = solution.Coefficients.Length;
-        for (var i = 0; i < p; i++)
-        {
-            for (var j = 0; j <= i; j++)
-            {
-                var value = TensorPrimitives.Dot<double>(factor.AsSpan(i * p, p), factor.AsSpan(j * p, p));
-                covariance[i * p + j] = covariance[j * p + i] = value;
-            }
-        }
-
+        var covariance = CoefficientFactor.GetCovariance(factor, solution.Coefficients.Length);
         State = new CountState(solution.Coefficients, factor, covariance, solution.Deviance, solution.LogLikelihood);
         _factor = new CoefficientFactor(Coefficients, factor);
     }

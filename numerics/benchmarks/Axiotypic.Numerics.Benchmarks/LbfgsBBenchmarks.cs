@@ -34,7 +34,7 @@ public class LbfgsBBenchmarks
     public LbfgsBResult DiagonalQuadratic() => LbfgsB.Minimize(Quadratic, _start, _lower, _upper);
 
     [Benchmark]
-    public LbfgsBResult Rosenbrock() => LbfgsB.Minimize(ChainedRosenbrock, _start, _lower, _upper);
+    public LbfgsBResult Rosenbrock() => LbfgsB.Minimize(LbfgsBenchmarks.ChainedRosenbrock, _start, _lower, _upper);
 
     private static double Quadratic(ReadOnlySpan<double> point, Span<double> gradient)
     {
@@ -48,21 +48,5 @@ public class LbfgsBBenchmarks
         }
 
         return 0.5 * cost;
-    }
-
-    private static double ChainedRosenbrock(ReadOnlySpan<double> point, Span<double> gradient)
-    {
-        var cost = 0.0;
-        gradient[0] = 0;
-        for (var i = 0; i < point.Length - 1; i++)
-        {
-            var error = point[i + 1] - point[i] * point[i];
-            var shift = point[i] - 1;
-            cost += 100 * error * error + shift * shift;
-            gradient[i] += 2 * shift - 400 * point[i] * error;
-            gradient[i + 1] = 200 * error;
-        }
-
-        return cost;
     }
 }

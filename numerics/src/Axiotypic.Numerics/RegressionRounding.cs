@@ -14,9 +14,9 @@ namespace Axiotypic.Numerics;
 /// </param>
 /// <param name="Factor">
 /// The part of a standard error that rounding in the covariance factor could change. It does not depend on the response. This
-/// is 2⁻⁵³ times the condition number of the design. In simulations, the factorization changed a standard error by up to 4.1
-/// times this, for short designs whose columns repeat a value. Each product then rounds the same way in every row. This does
-/// not grow with the number of rows, because the factorization adds up its columns with compensation. Above
+/// estimates 2⁻⁵³ times the Frobenius condition number of the design. In simulations, the factorization changed a standard
+/// error by up to 4.1 times this for short designs whose columns repeat a value. Each product then rounds the same way in
+/// every row. This does not grow with the row count because the factorization sums its columns with compensation. Above
 /// <see cref="LargestUncorrected"/>, the solver corrects the factor. What is left then comes from the design itself, if its
 /// values were rounded.
 /// </param>

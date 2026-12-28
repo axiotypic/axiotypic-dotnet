@@ -216,7 +216,7 @@ public sealed class InterpolationMethodTests
         double[] x = [.. new[] { -1.6, -1.1, -0.4, 0, 0.3, 0.9, 1.5 }.Select(v => v * unit)];
         var curve = Interpolation.Akima(x, [.. x.Select(v => 3 * Math.Abs(v) + v)]);
         Assert.Equal(1, curve.Derivative(0), 1e-14);
-        // At the middle, a cubic is the mean of its two values plus an eighth of the difference between its slopes.
+        // At the midpoint, add the slope difference times one eighth of the interval width to the mean of the values.
         Assert.Equal(0.6 - 0.3 * 3 / 8, curve.Evaluate(0.15 * unit) / unit, 1e-15);
         Assert.Equal(-2, curve.Derivative(-0.7 * unit), 1e-14);
         Assert.Equal(4, curve.Derivative(0.6 * unit), 1e-14);
@@ -256,7 +256,7 @@ public sealed class InterpolationMethodTests
         Assert.Equal(5 - 4 + 7, curve.Integral(0, 4));
         Assert.Equal(-1 + 3.5, curve.Integral(2.5, 3.5));
         Assert.Equal(-2.5, curve.Integral(3.5, 2.5));
-        // The values keep their size, and only the area overflows.
+        // The two large areas cancel.
         var tall = Interpolation.Step([0, 1, 2], [1.5e308, -1.5e308, 0]);
         Assert.Equal(1.5e308, tall.Evaluate(0.5));
         Assert.Equal(0, tall.Integral(0, 2));

@@ -75,25 +75,23 @@ public sealed class StatisticsRelationshipTests
     {
         ForEachSample(kind, (values, name) =>
         {
+            var ordered = values.Order().ToArray();
+            var skewness = Stats.Skewness<double>(values);
+            var kurtosis = Stats.Kurtosis<double>(values);
+            var pearson = Stats.PearsonCorrelation<double>(values, ordered);
+            var distance = Stats.DistanceCorrelation<double>(values, ordered);
+            var corrected = Stats.BiasCorrectedSquaredDistanceCorrelation<double>(values, ordered);
+
             foreach (var power in new[] { -900, -300, 1, 300, 900 })
             {
                 // A power of two does not round, so neither the shape nor the correlation may change at all.
                 var scaled = Array.ConvertAll(values, v => double.ScaleB(v, power));
 
-                AssertSame(Stats.Skewness<double>(values), Stats.Skewness<double>(scaled), name);
-                AssertSame(Stats.Kurtosis<double>(values), Stats.Kurtosis<double>(scaled), name);
-                AssertSame(
-                    Stats.PearsonCorrelation<double>(values, [.. values.Order()]),
-                    Stats.PearsonCorrelation<double>(scaled, [.. values.Order()]),
-                    name);
-                AssertSame(
-                    Stats.DistanceCorrelation<double>(values, [.. values.Order()]),
-                    Stats.DistanceCorrelation<double>(scaled, [.. values.Order()]),
-                    name);
-                AssertSame(
-                    Stats.BiasCorrectedSquaredDistanceCorrelation<double>(values, [.. values.Order()]),
-                    Stats.BiasCorrectedSquaredDistanceCorrelation<double>(scaled, [.. values.Order()]),
-                    name);
+                AssertSame(skewness, Stats.Skewness<double>(scaled), name);
+                AssertSame(kurtosis, Stats.Kurtosis<double>(scaled), name);
+                AssertSame(pearson, Stats.PearsonCorrelation<double>(scaled, ordered), name);
+                AssertSame(distance, Stats.DistanceCorrelation<double>(scaled, ordered), name);
+                AssertSame(corrected, Stats.BiasCorrectedSquaredDistanceCorrelation<double>(scaled, ordered), name);
             }
         });
     }

@@ -132,7 +132,9 @@ internal static class GammaFunctions
         return r * (leading + (r * series));
     }
 
-    /// <summary>Gets the difference of the digamma errors at z and z + step, even if the sum rounds to z.</summary>
+    /// <summary>
+    /// Gets the difference of the digamma errors at z and z + step. For z ≥ 12 this works even if the sum rounds to z.
+    /// </summary>
     public static double DigammaErrorDifference(double z, double step)
     {
         if (z < 12)

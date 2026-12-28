@@ -60,10 +60,6 @@ public class DataFrameNameIndexTests
         }
     }
 
-    // ─────────────────────────────────────────────────────────────────────
-    // DataFrame
-    // ─────────────────────────────────────────────────────────────────────
-
     [Fact]
     public void DataFrame_NamedColumnsNeedOnlyTheFrameAllocation()
     {
@@ -344,14 +340,10 @@ public class DataFrameNameIndexTests
         Assert.Same(c, frame["c"]);
     }
 
-    // ─────────────────────────────────────────────────────────────────────
-    // ReadOnlyDataFrame
-    // ─────────────────────────────────────────────────────────────────────
-
     [Fact]
     public void DataFrame_AddUnnamedColumn_SkipsManyTakenNumbers()
     {
-        // A search of all the columns for each number takes at least 4 seconds.
+        // Scanning the columns for each candidate name would take quadratic time.
         const int Count = 40_000;
         DataFrame frame = [.. Enumerable.Range(Count, Count).Select(i => Series.Create([1], $"{i}"))];
         var watch = Stopwatch.StartNew();

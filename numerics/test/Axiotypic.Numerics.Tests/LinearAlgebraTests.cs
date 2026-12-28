@@ -82,6 +82,75 @@ public sealed class LinearAlgebraTests
     }
 
     [Fact]
+    public void QrSolveAllowsAnOverflowingTransformedRightHandSide()
+    {
+        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>([1, 1], [2, 1]));
+        const double large = 1.5e308;
+        double[] rhs = [large, large];
+        Assert.Throws<OverflowException>(() => qr.ApplyQ(rhs, new double[2], transpose: true));
+        qr.Solve(rhs, rhs);
+        Assert.Equal(1, rhs[0] / large, 1e-15);
+        Assert.Equal(large, rhs[1]);
+    }
+
+    [Fact]
+    public void QrSolvePreservesTinyIndependentCoefficientsBesideAnOverflowingProjection()
+    {
+        // Pivoting puts [1, 1, 0] first. Its projection overflows, but the other column uses only the third row.
+        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>([0, 1, 0, 1, 1, 0], [3, 2]),
+            pivotColumns: true);
+        const double large = 1.5e308;
+        var solution = qr.Solve([large, large, double.Epsilon]);
+        Assert.Equal(double.Epsilon, solution[0]);
+        Assert.Equal(1, solution[1] / large, 1e-15);
+    }
+
+    [Fact]
+    public void QrSolveManyKeepsEachColumnAtItsOwnScale()
+    {
+        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>([1, 1], [2, 1]));
+        const double large = 1.5e308;
+        double[] rhs = [2, large, -large, 2, large, -large];
+        var solution = new double[3];
+        qr.SolveMany(new ReadOnlyTensorSpan<double>(rhs, [2, 3]), new TensorSpan<double>(solution, [1, 3]));
+        Assert.Equal(2, solution[0], 1e-15);
+        Assert.Equal(1, solution[1] / large, 1e-15);
+        Assert.Equal(-1, solution[2] / large, 1e-15);
+    }
+
+    [Fact]
+    public void QrSolveManyRetriesStridedColumnsInPlaceAcrossPanels()
+    {
+        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>([1, 1, 1, -1], [2, 2]));
+        const int count = SolvePanels.MaxWidth + 1;
+        const double large = 1.5e308;
+        var matrix = new TensorSpan<double>(new double[2 * count], [2, count]);
+        for (var j = 0; j < count; j++)
+        {
+            matrix[0, j] = j % 2 == 0 ? large : 3;
+            matrix[1, j] = j % 2 == 0 ? large : 1;
+        }
+
+        qr.SolveMany(matrix, matrix);
+        for (var j = 0; j < count; j++)
+        {
+            var scale = j % 2 == 0 ? large : 1;
+            Assert.Equal(j % 2 == 0 ? 1 : 2, matrix[0, j] / scale, 1e-15);
+            Assert.Equal(j % 2 == 0 ? 0 : 1, matrix[1, j] / scale, 1e-15);
+        }
+    }
+
+    [Fact]
+    public void QrSolveRejectsAnOverflowingCoefficientAfterAnOverflowingProjection()
+    {
+        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>([0.5, 0.5], [2, 1]));
+        double[] rhs = [1.5e308, 1.5e308];
+        Assert.Throws<OverflowException>(() => qr.Solve(rhs));
+        Assert.Throws<OverflowException>(() => qr.SolveMany(new ReadOnlyTensorSpan<double>(rhs, [2, 1]),
+            new TensorSpan<double>(new double[1], [1, 1])));
+    }
+
+    [Fact]
     public void ReflectorPreservesSmallComponentsBesideLargeValues()
     {
         // This reflector negates and swaps the first two coordinates, leaving the third alone.
@@ -663,8 +732,7 @@ public sealed class LinearAlgebraTests
     [InlineData(165)]
     public void PivotedCholeskyMatchesTheFactorOfThePermutedMatrix(int order)
     {
-        // GGᵀ + I/4 with random G. Create uses vectorized products once a row of L has 32 entries, and factors in
-        // blocks from order 72.
+        // GᵀG + I/4 with random G. These orders span the cutoffs for vectorized products and blocked factorization.
         var rng = new Pcg64Dxsm(41);
         var g = new double[order * order];
         for (var i = 0; i < g.Length; i++)
@@ -841,6 +909,21 @@ public sealed class LinearAlgebraTests
 
         Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
         Assert.Equal(20, total);
+    }
+
+    [Fact]
+    public void ScaledDotPreservesSmallProductsThatRoundToZeroIndividually()
+    {
+        var identity = new double[16];
+        identity[0] = identity[5] = identity[10] = identity[15] = 1;
+        var factor = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(identity, [4, 4]));
+        var normal = Math.ScaleB(1, -511);
+        var tiny = Math.ScaleB(1, -538);
+        double[] vector = [normal, tiny, tiny, tiny];
+        var solution = factor.SolveScaled(vector);
+
+        // Each small square contributes a quarter of the smallest positive double.
+        Assert.Equal(Math.BitIncrement(normal * normal), solution.Dot(vector));
     }
 
     [Fact]

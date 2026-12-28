@@ -7,7 +7,8 @@ namespace Axiotypic.Modeling;
 /// <remarks>
 /// AnalysisPlanTests.fs in the F# test project starts each test here in a new process, and gives both languages one folder.
 /// It holds the plan, <c>study.bits</c> for the design and the weights of each study as they were before the plan was
-/// saved, a record of the first study, and a record of the second as its replication. Run alone, each test uses its own folder and does both halves.
+/// saved, a record of the first study, and a record of the second as its replication. Run alone, each test uses its own
+/// folder and <see cref="Load"/> writes the files before reading them.
 /// </remarks>
 public sealed class PlanExchangeTests
 {

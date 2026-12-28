@@ -48,6 +48,27 @@ public sealed class SparseMatrixTests
     }
 
     [Fact]
+    public void DenseInputReadsStridedColumnsInOrderAndSkipsEmptyRows()
+    {
+        // The three columns are stored one after another.
+        double[] data = [0, 0, 5, 2, 0, 0, -1, 0, 3];
+        var matrix = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(data, [3, 3], [1, 3]));
+        Assert.Equal([0, 2, 2, 4], matrix.RowOffsets);
+        Assert.Equal([1, 2, 0, 2], matrix.ColumnIndices);
+        Assert.Equal([2.0, -1, 5, 3], matrix.Values);
+    }
+
+    [Fact]
+    public void DenseInputStoresEveryCopyOfANonzeroBroadcastColumn()
+    {
+        double[] data = [-0.0, 4, 0, double.NaN];
+        var matrix = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(data, [4, 3], [1, 0]));
+        Assert.Equal([0, 0, 3, 3, 6], matrix.RowOffsets);
+        Assert.Equal([0, 1, 2, 0, 1, 2], matrix.ColumnIndices);
+        Assert.Equal([4.0, 4, 4, double.NaN, double.NaN, double.NaN], matrix.Values);
+    }
+
+    [Fact]
     public void DenseInputWithNoRowsOrNoColumnsKeepsItsShape()
     {
         // No array can hold a row this long, but there is no row to read.

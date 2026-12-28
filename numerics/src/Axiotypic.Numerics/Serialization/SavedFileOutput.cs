@@ -54,10 +54,16 @@ internal sealed class SavedFileOutput(Stream destination, IncrementalHash hash)
         }
 
         var buffer = ArrayPool<byte>.Shared.Rent(bytes.Length);
-        var copy = buffer.AsSpan(0, bytes.Length);
-        bytes.CopyTo(copy);
-        SavedElementType.ReverseBytes(copy, size);
-        WriteBytes(copy);
-        ArrayPool<byte>.Shared.Return(buffer);
+        try
+        {
+            var copy = buffer.AsSpan(0, bytes.Length);
+            bytes.CopyTo(copy);
+            SavedElementType.ReverseBytes(copy, size);
+            WriteBytes(copy);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 }

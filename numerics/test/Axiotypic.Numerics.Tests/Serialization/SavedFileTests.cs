@@ -279,6 +279,18 @@ public sealed class SavedFileTests
     }
 
     [Fact]
+    public void TheFileLimitAppliesBeforeReadingTheHeader()
+    {
+        var prefix = new byte[8];
+        BinaryPrimitives.WriteInt64LittleEndian(prefix, 64);
+        var limits = new SavedFileLimits { MaxFileBytes = 71 };
+
+        // The length alone puts the header and its prefix over the limit, even on a stream of unknown length.
+        Fails("LimitExceeded", prefix, limits);
+        Fails("LimitExceeded", prefix, limits, seekable: false);
+    }
+
+    [Fact]
     public void LengthsAreCheckedBeforeMemoryIsAllocated()
     {
         // The header asks for 8 GiB, and the stream has only the header and the manifest.

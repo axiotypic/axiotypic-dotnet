@@ -67,28 +67,6 @@ internal static class History
         return sum.GetSum();
     }
 
-    /// <summary>Gets the mean of numbers that are zero or more, or NaN if there are none.</summary>
-    public static double Mean(ReadOnlySpan<double> values)
-    {
-        if (values.IsEmpty)
-        {
-            return double.NaN;
-        }
-
-        var sum = new ExactProductSum();
-        foreach (var value in values)
-        {
-            if (double.IsPositiveInfinity(value))
-            {
-                return value;
-            }
-
-            sum.AddProduct(value, 1.0);
-        }
-
-        return sum.GetSum(values.Length);
-    }
-
     /// <summary>
     /// Gets the mean size of the change from one period to the next in each of several histories, or NaN where no two
     /// neighbors are both known. The first history holds the first <paramref name="firstLength"/> values, which must be

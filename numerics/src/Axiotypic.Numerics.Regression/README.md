@@ -812,8 +812,9 @@ run.Record.Save(destination)
 let fit = run.GetFitOrThrow()
 ```
 
-`FitRecord.Load(source)` recovers the controls and outcome. The ordinary fit file carries no optimizer record or
-training rows. For a mixed model, inspect `Preliminary` for the fixed fit and `EffectiveTolerance` for the outer search.
+`FitRecord.Load(source)` recovers the controls and outcome. It throws `FormatException` if the record declares training
+data or reports success with inconsistent diagnostics. For a mixed model, inspect `Preliminary` for the fixed fit and
+`EffectiveTolerance` for the outer search. The ordinary fit file carries no optimizer record or training rows.
 
 Use `ParametricBootstrapTest.CompareRecorded`, `CompareMixedRecorded` or `PairsBootstrap.ConfidenceIntervalsRecorded`
 to record each refit. Choose `RefitPolicy.LibraryDefaults` for the usual behavior, `InheritObserved` to reuse the
@@ -1189,7 +1190,7 @@ If a fit has no small-sample tests, for example because it is singular, a loaded
   file had 8.8 KB with the adjustment and 8.1 KB without it.
 - **Privacy.** The file has no training rows, but it can reveal values in them. A mode describes one group, and a group
   key can name a person. If a group has only one row, its mode describes that row. In a count model with one group for
-  each row, anyone who has the file and the other inputs (predictors, offsets and trial counts) can work out every
+  each row, someone with the file and the other inputs (predictors, offsets and trial counts) may recover every
   response, although `fit.TrainingData` is `None`. For a Gaussian fit it is `Derived`, because the matrices for the
   tests are sums over the rows. See [the fields of a mixed
   fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#a-mixed-effects-fit).

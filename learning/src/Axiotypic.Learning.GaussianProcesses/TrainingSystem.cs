@@ -27,12 +27,14 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
     internal ReadOnlySpan<double> Row(int index) => rows.AsSpan(index * featureCount, featureCount);
 
     // The covariances of a query with every training row.
-    internal ExactProductSum[] Cross(in ReadOnlyTensorSpan<double> queries, int row, int weightPower = 0)
+    internal ExactProductSum[] Cross(in ReadOnlyTensorSpan<double> queries, int row, int weightPower,
+        CancellationToken cancellationToken)
     {
         var training = Rows;
         var result = new ExactProductSum[Order];
         for (var i = 0; i < result.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             result[i] = Kernel.ExactCovariance(queries, row, training, i, weightPower);
         }
 
@@ -41,7 +43,7 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
 
     // Returns bᵀA⁻¹y for the covariances b of a query, rounded once. The norm yᵀA⁻¹y must be below 2^targetNormPower.
     internal double RefineMean(in ReadOnlyTensorSpan<double> queries, int row, ReadOnlySpan<double> targets,
-        int targetNormPower)
+        int targetNormPower, CancellationToken cancellationToken)
     {
         var smallestPivotPower = int.MaxValue;
         for (var i = 0; i < Order; i++)
@@ -56,8 +58,9 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
         var queryNormPower = Kernel.ExactCovariance(queries, row, queries, row).MagnitudeExponent;
         var weightPower = Math.Max(0, (targetNormPower >> 1) + 25 - smallestPivotPower)
             + Math.Max(0, (queryNormPower >> 1) + 25 - smallestPivotPower);
-        return AddWeightedTargets(default, Cross(queries, row, weightPower), Covariances.AtLeast(weightPower), targets,
-            1, targetNormPower, CancellationToken.None);
+        var remainder = Cross(queries, row, weightPower, cancellationToken);
+        return AddWeightedTargets(default, remainder, Covariances.AtLeast(weightPower), targets,
+            1, targetNormPower, cancellationToken);
     }
 
     // Returns logNormalization - yᵀA⁻¹y / 2, rounded once.
@@ -84,6 +87,7 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
     {
         for (var step = 0; ; step++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             // The part of the result that is still missing is at most √(rᵀA⁻¹r × factor² × yᵀA⁻¹y).
             var power = Math.Max(-1075, sum.MagnitudeExponent);
             var correction = Correction.Solve(Factor, remainder);
@@ -116,7 +120,7 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
 
     // Subtracts A δ from the remainder.
     internal void Subtract(ExactProductSum[] remainder, TrainingCovariances.Table covariances, Correction correction,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken)
     {
         for (var i = 0; i < remainder.Length; i++)
         {
@@ -132,6 +136,8 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
                     continue;
                 }
 
+                // On a cache miss each pair can require more than a thousand bits of precision.
+                cancellationToken.ThrowIfCancellationRequested();
                 var entry = covariances.Get(i, j);
                 var transposed = entry;
                 entry.Multiply(-value, exponent);
@@ -142,6 +148,7 @@ internal sealed class TrainingSystem(Kernel kernel, double noiseVariance, double
 
             if (value != 0)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var diagonal = covariances.Get(i, i);
                 diagonal.AddProduct(NoiseVariance, 1);
                 diagonal.Multiply(-value, exponent);

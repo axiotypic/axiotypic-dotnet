@@ -44,9 +44,9 @@ public static partial class Stats
     /// <para>
     /// For a p-value use <c>Pairings</c> of <see cref="PermutationTest"/> with
     /// <see cref="AlternativeHypothesis.Greater"/>, because only a large result shows a connection. If values repeat,
-    /// square the result in the callback and round the square to 13 digits. Rounding error can otherwise hide ties near
-    /// zero, and the p-value is then too small. The test compares the rounded squares, so two that differ by less count
-    /// as a tie, and the p-value can be too large. An outlier can bring them that close, so do not keep fewer digits.
+    /// square the result in the callback and round the square to 13 decimal places. Rounding error can otherwise hide
+    /// ties near zero and make the p-value too small. Distinct squares that round to the same value count as a tie
+    /// and can make the p-value too large. An outlier can bring them that close, so do not keep fewer places.
     /// </para>
     /// <para>
     /// The result is NaN if a value is missing or infinite, or if every value of either sequence is the same. It is also

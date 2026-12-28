@@ -296,6 +296,14 @@ Pass the position, lower bound and upper bound together to [draw intervals](../p
 table and to the accessible count. Keep the original position key in the table even when a categorical axis uses its
 index for drawing. A point layer can supply an estimate independently of either bound.
 
+### Bands
+
+Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric x positions and the two y bounds.
+Use `Mark.band` for arrays or `Mark.bandColumns` for columns in F#. Supply the intervals directly. A missing value in
+any column leaves a gap. Complete rows must have strictly increasing positions and ordered bounds, even across gaps
+or on reversed axes. Preparation reports the offending source row. The table preserves the original types and row
+numbers in the same way as a range. The summary counts complete intervals, including those outside the plot.
+
 ### Grouping and small multiples
 
 For a later release with temporal axes and facets, assume a frame with `when`, `reading`, `site` and

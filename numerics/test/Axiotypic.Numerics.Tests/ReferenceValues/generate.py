@@ -97,7 +97,7 @@ def sample_entry(name, values):
     return {
         "name": name,
         "values": round_trip(x),
-        # The standard library's sum is exact before its one rounding.
+        # fsum tracks partial sums to avoid losing small terms.
         "sum": math.fsum(x),
         "mean": float(np.mean(x)),
         "geometricMean": float(stats.gmean(x)) if positive else None,

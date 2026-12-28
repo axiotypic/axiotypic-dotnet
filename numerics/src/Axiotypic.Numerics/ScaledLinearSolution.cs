@@ -103,8 +103,9 @@ public sealed class ScaledLinearSolution
             var scaled = dot * scale;
             // Rounding the sum or a product before scaling can hide overflow.
             // Recompute the top of the range exactly, even for a unit scale.
-            if (double.IsNormal(dot) && double.IsNormal(scaled) &&
-                Math.Abs(scaled) < double.MaxValue / 2 && !HasCancellation(vector, dot))
+            if (double.IsNormal(dot) && double.IsNormal(scaled) && Math.Abs(scaled) < double.MaxValue / 2 &&
+                (Math.Abs(dot) > DenseMatrix.SmallProductSum || !HasUnderflow(vector)) &&
+                !HasCancellation(vector, dot))
             {
                 result = scaled;
                 return true;
@@ -112,6 +113,21 @@ public sealed class ScaledLinearSolution
         }
 
         result = default;
+        return false;
+    }
+
+    // A small normal sum needs a second look only if some nonzero products may have
+    // rounded in the subnormal range. Keep the common case of small weights allocation-free.
+    private bool HasUnderflow(ReadOnlySpan<double> vector)
+    {
+        for (var i = 0; i < vector.Length; i++)
+        {
+            if (_values[i] != 0 && vector[i] != 0 && !double.IsNormal(_values[i] * vector[i]))
+            {
+                return true;
+            }
+        }
+
         return false;
     }
 

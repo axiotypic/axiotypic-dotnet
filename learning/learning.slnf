@@ -8,9 +8,11 @@
       "numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj",
       "numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj",
       "numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj",
+      "bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj",
       "learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj",
       "learning/src/Axiotypic.Learning.Explainability/Axiotypic.Learning.Explainability.csproj",
       "learning/src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj",
+      "learning/src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj",
       "learning/src/Axiotypic.Learning.MLNet/Axiotypic.Learning.MLNet.csproj",
       "learning/src/Axiotypic.Learning.GaussianProcesses/Axiotypic.Learning.GaussianProcesses.csproj",
       "learning/src/Axiotypic.Learning.Onnx/Axiotypic.Learning.Onnx.csproj",
@@ -18,6 +20,7 @@
       "learning/test/Axiotypic.Learning.Tests/Axiotypic.Learning.Tests.csproj",
       "learning/test/Axiotypic.Learning.Explainability.Tests/Axiotypic.Learning.Explainability.Tests.csproj",
       "learning/test/Axiotypic.Learning.Modeling.Tests/Axiotypic.Learning.Modeling.Tests.csproj",
+      "learning/test/Axiotypic.Learning.Bayesian.Tests/Axiotypic.Learning.Bayesian.Tests.csproj",
       "learning/test/Axiotypic.Learning.MLNet.Tests/Axiotypic.Learning.MLNet.Tests.csproj",
       "learning/test/Axiotypic.Learning.GaussianProcesses.Tests/Axiotypic.Learning.GaussianProcesses.Tests.csproj",
       "learning/test/Axiotypic.Learning.Onnx.Tests/Axiotypic.Learning.Onnx.Tests.csproj",
@@ -25,6 +28,7 @@
       "learning/test/Axiotypic.Learning.FSharp.Tests/Axiotypic.Learning.FSharp.Tests.fsproj",
       "learning/test/Axiotypic.Learning.Explainability.FSharp.Tests/Axiotypic.Learning.Explainability.FSharp.Tests.fsproj",
       "learning/test/Axiotypic.Learning.Modeling.FSharp.Tests/Axiotypic.Learning.Modeling.FSharp.Tests.fsproj",
+      "learning/test/Axiotypic.Learning.Bayesian.FSharp.Tests/Axiotypic.Learning.Bayesian.FSharp.Tests.fsproj",
       "learning/benchmarks/Axiotypic.Learning.Benchmarks/Axiotypic.Learning.Benchmarks.csproj"
     ]
   }

@@ -8,7 +8,7 @@ namespace Axiotypic.Numerics.Distributions;
 /// <summary>
 /// Compares the triangular and log-normal distributions with values that
 /// <c>ReferenceValues/triangular_log_normal.py</c> calculates with 700 digits and checks against SciPy. A step is half
-/// the gap between 1 and the next double, which is the most that rounding once can change a result.
+/// the gap between 1 and the next double, the bound on relative error when rounding a normal result to nearest.
 /// </summary>
 public sealed class TriangularAndLogNormalReferenceTests
 {
@@ -132,7 +132,7 @@ public sealed class TriangularAndLogNormalReferenceTests
         {
             // An error in the density is an absolute one in its logarithm.
             var allowed = Step * TriangularSteps * (1.0 + Math.Abs(expected));
-            AssertLogDensity(expected, distribution.LogDensity(x), allowed, FormattableString.Invariant($"At {x:R}"));
+            AssertClose(expected, distribution.LogDensity(x), allowed, FormattableString.Invariant($"At {x:R}"));
         }
     }
 
@@ -183,7 +183,7 @@ public sealed class TriangularAndLogNormalReferenceTests
         foreach (var (x, expected) in LogDensities(FindLogNormal(index)))
         {
             var allowed = GetAllowedInLogDensity(distribution, x, expected, LogNormalSteps);
-            AssertLogDensity(expected, distribution.LogDensity(x), allowed, FormattableString.Invariant($"At {x:R}"));
+            AssertClose(expected, distribution.LogDensity(x), allowed, FormattableString.Invariant($"At {x:R}"));
         }
     }
 
@@ -232,7 +232,7 @@ public sealed class TriangularAndLogNormalReferenceTests
 
             var logDensity = Logarithm(point.GetProperty("logDensity"));
             var allowed = GetAllowedInLogDensity(distribution, amount, logDensity, steps);
-            AssertLogDensity(logDensity, distribution.LogDensity(amount), allowed, what);
+            AssertClose(logDensity, distribution.LogDensity(amount), allowed, $"{what}, log density");
         }
     }
 
@@ -291,8 +291,8 @@ public sealed class TriangularAndLogNormalReferenceTests
     }
 
     /// <summary>
-    /// Gets the error to allow in a log-normal log density. It takes the logarithms of the amount and of the spread from
-    /// half the square of the standardized value, so it rounds in proportion to the size of all three.
+    /// The log-normal log density adds the logarithms of the amount and spread and half the squared standardized
+    /// value before negating the sum. The error allowance scales with the sizes of all three.
     /// </summary>
     private static double GetAllowedInLogDensity(
         LogNormalDistribution distribution, double amount, double expected, double steps)
@@ -301,13 +301,6 @@ public sealed class TriangularAndLogNormalReferenceTests
         var logOfSpread = Math.Log(distribution.LogStandardDeviation);
         var halfSquare = Math.Abs(expected + logOfAmount + logOfSpread);
         return Step * steps * (1.0 + Math.Abs(logOfAmount) + Math.Abs(logOfSpread) + halfSquare);
-    }
-
-    private static void AssertLogDensity(double expected, double actual, double allowed, string what)
-    {
-        Assert.True(
-            double.IsInfinity(expected) ? actual == expected : Math.Abs(actual - expected) <= allowed,
-            $"{what}: expected a log density of {expected:R}, got {actual:R}, {(actual - expected) / Step:F1} steps out.");
     }
 
     private static void AssertRelative(double expected, double actual, double steps, string what)

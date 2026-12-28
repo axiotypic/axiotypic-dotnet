@@ -382,19 +382,20 @@ public sealed partial class GaussianFit
     {
         var responses = ((GaussianResponse)Specification.Response).Values;
         var offsets = Specification.Offset is { } offset ? offset.Values : default;
-        var p = Rank;
-        var row = new double[p];
         var sizes = new double[responses.Length];
+        if (!HasResidualVariance)
+        {
+            // A saturated fit has leverage one in every row and no covariance factor.
+            return sizes;
+        }
+
+        var row = new double[Rank];
         for (var i = 0; i < sizes.Length; i++)
         {
             var leverage = 1.0 / sizes.Length;
             if (State.Slopes is { } slopes)
             {
-                for (var j = 0; j < p; j++)
-                {
-                    row[j] = ScaledDot(i, slopes.Factor.Span.Slice(j * p, p), slopes.Predictor);
-                }
-
+                GetRowOfQ(i, row, slopes);
                 leverage = TensorPrimitives.Dot<double>(row, row);
             }
 
@@ -486,6 +487,14 @@ public sealed partial class GaussianFit
         }
     }
 
+    // With a residual standard deviation of one, the scaled design A and covariance factor F give Q = A F.
+    private void GetRowOfQ(int index, Span<double> row, GaussianSlopes slopes)
+    {
+        var model = slopes.Predictor;
+        MultipleLinearRegressionResult.ApplyCovarianceFactor(Specification.Design.RowSpan(index), row, slopes.Factor.Span,
+            model.Origins, model.Exponents, new Scaled(1, 0), model.HasIntercept);
+    }
+
     private protected override void ReadScores(Span<double> rows, Span<double> scores, Span<double> sizes,
         Span<double> leverage)
     {
@@ -505,10 +514,7 @@ public sealed partial class GaussianFit
             var row = rows.Slice(i * Rank, Rank);
             if (State.Slopes is { } slopes)
             {
-                // With a residual standard deviation of one, the covariance factor gives the rows of Q.
-                var model = slopes.Predictor;
-                MultipleLinearRegressionResult.ApplyCovarianceFactor(design.RowSpan(i), row, slopes.Factor.Span,
-                    model.Origins, model.Exponents, new Scaled(1, 0), model.HasIntercept);
+                GetRowOfQ(i, row, slopes);
             }
             else
             {

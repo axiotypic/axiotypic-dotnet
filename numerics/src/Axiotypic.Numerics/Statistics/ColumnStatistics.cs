@@ -48,7 +48,7 @@ public static partial class ColumnStatistics
     {
         var (rows, columns) = GetShape(observations);
         using var values = new PooledBuffer<double>(checked(rows * columns));
-        var table = new CenteredColumns(values.Values, rows, columns);
+        var table = new CenteredColumns(values.Values, rows, columns, keepSmallOffsets: true);
         table.Fill(observations, CorrelationMethod.Pearson);
         return GetCovariance(table);
     }
@@ -70,7 +70,7 @@ public static partial class ColumnStatistics
     {
         var rows = GetRowCount(columns);
         using var values = new PooledBuffer<double>(checked(rows * columns.Count));
-        var table = new CenteredColumns(values.Values, rows, columns.Count);
+        var table = new CenteredColumns(values.Values, rows, columns.Count, keepSmallOffsets: true);
         table.Fill(columns, CorrelationMethod.Pearson);
         return GetCovariance(table);
     }
@@ -134,8 +134,8 @@ public static partial class ColumnStatistics
     /// <para>
     /// A result is NaN if the other columns determine one of the two, because nothing is left of it. This includes a
     /// column whose values are all the same, for which the diagonal is NaN too. If the two columns determine each
-    /// other once the others are allowed for, the result is -1 or 1. A table needs more rows than columns. With as
-    /// many rows as columns, or fewer, columns determine each other whatever they measure.
+    /// other once the others are allowed for, the result is -1 or 1. With as many rows as columns or fewer, the
+    /// centered columns are necessarily dependent.
     /// </para>
     /// <para>
     /// Every result uses every column, so a single missing value makes them all NaN. So does an infinite one with
@@ -201,6 +201,14 @@ public static partial class ColumnStatistics
                 var product = result[(i * count) + j];
                 var exponent = table.Exponents[i] + table.Exponents[j];
 
+                // Even an exact dot product cannot recover an offset that rounded to zero during scaling.
+                if (Math.Abs(product) < NegligibleRounding
+                    && (table.Unscaled[i] is not null || table.Unscaled[j] is not null))
+                {
+                    result[(i * count) + j] = result[(j * count) + i] = GetUnscaledCovariance(table, i, j);
+                    continue;
+                }
+
                 // If the large values of one column are beside zeros in the other, only small products are left. They
                 // can round to zero, although the covariance fits once it has its units again.
                 if (Math.Abs(product) < NegligibleRounding
@@ -226,6 +234,20 @@ public static partial class ColumnStatistics
         {
             return smallest == 0.0 ? smallest = GetSmallestSize(column) : smallest;
         }
+    }
+
+    private static double GetUnscaledCovariance(in CenteredColumns table, int i, int j)
+    {
+        // A saved column contains offsets from its origin. Subtract the product of the sums to center them exactly.
+        var x = table.Unscaled[i] is { } a ? a.AsSpan() : table[i];
+        var y = table.Unscaled[j] is { } b ? b.AsSpan() : table[j];
+        var sumX = ExactDotProduct.Sum(x, CancellationToken.None);
+        var sumY = ExactDotProduct.Sum(y, CancellationToken.None);
+        var spread = Stats.GetSpread(x, y, sumX, sumY);
+        var exponent = (table.Unscaled[i] is null ? table.Exponents[i] : 0)
+            + (table.Unscaled[j] is null ? table.Exponents[j] : 0);
+        spread.Multiply(1.0, exponent);
+        return spread.GetSum(ExactProductSum.FromFixedPoint((long)table.Length * (table.Length - 1), 0));
     }
 
     // Products that round below the smallest normal number are off by at most 2⁻¹⁰⁷⁵ each. For any number of rows,
@@ -332,7 +354,7 @@ public static partial class ColumnStatistics
     /// near one. A column with a missing value holds NaN, and one whose values are all the same holds zeros.
     /// </summary>
     private readonly ref struct CenteredColumns(
-        Span<double> values, int length, int count, bool measureRoundings = false)
+        Span<double> values, int length, int count, bool measureRoundings = false, bool keepSmallOffsets = false)
     {
         private readonly Span<double> _values = values;
 
@@ -341,6 +363,9 @@ public static partial class ColumnStatistics
         public int Count => count;
 
         public int[] Exponents { get; } = new int[count];
+
+        // Only covariance restores the original units. Keep the offsets only for columns that lose digits.
+        public double[]?[] Unscaled { get; } = keepSmallOffsets ? new double[count][] : [];
 
         /// <summary>
         /// Gets the typical rounding of the values of each column, as a multiple of the column's standard deviation. It
@@ -404,9 +429,21 @@ public static partial class ColumnStatistics
             var destination = this[column];
             Exponents[column] = center.Exponent;
 
+            var underflows = false;
             for (var i = 0; i < destination.Length; i++)
             {
-                destination[i] = center.GetDeviation(source[i]);
+                var offset = center.GetValue(source[i]);
+                destination[i] = offset - center.MeanOffset;
+                underflows |= keepSmallOffsets && center.Underflows(source[i], offset);
+            }
+
+            if (underflows)
+            {
+                var offsets = new double[length];
+                if (ExactOffsets.TryRead(source, center.Origin, offsets))
+                {
+                    Unscaled[column] = offsets;
+                }
             }
         }
 

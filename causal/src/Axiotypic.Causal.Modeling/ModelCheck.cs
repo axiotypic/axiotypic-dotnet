@@ -1,0 +1,67 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+
+namespace Axiotypic.Causal.Modeling;
+
+/// <summary>A pre-fit check of one bound specification against an adjustment question or a local mechanism.</summary>
+/// <remarks>The report retains the immutable specification and graph. All returned lists are read-only.</remarks>
+public sealed class ModelCheck
+{
+    internal ModelCheck(Dag graph, Variable response, RegressionSpec specification,
+        TotalEffectQuestion? question, MechanismMode? mode, IReadOnlyList<Variable>? declaredAdjustment,
+        IReadOnlyList<ModelSource> mapping, IReadOnlyList<Variable> inputs,
+        IReadOnlyList<ModelDiagnostic> diagnostics, AdjustmentFormula? formula)
+    {
+        Graph = graph;
+        Response = response;
+        Specification = specification;
+        Question = question;
+        Mode = mode;
+        DeclaredAdjustment = declaredAdjustment;
+        Mapping = mapping;
+        Inputs = inputs;
+        Diagnostics = diagnostics;
+        Result = diagnostics.Any(d => d.Severity == ModelSeverity.Failure) ? ModelResult.Fail
+            : diagnostics.Any(d => d.Severity == ModelSeverity.Unverified) ? ModelResult.Unverified
+            : ModelResult.Pass;
+        Formula = Passed ? formula : null;
+    }
+
+    /// <summary>Gets the graph used by this check.</summary>
+    public Dag Graph { get; }
+
+    /// <summary>Gets the expected response variable.</summary>
+    public Variable Response { get; }
+
+    /// <summary>Gets the checked specification with its family, link, source encodings and observations.</summary>
+    public RegressionSpec Specification { get; }
+
+    /// <summary>Gets the total effect question, or null for a mechanism check.</summary>
+    public TotalEffectQuestion? Question { get; }
+
+    /// <summary>Gets the parent coverage rule, or null for an outcome check.</summary>
+    public MechanismMode? Mode { get; }
+
+    /// <summary>Gets the explicitly requested set, or null when none was supplied.</summary>
+    public IReadOnlyList<Variable>? DeclaredAdjustment { get; }
+
+    /// <summary>Gets the source matches, including unresolved names and each varying block.</summary>
+    public IReadOnlyList<ModelSource> Mapping { get; }
+
+    /// <summary>Gets the distinct matched inputs in graph order, excluding the response.</summary>
+    public IReadOnlyList<Variable> Inputs { get; }
+
+    /// <summary>Gets the result. A failure takes precedence over an unverified finding.</summary>
+    public ModelResult Result { get; }
+
+    /// <summary>Gets whether all requirements passed, possibly with advisories.</summary>
+    public bool Passed => Result == ModelResult.Pass;
+
+    /// <summary>Gets the evidence for the decision, including advisories.</summary>
+    public IReadOnlyList<ModelDiagnostic> Diagnostics { get; }
+
+    /// <summary>Gets the adjustment formula only for a passing outcome check. This does not fit a model.</summary>
+    public AdjustmentFormula? Formula { get; }
+}

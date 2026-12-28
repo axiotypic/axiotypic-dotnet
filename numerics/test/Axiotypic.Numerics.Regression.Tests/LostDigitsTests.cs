@@ -684,8 +684,8 @@ public sealed class LostDigitsTests
     [InlineData(PermutationScheme.FreedmanLane)]
     public void APermutationTestOfATrendWithALargeOriginKeepsItsTies(PermutationScheme scheme)
     {
-        // The response rises and falls equally well, so 8 of the 120 orders have at least the original F of 25. The column of ones is
-        // not an intercept, so nothing measures the times from their own origin.
+        // The response rises and falls equally well, so 8 of the 120 orders have at least the original F of 25.
+        // Shifting the times requires recognizing the column of ones as a constant.
         double[] step = [0, 1, 2, 3, 4];
         double[] rest = [0, 0, 2, 2, 4];
         Assert.Equal(8, Compare(0, 0).Extreme);

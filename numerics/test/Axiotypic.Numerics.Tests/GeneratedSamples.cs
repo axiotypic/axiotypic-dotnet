@@ -14,7 +14,7 @@ public enum SampleKind
     /// <summary>A few small whole numbers, so that many are equal.</summary>
     Tied,
 
-    /// <summary>Magnitudes from 2⁻⁴⁰ to 2⁴⁰.</summary>
+    /// <summary>Values scaled by powers of two from 2⁻⁴⁰ to 2⁴⁰.</summary>
     Wide,
 
     /// <summary>Magnitudes from anywhere in the range of a <see cref="double"/>.</summary>
@@ -23,13 +23,13 @@ public enum SampleKind
     /// <summary>Values near the largest <see cref="double"/>, of both signs, whose sum can overflow.</summary>
     Huge,
 
-    /// <summary>Subnormal values.</summary>
+    /// <summary>Subnormal values and zero.</summary>
     Tiny,
 
     /// <summary>Ordinary values a long way from zero, by a different power of two each time.</summary>
     Offset,
 
-    /// <summary>Large values a few representable steps apart.</summary>
+    /// <summary>Values a few representable steps apart at a common scale.</summary>
     Neighbors,
 
     /// <summary>Pairs that nearly cancel.</summary>
@@ -110,7 +110,6 @@ internal sealed class GeneratedSamples
         return values;
     }
 
-    // SplitMix64, by Sebastiano Vigna, which he placed in the public domain.
     /// <summary>Makes <paramref name="count"/> whole numbers from zero up to <paramref name="limit"/>.</summary>
     public static int[] CreateChoices(int seed, int count, int limit)
     {
@@ -126,6 +125,7 @@ internal sealed class GeneratedSamples
         return values;
     }
 
+    // SplitMix64, by Sebastiano Vigna, which he placed in the public domain.
     private ulong Next()
     {
         _state += 0x9E3779B97F4A7C15;

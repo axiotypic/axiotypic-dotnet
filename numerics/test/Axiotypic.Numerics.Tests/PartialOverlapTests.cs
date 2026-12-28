@@ -10,6 +10,48 @@ namespace Axiotypic.Numerics;
 public sealed class PartialOverlapTests
 {
     [Fact]
+    public void OverlapUsesTheFullByteRangeOfEachElement()
+    {
+        Span<int> data = stackalloc int[3];
+        // SAFETY: The byte span covers exactly the same storage as the three integers.
+        unsafe
+        {
+            var bytes = MemoryMarshal.AsBytes(data);
+            var middle = data.Slice(1, 1);
+            for (var start = 0; start <= bytes.Length - 2; start++)
+            {
+                var pair = bytes.Slice(start, 2);
+                var expected = start is >= 3 and <= 7;
+                Assert.Equal(expected, SpanViews.Overlaps<int, byte>(middle, pair));
+                Assert.Equal(expected, SpanViews.Overlaps<byte, int>(pair, middle));
+            }
+        }
+    }
+
+    [Fact]
+    public void EqualityMasksCannotOverwriteUnreadInput()
+    {
+        byte[] input = [1, 0, 1, 0];
+        byte[] other = [1, 1, 1];
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            SpanPrimitives.Equals<byte>(input.AsSpan(0, 3), other, Mask(input)));
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            SpanPrimitives.Equals<byte>(other, input.AsSpan(0, 3), Mask(input)));
+        Assert.Throws<NumericsArgumentException>("destination", () =>
+            SpanPrimitives.Equals<byte>(input.AsSpan(0, 3), (byte)1, Mask(input)));
+        Assert.Equal([1, 0, 1, 0], input);
+
+        static Span<bool> Mask(byte[] bytes)
+        {
+            // SAFETY: Each byte is zero or one, and the view stays within the array.
+            unsafe
+            {
+                return MemoryMarshal.Cast<byte, bool>(bytes.AsSpan(1));
+            }
+        }
+    }
+
+    [Fact]
     public void AByteOffsetIsNotAnInPlaceOperation()
     {
         double[] data = [1, 2, 3, 4];

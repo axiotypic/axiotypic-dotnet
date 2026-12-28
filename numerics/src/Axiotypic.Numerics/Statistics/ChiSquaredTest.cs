@@ -141,7 +141,8 @@ public static partial class ChiSquaredTest
         for (var i = 0; i < observed.Length; i++)
         {
             var count = GetCount(observed[i]);
-            var expectation = GetCount(expected[i]);
+            // A positive count in an impossible category contributes positive infinity for either sign of zero.
+            var expectation = GetCount(expected[i]) + 0.0;
             if (isInteger64)
             {
                 // The sum cannot overflow. Add from left to right as Stats.Mean does.
