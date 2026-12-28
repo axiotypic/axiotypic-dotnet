@@ -35,6 +35,14 @@ public sealed class ArgumentNameTests
         ["adjusted t test, zero contrast"] = ("hypothesis", () => s_mixed.KenwardRoger.TTest(s_zero)),
         ["adjusted Wald test, other schema"] = ("hypothesis", () => s_mixed.KenwardRoger.WaldTest(s_other)),
         ["adjusted Wald test, dependent rows"] = ("hypothesis", () => s_mixed.KenwardRoger.WaldTest(s_repeated)),
+        ["pairs bootstrap, no workers"] = ("maxDegreeOfParallelism",
+            () => PairsBootstrap.ConfidenceIntervals(s_fixed, 10, 1, maxDegreeOfParallelism: 0)),
+        ["parametric bootstrap, no workers"] = ("maxDegreeOfParallelism",
+            () => ParametricBootstrapTest.Compare(s_fixed, s_fixed, 10, 1, maxDegreeOfParallelism: 0)),
+        ["mixed bootstrap, fewer than -1 workers"] = ("maxDegreeOfParallelism",
+            () => ParametricBootstrapTest.Compare(s_mixed, s_mixed, 10, 1, maxDegreeOfParallelism: -2)),
+        ["permutation test, fewer than -1 workers"] = ("maxDegreeOfParallelism",
+            () => RegressionPermutationTest.Compare(s_fixed, s_spec, 10, 1, maxDegreeOfParallelism: -2)),
     };
 
     public static TheoryData<string> Calls => [.. s_calls.Keys];
