@@ -30,44 +30,7 @@ internal sealed class PopulationColumns
         _n = design.RowCount;
         _p = design.ColumnCount;
         _d = dimension;
-        var scaled = new double[checked(_n * _p)];
-        var exponents = new int[_p];
-        for (var j = 0; j < _p; j++)
-        {
-            var largest = 0.0;
-            for (var i = 0; i < _n; i++)
-            {
-                largest = Math.Max(largest, Math.Abs(design[i, j]));
-            }
-
-            // Powers of two keep the columns exact and their products in range.
-            exponents[j] = Math.ILogB(largest);
-            for (var i = 0; i < _n; i++)
-            {
-                scaled[i * _p + j] = Math.ScaleB(design[i, j], -exponents[j]);
-            }
-        }
-
-        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(scaled, [_n, _p]));
-        var rows = qr.CopyQ();
-        _q = new double[rows.Length];
-        for (var i = 0; i < _n; i++)
-        {
-            for (var j = 0; j < _p; j++)
-            {
-                _q[j * _n + i] = rows[i * _p + j];
-            }
-        }
-
-        _r = qr.CopyR();
-        for (var i = 0; i < _p; i++)
-        {
-            for (var j = i; j < _p; j++)
-            {
-                _r[i * _p + j] = Math.ScaleB(_r[i * _p + j], exponents[j]);
-            }
-        }
-
+        (_q, _r) = Orthonormalize(design);
         _projected = new double[response ? _p + 1 : _p][];
         for (var j = 0; j < _projected.Length; j++)
         {
@@ -75,6 +38,51 @@ internal sealed class PopulationColumns
         }
 
         _root = new double[checked(_p * _projected.Length)];
+    }
+
+    // The factors of X = Q R, with Q by columns and the upper triangular R by rows.
+    internal static (double[] Q, double[] R) Orthonormalize(DesignMatrix design)
+    {
+        var (n, p) = (design.RowCount, design.ColumnCount);
+        var scaled = new double[checked(n * p)];
+        var exponents = new int[p];
+        for (var j = 0; j < p; j++)
+        {
+            var largest = 0.0;
+            for (var i = 0; i < n; i++)
+            {
+                largest = Math.Max(largest, Math.Abs(design[i, j]));
+            }
+
+            // Powers of two keep the columns exact and their products in range.
+            exponents[j] = Math.ILogB(largest);
+            for (var i = 0; i < n; i++)
+            {
+                scaled[i * p + j] = Math.ScaleB(design[i, j], -exponents[j]);
+            }
+        }
+
+        var qr = QrFactorization.Create(new ReadOnlyTensorSpan<double>(scaled, [n, p]));
+        var rows = qr.CopyQ();
+        var q = new double[rows.Length];
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < p; j++)
+            {
+                q[j * n + i] = rows[i * p + j];
+            }
+        }
+
+        var r = qr.CopyR();
+        for (var i = 0; i < p; i++)
+        {
+            for (var j = i; j < p; j++)
+            {
+                r[i * p + j] = Math.ScaleB(r[i * p + j], exponents[j]);
+            }
+        }
+
+        return (q, r);
     }
 
     internal ReadOnlySpan<double> this[int column] => _q.AsSpan(column * _n, _n);
@@ -195,7 +203,7 @@ internal sealed class PopulationColumns
         return TensorPrimitives.SumOfSquares<double>(solved);
     }
 
-    private static void Solve(double[] upper, int stride, Span<double> vector)
+    internal static void Solve(double[] upper, int stride, Span<double> vector)
     {
         for (var i = vector.Length - 1; i >= 0; i--)
         {

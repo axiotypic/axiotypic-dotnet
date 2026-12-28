@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Lets a value describe itself once, as headings, text, tables and images, and writes that description as plain text.</Description>
+    <PackageTags>content;report;table;text;formatting</PackageTags>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Content.Tests" />
+  </ItemGroup>
+
+</Project>

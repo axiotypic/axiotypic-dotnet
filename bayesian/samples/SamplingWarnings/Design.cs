@@ -4,7 +4,6 @@
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Bayesian.Warnings;
 
@@ -143,16 +142,7 @@ internal static class Design
     internal static double[] NormalPath(Philox random, int chains, int length, double rho)
     {
         var values = new double[chains * length];
-        NormalDistribution.Standard.Sample(values.AsSpan(), random);
-        var innovation = Math.Sqrt(1 - rho * rho);
-        for (var start = 0; start < values.Length; start += length)
-        {
-            for (var i = start + 1; i < start + length; i++)
-            {
-                values[i] = rho * values[i - 1] + innovation * values[i];
-            }
-        }
-
+        new WarningStudy.StationaryNormal(chains, length, rho).Fill(values, random);
         return values;
     }
 

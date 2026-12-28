@@ -39,9 +39,9 @@ internal abstract class TextMeasurer
 }
 
 /// <summary>Measures and paints the same shaped lines. Only the labels finally chosen can report a problem.</summary>
-internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture) : TextMeasurer
+internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, CancellationToken cancellationToken) : TextMeasurer
 {
-    public override TextMeasurer ForPanel() => new LabelMeasurer(style, culture);
+    public override TextMeasurer ForPanel() => new LabelMeasurer(style, culture, cancellationToken);
 
     public override CultureInfo Culture => culture;
 
@@ -107,6 +107,8 @@ internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture) : Text
 
     private Measurement Get(string text)
     {
+        // A category axis can shape thousands of labels before any marks are placed.
+        cancellationToken.ThrowIfCancellationRequested();
         if (!_lines.TryGetValue(text, out var measurement))
         {
             if (TextLayout.TrySingleLine(text, style, out var line, out var problems))

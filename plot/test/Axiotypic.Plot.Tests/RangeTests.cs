@@ -155,7 +155,8 @@ public class RangeTests
         var panel = Panel.Create(layer).WithY(Axis.Category()).WithX(Axis.Linear(new Range<double>(0, 1)));
         var prepared = Figure.Single(panel).Prepare();
         Assert.Equal(["stage"], prepared.GetTable("layer-1").Values<string>("position"));
-        var layout = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var diagnostics);
+        var layout = FigureLayout.Create(
+            prepared, new(640, 480), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         var warning = Assert.Single(diagnostics);
         Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);

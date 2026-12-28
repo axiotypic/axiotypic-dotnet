@@ -23,7 +23,8 @@ public class RenderingTests
         }
 
         var prepared = figure.Prepare();
-        var layout = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
+        var layout = prepared.Layout(
+            new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         using var direct = new MemoryStream();
         using var reused = new MemoryStream();
         figure.WriteSvg(direct);
@@ -42,8 +43,8 @@ public class RenderingTests
     public void TheFigureAndItsLayoutProduceTheSameScaledPixelsAndPng()
     {
         var figure = Figure.Single(Plots.Points([1, 2, 3], [2, 4, 3])).WithTheme(PlotTheme.Dark);
-        var layout = figure.Layout();
         var token = TestContext.Current.CancellationToken;
+        var layout = figure.Layout(token);
         const double scale = 0.5;
         using var bitmap = figure.ToBitmap(scale, token);
         Assert.Equal((320, 240), (bitmap.Width, bitmap.Height));
@@ -74,10 +75,20 @@ public class RenderingTests
     }
 
     [Fact]
+    public void APreCanceledDefaultLayoutStopsBeforePreparation()
+    {
+        var figure = Figure.Single(Plots.Line([0, 1], [1.0, double.PositiveInfinity]));
+        var token = new CancellationToken(true);
+        Assert.False(figure.TryPrepare(out _, out _));
+        var error = Assert.Throws<OperationCanceledException>(() => figure.Layout(token));
+        Assert.Equal(token, error.CancellationToken);
+    }
+
+    [Fact]
     public void CancellationStopsBothRasterOutputs()
     {
         var figure = Figure.Single(Plots.Line([0, 1], [1, 2]));
-        var layout = figure.Layout();
+        var layout = figure.Layout(TestContext.Current.CancellationToken);
         var canceled = new CancellationToken(true);
         using var stream = new MemoryStream();
         Assert.Throws<OperationCanceledException>(() => figure.WritePng(stream, cancellationToken: canceled));

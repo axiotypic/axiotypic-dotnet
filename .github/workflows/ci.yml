@@ -24,7 +24,7 @@ jobs:
   # workflow checks all but the bibliography, and the site workflow builds the pages with it. The build reads none of
   # them, except for the AnalyzerReleases files, which are input to the compiler.
   changes:
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 5
     outputs:
       prose-only: ${{ steps.compare.outputs.prose-only }}
@@ -82,7 +82,7 @@ jobs:
     if: ${{ !cancelled() }}
     uses: ./.github/workflows/build.yml
     with:
-      runner: ubuntu-26.04
+      runner: ubuntu-26.04-arm
       hardware-intrinsics: false
       analyzers: false
       changed-since: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

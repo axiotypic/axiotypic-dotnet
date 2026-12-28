@@ -32,6 +32,7 @@ public sealed class ValidationScores
         IncludeTrainingScores = source.IncludeTrainingScores;
         IncludeTimings = source.IncludeTimings;
         KeepModels = source.KeepModels;
+        Progress = source.Progress;
         FitWeights = weightUse == WeightUse.ScoreOnly ? null : weights;
         ScoreWeights = weightUse == WeightUse.FitOnly ? null : weights;
     }
@@ -94,4 +95,8 @@ public sealed class ValidationScores
     /// <summary>Whether to keep the models that made the returned predictions. The default is false.</summary>
     /// <remarks>Selection keeps the winner's fold models. Nested validation keeps the outer models only.</remarks>
     public bool KeepModels { get; init; }
+
+    /// <summary>Gets the optional monitor for one validation call. The default is null.</summary>
+    /// <remarks>WithWeights keeps the same monitor. Give each run its own monitor.</remarks>
+    public ValidationProgress? Progress { get; init; }
 }

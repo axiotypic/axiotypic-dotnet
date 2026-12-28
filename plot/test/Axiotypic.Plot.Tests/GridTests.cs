@@ -12,6 +12,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class GridTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly SizeD _page = new(800, 600);
     private static readonly TextStyle _style = new(DejaVuSans.Regular, 12);
 
@@ -27,7 +29,7 @@ public class GridTests
         Assert.Equal(single.Prepare().Summary, grid.Prepare().Summary);
         Assert.Equal(TableEmitter.Write(single.Prepare()), TableEmitter.Write(grid.Prepare()));
         Assert.Equal(Write(single), Write(grid));
-        var placed = Assert.Single(grid.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture).Panels);
+        var placed = Assert.Single(grid.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token).Panels);
         Assert.Equal(new RectD(0, 0, _page.Width, _page.Height), placed.Bounds);
     }
 
@@ -87,7 +89,7 @@ public class GridTests
         var red = Panel.Create(line.WithColor(Colors.Red)).WithX(axis).WithY(axis);
         var blue = Panel.Create(line.WithColor(Colors.Blue)).WithX(axis).WithY(axis);
         var grid = Figure.Grid(2, 2, red, blue, null, red);
-        var layout = grid.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture);
+        var layout = grid.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         using var pixels = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         var a = layout.Panels[0];
         var b = layout.Panels[1];
@@ -107,7 +109,7 @@ public class GridTests
     public void LabelsAndInverseScalesUsePageCoordinatesInEveryCell()
     {
         var figure = Measurements();
-        var layout = figure.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture);
+        var layout = figure.Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         Assert.Equal(figure.PanelKeys, layout.Panels.Select(panel => panel.Key));
         var first = layout.Panels[0].Bounds;
         var second = layout.Panels[1].Bounds;
@@ -145,7 +147,7 @@ public class GridTests
         // These positions are distinct near the left edge, but round together farther from the page origin.
         const double next = 5e-17;
         var points = Plots.Points([0.0, next, 1.0], [1, 2, 3]);
-        var layout = Figure.Grid(1, 2, points, points).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture);
+        var layout = Figure.Grid(1, 2, points, points).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         var left = layout.Panels[0].X!;
         var right = layout.Panels[1].X!;
         Assert.NotEqual(left.ToPosition(0.0), left.ToPosition(next));
@@ -201,7 +203,7 @@ public class GridTests
         var outer = Mark.Band([1, 2], [-1, 0], [4, 5]).WithKey("outer").WithTitle("Outer");
         var grid = Figure.Grid(1, 2, Panel.Create(band), Panel.Create(outer, band));
         var prepared = grid.Prepare();
-        var layout = prepared.Layout(_page, _style, CultureInfo.InvariantCulture);
+        var layout = prepared.Layout(_page, _style, CultureInfo.InvariantCulture, Token);
         var warning = Assert.Single(layout.Diagnostics);
         Assert.Equal(PlotDiagnosticCode.IndistinctSeries, warning.Code);
         Assert.Equal("panel-2", warning.Panel);

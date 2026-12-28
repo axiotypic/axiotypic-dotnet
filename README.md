@@ -63,7 +63,7 @@ values, with no error.
 The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
 .NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
 
-CI runs small programs on CoreCLR in Node.js. They use the Learning, Learning.Explainability,
+CI runs small programs on CoreCLR in Node.js. They use the Content, Learning, Learning.Explainability,
 Learning.GaussianProcesses, Measurements, Modeling, Numerics, Numerics.FSharp, Numerics.GaussianProcesses,
 Numerics.Regression and Observations packages. The other packages are not tested for the browser.
 Microsoft [planned an early
@@ -78,9 +78,10 @@ package yet, but you can build it from source.
 | Directory | Family |
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions](bayesian/src/Axiotypic.Bayesian.FSharp/README.md), [figures](bayesian/src/Axiotypic.Bayesian.Plot/README.md) (in development, no package yet) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
-| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md) and [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md) (in development, no package yet) |
+| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md), [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md) and [effect estimates](causal/src/Axiotypic.Causal.Regression/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
+| `content/` | [Values that describe themselves, written as plain text](content/src/Axiotypic.Content/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) and [session tokens carried between processes](cosmos/src/Axiotypic.Cosmos.SessionTokens/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md), [text outlines](drawing/src/Axiotypic.Drawing.Text/README.md) and [pixels and PNG](drawing/src/Axiotypic.Drawing.Raster/README.md) |

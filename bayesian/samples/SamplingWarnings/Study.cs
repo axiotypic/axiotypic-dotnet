@@ -1,115 +1,140 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.IO.Compression;
-using System.Security.Cryptography;
+using System.Numerics.Tensors;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Bayesian.WarningStudy;
 
-[JsonSourceGenerationOptions(NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals)]
-[JsonSerializable(typeof(Fit))]
-internal sealed partial class StudyJson : JsonSerializerContext;
-
-internal static class Study
+// Independent chains with a stationary standard normal marginal at every draw.
+internal sealed record StationaryNormal(int Chains, int Draws, double Correlation)
 {
-    internal static void Run(string[] args)
+    public double FiniteMeanEss
     {
-        switch (args)
+        get
         {
-            case ["calibrate", var file]:
-                using (var output = new StreamWriter(File.Open(file, FileMode.CreateNew, FileAccess.Write)))
-                {
-                    Design.Calibrate(output);
-                }
+            // A chain of length n has n - k pairs at lag k. Include both orders in the variance of its mean.
+            double sum = 0, power = Correlation;
+            for (var lag = 1; lag < Draws; lag++)
+            {
+                sum += (Draws - lag) * power;
+                power *= Correlation;
+            }
 
-                break;
-            case ["dev" or "evaluate", var directory]:
-                var dev = args[0] == "dev";
-                Directory.CreateDirectory(directory);
-                foreach (var group in Design.Plan(dev).GroupBy(t => Part(t.Group)))
-                {
-                    Console.Error.WriteLine(group.Key);
-                    Write(Path.Combine(directory, group.Key), group);
-                }
-
-                break;
-            case ["report", var directory, var table, var outputDirectory]:
-                Report.Write(Read(directory), File.ReadLines(table), outputDirectory);
-                break;
-            default:
-                throw new ArgumentException("Use dev|evaluate <directory>, calibrate <file> or report <directory> <table> <output>.");
+            return (double)Chains * Draws / (1 + 2 * sum / Draws);
         }
     }
 
-    private static string Part(string group) => group switch
+    internal void Fill(Span<double> data, Philox random)
     {
-        "control" or "supplement" => "safety",
-        "nuts" => "benefit",
-        "matched" => "short",
-        _ => group
-    };
-
-    private static void Write(string path, IEnumerable<Trial> plan)
-    {
-        using var archive = new GZipStream(File.Open(path + ".jsonl.gz", FileMode.CreateNew, FileAccess.Write),
-            CompressionLevel.Optimal);
-        using var records = new StreamWriter(archive);
-        using var binary = File.Open(path + ".bin", FileMode.CreateNew, FileAccess.ReadWrite);
-        foreach (var batch in plan.Chunk(24))
+        var scale = Math.Sqrt(1 - Correlation * Correlation);
+        NormalDistribution.Standard.Sample(data, random);
+        for (var chain = 0; chain < Chains; chain++)
         {
-            var results = new (Fit Fit, byte[] Data)[batch.Length];
-            Parallel.For(0, batch.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+            // The first draw of each chain already has the stationary distribution.
+            var values = data.Slice(chain * Draws, Draws);
+            for (var j = 1; j < values.Length; j++)
             {
-                var trial = batch[i];
-                using var buffer = new MemoryStream();
-                using var export = new BinaryWriter(buffer);
-                try
-                {
-                    var fit = trial.Nuts ? NutsStudy.Run(trial, export) : Simulation.Run(trial, export);
-                    results[i] = (fit, buffer.ToArray());
-                }
-                catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
-                {
-                    results[i] = (new Fit(trial, [], Failure: error.Message), []);
-                }
-            });
-
-            foreach (var (fit, data) in results)
-            {
-                records.WriteLine(JsonSerializer.Serialize(fit, StudyJson.Default.Fit));
-                binary.Write(data);
+                values[j] = Correlation * values[j - 1] + scale * values[j];
             }
         }
-
-        binary.Flush();
-        binary.Position = 0;
-        File.WriteAllText(path + ".sha256", Convert.ToHexString(SHA256.HashData(binary)));
     }
 
-    private static IEnumerable<Fit> Read(string directory)
+    internal StudyFit Simulate(int seed)
     {
-        foreach (var group in Design.Plan(false).GroupBy(t => Part(t.Group)))
-        {
-            var file = Path.Combine(directory, group.Key + ".jsonl.gz");
-            using var reader = new StreamReader(new GZipStream(File.OpenRead(file), CompressionMode.Decompress));
-            foreach (var trial in group)
-            {
-                var row = reader.ReadLine() ?? throw new EndOfStreamException(file);
-                var fit = JsonSerializer.Deserialize<Fit>(row, StudyJson.Default.Fit);
-                if (fit is null || fit.Trial != trial || (!fit.Complete && fit.Failure is null))
-                {
-                    throw new InvalidDataException($"Unexpected record for {trial}.");
-                }
+        var data = new double[checked(Chains * Draws)];
+        Fill(data, new Philox(seed));
+        return Measure(seed, data);
+    }
 
-                yield return fit;
+    internal StudyFit Measure(int seed, ReadOnlySpan<double> data)
+    {
+        if (data.Length != checked(Chains * Draws))
+        {
+            throw new ArgumentException("Supply one complete chain per row.", nameof(data));
+        }
+
+        var values = new ReadOnlyTensorSpan<double>(data, [Chains, Draws]);
+        var ranks = ChainDiagnostics.EvaluateRanks(values);
+        var warnings = QuantityWarnings.Check(ranks, Chains, Draws);
+        var diagnostics = new Diagnostics(ChainDiagnostics.EffectiveSampleSize(values), ranks.RankNormalizedRHat,
+            ranks.BulkEffectiveSampleSize, ranks.TailEffectiveSampleSize);
+        var above = 0;
+        foreach (var value in data)
+        {
+            if (!double.IsFinite(value))
+            {
+                return new(seed, this, diagnostics, warnings, null, "Nonfinite draw");
             }
 
-            if (reader.ReadLine() is not null)
+            if (value > NormalAccuracy.TailThreshold)
             {
-                throw new InvalidDataException($"Extra rows in {file}.");
+                above++;
             }
         }
+
+        var accuracy = new NormalAccuracy(
+            Estimate.Measure(Stats.Mean(data), 0, 0.10),
+            Estimate.Measure(Stats.Quantile(data, 0.95), NormalDistribution.Standard.Quantile(0.95), 0.20),
+            Estimate.UpperTail(above, data.Length));
+        return new(seed, this, diagnostics, warnings, accuracy, null);
     }
 }
+
+// A missing check is null. An undefined estimate from a check that ran is a finding, as in CheckSampling.
+internal sealed record QuantityWarnings(bool? RHat, bool? BulkEss, bool? TailEss)
+{
+    private static readonly SamplingCheckOptions Limits = new();
+
+    public bool? Any => RHat | BulkEss | TailEss;
+    public bool? RHatAlone => RHat & !BulkEss & !TailEss;
+
+    internal static QuantityWarnings Check(RankDiagnostics ranks, int chains, int draws)
+    {
+        var minimum = (double)chains * Limits.MinEssPerChain;
+        return new(draws >= 4 ? !(ranks.RankNormalizedRHat <= Limits.MaxRHat) : null,
+            draws >= 6 ? !(ranks.BulkEffectiveSampleSize >= minimum) : null,
+            draws >= 6 ? !(ranks.TailEffectiveSampleSize >= minimum) : null);
+    }
+}
+
+internal sealed record Estimate(double Value, double Reference, double SignedError, double Tolerance)
+{
+    public double AbsoluteError => Math.Abs(SignedError);
+    public bool MaterialError => AbsoluteError > Tolerance;
+
+    internal static Estimate Measure(double value, double reference, double tolerance) =>
+        new(value, reference, value - reference, tolerance);
+
+    // Subtract the exact probability 1/40 before rounding. Both 1% and 4% are on the allowed boundary.
+    internal static Estimate UpperTail(int above, int count) =>
+        new((double)above / count, 0.025, (40L * above - count) / (40.0 * count), 0.015);
+}
+
+internal sealed record NormalAccuracy(Estimate Mean, Estimate Quantile95, Estimate UpperTail)
+{
+    internal static readonly double TailThreshold = NormalDistribution.Standard.Quantile(0.975);
+
+    public double Quantile975 { get; } = TailThreshold;
+    public bool MaterialError => Mean.MaterialError || Quantile95.MaterialError || UpperTail.MaterialError;
+}
+
+internal sealed record Diagnostics(double MeanEss, double RankRHat, double BulkEss, double TailEss);
+
+internal sealed record StudyFit(int Seed, StationaryNormal Process, Diagnostics Diagnostics,
+    QuantityWarnings QuantityWarnings, NormalAccuracy? Accuracy, string? Failure)
+{
+    // There are no trajectory or energy records for a simulated process.
+    public IReadOnlyList<string> UnavailableChecks { get; } =
+        [nameof(SamplingDiagnostic.Divergences), nameof(SamplingDiagnostic.MaximumDepthHits),
+            nameof(SamplingDiagnostic.Ebfmi)];
+
+    internal string ToJson() => JsonSerializer.Serialize(this, StudyJson.Default.StudyFit);
+}
+
+[JsonSourceGenerationOptions(NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals)]
+[JsonSerializable(typeof(StudyFit))]
+internal sealed partial class StudyJson : JsonSerializerContext;

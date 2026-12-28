@@ -3,9 +3,11 @@
 
 module Axiotypic.Plot.FSharp.Tests.LayoutTests
 
+open System
 open System.IO
 open Axiotypic
 open Axiotypic.Drawing
+open Axiotypic.Drawing.Raster
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 open Axiotypic.Plot.Raster
@@ -46,6 +48,37 @@ let ``The point at one is a tenth of the way across`` () =
         Assert.Empty layout.Diagnostics
 
 [<Fact>]
+let ``Layout and TryLayout use the same cancellation token`` () =
+    let size = SizeD(320., 240.)
+    let culture = Globalization.CultureInfo.InvariantCulture
+    use source = new Threading.CancellationTokenSource()
+    let expected = prepared.Layout(size, style, culture)
+    let layout = prepared.Layout(size, style, culture, source.Token)
+    Assert.Equal<byte[]>(write expected, write layout)
+
+    let render (page: PlotLayout) token =
+        let pixels = Array.zeroCreate<byte>(320 * 240 * 4)
+        Rasterizer.RenderInto(page.Picture, pixels.AsSpan(), 320 * 4, cancellationToken = token)
+        pixels
+
+    Assert.Equal<byte[]>(render expected Threading.CancellationToken.None, render layout source.Token)
+    let success, result, diagnostics = prepared.TryLayout(size, style, culture, source.Token)
+    Assert.True success
+    Assert.Empty diagnostics
+
+    match result with
+    | Null -> Assert.Fail "A successful layout returns a picture."
+    | NonNull value -> Assert.Equal<byte[]>(write expected, write value)
+
+    source.Cancel()
+
+    let error =
+        Assert.Throws<OperationCanceledException>(fun () ->
+            prepared.TryLayout(size, style, culture, source.Token) |> ignore)
+
+    Assert.Equal(source.Token, error.CancellationToken)
+
+[<Fact>]
 let ``A figure from F# gives the same bytes as the same figure through the C# types`` () =
     let figure =
         Figure
@@ -64,8 +97,9 @@ let ``A figure from F# gives the same bytes as the same figure through the C# ty
 [<Fact>]
 let ``A figure and its layout share the same raster scale`` () =
     let figure = Plots.line [| 0; 1 |] [| 1; 3 |] |> Figure.single
-    let layout = figure.Layout()
     let token = TestContext.Current.CancellationToken
+    let layout = figure.Layout(token)
+    Assert.Equal<byte[]>(write (figure.Layout()), write layout)
     use preview = figure.ToBitmap(scale = 0.25, cancellationToken = token)
     use bitmap = layout.ToBitmap(scale = 0.25, cancellationToken = token)
     Assert.Equal(160, preview.Width)

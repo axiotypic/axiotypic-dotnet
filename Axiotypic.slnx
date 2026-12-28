@@ -13,11 +13,14 @@
     <Project Path="causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
     <Project Path="causal/src/Axiotypic.Causal.Modeling/Axiotypic.Causal.Modeling.csproj" />
     <Project Path="causal/src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
+    <Project Path="causal/src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Samples.Tests/Axiotypic.Causal.Samples.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Tests/Axiotypic.Causal.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Modeling.Tests/Axiotypic.Causal.Modeling.Tests.csproj" />
     <Project Path="causal/test/Axiotypic.Causal.Modeling.FSharp.Tests/Axiotypic.Causal.Modeling.FSharp.Tests.fsproj" />
     <Project Path="causal/test/Axiotypic.Causal.Plot.Tests/Axiotypic.Causal.Plot.Tests.csproj" />
+    <Project Path="causal/test/Axiotypic.Causal.Regression.Tests/Axiotypic.Causal.Regression.Tests.csproj" />
+    <Project Path="causal/test/Axiotypic.Causal.Regression.FSharp.Tests/Axiotypic.Causal.Regression.FSharp.Tests.fsproj" />
     <Project Path="causal/test/Axiotypic.Causal.FSharp.Tests/Axiotypic.Causal.FSharp.Tests.fsproj" />
     <Project Path="causal/benchmarks/Axiotypic.Causal.Benchmarks/Axiotypic.Causal.Benchmarks.csproj" />
   </Folder>
@@ -33,6 +36,11 @@
     <Project Path="commandline/test/Axiotypic.CommandLine.Tests/Axiotypic.CommandLine.Tests.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Content/">
+    <Project Path="content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <Project Path="content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj" />
+    <Project Path="content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj" />
   </Folder>
   <Folder Name="/Core/">
     <Project Path="core/src/Axiotypic.Core/Axiotypic.Core.csproj" />

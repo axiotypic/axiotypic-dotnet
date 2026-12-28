@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Xml.Linq;
 using Axiotypic.Processes;
 
@@ -14,6 +15,79 @@ public sealed class GalleryTests
     {
         var output = await RunScript(Path.Combine(AppContext.BaseDirectory, "BayesianOnly.fsx")).ConfigureAwait(true);
         Assert.Contains("mu", output, StringComparison.Ordinal);
+        Assert.Contains("2 paired rows", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BatchPlotsAndTheirTablesMatchInBothLanguages()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var samples = Path.Combine(AppContext.BaseDirectory, "programs", "samples");
+            Directory.CreateDirectory(Path.Combine(samples, "bin"));
+            var workflow = Path.Combine(samples, "Workflow");
+            var fixture = Path.Combine(workflow, "Batches.csv");
+            var input = await File.ReadAllLinesAsync(fixture, TestContext.Current.CancellationToken).ConfigureAwait(true);
+            var batches = input.Skip(1).Select(line => line.Split(',')).ToArray();
+            var csharp = Path.Combine(root.FullName, "csharp");
+            var fsharp = Path.Combine(root.FullName, "fsharp");
+            BatchFigures.Write(fixture, csharp, TestContext.Current.CancellationToken);
+            await RunScript(Path.Combine(workflow, "Plots", "Plots.fsx"), fsharp).ConfigureAwait(true);
+            Check("original", 3);
+            Check("balanced", 4);
+
+            void Check(string assignment, int label)
+            {
+                var path = Path.Combine(csharp, assignment);
+                var other = Path.Combine(fsharp, assignment);
+                var table = File.ReadAllLines(path + ".csv");
+                Assert.Equal(table, File.ReadAllLines(other + ".csv"));
+                Assert.Equal(batches.Length + 1, table.Length);
+                var atFive = 0;
+                var total = 0.0;
+                for (var i = 0; i < batches.Length; i++)
+                {
+                    var row = table[i + 1].Split(',');
+                    Assert.Equal(batches[i][0], row[0]);
+                    Assert.Equal(batches[i][label], row[1]);
+                    Assert.Equal(batches[i][1], row[2]);
+                    var change = Number(row[5]);
+                    Assert.Equal(Number(row[4]) - Number(row[3]), change);
+                    total += change;
+                    if (row[2] == "5")
+                    {
+                        atFive++;
+                        Assert.Equal(assignment == "balanced", change > 0);
+                    }
+                }
+
+                Assert.Equal(4, atFive);
+                Assert.Equal(assignment == "original", total > 0);
+                CheckFigure("-process.svg", "Known process");
+                CheckFigure("-count.svg", "Observed successes per ten trials");
+
+                void CheckFigure(string suffix, string predictor)
+                {
+                    var svg = File.ReadAllText(path + suffix);
+                    Assert.Equal(svg, File.ReadAllText(other + suffix));
+                    var document = XDocument.Parse(svg).Root!;
+                    var ns = document.Name.Namespace;
+                    Assert.Equal($"Separate minus varying with {assignment} labels", document.Element(ns + "title")!.Value);
+                    var description = document.Element(ns + "desc")!.Value;
+                    Assert.Contains("20 points", description, StringComparison.Ordinal);
+                    Assert.Contains(predictor, description, StringComparison.Ordinal);
+                    Assert.Contains("Above zero favors separate", description, StringComparison.Ordinal);
+                    Assert.Contains("nats per batch", description, StringComparison.Ordinal);
+                }
+            }
+
+            static double Number(string value) => double.Parse(value, CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
     }
 
     [Fact]

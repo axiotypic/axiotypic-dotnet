@@ -14,8 +14,9 @@ public static class GeneralizedLinearMixedModel
     /// <remarks>
     /// Uses a penalized system with an identity penalty on spherical group coordinates. The tolerance applies to the projected gradient of the negative
     /// log likelihood. Its coordinates are the group factors, scaled by the largest absolute value in each local predictor column and by
-    /// their own size when that is very large or when a search stops too close to zero. For counts they include the coefficients of an
-    /// orthonormal basis for the population design. A tolerance above 0.2 has the same effect as 0.2.
+    /// their own size when that is very large or when a search stops too close to zero. The factor of an unstructured covariance is for
+    /// orthonormal local columns. For counts the coordinates include the coefficients of an orthonormal basis for the population design.
+    /// A tolerance above 0.2 has the same effect as 0.2.
     /// Inspect singular fits separately.
     /// </remarks>
     /// <param name="spec">The response, the population design and the varying blocks.</param>

@@ -36,10 +36,12 @@ public sealed class SamplingWarningsStudyTests
 
         Assert.Equal(4.0 / 1.5, Design.FiniteEss(2, 2, 0.5));
         Assert.Equal(4000, Design.FiniteEss(4, 1000, 0));
+        var development = new WarningStudy.StationaryNormal(4, 1000, s_trial.Rho);
+        Assert.Equal(development.FiniteMeanEss, fit.FiniteMeanEss!.Value, 9);
         Assert.Null(fit.Nuts);
-        var json = JsonSerializer.Serialize(fit, StudyJson.Default.Fit);
-        Assert.Equal(json, JsonSerializer.Serialize(Simulation.Run(s_trial, null), StudyJson.Default.Fit));
-        Assert.Equal(fit.Values, JsonSerializer.Deserialize(json, StudyJson.Default.Fit)!.Values);
+        var json = JsonSerializer.Serialize(fit, EvaluationJson.Default.Fit);
+        Assert.Equal(json, JsonSerializer.Serialize(Simulation.Run(s_trial, null), EvaluationJson.Default.Fit));
+        Assert.Equal(fit.Values, JsonSerializer.Deserialize(json, EvaluationJson.Default.Fit)!.Values);
     }
 
     [Fact]

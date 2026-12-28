@@ -9,12 +9,26 @@ namespace Axiotypic.Numerics.Regression;
 
 // A = Z L for the group effects. Store only one group's entries per block per row. The group factor L is
 // repeated for each level and can have zero pivots at the fitted boundary.
+//
+// The model of an unstructured block does not change if its columns Z = Q R become Q and its covariance S becomes
+// R S R'. In the orthonormal columns Q, a search does not depend on the origins or the units of the predictors. In
+// the original ones, a predictor far from zero nearly repeats the intercept, and only a change of both variances
+// and their covariance together improves the likelihood.
 internal sealed partial class MixedDesign
 {
-    private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot);
+    // A smaller diagonal of L contributes almost nothing to the linear predictor, in units of the residuals.
+    internal const double SingularFactor = 1e-4;
+
+    private readonly record struct Entry(VaryingBlock Block, int Row, int Column, int Slot)
+    {
+        // The local column that the row of L multiplies.
+        public required double[] Values { get; init; }
+    }
 
     private readonly Entry[] _entries;
     private readonly List<int[]> _activeLevels = [];
+    // The factor R of each block whose columns are orthonormal, and null for the others.
+    private readonly List<double[]?> _bases = [];
     private readonly int[][] _indices;
     private readonly double[][] _rows;
     private readonly int _localWidth;
@@ -26,7 +40,8 @@ internal sealed partial class MixedDesign
     internal int Dimension { get; }
     internal int ParameterCount => _entries.Length;
 
-    internal MixedDesign(RegressionSpec spec, MixedModelFactorization factorization = MixedModelFactorization.Automatic)
+    internal MixedDesign(RegressionSpec spec, MixedModelFactorization factorization = MixedModelFactorization.Automatic,
+        bool orthonormal = false)
     {
         _spec = spec;
         var entries = new List<Entry>();
@@ -64,12 +79,21 @@ internal sealed partial class MixedDesign
             }
 
             var q = block.Design.ColumnCount;
+            var basis = orthonormal && q > 1 && block.Covariance == Covariance.Unstructured
+                ? PopulationColumns.Orthonormalize(block.Design) : default;
+            _bases.Add(basis.R);
             for (var j = 0; j < q; j++)
             {
+                var values = new double[n];
+                for (var i = 0; i < n; i++)
+                {
+                    values[i] = basis.Q is null ? block.Design[i, j] : basis.Q[j * n + i];
+                }
+
                 var first = block.Covariance == Covariance.Diagonal ? j : 0;
                 for (var k = first; k <= j; k++)
                 {
-                    entries.Add(new(block, j, k, slot + k));
+                    entries.Add(new(block, j, k, slot + k) { Values = values });
                 }
 
                 for (var i = 0; i < n; i++)
@@ -101,17 +125,7 @@ internal sealed partial class MixedDesign
     }
 
     // Each entry in row j of L multiplies local column j in Z L.
-    internal double ColumnMagnitude(int parameter)
-    {
-        var (design, column) = (_entries[parameter].Block.Design, _entries[parameter].Row);
-        var largest = 0.0;
-        for (var i = 0; i < _rows.Length; i++)
-        {
-            largest = Math.Max(largest, Math.Abs(design[i, column]));
-        }
-
-        return largest;
-    }
+    internal double ColumnMagnitude(int parameter) => Math.Abs(TensorPrimitives.MaxMagnitude<double>(_entries[parameter].Values));
 
     // The diagonal entry that ends the parameter's row of L.
     internal int Diagonal(int parameter)
@@ -124,6 +138,76 @@ internal sealed partial class MixedDesign
         return parameter;
     }
 
+    // The lower triangles that the parameters fill, by rows. A diagonal block has one of order 1 for each column.
+    internal IEnumerable<(int First, int Order)> FactorBlocks
+    {
+        get
+        {
+            for (var t = 0; t < ParameterCount;)
+            {
+                var order = _entries[t].Block.Covariance == Covariance.Diagonal ? 1 : _entries[t].Block.Design.ColumnCount;
+                yield return (t, order);
+                t += order * (order + 1) / 2;
+            }
+        }
+    }
+
+    // Replace the factor L, packed by rows, by the one of L L' + v v'. Rotations allow zero pivots and use no differences
+    // of squares. This overwrites v.
+    internal static void AddOuterProduct(Span<double> factor, Span<double> vector)
+    {
+        for (var k = 0; k < vector.Length; k++)
+        {
+            var pivot = factor[Packed(k, k)];
+            var length = double.Hypot(pivot, vector[k]);
+            if (length == 0)
+            {
+                continue;
+            }
+
+            var (cosine, sine) = (pivot / length, vector[k] / length);
+            for (var j = k; j < vector.Length; j++)
+            {
+                ref var entry = ref factor[Packed(j, k)];
+                (entry, vector[j]) = (cosine * entry + sine * vector[j], cosine * vector[j] - sine * entry);
+            }
+
+            factor[Packed(k, k)] = length;
+        }
+    }
+
+    // The smallest eigenvalue, and its eigenvector, of the derivative G with respect to S = L L'. Take the derivative with
+    // respect to a nonsingular L, which is the lower triangle of 2 G L, and solve for the symmetric G from its last column.
+    internal static (double Value, double[] Vector) SteepestVariance(ReadOnlySpan<double> factor, ReadOnlySpan<double> derivative,
+        int order)
+    {
+        var matrix = new double[order * order];
+        for (var k = order - 1; k >= 0; k--)
+        {
+            for (var j = order - 1; j >= k; j--)
+            {
+                var sum = 0.5 * derivative[Packed(j, k)];
+                for (var m = k + 1; m < order; m++)
+                {
+                    sum -= matrix[j * order + m] * factor[Packed(m, k)];
+                }
+
+                matrix[j * order + k] = matrix[k * order + j] = sum / factor[Packed(k, k)];
+            }
+        }
+
+        if (!VectorKernels.AllFinite(matrix))
+        {
+            return (0, []);
+        }
+
+        var eigen = SymmetricEigenDecomposition.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [order, order]));
+        var vectors = eigen.GetEigenvectors();
+        return (eigen.Eigenvalues[0], [.. Enumerable.Range(0, order).Select(j => vectors[j, 0])]);
+    }
+
+    private static int Packed(int row, int column) => row * (row + 1) / 2 + column;
+
     internal void Update(ReadOnlySpan<double> point)
     {
         for (var i = 0; i < _rows.Length; i++)
@@ -133,7 +217,7 @@ internal sealed partial class MixedDesign
             for (var t = 0; t < ParameterCount; t++)
             {
                 var entry = _entries[t];
-                row[entry.Slot] += point[t] * entry.Block.Design[i, entry.Row];
+                row[entry.Slot] += point[t] * entry.Values[i];
             }
         }
     }
@@ -144,7 +228,7 @@ internal sealed partial class MixedDesign
         for (var t = 0; t < ParameterCount; t++)
         {
             var entry = _entries[t];
-            gradient[t] += entry.Block.Design[i, entry.Row] * derivative[_indices[i][entry.Slot]];
+            gradient[t] += entry.Values[i] * derivative[_indices[i][entry.Slot]];
         }
     }
 
@@ -277,6 +361,75 @@ internal sealed partial class MixedDesign
 
     internal void SolveRow(MixedSystem system, int i, Span<double> result) => system.SolveRow(_indices[i], _rows[i], result);
 
+    // The factors L of the covariances of the original columns, for parameters of the orthonormal ones.
+    internal double[] RestoreFactors(ReadOnlySpan<double> point)
+    {
+        var result = point[..ParameterCount].ToArray();
+        var block = 0;
+        var t = 0;
+        while (t < ParameterCount)
+        {
+            var order = _entries[t].Block.Design.ColumnCount;
+            var end = t;
+            while (end < ParameterCount && _entries[end].Block == _entries[t].Block)
+            {
+                end++;
+            }
+
+            if (_bases[block++] is { } basis)
+            {
+                var rows = new double[order * order];
+                for (var j = t; j < end; j++)
+                {
+                    rows[_entries[j].Row * order + _entries[j].Column] = point[j];
+                }
+
+                // R^-1 L has the right product with its transpose, but it is not triangular. Add its columns one at a time.
+                RestoreRows(basis, order, rows);
+                var factor = result.AsSpan(t, end - t);
+                factor.Clear();
+                var column = new double[order];
+                for (var k = 0; k < order; k++)
+                {
+                    for (var j = 0; j < order; j++)
+                    {
+                        column[j] = rows[j * order + k];
+                    }
+
+                    AddOuterProduct(factor, column);
+                }
+            }
+
+            t = end;
+        }
+
+        return result;
+    }
+
+    // Replace a square factor F by R^-1 F. A block in its original columns has no R.
+    private static void RestoreRows(double[]? basis, int order, double[] factor)
+    {
+        if (basis is null)
+        {
+            return;
+        }
+
+        var column = new double[order];
+        for (var k = 0; k < order; k++)
+        {
+            for (var j = 0; j < order; j++)
+            {
+                column[j] = factor[j * order + k];
+            }
+
+            PopulationColumns.Solve(basis, order, column);
+            for (var j = 0; j < order; j++)
+            {
+                factor[j * order + k] = column[j];
+            }
+        }
+    }
+
     internal IReadOnlyList<FittedGroupEffects> Effects(ReadOnlySpan<double> point, ReadOnlySpan<double> u, double dispersion)
     {
         var effects = ImmutableArray.CreateBuilder<FittedGroupEffects>(_spec.Varying.Count);
@@ -291,10 +444,11 @@ internal sealed partial class MixedDesign
             {
                 var entry = _entries[t];
                 // Test the largest contribution to the linear predictor, independent of column units.
-                singular |= entry.Row == entry.Column && point[t] * ColumnMagnitude(t) < 1e-4;
+                singular |= entry.Row == entry.Column && point[t] * ColumnMagnitude(t) < SingularFactor;
                 factor[entry.Row * q + entry.Column] = point[t++];
             }
 
+            RestoreRows(_bases[effects.Count], q, factor);
             var covariance = new double[factor.Length];
             var levels = _activeLevels[effects.Count];
             var modes = new double[checked(q * block.Groups.Count)];

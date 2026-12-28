@@ -1,0 +1,218 @@
+#nullable enable
+abstract Axiotypic.Content.ContentWriter.WriteCore(Axiotypic.Content.Block! block) -> void
+Axiotypic.Content.Block
+Axiotypic.Content.BlockTextHandler
+Axiotypic.Content.BlockTextHandler.AppendFormatted(Axiotypic.Content.RichText? value) -> void
+Axiotypic.Content.BlockTextHandler.AppendFormatted(string? value) -> void
+Axiotypic.Content.BlockTextHandler.AppendFormatted<T>(T value, int alignment = 0, string? format = null) -> void
+Axiotypic.Content.BlockTextHandler.AppendLiteral(string! value) -> void
+Axiotypic.Content.BlockTextHandler.BlockTextHandler() -> void
+Axiotypic.Content.BlockTextHandler.BlockTextHandler(int literalLength, int formattedCount) -> void
+Axiotypic.Content.CalloutBlock
+Axiotypic.Content.CalloutBlock.CalloutBlock(Axiotypic.Content.CalloutKind kind, Axiotypic.Content.BlockTextHandler text) -> void
+Axiotypic.Content.CalloutBlock.CalloutBlock(Axiotypic.Content.CalloutKind kind, Axiotypic.Content.RichText! text) -> void
+Axiotypic.Content.CalloutBlock.Kind.get -> Axiotypic.Content.CalloutKind
+Axiotypic.Content.CalloutBlock.Text.get -> Axiotypic.Content.RichText!
+Axiotypic.Content.CalloutKind
+Axiotypic.Content.CalloutKind.Note = 0 -> Axiotypic.Content.CalloutKind
+Axiotypic.Content.CalloutKind.Warning = 1 -> Axiotypic.Content.CalloutKind
+Axiotypic.Content.CellAlignment
+Axiotypic.Content.CellAlignment.End = 1 -> Axiotypic.Content.CellAlignment
+Axiotypic.Content.CellAlignment.Start = 0 -> Axiotypic.Content.CellAlignment
+Axiotypic.Content.CodeBlock
+Axiotypic.Content.CodeBlock.CodeBlock(string! text, string? language = null) -> void
+Axiotypic.Content.CodeBlock.Language.get -> string?
+Axiotypic.Content.CodeBlock.Text.get -> string!
+Axiotypic.Content.ContentColumn<TRow>
+Axiotypic.Content.ContentColumn<TRow>.Alignment.get -> Axiotypic.Content.CellAlignment?
+Axiotypic.Content.ContentColumn<TRow>.Alignment.init -> void
+Axiotypic.Content.ContentColumn<TRow>.ContentColumn(string! heading, System.Func<TRow, object?>! value) -> void
+Axiotypic.Content.ContentColumn<TRow>.Format.get -> string?
+Axiotypic.Content.ContentColumn<TRow>.Format.init -> void
+Axiotypic.Content.ContentColumn<TRow>.Heading.get -> string!
+Axiotypic.Content.ContentColumn<TRow>.Value.get -> System.Func<TRow, object?>!
+Axiotypic.Content.ContentFormatters
+Axiotypic.Content.ContentFormatters.With<T>(System.Func<T, Axiotypic.Content.ContentOptions!, Axiotypic.Content.RichContent!>! format) -> Axiotypic.Content.ContentFormatters!
+Axiotypic.Content.ContentOptions
+Axiotypic.Content.ContentOptions.<Clone>$() -> Axiotypic.Content.ContentOptions!
+Axiotypic.Content.ContentOptions.ContentOptions() -> void
+Axiotypic.Content.ContentOptions.Equals(Axiotypic.Content.ContentOptions? other) -> bool
+Axiotypic.Content.ContentOptions.Format(System.FormattableString! text) -> Axiotypic.Content.RichText!
+Axiotypic.Content.ContentOptions.FormatProvider.get -> System.IFormatProvider!
+Axiotypic.Content.ContentOptions.FormatProvider.init -> void
+Axiotypic.Content.ContentOptions.Formatters.get -> Axiotypic.Content.ContentFormatters!
+Axiotypic.Content.ContentOptions.Formatters.init -> void
+Axiotypic.Content.ContentOptions.GetContent(object? value) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ContentOptions.MaxDigits.get -> int?
+Axiotypic.Content.ContentOptions.MaxDigits.init -> void
+Axiotypic.Content.ContentOptions.MaxRows.get -> int?
+Axiotypic.Content.ContentOptions.MaxRows.init -> void
+Axiotypic.Content.ContentOptions.Text(Axiotypic.Content.OptionsTextHandler text) -> Axiotypic.Content.RichText!
+Axiotypic.Content.ContentOptions.Text(string! text) -> Axiotypic.Content.RichText!
+Axiotypic.Content.ContentWriter
+Axiotypic.Content.ContentWriter.CloseOutput.get -> bool
+Axiotypic.Content.ContentWriter.CloseOutput.init -> void
+Axiotypic.Content.ContentWriter.ContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options) -> void
+Axiotypic.Content.ContentWriter.Dispose() -> void
+Axiotypic.Content.ContentWriter.Options.get -> Axiotypic.Content.ContentOptions!
+Axiotypic.Content.ContentWriter.Output.get -> System.IO.TextWriter!
+Axiotypic.Content.ContentWriter.Write(Axiotypic.Content.ContentWriterHandler text) -> void
+Axiotypic.Content.ContentWriter.Write(Axiotypic.Content.RichText! text) -> void
+Axiotypic.Content.ContentWriter.Write(object? value) -> void
+Axiotypic.Content.ContentWriter.Write(string? text) -> void
+Axiotypic.Content.ContentWriter.WriteBlock(Axiotypic.Content.Block! block) -> void
+Axiotypic.Content.ContentWriter.WriteFormat(System.FormattableString! text) -> void
+Axiotypic.Content.ContentWriter.WriteHeading(int level, Axiotypic.Content.ContentWriterHandler text) -> void
+Axiotypic.Content.ContentWriter.WriteHeading(int level, Axiotypic.Content.RichText! text) -> void
+Axiotypic.Content.ContentWriter.WriteLine() -> void
+Axiotypic.Content.ContentWriter.WriteLine(Axiotypic.Content.ContentWriterHandler text) -> void
+Axiotypic.Content.ContentWriter.WriteLine(Axiotypic.Content.RichText! text) -> void
+Axiotypic.Content.ContentWriter.WriteLine(object? value) -> void
+Axiotypic.Content.ContentWriter.WriteLine(string? text) -> void
+Axiotypic.Content.ContentWriter.WriteLineFormat(System.FormattableString! text) -> void
+Axiotypic.Content.ContentWriterHandler
+Axiotypic.Content.ContentWriterHandler.AppendFormatted<T>(T value, int alignment = 0, string? format = null) -> void
+Axiotypic.Content.ContentWriterHandler.AppendLiteral(string! value) -> void
+Axiotypic.Content.ContentWriterHandler.ContentWriterHandler() -> void
+Axiotypic.Content.ContentWriterHandler.ContentWriterHandler(int literalLength, int formattedCount, Axiotypic.Content.ContentWriter! writer) -> void
+Axiotypic.Content.HeadingBlock
+Axiotypic.Content.HeadingBlock.HeadingBlock(int level, Axiotypic.Content.BlockTextHandler text) -> void
+Axiotypic.Content.HeadingBlock.HeadingBlock(int level, Axiotypic.Content.RichText! text) -> void
+Axiotypic.Content.HeadingBlock.Level.get -> int
+Axiotypic.Content.HeadingBlock.Text.get -> Axiotypic.Content.RichText!
+Axiotypic.Content.IContentSource
+Axiotypic.Content.IContentSource.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ImageBlock
+Axiotypic.Content.ImageBlock.Data.get -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ImageBlock.Data.init -> void
+Axiotypic.Content.ImageBlock.Description.get -> string!
+Axiotypic.Content.ImageBlock.ImageBlock(string! description, Axiotypic.Content.ImageSource! source) -> void
+Axiotypic.Content.ImageBlock.Source.get -> Axiotypic.Content.ImageSource!
+Axiotypic.Content.ImageBlock.Title.get -> string?
+Axiotypic.Content.ImageBlock.Title.init -> void
+Axiotypic.Content.ImageSource
+Axiotypic.Content.ImageSource.MediaType.get -> string!
+Axiotypic.Content.ImageSource.WriteTo(System.IO.Stream! output) -> void
+Axiotypic.Content.ListBlock
+Axiotypic.Content.ListBlock.Items.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.RichText!>
+Axiotypic.Content.ListBlock.Kind.get -> Axiotypic.Content.ListKind
+Axiotypic.Content.ListBlock.ListBlock(Axiotypic.Content.ListKind kind, params Axiotypic.Content.RichText![]! items) -> void
+Axiotypic.Content.ListKind
+Axiotypic.Content.ListKind.Bulleted = 0 -> Axiotypic.Content.ListKind
+Axiotypic.Content.ListKind.Numbered = 1 -> Axiotypic.Content.ListKind
+Axiotypic.Content.OmittedRows
+Axiotypic.Content.OmittedRows.<Clone>$() -> Axiotypic.Content.OmittedRows!
+Axiotypic.Content.OmittedRows.Count.get -> long
+Axiotypic.Content.OmittedRows.Count.init -> void
+Axiotypic.Content.OmittedRows.Deconstruct(out int Index, out long Count) -> void
+Axiotypic.Content.OmittedRows.Equals(Axiotypic.Content.OmittedRows? other) -> bool
+Axiotypic.Content.OmittedRows.Index.get -> int
+Axiotypic.Content.OmittedRows.Index.init -> void
+Axiotypic.Content.OmittedRows.OmittedRows(int Index, long Count) -> void
+Axiotypic.Content.OptionsTextHandler
+Axiotypic.Content.OptionsTextHandler.AppendFormatted<T>(T value, int alignment = 0, string? format = null) -> void
+Axiotypic.Content.OptionsTextHandler.AppendLiteral(string! value) -> void
+Axiotypic.Content.OptionsTextHandler.OptionsTextHandler() -> void
+Axiotypic.Content.OptionsTextHandler.OptionsTextHandler(int literalLength, int formattedCount, Axiotypic.Content.ContentOptions! options) -> void
+Axiotypic.Content.ParagraphBlock
+Axiotypic.Content.ParagraphBlock.Lines.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.RichText!>
+Axiotypic.Content.ParagraphBlock.ParagraphBlock(Axiotypic.Content.BlockTextHandler text) -> void
+Axiotypic.Content.ParagraphBlock.ParagraphBlock(Axiotypic.Content.RichText! text) -> void
+Axiotypic.Content.RawBlock
+Axiotypic.Content.RawBlock.Markup.get -> string!
+Axiotypic.Content.RawBlock.MediaType.get -> string!
+Axiotypic.Content.RawBlock.Otherwise.get -> Axiotypic.Content.RichContent!
+Axiotypic.Content.RawBlock.RawBlock(string! mediaType, string! markup, Axiotypic.Content.RichContent! otherwise) -> void
+Axiotypic.Content.RichContent
+Axiotypic.Content.RichContent.Add(Axiotypic.Content.RichContent! content) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.RichContent.Add(params Axiotypic.Content.Block![]! blocks) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.RichContent.Blocks.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.Block!>
+Axiotypic.Content.RichContent.Nest(int level = 1) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.RichText
+Axiotypic.Content.RichText.Runs.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.TextRun!>
+Axiotypic.Content.RunStyle
+Axiotypic.Content.RunStyle.Code = 3 -> Axiotypic.Content.RunStyle
+Axiotypic.Content.RunStyle.Emphasis = 2 -> Axiotypic.Content.RunStyle
+Axiotypic.Content.RunStyle.Plain = 0 -> Axiotypic.Content.RunStyle
+Axiotypic.Content.RunStyle.Strong = 1 -> Axiotypic.Content.RunStyle
+Axiotypic.Content.TableBlock
+Axiotypic.Content.TableBlock.CanDropColumns.get -> bool
+Axiotypic.Content.TableBlock.CanDropColumns.init -> void
+Axiotypic.Content.TableBlock.Columns.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.TableHeading!>
+Axiotypic.Content.TableBlock.EmptyText.get -> Axiotypic.Content.RichText?
+Axiotypic.Content.TableBlock.EmptyText.init -> void
+Axiotypic.Content.TableBlock.Notes.get -> System.Collections.Immutable.ImmutableArray<Axiotypic.Content.RichText!>
+Axiotypic.Content.TableBlock.Notes.init -> void
+Axiotypic.Content.TableBlock.Omitted.get -> Axiotypic.Content.OmittedRows?
+Axiotypic.Content.TableBlock.Omitted.init -> void
+Axiotypic.Content.TableBlock.RoundedDigits.get -> int?
+Axiotypic.Content.TableBlock.RoundedDigits.init -> void
+Axiotypic.Content.TableBlock.Rows.get -> System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<Axiotypic.Content.RichText!>>
+Axiotypic.Content.TableBlock.TableBlock(Axiotypic.Content.TableBlock! table) -> void
+Axiotypic.Content.TableBlock.TableBlock(System.Collections.Generic.IEnumerable<Axiotypic.Content.TableHeading!>! columns, System.Collections.Generic.IEnumerable<System.Collections.Generic.IEnumerable<Axiotypic.Content.RichText!>!>! rows) -> void
+Axiotypic.Content.TableBlock.Title.get -> Axiotypic.Content.RichText?
+Axiotypic.Content.TableBlock.Title.init -> void
+Axiotypic.Content.TableHeading
+Axiotypic.Content.TableHeading.<Clone>$() -> Axiotypic.Content.TableHeading!
+Axiotypic.Content.TableHeading.Alignment.get -> Axiotypic.Content.CellAlignment
+Axiotypic.Content.TableHeading.Alignment.init -> void
+Axiotypic.Content.TableHeading.Deconstruct(out Axiotypic.Content.RichText! Text, out Axiotypic.Content.CellAlignment Alignment) -> void
+Axiotypic.Content.TableHeading.Equals(Axiotypic.Content.TableHeading? other) -> bool
+Axiotypic.Content.TableHeading.TableHeading(Axiotypic.Content.RichText! Text, Axiotypic.Content.CellAlignment Alignment = Axiotypic.Content.CellAlignment.Start) -> void
+Axiotypic.Content.TableHeading.Text.get -> Axiotypic.Content.RichText!
+Axiotypic.Content.TableHeading.Text.init -> void
+Axiotypic.Content.TextContentWriter
+Axiotypic.Content.TextContentWriter.TextContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options = null) -> void
+Axiotypic.Content.TextRun
+Axiotypic.Content.TextRun.<Clone>$() -> Axiotypic.Content.TextRun!
+Axiotypic.Content.TextRun.Deconstruct(out string! Text, out Axiotypic.Content.RunStyle Style, out System.Uri? Target) -> void
+Axiotypic.Content.TextRun.Equals(Axiotypic.Content.TextRun? other) -> bool
+Axiotypic.Content.TextRun.Style.get -> Axiotypic.Content.RunStyle
+Axiotypic.Content.TextRun.Style.init -> void
+Axiotypic.Content.TextRun.Target.get -> System.Uri?
+Axiotypic.Content.TextRun.Target.init -> void
+Axiotypic.Content.TextRun.Text.get -> string!
+Axiotypic.Content.TextRun.Text.init -> void
+Axiotypic.Content.TextRun.TextRun(string! Text, Axiotypic.Content.RunStyle Style = Axiotypic.Content.RunStyle.Plain, System.Uri? Target = null) -> void
+override Axiotypic.Content.ContentOptions.Equals(object? obj) -> bool
+override Axiotypic.Content.ContentOptions.GetHashCode() -> int
+override Axiotypic.Content.ContentOptions.ToString() -> string!
+override Axiotypic.Content.OmittedRows.Equals(object? obj) -> bool
+override Axiotypic.Content.OmittedRows.GetHashCode() -> int
+override Axiotypic.Content.OmittedRows.ToString() -> string!
+override Axiotypic.Content.RichContent.ToString() -> string!
+override Axiotypic.Content.RichText.ToString() -> string!
+override Axiotypic.Content.TableHeading.Equals(object? obj) -> bool
+override Axiotypic.Content.TableHeading.GetHashCode() -> int
+override Axiotypic.Content.TableHeading.ToString() -> string!
+override Axiotypic.Content.TextRun.Equals(object? obj) -> bool
+override Axiotypic.Content.TextRun.GetHashCode() -> int
+override Axiotypic.Content.TextRun.ToString() -> string!
+override sealed Axiotypic.Content.Block.ToString() -> string!
+static Axiotypic.Content.ContentFormatters.Empty.get -> Axiotypic.Content.ContentFormatters!
+static Axiotypic.Content.ContentOptions.Default.get -> Axiotypic.Content.ContentOptions!
+static Axiotypic.Content.ContentOptions.operator !=(Axiotypic.Content.ContentOptions? left, Axiotypic.Content.ContentOptions? right) -> bool
+static Axiotypic.Content.ContentOptions.operator ==(Axiotypic.Content.ContentOptions? left, Axiotypic.Content.ContentOptions? right) -> bool
+static Axiotypic.Content.ImageSource.Png(System.Action<System.IO.Stream!>! write) -> Axiotypic.Content.ImageSource!
+static Axiotypic.Content.ImageSource.Svg(System.Action<System.IO.Stream!>! write) -> Axiotypic.Content.ImageSource!
+static Axiotypic.Content.OmittedRows.operator !=(Axiotypic.Content.OmittedRows? left, Axiotypic.Content.OmittedRows? right) -> bool
+static Axiotypic.Content.OmittedRows.operator ==(Axiotypic.Content.OmittedRows? left, Axiotypic.Content.OmittedRows? right) -> bool
+static Axiotypic.Content.RichContent.Create(params Axiotypic.Content.Block![]! blocks) -> Axiotypic.Content.RichContent!
+static Axiotypic.Content.RichContent.Empty.get -> Axiotypic.Content.RichContent!
+static Axiotypic.Content.RichText.Add(Axiotypic.Content.RichText! left, Axiotypic.Content.RichText! right) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Code(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Emphasis(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Empty.get -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.FromRuns(params Axiotypic.Content.TextRun![]! runs) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.FromString(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.implicit operator Axiotypic.Content.RichText!(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Link(string! text, System.Uri! target) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.operator +(Axiotypic.Content.RichText! left, Axiotypic.Content.RichText! right) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.RichText.Strong(string! text) -> Axiotypic.Content.RichText!
+static Axiotypic.Content.TableBlock.Create<TRow>(Axiotypic.Content.ContentOptions! options, System.Collections.Generic.IEnumerable<TRow>! rows, params Axiotypic.Content.ContentColumn<TRow>![]! columns) -> Axiotypic.Content.TableBlock!
+static Axiotypic.Content.TableHeading.operator !=(Axiotypic.Content.TableHeading? left, Axiotypic.Content.TableHeading? right) -> bool
+static Axiotypic.Content.TableHeading.operator ==(Axiotypic.Content.TableHeading? left, Axiotypic.Content.TableHeading? right) -> bool
+static Axiotypic.Content.TextContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
+static Axiotypic.Content.TextRun.operator !=(Axiotypic.Content.TextRun? left, Axiotypic.Content.TextRun? right) -> bool
+static Axiotypic.Content.TextRun.operator ==(Axiotypic.Content.TextRun? left, Axiotypic.Content.TextRun? right) -> bool
+virtual Axiotypic.Content.ContentWriter.WriteEnd() -> void

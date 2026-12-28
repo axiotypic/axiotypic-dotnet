@@ -17,6 +17,21 @@ if Seq.length trace.Rows <> 20 then failwith "Expected one prediction per retain
 let draws = model.SamplePrior(10, 689UL)
 printfn "%s" (draws.Summary().ToString())
 
+// Keyed paired contributions must remain usable without the optional figure adapter.
+let target = ObservationTarget("y", ReadOnlySpan [| "a"; "b" |], "measurement", "known age")
+let score noise =
+    let fitModel = Model()
+    let mean = fitModel.Parameter("mu", Normal(0., 1.))
+    fitModel.Observe("y", Normal(mean, Expr.FromDouble noise), [| 1.; 2. |])
+    fitModel.IdentifyObservations target
+    let fit = fitModel.Sample(NutsOptions(716UL, Chains = 2, Warmup = 50, Draws = 50))
+    fitModel.LogLikelihood(fit, "y").Loo()
+
+let comparison = ModelComparison.Compare(score 1., score 2.)
+let rows = comparison.ByUnit<float>(readOnlyDict [ "b", 5.; "a", 5. ])
+if rows.Count <> 2 then failwith "Lost a tied observation."
+printfn "%d paired rows" rows.Count
+
 for assembly in AppDomain.CurrentDomain.GetAssemblies() do
     let name = assembly.GetName().Name |> nonNull
     for family in [ "Axiotypic.Plot"; "Axiotypic.Drawing"; "Axiotypic.Typography" ] do

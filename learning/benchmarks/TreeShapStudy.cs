@@ -11,19 +11,23 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Axiotypic.Learning;
 using Axiotypic.Learning.Explainability;
 using Axiotypic.Learning.Trees;
 
 // Each method and shape gets a fresh process. Read memory before checking against the other methods.
-(int Width, int Depth, int Trees, int References)[] cases =
+(int Width, int Depth, int Trees, int References, bool Fitted)[] cases =
 [
-    (2, 2, 1, 16),
-    (8, 2, 1, 16),
-    (8, 6, 1, 16),
-    (8, 2, 16, 16),
-    (8, 6, 16, 16),
-    (8, 6, 16, 64),
-    (64, 6, 16, 64),
+    (2, 2, 1, 16, false),
+    (8, 2, 1, 16, false),
+    (8, 6, 1, 16, false),
+    (8, 2, 16, 16, false),
+    (8, 6, 16, 16, false),
+    (8, 6, 16, 64, false),
+    (64, 6, 16, 64, false),
+    (2, 6, 1, 16, true),
+    (8, 6, 16, 16, true),
+    (1, 1, 16, 64, false),
 ];
 
 if (args.Length == 0)
@@ -57,14 +61,15 @@ if (args.Length == 0)
     return 0;
 }
 
-var (width, depth, trees, references) = cases[int.Parse(args[0], CultureInfo.InvariantCulture)];
-var (model, reference, queries) = TreeShapWorkload.Create(width, depth, trees, references);
+var (width, depth, trees, references, fitted) = cases[int.Parse(args[0], CultureInfo.InvariantCulture)];
+var (model, reference, queries) = TreeShapWorkload.Create(width, depth, trees, references, fitted);
 var name = args[1];
 var limits = new ShapLimits();
+var treeLimits = new TreeShapLimits();
 const double tolerance = 1e-11;
 using var current = Process.GetCurrentProcess();
 var begin = Stopwatch.GetTimestamp();
-var result = Explain(limits);
+var result = Explain(model, limits, treeLimits);
 var first = Stopwatch.GetElapsedTime(begin).TotalMicroseconds;
 var firstPeak = Memory.PeakBytes();
 
@@ -79,22 +84,34 @@ var samples = Enumerable.Range(0, 7).Select(_ => Batch()).ToArray();
 var time = samples.Select(x => x.Elapsed).Order().ElementAt(3) / calls;
 var cpu = samples.Select(x => x.Cpu).Order().ElementAt(3) / calls;
 var peak = Memory.PeakBytes();
-var general = result as ShapResult;
-var specialized = result as InterventionalTreeShap;
-var scores = general?.EvaluationCount ?? references + queries.Lengths[0];
-var visits = scores * trees * (depth + 1) + (specialized?.NodeVisits ?? 0);
+var scores = result.EvaluationCount;
+var visits = result.NodeVisits;
+if (name != "Tree")
+{
+    if (fitted)
+    {
+        var counter = new TreeShapWorkload.VisitCounter(model);
+        Explain(counter, limits, treeLimits);
+        visits = counter.Visits;
+    }
+    else
+    {
+        visits = scores * trees * (depth + 1);
+    }
+}
+
 var bytes = ArrayBudget();
 var (baselineError, largestError) = Compare();
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{width} {depth} {trees} {references} {name} {first:F2} {time:F2} {cpu:F2} {firstPeak} {peak} " +
+    $"{(fitted ? "Fitted" : "Complete")} {width} {depth} {trees} {references} {name} {first:F2} {time:F2} {cpu:F2} {firstPeak} {peak} " +
     $"{bytes} {scores} {visits} {baselineError:E3} {largestError:E3}"));
 return 0;
 
-object Explain(ShapLimits budget) => name switch
+ShapResult Explain(IRegressionModel predictor, ShapLimits budget, TreeShapLimits treeBudget) => name switch
 {
-    "Tree" => InterventionalTreeShap.Explain(model, reference, queries),
-    "Exact" => Shap.Exact(model, reference, queries, limits: budget),
-    "Permutation" => Shap.Permutation(model, reference, queries, pairs: 8, seed: 42, limits: budget),
+    "Tree" => TreeShap.Exact(predictor, reference, queries, treeBudget),
+    "Exact" => Shap.Exact(predictor, reference, queries, limits: budget),
+    "Permutation" => Shap.Permutation(predictor, reference, queries, pairs: 8, seed: 42, limits: budget),
     _ => throw new ArgumentException("Expected Tree, Exact or Permutation.", nameof(args)),
 };
 
@@ -104,7 +121,7 @@ object Explain(ShapLimits budget) => name switch
     var start = Stopwatch.GetTimestamp();
     for (var i = 0; i < calls; i++)
     {
-        Explain(limits);
+        Explain(model, limits, treeLimits);
     }
 
     var elapsed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -114,12 +131,6 @@ object Explain(ShapLimits budget) => name switch
 
 long ArrayBudget()
 {
-    if (specialized is not null)
-    {
-        // Reference scores, predictions, contributions and one source tag per column.
-        return sizeof(double) * (references + specialized.Predictions.Length + specialized.Values.Length) + width;
-    }
-
     // Find the smallest accepted array budget. Only MaxBytes changes after a successful call.
     long low = 0, high = limits.MaxBytes;
     while (high - low > 1)
@@ -127,7 +138,7 @@ long ArrayBudget()
         var middle = low + (high - low) / 2;
         try
         {
-            Explain(limits with { MaxBytes = middle });
+            Explain(model, limits with { MaxBytes = middle }, treeLimits with { MaxBytes = middle });
             high = middle;
         }
         catch (NotSupportedException)
@@ -141,23 +152,27 @@ long ArrayBudget()
 
 (double Baseline, double Contribution) Compare()
 {
-    // At 64 columns enumeration is infeasible. Use the prototype to assess sampling there.
+    // At 64 columns enumeration is infeasible. Use exact TreeSHAP to assess sampling there.
     var exact = width <= 8 ? Shap.Exact(model, reference, queries) : null;
-    var tree = exact is null && general is not null ? InterventionalTreeShap.Explain(model, reference, queries) : null;
-    var baseline = general?.BaseValue ?? specialized!.BaseValue;
+    var tree = exact is null && name != "Tree" ? TreeShap.Exact(model, reference, queries) : null;
+    var baseline = result.BaseValue;
     var difference = Math.Abs(baseline - (exact?.BaseValue ?? model.Predict(reference).Average()));
     var predictions = model.Predict(queries);
     double largest = 0;
     for (var row = 0; row < predictions.Length; row++)
     {
+        if (predictions[row] != result.Predictions[row])
+        {
+            throw new InvalidOperationException("The predicted values differ.");
+        }
+
         var total = baseline;
         for (var column = 0; column < width; column++)
         {
-            var index = row * width + column;
-            var value = general is null ? specialized!.Values[index] : general.Values[row, column];
+            var value = result.Values[row, column];
             if (exact is not null || tree is not null)
             {
-                var expected = exact is null ? tree!.Values[index] : exact.Values[row, column];
+                var expected = exact is null ? tree!.Values[row, column] : exact.Values[row, column];
                 largest = Math.Max(largest, Math.Abs(value - expected));
             }
 

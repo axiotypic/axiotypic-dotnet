@@ -14,6 +14,7 @@ Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.Layout() -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture) -> Axiotypic.Plot.PlotLayout!
+Axiotypic.Plot.Figure.Layout(System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.PanelKeys.get -> System.Collections.Immutable.ImmutableArray<string!>
 Axiotypic.Plot.Figure.ReplaceLayer(string! panelKey, string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.Rows.get -> int
@@ -30,7 +31,9 @@ Axiotypic.Plot.PlotScale.FromPositionUtc(double position) -> System.DateTimeOffs
 Axiotypic.Plot.PlotScale.ToPosition(System.DateTime value) -> double
 Axiotypic.Plot.PlotScale.ToPosition(System.DateTimeOffset value) -> double
 Axiotypic.Plot.PreparedFigure.GetTable(string! panelKey, string! key) -> Axiotypic.Plot.PreparedTable!
+Axiotypic.Plot.PreparedFigure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.PreparedFigure.TryGetTable(string! panelKey, string! key, out Axiotypic.Plot.PreparedTable? table) -> bool
+Axiotypic.Plot.PreparedFigure.TryLayout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PlotLayout? layout, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 static Axiotypic.Plot.Axis.Log10() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Log10<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!

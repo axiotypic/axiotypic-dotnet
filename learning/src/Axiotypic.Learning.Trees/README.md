@@ -193,3 +193,55 @@ same predictions. The file does not hold the training rows, but it holds numbers
 
 So the file says `derived` under [training data](../../../docs/saved-files.md#training-data), and `TrainingData`
 reports it. Treat such a file with the care that the training data need. It leaves out the early stopping report.
+
+## Explain a prediction with TreeSHAP
+
+Why does the [two-tree model](#boost-many-trees) predict 8.75 for the last row? It predicts 5 on average over
+the four rows in `x`. Its only input explains the difference of +3.75. For the first row that same input contributes
+-3.75. Continue the example above with the fitted `model` and `x`.
+
+```csharp
+var rows = Tensor.Create<double>([1, 4], [2, 1]);
+var result = TreeShap.Exact(model, x, rows);
+var start = result.BaseValue;          // 5
+var first = result.GetValues(0)[0];    // -3.75
+var last = result.GetValues(1)[0];     // +3.75
+```
+
+```fsharp
+let rows = Tensor.Create([| 1.; 4. |], ReadOnlySpan<nativeint>([| 2n; 1n |]))
+let result = TreeShap.Exact(model, x, rows)
+let start = result.BaseValue          // 5
+let first = result.GetValues(0)[0]    // -3.75
+let last = result.GetValues(1)[0]     // +3.75
+```
+
+Choose reference rows that describe the population you want to compare with. TreeSHAP gives each row equal
+weight. For a given set of columns it takes those values from the query and keeps the others together in one
+reference row at a time. Repeated cuts on a column always use the same row. A value equal to the cut goes left.
+A missing value follows the direction the tree learned.
+
+`TreeShap.Exact` accepts a `RegressionTreeModel` or `BoostedTreesRegressionModel`, including a loaded ensemble.
+It returns a `ShapResult` with method `ShapMethod.Tree` and one signed change per column in prediction units.
+Add the changes to `BaseValue` to recover `Predictions[row]` up to rounding. The boosting start enters the
+prediction and the reference mean once. It cancels in the changes. You can use the result with
+[`ShapPlot.FromDense`](../Axiotypic.Learning.Explainability.Plot/README.md#read-the-numbers).
+
+### Choose a method and a budget
+
+- Use [`Shap.Exact`](../Axiotypic.Learning.Explainability/README.md) for a few inputs. With just one, the difference
+  between the prediction and the reference mean is the entire answer.
+- Try `TreeShap.Exact` for repeated explanations when enumerating all subsets costs too much. It walks the
+  trees for each query and reference pair. More reference rows mean more walks. See the
+  [time, memory and accuracy measurements](../../benchmarks/TreeShap.md).
+- Use the general methods for a fitted pipeline or to treat a group of columns as one input.
+  `Shap.Permutation` estimates changes from a fixed number of paired orders when exact work exceeds your budget.
+
+`EvaluationCount` counts each reference and query row once. `BatchCount` is zero because TreeSHAP reads the
+nodes directly. `NodeVisits` counts every split and leaf read for those predictions and for the paired walks.
+In this example there are six evaluations and 64 node visits.
+
+`TreeShapLimits` defaults to ten million evaluations, one hundred million node visits and 64 MiB of array
+data. The byte limit covers results, sums, source choices and the traversal stack. It excludes array headers,
+the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`.
+A cancellation token can stop the work within a long walk. Neither case returns a partial explanation.

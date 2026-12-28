@@ -1,0 +1,361 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Content;
+
+/// <summary>
+/// Writes text, tables, figures and any <see cref="IContentSource"/> to a <see cref="TextWriter"/>. The derived class chooses the
+/// format.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>Lines.</b> <c>Write</c> adds to the current line and <c>WriteLine</c> ends it. The lines form one paragraph.
+/// <see cref="WriteLine()"/> on an empty line starts another paragraph, and so does a heading, a table or any other block. The
+/// writer keeps a line until it ends.
+/// </para>
+/// <para>
+/// <b>Escaping.</b> Text shows as it is in every format, so <c>Write("&lt;b&gt;")</c> shows <c>&lt;b&gt;</c>. Only a
+/// <see cref="RawBlock"/> writes markup. A line break in a string that you give to <c>Write</c>, or in your own part of an
+/// interpolated string, ends the line. One inside a value or a <see cref="RichText"/> shows as an escape.
+/// </para>
+/// <para>
+/// <b>The end.</b> <see cref="Dispose"/> ends the document. It leaves the output open unless <see cref="CloseOutput"/> is
+/// <see langword="true"/>.
+/// </para>
+/// <para>An instance is not safe for use by several threads at once.</para>
+/// </remarks>
+#pragma warning disable CA1063 // A derived class writes its end in WriteEnd. This class keeps the order: end, flush, close.
+public abstract class ContentWriter : IDisposable
+{
+    private readonly List<TextRun> _line = [];
+    private readonly List<RichText> _paragraph = [];
+    private int _level;
+    private bool _isInParagraph;
+    private bool _isDisposed;
+
+    /// <param name="output">Gets the text. Its <see cref="TextWriter.NewLine"/> ends each line.</param>
+    /// <param name="options">The culture and the limits, or <see langword="null"/> for the default.</param>
+    protected ContentWriter(TextWriter output, ContentOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        (Output, Options) = (output, options ?? ContentOptions.Default);
+    }
+
+    /// <summary>The culture, the limits and the formatters.</summary>
+    public ContentOptions Options { get; }
+
+    /// <summary>
+    /// Whether <see cref="Dispose"/> also closes the output. The default is <see langword="false"/>, because whoever creates an
+    /// output closes it. Set it when you create the output in the same line.
+    /// </summary>
+    public bool CloseOutput { get; init; }
+
+    /// <summary>Gets the text.</summary>
+    protected TextWriter Output { get; }
+
+    /// <summary>Adds text to the line. Each line break in it ends a line.</summary>
+    /// <param name="text">The text. A <see langword="null"/> writes nothing.</param>
+    public void Write(string? text)
+    {
+        ThrowIfDisposed();
+        Append(text ?? "");
+    }
+
+    /// <summary>Adds text with styles or links to the line.</summary>
+    /// <param name="text">The text.</param>
+    public void Write(RichText text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfDisposed();
+        _line.AddRange(text.Runs);
+    }
+
+    /// <summary>
+    /// Writes any value. Text, a number or a date joins the line. A value that describes itself, or that has a formatter, starts
+    /// on its own, with its headings below the last one from <c>WriteHeading</c>.
+    /// </summary>
+    /// <param name="value">The value. A <see langword="null"/> writes nothing.</param>
+    /// <remarks>Nothing is written if the value cannot give its content.</remarks>
+    public void Write(object? value) => _ = WriteValue(value);
+
+    /// <summary>Adds an interpolated string to the line, with its values in the culture of the <see cref="Options"/>.</summary>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    public void Write([InterpolatedStringHandlerArgument("")] ContentWriterHandler text)
+    {
+        ThrowIfDisposed();
+        Append(text.Parts);
+    }
+
+    /// <summary>Does the same as <see cref="Write(ContentWriterHandler)"/> for F#, which has no interpolated string handlers.</summary>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    public void WriteFormat(FormattableString text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ThrowIfDisposed();
+        Append(CompositeText.Parse(text, Options));
+    }
+
+    /// <summary>Ends the line. If the line is empty, this ends the paragraph.</summary>
+    public void WriteLine()
+    {
+        ThrowIfDisposed();
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(string?)"/>
+    /// <remarks>This then ends the line.</remarks>
+    public void WriteLine(string? text)
+    {
+        Write(text);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(RichText)"/>
+    /// <remarks>This then ends the line.</remarks>
+    public void WriteLine(RichText text)
+    {
+        Write(text);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="Write(object?)"/>
+    /// <remarks>This then ends the line, if the value joined one. Nothing is written if the value cannot give its content.</remarks>
+    public void WriteLine(object? value)
+    {
+        if (WriteValue(value))
+        {
+            EndLine();
+        }
+    }
+
+    /// <inheritdoc cref="Write(ContentWriterHandler)"/>
+    /// <remarks>This then ends the line.</remarks>
+    public void WriteLine([InterpolatedStringHandlerArgument("")] ContentWriterHandler text)
+    {
+        Write(text);
+        EndLine();
+    }
+
+    /// <inheritdoc cref="WriteFormat"/>
+    /// <remarks>This then ends the line.</remarks>
+    public void WriteLineFormat(FormattableString text)
+    {
+        WriteFormat(text);
+        EndLine();
+    }
+
+    /// <summary>Writes a heading. The headings of each value that follows go below it.</summary>
+    /// <param name="level">The level, from 1 to 6.</param>
+    /// <param name="text">The text.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
+    public void WriteHeading(int level, RichText text) => WriteBlock(new HeadingBlock(level, text));
+
+    /// <summary>Writes a heading. The headings of each value that follows go below it.</summary>
+    /// <param name="level">The level, from 1 to 6.</param>
+    /// <param name="text">The interpolated string, with its values in the culture of the <see cref="Options"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The level is not from 1 to 6.</exception>
+    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    [OverloadResolutionPriority(1)]
+    public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text) =>
+        WriteHeading(level, text.ToText());
+
+    /// <summary>
+    /// Writes a block as it is. A heading keeps its level, as one from <c>WriteHeading</c> does. To nest the headings of a value
+    /// below your own, use <see cref="Write(object?)"/>.
+    /// </summary>
+    /// <param name="block">The block.</param>
+    public void WriteBlock(Block block)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        ThrowIfDisposed();
+        EndParagraph();
+        if (block is HeadingBlock heading)
+        {
+            _level = heading.Level;
+        }
+
+        WriteCore(block);
+    }
+
+    /// <summary>
+    /// Ends the document and flushes the output. It closes the output only if <see cref="CloseOutput"/> is
+    /// <see langword="true"/>, and then also if writing the end fails. A second call does nothing.
+    /// </summary>
+    public void Dispose()
+    {
+        if (_isDisposed)
+        {
+            return;
+        }
+
+        try
+        {
+            EndParagraph();
+            WriteEnd();
+            Output.Flush();
+        }
+        catch
+        {
+            CloseAfterError();
+            throw;
+        }
+        finally
+        {
+            _isDisposed = true;
+        }
+
+        if (CloseOutput)
+        {
+            Output.Dispose();
+        }
+
+        GC.SuppressFinalize(this);
+    }
+#pragma warning restore CA1063
+
+    /// <summary>Writes one block. No paragraph is open, and the block has its final heading level.</summary>
+    /// <param name="block">
+    /// The block. For a <see cref="RawBlock"/> of another format, write the blocks in <see cref="RawBlock.Otherwise"/>.
+    /// </param>
+    protected abstract void WriteCore(Block block);
+
+    /// <summary>Writes what ends the document, such as the end of a page. <see cref="Dispose"/> calls it once.</summary>
+    protected virtual void WriteEnd()
+    {
+    }
+
+    /// <summary>
+    /// Writes a line of a paragraph as soon as the line ends, so that a reader sees it at once. This implementation keeps the
+    /// lines and gives the whole paragraph to <see cref="WriteCore"/>.
+    /// </summary>
+    /// <param name="line">The line, which is not empty.</param>
+    /// <param name="isFirst">Whether the line starts a paragraph.</param>
+    private protected virtual void WriteParagraphLine(RichText line, bool isFirst) => _paragraph.Add(line);
+
+    /// <summary>Writes what ends a paragraph, after its last line.</summary>
+    private protected virtual void WriteParagraphEnd()
+    {
+        WriteCore(new ParagraphBlock([.. _paragraph]));
+        _paragraph.Clear();
+    }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_isDisposed, this);
+
+    /// <summary>Writes a value, and says whether it joined the line.</summary>
+    private bool WriteValue(object? value)
+    {
+        ThrowIfDisposed();
+        if (value is null)
+        {
+            return true;
+        }
+
+        if (!Options.TryDescribe(value, out var content))
+        {
+            content = Options.GetText(value);
+            if (content.Blocks is [ParagraphBlock paragraph])
+            {
+                Append(paragraph.Lines);
+                return true;
+            }
+        }
+
+        if (content.Blocks.IsEmpty)
+        {
+            return false;
+        }
+
+        EndParagraph();
+        foreach (var block in content.Nest(_level).Blocks)
+        {
+            WriteCore(block);
+        }
+
+        return false;
+    }
+
+    private void Append(IReadOnlyList<LinePart> parts)
+    {
+        foreach (var part in parts)
+        {
+            if (part.IsLiteral)
+            {
+                Append(part.Text.ToString());
+            }
+            else
+            {
+                _line.AddRange(part.Text.Runs);
+            }
+        }
+    }
+
+    private void Append(string text) => Append(LineBreaks.Split(text).Select(RichText.FromString));
+
+    /// <summary>Adds the first text to the line, and starts a line for each one after it.</summary>
+    private void Append(IEnumerable<RichText> lines)
+    {
+        var isFirst = true;
+        foreach (var line in lines)
+        {
+            if (!isFirst)
+            {
+                EndLine();
+            }
+
+            _line.AddRange(line.Runs);
+            isFirst = false;
+        }
+    }
+
+    private void EndLine()
+    {
+        var line = RichText.Join(_line);
+        _line.Clear();
+        if (line.Runs.IsEmpty)
+        {
+            EndParagraph();
+            return;
+        }
+
+        var isFirst = !_isInParagraph;
+        _isInParagraph = true;
+        WriteParagraphLine(line, isFirst);
+    }
+
+    private void EndParagraph()
+    {
+        if (_line.Count > 0)
+        {
+            EndLine();
+        }
+
+        if (_isInParagraph)
+        {
+            _isInParagraph = false;
+            WriteParagraphEnd();
+        }
+    }
+
+    /// <summary>Closes the output after another error, which is the one that the caller must see.</summary>
+    private void CloseAfterError()
+    {
+        if (!CloseOutput)
+        {
+            return;
+        }
+
+        try
+        {
+            Output.Dispose();
+        }
+#pragma warning disable CA1031 // An output that failed once often fails again here, and the first error explains both.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
+    }
+}

@@ -73,7 +73,8 @@ internal static partial class PanelPainter
         ImmutableArray<Tick> xTicks,
         ImmutableArray<Tick> yTicks,
         double tickLength,
-        PlotTheme theme)
+        PlotTheme theme,
+        CancellationToken cancellationToken)
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
@@ -81,6 +82,7 @@ internal static partial class PanelPainter
 
         foreach (var layer in panel.Layers)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var color = Color(layer, theme);
             if (color.A == 0)
             {
@@ -100,7 +102,7 @@ internal static partial class PanelPainter
             }
             else if (x is not null && y is not null)
             {
-                Paint(builder, layer, area, x, y, color, theme);
+                Paint(builder, layer, area, x, y, color, theme, cancellationToken);
             }
         }
 
@@ -284,13 +286,14 @@ internal static partial class PanelPainter
     }
 
     private static void Paint(
-        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme)
+        PictureBuilder builder, PreparedLayer layer, RectD area, PlotScale x, PlotScale y, Rgba32 color, PlotTheme theme,
+        CancellationToken cancellationToken)
     {
         switch (layer.Kind)
         {
             case MarkKind.Points:
                 var symbol = Symbol(layer.Series);
-                var points = FindPoints(layer, x, y);
+                var points = FindPoints(layer, x, y, cancellationToken);
                 if (string.IsNullOrWhiteSpace(layer.Title))
                 {
                     builder.DrawSymbols(symbol, points, color);
@@ -304,23 +307,24 @@ internal static partial class PanelPainter
                 break;
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
-                builder.DrawPath(MakeLine(layer, x, y), Stroke(layer, color));
+                builder.DrawPath(MakeLine(layer, x, y, cancellationToken), Stroke(layer, color));
                 break;
             case MarkKind.RangeX:
             case MarkKind.RangeY:
-                PaintRanges(builder, layer, x, y, Stroke(layer, color));
+                PaintRanges(builder, layer, x, y, Stroke(layer, color), cancellationToken);
                 break;
             case MarkKind.Band:
-                builder.FillPath(MakeBand(layer, x, y), color);
+                builder.FillPath(MakeBand(layer, x, y, cancellationToken), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:
-                var boxes = FindRectangles(layer, x, y);
-                builder.FillPath(MakeRectangles(boxes), color);
+                var boxes = FindRectangles(layer, x, y, cancellationToken);
+                builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
                 if (boxes.Count > 0 && MakePattern(layer, area, theme, color) is { } pattern)
                 {
                     foreach (var (first, last) in boxes)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         builder.DrawPicture(pattern, Affine2D.Identity, RectD.FromCorners(first, last));
                     }
                 }
@@ -332,7 +336,8 @@ internal static partial class PanelPainter
     }
 
     /// <summary>Finds the top-left and the bottom-right corner of each rectangle that has an area on the page.</summary>
-    private static List<(PointD First, PointD Last)> FindRectangles(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static List<(PointD First, PointD Last)> FindRectangles(
+        PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
     {
         var boxes = new List<(PointD First, PointD Last)>();
         var halfWidth = ExactNumber.FromDecimal(0.4m);
@@ -341,6 +346,7 @@ internal static partial class PanelPainter
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var first = channels[0].ReadExact(row);
                 var bars = layer.Kind == MarkKind.Bars;
                 var a = x.Clamped(bars ? first - halfWidth : first);
@@ -362,11 +368,12 @@ internal static partial class PanelPainter
     }
 
     // All contours have the same winding. One fill avoids seams between adjacent bins.
-    private static Path2D MakeRectangles(List<(PointD First, PointD Last)> boxes)
+    private static Path2D MakeRectangles(List<(PointD First, PointD Last)> boxes, CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
         foreach (var (first, last) in boxes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             path.MoveTo(new(first.X, last.Y));
             path.LineTo(first);
             path.LineTo(new(last.X, first.Y));
@@ -378,7 +385,7 @@ internal static partial class PanelPainter
     }
 
     // A point on a limit is drawn whole. A point outside the limits is not drawn, even if its disc would reach inside.
-    private static ReadOnlySpan<PointD> FindPoints(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static ReadOnlySpan<PointD> FindPoints(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
     {
         var points = new PointD[layer.Runs.Sum(static run => run.Length)];
         var count = 0;
@@ -386,6 +393,7 @@ internal static partial class PanelPainter
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 // Preparation puts x first and y second.
                 if (x.Place(layer.Channels[0], row, out var left) == 0 && y.Place(layer.Channels[1], row, out var top) == 0)
                 {
@@ -398,7 +406,8 @@ internal static partial class PanelPainter
     }
 
     // Each row stands alone. Cut the stem at the limits, keeping caps only at the original endpoints.
-    private static void PaintRanges(PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke)
+    private static void PaintRanges(
+        PictureBuilder builder, PreparedLayer layer, PlotScale x, PlotScale y, Pen stroke, CancellationToken cancellationToken)
     {
         const double HalfCap = 4;
         var horizontal = layer.Kind == MarkKind.RangeX;
@@ -410,6 +419,7 @@ internal static partial class PanelPainter
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (positions.Place(layer.Channels[0], row, out var at) != 0)
                 {
                     continue;
@@ -478,7 +488,7 @@ internal static partial class PanelPainter
     /// <remarks>
     /// The line is cut before anything is rounded. A row can be so far outside the limits that it has no position.
     /// </remarks>
-    private static Path2D MakeLine(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static Path2D MakeLine(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
         foreach (var run in layer.Runs)
@@ -532,6 +542,7 @@ internal static partial class PanelPainter
 
         RowPlace Find(int row)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sideX = x.Place(layer.Channels[0], row, out var left);
             var sideY = y.Place(layer.Channels[1], row, out var top);
             return new(new(left, top), sideX, sideY);

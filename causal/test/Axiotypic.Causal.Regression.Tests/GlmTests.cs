@@ -1,0 +1,103 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Causal.Modeling;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Regression;
+
+namespace Axiotypic.Causal.Regression;
+
+public sealed class GlmTests
+{
+    [Fact]
+    public void SeparationReturnsTheOriginalDiagnosticAndKeepsTheComparison()
+    {
+        var comparison = Compare([0, 0, 1, 1], [0, 0, 1, 1]);
+        var report = comparison.Plan.Report;
+        var result = comparison.FitGlm();
+
+        var separated = Assert.IsType<Separated>(result.Fit.Value);
+        Assert.Equal(GeneralizedLinearModel.FitBinomial(comparison.Plan.Specification).Value, separated);
+        Assert.Same(comparison, result.Comparison);
+        Assert.Same(report, result.Comparison.Plan.Report);
+        Assert.True(report.Passed);
+        Assert.NotNull(report.Formula);
+        Assert.Empty(result.Summary);
+        Assert.Null(result.StandardError);
+    }
+
+    [Fact]
+    public void RankDeficiencyDoesNotFallBackToADifferentModel()
+    {
+        var comparison = Compare([0, 0, 1, 1], [0, 1, 1, 0], [1, 1, 1, 1]);
+        var result = comparison.FitGlm();
+
+        Assert.IsType<RankDeficient>(result.Fit.Value);
+        Assert.Empty(result.Summary);
+        Assert.Null(result.StandardError);
+    }
+
+    [Fact]
+    public void TheGradientUsesTheTrainingScaleAndTheProportionOfRowsInEachStratum()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var s = builder.Observed("s");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y);
+        DataFrame data = [
+            Series.Create([2, 2, 2, 2, 5, 5, 5, 5, 2, 2, 5, 5], name: "t"),
+            Series.Create([0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0], name: "y")
+        ];
+        var treatment = Formula.Continuous<int>("t", Center.Mean, Scale.By(2));
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + treatment * Formula.Continuous<int>("s"));
+        var result = question.BindOutcome(recipe, data).RequirePlan().Compare(5, 2).FitGlm();
+
+        // In the first stratum the rates are 1/4 and 1/2, in the second both are 1/2.
+        // Weight the independent cell variances by squared target shares (2/3 and 1/3).
+        double variance = (4 * (0.25 * 0.75 / 4 + 0.25 / 4) + 2 * 0.25 / 2) / 9;
+        Assert.Equal(1.0 / 3, result.Summary[0].Value, 1e-12);
+        Assert.Equal(0.5, result.Summary[1].Value, 1e-12);
+        Assert.Equal(1.0 / 6, result.Summary[2].Value, 1e-12);
+        Assert.Equal(Math.Sqrt(variance), result.StandardError!.Value, 1e-12);
+    }
+
+    [Fact]
+    public void ThePairedGradientIncludesCovarianceBetweenPredictions()
+    {
+        // Half the students in every cell pass. The baseline groups have 2 and 8 treated students out of 10.
+        // After removing the two group means, the treatment sum of squares is 2 * 8 * 2 / 10.
+        // Only the treatment derivative survives subtraction, giving variance 0.25 / 3.2.
+        var comparison = Compare(
+            [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1],
+            [0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+            [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+        var result = comparison.FitGlm();
+
+        Assert.Equal(0, result.Summary[2].Value, 1e-12);
+        Assert.Equal(Math.Sqrt(0.25 / 3.2), result.StandardError!.Value, 1e-12);
+    }
+
+    private static OutcomeComparison Compare(int[] treatment, int[] outcome, int[]? baseline = null)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var y = builder.Observed("y");
+        builder.Arrow(t, y);
+        DataFrame data = [Series.Create(treatment, name: "t"), Series.Create(outcome, name: "y")];
+        var terms = Formula.Intercept + Formula.Continuous<int>("t");
+        if (baseline is not null)
+        {
+            var s = builder.Observed("s");
+            builder.Arrow(s, t).Arrow(s, y);
+            data.Add(Series.Create(baseline, name: "s"));
+            terms += Formula.Continuous<int>("s");
+        }
+
+        var question = builder.Build().TotalEffect(t, y);
+        var recipe = Formula.Bernoulli("y").On(terms);
+        return question.BindOutcome(recipe, data).RequirePlan().Compare(1, 0);
+    }
+}
