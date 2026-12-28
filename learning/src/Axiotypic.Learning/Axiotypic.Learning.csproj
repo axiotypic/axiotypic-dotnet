@@ -8,6 +8,7 @@
   <ItemGroup>
     <!-- The rules for characters, which then do not depend on the machine. Only WordReader uses it. -->
     <PackageReference Include="Meziantou.Framework.Unicode" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
     <!-- A frame branch standardizes a private filled column in place. -->

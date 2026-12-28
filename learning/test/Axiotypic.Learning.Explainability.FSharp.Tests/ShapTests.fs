@@ -5,6 +5,7 @@ module Axiotypic.Learning.Explainability.FSharp.Tests.ShapTests
 
 open System
 open System.Numerics.Tensors
+open Axiotypic.Content
 open Axiotypic.Learning
 open Axiotypic.Learning.Explainability
 open Xunit
@@ -127,3 +128,15 @@ let ProgressCountsBatchesAndPairsAcrossQueries () =
     Shap.LinearBinary(model, x, x, ShapOutput.LogOdds, limits = linearLimits, cancellationToken = token) |> ignore
     Assert.Equal(4L, linear.Read().TotalBatches.Value)
     Assert.Equal(4L, linear.Read().CompletedBatches)
+
+[<Fact>]
+let ``the printed ranking keeps the largest input`` () =
+    let x = Tensor.Create([| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |], ReadOnlySpan [| 4n; 2n |])
+    let model = Regressors.OrdinaryLeastSquares().Fit(x, [| 0.; 8.; 2.; 10. |])
+    let result = Shap.Linear(model, x, x)
+    let options = ContentOptions(MaxRows = 1)
+    let table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(options).Blocks))
+    Assert.Equal("1", (table.Rows[0][0]).ToString())
+    Assert.Equal("4", (table.Rows[0][1]).ToString())
+    Assert.Contains("Linear", result.ToString(), StringComparison.Ordinal)
+    Assert.Contains("1 row not shown", TextContentWriter.Render(result, options), StringComparison.Ordinal)

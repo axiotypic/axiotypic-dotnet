@@ -1,11 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Learning;
 
 /// <summary>Estimates how well a procedure for choosing a plan predicts new rows.</summary>
 /// <remarks>Each outer fold makes its own choice. No fitted models or inner predictions are kept.</remarks>
-public sealed class NestedValidationResult
+public sealed class NestedValidationResult : IContentSource
 {
     internal NestedValidationResult(CrossValidationResult outer, FoldSelection[] selections, double[]? decisions = null)
     {
@@ -24,4 +26,11 @@ public sealed class NestedValidationResult
 
     /// <summary>Gets the choices and inner scores in outer fold order.</summary>
     public IReadOnlyList<FoldSelection> Selections { get; }
+
+    /// <summary>Shows the selected plan and held-out scores by outer fold, then the mean and pooled scores.</summary>
+    /// <remarks><see cref="ContentOptions.MaxRows"/> limits the folds shown. Both summaries cover every fold.</remarks>
+    public RichContent ToContent(ContentOptions options) => Outer.DescribeScores(options, Selections);
+
+    /// <summary>Writes the choices and scores as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }
