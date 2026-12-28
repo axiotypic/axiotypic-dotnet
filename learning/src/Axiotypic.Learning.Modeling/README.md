@@ -151,6 +151,36 @@ before validation, including rows omitted from every split. One failed fit or pr
 Use the same `FitOptions.Seed` to reproduce Learning's tensor splits. With multiple workers, any custom
 metric or key comparer must support concurrent calls.
 
+## Save a fitted predictor
+
+The [saved attendance sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/SavedAttendance)
+fits on all five visits and passes the predictor between C# and F#. Both languages can write and read the same
+stream. The caller owns the stream. Start reading at the first byte of the file.
+
+```csharp
+using var stream = new System.IO.MemoryStream();
+fitted.Save(stream);
+stream.Position = 0;
+var scores = FittedFrameRidge.Load(stream).Predict(visits);
+```
+
+```fsharp
+let predictAgain (fitted: FittedFrameRidge) =
+    use stream = new System.IO.MemoryStream()
+    fitted.Save(stream)
+    stream.Position <- 0L
+    FittedFrameRidge.Load(stream).Predict(visits)
+```
+
+The file keeps the preparation rules, design schema and ridge model. It omits the rows and the target name.
+Check `fitted.TrainingData` before sharing. Category keys and sums derived from a few observations can reveal
+personal information. Use ordinal text comparisons, with or without case. Saving an unsupported comparer or
+duplicate encoded column names throws `NotSupportedException` before writing any bytes.
+
+Both calls accept `SavedFileLimits` from `Axiotypic.Numerics.Serialization`. Set `MaxColumns` for the number of
+encoded columns, including each indicator. A corrupt file, unknown version or limit violation during loading
+throws `FormatException`. See the [file format](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md#the-fields-of-a-frame-predictor).
+
 ## Explain a fitted formula with Shapley values
 
 For a 12-year-old in group B, a binomial model predicts a 70% chance of success. Across the nine reference

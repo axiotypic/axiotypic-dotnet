@@ -8,7 +8,7 @@ Give them a common way to read typed columns, apply rules and explain which obse
 The [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) has a draft API for importing records
 and database results. The [CSV adapter](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) uses the same
 draft schema. The [Learning adapter](../learning/src/Axiotypic.Learning.Modeling/README.md) supports
-feature preparation and ridge regression in memory.
+feature preparation, ridge regression and prediction from a saved fit.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
 score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
@@ -475,13 +475,33 @@ sorting, look up the fold number by identifier for each row in the new order and
 
 ### Save and reuse a fitted rule
 
-Saving the whole fitted rule is a proposal.
+The draft adapter can save the fit on all five visits. The program that makes predictions needs just the
+[prediction file](saved-files.md#the-fields-of-a-frame-predictor) and the new `hours` and `site` columns.
+It can read them in either order. The saved encoder trims site names and uses the original training mean,
+population scale and category keys.
 
-Save supported fixed steps, learned state, input requirements, output order, the embedded design schema and estimator
-as one prediction file under the [saved file rules](saved-files.md). Preserve the scaler's full state, including
-rounding corrections. Keep training rows out. Check support before writing any bytes. A custom delegate may work
-in memory but cannot be saved as code. Record built-in step names and versions, and reject unknown versions.
-The adapter should never load a provider, open a connection or run a query to predict.
+```csharp
+using var stream = new System.IO.MemoryStream();
+fitted.Save(stream);
+stream.Position = 0;
+var loaded = FittedFrameRidge.Load(stream);
+var scores = loaded.Predict(newVisits);
+```
+
+```fsharp
+let predictAgain (model: FittedFrameRidge) =
+    use stream = new System.IO.MemoryStream()
+    model.Save(stream)
+    stream.Position <- 0L
+    let loaded = FittedFrameRidge.Load(stream)
+    loaded.Predict(newVisits)
+
+let scores = predictAgain fitted
+```
+
+The scores are about 6.18 for missing hours at A and 7.56 for two hours at B. The
+[file-based examples](../learning/samples/SavedAttendance/README.md) show how to fit in one language
+and load in the other. A reader can make predictions without opening the original database or CSV file.
 
 [reader]: https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbdatareader
 [storage]: ../numerics/src/Axiotypic.Numerics/README.md#series-storage
