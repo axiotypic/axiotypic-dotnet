@@ -267,7 +267,10 @@ internal sealed partial class FigureLayout
             ? UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse()
             : Ticks.ListSparse(domain, kind).Select(Localize);
 
-    /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third is the last resort.</summary>
+    /// <summary>
+    /// Lays an axis out with fewer ticks each time until the labels fit. A numeric axis has at most three attempts, and a time axis
+    /// tries each of its choices. The last attempt has the ticks that need the least room.
+    /// </summary>
     /// <param name="scale">The scale, possibly without limits.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
@@ -472,7 +475,7 @@ internal sealed partial class FigureLayout
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _text.Draw(builder, label, theme == PlotTheme.Light ? Colors.Black : Colors.White);
+            _text.Draw(builder, label, PanelPainter.Ink(theme));
         }
 
         for (var i = 0; i < _legend.Length; i++)

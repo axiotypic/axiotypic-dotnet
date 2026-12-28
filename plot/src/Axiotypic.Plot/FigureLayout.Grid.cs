@@ -38,7 +38,7 @@ internal sealed partial class FigureLayout
                 var left = (size.Width - length) / 2;
                 var title = new PlacedLabel(LabelRole.FigureTitle, figure.Title, new(left, Padding + text.Ascent),
                     new(left, Padding, length, height));
-                text.Draw(page, title, figure.Theme == PlotTheme.Light ? Colors.Black : Colors.White);
+                text.Draw(page, title, PanelPainter.Ink(figure.Theme));
                 labels.Add(title);
                 top = Padding + height;
             }
@@ -220,7 +220,7 @@ internal sealed partial class FigureLayout
             var title = entry.Layer.Title!;
             var label = new PlacedLabel(LabelRole.Legend, title, new(left, y + text.Ascent), new(left, y, text.Measure(title), line));
             labels.Add(label);
-            text.Draw(page, label, figure.Theme == PlotTheme.Light ? Colors.Black : Colors.White);
+            text.Draw(page, label, PanelPainter.Ink(figure.Theme));
             PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, SampleWidth, line));
             y += height + Gap;
         }

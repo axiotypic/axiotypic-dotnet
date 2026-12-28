@@ -91,7 +91,7 @@ internal static partial class PanelPainter
         builder.DrawPath(path.Build(), stroke);
         if (crossbars != path)
         {
-            builder.DrawPath(crossbars.Build(), new(stroke.Color, stroke.Width) { Cap = stroke.Cap });
+            builder.DrawPath(crossbars.Build(), WithoutDashes(stroke));
         }
 
         if (outliers.Count > 0)

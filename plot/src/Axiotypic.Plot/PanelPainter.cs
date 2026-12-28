@@ -75,7 +75,7 @@ internal static partial class PanelPainter
     {
         var builder = new PictureBuilder(size);
         builder.FillRectangle(new(0, 0, size.Width, size.Height), Background(theme));
-        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(theme == PlotTheme.Light ? Colors.Black : Colors.White, AxisWidth));
+        builder.DrawPath(MakeAxes(area, x, y, xTicks, yTicks, tickLength), new(Ink(theme), AxisWidth));
 
         foreach (var layer in panel.Layers)
         {
@@ -114,6 +114,9 @@ internal static partial class PanelPainter
     public static int Style(int series) => ((series % StyleCount) + (series / StyleCount)) % StyleCount;
 
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
+
+    /// <summary>Gets the color of text and axes.</summary>
+    internal static Rgba32 Ink(PlotTheme theme) => theme == PlotTheme.Light ? Colors.Black : Colors.White;
 
     private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
@@ -341,7 +344,7 @@ internal static partial class PanelPainter
         var horizontal = layer.Kind == MarkKind.RangeX;
         var (positions, endpoints) = horizontal ? (y, x) : (x, y);
         var path = new PathBuilder();
-        // A dash gap can split a short crossbar. Use a separate solid stroke only when the stem is dashed.
+        // Use a separate stroke for the caps only when the stem is dashed.
         var caps = layer.Caps && !stroke.Dashes.IsEmpty ? new PathBuilder() : path;
         foreach (var run in layer.Runs)
         {
@@ -400,7 +403,7 @@ internal static partial class PanelPainter
         builder.DrawPath(path.Build(), stroke);
         if (caps != path)
         {
-            builder.DrawPath(caps.Build(), new(stroke.Color, stroke.Width) { Cap = stroke.Cap });
+            builder.DrawPath(caps.Build(), WithoutDashes(stroke));
         }
 
         PointD Point(double value, double at) => horizontal ? new(value, at) : new(at, value);
@@ -411,6 +414,9 @@ internal static partial class PanelPainter
             caps.LineTo(Point(value, at + HalfCap));
         }
     }
+
+    // A dash gap can split a short crossbar, or hide it.
+    private static Pen WithoutDashes(Pen stroke) => new(stroke.Color, stroke.Width) { Cap = stroke.Cap };
 
     /// <summary>Makes one contour for each part of the line that has no gap and stays inside the limits.</summary>
     /// <remarks>

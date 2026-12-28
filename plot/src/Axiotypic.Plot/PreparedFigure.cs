@@ -86,6 +86,11 @@ public sealed class PreparedFigure
         }
     }
 
+    private static string Count(int count, string one, string? many = null)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many ?? one + "s")}");
+    }
+
     private static string DescribePanel(PreparedPanel panel)
     {
         var layers = panel.Layers.Select(layer =>
@@ -94,9 +99,8 @@ public sealed class PreparedFigure
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
             if (layer.Source is ResidualSource)
             {
-                var unit = count == 1 ? "observation" : "observations";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (observed minus fitted), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+                    $"{name} (observed minus fitted), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
             if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
@@ -110,18 +114,15 @@ public sealed class PreparedFigure
 
             if (layer.Source is QuantileSource)
             {
-                var unit = count == 1 ? "observation" : "observations";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (Q–Q plot, midpoint probabilities), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+                    $"{name} (Q–Q plot, midpoint probabilities), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
             if (layer.Kind == MarkKind.Ecdf)
             {
                 var size = layer.Table!.SourceRows.Sum(rows => rows.Length);
-                var observations = size == 1 ? "observation" : "observations";
-                var jumps = count == 1 ? "jump" : "jumps";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (empirical cumulative distribution), {size} {observations}, {count} {jumps}.");
+                    $"{name} (empirical cumulative distribution), {Count(size, "observation")}, {Count(count, "jump")}.");
             }
 
             if (layer.Source is FunctionSource)
@@ -137,16 +138,12 @@ public sealed class PreparedFigure
                 var boxes = table.SourceRows.Length;
                 var observations = table.SourceRows.Sum(rows => rows.Length);
                 var outliers = table.OutlierRows.Sum(rows => rows.Length);
-                var boxUnit = boxes == 1 ? "box" : "boxes";
-                var observationUnit = observations == 1 ? "observation" : "observations";
-                var outlierUnit = outliers == 1 ? "outlier" : "outliers";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (box plot, linear quartiles), {boxes} {boxUnit}, {observations} {observationUnit}, {outliers} {outlierUnit}, {table.OmittedRows.Length} omitted.");
+                    $"{name} (box plot, linear quartiles), {Count(boxes, "box", "boxes")}, {Count(observations, "observation")}, {Count(outliers, "outlier")}, {table.OmittedRows.Length} omitted.");
             }
 
             if (layer.IsRange || layer.Kind == MarkKind.Band)
             {
-                var unit = count == 1 ? "interval" : "intervals";
                 if (layer.Table!.Interval is { } interval)
                 {
                     var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
@@ -157,7 +154,7 @@ public sealed class PreparedFigure
                         _ => "credible band",
                     };
                     return string.Create(CultureInfo.InvariantCulture,
-                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {count} {unit}, {layer.Table.OmittedRows.Length} omitted.");
+                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {Count(count, "interval")}, {layer.Table.OmittedRows.Length} omitted.");
                 }
 
                 var kind = layer.Kind switch
@@ -166,7 +163,7 @@ public sealed class PreparedFigure
                     MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
                     _ => layer.Caps ? "vertical error bars" : "vertical ranges",
                 };
-                return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
+                return $"{name} ({kind}), {Count(count, "interval")}.";
             }
 
             return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
