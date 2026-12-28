@@ -95,6 +95,15 @@ first `NextUInt64()` from operation 256 with the same seed, run 1 and job `i`. R
 as the seed for that search, including its inner split, all candidate fits and the refit. The fold number determines
 the seed even when workers start in a different order.
 
+For [repeated validation](machine-learning-api.md#repeat-validation-or-choose-both-sides-of-a-split), repetition 0
+uses the original run seed. For repetition `r` above zero, `SplitSequence.SeedFor(seed, r)` takes the first
+`NextUInt64()` from operation 256 with the original seed, run 2 and job `r`. Use that value for both the split
+and every fit in the repetition. This leaves run 0 for the split itself and run 1 for nested searches.
+
+To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed
+rule repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition
+run in parallel. Each fit has one worker, and scores combine in a fixed order after the workers finish.
+
 [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs) lists the permanent operation IDs.
 [PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) validates each field.
 [Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)

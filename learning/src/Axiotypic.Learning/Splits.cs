@@ -18,6 +18,31 @@ namespace Axiotypic.Learning;
 /// </remarks>
 public static class Splits
 {
+    /// <summary>Draws the same rule once per repetition. Each draw has its own replayable fit and split seed.</summary>
+    /// <remarks>A fixed rule repeats the same row indices. The first draw matches ordinary validation.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The repetition count is not positive or there are too many splits.</exception>
+    public static SplitSequence Repeat(ValidationSplit split, int repetitions)
+    {
+        ArgumentNullException.ThrowIfNull(split);
+        return new SplitSequence(split, null, repetitions);
+    }
+
+    /// <summary>Copies a sequence of explicit splits of one source. A row can be tested in several splits.</summary>
+    /// <remarks>Each repetition uses the same immutable rows and its own fit seed.</remarks>
+    /// <exception cref="ArgumentException">The list is empty, a split is null, the row counts differ or
+    /// the repetition count is invalid.</exception>
+    public static SplitSequence FromRows(IReadOnlyList<RowSplit> splits, int repetitions = 1)
+    {
+        ArgumentNullException.ThrowIfNull(splits);
+        RowSplit[] copy = [.. splits];
+        if (copy.Length == 0 || Array.Exists(copy, split => split is null || split.RowCount != copy[0].RowCount))
+        {
+            throw new ArgumentException("Supply at least one split, all with the same source row count.", nameof(splits));
+        }
+
+        return new SplitSequence(null, copy, repetitions);
+    }
+
     /// <summary>
     /// Divides the rows into at least two folds, shuffling with the run seed by default.
     /// The first folds receive any extra rows. Without shuffling each fold is contiguous.

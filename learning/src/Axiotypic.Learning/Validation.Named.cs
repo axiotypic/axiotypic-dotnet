@@ -170,7 +170,7 @@ public static partial class Validation
 #pragma warning restore RS0026
 
     private static Scoring CheckPlan<TPlan>(ValidationScores scores, TPlan plan, object features, double[] targets,
-        ValidationSplit split, Action<TPlan> requireWeightedFit, bool classifier, CancellationToken cancellationToken)
+        object split, Action<TPlan> requireWeightedFit, bool classifier, CancellationToken cancellationToken)
         where TPlan : class
     {
         ArgumentNullException.ThrowIfNull(plan);

@@ -172,6 +172,43 @@ let ``cross validation keeps the rows of each group together`` () =
     Assert.Equal<float>(report.Predictions, again.Predictions)
 
 [<Fact>]
+let ``repeating K-fold and holdout matches each ordinary seeded run bit for bit`` () =
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+    let x = column y
+    let bits (value: float) = BitConverter.DoubleToInt64Bits value
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 3)
+    for rule in [ Splits.KFold(3) :> ValidationSplit; Splits.Holdout 0.25 ] do
+        let runs = Splits.Repeat(rule, 2)
+        let report = Validation.CrossValidateRepeated(plan, x, y, runs, options = options)
+        Assert.Equal(2, report.Repetitions.Count)
+        for r in 0..1 do
+            let result = report.Repetitions[r]
+            let seed = runs.SeedFor(42UL, r)
+            let expected = Validation.CrossValidate(plan, x, y, rule, FitOptions(Seed = seed))
+            Assert.Equal(expected.Seed, result.Seed)
+            Assert.Equal(bits expected.PooledScore, bits result.PooledScore)
+            Assert.Equal(bits expected.MeanFoldScore, bits result.MeanFoldScore)
+            for i in 0 .. rule.Folds - 1 do
+                Assert.Equal(bits expected.FoldScores[i], bits result.Metrics[0].FoldScores[i].Value)
+                let rows = result.Splits[i].TestRows
+                let tested = report.Predictions |> Seq.filter (fun p -> p.Repetition = r && p.Split = i) |> Seq.toArray
+                Assert.Equal(rows.Count, tested.Length)
+                for j in 0 .. rows.Count - 1 do
+                    Assert.Equal(rows[j], tested[j].Row)
+                    Assert.Equal(bits expected.Predictions[rows[j]], bits tested[j].Value)
+
+[<Fact>]
+let ``explicit training rows exclude visits on neither side`` () =
+    let x = column [| 0.; 1.; 2.; 3.; 4. |]
+    let y = [| 2.; 4.; 500.; 9.; 1000. |]
+    let rows = Splits.FromRows [ RowSplit(5, [ 0; 1 ], [ 3 ]) ]
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let result = Validation.CrossValidateRepeated(Regressors.Mean(), x, y, rows, scores)
+    Assert.Equal<int>([| 0; 0; 0; 1; 0 |], result.TestCounts)
+    Assert.Equal(3., result.Predictions[0].Value)
+    Assert.Equal(6., result.MeanPooledScore)
+
+[<Fact>]
 let ``grouped class balance repeats the C# assignments and restricts both labels to the training rows`` () =
     let people = [ "F"; "E"; "D"; "C"; "B"; "A"; "F"; "E"; "D"; "C"; "B"; "A" ]
     let classes = Array.init 12 (fun i -> i >= 6)
