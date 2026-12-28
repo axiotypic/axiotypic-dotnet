@@ -100,6 +100,26 @@ Use `R = −uv` to check a small positive variance even when the fitted gain rou
 by a factor of 2⁻⁵³⁷ gives a further check. The pair (3, 5) scales exactly to subnormal variances, while
 the change variance in (6.5, 6) lies halfway between two representable values.
 
+### Check cancellation near a boundary
+
+Keep the original readings for the independent calculation. Factor the difference covariance with 95-digit
+decimal arithmetic for the near-boundary cases. Use `Q/R` near a constant level and `R/Q` near a noiseless
+walk. Check the sign on each side of the fitted root as well as the variance estimates. A rounded log
+likelihood alone cannot resolve such small changes in a variance.
+
+- For readings `[−a, 0, NaN, b]` the gaps are 1 and 2. Solving the two score equations at an interior
+  maximum gives `Q = ab + b²/2` and `R = (2a² − 4ab − b²)/6`. At `a = 2³⁰` and `b = 1/a`, Q rounds to one.
+- For `[−2a, −a, a, −b]` at the same setting, R rounds to one. The last forecast divided by b is −0.5.
+  At a spacing of three months, the readings `[0, 1, −3, −4]` have Q = 2 and R = 0. The same readings
+  one month apart have Q = 6 and R = 0.
+- At `a = 2⁵⁰⁰` and `b = 2⁻⁶⁰⁰`, b divided by a rounds to zero. The smaller variance rounds to 2⁻¹⁰⁰
+  for both `[a, 0, b]` and `[−a, 0, NaN, b]`. Use the closed forms for these cases.
+- The orthogonal contrasts for `[1560, 0, 418]` give Q = 2 and R = 652080. Both variances remain
+  representable after scaling the readings by 2⁻⁵³⁷.
+- In the nine-reading example, replace the fifth reading with the double 4.670044897357002. The log
+  likelihood at Q = 0 exceeds the interior maximum by about 7.512e−12. Adding 1048576 to each reading
+  leaves every difference unchanged. Both fits must select the same maximum.
+
 ## Simulations
 
 `simulations.json` holds reference values for the .NET simulations. The tests allow four standard errors plus 0.001

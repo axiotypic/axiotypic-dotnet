@@ -41,71 +41,25 @@ internal sealed class LocalLevelProfile
     internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain) =>
         Evaluate(history, gain, 1 - gain);
 
-    internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain, double noise)
+    internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain, double noise,
+        LocalLevelScore? precise = null)
     {
         var change = gain * gain;
         var profile = new LocalLevelProfile(change, noise);
         var filter = new LocalLevelForecaster(change, noise, initialLevel: null, initialVariance: 0);
         filter.Filter(history, profile);
-        profile.Score = gain == 0 ? ConstantLevelScore(history, profile.Count + 1) :
-            -0.5 * profile._scoreFactor * (profile._logDeterminantDerivative.GetSum() +
-                profile._squaresDerivative.GetSum(profile.Scale));
+        var trace = profile._logDeterminantDerivative.GetSum();
+        var quadratic = profile._squaresDerivative.GetSum(profile.Scale);
+        var slope = trace + quadratic;
+
+        // A rounded zero can either admit a false boundary or stop Brent
+        // early. Near a cancellation, recover the score before rounding the
+        // innovations and before the change of observation units.
+        var cancellation = Math.Abs(slope) <= 1e-5 * Math.Max(1, Math.Abs(trace) + Math.Abs(quadratic));
+        profile.Score = change == 0 || noise == 0 || (Math.Min(change, noise) < 0.01 && cancellation)
+            ? (precise ?? new LocalLevelScore(history)).Evaluate(change, noise)
+            : -0.5 * profile._scoreFactor * slope;
         return profile;
-    }
-
-    // At Q = 0 the fitted level is the mean. A change after i readings
-    // contributes the squared cumulative centered residual and i(n-i)/n
-    // to the quadratic and trace terms of the score. Keep the factor n
-    // in each residual so a stationary boundary gives exactly zero.
-    private static double ConstantLevelScore(ReadOnlySpan<double> history, int n)
-    {
-        var total = new ExactProductSum();
-        foreach (var value in history)
-        {
-            if (!double.IsNaN(value))
-            {
-                total.AddProduct(value, -1);
-            }
-        }
-
-        var prefix = new ExactProductSum();
-        var squares = new ExactProductSum();
-        var quadratic = new ExactProductSum();
-        var trace = new ExactProductSum();
-        var count = 0;
-        var previous = 0;
-        for (var row = 0; row < history.Length; row++)
-        {
-            if (double.IsNaN(history[row]))
-            {
-                continue;
-            }
-
-            var term = prefix;
-            term.Multiply(prefix);
-            term.Multiply(row - previous);
-            quadratic.Add(term);
-            term = default;
-            term.AddProduct(count, n - count);
-            term.Multiply(row - previous);
-            trace.Add(term);
-
-            var residual = total;
-            residual.AddProduct(n, history[row]);
-            prefix.Add(residual);
-            residual.Multiply(residual);
-            squares.Add(residual);
-            previous = row;
-            count++;
-        }
-
-        quadratic.Multiply(n);
-        quadratic.Multiply(n - 1);
-        trace.Multiply(squares);
-        trace.Multiply(-1);
-        quadratic.Add(trace);
-        squares.Multiply(2.0 * n);
-        return quadratic.GetSum(squares);
     }
 
     // The caller passes the prediction and innovation from the shared update,

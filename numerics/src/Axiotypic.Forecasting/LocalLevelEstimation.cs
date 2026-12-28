@@ -15,18 +15,22 @@ internal sealed record LocalLevelEstimate(double Gain, double LevelVariance, dou
 /// <summary>Estimates the two variances with an unknown starting level.</summary>
 internal sealed class LocalLevelEstimation
 {
-    private readonly record struct Candidate(double Gain, double Noise, double Scale, double LogLikelihood, double Score);
+    private readonly record struct Candidate(double Gain, double Noise, double Scale, double LogLikelihood, double Score,
+        double TinyComponent = 0, int ComponentExponent = 0);
 
     // A nonzero root may be much closer to an endpoint than one unit in the
     // last place of the gain. Refine the distance to the nearer endpoint.
     private static readonly ScalarSolverOptions s_options = new() { AbsoluteTolerance = 0, RelativeTolerance = 1e-14 };
     private readonly Dictionary<(double Gain, double Noise), Candidate> _samples = [];
     private readonly double[] _values;
+    private readonly LocalLevelScore _precise;
     private readonly int _maxEvaluations;
+    private int _evaluations;
 
     private LocalLevelEstimation(ReadOnlySpan<double> history, int exponent, int maxEvaluations)
     {
         _maxEvaluations = maxEvaluations;
+        _precise = new LocalLevelScore(history);
         _values = new double[history.Length];
         // Scale before evaluating any residual squares. Retain the original
         // readings for the final fit so a translation never rounds them twice.
@@ -62,31 +66,48 @@ internal sealed class LocalLevelEstimation
             throw new InvalidOperationException("A constant history has no positive maximum likelihood scale.");
         }
 
-        var exponent = Math.ILogB(Math.Max(Math.Abs(minimum), Math.Abs(maximum)));
+        // Tie decisions use the normalized log likelihood. Base the unit
+        // on the spread so an exact translation cannot change that unit.
+        var range = maximum - minimum;
+        var exponent = double.IsFinite(range) ? Math.ILogB(range) : 1024;
         var search = new LocalLevelEstimation(history, exponent, maxEvaluations);
         var best = search.FindMaximum();
-        var q = Restore(best.Scale, best.Gain * best.Gain, exponent);
-        var r = Restore(best.Scale, best.Noise, exponent);
-        var change = Math.ScaleB(q, -2 * exponent);
-        var noise = Math.ScaleB(r, -2 * exponent);
-        var gain = 2 * Math.Sqrt(change) / (Math.Sqrt(change) + Math.Sqrt(change + 4 * noise));
+        var q = Restore(best, best.Gain * best.Gain, exponent);
+        var r = Restore(best, best.Noise, exponent);
+        var root = Math.Sqrt(q);
+        var gain = 2 * root / (root + double.Hypot(root, 2 * Math.Sqrt(r)));
         var model = new LocalLevelForecaster(q, r, initialLevel: null, initialVariance: 0).Filter(history);
-        return new LocalLevelEstimate(gain, q, r, model, search._samples.Count);
+        return new LocalLevelEstimate(gain, q, r, model, search._evaluations);
     }
 
-    private static double Restore(double scale, double component, int exponent)
+    private static double Restore(Candidate best, double component, int exponent)
     {
+        var power = 2 * exponent;
+        if (component == 0)
+        {
+            component = best.TinyComponent;
+            power += best.ComponentExponent;
+        }
+
         // A subnormal can round to a different positive variance. Check the
         // round trip in the units in which the likelihood was maximized.
-        var value = scale * component;
-        var variance = Math.ScaleB(value, 2 * exponent);
+        var value = best.Scale * component;
+        var variance = Math.ScaleB(value, power);
         if (!double.IsFinite(variance) || (component > 0 && variance == 0) ||
-            Math.Abs(Math.ScaleB(variance, -2 * exponent) - value) > 1e-12 * value)
+            Math.Abs(Math.ScaleB(variance, -power) - value) > 1e-12 * value)
         {
             throw new OverflowException("The estimated variance cannot be represented with sufficient precision.");
         }
 
         return variance;
+    }
+
+    private void CountEvaluation()
+    {
+        if (++_evaluations > _maxEvaluations)
+        {
+            throw new InvalidOperationException("The variance search exhausted its evaluation budget.");
+        }
     }
 
     private Candidate Evaluate(double gain, double noise)
@@ -96,12 +117,8 @@ internal sealed class LocalLevelEstimation
             return cached;
         }
 
-        if (_samples.Count >= _maxEvaluations)
-        {
-            throw new InvalidOperationException("The variance search exhausted its evaluation budget.");
-        }
-
-        var profile = LocalLevelProfile.Evaluate(_values, gain, noise);
+        CountEvaluation();
+        var profile = LocalLevelProfile.Evaluate(_values, gain, noise, _precise);
         var sample = new Candidate(gain, noise, profile.Scale, profile.LogLikelihood, profile.Score);
         if (!double.IsFinite(sample.LogLikelihood) || !double.IsFinite(sample.Score))
         {
@@ -228,9 +245,18 @@ internal sealed class LocalLevelEstimation
     private Candidate Solve(Candidate left, Candidate right)
     {
         var useNoise = left.Gain >= 0.5;
-        Candidate Sample(double x) => useNoise ? Evaluate(1 - x, x) : Evaluate(x, 1 - x);
-        var lower = useNoise ? right.Noise : left.Gain;
-        var upper = useNoise ? left.Noise : right.Gain;
+        var endpoint = useNoise ? right : left;
+        if ((useNoise ? endpoint.Noise : endpoint.Gain) == 0 && endpoint.Score != 0 &&
+            Math.Abs(endpoint.Score) < Math.ScaleB(1, -128) && TryTinyComponent(endpoint, useNoise, out var tiny))
+        {
+            return tiny;
+        }
+
+        // Solve in the smaller variance. This avoids a vanishing derivative
+        // with respect to gain near a constant level.
+        Candidate Sample(double x) => useNoise ? Evaluate(1 - x, x) : Evaluate(Math.Sqrt(x), 1 - Math.Sqrt(x));
+        var lower = useNoise ? right.Noise : left.Gain * left.Gain;
+        var upper = useNoise ? left.Noise : right.Gain * right.Gain;
         var root = RootFinding.Brent(x => Sample(x).Score, lower, upper, s_options);
         if (!root.Converged)
         {
@@ -238,5 +264,64 @@ internal sealed class LocalLevelEstimation
         }
 
         return Sample(root.X);
+    }
+
+    private bool TryTinyComponent(Candidate endpoint, bool useNoise, out Candidate solution)
+    {
+        // Below 2^-128 the change to the dominant scale and likelihood is
+        // negligible even for the longest calendar. The other variance
+        // can still be representable in the original units. Locate its
+        // exponent, then its significand, using only exact score signs.
+        bool BeforeRoot(double value, int exponent)
+        {
+            CountEvaluation();
+            var score = useNoise ? _precise.Evaluate(1, value, 0, exponent) : _precise.Evaluate(value, 1, exponent, 0);
+            return Math.Sign(score) == Math.Sign(endpoint.Score);
+        }
+
+        var high = -128;
+        if (BeforeRoot(1, high))
+        {
+            solution = default;
+            return false;
+        }
+
+        // Even the ratio of the smallest and largest doubles exceeds 2^-2098.
+        var low = -2098;
+        if (!BeforeRoot(1, low))
+        {
+            throw new OverflowException("The smaller variance is outside the range of a double.");
+        }
+
+        while (high - low > 1)
+        {
+            var middle = low + (high - low) / 2;
+            if (BeforeRoot(1, middle))
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        var lower = 1.0;
+        var upper = 2.0;
+        while (Math.BitIncrement(lower) < upper)
+        {
+            var middle = (lower + upper) / 2;
+            if (BeforeRoot(middle, low))
+            {
+                lower = middle;
+            }
+            else
+            {
+                upper = middle;
+            }
+        }
+
+        solution = endpoint with { TinyComponent = upper, ComponentExponent = low };
+        return true;
     }
 }

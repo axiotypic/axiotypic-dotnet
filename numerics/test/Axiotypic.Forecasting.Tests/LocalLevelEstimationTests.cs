@@ -73,7 +73,9 @@ public sealed class LocalLevelEstimationTests
             var fitted = LevelDifferences.Solve(history, q * scale, r * scale);
             var expected = -0.5 * (constant + fitted.LogDeterminant + fitted.Squares);
             Assert.Equal(expected, profile.LogLikelihood, 1e-12);
-            Assert.Equal((q + r) * scale * (fitted.ChangeScore - fitted.NoiseScore), profile.Score, 1e-12);
+            var score = (q + r) * scale * (fitted.ChangeScore - fitted.NoiseScore);
+            Assert.Equal(score, profile.Score, 1e-12);
+            Assert.Equal(score, new LocalLevelScore(history).Evaluate(q, r), 1e-12);
         }
     }
 
@@ -208,6 +210,90 @@ public sealed class LocalLevelEstimationTests
         AssertVariances(fit, q, r);
         Assert.Equal(-0.5 * (3 * Math.Log(2 * Math.PI) + Math.Log(q + r) + Math.Log(q + 3 * r) + 2),
             fit.Model.LogLikelihood, 1e-12);
+    }
+
+    [Fact]
+    public void SmallChangeVarianceSurvivesNearAStationaryConstantLevel()
+    {
+        var a = Math.ScaleB(1, 30);
+        var b = 1 / a;
+        // Gaps 1 and 2 give Q = ab + b²/2 and R = (2a² - 4ab - b²)/6.
+        var fit = LocalLevelEstimation.Fit([-a, 0, double.NaN, b]);
+        AssertVariances(fit, 1, (2 * a * a - 4 - b * b) / 6);
+        Assert.False(fit.AtBoundary);
+    }
+
+    [Theory]
+    [InlineData(26)]
+    [InlineData(30)]
+    public void OppositeChangesPreserveTheSmallMeasurementVariance(int exponent)
+    {
+        var a = Math.ScaleB(1, exponent);
+        var b = 1 / a;
+        var fit = LocalLevelEstimation.Fit([-2 * a, -a, a, -b]);
+        AssertVariances(fit, 2 * a * a - 4.0 / 3, 1);
+        Assert.False(fit.AtBoundary);
+        Assert.Equal(-0.5, fit.Model.Level / b, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1000000)]
+    public void NoiselessMaximumSurvivesRegularGaps(double unit)
+    {
+        double[] values = [0, double.NaN, double.NaN, unit, double.NaN, double.NaN,
+            -3 * unit, double.NaN, double.NaN, -4 * unit];
+        var fit = LocalLevelEstimation.Fit(values);
+        Assert.True(fit.AtBoundary);
+        Assert.Equal(0, fit.MeasurementVariance);
+        Assert.Equal(2, fit.LevelVariance / unit / unit, 1e-12);
+    }
+
+    [Fact]
+    public void MeasurementVarianceSurvivesUnderflowOfTheNormalizedReading()
+    {
+        var a = Math.ScaleB(1, 500);
+        var b = Math.ScaleB(1, -600);
+        var fit = LocalLevelEstimation.Fit([a, 0, b]);
+        Assert.False(fit.AtBoundary);
+        Assert.Equal(1, fit.MeasurementVariance / (a * b), 1e-12);
+        Assert.Equal(0.5, fit.LevelVariance / a / a, 1e-12);
+    }
+
+    [Fact]
+    public void ChangeVarianceSurvivesUnderflowOfTheNormalizedReading()
+    {
+        var a = Math.ScaleB(1, 500);
+        var b = Math.ScaleB(1, -600);
+        var fit = LocalLevelEstimation.Fit([-a, 0, double.NaN, b]);
+        Assert.False(fit.AtBoundary);
+        Assert.Equal(1, fit.LevelVariance / (a * b), 1e-12);
+        Assert.Equal(1.0 / 3, fit.MeasurementVariance / a / a, 1e-12);
+        Assert.InRange(fit.Evaluations, 129, 1024);
+        Assert.Throws<InvalidOperationException>(() => LocalLevelEstimation.Fit(
+            [-a, 0, double.NaN, b], fit.Evaluations - 1));
+    }
+
+    [Fact]
+    public void BothSubnormalVariancesAreRepresentableDespiteCancellation()
+    {
+        var u = Math.ScaleB(1, -537);
+        var fit = LocalLevelEstimation.Fit([1560 * u, 0, 418 * u]);
+        Assert.Equal(2 * double.Epsilon, fit.LevelVariance);
+        Assert.Equal(652080 * double.Epsilon, fit.MeasurementVariance);
+        Assert.Equal(-17.694046321452685 - 2 * Math.Log(u), fit.Model.LogLikelihood, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1048576)]
+    public void ExactTranslationCannotTurnDistinctModesIntoATie(double offset)
+    {
+        double[] values = [-3, -2, 7, 4, 4.670044897357002, 7, 1, 5, -6];
+        var fit = LocalLevelEstimation.Fit(Array.ConvertAll(values, value => value + offset));
+        Assert.Equal(0, fit.LevelVariance);
+        Assert.Equal(22.01463038076888, fit.MeasurementVariance, 1e-12);
+        Assert.Equal(-25.735888086070035, fit.Model.LogLikelihood, 1e-12);
     }
 
     [Fact]
