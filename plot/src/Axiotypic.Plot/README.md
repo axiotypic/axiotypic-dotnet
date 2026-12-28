@@ -72,6 +72,38 @@ Import `Axiotypic.Plot` at the top of the file, including in another `Axiotypic`
 `Plots` in both languages. To migrate from the draft API, rename `Plot.Points` to `Plots.Points`, update the other
 factory calls the same way and replace `prepared.Table(key)` with `prepared.GetTable(key)`. Rebuild the caller.
 
+## Plot residuals against fitted values
+
+The responses 10, −7 and 22 at x = 0, 1 and 10 have fitted values 1, 3 and 21 on the least-squares line
+1 + 2x. Each residual is the observed response minus the fitted value. The point at (3, −10) shows that
+the second observation lies 10 units below the line.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+var table = Figure.Single(panel).Prepare().GetTable("residuals");
+var errors = table.Values<double>("residual");
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+let prepared = panel |> Figure.single |> Figure.prepare
+let errors = prepared.GetTable("residuals").Values<float>("residual")
+```
+
+With a Numerics `LeastSquaresResult`, call `Plots.Residuals(fit)` or `Plots.residualsOfFit fit`. This uses
+the solver's residuals directly. Subtracting rounded predictions from the responses can lose small residuals.
+For other models, supply the two aligned sequences yourself. Plot copies the values and leaves their order intact.
+
+The panel draws a horizontal rule at zero behind the points if any pair is complete. For the points alone, use
+`Mark.Residuals` in C# or `Mark.residuals` and `Mark.residualsOfFit` in F#. The table has two double columns,
+`fitted` and `residual`. A NaN in either coordinate omits the pair. Complete pairs must be finite. `SourceRows`
+gives the original index for each pair and `OmittedRows` lists skipped indices. Axis limits can hide a point
+without changing the table.
+
 ## Replace a layer by its key
 
 A figure never changes. Every method returns a new one that shares the data it keeps.
@@ -891,6 +923,42 @@ Read complete rows in source order. Each x must exceed the previous x, even afte
 upper value but cannot exceed it. These rules also apply on reversed axes. A single interval or a run of equal bounds
 has no area to fill. A band uses a solid fill. Pair each titled band with a line or points to distinguish series
 without relying on color.
+
+## Label an uncertainty band
+
+Give a band a `BandInterval` when its bounds represent uncertainty. The level is a fraction strictly between zero
+and one. For example, a level of 0.95 with pointwise coverage applies at each x separately. Use
+`IntervalCoverage.Simultaneous` only when the level applies to the whole set of positions together.
+
+```csharp
+using Axiotypic.Plot;
+
+var interval = new BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise);
+var band = Mark.Band([0, 1, 2], [1, 2, 1], [5, 6, 5], interval).WithKey("limits");
+var table = Figure.Single(Panel.Create(band)).Prepare().GetTable("limits");
+var level = table.Interval!.Level;
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)
+let band =
+    Mark.uncertaintyBand interval [| 0; 1; 2 |] [| 1; 2; 1 |] [| 5; 6; 5 |]
+    |> Mark.withKey "limits"
+
+let prepared = band |> Panel.single |> Figure.single |> Figure.prepare
+let level = (prepared.GetTable("limits").Interval |> nonNull).Level
+```
+
+Use `MeanConfidence` for confidence limits on the mean response, `Prediction` for a new observation or
+`Credible` for a posterior interval. Compute the bounds before passing them to Plot. Confidence limits for
+a slope describe the slope alone.
+
+Use the column overload of `Mark.Band` or `Mark.uncertaintyBandColumns` for missing values or UTC positions.
+The table keeps the interval even if every row is missing. The summary includes the kind, level, coverage and
+number of omitted rows. For a band with no stated uncertainty, `Interval` is null.
 
 ## Hold the data in columns
 

@@ -14,6 +14,9 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use `Plots.residuals fitted errors` or `Plots.residualsOfFit fit` for a
+[residual plot][residuals] with a horizontal reference at zero.
+
 Use `Plots.functionCurve (Range<float>(0., 4.)) 9 model.Density` for a [sampled function][functions].
 The layer keeps the values and leaves a gap at each nonfinite result.
 
@@ -25,6 +28,9 @@ Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with nor
 
 Use `Plots.boxPlot values` for one sample or `Plots.boxPlotBy categories values` to compare groups.
 The [box plot table][box-plots] gives exact quartiles, whiskers and the source rows of outliers.
+
+Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
+[level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
 Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, sampled functions, ECDFs, ranges,
 box plots and rules also take `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults
@@ -84,8 +90,10 @@ See the [API design][plotting-api] for the proposed calls in both languages.
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
+[residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
+[uncertainty]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#label-an-uncertainty-band
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
 [check-a-figure-before-drawing-it]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it
 [draw-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-figure

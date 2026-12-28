@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Logistic regression estimates for checked causal comparisons.</Description>
+    <Description>Logistic and Gaussian regression estimates for checked causal comparisons.</Description>
     <IsPackable>false</IsPackable>
     <TrackPublicApi>true</TrackPublicApi>
     <RequireDocumentation>true</RequireDocumentation>

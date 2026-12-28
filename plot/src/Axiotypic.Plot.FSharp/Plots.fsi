@@ -9,9 +9,15 @@ open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
 open Axiotypic.Plot
 
-/// Makes a panel with one layer in a single call. Each function raises ArgumentException for different lengths.
+/// Makes a panel in a single call. Each function raises ArgumentException for different lengths.
 [<RequireQualifiedAccess>]
 module Plots =
+    /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
+    val residuals: fitted: float array -> residuals: float array -> Panel
+
+    /// Uses the solver's own residuals and adds a reference at zero.
+    val residualsOfFit: fit: Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult -> Panel
+
     /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
     val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Panel
 

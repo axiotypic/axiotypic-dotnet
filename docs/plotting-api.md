@@ -331,6 +331,13 @@ Inspect the five positions with `ExactValues`. Read the quantile method from `Va
 Each entry of `OutlierRows` is a subset of the corresponding `SourceRows` entry, in original row order.
 Fixed limits can hide an outlier on the page. The table and summary still include it.
 
+### Residuals against fitted values
+
+Use `Plots.Residuals(fit)` or `Plots.residualsOfFit fit` for a Numerics least-squares result. The
+[residual example](../plot/samples/Residuals/) supplies the fitted values and signed residuals directly.
+The panel labels the axes and adds a zero reference for complete pairs. Use `Mark.Residuals` for points alone.
+Read the fitted values, residuals and input row indices from the point table, keyed `residuals` in the panel.
+
 ### Sample and theoretical quantiles
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
@@ -355,6 +362,10 @@ Use `Mark.band` for arrays or `Mark.bandColumns` for columns in F#. Supply the i
 any column leaves a gap. Complete rows must have strictly increasing positions and ordered bounds, even across gaps
 or on reversed axes. Preparation reports the offending source row. The table preserves the original types and row
 numbers in the same way as a range. The summary counts complete intervals, including those outside the plot.
+
+For an [uncertainty band](../plot/samples/UncertaintyBand/), pass a `BandInterval` as the fourth argument to
+`Mark.Band`. In F# pass it first to `Mark.uncertaintyBand` or `Mark.uncertaintyBandColumns`. Read the kind,
+level and coverage from `PreparedTable.Interval`. The interval labels the bounds and leaves their positions unchanged.
 
 ### Grouping and small multiples
 

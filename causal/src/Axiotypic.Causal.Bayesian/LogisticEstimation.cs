@@ -3,6 +3,7 @@
 
 using Axiotypic.Bayesian;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Causal.Bayesian;
@@ -22,7 +23,7 @@ public static class LogisticEstimation
     /// </param>
     /// <param name="cancellationToken">Cancels sampling.</param>
     /// <exception cref="ArgumentNullException">The comparison, prior or options are null.</exception>
-    /// <exception cref="ArgumentException">The prior does not fit the design or the sampling settings are invalid.</exception>
+    /// <exception cref="ArgumentException">The outcome is not Bernoulli, the prior does not fit the design or the settings are invalid.</exception>
     /// <exception cref="InvalidOperationException">The model cannot compile or sampling cannot start.</exception>
     /// <exception cref="OperationCanceledException">Sampling was canceled.</exception>
     public static LogisticResult SampleLogistic(this OutcomeComparison comparison, RealDistribution prior,
@@ -31,13 +32,18 @@ public static class LogisticEstimation
         ArgumentNullException.ThrowIfNull(comparison);
         ArgumentNullException.ThrowIfNull(prior);
         ArgumentNullException.ThrowIfNull(options);
+        var spec = comparison.Plan.Specification;
+        if (spec.Response is not BinomialResponse)
+        {
+            throw new ArgumentException("Use a Bernoulli outcome for logistic regression.", nameof(comparison));
+        }
+
         if (additionalPredictor is not null)
         {
             return new(comparison, comparison.Plan.Report.WithUnverifiedInput(nameof(additionalPredictor)));
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var spec = comparison.Plan.Specification;
         var model = new Model();
         var beta = model.Coefficients("beta", spec.Design.Schema, prior);
         model.Observe("outcome", spec, beta);

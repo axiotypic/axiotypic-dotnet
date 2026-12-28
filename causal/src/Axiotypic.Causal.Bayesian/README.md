@@ -7,6 +7,9 @@ prior attainment affects both tutoring and passing. The formula lets the effect 
 `Axiotypic.Causal.Bayesian` fits the Bernoulli observation from a
 [checked comparison](../Axiotypic.Causal.Modeling/README.md). It is in development and has no package yet.
 
+[Run the BayesianTutoring sample](../../samples/BayesianTutoring/README.md) in C# or F# to see the estimates
+and sampling diagnostics.
+
 ## C#
 
 ```csharp

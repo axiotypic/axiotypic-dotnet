@@ -91,6 +91,22 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Source is ResidualSource)
+            {
+                var unit = count == 1 ? "observation" : "observations";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (observed minus fitted), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
+            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
+            {
+                var column = layer.Channels[0];
+                var position = column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+                return layer.Kind == MarkKind.RuleY
+                    ? $"{name} (horizontal rule at y = {position})."
+                    : $"{name} (vertical rule at x = {position}).";
+            }
+
             if (layer.Source is QuantileSource)
             {
                 var unit = count == 1 ? "observation" : "observations";
@@ -129,13 +145,26 @@ public sealed class PreparedFigure
 
             if (layer.IsRange || layer.Kind == MarkKind.Band)
             {
+                var unit = count == 1 ? "interval" : "intervals";
+                if (layer.Table!.Interval is { } interval)
+                {
+                    var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
+                    var meaning = interval.Kind switch
+                    {
+                        IntervalKind.MeanConfidence => "confidence band for the mean",
+                        IntervalKind.Prediction => "prediction band",
+                        _ => "credible band",
+                    };
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {count} {unit}, {layer.Table.OmittedRows.Length} omitted.");
+                }
+
                 var kind = layer.Kind switch
                 {
                     MarkKind.Band => "band",
                     MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
                     _ => layer.Caps ? "vertical error bars" : "vertical ranges",
                 };
-                var unit = count == 1 ? "interval" : "intervals";
                 return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
             }
 

@@ -11,7 +11,7 @@ using Axiotypic.Typography;
 
 namespace Axiotypic.Causal.Plot;
 
-/// <summary>The standardized probabilities and their paired differences, with the data behind the figure.</summary>
+/// <summary>The standardized means or probabilities and their paired differences, with the data behind the figure.</summary>
 public sealed class EffectPlot
 {
     internal EffectPlot(IReadOnlyList<EffectRow>[] estimates)
@@ -21,15 +21,18 @@ public sealed class EffectPlot
             throw new ArgumentException("Supply at least one completed estimate.", nameof(estimates));
         }
 
+        bool means = estimates[0] is [{ Measure: EffectMeasure.ControlMean }, ..];
+        (EffectMeasure Control, EffectMeasure Treated, EffectMeasure Difference) measures = means
+            ? (EffectMeasure.ControlMean, EffectMeasure.TreatedMean, EffectMeasure.MeanDifference)
+            : (EffectMeasure.ControlProbability, EffectMeasure.TreatedProbability, EffectMeasure.ProbabilityDifference);
         var rows = ImmutableArray.CreateBuilder<EffectRow>();
         foreach (var estimate in estimates)
         {
             if (estimate is not [
-                { Measure: EffectMeasure.ControlProbability, Interval: EffectInterval.None } control,
-                { Measure: EffectMeasure.TreatedProbability, Interval: EffectInterval.None } treated,
-                { Measure: EffectMeasure.ProbabilityDifference } difference])
+                { Interval: EffectInterval.None } control, { Interval: EffectInterval.None } treated, { } difference]
+                || (control.Measure, treated.Measure, difference.Measure) != measures)
             {
-                throw new ArgumentException("Supply both point probabilities and their difference in summary order.", nameof(estimates));
+                throw new ArgumentException("Supply both points and their difference on one scale in summary order.", nameof(estimates));
             }
 
             rows.Add(control);
@@ -49,13 +52,15 @@ public sealed class EffectPlot
         string controlLabel = DiagramText.Escape(first.Control);
         string treatedLabel = DiagramText.Escape(first.Treated);
         string direction = $"{treatedLabel} minus {controlLabel}";
-        var controls = Rows.Where(row => row.Measure == EffectMeasure.ControlProbability).Select(row => row.Value).ToArray();
-        var treatments = Rows.Where(row => row.Measure == EffectMeasure.TreatedProbability).Select(row => row.Value).ToArray();
-        var changes = Rows.Where(row => row.Measure == EffectMeasure.ProbabilityDifference).ToArray();
+        var controls = Rows.Where(row => row.Measure == measures.Control).Select(row => row.Value).ToArray();
+        var treatments = Rows.Where(row => row.Measure == measures.Treated).Select(row => row.Value).ToArray();
+        var changes = Rows.Where(row => row.Measure == measures.Difference).ToArray();
         var methods = new string[changes.Length];
         var intervals = new string[changes.Length];
         var counts = changes.CountBy(change => change.Interval).ToDictionary();
-        var text = new StringBuilder(target).Append(". Standardized probabilities and their difference, ")
+        string quantity = means ? "means" : "probabilities";
+        string differenceName = means ? "mean difference" : "probability difference";
+        var text = new StringBuilder(target).Append(". Standardized ").Append(quantity).Append(" and their difference, ")
             .Append(direction).Append(". The zero line means no change.");
         for (int i = 0; i < changes.Length; i++)
         {
@@ -72,8 +77,8 @@ public sealed class EffectPlot
             methods[i] = method + suffix;
             intervals[i] = interval + suffix;
             text.Append(CultureInfo.InvariantCulture,
-                $" {methods[i]} probabilities are {controls[i]:G6} under {controlLabel} and {treatments[i]:G6} under {treatedLabel}.");
-            text.Append(CultureInfo.InvariantCulture, $" The probability difference is {change.Value:G6}.");
+                $" {methods[i]} {quantity} are {controls[i]:G6} under {controlLabel} and {treatments[i]:G6} under {treatedLabel}.");
+            text.Append(CultureInfo.InvariantCulture, $" The {differenceName} is {change.Value:G6}.");
             if (change.Interval != EffectInterval.None)
             {
                 text.Append(CultureInfo.InvariantCulture, $" {interval} from {change.Lower:G6} to {change.Upper:G6}.");
@@ -82,16 +87,20 @@ public sealed class EffectPlot
 
         Summary = text.ToString();
         var positions = Column.Copy(methods);
-        var probabilities = Panel.Create(
+        var axis = means
+            ? PaddedAxis(Math.Min(controls.Min(), treatments.Min()), Math.Max(controls.Max(), treatments.Max()))
+                .WithTitle("Mean (outcome units)")
+            : Axis.Linear(new Range<double>(0, 1)).WithTitle("Probability (0 to 1)");
+        var points = Panel.Create(
                 Mark.Points(positions, Column.Copy(controls)).WithKey("control").WithTitle(controlLabel),
                 Mark.Points(positions, Column.Copy(treatments)).WithKey("treated").WithTitle(treatedLabel))
             .WithX(Axis.Category().WithTitle("Estimation method"))
-            .WithY(Axis.Linear(new Range<double>(0, 1)).WithTitle("Probability (0 to 1)"));
-        Figure = Figure.Grid(1, 2, probabilities, Differences(changes, intervals, direction))
+            .WithY(axis);
+        Figure = Figure.Grid(1, 2, points, Differences(changes, intervals, direction))
             .WithSharedLegend().WithTitle(target).WithDescription(Summary);
     }
 
-    /// <summary>Gets the probability and difference panels, with a zero reference for the differences.</summary>
+    /// <summary>Gets the two intervention estimates and their differences, with a zero reference for differences.</summary>
     public Figure Figure { get; }
 
     /// <summary>Gets the original rows in input order, three per estimate, with no conversion of units.</summary>
@@ -133,7 +142,8 @@ public sealed class EffectPlot
         var picture = Compose(diagram, plotSize, textStyle);
         SvgWriter.Write(picture, stream, new()
         {
-            Title = "Causal graph and standardized probabilities",
+            Title = Rows[0].Measure == EffectMeasure.ControlMean
+                ? "Causal graph and standardized means" : "Causal graph and standardized probabilities",
             Description = diagram.Summary + "\n" + Summary
         });
     }
@@ -156,11 +166,16 @@ public sealed class EffectPlot
         // Leave room beyond the caps and zero line even when every difference has the same sign.
         double low = Math.Min(0, changes.Min(row => Math.Min(row.Value, row.Lower ?? row.Value)));
         double high = Math.Max(0, changes.Max(row => Math.Max(row.Value, row.Upper ?? row.Value)));
-        double margin = low == high ? 1 : (high / 16) - (low / 16);
-        var limits = new Range<double>(Math.Max(double.MinValue, low - margin), Math.Min(double.MaxValue, high + margin));
+        string title = changes[0].Measure == EffectMeasure.MeanDifference ? "Mean difference" : "Probability difference";
         return panel.Add(Mark.Points(positions, Column.Copy(values))
                 .WithKey("difference").WithColor(new Rgba32(25, 46, 65, 255)))
             .WithX(Axis.Category().WithTitle(direction))
-            .WithY(Axis.Linear(limits).WithTitle("Probability difference"));
+            .WithY(PaddedAxis(low, high).WithTitle(title));
+    }
+
+    private static Axis PaddedAxis(double low, double high)
+    {
+        double margin = low == high ? Math.Max(1, Math.Abs(low) / 16) : (high / 16) - (low / 16);
+        return Axis.Linear(new Range<double>(Math.Max(double.MinValue, low - margin), Math.Min(double.MaxValue, high + margin)));
     }
 }
