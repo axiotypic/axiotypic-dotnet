@@ -87,3 +87,43 @@ let OneReversePairExplainsGroupedProbabilitiesWithoutAnErrorEstimate () =
     Assert.Equal(2., result.PositiveLabel.Value)
     Assert.True(result.GetStandardErrors(0).IsEmpty)
     Assert.Equal(result.Predictions[0] - result.BaseValue, result.GetValues(0)[0], 1e-12)
+
+[<Fact>]
+let ProgressCountsBatchesAndPairsAcrossQueries () =
+    let x = Tensor.Create([| 1.; 0.; 2.; 1.; 4.; 1.; 5.; 0. |], ReadOnlySpan [| 4n; 2n |])
+    let model = Classifiers.Logistic(1., LabelRule(2., 7.)).Fit(x, [| 2.; 7.; 2.; 7. |])
+    let progress = ShapProgress()
+    let limits = ShapLimits(MaxBatchRows = 3, Progress = progress)
+    let token = TestContext.Current.CancellationToken
+    Assert.False(progress.Read().TotalBatches.HasValue)
+
+    let sampled =
+        Shap.PermutationBinary(
+            model,
+            x,
+            x,
+            ShapOutput.Probability,
+            pairs = 3,
+            seed = 42UL,
+            limits = limits,
+            maxDegreeOfParallelism = 2,
+            cancellationToken = token
+        )
+
+    let last = progress.Read()
+    Assert.Equal(54L, last.TotalBatches.Value)
+    Assert.Equal(sampled.BatchCount, last.CompletedBatches)
+    Assert.Equal(12L, last.TotalPairs.Value)
+    Assert.Equal(12L, last.CompletedPairs)
+
+    let exact = ShapProgress()
+    let exactLimits = ShapLimits(MaxBatchRows = 3, Progress = exact)
+    Shap.ExactBinary(model, x, x, ShapOutput.LogOdds, limits = exactLimits, cancellationToken = token) |> ignore
+    Assert.Equal(22L, exact.Read().CompletedBatches)
+    Assert.Equal(0L, exact.Read().TotalPairs.Value)
+
+    let linear = ShapProgress()
+    let linearLimits = ShapLimits(MaxBatchRows = 3, Progress = linear)
+    Shap.LinearBinary(model, x, x, ShapOutput.LogOdds, limits = linearLimits, cancellationToken = token) |> ignore
+    Assert.Equal(4L, linear.Read().TotalBatches.Value)
+    Assert.Equal(4L, linear.Read().CompletedBatches)

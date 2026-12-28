@@ -14,7 +14,7 @@ public static partial class Shap
     /// <param name="pairs">Positive number of independent orders. Each includes its reverse.</param>
     /// <param name="seed">Seed for replay. Each query uses the same orders.</param>
     /// <param name="groups">A partition of column indices, or null to explain each column separately.</param>
-    /// <param name="limits">Bounds on work and storage, or null for the defaults.</param>
+    /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="maxDegreeOfParallelism">Positive worker limit. Above one the model must allow concurrent calls.</param>
     /// <param name="cancellationToken">Checked between prediction batches and orders.</param>
     /// <remarks>
@@ -25,6 +25,7 @@ public static partial class Shap
     /// <exception cref="ArgumentException">A shape, feature, group, count or limit is invalid.</exception>
     /// <exception cref="NotSupportedException">The request exceeds a work, storage or array limit.</exception>
     /// <exception cref="ArithmeticException">A prediction, pair average, contribution or error is nonfinite.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Permutation(IRegressionModel model, Tensor<double> reference,
         Tensor<double> rows, int pairs, ulong seed, int[][]? groups = null, ShapLimits? limits = null,
@@ -43,7 +44,7 @@ public static partial class Shap
     /// <param name="pairs">Positive number of independent orders. Each includes its reverse.</param>
     /// <param name="seed">Seed for replay. Each query uses the same orders.</param>
     /// <param name="groups">A partition of column indices, or null to explain each column separately.</param>
-    /// <param name="limits">Bounds on work and storage, or null for the defaults.</param>
+    /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="maxDegreeOfParallelism">Positive worker limit. Above one the model must allow concurrent calls.</param>
     /// <param name="cancellationToken">Checked between prediction batches and orders.</param>
     /// <remarks>
@@ -54,6 +55,7 @@ public static partial class Shap
     /// <exception cref="ArgumentException">A shape, feature, group, count, scale or limit is invalid.</exception>
     /// <exception cref="NotSupportedException">The request exceeds a work, storage or array limit.</exception>
     /// <exception cref="ArithmeticException">A prediction, pair average, contribution or error is nonfinite.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult PermutationBinary(IBinaryClassificationModel model, Tensor<double> reference,
         Tensor<double> rows, ShapOutput output, int pairs, ulong seed, int[][]? groups = null, ShapLimits? limits = null,

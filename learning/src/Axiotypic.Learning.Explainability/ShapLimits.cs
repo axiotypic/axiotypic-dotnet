@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Learning.Explainability;
 
-/// <summary>Limits on an explanation. All three limits must be positive.</summary>
+/// <summary>Limits and optional progress for one explanation. All three limits must be positive.</summary>
 public sealed record ShapLimits
 {
     /// <summary>Maximum number of rows in one prediction call. The default is 256.</summary>
@@ -15,4 +15,11 @@ public sealed record ShapLimits
     /// <summary>Maximum bytes of array data for the result and working buffers. The default is 64 MiB.</summary>
     /// <remarks>Excludes object headers, the caller's data and memory used by the model itself.</remarks>
     public long MaxBytes { get; init; } = 64 * 1024 * 1024;
+
+    /// <summary>Optional monitor for the prediction batches and pairs of orders in one call.</summary>
+    /// <remarks>
+    /// Leave null to reuse the limits without tracking progress. A second explanation with the same monitor
+    /// throws <see cref="InvalidOperationException"/>. Copying the limits also copies the monitor reference.
+    /// </remarks>
+    public ShapProgress? Progress { get; init; }
 }
