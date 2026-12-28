@@ -112,6 +112,19 @@ public sealed class RegressionSpecTests
     }
 
     [Fact]
+    public void RemovingATermKeepsTheMissingValuesOfTheOtherInputs()
+    {
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [1, double.NaN, 3]).Continuous("z", [double.NaN, 2, 1])
+            .Interaction("x", "z").Build();
+        var full = new RegressionSpec(design, Response.Gaussian([1, 2, 3]), Link.Identity);
+        var additive = full.Without(design.Schema.Interaction("x", "z"));
+        Assert.Equal(design.Missing, additive.Design.Missing);
+        var schema = additive.Design.Schema;
+        Assert.Equal([new MissingObservation("z", 0)], additive.Without(schema.Term("x")).Design.Missing);
+        Assert.Equal(design.Missing, additive.Without(schema.Terms[0]).Design.Missing);
+    }
+
+    [Fact]
     public void MissingCoordinateNamesMustBeUnambiguous()
     {
         var design = GaussianDesign();

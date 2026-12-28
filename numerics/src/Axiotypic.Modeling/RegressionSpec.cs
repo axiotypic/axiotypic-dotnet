@@ -355,7 +355,9 @@ public sealed class RegressionSpec
             }
         }
 
-        var missing = Design.Missing.Where(item => schema.Inputs.Any(input => input.Name == item.Input)).ToList();
+        // Only a main effect takes its input with it.
+        var removed = term.Inputs.Count == 1 ? term.Inputs[0].Name : null;
+        var missing = Design.Missing.Where(item => item.Input != removed).ToList();
         var projected = new DesignMatrix(schema, Design.RowCount, values, missing);
         var indices = retained.Select(i => FullColumnIndices[i]).ToArray();
         return new RegressionSpec(projected, Response, Link, Offset, indices, Missing, CopyBlocks().ToImmutableArray());

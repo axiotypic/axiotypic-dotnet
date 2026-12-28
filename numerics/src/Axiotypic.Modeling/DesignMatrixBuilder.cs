@@ -11,6 +11,7 @@ namespace Axiotypic.Modeling;
 public sealed class DesignMatrixBuilder
 {
     private readonly List<DesignInput> _inputs = [];
+    private readonly Dictionary<string, int> _positions = new(StringComparer.Ordinal);
     private readonly List<double[]> _values = [];
     private readonly List<IReadOnlySeries?> _sources = [];
     private readonly List<(int Left, int Right)> _terms = [];
@@ -178,7 +179,7 @@ public sealed class DesignMatrixBuilder
     // A repeated input in a local design uses the original snapshot and training transform.
     internal void Reuse(string name, DesignMatrixBuilder source)
     {
-        var index = source._inputs.FindIndex(input => input.Name == name);
+        var index = source._positions[name];
         Add(source._inputs[index], source._values[index], source._sources[index]);
     }
 
@@ -265,7 +266,7 @@ public sealed class DesignMatrixBuilder
             throw new ArgumentException($"Input '{name}' requires {_rows} rows.", parameter);
         }
 
-        if (_inputs.Any(input => input.Name == name))
+        if (_positions.ContainsKey(name))
         {
             throw new ArgumentException($"Duplicate input '{name}'.", nameParameter);
         }
@@ -279,6 +280,7 @@ public sealed class DesignMatrixBuilder
         }
 
         _rows ??= values.Length;
+        _positions.Add(input.Name, _inputs.Count);
         _terms.Add((_inputs.Count, -1));
         _inputs.Add(input);
         _values.Add(values);
@@ -289,8 +291,8 @@ public sealed class DesignMatrixBuilder
     private int Find(string name, [CallerArgumentExpression(nameof(name))] string? parameter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name, parameter);
-        var index = _inputs.FindIndex(input => input.Name == name);
-        return index >= 0 ? index : throw new ArgumentException($"Unregistered input '{name}'.", parameter);
+        return _positions.TryGetValue(name, out var index) ? index
+            : throw new ArgumentException($"Unregistered input '{name}'.", parameter);
     }
 
     private int Find(IReadOnlySeries series, [CallerArgumentExpression(nameof(series))] string? parameter = null)
