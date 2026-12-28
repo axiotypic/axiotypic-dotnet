@@ -665,6 +665,64 @@ methods check study independence and return a typed outcome with estimates, inte
 the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints. Test the reverse
 direction with F# as producer and C# as consumer.
 
+### Predict for one reference population
+
+Suppose each study estimates a success rate of 0.2 in A and 0.8 in B at age 12. One study observes ten trials in
+each group, the other ten in A and forty in B. Their sample rates are 0.50 and 0.68. To compare them for the same
+mix of visits, take one A visit and three B visits from a fixed reference grid. Both predictions are then
+$(0.2 + 3 \times 0.8) / 4 = 0.65$ per trial, or 2.6 expected successes in four visits.
+
+Add this target to the age and group plan before saving it. The counts and source below are illustrative. Bind the
+saved plan to each study's data and request. Use the same bound specification for the regression fit and for fitting
+the Bayesian coefficient block named `beta`. Here `posterior` holds those joint draws.
+
+```csharp
+var at12 = Profile.Empty.With("age", 12.0);
+var target = PopulationTarget.Create("rate", "Visit survey 2025", "visit", PopulationPrediction.ProbabilityPerTrial,
+    new PopulationCell(at12.With("group", "A"), 1),
+    new PopulationCell(at12.With("group", "B"), 3));
+var bound = plan.WithPopulation(target).Bind(data, request);
+var population = bound.Population!;
+var fit = GeneralizedLinearModel.FitBinomial(bound.Specification).GetFitOrThrow();
+var estimate = fit.EstimatePopulation(population);
+var next = posterior.BeginUpdate();
+next.Deterministic("rate", population.PopulationMean(next.FittedCoefficients("beta")));
+var rate = next.Update()["rate"].Summary();
+```
+
+```fsharp
+let at12 = Profile.Empty.With("age", 12.0)
+let target =
+    PopulationTarget.Create(
+        "rate", "Visit survey 2025", "visit", PopulationPrediction.ProbabilityPerTrial,
+        PopulationCell(at12.With("group", "A"), 1),
+        PopulationCell(at12.With("group", "B"), 3))
+let bound = plan.WithPopulation(target).Bind(data, request)
+let population = bound.Population |> nonNull
+let fit = GeneralizedLinearModel.FitBinomial(bound.Specification).GetFitOrThrow()
+let estimate = fit.EstimatePopulation population
+let next = posterior.BeginUpdate()
+next.Deterministic("rate", population.PopulationMean(next.FittedCoefficients "beta")) |> ignore
+let rate = next.Update().["rate"].Summary()
+```
+
+Regression combines the cell gradients before applying the joint coefficient covariance. Its standard error treats
+the counts as fixed. Bayesian prediction converts each cell logit to a probability within a joint draw. For example,
+if two draws give (0.2, 0.8) and (0.8, 0.2), their population rates are 0.65 and 0.35. With posterior weights 3 and 1
+the mean is 0.575. Choose `ExpectedSuccesses` to get 2.6 and 1.4 per draw and a mean of 2.3.
+
+For a custom model, pass one logit per cell in plan order to `PopulationMeanFromLogits`. A `Fitted` cell uses its
+logit as supplied. For `NewGroup`, supply one fresh random intercept per draw, shared by all such cells. For
+`AverageOverGroups`, supply several equally weighted intercepts conditional on that draw. For instance, if the
+intercept is equally likely to be $-s$ or $s$, pass `Functions.Concat(-s, s)` as `freshEffects`. The mean of the two
+probabilities integrates over that distribution exactly. For sampled effects check the integration error by increasing
+their number. A fixed-effects regression cannot supply these effects and refuses either request.
+
+Inspect `population.Support` and `population.IsExtrapolation` in each study. A cell outside the observed ranges
+requires `target.AllowExtrapolation()` before binding. Even then the rows must determine every cell logit.
+Call `population.RequireSameTarget(other)` before comparing predictions. A change to the counts, source, units or
+prediction changes the question and prevents replay. The check leaves independence and study quality to the analyst.
+
 ## 5. Validation and inference contracts
 
 ### Binding rules
