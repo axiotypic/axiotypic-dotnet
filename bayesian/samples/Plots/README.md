@@ -1,11 +1,11 @@
 # Which batches explain the change in score?
 
-Start with the [batch comparison](../README.md). The optional [C#](Plots.cs) and [F#](Plots.fsx) programs
+Start with the [batch comparison](../Workflow/README.md). The optional [C#](Plots.cs) and [F#](Plots.fsx) programs
 repeat the varying and separate fits with the same priors, seeds and data. Run either from the repository root.
 
 ```shell
-dotnet run --file bayesian/samples/Workflow/Plots/Plots.cs -c Release -- artifacts/batches
-dotnet fsi --exec bayesian/samples/Workflow/Plots/Plots.fsx artifacts/batches
+dotnet run --file bayesian/samples/Plots/Plots.cs -c Release -- artifacts/batches
+dotnet fsi --exec bayesian/samples/Plots/Plots.fsx artifacts/batches
 ```
 
 ## Read the table first
@@ -48,4 +48,4 @@ count would be unknown for a new batch. The plots keep all 20 points at their or
 ![With balanced labels, the largest losses occur at one and nine successes.](images/balanced-count.png)
 
 Check each model's diagnostics before interpreting a point. These fits need no replacements. For data with
-warnings, see [how the plot marks refits](../../../src/Axiotypic.Bayesian.Plot/README.md#which-units-favor-the-candidate).
+warnings, see [how the plot marks refits](../../src/Axiotypic.Bayesian.Plot/README.md#which-units-favor-the-candidate).
