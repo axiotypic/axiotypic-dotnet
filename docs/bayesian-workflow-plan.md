@@ -1,21 +1,22 @@
 # Implementing Bayesian workflow across models
 
-**First deliverable.** Run the [batch comparison](bayesian-workflow.md#a-check-that-changes-the-model) in C# and F#.
-Show why a model can predict the overall spread and still miss the difference between processes. Change only the
-labels and show why the preferred prediction changes. This gives us a test of the workflow before we add public types.
+**What remains.** A portable target for [population estimates](#compare-the-same-population-quantity) belongs to phase 4
+of replication. The [history of a conclusion](#preserve-what-changed-and-why) needs phases 3 and 5. The other sections
+give the design of work that is done: exploration tasks 1.6, 3.6, 3.7, 4.6, 4.7 and 6.5, and the examples of
+[batches](../bayesian/samples/Workflow/README.md), [refits](../bayesian/samples/Refits/README.md) and
+[simulations](../bayesian/samples/Simulations/README.md).
 
 The [review](bayesian-workflow.md) relates these decisions to [Gelman and colleagues](https://arxiv.org/pdf/2011.01808).
 This plan connects two designs.
 
 - [Exploration](bayesian-exploration-plan.md) owns calculations on draws, predictive checks, scoring, refits and
-  figures. Its [first release][explore] keeps tasks 1.1, 1.3, 1.4, 2.3, 3.1, 3.2, 4.1, 2.1, 2.2 and 6.1.
+  figures.
 - [Statistical replication](statistical-replication-plan.md) owns the scientific question, binding, run records,
   verification and comparison across studies. Its [first release][replicate] keeps phases 0 through 3 and the
   age-12 log odds ratio. It can report diagnostics without waiting for an exploration table or figure.
 
-The examples can proceed alongside those releases. The extensions below are proposals for separate review after the
-first releases of the parts they use. Neither release waits for this plan. The [workplan](workplan.md) and linked
-issues govern scheduling. Numbers such as 3.6 refer to exploration tasks. A phase always refers to replication.
+Neither waits for this plan. The [workplan](workplan.md) and linked issues govern scheduling. Numbers such as 3.6 refer
+to exploration tasks. A phase always refers to replication.
 
 ## What to build together
 
@@ -28,30 +29,6 @@ issues govern scheduling. Numbers such as 3.6 refer to exploration tasks. A phas
 | Can we recover a known answer? | Independent calibration tests and the worked studies | Run recovery, calibration and stress experiments with caller models. | Samples and validation, then phase 5 |
 | How did our conclusion change? | Phase 3 records, phase 4 targets and phase 5 alternatives | Carry reasons, checks and failed attempts across revisions. Compare one population target across fits. | Modeling and the engine adapters |
 | How do we show the evidence? | [6.1][figures], 6.2 and 6.4 | Draw discrepancies, score changes and predictions by chain from the same tables. | Optional Bayesian.Plot adapter |
-
-## Order and size
-
-S means one pull request and M means two to four. Sizes cover the additions only. In each M row, split at the steps
-listed, with tests in the same change as the behavior. Review one change to the Bayesian core at a time. Examples,
-validation and Modeling can proceed independently where they share no files.
-
-| Deliverable | Depends on | Suggested division | Size |
-| --- | --- | --- | --- |
-| [Two batch examples](#start-with-two-label-assignments) | Current APIs | Exact reference cases, C# program, F# program and comparison | M |
-| [Grouped statistics](#check-the-same-statistic-across-fits) 3.6 | 3.1 and the examples | Key checks, group calculations, weighted results and guide | M |
-| [Retain only statistics](#check-the-same-statistic-across-fits) 3.7 | 3.6 and measured memory pressure | Measure the existing path, add reduction during simulation, check replay | M |
-| [Per-unit scores](#explain-a-predictive-comparison) 4.6 | Existing pairwise comparison and the examples | Attach row identity at scoring, produce paired rows, expose them from 4.1 when available | M |
-| [Influence](#measure-influence-by-refitting) 4.7 | 4.2 and 4.6 | Selected refits, quantity changes, failure report | M |
-| [Chain diagnostics](#relate-the-sampler-to-the-question) 1.6 | 1.1 and 1.4 | Align transitions and predictions, add a troubleshooting example | M |
-| [Figures](#draw-the-public-results) 6.5 | 6.1 and either 4.6 or 1.6 | One example and figure per result | S each |
-| [Simulation experiments](#test-the-analysis-on-constructed-data) | Examples and current sampling APIs | Schedule and recovery, independent calibration, stress case, second language | M |
-| [Population estimates](#compare-the-same-population-quantity) | QuickStart for the example, phase 4 for a portable target | Example, then target support in the adapters | S, then M |
-| [History and reporting](#preserve-what-changed-and-why) | Phase 3 for records, phase 5 for exchange | Revision links, evidence references, redacted reports | M |
-
-Start with the examples. For the first useful extension, deliver 3.6 and the pairwise part of 4.6 together in the
-example, without waiting for automated refits. The next decision is whether the reader can explain the reversal from
-those tables alone. Use that example to review the API before adding a shortcut to the ranking or a new figure. Try
-3.7 only if retaining every simulated response is a measured problem.
 
 ## Start with two label assignments
 
@@ -213,8 +190,8 @@ and a separate reporting run. Inspect predictions by chain, vary starts and simp
 iterations. Keep failed attempts visible. A faster [Laplace trial](bayesian-laplace.md) stays separate and labeled as
 approximate. Neither dropping nor reweighting a bad chain can turn a failed sampling check into a pass.
 
-**Precision.** Use the mean Monte Carlo standard error (MCSE) now. Task 1.2 owns the single-run errors for quantiles
-and probabilities. Phase 4 checks them against the spread of separate fits in [phase 0][repeats]. The error of the
+**Precision.** `MonteCarloPrecision` gives the error of a mean, a quantile or a probability from a single run. Phase 4
+checks it against the spread of separate fits in [phase 0][repeats]. The error of the
 average across repeats is smaller by the square root of the number of repeats. Preserve the independent phase 3
 release test. Let the analyst specify a tolerance in the target's units. Report sampling findings, achieved precision
 and model fit separately. A missing error estimate cannot satisfy a tolerance.
@@ -347,7 +324,6 @@ restricted fields and distinguishes planned analyses, exploratory changes and in
   Revisit each with a concrete example and a separate numerical review. No such feature is needed to explain why
   the batch comparison changes.
 
-[explore]: https://github.com/axiotypic/axiotypic-dotnet/issues/677
 [replicate]: https://github.com/axiotypic/axiotypic-dotnet/issues/496
 [predict]: https://github.com/axiotypic/axiotypic-dotnet/issues/684
 [rank]: https://github.com/axiotypic/axiotypic-dotnet/issues/686

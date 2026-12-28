@@ -1,6 +1,6 @@
 # Validating numerics and statistical models
 
-**Accepted on 23 December 2026.** This plan adds independent evidence that Numerics, Regression and Bayesian give
+This plan adds independent evidence that Numerics, Regression and Bayesian give
 correct results. It names the datasets and reference software to use, puts them in order and says when each part is
 done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issues/37) shows which parts are done. A
 [second round](#second-round) adds parts 6 to 10.
@@ -215,7 +215,7 @@ each night and before a release.
   scale of 5.5 instead of 5 still passed. In the other six the data outweigh the priors. There the check misses a prior
   scale that is wrong by 10%, and an omitted Jacobian in `kidiq-kidscore_momiq` and `radon_mn-radon_pooled`.
 
-The [NUTS review](bayesian-nuts/README.md) checks a different risk. On Neal’s funnel we know how often draws should
+The [NUTS review](bayesian-nuts/README.md) checks a different risk. On Neal's funnel we know how often draws should
 reach the narrow end and can compare two parameterizations against that exact probability.
 
 ### 3. The remaining NIST datasets
@@ -308,7 +308,7 @@ More distribution tables and comparisons with Math.NET Numerics would add little
 
 ## Second round
 
-These parts were added on 28 December 2026. They follow a comparison with how SciPy, scikit-learn, Stan and R packages
+These parts follow a comparison with how SciPy, scikit-learn, Stan and R packages
 test their own code. Part 6 comes first because no test compared fits to those kinds of data with a known answer.
 Part 7 is next because, for unbalanced data, the small-sample tests rested on one group of related programs.
 

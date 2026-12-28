@@ -78,7 +78,7 @@ integration error without a separate final accept or reject draw. Warm-up uses t
 | [Discounted Adam][adam-trial] | Uses dual averaging of the log step size with a default target acceptance of 0.9. | Change how the optimizer responds to the acceptance error during warm-up. |
 | Within-orbit adaptation | Changes the number of steps as the tree grows. Their magnitude stays fixed. | Subdivide parts of the trajectory as the required resolution changes. |
 | Unadjusted warm-up | Uses energy-weighted selection even for discarded transitions. | Allow an approximate transition early and validate the switch back before retaining draws. |
-| Concurrent monitoring | Runs chains in parallel for fixed counts and computes diagnostics afterward. | Observe progress and agreement across chains while they run. |
+| Concurrent monitoring | Runs chains in parallel for fixed counts. A caller can follow the progress of each chain. Diagnostics come afterward. | Observe agreement across chains while they run. |
 | Isokinetic dynamics | Uses quadratic kinetic energy that varies along a trajectory. | Keep kinetic energy constant with different dynamics and a matching integrator. |
 | Generalized HMC | Replaces momentum at every transition. | Retain part of the momentum and tune its refresh rate. |
 | Local mass matrix | Freezes one global diagonal metric per chain after warm-up. | Vary the metric with position and account for that change in the dynamics. |
