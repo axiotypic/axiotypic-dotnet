@@ -2164,6 +2164,92 @@ for issue in check.Issues do
     printfn "%A" issue.Code
 ```
 
+### Select rows and columns
+
+Keep visits with a recorded duration and convert hours to minutes. A zero counts as recorded.
+Use the same selection for the frame and the weights so that each weight stays with its visit.
+
+```csharp
+using Axiotypic.Numerics;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create([0d, double.NaN, 2d], "hours"),
+    ReadOnlySeries.Create(["A", "A", "B"], "site")
+];
+double[] weights = [1, 3, 2];
+var kept = visits.SelectRows(hours.IsPresent()); // rows 0 and 2
+var knownWeights = kept.Apply(weights);          // [1, 2]
+var report = visits.SelectColumns(site, hours)
+    .TakeRows(kept)
+    .WithColumn(hours.Map("minutes", h => 60 * h))
+    .DropColumns(hours)
+    .RenameColumn(site, "clinic");
+// clinic = ["A", "B"], minutes = [0, 120]
+```
+
+The F# pipeline uses the `Axiotypic.Numerics.FSharp` package.
+
+```fsharp
+open Axiotypic.Numerics
+open Axiotypic.Numerics.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 0.; nan; 2. |], "hours"),
+        ReadOnlySeries.Create([| "A"; "A"; "B" |], "site")
+    )
+
+let weights = [| 1.; 3.; 2. |]
+let kept = visits |> Frame.selectRows (hours.IsPresent()) // rows 0 and 2
+let knownWeights = kept.Apply(weights) // [| 1.; 2. |]
+let report =
+    visits
+    |> Frame.selectColumns [ site; hours ]
+    |> Frame.takeRows kept
+    |> Frame.withColumn (hours.Map("minutes", fun h -> 60. * h))
+    |> Frame.dropColumns [ hours ]
+    |> Frame.renameColumn site "clinic"
+// clinic = [| "A"; "B" |], minutes = [| 0.; 120. |]
+```
+
+`SelectColumns` follows your order. `DropColumns` keeps the original order. Each reference must match one column
+and appear only once. Use `RenameColumn(0, "clinic")` for an unnamed or repeated name. The result must have
+unique names. A frame with rows must keep at least one column.
+
+`WithColumn` replaces an existing name in place or adds a new column at the end. Pass a named series of
+matching length or a calculation such as `hours.Map(h => h * 2)`. The calculation reads the input once,
+including missing values, and produces a column without categories or labels. Chain calls to use a result
+in the next calculation. If your calculation or predicate throws, the operation stops and propagates
+the exception. The frame operations leave the input alone. Keep callbacks free of side effects.
+
+Use `visits.FilterRows(hours.Matches(h => h > 0))` when only the frame needs filtering. Both `FilterRows`
+and `SelectRows` also accept a Boolean array with one entry per row. `IsPresent()` excludes null, NA and NaN.
+It keeps both infinities. If a function passed to `MatchesNullable` returns null, the operation fails unless
+you choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard`.
+
+`TakeRows([2, 0, 2])` copies rows in that order, including the repeat. To reuse the positions, call
+`var first = RowSelection.Create(3, [2, 0, 2])`. If `next` selects rows from that result, `first.Then(next)` gives
+their positions in the original frame. A selection checks the input length. It cannot detect a different
+order in another array of the same length.
+
+`SelectRows` returns a `RowSelection`. Operations that produce a frame return a `ReadOnlyDataFrame`.
+Keep the source stable during the call.
+
+| Operation | What the result shares |
+| --- | --- |
+| Select, drop, rename or supply a series | Built-in series share values. Renaming leaves the source name alone. |
+| `SliceRows(start, length)` | A range of the built-in values, even when the input is mutable. |
+| `TakeRows`, `FilterRows` or `Snapshot()` | Each copies values, categories and labels. Unused levels and their order survive an empty selection. |
+
+Views share existing category membership. A view of a mutable series copies its value labels.
+For a custom series that only exposes a span, even a view copies the values and metadata. The span length
+must match `Length`. The copy rejects a series whose `IsCategorical` flag disagrees with its category set.
+
 ## JSON
 
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an

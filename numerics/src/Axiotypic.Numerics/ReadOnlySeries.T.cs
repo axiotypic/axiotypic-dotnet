@@ -371,7 +371,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
         return WithCopiedMetadata(_memory.Slice(start, length));
     }
 
-    private ReadOnlySeries<T> WithCopiedMetadata(ReadOnlyMemory<T> values)
+    internal ReadOnlySeries<T> WithCopiedMetadata(ReadOnlyMemory<T> values)
     {
         // Copy gives the set its own storage and keeps its order. Passing a ReadOnlyCategorySet<T>
         // to the constructor would select the IReadOnlySet<T> overload, which shares the storage.
