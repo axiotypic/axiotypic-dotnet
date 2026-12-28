@@ -34,7 +34,7 @@ internal static partial class MarkdownText
     /// <param name="place">What the line is part of.</param>
     public static string Of(RichText text, Encoding encoding, MarkdownPlace place = MarkdownPlace.Line)
     {
-        TextRun[] runs = [.. text.Runs.Select(run => run with { Text = Shown(run.Text, encoding) })];
+        TextRun[] runs = [.. text.Runs.Select(run => run with { Text = DisplayText.Of(run, encoding) })];
         var written = new StringBuilder();
         for (var index = 0; index < runs.Length; index++)
         {
