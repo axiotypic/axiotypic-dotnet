@@ -6,19 +6,17 @@ namespace Axiotypic.Modeling.Tables;
 /// <summary>Resolved coding for one table axis.</summary>
 public sealed class TableCoding
 {
-    internal TableCoding(TableAxis axis, Coding coding)
+    internal TableCoding(TableAxis axis, int? referenceIndex)
     {
         Axis = axis;
-        Kind = coding.Kind;
-        if (Kind == CodingKind.Treatment)
-            ReferenceIndex = coding.Reference is null ? 0 : axis.IndexOfKey(coding.Reference);
+        ReferenceIndex = referenceIndex;
     }
 
     /// <summary>Gets the axis with its original ordered keys.</summary>
     public TableAxis Axis { get; }
 
     /// <summary>Gets treatment or sum coding.</summary>
-    public CodingKind Kind { get; }
+    public CodingKind Kind => ReferenceIndex.HasValue ? CodingKind.Treatment : CodingKind.Sum;
 
     /// <summary>Gets the position of the treatment reference, or null for sum coding.</summary>
     public int? ReferenceIndex { get; }

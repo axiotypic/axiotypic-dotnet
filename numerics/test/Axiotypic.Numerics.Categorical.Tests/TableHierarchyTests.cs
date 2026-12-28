@@ -8,6 +8,34 @@ namespace Axiotypic.Numerics.Categorical.Tests;
 
 public sealed class TableHierarchyTests
 {
+    [Fact]
+    public void AxisIdentityDoesNotDependOnDelimitersOrAWordSize()
+    {
+        var axes = Enumerable.Range(0, 65).Select(i => TableAxis.Create<int>($"a{i}", [0])).ToArray();
+        axes[1] = TableAxis.Create<int>("a0:a64", [0]);
+        var table = CountTable.Create(axes, [1]);
+        var terms = GeneratorSet.Maximal(Generator.Of(axes[1]), Generator.Of(axes[64], axes[0]));
+        var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedTotal);
+        Assert.Equal(5, spec.Terms.Count);
+        Assert.Equal([1], spec.Terms[2].AxisIndices);
+        Assert.Equal([0, 64], spec.Terms[4].AxisIndices);
+        Assert.Equal([axes[0], axes[64]], spec.Terms[4].Axes);
+        Assert.Equal(1, spec.CandidateColumnCount);
+    }
+
+    [Fact]
+    public void ContainmentNeedsOneSupersetThatIncludesEveryAxis()
+    {
+        var axes = "abcdef".Select(c => TableAxis.Create<int>(c.ToString(), [0])).ToArray();
+        Generator Set(params int[] positions) => Generator.Of(positions.Select(i => axes[i]).ToArray());
+        var abc = Set(0, 1, 2);
+        var ade = Set(0, 3, 4);
+        var bd = Set(1, 3);
+        var f = Set(5);
+        var model = GeneratorSet.Maximal(bd, Set(0, 4), abc, Set(0, 1), ade, Set(3), f);
+        Assert.Equal([abc, ade, bd, f], model.Generators);
+    }
+
     [Theory]
     [InlineData("RSO ROA SOA", 62)]
     [InlineData("RSO ROA", 52)]

@@ -180,6 +180,46 @@ public sealed class TableDesignTests
     }
 
     [Fact]
+    public void TreatmentSnapshotsTheChosenLevelEvenWhenTheLookupKeyChanges()
+    {
+        var axis = TableAxis.Create<MutableKey>("a", [new(), new() { Value = 1 }]);
+        var table = CountTable.Create([axis], [2, 1]);
+        var spec = LogLinearSpec.Create(table, GeneratorSet.Maximal(Generator.Of(axis)), SamplingPlan.Poisson);
+        var key = new MutableKey { Value = 1 };
+        var coding = CodingOptions.Sum.With(axis, Coding.Treatment(key));
+        key.Value = 0;
+        Assert.Equal(1, spec.Compile(coding).Coding[0].ReferenceIndex);
+        key.Value = 2;
+        Assert.Equal([1d, 0d], spec.Compile(coding).GetColumn(1));
+    }
+
+    private sealed record MutableKey
+    {
+        public int Value { get; set; }
+    }
+
+    [Fact]
+    public void SingletonAxesAndAnEmptyProfileLeaveEveryCandidateProductVisible()
+    {
+        var axes = Enumerable.Range(0, 12).Select(i =>
+            TableAxis.Create<int>($"x{i}", i is 2 or 7 ? [0] : [0, 1])).ToArray();
+        var counts = new long[1024];
+        counts[0] = 1;
+        var table = CountTable.Create(axes, counts);
+        var terms = GeneratorSet.Maximal(Generator.Of(axes));
+        var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(axes[0]));
+        var design = spec.Compile();
+        Assert.Equal(4096, spec.Terms.Count);
+        Assert.Equal(1024, design.Columns.Count);
+        Assert.Equal([0, 1, 3, 4, 5, 6, 8, 9, 10, 11], design.Columns[^1].Term.AxisIndices);
+        Assert.Equal(Enumerable.Range(0, 512), design.RowToCell.ToArray());
+        Assert.Equal(new double[512], design.GetColumn(1023));
+        Assert.Equal(-1, design.CellToRow[1023]);
+        Assert.Equal(1, design.EvaluateCell(1023, 1023));
+        Assert.Equal(-1, spec.Compile(CodingOptions.Sum).EvaluateCell(1022, 1023));
+    }
+
+    [Fact]
     public void UnknownCodingsAndInvalidPositionsFailWithoutChangingTheSpec()
     {
         var a = TableAxis.Create<int>("a", [10, 20]);
@@ -190,8 +230,8 @@ public sealed class TableDesignTests
         Assert.Throws<ArgumentException>(() => CodingOptions.Sum.With(a, Coding.Treatment(10L)));
         Assert.Throws<ArgumentException>(() => CodingOptions.Sum.With(a, Coding.Treatment(9)));
         Assert.Throws<ArgumentException>(() => CodingOptions.Sum.With(a, Coding.Indicators()));
-        Assert.Throws<ArgumentException>(() => spec.Compile(CodingOptions.Treatment.With(b, Coding.Sum())));
-        Assert.Throws<ArgumentException>(() => spec.Compile(CodingOptions.Sum.With(other, Coding.Sum())));
+        Assert.Throws<ArgumentException>("coding", () => spec.Compile(CodingOptions.Treatment.With(b, Coding.Sum())));
+        Assert.Throws<ArgumentException>("coding", () => spec.Compile(CodingOptions.Sum.With(other, Coding.Sum())));
         var design = spec.Compile();
         Assert.Throws<ArgumentOutOfRangeException>(() => design.GetColumn(2));
         Assert.Throws<ArgumentOutOfRangeException>(() => design.EvaluateCell(-1, 0));
