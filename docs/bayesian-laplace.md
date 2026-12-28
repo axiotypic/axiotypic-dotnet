@@ -155,4 +155,4 @@ of unconstrained coordinates.
 [quap]: https://github.com/rmcelreath/rethinking/blob/63705e7fffb809f5a90bd2e641803840448bdb16/man/quap.Rd#L5-L26
 [defaults]: https://github.com/rmcelreath/rethinking/blob/63705e7fffb809f5a90bd2e641803840448bdb16/R/map-quap.r#L26
 [stan]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/reference-manual/laplace.qmd#L7-L35
-[reuse]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-with-an-earlier-fit
+[reuse]: ../bayesian/Predictions.md#predict-with-an-earlier-fit

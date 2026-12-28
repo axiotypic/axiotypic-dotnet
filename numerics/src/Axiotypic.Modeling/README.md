@@ -190,7 +190,7 @@ same source series for both roles. The builder checks the predictor's encoding a
 group key. [Named formulas and the builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
 bind the same `VaryingBlock` objects. Use `GroupIndex<T>.Map` to look up reordered prediction rows
 using the fitted equality rules. Unseen and missing keys fail. For
-[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups),
+[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#predict-for-previously-unseen-groups),
 `GroupIndex<T>.MapIncludingNew` preserves the fitted positions and appends distinct new keys in
 first occurrence order. It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged.
 Missing keys still fail.
@@ -723,7 +723,7 @@ count for expected successes. For a probability difference, apply the inverse li
 `Response.Multinomial([[3, 4, 3], [0, 0, 0]])` copies two observations of three categories each. The resulting
 `MultinomialResponse` stores the six `Counts` in row order and gives `Trials` of 10 and 0. Use the same two or more
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
-[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
+[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories).
 A `RegressionSpec` takes one response value per row and cannot take the table.
 
 ## Labeled count tables

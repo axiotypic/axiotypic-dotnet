@@ -1,0 +1,501 @@
+# Choose a likelihood
+
+A likelihood says how probable the data are for given values of the parameters. Choose a distribution that can give the
+values you observed. The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`. If none of these
+distributions fits, [write your own](Custom-models.md).
+
+| Data | Section |
+| --- | --- |
+| Measurements, shares and other real numbers | [Fit continuous data](#fit-continuous-data) |
+| Several related measurements in each row | [Fit several measurements together](#fit-several-measurements-together) |
+| Successes in a known number of trials | [Logistic regression](#compile-logistic-regression), [any probability](#fit-counts-with-any-probability), or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial) if the counts vary more |
+| Counts without a known limit | [Poisson regression](#compile-poisson-regression), [any rate](#fit-counts-with-any-rate), or [a negative binomial](#fit-counts-that-vary-more-than-a-poisson) if the counts vary more |
+| Counts in several categories | [Divide a total among categories](#divide-a-total-among-categories) |
+| Counts reported as ranges | [Fit counts reported as ranges](#fit-counts-reported-as-ranges) |
+
+## Fit continuous data
+
+`Observe` takes the same distributions as `Parameter`. Use `Beta` for shares and rates, `LogNormal` for positive amounts
+such as costs, and `HalfNormal` for sizes without a sign, such as absolute errors. `Outcome` declares new rows.
+
+A **sampling distribution** assigns probability mass or density to possible observations for fixed parameters.
+Fix the observations and the same formula gives the **likelihood** as a function of the parameters. At each posterior
+draw, `LogLikelihood` evaluates the log likelihood of one named response by observation unit, including constants.
+
+In the [globe example](src/Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses), the likelihood at p = 1/2 is
+84/512. The sampler works with log odds. A compiled model's `Evaluate` returns the log target in those coordinates,
+including priors, observation terms, any custom factors and the log Jacobians of parameter transformations. For a proper
+posterior this is its log density up to an additive constant. At log odds zero the uniform prior has density 1 and the
+Jacobian p(1 − p) is 1/4, so `Evaluate` returns log(84/2048).
+
+```csharp
+var clicks = new Model();
+var center = clicks.Parameter("center", new Beta(2, 2));
+var strength = clicks.Parameter("strength", new LogNormal(2, 1));
+var shares = Beta.FromMeanAndConcentration(center, strength);
+clicks.Observe("share", shares, [0.12, 0.31, 0.22, 0.18]);
+clicks.Outcome("next", shares, count: 2);
+```
+
+```fsharp
+let clicks =
+    bayes {
+        let! center = parameter "center" (Beta(2., 2.))
+        let! strength = parameter "strength" (LogNormal(2., 1.))
+        let shares = Beta.FromMeanAndConcentration(center, strength)
+        do! observeValues "share" shares [| 0.12; 0.31; 0.22; 0.18 |]
+    }
+    |> build
+```
+
+Each value must be one that the distribution can give. Any other value throws `ArgumentException`, and the model does not
+change. The message gives the index of a finite value.
+
+| Distribution | Accepts | At the limits |
+| --- | --- | --- |
+| `Normal` | Any finite value | |
+| `StudentT` | Any finite value | |
+| `HalfStudentT` | 0 or more | At 0 the density is twice that of the centered Student t |
+| `Gamma` | More than 0 | The density at 0 depends on the shape |
+| `Exponential` | 0 or more | At 0 the density equals the rate |
+| `HalfNormal` | 0 or more | At 0 the density is √(2/π)/s for a scale s |
+| `LogNormal` | More than 0 | At 0 the density is 0, so no parameters could explain the value |
+| `Beta` | More than 0 and less than 1 | At 0 the density is 0 if α > 1, β if α = 1, and infinite if α < 1. At 1 the shapes swap |
+| `Uniform(a, b)` | From a to b, inclusive | Each observation contributes −log(b − a), including either endpoint |
+
+- **Shares of exactly 0 or 1.** These are often counts, such as 0 clicks from 40 views. Fit the counts with
+  [a binomial](#fit-counts-with-any-probability) or [a beta-binomial](#fit-counts-that-vary-more-than-a-binomial). A
+  value that was rounded to 0 is a different problem. Moving it to a small number such as 0.001 can change the fit, so
+  try more than one number.
+- Each log density includes every constant, and is a density of the value itself, not of its logarithm or log odds. You
+  can therefore [compare](Model-comparison.md#compare-predictive-accuracy) different distributions of the same values,
+  such as a `Normal` and a `LogNormal`.
+- Each input has one value for all rows or one per row. If an expression gives a scale or a shape that is not positive,
+  a fit rejects the position. An update, `PredictExpectedResponse` and `Simulate` throw `ArithmeticException` even if
+  only one draw has such a value. For a beta value p, `1 - p` [can round to 0](Priors.md#use-log-normal-and-beta-priors).
+- `PredictExpectedResponse` returns the mean of each row. The log-normal mean exp(μ + σ²/2) can overflow for large
+  μ or σ, such as a σ above 37.7 with a μ of 0. One such draw stops the whole call with `ArithmeticException`. A wide
+  prior on σ, such as `LogNormal(0, 1)`, often gives one among a few thousand prior draws. Use a narrower prior, or
+  `Simulate`, which fails only if a simulated value overflows.
+- A simulated beta value can round to exactly 0 or 1, and a simulated log-normal value to 0. `Observe` refuses these.
+
+## Fit several measurements together
+
+Each row below holds two measurements of one person. People are independent given the parameters. The two
+measurements can vary together. Give each column a mean and a standard deviation, and estimate the correlation with
+an LKJ prior. A shape of 2 gives more weight to correlations near zero than to those near 1 or −1.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Bayesian;
+
+var model = new Model();
+var columns = new Dimension("measurement", 2);
+var mean = model.Parameter("mean", new Normal(0, 2), columns);
+var sd = model.Parameter("sd", new HalfNormal(1), columns);
+var r = model.CorrelationMatrix("r", 2, CorrelationPrior.Lkj(2));
+var pair = new MultivariateNormal(mean, r, sd);
+var data = new ReadOnlyTensorSpan<double>([0.2, 1.1, -0.4, double.NaN, 0.7, 0.3], [3, 2]);
+model.Observe("pair", pair, data);
+model.Outcome("next", pair, count: 1);
+var fit = model.Sample(new NutsOptions(12));
+var loo = model.LogLikelihood(fit, "pair").Loo();
+var simulated = model.Simulate(fit, 13)["pair"].ChainValues(0);
+```
+
+The mean can also be a single value or a vector with one entry per cell in row order. A single standard deviation
+applies to every column. The model copies the matrix. Use `double.NaN` for a missing value. The second person here
+contributes the density of the first measurement alone. A row with no measurements contributes zero on the log scale.
+`Loo` leaves out one person at a time. To leave out several people together, pass one key per row to `ByGroup`.
+
+`Simulate` draws a fresh pair for each person, including the second. It does not fill gaps conditional on the observed
+values. Both `Simulate` and `PredictExpectedResponse` list the measurements in row order. For example,
+`simulated[0, 3]` is the second measurement of the second person at the first draw. The prediction summary labels
+that measurement `pair[1, 1]`. The first index gives the row and the second gives the column. Both start at zero.
+
+For a factor model, give one row of loadings per measurement and a separate residual variance for each. Here the
+first and third measurements each depend on one factor. The middle measurement depends on both.
+
+```csharp
+var factors = new Model();
+var phi = factors.CorrelationMatrix("phi", 2, CorrelationPrior.Lkj(2));
+var a = factors.Parameter("a", new Normal(0, 1));
+var b = factors.Parameter("b", new Normal(0, 1));
+var v = factors.Parameter("v", new HalfNormal(1), new Dimension("measurement", 3));
+var response = MultivariateNormal.FromFactors(0, [[1, 0], [a, b], [0, 1]], v, phi);
+factors.Observe("scores", response, new ReadOnlyTensorSpan<double>([0.5, 1.1, 0.3, -1, 0.2, 0.7], [2, 3]));
+```
+
+For loadings B and factor correlations R, the covariance is B R Bᵀ plus the residual variances on the diagonal. Omit
+the last argument for independent factors. A fit rejects a position if the full covariance or a measured part fails
+the Cholesky factorization. This can happen through rounding when two columns are nearly perfectly correlated.
+
+## Compile logistic regression
+
+This example and the next use `design` from the [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression).
+
+```csharp
+var counts = new RegressionSpec(design, Response.Binomial([2, 4, 7], 10), Link.Logit);
+var logistic = new Model();
+var effects = logistic.Coefficients("beta", design.Schema, new Normal(0, 2));
+logistic.Observe("hits", counts, effects);
+var probabilities = counts.PredictMean(effects);
+var binomialTarget = logistic.Compile();
+```
+
+Use the same overload with `Response.Bernoulli`. The graph evaluates the two log probabilities
+directly from the linear predictor, including any offset. Each row contributes its log binomial
+coefficient once. The symbolic mean is a probability per trial.
+
+## Compile Poisson regression
+
+```csharp
+var events = new RegressionSpec(design, Response.Poisson([0, 2, 4]), Link.Log,
+    Offset.LogExposure([1d, 2, 1]));
+var poisson = new Model();
+var rates = poisson.Coefficients("beta", design.Schema, new Normal(0, 1));
+poisson.Observe("events", events, rates);
+var expectedCounts = events.PredictMean(rates);
+```
+
+The graph uses the log mean directly in the log mass and includes the log factorial. The mean is the expected count over
+the supplied exposure. A non-finite exponential rejects the position during evaluation. For a rate of another form, such
+as a background plus a slope times x, see [Fit counts with any rate](#fit-counts-with-any-rate).
+
+## Fit counts with any probability
+
+A [regression specification](#compile-logistic-regression) computes the probability of success from a design matrix. If
+your probability has another form, pass it to `Binomial` as an expression. If you have its log odds, ln(p/(1 − p)), pass
+`Functions.Logistic` of them.
+
+In this example a test finds a share of the affected people, called its sensitivity, and gives a false alarm for 5% of
+the others. The second set of counts has the log odds that a treatment works at each of three doses.
+
+```csharp
+var screening = new Model();
+var prevalence = screening.Parameter("prevalence", new Beta(2, 8));
+var sensitivity = screening.Parameter("sensitivity", new Beta(18, 2));
+var positive = prevalence * sensitivity + (1 - prevalence) * 0.05;
+screening.Observe("positives", new Binomial(positive), Response.Binomial([12, 9], [80, 60]));
+screening.Outcome("next", new Binomial(positive), trials: [100]);
+
+var middle = screening.Parameter("middle", new Normal(2, 1));
+var slope = screening.Parameter("slope", new LogNormal(0, 0.5));
+var logit = slope * (Expr.Constant([1, 2, 3]) - middle);
+screening.Observe("cured", new Binomial(Functions.Logistic(logit)), Response.Binomial([2, 5, 9], 10));
+```
+
+```fsharp
+let screening =
+    bayes {
+        let! prevalence = parameter "prevalence" (Beta(2., 8.))
+        let! sensitivity = parameter "sensitivity" (Beta(18., 2.))
+        let falseAlarms = (1. - prevalence) * 0.05
+        let positive = prevalence * sensitivity + falseAlarms
+        let tests = Response.Binomial(ReadOnlySpan<int>([| 12; 9 |]), ReadOnlySpan<int>([| 80; 60 |]))
+        do! observeSuccesses "positives" (Binomial positive) tests
+
+        let! middle = parameter "middle" (Normal(2., 1.))
+        let! slope = parameter "slope" (LogNormal(0., 0.5))
+        let logit = slope * (Expr.Constant(ReadOnlySpan<float>([| 1.; 2.; 3. |])) - middle)
+        let cured = Response.Binomial(ReadOnlySpan<int>([| 2; 5; 9 |]), 10)
+        do! observeSuccesses "cured" (Binomial(Functions.Logistic logit)) cured
+    }
+    |> build
+```
+
+- **Prefer the log odds.** Every finite value gives a probability between 0 and 1, so no position is left out. It also
+  stays accurate near both limits. A `double` near 1 has a spacing of about 1e-16, so 1 − p loses digits as p approaches
+  1, and p rounds to 1 where the log odds are above about 36.7. Log odds of 40 still give the log probability of a
+  failure.
+- `Binomial` calculates with the log odds if the expression is a beta value `p`, `Functions.Logistic(x)`,
+  `spec.PredictMean(beta)` of a logistic regression, `1 - p` of any of these, or a lookup of their rows.
+  `PredictExpectedResponse` and `Simulate` then use them too.
+- This works only if nothing else happens to the probability. `new Binomial(0.9 * Functions.Logistic(x))` calculates with
+  the rounded probability.
+- If the expression is `Functions.Exp(x)` or a lookup of its rows, `Binomial` uses x as the log probability of a
+  success. A probability too small for a `double` then still has a finite log. Write a product of small probabilities as
+  the exponential of a sum of logs to get the same.
+- A probability of exactly 0 is possible only without successes, and one of exactly 1 only without failures. The log
+  probability is then 0. Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a
+  weight of zero.
+- If the expression gives a value below 0 or above 1, there is no such probability. A fit rejects the position, so the
+  posterior is limited to the parameters that give a probability. The rejected steps count as divergences. An update,
+  `PredictExpectedResponse` and `Simulate` throw `ArithmeticException`. A constant outside the range throws
+  `ArgumentOutOfRangeException` before the name is reserved.
+- A sum that should be exactly 1 can round to a slightly larger value, which is also rejected. Use the log odds, or
+  rewrite the expression, if your data favor probabilities that close to 1.
+- The probability has one value for all rows or one per row. A missing count is an error.
+- **Rows without trials.** A row can have 0 successes in 0 trials, such as a clinic that nobody visited in a week. Its
+  log probability is exactly 0, so it changes neither the density nor the gradient. Its probability must still be
+  between 0 and 1. This also holds for `BetaBinomial`, a logistic regression and the `trials` of `Outcome`, where the
+  simulated count is 0.
+- The density, simulated counts and [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) are those of
+  the binomial regression with the same log odds.
+
+## Fit counts with any rate
+
+Some counts have no known upper limit, such as the calls in an hour. A
+[regression specification](#compile-poisson-regression) computes the logarithm of their expected number from a design
+matrix. If your expected number has another form, pass it to `Poisson` as an expression. If you have its logarithm, pass
+`Functions.Exp` of it.
+
+In this example a detector counts a constant background and a signal that grows with the strength of a source. The second
+set of counts has the logarithm of the expected number of faults in each of three weeks. The first week had two machines
+and the others had four.
+
+```csharp
+var detector = new Model();
+var background = detector.Parameter("background", new HalfNormal(5));
+var gain = detector.Parameter("gain", new HalfNormal(5));
+var expectedEvents = background + gain * Expr.Constant([0, 1, 2, 4]);
+detector.Observe("events", new Poisson(expectedEvents), Response.Poisson([2, 5, 7, 14]));
+detector.Outcome("next", new Poisson(background + gain * 3), count: 1);
+
+var start = detector.Parameter("start", new Normal(0, 1));
+var decline = detector.Parameter("decline", new HalfNormal(1));
+var machines = Expr.Constant([Math.Log(2), Math.Log(4), Math.Log(4)]);
+var logFaults = start - decline * Expr.Constant([0, 1, 2]) + machines;
+detector.Observe("faults", new Poisson(Functions.Exp(logFaults)), Response.Poisson([4, 5, 2]));
+```
+
+```fsharp
+let detector =
+    bayes {
+        let! background = parameter "background" (HalfNormal 5.)
+        let! gain = parameter "gain" (HalfNormal 5.)
+        let expectedEvents = background + gain * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 2.; 4. |]))
+        let events = Response.Poisson(ReadOnlySpan<int>([| 2; 5; 7; 14 |]))
+        do! observeCounts "events" (Poisson expectedEvents) events
+
+        let! start = parameter "start" (Normal(0., 1.))
+        let! decline = parameter "decline" (HalfNormal 1.)
+        let machines = Expr.Constant(ReadOnlySpan<float>([| log 2.; log 4.; log 4. |]))
+        let logFaults = start - decline * Expr.Constant(ReadOnlySpan<float>([| 0.; 1.; 2. |])) + machines
+        let faults = Response.Poisson(ReadOnlySpan<int>([| 4; 5; 2 |]))
+        do! observeCounts "faults" (Poisson(Functions.Exp logFaults)) faults
+    }
+    |> build
+```
+
+- The rate is the expected count of a row. If the rows cover different times, areas or numbers of machines, multiply the
+  rate by that exposure, or add the logarithm of the exposure to the logarithm of the rate.
+- **Prefer the logarithm.** Every logarithm up to about 709 gives a positive rate, so no position is left out. It also
+  tells rates apart where they are too small for a `double`. A larger logarithm overflows. A fit then rejects the
+  position, and an update gives the draw a weight of zero.
+- `Poisson` calculates with the logarithm if the expression is a half-normal, log-normal or beta value,
+  `Functions.Exp(x)`, `Functions.Logistic(x)`, `1 - Functions.Logistic(x)`, `spec.PredictMean(beta)` of a Poisson
+  regression, or a lookup of their rows.
+- This works only if nothing else happens to the rate. `new Poisson(2 * Functions.Exp(x))` calculates with the rounded
+  rate. The gradient then needs the count divided by the rate. If that overflows, a fit rejects the position even though
+  the rate fits in a `double`. For a very small exposure, such as 1e-300, add its logarithm inside `Functions.Exp`.
+- A rate of exactly 0 is possible only if the count is 0, as in a row without exposure. The log probability is then 0.
+  Otherwise it is minus infinity. A fit rejects such a position, and an update gives the draw a weight of zero.
+- If the expression gives a value below 0, there is no such rate. A fit rejects the position, so the posterior is limited
+  to the parameters that give a rate. The rejected steps count as divergences. To avoid them, give each part of a sum a
+  prior on positive values, as the background and the gain have here. An update, `PredictExpectedResponse` and
+  `Simulate` throw `ArithmeticException`. A negative constant throws `ArgumentOutOfRangeException` before the name
+  is reserved.
+- The rate or its logarithm has one value for all rows or one per row. A missing count is an error.
+- The variance of a count is its rate. Real counts often vary more, so compare
+  [simulated counts](Predictions.md#predict-means-and-simulate-outcomes) with yours.
+- `PredictExpectedResponse` returns the rate. `Simulate` throws `OverflowException` for a rate above 2,147,483,647.
+- The density, simulated counts and [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) are those of
+  the Poisson regression with the same logarithm.
+
+`Poisson` and `NegativeBinomial` both derive from `CountDistribution` and take a `PoissonResponse` for exact counts.
+Both also accept [counts reported as ranges](#fit-counts-reported-as-ranges). `Binomial` and `BetaBinomial` derive
+from `SuccessDistribution` and take a `BinomialResponse`, which holds the number of trials of each row. A distribution
+with the other kind of data does not compile.
+
+## Fit counts that vary more than a binomial
+
+A binomial model gives every row with the same predictors the same probability. Real counts often vary more. A
+beta-binomial model gives each row its own probability from a beta distribution, and then removes that probability from
+the model by integration. No parameter per row is needed.
+
+```csharp
+var tests = Response.Binomial([1, 9, 5, 2, 8, 10, 0, 6], 10);
+var overdispersed = new Model();
+var rate = overdispersed.Parameter("rate", Beta.FromMeanAndConcentration(0.25, 8));
+var size = overdispersed.Parameter("size", new LogNormal(1, 1));
+var passes = BetaBinomial.FromMeanAndConcentration(rate, size);
+overdispersed.Observe("passes", passes, tests);
+overdispersed.Outcome("next", passes, trials: [20]);
+```
+
+For n trials the mean count is nα/(α + β). With p = α/(α + β), the variance is
+n p (1 − p)(α + β + n)/(α + β + 1). As α + β grows, the counts approach a binomial distribution. With one trial per
+row the two models are the same, so the data cannot tell you α + β.
+
+- α and β have the same meaning and the same checks as in `Beta`. Each has one value for all rows or one per row.
+- The log probability includes every constant. It stays accurate for up to 2,147,483,647 trials and for large shapes,
+  where a difference of `Functions.LogGamma` values would not.
+- `Observe` takes a `BinomialResponse` from Modeling, so a binomial regression can use the same counts. A missing count
+  is an error.
+- `PredictExpectedResponse` returns nα/(α + β). `Simulate` draws a probability for each row and then a count.
+- `BetaBinomial.FromMeanAndConcentration(0.25, 8)` gives `new BetaBinomial(2, 6)`. In 10 trials the mean count is 2.5
+  and the variance is 3.75. Each input can be common to all rows or have one value per row.
+- To use a design matrix, pass `BetaBinomial.FromMeanAndConcentration(spec.PredictMean(beta), size)`. With a logit
+  link this keeps the [log odds](Priors.md#use-log-normal-and-beta-priors) even where the probability rounds to 0 or 1.
+- Use [leave-one-out scores](Model-comparison.md#compare-predictive-accuracy) to compare this model with a binomial model.
+
+## Fit counts that vary more than a Poisson
+
+For a Poisson count, the variance equals the mean. `NegativeBinomial(mean, precision)` lets the variance exceed it.
+With mean μ and positive precision r, the variance is **μ + μ² / r**. For example, a mean of 3 and a precision of 2
+give a variance of 7.5. Larger precisions bring the variance closer to 3.
+
+```csharp
+var counts = Response.Poisson([3, 0, 10, 0, 5, 1, 2, 6]);
+var visits = new Model();
+var mean = visits.Parameter("mean", new Gamma(2, 1));
+var precision = visits.Parameter("precision", new Exponential(0.5));
+visits.Observe("events", new NegativeBinomial(mean, precision), counts);
+```
+
+```fsharp
+let counts = Response.Poisson(ReadOnlySpan<int>([| 3; 0; 10; 0; 5; 1; 2; 6 |]))
+let visits =
+    bayes {
+        let! mean = parameter "mean" (Gamma(2., 1.))
+        let! precision = parameter "precision" (Exponential 0.5)
+        do! observeCounts "events" (NegativeBinomial(mean, precision)) counts
+    }
+    |> build
+```
+
+`Response.Poisson` holds the counts. Use the same rows with `Poisson(mean)` in a second model to
+[compare their leave-one-out scores](Model-comparison.md#compare-predictive-accuracy). A mean of zero allows only zero
+events. If you have the log mean, pass `Functions.Exp` of it. The likelihood keeps the logarithm even if the mean rounds
+to zero. Simulation first draws a gamma rate, then a Poisson count. If the mean, sampled rate or count exceeds
+`int.MaxValue`, simulation throws `OverflowException`.
+
+## Divide a total among categories
+
+Suppose each child knows some words in sign alone, some in speech alone and some in both. Count each word once. A
+Dirichlet-multinomial model lets the proportions vary from child to child. Each row below gives one child's counts in
+that order. The row total is the number of words the child knows.
+
+```csharp
+var words = new Model();
+var counts = Response.Multinomial([[3, 4, 3], [7, 0, 0], [0, 0, 0], [1, 7, 2]]);
+var size = words.Parameter("size", new LogNormal(1, 0.5));
+var law = new DirichletMultinomial(0.3 * size, 0.4 * size, 0.3 * size);
+words.Observe("words", law, counts);
+words.Outcome("next", law, trials: [20]);
+```
+
+```fsharp
+let rows = [| [| 3; 4; 3 |]; [| 7; 0; 0 |]; [| 0; 0; 0 |]; [| 1; 7; 2 |] |]
+let counts = Response.Multinomial(ReadOnlySpan<int array>(rows))
+let words =
+    bayes {
+        let! size = parameter "size" (LogNormal(1., 0.5))
+        let law = dirichletMultinomial [| 0.3 * size; 0.4 * size; 0.3 * size |]
+        do! observeCategories "words" law counts
+        do! outcomeCategories "next" law [| 20 |]
+    }
+    |> build
+```
+
+Give each category a positive shape. The shapes sum to the concentration, here `size`. To set the mean proportions,
+choose positive values that sum to one and multiply each by the concentration. With 20 words the expected counts are
+6, 8 and 6. A smaller concentration lets the proportions vary more. Each shape can be common to all rows or have one
+value per row. The sum must be finite. With two categories, the first count follows a `BetaBinomial` with those shapes.
+
+- `LogLikelihood` gives one log probability per row.
+  [Leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy) holds out all the counts of one child
+  together. A row with no trials has log probability and score 0. It still needs valid shapes.
+- `PredictExpectedResponse` and `Simulate` return the cells in row order. For example,
+  `words.Simulate(fit, 4)["words"].Draws(5)` gives draws of the second child's count in both languages. A summary labels
+  that cell `words[1, 2]`, with the row and then the category. Both start at 0. The dimension of the result is `cell`,
+  because each observation has several.
+- After each simulated category, the next one uses the trials left by that draw. The counts always add up to the row
+  total, even if all the observed words fell in one category.
+
+## Fit counts reported as ranges
+
+Suppose a table gives the number of cases in each of three districts with the same population. It reports zero in the
+first district and 12 in the third. To protect privacy, the publisher replaces any count from 1 through 9 with the same
+label. The second district has that label. The model adds the probabilities of all nine possible counts and takes the
+logarithm of the sum.
+
+```csharp
+var hidden = new CountRange(1, 9);
+var districts = new Model();
+var rate = districts.Parameter("rate", new LogNormal(1, 1));
+districts.Observe("cases", new Poisson(rate), [new CountRange(0), hidden, new CountRange(12)]);
+
+var prior = districts.SamplePrior(500, 41);
+var simulated = districts.Simulate(prior, 42)["cases"].Draws(1);
+var wouldHide = simulated.Count(hidden.Contains);
+```
+
+```fsharp
+let hidden = CountRange(1, 9)
+let districts =
+    bayes {
+        let! rate = parameter "rate" (LogNormal(1., 1.))
+        do! observeCountRanges "cases" (Poisson rate) [| CountRange 0; hidden; CountRange 12 |]
+    }
+    |> build
+
+let prior = districts.SamplePrior(500, 41UL)
+let simulated = districts.Simulate(prior, 42UL).["cases"].Draws(1)
+let wouldHide = simulated |> Seq.filter hidden.Contains |> Seq.length
+```
+
+Both limits are inclusive. `CountRange(12, 12)` means the same as `CountRange(12)`. Every range needs a finite upper
+limit. The model treats the rows as independent given the parameters. It does not enforce a published total across
+districts.
+
+If counts vary more than a Poisson model allows, use a [negative binomial](#fit-counts-that-vary-more-than-a-poisson)
+with the same observations. For example, to set the precision to 2, replace `new Poisson(rate)` with
+`new NegativeBinomial(rate, 2)` in C# or `Poisson rate` with `NegativeBinomial(rate, 2.)` in F#.
+
+`Simulate` draws a new count for each district, which can fall outside the published range. The examples count how
+often the publisher would hide the second district's simulated count. Apply the same rule to any row, even if the
+table gave its exact count. To check the fitted model, pass posterior draws to `Simulate` in place of the prior draws.
+
+For [leave-one-out scoring](Model-comparison.md#compare-predictive-accuracy), each district contributes one log likelihood.
+`ModelComparison.Compare` checks both limits. An exact count of 5 and a report of 1 through 9 describe different
+observations, even if the underlying count was 5.
+
+## Pass other number types
+
+Observations, constants, and the inputs and query points of a Gaussian process can have any number type that implements
+`INumberBase<T>`, such as `int`, `float` or `decimal`. The library converts each value to `double` once and then
+calculates as before. Every result is a `double`.
+
+```csharp
+using Axiotypic.Bayesian;
+
+int[] days = [0, 1, 2, 3];
+float[] change = [1f, 0.2f, -0.7f, -0.4f];
+
+var model = new Model();
+var mean = model.Parameter("mean", new Normal(0, 1));
+model.Observe("change", new Normal(mean, 1), change);
+// An alternative model for the same measurements.
+var trend = new Model();
+var length = trend.Parameter("length", new HalfNormal(1));
+trend.ObserveGaussianProcess("trend", days, change, length, variance: 1, noiseVariance: 0.1);
+```
+
+The conversion can round. A `double` has 53 bits of precision, so a `long` beyond 2⁵³ or a `decimal` such as `0.1m` can
+change slightly. A value that is missing, not finite or out of range for a `double` raises `ArgumentException` with the
+name of the argument. The failed call adds nothing to the model.
+
+These calls accept other types:
+
+- `Observe` with a continuous distribution on `Model`, `ModelScope` and `UpdateModel`
+- `Expr.Constant` with a vector
+- `GaussianProcess` and `ObserveGaussianProcess` on `Model` and `ModelScope`, and `PredictGaussianProcess` on `Model`
+- `ApproximateGaussianProcess` on `Model` and `ModelScope`, and `At` on the curve that it returns
+- `PredictCurve` on any draws, and `FittedCurve` on `UpdateModel`
+- `GaussianProcess.Condition`, `At` on a latent process, and each prediction method of a `ConditionedGaussianProcess`
+
+In C#, a collection expression that fits `double`, such as `[1, 2]`, still means doubles. In F#, wrap an array of another
+type in a span, as in `model.Observe("change", distribution, ReadOnlySpan change)`. An array of floats needs no span. F#
+calls `GaussianProcessExtensions.Condition` for other types, because it cannot see a static extension member from C#.

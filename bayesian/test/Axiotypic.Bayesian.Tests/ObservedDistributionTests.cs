@@ -314,7 +314,8 @@ public sealed class ObservedDistributionTests
         var error = Assert.Throws<ArithmeticException>(() => Update(prior, p => 1 - p));
         Assert.Equal($"Invalid {(name == "Beta" ? "shape" : "scale")} for 'y' at chain 0, draw {first}, row 0.", error.Message);
 
-        // The form that the README recommends keeps those draws, which can have most of the weight.
+        // The logarithm of 1 - p stays finite, as bayesian/Priors.md says. Its exponential keeps those draws, which can
+        // have most of the weight.
         Assert.InRange(RoundedShare(Update(prior, p => Functions.Exp(Functions.Log(1 - p)))), share, 1);
 
         // A draw that an earlier batch ruled out has no weight to lose.

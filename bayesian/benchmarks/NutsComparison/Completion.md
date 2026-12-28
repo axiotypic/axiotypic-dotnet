@@ -3,7 +3,7 @@
 **Offer a separate monitor on the synchronous recorded call.** Both C# and F# callers can schedule the fit, read
 progress while it runs and await the task they already own. A run object saves the caller a few lines but commits
 the library to a scheduler, a policy for copying inputs and a second way to report a stop before the work starts.
-The [public monitor](../../src/Axiotypic.Bayesian/README.md#follow-a-recorded-fit) reports phases and counts.
+The [public monitor](../../Sampling.md#follow-a-recorded-fit) reports phases and counts.
 The alternative run object remains internal.
 
 ## What the application owns

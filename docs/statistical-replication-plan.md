@@ -234,7 +234,7 @@ Keep the release harness as an independent check. Add sequential histories, pred
 where justified and Monte Carlo uncertainty for randomization p-values. Reject unsupported combinations explicitly.
 
 - For single-fit MCSEs, use the
-  [precision methods](../bayesian/src/Axiotypic.Bayesian/README.md#check-the-precision-of-a-reported-statistic).
+  [precision methods](../bayesian/Convergence.md#check-the-precision-of-a-reported-statistic).
   Validate against the phase 0 spread. A comparison across independent posteriors still needs its own error estimate.
 - For [population targets](bayesian-workflow-plan.md#compare-the-same-population-quantity), check the reference grid
   in Modeling, then evaluate it within each adapter. Test unequal cell counts and unequal posterior weights together.
