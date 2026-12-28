@@ -281,15 +281,8 @@ public sealed class AnalysisPlanFitTests
     private static RunRecord Run(ReplicationStudy.Cell[] cells, RunRequest request)
     {
         var bound = ReplicationStudy.Plan().Bind(ReplicationStudy.Data(cells), request);
-        var method = bound.Plan.Methods[0];
-        Assert.True(method.Settings.TryGetNumber("maxIterations", out var limit) & method.Settings.TryGetNumber("tolerance", out var tolerance) &
-            method.Settings.TryGetNumber("level", out var level));
-        var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, (int)limit, tolerance).GetFitOrThrow();
-        var estimate = fit.Estimate(bound.Resolve(ReplicationStudy.Effect).Contrast)[0];
-        var interval = estimate.GetConfidenceInterval(level);
         var run = bound.StartRun();
-        run.Record(MethodOutcome.Succeeded(bound, method.Id, [ReportedEffect.Create(ReplicationStudy.Effect, EstimateKind.MaximumLikelihood,
-            estimate.Estimate, level, interval.Lower, interval.Upper, MethodValues.Empty.With("standardError", estimate.StandardError))]));
+        run.Record(WaldLogit.Run(bound, ReplicationStudy.Wald, TestContext.Current.CancellationToken).Outcome);
 
         using var stream = new MemoryStream();
         run.Finish().Save(stream);
