@@ -19,15 +19,36 @@ public sealed class ChainPredictionsTests
             Assert.Equal(csharp.Table, fsharp.Table);
             Assert.Equal(csharp.Svg, fsharp.Svg);
 
-            var rows = csharp.Table.Split('\n').Where(line => line.Length > 0 && char.IsAsciiDigit(line[0])).ToArray();
-            Assert.Equal(16, rows.Length);
-            var divergent = Assert.Single(rows, row => row.Contains(" | yes | ", StringComparison.Ordinal));
-            Assert.Equal("1 | 3 | 29 | yes | unavailable | unavailable", divergent.TrimEnd());
+            var lines = csharp.Table.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var rows = lines.Where(line => char.IsAsciiDigit(line[0])).ToArray();
+            // The second chain shifts every level by ten. The expected response is twice the level plus one.
+            int[] levels = [0, 2, 1, 4, 3, 6, 5, 7];
+            Assert.Equal(2 * levels.Length, rows.Length);
+            for (var chain = 0; chain < 2; chain++)
+            {
+                for (var draw = 0; draw < levels.Length; draw++)
+                {
+                    var response = 2 * (levels[draw] + 10 * chain) + 1;
+                    var flag = (chain, draw) == (1, 3) ? "yes" : "no";
+                    Assert.Equal(FormattableString.Invariant(
+                        $"{chain} | {draw} | {response} | {flag} | unavailable | unavailable"), rows[chain * levels.Length + draw]);
+                }
+            }
+
+            var findings = lines.Where(line => line.StartsWith("Finding | ", StringComparison.Ordinal)).ToArray();
+            Assert.Equal(7, findings.Length);
+            Assert.Contains(findings, line => line.StartsWith("Finding | Chain 1", StringComparison.Ordinal)
+                && line.Contains("divergences 1 (maximum 0)", StringComparison.Ordinal));
+            Assert.Contains(findings, line => line.Contains("next[0]", StringComparison.Ordinal)
+                && line.Contains("rank R-hat", StringComparison.Ordinal));
+            Assert.Contains("Unavailable | depth limit hits unavailable.", csharp.Table, StringComparison.Ordinal);
+            Assert.Contains("Unavailable | E-BFMI unavailable.", csharp.Table, StringComparison.Ordinal);
             var svg = XDocument.Parse(csharp.Svg).Root!;
             var ns = svg.Name.Namespace;
             Assert.Equal("Expected response by chain", svg.Element(ns + "title")!.Value);
             var description = svg.Element(ns + "desc")!.Value;
-            Assert.Contains("Chain 1 diverged at draw 3.", description, StringComparison.Ordinal);
+            Assert.Contains("Chain 1 diverged at draw 3, where next[0] was 29.", description, StringComparison.Ordinal);
+            Assert.Contains("7 warnings", description, StringComparison.Ordinal);
             Assert.Contains("E-BFMI unavailable", description, StringComparison.Ordinal);
             Assert.Contains("Sampling checks did not pass.", description, StringComparison.Ordinal);
 
