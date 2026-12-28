@@ -11,7 +11,7 @@ internal sealed partial class PanelPreparation
         where T : notnull
     {
         var x = data.Kind == MarkKind.RuleX;
-        var column = Column.Copy(new[] { data.Value });
+        var column = data.Coordinate;
         ImmutableArray<RowRun> runs = [new(0, 1)];
         if (!column.IsValid(0))
         {
