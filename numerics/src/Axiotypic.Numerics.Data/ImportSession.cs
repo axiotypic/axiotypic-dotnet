@@ -14,10 +14,11 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
     private readonly List<FrameImportIssue> _issues = [];
     private int _record;
     private int _accepted;
+    private long? _startLine;
     private bool _rejected;
     private bool _truncated;
 
-    internal void BeginRecord()
+    internal void BeginRecord(long? startLine = null)
     {
         if (_record >= options.MaxRows)
         {
@@ -25,9 +26,10 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
         }
 
         _rejected = false;
+        _startLine = startLine;
     }
 
-    internal void Check(ColumnBuffer column, FrameImportReason? error)
+    internal void Check(ColumnBuffer? column, FrameImportReason? error, int? inputColumn = null)
     {
         if (error is not { } reason)
         {
@@ -50,7 +52,7 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
             _truncated = true;
         }
 
-        FrameImportIssue Issue() => new(options.Source ?? defaultSource, _record, column, reason);
+        FrameImportIssue Issue() => new(options.Source ?? defaultSource, _record, column, reason, _startLine, inputColumn);
     }
 
     internal void Commit()

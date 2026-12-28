@@ -118,7 +118,12 @@ internal static class Utf8JsonNumberReader
         // The reader has checked the grammar: an optional sign, digits, an optional fraction and an
         // optional exponent.
         var token = reader.HasValueSequence ? reader.ValueSequence.ToArray() : reader.ValueSpan;
+        return ReadExactDigits<T>(token);
+    }
 
+    // Callers must first validate the number syntax and normalize signs and the decimal point to ASCII.
+    internal static T ReadExactDigits<T>(ReadOnlySpan<byte> token) where T : struct, INumber<T>
+    {
         var negative = token[0] == (byte)'-';
 
         if (negative)

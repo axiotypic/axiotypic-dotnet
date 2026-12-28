@@ -31,7 +31,8 @@ The second command publishes every consumer as an ordinary program and for the b
 Node.js. Both must print the same values to six decimals. They print no more digits, because the last bits can differ in
 the browser.
 
-The contract leaves out Forecasting, Numerics.AutomaticDifferentiation and Numerics.Data. They are in development.
+The contract leaves out Forecasting, Numerics.AutomaticDifferentiation, Numerics.Data and Numerics.Data.Csv.
+They are in development.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 

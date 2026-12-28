@@ -18,11 +18,11 @@ public static class FrameFieldExtensions
     public static ImportField<T, T> NullAs<T>(this ColumnRef<T> column, T value) where T : IEquatable<T>
         => column.Import().NullAs(value);
 
-    /// <summary>Reads a different name from the provider, using ordinal string comparison.</summary>
+    /// <summary>Reads a different input name, using ordinal string comparison.</summary>
     public static ImportField<T, T> From<T>(this ColumnRef<T> column, string name) where T : IEquatable<T>
         => column.Import().From(name);
 
-    /// <summary>Reads a zero-based provider ordinal, even when names repeat.</summary>
+    /// <summary>Reads a zero-based input position, even when names repeat.</summary>
     public static ImportField<T, T> From<T>(this ColumnRef<T> column, int ordinal) where T : IEquatable<T>
         => column.Import().From(ordinal);
 

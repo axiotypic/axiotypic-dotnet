@@ -8,10 +8,17 @@ internal sealed record FieldRules<T>(ColumnRef<T> Column, bool AllowsNull, T Mis
 
 internal interface IReaderField
 {
+    TResult Accept<TResult>(IFieldVisitor<TResult> visitor);
     string? SourceName { get; }
     int? Ordinal { get; }
     string ExpectedInput { get; }
     ReaderColumn? TryBind(int ordinal, Type sourceType, int maxFieldLength);
+}
+
+// Adapters can bind a typed parser or writer once without reconstructing a generic type at runtime.
+internal interface IFieldVisitor<out TResult>
+{
+    TResult Visit<TSource, T>(ImportField<TSource, T> field) where T : IEquatable<T>;
 }
 
 /// <summary>An immutable source binding and validation rules for a column of type <typeparamref name="T"/>.</summary>
@@ -31,19 +38,22 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
     }
 
     string? IReaderField.SourceName => _rules.SourceName;
+    TResult IReaderField.Accept<TResult>(IFieldVisitor<TResult> visitor) => visitor.Visit(this);
+    internal FieldRules<T> Rules => _rules;
+    internal bool HasConversion => !_allowScalar;
     int? IReaderField.Ordinal => _rules.Ordinal;
     string IReaderField.ExpectedInput => _allowScalar && FieldTypes.For<T>().Scalar is { } scalar
         ? $"{typeof(TSource)} or {scalar}"
         : typeof(TSource).ToString();
 
-    /// <summary>Reads a provider column by exact name, replacing any previous source binding.</summary>
+    /// <summary>Reads an input column by exact name, replacing any previous source binding.</summary>
     public ImportField<TSource, T> From(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return new(_rules with { SourceName = name, Ordinal = null }, _convert, _allowScalar);
     }
 
-    /// <summary>Reads a provider column by zero-based position, replacing any previous source binding.</summary>
+    /// <summary>Reads an input column by zero-based position, replacing any previous source binding.</summary>
     public ImportField<TSource, T> From(int ordinal)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
@@ -74,7 +84,7 @@ public sealed class ImportField<TSource, T> : ColumnRef, IReaderField where T : 
 
     internal override bool Accepts(IReadOnlySeries series) => _rules.Column.Accepts(series);
 
-    internal FieldInput<TSource, T> CreateInput(int maxFieldLength) => new(new(_rules, null, maxFieldLength), _convert);
+    internal FieldInput<TSource, T> CreateInput(int maxFieldLength, int? ordinal = null) => new(new(_rules, ordinal, maxFieldLength), _convert);
 
     ReaderColumn? IReaderField.TryBind(int ordinal, Type sourceType, int maxFieldLength)
     {

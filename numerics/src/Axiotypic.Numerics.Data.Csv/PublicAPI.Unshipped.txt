@@ -1,0 +1,41 @@
+#nullable enable
+Axiotypic.Numerics.Data.Csv.Csv
+Axiotypic.Numerics.Data.Csv.CsvColumnPreview
+Axiotypic.Numerics.Data.Csv.CsvColumnPreview.HasConflicts.get -> bool
+Axiotypic.Numerics.Data.Csv.CsvColumnPreview.MissingCount.get -> int
+Axiotypic.Numerics.Data.Csv.CsvColumnPreview.Name.get -> string!
+Axiotypic.Numerics.Data.Csv.CsvColumnPreview.SuggestedType.get -> System.Type?
+Axiotypic.Numerics.Data.Csv.CsvOptions
+Axiotypic.Numerics.Data.Csv.CsvOptions.<Clone>$() -> Axiotypic.Numerics.Data.Csv.CsvOptions!
+Axiotypic.Numerics.Data.Csv.CsvOptions.CsvOptions() -> void
+Axiotypic.Numerics.Data.Csv.CsvOptions.Culture.get -> System.Globalization.CultureInfo!
+Axiotypic.Numerics.Data.Csv.CsvOptions.Culture.init -> void
+Axiotypic.Numerics.Data.Csv.CsvOptions.Delimiter.get -> char
+Axiotypic.Numerics.Data.Csv.CsvOptions.Delimiter.init -> void
+Axiotypic.Numerics.Data.Csv.CsvOptions.Equals(Axiotypic.Numerics.Data.Csv.CsvOptions? other) -> bool
+Axiotypic.Numerics.Data.Csv.CsvOptions.Limits.get -> Axiotypic.Numerics.Data.FrameImportOptions!
+Axiotypic.Numerics.Data.Csv.CsvOptions.Limits.init -> void
+Axiotypic.Numerics.Data.Csv.CsvOptions.MaxBytes.get -> long
+Axiotypic.Numerics.Data.Csv.CsvOptions.MaxBytes.init -> void
+Axiotypic.Numerics.Data.Csv.CsvOptions.WithMissingTokens(Axiotypic.Numerics.ColumnRef! column, params string![]! tokens) -> Axiotypic.Numerics.Data.Csv.CsvOptions!
+Axiotypic.Numerics.Data.Csv.CsvPreview
+Axiotypic.Numerics.Data.Csv.CsvPreview.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Data.Csv.CsvColumnPreview!>!
+Axiotypic.Numerics.Data.Csv.CsvPreview.SampledRecords.get -> int
+override Axiotypic.Numerics.Data.Csv.CsvOptions.Equals(object? obj) -> bool
+override Axiotypic.Numerics.Data.Csv.CsvOptions.GetHashCode() -> int
+override Axiotypic.Numerics.Data.Csv.CsvOptions.ToString() -> string!
+static Axiotypic.Numerics.Data.Csv.Csv.Preview(System.IO.Stream! stream, int maxRecords, Axiotypic.Numerics.Data.Csv.CsvOptions? options = null) -> Axiotypic.Numerics.Data.Csv.CsvPreview!
+static Axiotypic.Numerics.Data.Csv.Csv.PreviewAsync(System.IO.Stream! stream, int maxRecords, Axiotypic.Numerics.Data.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.Numerics.Data.Csv.CsvPreview!>!
+static Axiotypic.Numerics.Data.Csv.Csv.PreviewAsync(System.IO.Stream! stream, int maxRecords, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.Numerics.Data.Csv.CsvPreview!>!
+static Axiotypic.Numerics.Data.Csv.Csv.ReadFrame(System.IO.Stream! stream, Axiotypic.Numerics.FrameSchema! schema, Axiotypic.Numerics.Data.Csv.CsvOptions? options = null) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.Data.Csv.Csv.ReadFrameAsync(System.IO.Stream! stream, Axiotypic.Numerics.FrameSchema! schema, Axiotypic.Numerics.Data.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.Numerics.ReadOnlyDataFrame!>!
+static Axiotypic.Numerics.Data.Csv.Csv.ReadFrameAsync(System.IO.Stream! stream, Axiotypic.Numerics.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.Numerics.ReadOnlyDataFrame!>!
+static Axiotypic.Numerics.Data.Csv.Csv.ReadWithReport(System.IO.Stream! stream, Axiotypic.Numerics.FrameSchema! schema, Axiotypic.Numerics.Data.Csv.CsvOptions? options = null) -> Axiotypic.Numerics.Data.FrameImportResult!
+static Axiotypic.Numerics.Data.Csv.Csv.ReadWithReportAsync(System.IO.Stream! stream, Axiotypic.Numerics.FrameSchema! schema, Axiotypic.Numerics.Data.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.Numerics.Data.FrameImportResult!>!
+static Axiotypic.Numerics.Data.Csv.Csv.ReadWithReportAsync(System.IO.Stream! stream, Axiotypic.Numerics.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Axiotypic.Numerics.Data.FrameImportResult!>!
+static Axiotypic.Numerics.Data.Csv.Csv.Write(System.IO.Stream! stream, Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.FrameSchema! schema, Axiotypic.Numerics.Data.Csv.CsvOptions? options = null) -> void
+static Axiotypic.Numerics.Data.Csv.Csv.WriteAsync(System.IO.Stream! stream, Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.FrameSchema! schema, Axiotypic.Numerics.Data.Csv.CsvOptions? options, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Axiotypic.Numerics.Data.Csv.Csv.WriteAsync(System.IO.Stream! stream, Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.FrameSchema! schema, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+static Axiotypic.Numerics.Data.Csv.CsvOptions.Invariant.get -> Axiotypic.Numerics.Data.Csv.CsvOptions!
+static Axiotypic.Numerics.Data.Csv.CsvOptions.operator !=(Axiotypic.Numerics.Data.Csv.CsvOptions? left, Axiotypic.Numerics.Data.Csv.CsvOptions? right) -> bool
+static Axiotypic.Numerics.Data.Csv.CsvOptions.operator ==(Axiotypic.Numerics.Data.Csv.CsvOptions? left, Axiotypic.Numerics.Data.Csv.CsvOptions? right) -> bool
