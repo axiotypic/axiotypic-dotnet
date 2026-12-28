@@ -83,8 +83,8 @@ integral, and the multiplier for the comparison is fixed.
 
 ## Stage 1. Build, query and draw a graph
 
-**Depends on the graph fixtures of stage 0.** Add `causal/src/Axiotypic.Causal`, which references the base .NET
-libraries only, with its tests, `causal/causal.slnf` and a sample in each language. Add
+**Depends on the graph fixtures of stage 0.** Add `causal/src/Axiotypic.Causal`, which references only
+`Axiotypic.Content`, with its tests, `causal/causal.slnf` and a sample in each language. Add
 `causal/src/Axiotypic.Causal.Plot` for the diagram. The solution file, the family table and the spelling list are
 [shared files](workplan.md#files-that-several-streams-change).
 

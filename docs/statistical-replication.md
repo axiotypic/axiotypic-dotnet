@@ -766,15 +766,19 @@ run record preserves already-reported results without fabricating that access.
    [current independence of posterior files from worker count][worker-count].
 
 4. Report rank-normalized R-hat, bulk and tail ESS, mean Monte Carlo SE, divergences, depth hits and chain energy
-   diagnostics. Validate Monte Carlo standard errors (MCSEs) for event probabilities and quantiles in the test harness
-   by phase 3. Phase 4 exposes single-run estimates publicly. The first release labels unavailable single-run MCSEs
-   explicitly. Undefined diagnostics have reasons. Require a prespecified response to warnings, such as reporting a
-   flagged estimate and recording a longer run separately. Keep every attempt.
+   diagnostics. For each cohort, [estimate Monte Carlo error](../bayesian/samples/Precision/README.md) for the
+   probability of a positive contrast and both interval endpoints. Report the reason when an error is unavailable.
+   [Compare each error with the spread of individual fits][calibration]. Reserve the spread divided by the square
+   root of the repeat count for the average. Keep the separate repeated-fit check for the change across cohorts.
+   Require a prespecified response to warnings, such as reporting a flagged estimate and recording a longer run
+   separately. Keep every attempt.
 
 5. Give every evidence batch a parent run, data reference, seed, operation, effective update number, smoothing choice
    and weight diagnostics. Record expansion, selection, tuning, moves and repeated or discarded draws. Keep this history
    outside the current saved posterior. For arbitrary graph code, require a versioned source reference, input manifest
    and replay entry point. Mark it as source-dependent. Never deserialize closures.
+
+[calibration]: ../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Reproducible streams
 

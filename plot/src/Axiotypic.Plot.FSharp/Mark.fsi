@@ -7,6 +7,7 @@ open System.Numerics
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
@@ -19,6 +20,13 @@ module Bins =
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
+    /// Compares ordered observations with distribution quantiles at midpoint probabilities.
+    val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Layer when 'T: not null
+
+    /// A Q–Q plot with an explicit policy for missing observations.
+    val qqPlotColumn:
+        distribution: ContinuousDistribution -> missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
     /// Copies the observations for a right-continuous empirical cumulative distribution.
     val ecdf: values: 'T array -> Layer when 'T: not null
 

@@ -575,7 +575,7 @@ internal sealed partial class FigureLayout
                                         return;
                                     }
 
-                                    buffer[count++] = new(position, column, row, layer.Key);
+                                    buffer[count++] = new(position, column, row, layer);
                                 }
                             }
                         }
@@ -597,7 +597,7 @@ internal sealed partial class FigureLayout
                         && previous.Column.ReadExact(previous.Row) != current.Column.ReadExact(current.Row))
                     {
                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
-                            panel.Key, current.Key, name, current.Row));
+                            panel.Key, current.Layer.Key, name, current.SourceRow));
                         return;
                     }
                 }
@@ -650,7 +650,10 @@ internal sealed partial class FigureLayout
         return true;
     }
 
-    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, string Key);
+    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer)
+    {
+        public int SourceRow => Layer.Source is QuantileSource ? Layer.Table!.SourceRows[Row][0] : Row;
+    }
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {

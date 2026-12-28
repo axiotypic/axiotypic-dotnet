@@ -20,6 +20,9 @@ internal static class TableEmitter
     // fit and still show a wrong one. The caller's own values and every limit are written in full.
     private const string FitFormat = "G12";
 
+    // Only the normal quantiles in the gallery depend on approximations in the inverse CDF.
+    private const string QuantileFormat = "G12";
+
     private static readonly MethodInfo _describe =
         new Func<PreparedColumn<int>, string?, string>(Describe).Method.GetGenericMethodDefinition();
 
@@ -83,7 +86,12 @@ internal static class TableEmitter
         foreach (var channel in layer.Channels)
         {
             // The caller gives the ends of a fitted line. Only their heights come from the fit.
-            var format = layer.Source is FitSource && channel.Name == "y" ? FitFormat : null;
+            var format = layer.Source switch
+            {
+                FitSource when channel.Name == "y" => FitFormat,
+                QuantileSource when channel.Name == "x" => QuantileFormat,
+                _ => null,
+            };
             Line(text, 2, Describe(channel, format));
         }
 
@@ -92,7 +100,18 @@ internal static class TableEmitter
             Line(text, 2, $"table");
             foreach (var column in table.Columns)
             {
-                Line(text, 3, Describe(column, layer.Source is FitSource ? FitFormat : null));
+                var format = layer.Source switch
+                {
+                    FitSource => FitFormat,
+                    QuantileSource when column.Name == "theoretical" => QuantileFormat,
+                    _ => null,
+                };
+                Line(text, 3, Describe(column, format));
+            }
+
+            if (layer.Source is QuantileSource)
+            {
+                Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
             }
 
             if (layer.Kind == MarkKind.BoxPlot)
@@ -137,6 +156,7 @@ internal static class TableEmitter
         return source switch
         {
             RowSource => "the caller's rows",
+            QuantileSource => "ordered observations at midpoint probabilities",
             GroupSource => "groups",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",

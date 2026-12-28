@@ -6,5 +6,6 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Modeling.dll"
+#r "Axiotypic.Content.dll"
 #r "Axiotypic.Causal.dll"
 #r "Axiotypic.Causal.Modeling.dll"

@@ -3,7 +3,7 @@
 
 using System.Runtime.CompilerServices;
 
-// The F# trial exercises the same internal alternatives as the C# trial.
+// The F# trial compares the public monitor with the internal run object.
 [assembly: InternalsVisibleTo("Axiotypic.Bayesian.FSharp.Tests")]
 
 namespace Axiotypic.Bayesian.Sampling;
@@ -11,24 +11,24 @@ namespace Axiotypic.Bayesian.Sampling;
 // The awaitable alternative for the recorded sampling comparison. Only the sampler writes chain snapshots.
 internal sealed class SamplingOperation
 {
-    private readonly NutsProgress _progress;
+    private readonly SamplingProgress _progress;
 
-    private SamplingOperation(NutsProgress progress, Task<SamplingRun> completion) =>
+    private SamplingOperation(SamplingProgress progress, Task<SamplingRun> completion) =>
         (_progress, Completion) = (progress, completion);
 
     internal Task<SamplingRun> Completion { get; }
 
-    internal ProgressSnapshot ReadProgress() => _progress.Read();
+    internal SamplingSnapshot ReadProgress() => _progress.Read();
 
     internal static SamplingOperation Start(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(options);
-        var progress = new NutsProgress(options.Chains);
+        var progress = new SamplingProgress(options.Chains);
         if (cancellationToken.IsCancellationRequested)
         {
-            progress.Finish(ProgressStatus.Canceled);
+            progress.Monitor.Finish(SamplingStatus.Canceled);
             return new(progress, Task.FromCanceled<SamplingRun>(cancellationToken));
         }
 
@@ -51,13 +51,13 @@ internal sealed class SamplingOperation
         {
             try
             {
-                return await Task.Run(() => NutsSampler.SampleMonitored(target, options, progress, starts, cancellationToken),
+                return await Task.Run(() => NutsSampler.SampleRecorded(target, options, starts, progress, cancellationToken),
                     cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 // If the queue skipped the delegate, the sampler never had a chance to set the final status.
-                progress.Finish(ProgressStatus.Canceled);
+                progress.Monitor.Finish(SamplingStatus.Canceled);
                 throw;
             }
         }
