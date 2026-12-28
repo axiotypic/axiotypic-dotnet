@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Numerics;
 
 public sealed class FrameGroupingTests
@@ -129,6 +131,25 @@ public sealed class FrameGroupingTests
         Assert.Contains("unused", keys.Categories);
         Assert.True(keys.Categories.Contains("b"));
         Assert.Equal("First", keys.ValueLabels["A"]);
+    }
+
+    [Fact]
+    public void ManyPairsOfKeysGroupLikeAReferenceInEitherOrder()
+    {
+        var random = new Pcg64Dxsm(20261228);
+        int[] first = [.. Enumerable.Range(0, 5_000).Select(_ => random.NextInt32(80))];
+        int[] second = [.. first.Select(_ => random.NextInt32(80))];
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(first, "a"), ReadOnlySeries.Create(second, "b"));
+        var (a, b) = (Col.Named<int>("a"), Col.Named<int>("b"));
+
+        // GroupBy lists its groups, and the rows in each, in order of first appearance too.
+        var expected = Enumerable.Range(0, first.Length)
+            .GroupBy(row => (first[row], second[row])).Select(g => g.ToArray()).ToArray();
+        foreach (var groups in new[] { frame.GroupByColumns(a, b), frame.GroupByColumns(b, a) })
+        {
+            Assert.Equal(
+                expected, Enumerable.Range(0, groups.Count).Select(group => groups.Members(group).Indices.ToArray()));
+        }
     }
 
     [Fact]
