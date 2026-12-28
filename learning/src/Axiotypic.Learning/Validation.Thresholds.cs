@@ -112,7 +112,7 @@ public static partial class Validation
             cancellationToken.ThrowIfCancellationRequested();
             var rows = testRows[fold];
             var local = weights is null ? null : RowWeights.Select(weights, rows);
-            scores[fold] = local is not null && !local.AsSpan().ContainsAnyExcept(0) ? double.NaN
+            scores[fold] = RowWeights.AllZero(local) ? double.NaN
                 : search.Objective.ScoreDecisions(Metrics.CountDecisions(RowWeights.Select(encoded, rows),
                     RowWeights.Select(probabilities, rows), local, labels, curve.LabelRule));
         }
@@ -126,7 +126,7 @@ public static partial class Validation
         double[]? weights, int[] rows)
     {
         var local = weights is null ? null : RowWeights.Select(weights, rows);
-        return local is not null && !local.AsSpan().ContainsAnyExcept(0) ? double.NaN
+        return RowWeights.AllZero(local) ? double.NaN
             : search.Objective.ScoreDecisions(Metrics.CountDecisions(RowWeights.Select(targets, rows),
                 RowWeights.Select(decisions, rows), local, search.Objective.DecisionRule!, null));
     }

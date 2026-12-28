@@ -47,9 +47,8 @@ public sealed partial class ValidationScore
         _weighted = weightedMetric;
     }
 
-    private ValidationScore(string name, BestScore best, ComparedScore compared, ScoreInput input)
+    internal static void CheckChoices(BestScore best, ComparedScore compared)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (!Enum.IsDefined(best))
         {
             throw new ArgumentOutOfRangeException(nameof(best), best, "The choice of the best score is unknown.");
@@ -59,7 +58,12 @@ public sealed partial class ValidationScore
         {
             throw new ArgumentOutOfRangeException(nameof(compared), compared, "The choice of the score to compare is unknown.");
         }
+    }
 
+    private ValidationScore(string name, BestScore best, ComparedScore compared, ScoreInput input)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        CheckChoices(best, compared);
         Name = name;
         Best = best;
         Compared = compared;

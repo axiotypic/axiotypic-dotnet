@@ -36,6 +36,9 @@ internal static class RowWeights
         }
     }
 
+    // Rows without weight have no score.
+    internal static bool AllZero(double[]? weights) => weights is not null && !weights.AsSpan().ContainsAnyExcept(0);
+
     internal static void CheckLength(ReadOnlySpan<double> weights, int rows)
     {
         if (weights.Length != rows)
