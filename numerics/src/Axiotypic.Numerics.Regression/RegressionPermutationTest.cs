@@ -280,7 +280,7 @@ public sealed class RegressionPermutationTest
 
         // Perfect decimal lines can leave a few ulps of residual error. Compare norms
         // before squaring so that rounding noise cannot order two such fits by F.
-        var roundoff = 8 * (Math.BitIncrement(1) - 1);
+        var roundoff = 8 * DoubleConstants.MachineEpsilon;
         if (large.LogResidualNorm - small.LogResidualNorm <= Math.Log(roundoff))
         {
             return double.PositiveInfinity;
