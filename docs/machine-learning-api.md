@@ -456,11 +456,10 @@ fit, build the stopping holdout from that fit's training rows. Only `EvaluateSel
 ### Divide the rows
 
 `CrossValidate` takes any `ValidationSplit`. `KFoldSplit` derives from it and promises that every row is held out once.
-A holdout and a split from your own folds can leave rows out, so they return the base type. The five published
+A holdout and a split from your own folds can leave rows out. The five published
 `CrossValidate` overloads for `KFoldSplit` forward to the ones for `ValidationSplit` so compiled callers keep working.
 Their lower priority lets F# infer `ValidationSplit` in a function such as `let validate split = ...`, so the same
-function accepts a holdout. A split stores the group or class number of each row and discards the label, which can
-identify a person.
+function accepts a holdout. A split keeps codes for each row and discards labels that could identify a person.
 
 | Split | Rule | Reason |
 | --- | --- | --- |
@@ -468,11 +467,61 @@ identify a person.
 | By class | List the rows of one class after those of another, then deal them to the folds in turn. | The counts of each class differ by at most one between folds, and so do the sizes of the folds. |
 | Holdout | Round the share to the nearest row. By class, round for each class. Keep at least one row on each side. | A class cannot be missing from the training rows or from the score. |
 | Holdout by group | Take groups in random order when they bring the count closer to the unrounded target. Keep a group for training. If none fits, take one of the smallest. Swap sides if that gets closer. | A small group chosen first can leave a better match on the other side. |
+| By group and class | [Keep whole groups together](#keep-groups-together-while-balancing-classes) and aim to hold out the same fraction of each class. | Visits from the same person must stay on one side even if the outcome is rare. |
 
 Number the labels in the order in which they first appear. Strings, integers and ordered categories that match in the
 same rows then give the same folds. All kinds draw from the one split stream of the run, in the order that
 [FoldAssignment](../learning/src/Axiotypic.Learning/FoldAssignment.cs) gives. A change to that order would change the
 folds that a seed gives.
+
+### Keep groups together while balancing classes
+
+To test on new people, give each visit a person identifier and a class label. A person's visits can have different
+classes. Both rules reject missing labels and return a `StratifiedGroupSplit`. Use `Draw` to check the
+counts before a fit. In a nested search, `ForRows` selects both sets of labels from the outer training rows and
+numbers them again in that order.
+
+```csharp
+var outer = Splits.StratifiedGroupKFold(3, people, classes);
+var inner = Splits.StratifiedGroupHoldout(1.0 / 3, people, classes);
+var first = outer.Draw(42).Folds[0];
+var result = Validation.EvaluateSelection(plans, x, y, outer, inner.ForRows,
+    Metrics.RootMeanSquaredError, BestScore.Smallest, options: new FitOptions { Seed = 42 });
+```
+
+```fsharp
+let outer = Splits.StratifiedGroupKFold(3, people, classes)
+let inner = Splits.StratifiedGroupHoldout(1. / 3., people, classes)
+let first = (outer.Draw 42UL).Folds[0]
+let result =
+    Validation.EvaluateSelection(
+        plans, x, y, outer, (fun rows -> inner.ForRows rows :> ValidationSplit),
+        RegressionMetric(fun actual predicted -> Metrics.RootMeanSquaredError(actual, predicted)),
+        BestScore.Smallest, options = FitOptions(Seed = 42UL))
+```
+
+Each fold reports the number of groups and rows on each side. `TrainingClassCounts` and `TestClassCounts` list row
+counts in order of first appearance of each class in the input to this split. A zero means that side has no rows of
+the class. Weights do not change the counts. `FoldAssignments` gives each row's test fold, starting at zero.
+In a holdout, training rows have assignment -1.
+
+For each group, find the largest fraction of any class it contains. A person with three of the four events accounts
+for at least 75% of one class. Visit groups with the largest fractions first, then larger groups. The run seed breaks
+remaining ties. With `shuffle` off, ties follow the order in which groups first appear.
+
+The target for each class is one divided by the number of folds, or the requested holdout share. The rule adds up
+the squared differences between each class's actual test fraction and its target. This gives a rare class as much
+weight as a common one. It makes one pass through the groups, so it can miss an exact balance even when one exists.
+
+* For K-fold, put the group in the fold that would remove the fewest classes from training. Then prefer the smallest
+  increase in the sum of squares, fewer test rows and finally the lower fold number.
+* For a holdout, take a group only if it reduces that sum and leaves every class in training. If none qualifies,
+  take the single group that removes the fewest classes from training. Break ties by the smallest sum, then visit order.
+
+Suppose three people have five, three and two visits. All five visits from the first person are events and the
+others are not. In three folds, fold 0 holds out all five events. A binary classifier then reports fold 0 and the
+missing class before fitting. A half holdout takes the three visits from the second person. Both classes remain in
+training, but the test rows have no events. Neither rule splits a person's visits to improve the balance.
 
 ### Score yes-or-no predictions
 
