@@ -37,6 +37,7 @@ public sealed class FittedGroupEffects
     /// <summary>Gets deviations indexed by fitted group and local column. Unobserved levels have zero mode.</summary>
     public ReadOnlyTensorSpan<double> Modes => new(ModeMemory.Span, [Groups.Count, Schema.ColumnCount]);
     /// <summary>Whether a fitted factor diagonal is near zero after scaling by the local column magnitude.</summary>
+    /// <remarks>For an unstructured covariance, the factor and the magnitude are those of orthonormal local columns.</remarks>
     public bool IsSingular { get; }
 
     /// <summary>Maps the fitted group modes to a new local design using the original key lookup.</summary>

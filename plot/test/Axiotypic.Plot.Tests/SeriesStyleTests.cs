@@ -14,6 +14,8 @@ namespace Axiotypic.Plot.Tests;
 
 public partial class SeriesStyleTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly SizeD _size = new(640, 480);
 
     [Theory]
@@ -81,9 +83,9 @@ public partial class SeriesStyleTests
     {
         var figure = Figure.Single(Styled());
         var style = new TextStyle(DejaVuSans.Regular, 12);
-        var light = SvgFile.Write(figure.Prepare().Layout(_size, style, CultureInfo.InvariantCulture).Picture);
+        var light = SvgFile.Write(figure.Prepare().Layout(_size, style, CultureInfo.InvariantCulture, Token).Picture);
         var dark = SvgFile.Write(
-            figure.WithTheme(PlotTheme.Dark).Prepare().Layout(_size, style, CultureInfo.InvariantCulture).Picture);
+            figure.WithTheme(PlotTheme.Dark).Prepare().Layout(_size, style, CultureInfo.InvariantCulture, Token).Picture);
 
         Assert.NotEqual(light, dark);
         Assert.Equal(WithoutColor(light), WithoutColor(dark));
@@ -101,7 +103,7 @@ public partial class SeriesStyleTests
     public void APatternOnAnEnormousPageEnds()
     {
         var panel = Panel.Create(Mark.RuleY(0), Make("rectangles"));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1e300, 1e300), new FixedTextMeasurer(), out _);
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1e300, 1e300), new FixedTextMeasurer(), out _, Token);
 
         Assert.NotNull(layout);
     }

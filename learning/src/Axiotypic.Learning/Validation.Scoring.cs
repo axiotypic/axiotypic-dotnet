@@ -65,6 +65,30 @@ public static partial class Validation
             }
         }
 
+        // A score may change the threshold and the tie rule, but must count the classifier's event.
+        internal double[] EncodeTraining(LabelRule rule, double[] targets)
+        {
+            if (Scores is { } scores)
+            {
+                CheckDecisionLabels(scores, rule);
+            }
+
+            return BinaryTargets.EncodeTraining(rule, targets);
+        }
+
+        private static void CheckDecisionLabels(ValidationScores scores, LabelRule rule)
+        {
+            foreach (var score in scores.All)
+            {
+                if (score.DecisionRule is { } decision &&
+                    (rule.PositiveLabel != decision.PositiveLabel || rule.NegativeLabel != decision.NegativeLabel))
+                {
+                    throw new ArgumentException($"The labels for '{score.Name}' must match the classifier's labels.",
+                        nameof(scores));
+                }
+            }
+        }
+
         // Inner splits index the outer training rows locally. Keep one copy if fits and scores share weights.
         internal Scoring ForRows(int[] rows)
         {
@@ -86,14 +110,16 @@ public static partial class Validation
 
         internal FoldTiming[]? Timings { get; } = scores.IncludeTimings ? new FoldTiming[folds] : null;
 
-        internal FoldMeasurements? StartFold(int fold) =>
-            Timings is null && _training is null ? null : new FoldMeasurements(this, fold, _training is not null);
+        internal FoldMeasurements? StartFold(int fold, ValidationProgress? refit) =>
+            Timings is null && _training is null && refit is null
+                ? null : new FoldMeasurements(this, fold, _training is not null, refit);
 
         internal double Measure(double[] targets, double[] predictions, double[]? weights, int? fold, bool training,
             CancellationToken cancellationToken)
         {
             var noWeight = weights is not null && !weights.AsSpan().ContainsAnyExcept(0);
             ScoreRanking? ranking = null;
+            Dictionary<LabelRule, ConfusionMatrix>? decisions = null;
             var values = new ScoreValue[scores.All.Count];
             for (var i = 0; i < values.Length; i++)
             {
@@ -101,7 +127,7 @@ public static partial class Validation
                 var score = scores.All[i];
                 values[i] = noWeight
                     ? new ScoreValue(double.NaN, targets.Length, "Every row being scored has weight 0.")
-                    : score.Measure(targets, predictions, weights, ref ranking);
+                    : score.Measure(targets, predictions, weights, ref ranking, ref decisions);
                 if (i == 0 && comparing && !training && values[i].UndefinedReason is { } reason)
                 {
                     throw new InvalidOperationException($"The primary score '{score.Name}' is undefined. {reason}");
@@ -135,7 +161,7 @@ public static partial class Validation
     }
 
     // Stop both clocks before any optional training predictions or scores. A nested outer fold times its refit only.
-    private sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining)
+    private sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit)
     {
         private long _start;
         private long _fitted;
@@ -146,6 +172,7 @@ public static partial class Validation
 
         internal void StartFit()
         {
+            refit?.StartRefit(fold);
             if (run.Timings is not null)
             {
                 _start = Stopwatch.GetTimestamp();
@@ -154,6 +181,7 @@ public static partial class Validation
 
         internal void StartPrediction()
         {
+            refit?.CompleteRefit(fold);
             if (run.Timings is not null)
             {
                 _fitted = Stopwatch.GetTimestamp();

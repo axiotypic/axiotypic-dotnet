@@ -186,8 +186,9 @@ public static partial class Validation
     // A failure then names the plan and the fold, and a score of NaN is a failure.
     private static CrossValidationResult RunFolds<TModel>(int[] assignments, int folds, double[] targets, Scoring scoring,
         FitOptions run, FoldFit<TModel> fitAndPredict, bool keepModels, int? planIndex, CancellationToken cancellationToken,
-        FoldSelection[]? selections = null)
+        FoldSelection[]? selections = null, int? search = null)
     {
+        var progress = scoring.Scores?.Progress;
         var details = scoring.Scores is { } measures ? new ScoreRun(measures, folds, planIndex.HasValue) : null;
         var rows = assignments.Length;
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, folds);
@@ -271,8 +272,11 @@ public static partial class Validation
             }
         }
 
-        void RunFold(int fold) =>
+        void RunFold(int fold)
+        {
             scores[fold] = Score(planIndex, $"on fold {fold}", () => EvaluateFold(fold), cancellationToken);
+            progress?.CompleteFold(search);
+        }
 
         double EvaluateFold(int fold)
         {
@@ -298,7 +302,7 @@ public static partial class Validation
                 }
             }
 
-            var measurements = details?.StartFold(fold);
+            var measurements = details?.StartFold(fold, selections is null ? null : progress);
             var (model, estimates) = fitAndPredict(fold, trainRows, trainTargets, testRows, fitOptions, measurements);
             cancellationToken.ThrowIfCancellationRequested();
             if (models is not null)

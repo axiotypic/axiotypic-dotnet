@@ -11,7 +11,8 @@ internal sealed partial class FigureLayout
     private const double CellGap = 8;
 
     private static PlotLayout? CreateGrid(
-        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> diagnostics)
+        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> diagnostics,
+        CancellationToken cancellationToken)
     {
         var shape = figure.Shape;
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
@@ -55,7 +56,7 @@ internal sealed partial class FigureLayout
         var clip = new RectD(0, 0, width, cellHeight);
         var aligned = shape.Sharing.X != AxisSharing.Independent || shape.Sharing.Y != AxisSharing.Independent;
         var common = aligned ? text.ForPanel() : null;
-        var placements = common is null ? null : Align(figure, new(width, cellHeight), common);
+        var placements = common is null ? null : Align(figure, new(width, cellHeight), common, cancellationToken);
         for (var i = 0; i < figure.Panels.Length; i++)
         {
             var cell = shape.Cells[i];
@@ -63,7 +64,7 @@ internal sealed partial class FigureLayout
             var down = top + ((cell / shape.Columns) * (cellHeight + CellGap));
             var bounds = new RectD(left, down, width, cellHeight);
             var layout = CreatePanel(null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, out var faults,
-                shape.Sharing.Legend, placements?[i]);
+                cancellationToken, shape.Sharing.Legend, placements?[i]);
             problems.AddRange(faults);
             if (layout is null)
             {
@@ -89,13 +90,15 @@ internal sealed partial class FigureLayout
     private readonly record struct SharedSpace(double Bottom, double Below, double YTitle, bool Narrow, double? Left = null);
 
     /// <summary>Reserve the deepest bottom margin of each y group, then the widest left margin of each x group.</summary>
-    private static (FigureLayout Layout, Margins Margins)[] Align(PreparedFigure figure, SizeD size, TextMeasurer text)
+    private static (FigureLayout Layout, Margins Margins)[] Align(
+        PreparedFigure figure, SizeD size, TextMeasurer text, CancellationToken cancellationToken)
     {
         var shape = figure.Shape;
         var spaces = new SharedSpace[figure.Panels.Length];
         var legends = figure.Panels.Select(panel => shape.Sharing.Legend ? [] : LegendEntry.Group(panel.Layers)).ToArray();
         for (var i = 0; i < spaces.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var panel = figure.Panels[i];
             Measure(panel.X.Title);
             Measure(panel.Y.Title);
@@ -114,6 +117,7 @@ internal sealed partial class FigureLayout
             var layouts = figure.Panels.Select((panel, i) => new FigureLayout(null, panel, size, text, legends[i])).ToArray();
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 // Tick labels can extend beyond the end of the axis. Combine the two constraints separately.
                 // A title in one cell and tick labels in another never need to fit in the same cell.
                 var bottom = group.Max(i => layouts[i].BottomStrip);
@@ -126,6 +130,7 @@ internal sealed partial class FigureLayout
 
             foreach (var group in shape.Groups(shape.Sharing.X))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var title = group.Max(i => spaces[i].YTitle);
                 var left = group.Max(i => spaces[i].YTitle + layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i]).Y));
                 foreach (var i in group)

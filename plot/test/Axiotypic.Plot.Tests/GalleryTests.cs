@@ -39,6 +39,23 @@ public class GalleryTests
     }
 
     [Fact]
+    public void UtcAxis()
+    {
+        var dates = new[]
+        {
+            new DateTimeOffset(2024, 2, 1, 2, 0, 0, TimeSpan.FromHours(2)),
+            new DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
+        };
+        var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
+        var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date"));
+        var figure = Figure.Single(panel);
+
+        Compare("utc", figure, Gallery.utc());
+        Assert.Contains("Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NonlinearAxes()
     {
         var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
@@ -274,8 +291,8 @@ public class GalleryTests
         Assert.Equal(left.Diagnostics.Select(Describe), right.Diagnostics.Select(Describe));
 
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var a = first.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
-        var b = second.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
+        var a = first.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var b = second.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         Assert.Equal(a.Diagnostics.Select(Describe), b.Diagnostics.Select(Describe));
         Assert.Equal(SvgFile.Write(a.Picture), SvgFile.Write(b.Picture));
 

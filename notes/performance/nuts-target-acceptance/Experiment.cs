@@ -15,6 +15,7 @@ internal static class Experiment
         "model,dimensions,warmup,target,seed,order,finalWindow,wallMs,evalWarm,evalSample,warmDiv,warmDepth," +
         "div,depth,accept,step,minBfmi,maxRhat,minBulk,minTail,mean0,mean1,second0,second1,spread";
 
+    internal const int FinalWindow = 50;
     private const int Chains = 4;
     private const int Draws = 1000;
 
@@ -39,7 +40,7 @@ internal static class Experiment
             {
                 for (var order = 0; order < 3; order++)
                 {
-                    writer.WriteLine(Fit(models[name], name, seed, budget, order));
+                    writer.WriteLine(Fit(models[name], name, seed, budget, order, out _));
                 }
             }
 
@@ -72,7 +73,8 @@ internal static class Experiment
         }
     }
 
-    private static string Fit(CompiledModel model, string name, int seed, int budget, int order)
+    internal static string Fit(CompiledModel model, string name, int seed, int budget, int order,
+        out double[][] firstCoordinate)
     {
         var target = Target(seed, order);
         var result = new Chain[Chains];
@@ -80,6 +82,7 @@ internal static class Experiment
         Parallel.For(0, Chains, new ParallelOptions { MaxDegreeOfParallelism = Chains },
             i => result[i] = Sample(model, seed, i, budget, target));
         var elapsed = Stopwatch.GetElapsedTime(startTime).TotalMilliseconds;
+        firstCoordinate = result.Select(c => c.Values[0]).ToArray();
 
         var diagnostics = Enumerable.Range(0, model.CoordinateCount)
             .Select(j => ChainDiagnostics.EvaluateRanks(result.Select(c => c.Values[j]).ToArray())).ToArray();
@@ -87,7 +90,7 @@ internal static class Experiment
 
         object[] fields =
         [
-            name, model.CoordinateCount, budget, target, seed, order, 50, elapsed,
+            name, model.CoordinateCount, budget, target, seed, order, FinalWindow, elapsed,
             result.Sum(c => c.Warm), result.Sum(c => c.Calls), result.Sum(c => c.WarmDiv), result.Sum(c => c.WarmHits),
             result.Sum(c => c.Div), result.Sum(c => c.Hits), result.Average(c => c.Accept),
             result.Average(c => c.Step), result.Min(c => c.Bfmi), diagnostics.Max(d => d.RankNormalizedRHat),

@@ -27,6 +27,7 @@ concurrency:
 jobs:
   test:
     name: Test ${{ matrix.part }}
+    # Microsoft publishes the image of SQL Server for x64 only.
     runs-on: ubuntu-26.04
     # The slowest part took 10 minutes on one runner and 18 on another.
     timeout-minutes: 45

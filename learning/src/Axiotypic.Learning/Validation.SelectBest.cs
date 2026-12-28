@@ -154,7 +154,7 @@ public static partial class Validation
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var rule = SharedLabels(candidates, plan => plan.LabelRule);
-        var encoded = BinaryTargets.EncodeTraining(rule, targets);
+        var encoded = scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFoldLabels(rule, encoded, assignments, split, scoring.FitWeights);
         return Select(candidates, assignments, split.Folds, encoded, scoring, run,
@@ -203,7 +203,7 @@ public static partial class Validation
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var rule = SharedLabels(candidates, plan => plan.LabelRule);
-        var encoded = BinaryTargets.EncodeTraining(rule, targets);
+        var encoded = scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFoldLabels(rule, encoded, assignments, split, scoring.FitWeights);
         return Select(candidates, assignments, split.Folds, encoded, scoring, run,
@@ -259,10 +259,15 @@ public static partial class Validation
         Scoring scoring, FitOptions run,
         Func<TPlan, FoldFit<TModel>> foldFitOf, Func<TPlan, TModel> fitAllRows, CancellationToken cancellationToken)
     {
+        var progress = scoring.Scores?.Progress;
+        progress?.Begin(folds, plans.Length);
         var (bestIndex, bestReport, scores) = Compare(plans, assignments, folds, targets, scoring, run,
-            foldFitOf, scoring.KeepModels, cancellationToken);
+            foldFitOf, scoring.KeepModels, search: 0, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.StartRefit(0);
         var model = NameFailure(bestIndex, "on all rows, after it had the best score", () => fitAllRows(plans[bestIndex]),
             cancellationToken);
+        progress?.CompleteRefit(0);
         cancellationToken.ThrowIfCancellationRequested();
         return new PlanSelection<TModel>(model, bestIndex, bestReport, scores);
     }
@@ -270,15 +275,17 @@ public static partial class Validation
     // A standalone search refits on every row. A nested search refits only on its outer training rows.
     private static (int BestIndex, CrossValidationResult BestReport, PlanScores[] Scores) Compare<TPlan, TModel>(
         TPlan[] plans, int[] assignments, int folds, double[] targets, Scoring scoring, FitOptions run,
-        Func<TPlan, FoldFit<TModel>> foldFitOf, bool keepModels, CancellationToken cancellationToken)
+        Func<TPlan, FoldFit<TModel>> foldFitOf, bool keepModels, int search, CancellationToken cancellationToken)
     {
         var scores = new PlanScores[plans.Length];
         var bestIndex = 0;
         CrossValidationResult? bestReport = null;
         for (var i = 0; i < plans.Length; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            scoring.Scores?.Progress?.StartCandidate(search, i, folds);
             var report = RunFolds(assignments, folds, targets, scoring, run, foldFitOf(plans[i]), keepModels,
-                planIndex: i, cancellationToken);
+                planIndex: i, cancellationToken, search: search);
             scores[i] = new PlanScores(report);
 
             // Fold scores of opposite infinities have no mean.

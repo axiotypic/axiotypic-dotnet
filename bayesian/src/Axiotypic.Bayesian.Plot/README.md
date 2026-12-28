@@ -14,6 +14,9 @@ See the [C# and F# gallery](../../samples/Gallery/README.md) for the five figure
 | `Rank` | Selected quantities in chain order | Each chain's fraction of draws at or below each pooled rank and the limits from `RankBand` |
 | `Forest` | Selected quantities and optional `SummaryOptions` | A mean and a credible interval per row from `Summary` |
 | `Compare` | A `ModelRanking` | Each model's predictive score relative to the best, with one paired standard error each way |
+| `ScoreDifferences` | Paired scores and a numeric predictor from `ByUnit` | Candidate minus reference ELPD for each held-out unit |
+| `ScoreDifferencesByCategory` | Paired scores and a string predictor from `ByUnit` | The same differences grouped by category |
+| `Trace` | A `SamplingTrace` from the original fit | [One panel per chain](../../samples/Workflow/README.md#trace-an-expected-response), with points at divergent transitions |
 | `Densities` | A `PredictiveCheck` with simulations | A kernel density estimate for the observations and one per simulated data set |
 | `Pit` | A `PredictiveCheck` or leave-one-out PIT values | The empirical distribution against the uniform diagonal, with points from `CheckCalibration` |
 
@@ -30,6 +33,32 @@ let effects = fit.Quantities |> Seq.filter (fun q -> q.Variable.Name = "effect")
 let ranks = BayesPlots.Rank(effects)
 let intervals = BayesPlots.Forest(effects, SummaryOptions(0.95))
 ```
+
+## Which units favor the candidate?
+
+Compare the reference model first and the candidate second. Join the predictor by observation key with
+`ModelComparison.ByUnit`. If you held out several visits together, supply a rule for combining their predictor
+values and name it on the figure. For example, use the mean age across a participant's visits.
+
+```csharp
+var comparison = ModelComparison.Compare(baseline, candidate);
+var rows = comparison.ByUnit(ages, values => values.Average());
+var figure = BayesPlots.ScoreDifferences(rows, "Age (years)", "participant", "baseline", "candidate", "mean over visits");
+```
+
+```fsharp
+let comparison = ModelComparison.Compare(baseline, candidate)
+let rows = comparison.ByUnit<float>(ages, fun values -> Seq.average values)
+let figure = BayesPlots.ScoreDifferences(rows, "Age (years)", "participant", "baseline", "candidate", "mean over visits")
+```
+
+Positive differences in expected log predictive density (ELPD) favor the candidate. Equal coordinates overlap.
+Keep the table with the figure so readers can look up each key, both scores and both diagnostics. The
+[batch examples](../../samples/Workflow/Plots/README.md) use the same table for two views.
+
+The legend flags an unresolved warning or an exact replacement on either model. A pair can have both. A failed
+refit keeps the warned score. Check the refit report to tell failure from a warning where no one tried a refit.
+Read `IsExactRefit` to identify a replacement. A missing Pareto k alone cannot tell you that a refit succeeded.
 
 ## Read the checks
 

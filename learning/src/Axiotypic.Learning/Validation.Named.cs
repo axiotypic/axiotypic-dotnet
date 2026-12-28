@@ -192,7 +192,7 @@ public static partial class Validation
         FitOptions? options, FoldFit<TModel> fit, CancellationToken cancellationToken, LabelRule? rule = null)
     {
         var run = FitOptions.Resolve(options);
-        var actual = rule is null ? targets : BinaryTargets.EncodeTraining(rule, targets);
+        var actual = rule is null ? targets : scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         if (rule is not null)
         {
@@ -203,6 +203,7 @@ public static partial class Validation
             CheckFoldWeights(scoring.FitWeights, assignments, split.Folds);
         }
 
+        scoring.Scores?.Progress?.Begin(split.Folds);
         return (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds, actual, scoring, run, fit,
             scoring.KeepModels, planIndex: null, cancellationToken);
     }

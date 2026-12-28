@@ -29,6 +29,16 @@ let private responsePlot () =
 let private keys (panel: Panel) = [ for layer in panel.Layers -> string layer.Key ]
 
 [<Fact>]
+let ``UTC limits can mix instant types without resolving wall times`` () =
+    let start = DateTimeOffset.UnixEpoch
+    let finish = start.AddMilliseconds 1.
+    let axis = Axis.utcBetween start.UtcDateTime (DateTime64 finish) |> Axis.reverse
+    Assert.Equal(Axis.Utc(start, finish).Reverse(), axis)
+
+    let wall = DateTime.SpecifyKind(start.UtcDateTime, DateTimeKind.Unspecified)
+    Assert.Throws<ArgumentException>(fun () -> Axis.utcBetween wall finish |> ignore) |> ignore
+
+[<Fact>]
 let ``The short call equals the explicit composition`` () =
     let composed =
         [ points; line ]

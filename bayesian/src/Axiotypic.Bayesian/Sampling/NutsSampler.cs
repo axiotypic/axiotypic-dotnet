@@ -173,9 +173,10 @@ public static class NutsSampler
             var state = warm.State;
             var values = new double[length];
             var diagnostics = new NutsDrawDiagnostics[options.Draws];
+            var workspace = new NutsWorkspace(warm.Trajectory.Integrator, options.MaxDepth);
             for (var draw = 0; draw < options.Draws; draw++)
             {
-                var next = warm.Trajectory.Transition(state, rng, token);
+                var next = warm.Trajectory.Transition(state, rng, workspace, token);
                 state = next.State;
                 state.Position.CopyTo(values.AsSpan(draw * integrator.CoordinateCount));
                 diagnostics[draw] = new(state.LogDensity, state.Hamiltonian, next.Termination, next.Depth,

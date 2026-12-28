@@ -26,6 +26,8 @@ internal abstract class TextMeasurer
 
     public virtual string Format(string number) => number;
 
+    public virtual CultureInfo Culture => CultureInfo.InvariantCulture;
+
     public virtual void Draw(PictureBuilder picture, PlacedLabel label, Rgba32 ink)
     {
     }
@@ -37,9 +39,11 @@ internal abstract class TextMeasurer
 }
 
 /// <summary>Measures and paints the same shaped lines. Only the labels finally chosen can report a problem.</summary>
-internal sealed class LabelMeasurer(TextStyle style, NumberFormatInfo numbers) : TextMeasurer
+internal sealed class LabelMeasurer(TextStyle style, CultureInfo culture, CancellationToken cancellationToken) : TextMeasurer
 {
-    public override TextMeasurer ForPanel() => new LabelMeasurer(style, numbers);
+    public override TextMeasurer ForPanel() => new LabelMeasurer(style, culture, cancellationToken);
+
+    public override CultureInfo Culture => culture;
 
     private readonly Dictionary<string, Measurement> _lines = new(StringComparer.Ordinal);
     private double _ascent;
@@ -51,6 +55,7 @@ internal sealed class LabelMeasurer(TextStyle style, NumberFormatInfo numbers) :
 
     public override string Format(string number)
     {
+        var numbers = culture.NumberFormat;
         // A custom sign can contain a period, and the separator can contain a hyphen.
         // Replace signs only in the original mantissa and exponent.
         var point = number.IndexOf('.', StringComparison.Ordinal);
@@ -102,6 +107,8 @@ internal sealed class LabelMeasurer(TextStyle style, NumberFormatInfo numbers) :
 
     private Measurement Get(string text)
     {
+        // A category axis can shape thousands of labels before any marks are placed.
+        cancellationToken.ThrowIfCancellationRequested();
         if (!_lines.TryGetValue(text, out var measurement))
         {
             if (TextLayout.TrySingleLine(text, style, out var line, out var problems))

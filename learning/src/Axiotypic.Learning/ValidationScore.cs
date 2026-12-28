@@ -6,7 +6,7 @@ namespace Axiotypic.Learning;
 /// <summary>A named measure, the predictions it needs and the rule for comparing plans.</summary>
 /// <remarks>Use a built-in measure or supply a metric. A metric can return NaN for an undefined score.
 /// It must allow simultaneous calls when folds run in parallel.</remarks>
-public sealed class ValidationScore
+public sealed partial class ValidationScore
 {
     private readonly RegressionMetric? _metric;
     private readonly WeightedRegressionMetric? _weighted;
@@ -83,7 +83,7 @@ public sealed class ValidationScore
     public string Name { get; }
 
     /// <summary>Whether the measure supports row weights. Ranking measures use the weighted ranking.</summary>
-    public bool AcceptsWeights => _weighted is not null || _ranked is not null;
+    public bool AcceptsWeights => _weighted is not null || _ranked is not null || _decision is not null;
 
     /// <summary>Gets the kind of predictions the metric needs.</summary>
     public ScoreInput Input { get; }
@@ -134,10 +134,22 @@ public sealed class ValidationScore
         new(nameof(Metrics.AveragePrecision), ranking => ranking.AveragePrecision, BestScore.Largest,
             ComparedScore.MeanOfFolds, "Average precision needs a positive row.");
 
-    internal ScoreValue Measure(double[] targets, double[] predictions, double[]? weights, ref ScoreRanking? ranking)
+    internal ScoreValue Measure(double[] targets, double[] predictions, double[]? weights, ref ScoreRanking? ranking,
+        ref Dictionary<LabelRule, ConfusionMatrix>? decisions)
     {
         double value;
-        if (_ranked is not null)
+        if (DecisionRule is { } rule)
+        {
+            decisions ??= [];
+            if (!decisions.TryGetValue(rule, out var table))
+            {
+                table = Metrics.CountDecisions(targets, predictions, weights, s_encodedLabels, rule);
+                decisions.Add(rule, table);
+            }
+
+            value = _decision!(table);
+        }
+        else if (_ranked is not null)
         {
             ranking ??= weights is null ? Metrics.Rank(targets, predictions) : Metrics.Rank(targets, predictions, weights);
             value = _ranked(ranking);

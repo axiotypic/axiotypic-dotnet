@@ -209,7 +209,7 @@ public static partial class Validation
     {
         ArgumentNullException.ThrowIfNull(innerSplit);
         var run = FitOptions.Resolve(options);
-        var actual = rule is null ? targets : BinaryTargets.EncodeTraining(rule, targets);
+        var actual = rule is null ? targets : scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(outerSplit, targets.Length, run.Seed!.Value);
         if (rule is not null)
         {
@@ -221,6 +221,7 @@ public static partial class Validation
         }
 
         var selections = new FoldSelection[outerSplit.Folds];
+        scoring.Scores?.Progress?.Begin(outerSplit.Folds, plans.Length, nested: true);
         var outer = RunFolds<TModel>(assignments, outerSplit.Folds, actual, scoring, run, Search,
             scoring.KeepModels, planIndex: null, cancellationToken, selections);
         return new NestedValidationResult(outer, selections);
@@ -249,7 +250,7 @@ public static partial class Validation
                 }
 
                 var (index, _, scores) = Compare<TPlan, TModel>(plans, inner, split.Folds, y, local,
-                    settings, InnerFit, keepModels: false, cancellationToken);
+                    settings, InnerFit, keepModels: false, search: fold, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = NameFailure(index, "when refitting and predicting the outer test rows",
                     () => foldFitOf(plans[index])(fold, training, y, test, settings, measurements), cancellationToken);

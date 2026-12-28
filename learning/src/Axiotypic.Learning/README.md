@@ -997,13 +997,68 @@ For a custom measure, give `ValidationScore` a unique name, a `RegressionMetric`
 Use `ScoreInput.Probabilities` if the metric needs probabilities. A classifier supplies 1 for the positive label and
 0 for the other. Use `ValidationScore.FromRanking` to compute a custom measure from the shared `ScoreRanking`.
 
+### Follow validation progress
+
+Give a `ValidationScores` request a fresh `ValidationProgress` for each call. The same option works for dense,
+sparse and text plans. `WithWeights` keeps the monitor. Without a monitor, validation collects no progress counts.
+
+For example, test the two classifiers above with four outer folds and three inner folds. An application can run
+the synchronous call on a worker and read progress from a display timer. Here `token` is the caller's cancellation
+token. Keep the input rows and plans unchanged until the task ends.
+
+```csharp
+var progress = new ValidationProgress();
+var request = new ValidationScores(ValidationScore.LogLoss) { Progress = progress };
+var work = Task.Run(() => Validation.EvaluateSelection(request, plans, input, labels, folds,
+    _ => Splits.KFold(3, shuffle: false), options, token), token);
+var snapshot = progress.Read(); // The timer can repeat this call.
+var result = await work;
+```
+
+```fsharp
+open System.Threading.Tasks
+
+let progress = ValidationProgress()
+let request = ValidationScores(ValidationScore.LogLoss, Progress = progress)
+let evaluate () =
+    Validation.EvaluateSelection(request, plans, input, labels, folds,
+        (fun _ -> Splits.KFold(3, shuffle = false) :> ValidationSplit), options, token)
+let work = Task.Run(evaluate, token)
+let snapshot = progress.Read() // The timer can repeat this call.
+// In a task expression, use let! result = work.
+```
+
+Each read copies the latest counts. Before the first split is ready, the counts are zero and `Searches` is empty.
+A fold counts once its predictions and all requested fold scores are ready. A reader can skip any number of updates.
+
+| Call | What `CompletedFolds` and `FoldCount` count | What `Searches` contains |
+| --- | --- | --- |
+| `CrossValidate` | Folds of the fixed plan | No entries |
+| `SelectBest` | Folds across all candidates, so two plans on four folds give eight | One search, including the final refit on all rows |
+| `EvaluateSelection` | Outer folds only, four in this example | One search per outer fold, in fold order |
+
+In this example, each outer fold tests two candidates on three inner folds and refits its winner once. Several
+outer folds can run at once. Read `snapshot.Searches[i]` for outer fold `i`. Its `CandidateIndex` is null while it
+waits, then gives the zero-based index of the last candidate started. Its `CompletedFolds` starts over for each
+candidate. `FoldCount` can differ between searches if the inner split depends on the training rows.
+
+`RefitStarted` and `RefitCompleted` track the winner's fit separately. An outer fold still has to predict and score
+after the fit. Even when all folds have finished, pooled scoring can fail. Only the returned result gives the
+scores and choices. A failure or cancellation leaves the latest counts available.
+
+To stop the run, cancel the source of `token` and await the task. Validation passes the token into fits. A custom
+prediction or score can delay cancellation until it returns. Code that does expensive work can check the same token
+itself. Validation waits for active workers and returns no partial result. If a fold also fails, its error takes
+precedence over cancellation.
+
 ## Score yes-or-no predictions
 
 `Metrics` also scores predictions of an outcome that either happens or does not. The predictions can come from a
 [classifier](#predict-one-of-two-labels) or from any other program. Give each row the label 1 if the outcome happened and
 0 if it did not. A row with the label 1 is called positive. Give each row a score too, which is higher where the outcome
 is more likely. If a model predicts another label as positive, [encode the observed labels](#predict-one-of-two-labels)
-with `model.LabelRule.EncodeTargets(targets)` before calling any of these metrics.
+with `model.LabelRule.EncodeTargets(targets)` for probability and ranking metrics. For
+[decisions](#count-decisions-and-their-costs), pass the original labels and the rule.
 
 ```csharp
 double[] labels = [0, 0, 1, 1];
@@ -1091,6 +1146,96 @@ folds, a model that gave every row in a fold the same prediction had a pooled ar
 `PooledScore` has the same problem with the average precision, but its `MeanFoldScore` is high by chance if a fold has
 few positive rows. In the same test, a model with one meaningless feature had a mean of 0.35, although only 0.2 of the
 rows were positive. Use it to compare models on the same folds, and use folds with many positive rows.
+
+### Count decisions and their costs
+
+Suppose a missed event costs four units and a false alarm costs one. A positive decision raises an alarm.
+The table shows how the threshold and the treatment of a tie affect the four rows above.
+
+| Rule for raising an alarm | Predicted labels | False alarms | Misses | F1 | Total cost |
+| --- | --- | --- | --- | --- | --- |
+| At least 0.5 | 0, 0, 0, 1 | 0 | 1 | 2/3 | 4 |
+| At least 0.35 | 0, 1, 1, 1 | 1 | 0 | 4/5 | 1 |
+| Above 0.35 | 0, 1, 0, 1 | 1 | 1 | 1/2 | 5 |
+
+Only the third decision changes when a tie at 0.35 counts as negative. The second probability, 0.4, still raises
+a false alarm. To exclude the tie, set `tieIsPositive` to `false`.
+
+```csharp
+double[] labels = [0, 0, 1, 1];
+double[] probabilities = [0.1, 0.4, 0.35, 0.8];
+var rule = new LabelRule(threshold: 0.35);
+var table = Metrics.DecisionsFromProbabilities(labels, probabilities, rule);
+var direct = Metrics.DecisionsFromLabels(labels, [0, 1, 1, 1], rule);
+double cost = table.TotalCost(falsePositiveCost: 1, falseNegativeCost: 4); // 1
+double f1 = direct.F1; // 0.8
+```
+
+```fsharp
+let labels = [| 0.; 0.; 1.; 1. |]
+let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+let rule = LabelRule(threshold = 0.35)
+let table = Metrics.DecisionsFromProbabilities(labels, probabilities, rule)
+let predicted = [| 0.; 1.; 1.; 1. |]
+let direct = Metrics.DecisionsFromLabels(labels, predicted, rule)
+let cost = table.TotalCost(falsePositiveCost = 1., falseNegativeCost = 4.) // 1
+let f1 = direct.F1 // 0.8
+```
+
+Both methods return a `ConfusionMatrix`. Supply the original labels, even if the event has label 0.
+`DecisionsFromLabels` compares labels directly. `DecisionsFromProbabilities` applies the rule to probabilities of
+the event. With a fitted classifier, use `model.LabelRule` for the same decisions as `model.PredictLabels`.
+
+**Read the table.** TP and TN mean true positives and true negatives. FP counts false positives (false alarms),
+and FN counts false negatives (misses). N is the sum of all four. Read the counts as `TruePositives`,
+`TrueNegatives`, `FalsePositives` and `FalseNegatives`.
+
+| Measure | Calculation |
+| --- | --- |
+| `Accuracy` | (TP + TN) / N |
+| `Sensitivity` or `Recall` | TP / (TP + FN), the share of events detected |
+| `Specificity` | TN / (TN + FP), the share of actual negatives correctly identified |
+| `Precision` | TP / (TP + FP), the share of alarms that were correct |
+| `BalancedAccuracy` | (Sensitivity + Specificity) / 2 |
+| `F1` | 2 TP / (2 TP + FP + FN) |
+| `TotalCost` | FP times the cost of a false alarm plus FN times the cost of a miss |
+| `MeanCost` | Total cost / N, including correct decisions in N |
+
+A zero denominator gives `NaN`. For example, without any alarms, precision is undefined. F1 is zero if any
+events occurred and undefined otherwise. Balanced accuracy needs both actual labels.
+
+**Weights and costs.** Both costs must be finite and at least zero. Pass row weights as a fourth argument to
+either method. Each weight must be finite and at least zero, and at least one must be positive. The counts still
+include every row. The calculations use the weight in each cell, such as `FalsePositiveWeight`, and N becomes
+`TotalWeight`. A row with weight zero contributes nothing to rates or costs.
+
+**Score decisions beside probabilities.** Here a classifier predicts the share of events in each training fold.
+Each fold has one event in two rows, so every prediction is 0.5. The rule at 0.35 raises four alarms. Two are false,
+so the mean cost is 2 / 4.
+
+```csharp
+var scores = new ValidationScores(ValidationScore.LogLoss, ValidationScore.F1(rule),
+    ValidationScore.MeanCost(rule, 1, 4));
+var x = Tensor.Create(new double[4], [4, 1]);
+var split = Splits.FromAssignments([0, 1, 0, 1]);
+var report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), x, labels, split);
+double meanCost = report.Metrics[2].PooledScore.Value; // 0.5
+```
+
+```fsharp
+let scores =
+    ValidationScores(ValidationScore.LogLoss, ValidationScore.F1 rule, ValidationScore.MeanCost(rule, 1., 4.))
+
+let x = column [| 0.; 0.; 0.; 0. |]
+let split = Splits.FromAssignments [| 0; 1; 0; 1 |]
+let report = Validation.CrossValidate(scores, Classifiers.PositiveShare(), x, labels, split)
+let meanCost = report.Metrics[2].PooledScore.Value // 0.5
+```
+
+Changing the decision threshold leaves the probabilities and log loss unchanged. The score's labels must match
+the classifier's labels. Pass different names to compare two rules in one report, for example
+`ValidationScore.F1(rule, "early")` and `ValidationScore.F1(otherRule, "late")`. A decision score used to choose a
+plan compares pooled predictions. Lower costs and higher rates win.
 
 ## Weight the rows
 

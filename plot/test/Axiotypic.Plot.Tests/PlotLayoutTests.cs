@@ -15,6 +15,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class PlotLayoutTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     // A position is a few hundred units and takes a handful of roundings, each off by less than 1e-13.
     private const double Tolerance = 1e-11;
 
@@ -35,12 +37,12 @@ public class PlotLayoutTests
         var prepared = Figure.Single(Plots.Bars(["A single category"], [1])).Prepare();
 
         // The 102-unit label needs a page of at least 118 units including the margins.
-        Assert.Null(FigureLayout.Create(prepared, new(117, 200), _text, out var faults));
+        Assert.Null(FigureLayout.Create(prepared, new(117, 200), _text, out var faults, Token));
         var fault = Assert.Single(faults);
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
         Assert.Equal("x", fault.Channel);
         var page = new SizeD(118, 200);
-        var layout = FigureLayout.Create(prepared, page, _text, out _);
+        var layout = FigureLayout.Create(prepared, page, _text, out _, Token);
         Assert.NotNull(layout);
         CheckLabels(layout, page);
     }
@@ -51,7 +53,7 @@ public class PlotLayoutTests
         var first = Mark.RuleY(0).WithTitle("Low").WithLineWidth(8);
         var second = Mark.RuleY(1).WithTitle("High").WithLineWidth(8);
         var prepared = Figure.Single(Panel.Create(first, second)).Prepare();
-        var layout = FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1, 1, 1), out _);
+        var layout = FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(layout);
         var labels = layout.Labels.Where(label => label.Role == LabelRole.Legend).ToArray();
         Assert.Equal(2, labels.Length);
@@ -63,7 +65,7 @@ public class PlotLayoutTests
         // units below the center, and the page has eight units of padding.
         var point = Mark.Points(Column.Copy([0]), Column.Copy([1]));
         var points = Panel.Create(point, point, point, point, point.WithTitle("Point"));
-        var markers = FigureLayout.Create(Figure.Single(points).Prepare(), _page, new FixedTextMeasurer(1, 1, 1), out _);
+        var markers = FigureLayout.Create(Figure.Single(points).Prepare(), _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(markers);
         var box = Assert.Single(markers.Labels, label => label.Role == LabelRole.Legend).Box;
         Assert.True(box.Y + (box.Height / 2) + 6 <= _page.Height - 8);
@@ -76,11 +78,11 @@ public class PlotLayoutTests
         var prepared = Figure.Single(panel).Prepare();
 
         // The vertical title needs 72 units, the two margins 16 and the legend 14.
-        Assert.Null(FigureLayout.Create(prepared, new(200, 101), _text, out var faults));
+        Assert.Null(FigureLayout.Create(prepared, new(200, 101), _text, out var faults, Token));
         var fault = Assert.Single(faults);
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
         Assert.Equal("y", fault.Channel);
-        var layout = FigureLayout.Create(prepared, new(200, 102), _text, out _);
+        var layout = FigureLayout.Create(prepared, new(200, 102), _text, out _, Token);
         Assert.NotNull(layout);
         var title = Assert.Single(layout.Labels, label => label.Role == LabelRole.YTitle);
         var legend = Assert.Single(layout.Labels, label => label.Role == LabelRole.Legend);
@@ -193,7 +195,7 @@ public class PlotLayoutTests
                 {
                     for (var height = 5; height <= 900; height = (height * 3 / 2) + 1)
                     {
-                        if (FigureLayout.Create(prepared, new(width, height), text, out var faults) is not { } layout)
+                        if (FigureLayout.Create(prepared, new(width, height), text, out var faults, Token) is not { } layout)
                         {
                             Assert.NotEmpty(faults);
                             continue;
@@ -339,7 +341,7 @@ public class PlotLayoutTests
         var page = new SizeD(width, height);
 
         var layout = FigureLayout.Create(
-            Figure.Single(panel).Prepare(), page, new FixedTextMeasurer(advance, ascent, descent), out var faults);
+            Figure.Single(panel).Prepare(), page, new FixedTextMeasurer(advance, ascent, descent), out var faults, Token);
 
         Assert.Empty(faults.Select(fault => fault.Message));
         CheckLabels(layout!, page);
@@ -369,11 +371,11 @@ public class PlotLayoutTests
         var prepared = Figure.Single(Plots.Points([0, 5], [5, 25])).Prepare();
 
         // The two labels need 100 units. Below them are a tick and a gap, a label and the margin, and above them only the margin.
-        var layout = FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 8), text, out _);
+        var layout = FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 8), text, out _, Token);
         Assert.NotNull(layout);
         Assert.Equal(["10", "20"], Labels(layout, LabelRole.YTick));
         AssertEqual(new(29, 8, layout.Panels[0].PlotArea.Width, 100), layout.Panels[0].PlotArea);
-        Assert.Null(FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 7), text, out _));
+        Assert.Null(FigureLayout.Create(prepared, new(400, 100 + 8 + 9 + 50 + 7), text, out _, Token));
     }
 
     [Theory]
@@ -383,7 +385,8 @@ public class PlotLayoutTests
     [InlineData(333.3, 777.7)]
     public void TheLimitsAreExactlyAtTheEdges(double width, double height)
     {
-        var layout = Figure.Single(Plots.Points([0, 1], [0, 1])).Prepare().Layout(new(width, height), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
+        var layout = Figure.Single(Plots.Points([0, 1], [0, 1])).Prepare().Layout(
+            new(width, height), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, Token);
         var (area, x, y) = (layout.Panels[0].PlotArea, layout.Panels[0].X!, layout.Panels[0].Y!);
 
         Assert.Equal((area.X, area.Right), (x.ToPosition(0), x.ToPosition(1)));
@@ -710,18 +713,18 @@ public class PlotLayoutTests
         var prepared = Fit().Prepare();
 
         // Drawing adds the width of a pen, so it cannot draw on the largest page of all.
-        var largest = FigureLayout.Create(prepared, new(1e300, 1e300), _text, out _);
+        var largest = FigureLayout.Create(prepared, new(1e300, 1e300), _text, out _, Token);
         Assert.NotNull(largest);
 
         // The highest value is 22 units from the top, however far away the bottom is.
         Assert.Equal(22, largest.Panels[0].PlotArea.Y);
         Assert.Equal(22, largest.Panels[0].Y!.ToPosition(22));
-        Assert.Throws<OverflowException>(() => FigureLayout.Create(prepared, new(double.MaxValue, double.MaxValue), _text, out _));
+        Assert.Throws<OverflowException>(() => FigureLayout.Create(prepared, new(double.MaxValue, double.MaxValue), _text, out _, Token));
 
         // The labels have thousands of digits.
         var huge = Figure.Single(Plots.Points([BigInteger.Pow(10, 5000), BigInteger.Pow(10, 5000) + 1], [0, 1]));
         Assert.Equal("x", Assert.Single(Fail(huge, _page)).Channel);
-        Assert.Null(FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1e308, 1e308, 1e308), out var faults));
+        Assert.Null(FigureLayout.Create(prepared, _page, new FixedTextMeasurer(1e308, 1e308, 1e308), out var faults, Token));
         Assert.Equal([null, "x", "y", "x", "y"], faults.Select(fault => fault.Channel));
         Assert.All(faults, fault => Assert.InRange(fault.Message.Length, 1, 300));
     }
@@ -816,7 +819,7 @@ public class PlotLayoutTests
             foreach (var scale in new[] { axis, axis.Reverse() })
             {
                 var panel = Panel.Create(points.WithOpacity(0)).WithX(scale);
-                var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), _page, _text, out var faults);
+                var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), _page, _text, out var faults, Token);
                 Assert.NotNull(layout);
                 var warning = Assert.Single(faults);
                 Assert.Equal((PlotDiagnosticCode.PrecisionLoss, "x"), (warning.Code, warning.Channel));
@@ -951,7 +954,7 @@ public class PlotLayoutTests
         var prepared = Fit().Prepare();
         var style = new TextStyle(DejaVuSans.Regular, 12);
 
-        var layout = prepared.Layout(new(640, 480), style, CultureInfo.InvariantCulture);
+        var layout = prepared.Layout(new(640, 480), style, CultureInfo.InvariantCulture, Token);
         Assert.True(prepared.TryLayout(new(640, 480), style, out var same, out var diagnostics));
 
         Assert.Equal(SvgFile.Write(layout.Picture), SvgFile.Write(same.Picture));
@@ -962,10 +965,10 @@ public class PlotLayoutTests
 
         Assert.False(prepared.TryLayout(new(20, 20), style, out var none, out diagnostics));
         Assert.Null(none);
-        var error = Assert.Throws<PlotException>(() => prepared.Layout(new(20, 20), style, CultureInfo.InvariantCulture));
+        var error = Assert.Throws<PlotException>(() => prepared.Layout(new(20, 20), style, CultureInfo.InvariantCulture, Token));
         Assert.Equal(diagnostics.Select(item => item.Message), error.Diagnostics.Select(item => item.Message));
 
-        Assert.Throws<ArgumentNullException>("style", () => prepared.Layout(new(640, 480), null!, CultureInfo.InvariantCulture));
+        Assert.Throws<ArgumentNullException>("style", () => prepared.Layout(new(640, 480), null!, CultureInfo.InvariantCulture, Token));
         Assert.Throws<ArgumentNullException>("style", () => prepared.TryLayout(new(640, 480), null!, out _, out _));
     }
 
@@ -973,8 +976,8 @@ public class PlotLayoutTests
     public void LargerTextGetsMoreRoom()
     {
         var prepared = Fit().Prepare();
-        var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10), CultureInfo.InvariantCulture).Panels[0].PlotArea;
-        var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture).Panels[0].PlotArea;
+        var small = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 10), CultureInfo.InvariantCulture, Token).Panels[0].PlotArea;
+        var large = prepared.Layout(new(640, 480), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture, Token).Panels[0].PlotArea;
 
         // DejaVu Sans has 1901 units above and 483 below the baseline in a 2048-unit em.
         const double height = (1901 + 483) / 2048.0;

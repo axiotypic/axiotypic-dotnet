@@ -1,6 +1,26 @@
 #nullable enable
 Axiotypic.Learning.BinaryClassifier<TModel>.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, double[]! weights, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
 Axiotypic.Learning.BinaryClassifier<TModel>.FitWeightedSpan(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> weights, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> TModel
+Axiotypic.Learning.ConfusionMatrix
+Axiotypic.Learning.ConfusionMatrix.Accuracy.get -> double
+Axiotypic.Learning.ConfusionMatrix.BalancedAccuracy.get -> double
+Axiotypic.Learning.ConfusionMatrix.F1.get -> double
+Axiotypic.Learning.ConfusionMatrix.FalseNegatives.get -> int
+Axiotypic.Learning.ConfusionMatrix.FalseNegativeWeight.get -> double
+Axiotypic.Learning.ConfusionMatrix.FalsePositives.get -> int
+Axiotypic.Learning.ConfusionMatrix.FalsePositiveWeight.get -> double
+Axiotypic.Learning.ConfusionMatrix.MeanCost(double falsePositiveCost, double falseNegativeCost) -> double
+Axiotypic.Learning.ConfusionMatrix.Precision.get -> double
+Axiotypic.Learning.ConfusionMatrix.Recall.get -> double
+Axiotypic.Learning.ConfusionMatrix.RowCount.get -> int
+Axiotypic.Learning.ConfusionMatrix.Sensitivity.get -> double
+Axiotypic.Learning.ConfusionMatrix.Specificity.get -> double
+Axiotypic.Learning.ConfusionMatrix.TotalCost(double falsePositiveCost, double falseNegativeCost) -> double
+Axiotypic.Learning.ConfusionMatrix.TotalWeight.get -> double
+Axiotypic.Learning.ConfusionMatrix.TrueNegatives.get -> int
+Axiotypic.Learning.ConfusionMatrix.TrueNegativeWeight.get -> double
+Axiotypic.Learning.ConfusionMatrix.TruePositives.get -> int
+Axiotypic.Learning.ConfusionMatrix.TruePositiveWeight.get -> double
 Axiotypic.Learning.CrossValidationResult.Metrics.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.MetricScores!>!
 Axiotypic.Learning.CrossValidationResult.Timings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.FoldTiming!>!
 Axiotypic.Learning.FittedClassificationPipeline<TModel>.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
@@ -50,10 +70,14 @@ Axiotypic.Learning.ScoreValue
 Axiotypic.Learning.ScoreValue.SampleCount.get -> int
 Axiotypic.Learning.ScoreValue.UndefinedReason.get -> string?
 Axiotypic.Learning.ScoreValue.Value.get -> double
+Axiotypic.Learning.ValidationProgress
+Axiotypic.Learning.ValidationProgress.Read() -> Axiotypic.Learning.ValidationSnapshot!
+Axiotypic.Learning.ValidationProgress.ValidationProgress() -> void
 Axiotypic.Learning.ValidationScore
 Axiotypic.Learning.ValidationScore.AcceptsWeights.get -> bool
 Axiotypic.Learning.ValidationScore.Best.get -> Axiotypic.Learning.BestScore
 Axiotypic.Learning.ValidationScore.Compared.get -> Axiotypic.Learning.ComparedScore
+Axiotypic.Learning.ValidationScore.DecisionRule.get -> Axiotypic.Learning.LabelRule?
 Axiotypic.Learning.ValidationScore.Input.get -> Axiotypic.Learning.ScoreInput
 Axiotypic.Learning.ValidationScore.Name.get -> string!
 Axiotypic.Learning.ValidationScore.ValidationScore(string! name, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.ScoreInput input = Axiotypic.Learning.ScoreInput.Values) -> void
@@ -66,12 +90,29 @@ Axiotypic.Learning.ValidationScores.IncludeTrainingScores.init -> void
 Axiotypic.Learning.ValidationScores.KeepModels.get -> bool
 Axiotypic.Learning.ValidationScores.KeepModels.init -> void
 Axiotypic.Learning.ValidationScores.Primary.get -> Axiotypic.Learning.ValidationScore!
+Axiotypic.Learning.ValidationScores.Progress.get -> Axiotypic.Learning.ValidationProgress?
+Axiotypic.Learning.ValidationScores.Progress.init -> void
 Axiotypic.Learning.ValidationScores.ValidationScores(Axiotypic.Learning.ValidationScore! primary, params Axiotypic.Learning.ValidationScore![]! additional) -> void
 Axiotypic.Learning.ValidationScores.WithWeights(double[]! weights, Axiotypic.Learning.WeightUse weightUse = Axiotypic.Learning.WeightUse.FitAndScore) -> Axiotypic.Learning.ValidationScores!
+Axiotypic.Learning.ValidationSearchProgress
+Axiotypic.Learning.ValidationSearchProgress.CandidateIndex.get -> int?
+Axiotypic.Learning.ValidationSearchProgress.CompletedFolds.get -> int
+Axiotypic.Learning.ValidationSearchProgress.FoldCount.get -> int
+Axiotypic.Learning.ValidationSearchProgress.RefitCompleted.get -> bool
+Axiotypic.Learning.ValidationSearchProgress.RefitStarted.get -> bool
+Axiotypic.Learning.ValidationSnapshot
+Axiotypic.Learning.ValidationSnapshot.CandidateCount.get -> int
+Axiotypic.Learning.ValidationSnapshot.CompletedFolds.get -> long
+Axiotypic.Learning.ValidationSnapshot.FoldCount.get -> long
+Axiotypic.Learning.ValidationSnapshot.Searches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ValidationSearchProgress!>!
 override Axiotypic.Learning.ClassificationPipeline<TModel>.AcceptsWeights.get -> bool
 override Axiotypic.Learning.LogisticClassifier.AcceptsWeights.get -> bool
 override Axiotypic.Learning.PositiveShareClassifier.AcceptsWeights.get -> bool
 static Axiotypic.Learning.LogisticClassificationModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.LogisticClassificationModel!
+static Axiotypic.Learning.Metrics.DecisionsFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> predictedLabels, Axiotypic.Learning.LabelRule! rule) -> Axiotypic.Learning.ConfusionMatrix!
+static Axiotypic.Learning.Metrics.DecisionsFromLabels(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> predictedLabels, Axiotypic.Learning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.ConfusionMatrix!
+static Axiotypic.Learning.Metrics.DecisionsFromProbabilities(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.Learning.LabelRule! rule) -> Axiotypic.Learning.ConfusionMatrix!
+static Axiotypic.Learning.Metrics.DecisionsFromProbabilities(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.Learning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.ConfusionMatrix!
 static Axiotypic.Learning.Pipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedClassificationPipeline<TModel>!
 static Axiotypic.Learning.SparsePipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>!
 static Axiotypic.Learning.Validation.CrossValidate<TModel>(Axiotypic.Learning.ValidationScores! scores, Axiotypic.Learning.IBinaryClassifier<TModel>! plan, System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.CrossValidationResult<TModel>!
@@ -96,15 +137,23 @@ static Axiotypic.Learning.Validation.SelectBest<TModel>(Axiotypic.Learning.Valid
 static Axiotypic.Learning.Validation.SelectBest<TModel>(Axiotypic.Learning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.ISparseRegressor<TModel>!>! plans, Axiotypic.Numerics.SparseMatrix<double>! features, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<TModel>!
 static Axiotypic.Learning.Validation.SelectBest<TModel>(Axiotypic.Learning.ValidationScores! scores, System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.TextRegressionPipeline<TModel>!>! plans, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<Axiotypic.Learning.FittedTextPipeline<TModel>!>!
 static Axiotypic.Learning.Validation.SelectBest<TModel>(System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.TextRegressionPipeline<TModel>!>! plans, System.Collections.Generic.IReadOnlyList<string!>! documents, double[]! targets, Axiotypic.Learning.ValidationSplit! split, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.PlanSelection<Axiotypic.Learning.FittedTextPipeline<TModel>!>!
+static Axiotypic.Learning.ValidationScore.Accuracy(Axiotypic.Learning.LabelRule! rule, string! name = "Accuracy") -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.AreaUnderRocCurve.get -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.AveragePrecision.get -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.BalancedAccuracy(Axiotypic.Learning.LabelRule! rule, string! name = "BalancedAccuracy") -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.BrierScore.get -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.F1(Axiotypic.Learning.LabelRule! rule, string! name = "F1") -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.FromMetrics(string! name, Axiotypic.Learning.RegressionMetric! metric, Axiotypic.Learning.WeightedRegressionMetric! weightedMetric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.Pooled, Axiotypic.Learning.ScoreInput input = Axiotypic.Learning.ScoreInput.Values) -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.FromRanking(string! name, System.Func<Axiotypic.Learning.ScoreRanking!, double>! metric, Axiotypic.Learning.BestScore best, Axiotypic.Learning.ComparedScore compared = Axiotypic.Learning.ComparedScore.MeanOfFolds) -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.LogLoss.get -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.MeanAbsoluteError.get -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.MeanCost(Axiotypic.Learning.LabelRule! rule, double falsePositiveCost, double falseNegativeCost, string! name = "MeanCost") -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.MedianAbsoluteError.get -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.Precision(Axiotypic.Learning.LabelRule! rule, string! name = "Precision") -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.RootMeanSquaredError.get -> Axiotypic.Learning.ValidationScore!
 static Axiotypic.Learning.ValidationScore.RSquared.get -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.Sensitivity(Axiotypic.Learning.LabelRule! rule, string! name = "Sensitivity") -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.Specificity(Axiotypic.Learning.LabelRule! rule, string! name = "Specificity") -> Axiotypic.Learning.ValidationScore!
+static Axiotypic.Learning.ValidationScore.TotalCost(Axiotypic.Learning.LabelRule! rule, double falsePositiveCost, double falseNegativeCost, string! name = "TotalCost") -> Axiotypic.Learning.ValidationScore!
 virtual Axiotypic.Learning.BinaryClassifier<TModel>.AcceptsWeights.get -> bool
 virtual Axiotypic.Learning.BinaryClassifier<TModel>.FitWeightedCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> weights, Axiotypic.Learning.FitOptions! options, System.Threading.CancellationToken cancellationToken) -> TModel

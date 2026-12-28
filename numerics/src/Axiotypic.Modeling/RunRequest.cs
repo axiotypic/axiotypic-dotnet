@@ -45,9 +45,9 @@ public sealed class RunRequest
     {
         ArgumentNullException.ThrowIfNull(original);
         PlanText.Require(evidence, nameof(evidence));
-        var randomized = original.Plan.Methods.Where((_, i) => original.Outcomes[i].Streams is not null).ToArray();
+        var started = original.Plan.Methods.Where((_, i) => original.Outcomes[i].HasStarted).ToArray();
         return new RunRequest(seed, null, new ParentRun(original.Plan, original.StudyId, original.Revision, original.Request.Seed,
-            original.RowFingerprint, original.ObservedCellFingerprint, randomized, evidence, null));
+            original.RowFingerprint, original.ObservedCellFingerprint, started, evidence, null));
     }
 
     /// <summary>Requests the same run again, to check that the calculation gives the same numbers.</summary>

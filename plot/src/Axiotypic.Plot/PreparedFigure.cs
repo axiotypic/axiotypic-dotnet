@@ -103,6 +103,13 @@ public sealed class PreparedFigure
         static string Describe(PreparedScale scale, string name)
         {
             var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
+            if (scale.Kind == ScaleKind.Utc)
+            {
+                return scale.Domain is { } time
+                    ? $"{label} (UTC) from {UtcInstant.Describe(time.Start)} to {UtcInstant.Describe(time.End)}."
+                    : $"{label} (UTC) has no limits.";
+            }
+
             label += scale.Kind switch
             {
                 ScaleKind.Log10 => " (log10)",
@@ -255,16 +262,28 @@ public sealed class PreparedFigure
         return TryLayout(size, style, CultureInfo.InvariantCulture, out layout, out diagnostics);
     }
 
-    /// <summary>Draws with the given decimal separator and negative sign on numerical ticks.</summary>
+    /// <summary>Draws with the given culture for numeric and UTC tick labels.</summary>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">A label is unsupported or the page is too small.</exception>
     /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture)
     {
-        return TryLayout(size, style, culture, out var layout, out var diagnostics) ? layout : throw new PlotException(diagnostics);
+        return Layout(size, style, culture, CancellationToken.None);
     }
 
-    /// <summary>Tries to draw with the given number culture. On success, diagnostics lists warnings only.</summary>
+    /// <summary>Draws with the given tick label culture, observing cancellation while placing and drawing marks.</summary>
+    /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
+    /// <exception cref="PlotException">A label is unsupported or the page is too small.</exception>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
+    public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture, CancellationToken cancellationToken)
+    {
+        return TryLayout(size, style, culture, cancellationToken, out var layout, out var diagnostics)
+            ? layout
+            : throw new PlotException(diagnostics);
+    }
+
+    /// <summary>Tries to draw with the given tick label culture. On success, diagnostics lists warnings only.</summary>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
     public bool TryLayout(
@@ -274,9 +293,29 @@ public sealed class PreparedFigure
         [NotNullWhen(true)] out PlotLayout? layout,
         out ImmutableArray<PlotDiagnostic> diagnostics)
     {
+        return TryLayout(size, style, culture, CancellationToken.None, out layout, out diagnostics);
+    }
+
+    /// <summary>Tries to draw with the given tick label culture. Cancellation throws even on a page that cannot fit.</summary>
+    /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
+    public bool TryLayout(
+        SizeD size,
+        TextStyle style,
+        CultureInfo culture,
+        CancellationToken cancellationToken,
+        [NotNullWhen(true)] out PlotLayout? layout,
+        out ImmutableArray<PlotDiagnostic> diagnostics)
+    {
         ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(culture);
-        layout = FigureLayout.Create(this, size, new LabelMeasurer(style, culture.NumberFormat), out diagnostics);
+        cancellationToken.ThrowIfCancellationRequested();
+        var text = new LabelMeasurer(style, culture, cancellationToken);
+        var result = FigureLayout.Create(this, size, text, out var faults, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        layout = result;
+        diagnostics = faults;
         return layout is not null;
     }
 }

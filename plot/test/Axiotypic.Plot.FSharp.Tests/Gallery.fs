@@ -43,6 +43,19 @@ let sharedGrid () =
     |> Figure.withSharedY AxisSharing.Row
     |> Figure.withSharedLegend true
 
+let utc () =
+    let dates =
+        [|
+            DateTimeOffset(2024, 2, 1, 2, 0, 0, TimeSpan.FromHours 2.0)
+            DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)
+            DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours -4.0)
+        |]
+    Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
+    |> Mark.withKey "forecast"
+    |> Panel.single
+    |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
+    |> Figure.single
+
 let nonlinear () =
     Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
     |> Mark.withKey "limits"

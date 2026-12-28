@@ -5,8 +5,8 @@
 
 **Proposal.** Keep the [Numerics frames and series](../numerics/src/Axiotypic.Numerics/README.md#data-frames).
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The examples under "Use the current libraries" work with the source in this repository. Later sections include
-proposed calls for import, transformation and learning.
+The [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) has a draft API for importing records
+and database results. The CSV, transformation and learning examples include proposed calls.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
 score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
@@ -67,8 +67,8 @@ when first asked for its values. A binding itself shares the series. Bind again 
 
 Use `frame.Column<double>("hours")` for one calculation. For repeated work, name each requirement once. A column
 reference says what to look for. It holds no data, so another frame can supply the same column in another position.
-The next examples start afresh and share these declarations. `NullAs` and the import code assume the
-[proposed Data package](data-frames-plan.md#where-the-code-belongs).
+The next examples start afresh and share these declarations. For `NullAs` and the import methods, reference
+the [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) and open `Axiotypic.Numerics.Data`.
 
 ```csharp
 var caseId = Col.Named<string>("case");
@@ -98,7 +98,7 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 | `ColumnRef<T>` from `Col.Named<T>` | An immutable name and supported series type. Reject a blank name or an unsupported type at construction. |
 | `frame.Column(reference)` | Return an `IReadOnlySeries<T>`. Check the name with ordinal, case-sensitive equality, then check the type. Never convert. |
 | `frame.Column<T>(index)` | Use a zero-based position for unnamed or repeated columns. Give the result a unique name before saving a recipe. |
-| `FrameSchema.Create(params IFrameField[] fields)` | Copy the unique field names and element types in declaration order. Source mappings, conversions and missing rules are proposed for import. |
+| `FrameSchema.Create(params IFrameField[] fields)` | Copy the unique field names and element types in declaration order. The Data importer also uses the source bindings, conversions and missing rules on its fields. |
 | `frame.Bind(schema)` | Resolve the fields once. `binding.Column(hours)` returns the original typed series. |
 | `frame.DescribeColumns()` | Report names, positions, types, categories and ordering without scanning values. The proposed `frame.Profile()` also scans for missing counts and summaries. |
 | `frame.Check(schema)` | Check the destination names and element types, without parsing or reading cells. Report all absent, ambiguous and mistyped fields. An explicit exact match also rejects extras. |
@@ -119,7 +119,21 @@ a supplied stream. Here `ct` is a cancellation token.
 ```csharp
 await using var reader = await command.ExecuteReaderAsync(ct);
 var train = await reader.ReadFrameAsync(schema, ct);
+```
 
+```fsharp
+let readVisits (command: System.Data.Common.DbCommand) (ct: System.Threading.CancellationToken) =
+    task {
+        use! reader = command.ExecuteReaderAsync(ct)
+        return! reader.ReadFrameAsync(schema, ct)
+    }
+```
+
+### Proposed CSV adapter
+
+The same schema could also describe the CSV file.
+
+```csharp
 var csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA");
 var import = await Csv.ReadWithReportAsync(stream, schema, csv, ct);
 var accepted = import.Frame;
@@ -127,13 +141,11 @@ var rejected = import.RejectedCount;
 ```
 
 ```fsharp
-let readBoth (command: System.Data.Common.DbCommand) (stream: System.IO.Stream) (ct: System.Threading.CancellationToken) =
+let readCsv (stream: System.IO.Stream) (ct: System.Threading.CancellationToken) =
     task {
-        use! reader = command.ExecuteReaderAsync(ct)
-        let! train = reader.ReadFrameAsync(schema, ct)
         let csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA")
         let! result = Csv.ReadWithReportAsync(stream, schema, csv, ct)
-        return train, result.Frame, result.RejectedCount
+        return result.Frame, result.RejectedCount
     }
 ```
 

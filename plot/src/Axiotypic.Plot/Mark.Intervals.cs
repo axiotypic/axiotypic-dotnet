@@ -85,7 +85,7 @@ public static partial class Mark
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(new RuleData<T>(MarkKind.RuleX, value));
+        return new(new RuleData<T>(MarkKind.RuleX, Column.Share<T>([value])));
     }
 
     /// <summary>Draws a horizontal rule across the panel at a finite vertical coordinate.</summary>
@@ -93,7 +93,7 @@ public static partial class Mark
         where T : notnull
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(new RuleData<T>(MarkKind.RuleY, value));
+        return new(new RuleData<T>(MarkKind.RuleY, Column.Share<T>([value])));
     }
 
     /// <summary>Copies two opposite corners per row. Omits a rectangle if any coordinate is missing.</summary>
@@ -145,7 +145,7 @@ internal sealed record HistogramData<T>(Column<T> Values, Bins Bins, HistogramSc
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Histogram(layer, this);
 }
 
-internal sealed record RuleData<T>(MarkKind Kind, T Value) : MarkData
+internal sealed record RuleData<T>(MarkKind Kind, Column<T> Coordinate) : MarkData
     where T : notnull
 {
     public override bool SupportsLineWidth => true;

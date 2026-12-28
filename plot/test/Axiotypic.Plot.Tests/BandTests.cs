@@ -135,7 +135,8 @@ public class BandTests
         var first = BrokenBand().WithTitle("First");
         var second = BrokenBand().WithKey("other").WithColor(Colors.Red).WithTitle("Second");
         var prepared = Figure.Single(Panel.Create(first, second)).Prepare();
-        var layout = FigureLayout.Create(prepared, new(640, 480), new FixedTextMeasurer(), out var diagnostics);
+        var layout = FigureLayout.Create(
+            prepared, new(640, 480), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
         Assert.Equal(PlotDiagnosticCode.IndistinctSeries, Assert.Single(diagnostics).Code);
         Assert.Collection(BlueFills(layout), CheckFill, CheckFill);

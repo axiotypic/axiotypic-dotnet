@@ -32,7 +32,7 @@ jobs:
           - windows-11-vs2026-arm
         hardware-intrinsics: [true]
         include:
-          - runner: ubuntu-26.04
+          - runner: ubuntu-26.04-arm
             hardware-intrinsics: false
     uses: ./.github/workflows/build.yml
     with:
