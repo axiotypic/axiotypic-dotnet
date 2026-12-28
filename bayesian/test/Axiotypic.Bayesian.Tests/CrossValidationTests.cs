@@ -88,6 +88,53 @@ public sealed class CrossValidationTests
     }
 
     [Fact]
+    public void ASharedEffectKeepsSmallDifferencesOnALargeBaseline()
+    {
+        // At 2^53 the midpoint of the two readings cannot be stored in a double.
+        const double origin = 9007199254740992;
+        var visits = new ValidationUnit(1, 7, [0, 1], [origin, origin + 2], [0, 1]);
+        var expected = -Math.Log(2 * Math.PI) - 0.5 * Math.Log(3) - 4.0 / 3;
+        Assert.Equal(expected, visits.NormalLogDensity(origin, 1, 1), 1e-12);
+        Assert.Equal(expected, visits.NormalLogDensity(origin + 2, 1, 1), 1e-12);
+    }
+
+    [Fact]
+    public void ExtremeScalesStillGiveAFiniteJointLogDensity()
+    {
+        var zero = new ValidationUnit(1, 7, [0, 1], [0, 0], [0, 1]);
+        foreach (var scale in new[] { double.Epsilon, double.MaxValue })
+        {
+            // Factoring out the common scale leaves determinant 3.
+            var expected = -Math.Log(2 * Math.PI) - 2 * Math.Log(scale) - 0.5 * Math.Log(3);
+            Assert.Equal(expected, zero.NormalLogDensity(0, scale, scale), 1e-12);
+        }
+
+        var high = new ValidationUnit(1, 7, [0, 1], [double.MaxValue, -double.MaxValue], [0, 1]);
+        var logDensity = -Math.Log(2 * Math.PI) - 2 * Math.Log(double.MaxValue) - 1;
+        Assert.Equal(logDensity, high.NormalLogDensity(0, double.MaxValue, 0), 1e-12);
+    }
+
+    [Fact]
+    public void DifferentVisitMeansShareOneFreshEffectInOriginalRowOrder()
+    {
+        var unit = new ValidationUnit(7, 9, [0, 2, 4], [4, -1, 2, 0, 6], [0, 0, 1, 0, 2]);
+        double[] means = [2, 3, 5];
+        // Residuals (2, -1, 1) have squared length 6 and sum 2. For covariance 4I + 9J,
+        // the determinant is 4² * 31 and the inverse is (I - 9J/31) / 4, with J all ones.
+        var expected = -0.5 * (3 * Math.Log(2 * Math.PI) + Math.Log(16 * 31) + (6 - 36.0 / 31) / 4);
+        var score = unit.NormalLogDensity(means, 2, 3);
+        Assert.Equal(expected, score, 1e-12);
+        var independent = -0.5 * (3 * Math.Log(2 * Math.PI * 13) + 6.0 / 13);
+        Assert.True(Math.Abs(independent - score) > 0.1);
+        Assert.Equal(-0.5 * (3 * Math.Log(8 * Math.PI) + 1.5), unit.NormalLogDensity(means, 2, 0), 1e-12);
+        Assert.Equal(unit.NormalLogDensity(5, 2, 3), unit.NormalLogDensity([5, 5, 5], 2, 3));
+        Assert.Throws<ArgumentException>("means", () => unit.NormalLogDensity([0, 1], 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("means", () => unit.NormalLogDensity([1, double.NaN, 0], 1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("standardDeviation", () => unit.NormalLogDensity(means, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("groupStandardDeviation", () => unit.NormalLogDensity(means, 1, -1));
+    }
+
+    [Fact]
     public void ASharedInterceptChangesTheJointPrediction()
     {
         var report = Observed([2, 2, -1, 1, 0, 0]).CrossValidate("y", [7, 7, 9, 9, 7, 7], Short,
