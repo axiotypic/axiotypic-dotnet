@@ -1,0 +1,12 @@
+figure "Units in stock"
+panel panel-1
+  x: linear from 0 to 6
+  y: linear from 3 to 12
+  layer layer-1: step line
+    source: steps at interval End
+    rows 0 to 3
+    x (Int32): 0, 2, 5, 6
+    y (Int32): 8, 3, 12, 7
+    table
+      x (Int32): 0, 2, 5, 6
+      y (Int32): 8, 3, 12, 7
