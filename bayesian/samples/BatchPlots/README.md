@@ -1,12 +1,20 @@
 # Which batches explain the change in score?
 
-Start with the [batch comparison](../Workflow/README.md). The optional [C#](Plots.cs) and [F#](Plots.fsx) programs
-repeat the varying and separate fits with the same priors, seeds and data. Run either from the repository root.
+The [C#](BatchPlots.cs) and [F#](BatchPlots.fsx) programs repeat two fits from the
+[batch comparison](../Workflow/README.md) with the same priors, seeds and [20 batches](../Workflow/Batches.csv).
+They compare a varying rate across batches with separate rates for processes A and B.
+
+## Run the sample
+
+Run either command from the repository root with the SDK in `global.json`. Both build the local libraries as needed.
 
 ```shell
-dotnet run --file bayesian/samples/Plots/Plots.cs -c Release -- artifacts/batches
-dotnet fsi --exec bayesian/samples/Plots/Plots.fsx artifacts/batches
+dotnet run --file bayesian/samples/BatchPlots/BatchPlots.cs -c Release --
+dotnet fsi --exec bayesian/samples/BatchPlots/BatchPlots.fsx
 ```
+
+Each program writes two CSV tables and four SVG figures to `artifacts/batches`. To use another directory, pass
+its path after `--` in the C# command or after the script name in the F# command.
 
 ## Read the table first
 
@@ -15,7 +23,8 @@ two leave-one-out log scores, their difference and each model's Pareto k. The pr
 drawing the figures. Join on the batch key. Four batches have five successes, and their points overlap.
 
 The difference in expected log predictive density (ELPD) is **separate minus varying**, in nats per batch.
-Positive values favor separate rates. Here are selected rows from Linux x64, rounded to three decimals.
+Positive values favor separate rates. The table shows selected rows from one run on Linux x64, rounded to three
+decimals. Your last digits may differ, for the reasons given below the table.
 
 | Batch | Successes | Original process | Difference | Balanced process | Difference |
 | --- | ---: | --- | ---: | --- | ---: |

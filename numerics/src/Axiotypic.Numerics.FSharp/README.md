@@ -56,6 +56,65 @@ copy the matching rows in input order.
 A projection or `Frame.sliceRows` can share values with the original series. Use `Frame.snapshot` to copy
 the values, categories and labels before changing the source.
 
+## Clean and group rows
+
+Each participant has one row. Trim the site names before counting participants. Keep the row with a missing
+duration in the count and omit it from the mean.
+
+```fsharp
+open Axiotypic.Numerics
+open Axiotypic.Numerics.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| 0.; 2.; 0.; 2.; nan |], "hours")
+    )
+
+let clean = visits |> Frame.withColumn (site.Trim())
+let profile = clean |> Frame.profile // profile[1].MissingCount is 1
+let groups = clean |> Frame.groupByColumns [ site ]
+let bySite =
+    groups
+    |> Frame.summarize [
+        Rows.Count().As("participants")
+        hours.CountPresent().As("recorded")
+        hours.Mean(Missing.Omit).As("mean_hours")
+    ]
+
+let firstSite = clean |> Frame.takeRows (groups |> Frame.members 0)
+let repeated = clean |> Frame.groupByColumns [ site; hours ] |> Frame.duplicateRows
+let latest = clean |> Frame.distinctRows DuplicateRetention.Last [ site ]
+```
+
+Site A has three participants and B has two. Both sites have two recorded durations with a mean of one hour.
+`hours.Mean()` would give NaN at A because one duration is missing. With `Missing.Omit` a site with no
+recorded durations still has a row, with a recorded count of zero and a missing mean. Use
+`clean |> Frame.dropMissing [ hours ]` only when the whole analysis requires recorded durations.
+
+Reuse `groups` while the input stays unchanged, or call `Frame.snapshot` before grouping. Group zero contains
+rows 0, 3 and 4. No site and duration pair repeats. Keeping the last row per site gives rows 4 and 2 in
+the order the sites first appeared.
+
+For a separate schedule, give participants without a recorded duration three hours. The report keeps ties in
+input order. The original durations stay unchanged.
+
+```fsharp
+let whole = Col.Named<int>("whole_hours")
+let report =
+    clean
+    |> Frame.withColumn (site.Recode(readOnlyDict [ ("A", "Alpha") ]))
+    |> Frame.withColumn (hours.FillMissing(3.))
+    |> Frame.withColumn (hours.ConvertChecked(whole))
+    |> Frame.sortRows [ whole.Descending(MissingPlacement.Last) ]
+// whole_hours = [| 3; 2; 2; 0; 0 |]
+```
+
+Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows)
+for rules on missing values, decimal means, categories and labels.
+
 ## Arrays with units of measure
 
 ```fsharp

@@ -315,6 +315,7 @@ words:
   - lakefile
   - lanczos
   - lapack
+  - Lapan
   - lastexitcode
   - lbfgs
   - lbfgsb
@@ -519,6 +520,7 @@ words:
   - renv
   - replayable
   - resampler
+  - rescored
   - restext
   - resumable
   - resvg

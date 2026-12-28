@@ -178,10 +178,25 @@ internal sealed partial class ScalePreparation
         }
     }
 
-    public void Include(ExactNumber value)
+    /// <summary>Takes a value into the limits.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="fromDouble">Whether the value is a double, or was calculated from one.</param>
+    public void Include(ExactNumber value, bool fromDouble = false)
     {
-        _smallest = _smallest is { } first && first.CompareTo(value) <= 0 ? first : value;
-        _largest = _largest is { } last && last.CompareTo(value) >= 0 ? last : value;
+        // For equal values, one from a double is enough. The order of the layers then makes no difference.
+        var below = _smallest is { } first ? value.CompareTo(first) : -1;
+        if (below <= 0)
+        {
+            _smallest = value;
+            _smallestFromDouble = fromDouble || (below == 0 && _smallestFromDouble);
+        }
+
+        var above = _largest is { } last ? value.CompareTo(last) : 1;
+        if (above >= 0)
+        {
+            _largest = value;
+            _largestFromDouble = fromDouble || (above == 0 && _largestFromDouble);
+        }
     }
 }
 
