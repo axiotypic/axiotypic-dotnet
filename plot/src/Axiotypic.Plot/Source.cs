@@ -23,7 +23,6 @@ namespace Axiotypic.Plot;
 public sealed class Source
 {
     // Enough to spot a name that is spelled wrong. A frame can have thousands of columns.
-    private const int MaxNamesShown = 10;
 
     private readonly FrameColumnIndex _columns;
     private readonly object?[] _copies;
@@ -60,13 +59,13 @@ public sealed class Source
         if (!_columns.TryFind(name, out var found))
         {
             throw new ArgumentException(
-                $"The frame has no column with the name '{Preparation.Shorten(name)}'. {DescribeNames()}", nameof(name));
+                $"The frame has no column with the name '{MessageText.Describe(name)}'. {DescribeNames()}", nameof(name));
         }
 
         return found.Second is not { } second
             ? Read<T>(found.First, nameof(name))
             : throw new ArgumentException(
-                $"Columns {found.First} and {second} of the frame both have the name '{Preparation.Shorten(name)}'. " +
+                $"Columns {found.First} and {second} of the frame both have the name '{MessageText.Describe(name)}'. " +
                 "Ask for one of them by its position.",
                 nameof(name));
     }
@@ -93,7 +92,7 @@ public sealed class Source
         var entry = _columns[index];
         if (entry.Series.ItemType != typeof(T) || entry.Series is not IReadOnlySeries<T> series)
         {
-            var name = entry.Name is null ? "" : $", '{Preparation.Shorten(entry.Name)}',";
+            var name = entry.Name is null ? "" : $", '{MessageText.Describe(entry.Name)}',";
             if (entry.Series.ItemType == typeof(T))
             {
                 throw new ArgumentException(
@@ -121,7 +120,7 @@ public sealed class Source
         }
     }
 
-    // Use the index so a frame with repeated or absent names still takes at most MaxNamesShown entries to describe.
+    // Use the index, so that the time does not depend on how many columns repeat a name or have none.
     private string DescribeNames()
     {
         if (_columns.NameCount == 0)
@@ -129,9 +128,6 @@ public sealed class Source
             return "None of its columns has a name.";
         }
 
-        var names = _columns.Names.Take(MaxNamesShown);
-        var shown = string.Join(", ", names.Select(name => $"'{Preparation.Shorten(name)}'"));
-        var more = _columns.NameCount > MaxNamesShown ? $" and {_columns.NameCount - MaxNamesShown} more" : "";
-        return $"It has {shown}{more}.";
+        return $"It has {NameList.Describe(_columns.Names, _columns.NameCount)}.";
     }
 }

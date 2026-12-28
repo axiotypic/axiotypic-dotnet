@@ -106,11 +106,9 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(x1);
         ArgumentNullException.ThrowIfNull(y0);
         ArgumentNullException.ThrowIfNull(y1);
-        if (x0.Length != x1.Length || x0.Length != y0.Length || x0.Length != y1.Length)
-        {
-            throw new ArgumentException("Supply four coordinates for each rectangle.");
-        }
-
+        CheckLength(x0.Length, x1.Length, nameof(x1));
+        CheckLength(x0.Length, y0.Length, nameof(y0));
+        CheckLength(x0.Length, y1.Length, nameof(y1));
         return new(new RectangleData<TX, TY>(Column.Copy(x0), Column.Copy(x1), Column.Copy(y0), Column.Copy(y1)));
     }
 
@@ -121,6 +119,15 @@ public static partial class Mark
             throw new ArgumentException(
                 $"Give one height per category. The number of categories is {categories} and the number of heights is {heights}.",
                 nameof(heights));
+        }
+    }
+
+    // Names the first column that differs from the first one.
+    private static void CheckLength(int expected, int actual, string parameter)
+    {
+        if (actual != expected)
+        {
+            throw new ArgumentException($"Each column needs the same length. The first has {expected} values and this one has {actual}.", parameter);
         }
     }
 

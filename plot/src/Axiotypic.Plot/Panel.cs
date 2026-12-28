@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -119,9 +120,9 @@ public sealed class Panel
         var index = IndexOf(key);
         if (index < 0)
         {
-            var keys = string.Join(", ", Layers.Select(item => $"'{item.Key}'"));
+            var keys = NameList.Describe(Layers.Select(item => item.Key!), Layers.Length);
             throw new ArgumentException(
-                $"The panel has no layer with the key '{key}'. {(keys.Length == 0 ? "It has no layers." : $"Its keys are {keys}.")}",
+                $"The panel has no layer with the key '{MessageText.Describe(key)}'. {(keys.Length == 0 ? "It has no layers." : $"Its keys are {keys}.")}",
                 nameof(key));
         }
 
@@ -207,7 +208,7 @@ public sealed class Panel
     private static ArgumentException UsedTwice(string key, int first, int second, string parameter)
     {
         return new(
-            $"Layers {Math.Min(first, second) + 1} and {Math.Max(first, second) + 1} both have the key '{key}'. " +
+            $"Layers {Math.Min(first, second) + 1} and {Math.Max(first, second) + 1} both have the key '{MessageText.Describe(key)}'. " +
             $"Give each layer of a panel its own key with {nameof(Layer.WithKey)}.",
             parameter);
     }

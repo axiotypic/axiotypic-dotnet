@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -60,7 +61,7 @@ internal sealed partial class PanelPreparation
                     faults.Add(new(
                         PlotDiagnosticCode.InvalidData,
                         string.Create(CultureInfo.InvariantCulture,
-                            $"Band positions must increase. Check row {row} of layer '{Preparation.Shorten(layer.Key!)}'."),
+                            $"Band positions must increase. Check row {row} of layer '{MessageText.Describe(layer.Key!)}'."),
                         key, layer.Key, "x", row));
                 }
 
@@ -75,7 +76,7 @@ internal sealed partial class PanelPreparation
                 faults.Add(new(
                     PlotDiagnosticCode.InvalidData,
                     string.Create(CultureInfo.InvariantCulture,
-                        $"The lower endpoint exceeds the upper endpoint in row {row} of layer '{Preparation.Shorten(layer.Key!)}'."),
+                        $"The lower endpoint exceeds the upper endpoint in row {row} of layer '{MessageText.Describe(layer.Key!)}'."),
                     key, layer.Key, horizontal ? "x" : "y", row));
             }
 

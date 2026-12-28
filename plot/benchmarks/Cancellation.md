@@ -52,11 +52,10 @@ A boundary trial withholds the token until the phase ends. Counts cover all five
 | Raster | 1 | 100 | 0.070 | 5 | 0 | 0 |
 | Raster | 2 | 100 | 0.072 | 10 | 0 | 0 |
 
-Layout was the longest uninterrupted phase. A request early in layout could wait for both axis scans, the sort of
-unordered y positions and the drawing of all the marks. Layout now checks the token during those passes, including
-inside the comparison. Preparation remains a single call. For these points, 12 of 15 preparations had already finished
-at the 1 ms request. Raster rendering already checks a token. The driver waits for the interrupted renderers to return,
-then compares a complete redraw into each reused buffer with a fresh rendering.
+Layout checks the token during the scans of both axes, the sort of unordered y positions and the drawing of the marks.
+The sort also checks it inside the comparison. Preparation is a single call. For these points, 12 of 15 preparations had
+already finished at the 1 ms request. Raster rendering already checks a token. The driver waits for the interrupted
+renderers to return, then compares a complete redraw into each reused buffer with a fresh rendering.
 
 The figures describe this workload and machine. They give no deadline for other figures, fonts or hosts.
 See [how to replace a preview](../../docs/plotting-rendering.md#replacing-a-preview) for the display check.

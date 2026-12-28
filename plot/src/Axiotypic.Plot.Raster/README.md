@@ -39,5 +39,10 @@ call `figure.Layout(size, style)` first. Changing the scale changes the pixel co
 The caller owns the stream and the bitmap. Dispose the bitmap when you finish reading its rows. Both methods
 accept a cancellation token. Discard a partial PNG if writing fails or you cancel the operation.
 
+A picture can have at most 65,536 pixels on a side and 64 million in all. The [renderer][raster] also limits its own work,
+and throws `InvalidOperationException` for a figure that needs more. At scale 1 an empirical distribution of 100,000
+distinct values is over the limit, and so is a line of 150,000 points. A larger scale lowers these numbers. Write such a
+figure as SVG, or draw fewer points.
+
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md

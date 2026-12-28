@@ -99,7 +99,8 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(positions);
         ArgumentNullException.ThrowIfNull(lower);
         ArgumentNullException.ThrowIfNull(upper);
-        CheckRangeLengths(positions.Length, lower.Length, upper.Length);
+        CheckLength(positions.Length, lower.Length, nameof(lower));
+        CheckLength(positions.Length, upper.Length, nameof(upper));
         return new(new RangeData<TPosition, T>(kind, Column.Copy(positions), Column.Copy(lower), Column.Copy(upper), caps, interval));
     }
 
@@ -111,16 +112,9 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(positions);
         ArgumentNullException.ThrowIfNull(lower);
         ArgumentNullException.ThrowIfNull(upper);
-        CheckRangeLengths(positions.Values.Length, lower.Values.Length, upper.Values.Length);
+        CheckLength(positions.Values.Length, lower.Values.Length, nameof(lower));
+        CheckLength(positions.Values.Length, upper.Values.Length, nameof(upper));
         return new(new RangeData<TPosition, T>(kind, positions, lower, upper, caps, interval));
-    }
-
-    private static void CheckRangeLengths(int positions, int lower, int upper)
-    {
-        if (positions != lower || positions != upper)
-        {
-            throw new ArgumentException("Supply a position and two endpoints for each interval.");
-        }
     }
 }
 

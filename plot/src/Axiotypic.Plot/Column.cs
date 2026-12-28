@@ -129,12 +129,6 @@ public static partial class Column
             throw new ArgumentException(Message, parameter, error);
         }
 
-        // Older versions of Numerics can return a smaller set instead of throwing.
-        if (copy.Count != source.Count)
-        {
-            throw new ArgumentException(Message, parameter);
-        }
-
         // Even with the same categories, default equality can leave a row without its category.
         foreach (var value in values.AsReadOnlySpan())
         {

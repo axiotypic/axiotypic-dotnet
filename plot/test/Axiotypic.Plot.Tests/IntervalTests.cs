@@ -177,8 +177,72 @@ public class IntervalTests
         Assert.Empty(clipped.Layout(_size, _style, CultureInfo.InvariantCulture, Token).Diagnostics);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EachBoxAndRuleIsWhereItsCoordinatesPutIt(bool reverse)
+    {
+        // Each box is given as shares of the plot area, from the left and from the top. A box stops at the limits.
+        Check(
+            Panel.Create(Mark.Rectangles([2, -5, 9, 20], [4, 1, 30, 25], [1, 0, 3, 0], [3, 4, 9, 1]))
+                .WithX(Numeric(0, 10)).WithY(Axis.Linear(new Range<int>(0, 4))),
+            [(0.2, 0.25, 0.4, 0.75), (0, 0, 0.1, 1), (0.9, 0, 1, 0.25)]);
+
+        // The second of three bins has the density 2 / 4 / 2, and the axis stops at 0.5. The first bin has no height.
+        Check(
+            Panel.Create(Mark.Histogram([1, 2, 3, 4], Bins.Edges([-1, 1, 3, 5]), HistogramScale.Density))
+                .WithX(Numeric(-1, 5)).WithY(Axis.Linear(new Range<double>(0, 0.5))),
+            [(1 / 3.0, 0.5, 2 / 3.0, 1), (2 / 3.0, 0.5, 1, 1)]);
+
+        // A bar fills four fifths of its half of the axis, and starts from zero.
+        var categories = reverse ? Axis.Category().Reverse() : Axis.Category();
+        Check(
+            Panel.Create(Mark.Bars(["a", "b"], [3, -1])).WithX(categories).WithY(Axis.Linear(new Range<int>(-1, 3))),
+            [(0.05, 0, 0.45, 0.75), (0.55, 0.75, 0.95, 1)]);
+
+        // The rules cross the whole area, and one beyond the limits is not drawn.
+        Check(
+            Panel.Create(Mark.RuleX(3), Mark.RuleY(1), Mark.RuleX(11)).WithX(Numeric(0, 10)).WithY(Axis.Linear(new Range<int>(0, 4))),
+            [(0.3, 0, 0.3, 1), (0, 0.75, 1, 0.75)]);
+
+        Axis Numeric(int start, int end)
+        {
+            var axis = Axis.Linear(new Range<int>(start, end));
+            return reverse ? axis.Reverse() : axis;
+        }
+
+        void Check(Panel panel, (double Left, double Top, double Right, double Bottom)[] expected)
+        {
+            var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+            var area = layout.Panels[0].PlotArea;
+            // The page and the axes come first.
+            var paths = XDocument.Parse(SvgFile.Write(layout.Picture)).Root!.Elements().Where(e => e.Name.LocalName == "path").Skip(2);
+            var parts = paths.SelectMany(path => path.Attribute("d")!.Value.Split('M', StringSplitOptions.RemoveEmptyEntries));
+            var boxes = parts.Select(part => SvgFile.ReadPart(part.TrimEnd('Z'))).Select(corners => new[]
+            {
+                corners.Min(corner => corner.X), corners.Min(corner => corner.Y),
+                corners.Max(corner => corner.X), corners.Max(corner => corner.Y),
+            }).ToArray();
+
+            Assert.Equal(expected.Length, boxes.Length);
+            Assert.All(expected.Zip(boxes), pair =>
+            {
+                var (left, top, right, bottom) = pair.First;
+                (left, right) = reverse ? (1 - right, 1 - left) : (left, right);
+                double[] corners =
+                [
+                    area.X + (left * area.Width), area.Y + (top * area.Height),
+                    area.X + (right * area.Width), area.Y + (bottom * area.Height),
+                ];
+
+                // The file has three decimals.
+                Assert.All(corners.Zip(pair.Second), item => Assert.Equal(item.First, item.Second, 0.001));
+            });
+        }
+    }
+
     [Fact]
-    public void BarsRequireNumericHeightsOnALinearAxis()
+    public void CategoriesCannotBeTheHeightsOfBars()
     {
         var stages = new Series<int>([40, 70]).WithCategories(CategorySet.CreateOrdered(40, 70));
         var categoricalHeights = Mark.Bars(Column.Copy(["A", "B"]), Column.FromSeries(stages));

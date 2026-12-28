@@ -184,9 +184,21 @@ public sealed class Column<T>
 
     private static bool IsMissing(T value)
     {
-        // The type patterns also catch these NaNs when the column holds boxed values.
-        return CategorySet.IsMissing(value)
-            || (value is BFloat16 small && BFloat16.IsNaN(small))
-            || (value is NFloat native && NFloat.IsNaN(native));
+        return CategorySet.IsMissing(value) || (!typeof(T).IsValueType && IsBoxedMissing(value));
     }
+
+    // Numerics decides from the type of the column, which says nothing about a number in a column of objects.
+    private static bool IsBoxedMissing(object value) => value switch
+    {
+        double number => double.IsNaN(number),
+        float number => float.IsNaN(number),
+        Half number => Half.IsNaN(number),
+        BFloat16 number => BFloat16.IsNaN(number),
+        NFloat number => NFloat.IsNaN(number),
+        Decimal32 number => Decimal32.IsNaN(number),
+        Decimal64 number => Decimal64.IsNaN(number),
+        Decimal128 number => Decimal128.IsNaN(number),
+        INaValue number => number.IsNa,
+        _ => false,
+    };
 }

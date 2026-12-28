@@ -7,8 +7,8 @@ Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load onl
 horizontal line. The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
 [Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
 
-See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the proposed C# and F#
-calls.
+See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the reasons behind the calls
+and for the calls that are still proposals.
 
 ## Compose a figure
 
@@ -62,15 +62,14 @@ let same = Panel.create [ points; line ] = (Plots.points x y |> Panel.add line) 
 ```
 
 Both languages use the same types, so either can change a figure that the other made. Equality compares the title,
-description, theme, axes and layers in paint order. For each layer it includes the data, style, title, key and whether
-the caller chose the key.
+description, theme, grid, shared axes, axes and layers in paint order. For each layer it includes the data, style,
+title, key and whether the caller chose the key. Two Q–Q plots are equal only if they use the same distribution object.
 
 Layers paint in order, so the last one is on top. A factory rejects columns of different lengths with an
 `ArgumentException`.
 
 Import `Axiotypic.Plot` at the top of the file, including in another `Axiotypic` namespace. The factory is called
-`Plots` in both languages. To migrate from the draft API, rename `Plot.Points` to `Plots.Points`, update the other
-factory calls the same way and replace `prepared.Table(key)` with `prepared.GetTable(key)`. Rebuild the caller.
+`Plots` in both languages.
 
 ## Plot residuals against fitted values
 
@@ -190,8 +189,9 @@ or replace a layer with `figure.ReplaceLayer("panel-2", "limits", layer)` or `Fi
 
 ### Compare panels on common axes
 
-Use `WithSharedX` and `WithSharedY` separately. In this example both panels cover days 0 through 4 and temperatures
-from 10 to 18. The two readings for each sensor still belong to their own panel.
+`WithSharedX` and `WithSharedY` are separate. They change nothing on a figure with one panel. In this example both
+panels cover days 0 through 4 and temperatures from 10 to 18. The two readings for each sensor still belong to their own
+panel.
 
 ```csharp
 using Axiotypic.Plot;
@@ -288,9 +288,9 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 
 | In the data | What `Prepare` does |
 | --- | --- |
-| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
+| A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. A mark that calculates a statistic, such as a histogram or a box plot, reports `InvalidData` unless you pass `MissingValues.Omit`. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
-| Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
+| Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. An axis that you do not set is linear, so dates need `Axis.Utc()`. A series with declared categories gets a category axis by default. |
 | No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
 | One distinct value on a linear axis | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
@@ -421,6 +421,7 @@ For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
 
 `figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
 ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
+`Layout` and `TryLayout` also have overloads that take a cancellation token.
 The example uses `TryLayout` to inspect problems and locate a point on the page.
 
 ```csharp
@@ -495,9 +496,9 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
 - **Small pages.** If labels would touch, the layout tries fewer ticks. If no pair of tick steps fits or a title is
   too long, layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
-  when enlarged.
+  when enlarged. A category axis never drops a label, so many categories need a larger page.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
-  the plot area.
+  the plot area. On every kind of axis the part that stays is where it would be without the limit.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
 - **Positions.** `ToPosition` takes any supported number type. On a linear axis it calculates the fraction of the axis
   exactly, then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
@@ -623,8 +624,9 @@ fraction text, or with `Values<double>` for an approximation. `SourceRows` lists
 falls inside the edges, the table has no columns or source groups. The lists of outside and omitted rows remain available.
 
 `Plots.Counts` keeps the declared order and includes zero counts. With no declared categories it uses the first
-appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
-`MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists them in `OmittedRows`.
+appearance of each value. Blank or repeated category labels give `InvalidData`. Counts and histograms reject missing
+values. To omit them, pass a column and `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists
+them in `OmittedRows`.
 
 Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
