@@ -24,19 +24,20 @@ internal sealed class PlanFormula(BinomialColumns response, bool hasIntercept, P
     /// <summary>Gets the terms after the intercept, in the order of the design.</summary>
     public IReadOnlyList<PlanTerm> Terms { get; } = terms;
 
-    /// <summary>Gets the number of coefficients, which can be more than a design can have.</summary>
-    public long ColumnCount
+    /// <summary>Whether the formula has more coefficients than a limit. A file can describe more than a long can count.</summary>
+    public bool IsWiderThan(int limit)
     {
-        get
+        var count = HasIntercept ? 1L : 0;
+        foreach (var (left, right) in Terms)
         {
-            var count = HasIntercept ? 1L : 0;
-            foreach (var (left, right) in Terms)
+            count += (long)_inputs[left].ColumnCount * (right is null ? 1 : _inputs[right].ColumnCount);
+            if (count > limit)
             {
-                count = checked(count + ((long)_inputs[left].ColumnCount * (right is null ? 1 : _inputs[right].ColumnCount)));
+                return true;
             }
-
-            return count;
         }
+
+        return count > limit;
     }
 
     public PlanInput? Find(string name) => _inputs.GetValueOrDefault(name);

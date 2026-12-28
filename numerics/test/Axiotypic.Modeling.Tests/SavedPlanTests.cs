@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
@@ -351,6 +352,16 @@ public sealed class SavedPlanTests
     }
 
     [Fact]
+    public void AWidthThatALongCannotHoldIsOverEveryLimit()
+    {
+        // The width is known before a repeated term is refused. Three of these terms pass 2^63 columns.
+        var columns = new BinomialColumns(new CountColumn<int>("y", "successes"), new CountColumn<int>("n", "trials"));
+        var formula = new PlanFormula(columns, true, [new WidestInput("a"), new WidestInput("b")],
+            [new PlanTerm("a", "b"), new PlanTerm("a", "b"), new PlanTerm("a", "b")]);
+        Assert.True(formula.IsWiderThan(int.MaxValue));
+    }
+
+    [Fact]
     public void TheMemoryToLoadAnEstimandDoesNotDependOnTheirNumber()
     {
         // A copy of the list for each item makes the time and the memory grow with the square of their number, so that a
@@ -417,6 +428,25 @@ public sealed class SavedPlanTests
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
         return AnalysisPlan.Load(stream, limits);
+    }
+
+    private sealed class WidestInput(string name) : PlanInput(name)
+    {
+        public override int ColumnCount => int.MaxValue;
+
+        public override string TypeName => throw new NotSupportedException();
+
+        public override MainEffect Declare() => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer) => throw new NotSupportedException();
+
+        public override string? FindProblem(ProfileValue value) => throw new NotSupportedException();
+
+        public override void WriteValue(Utf8JsonWriter writer, ProfileValue value) => throw new NotSupportedException();
+
+        public override ProfileValue ReadValue(SavedField field) => throw new NotSupportedException();
+
+        public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) => throw new NotSupportedException();
     }
 
     // Gives one byte for each read, and cannot seek.
