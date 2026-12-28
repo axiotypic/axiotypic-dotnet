@@ -177,10 +177,28 @@ internal sealed partial class MixedDesign
         }
     }
 
-    // The smallest eigenvalue, and its eigenvector, of the derivative G with respect to S = L L'. Take the derivative with
-    // respect to a nonsingular L, which is the lower triangle of 2 G L, and solve for the symmetric G from its last column.
-    internal static (double Value, double[] Vector) SteepestVariance(ReadOnlySpan<double> factor, ReadOnlySpan<double> derivative,
-        int order)
+    // Replace the factor L, packed by rows, by the one of (L + t E)(L + t E)', for a square E by rows.
+    internal static void Move(Span<double> factor, ReadOnlySpan<double> change, double step, int order)
+    {
+        var columns = new double[order * order];
+        for (var j = 0; j < order; j++)
+        {
+            for (var k = 0; k < order; k++)
+            {
+                columns[k * order + j] = step * change[j * order + k] + (k <= j ? factor[Packed(j, k)] : 0);
+            }
+        }
+
+        factor[..Packed(order, 0)].Clear();
+        for (var k = 0; k < order; k++)
+        {
+            AddOuterProduct(factor, columns.AsSpan(k * order, order));
+        }
+    }
+
+    // The symmetric derivative G with respect to S = L L', by rows. The derivative with respect to a nonsingular L is the
+    // lower triangle of 2 G L. Solve for G from its last column. This is empty if a value is not finite.
+    internal static double[] CovarianceDerivative(ReadOnlySpan<double> factor, ReadOnlySpan<double> derivative, int order)
     {
         var matrix = new double[order * order];
         for (var k = order - 1; k >= 0; k--)
@@ -197,14 +215,33 @@ internal sealed partial class MixedDesign
             }
         }
 
-        if (!VectorKernels.AllFinite(matrix))
-        {
-            return (0, []);
-        }
+        return VectorKernels.AllFinite(matrix) ? matrix : [];
+    }
 
+    // The smallest eigenvalue, and its eigenvector, of a symmetric matrix.
+    internal static (double Value, double[] Vector) SmallestEigenvalue(double[] matrix, int order)
+    {
         var eigen = SymmetricEigenDecomposition.Create<double>(new ReadOnlyTensorSpan<double>(matrix, [order, order]));
         var vectors = eigen.GetEigenvectors();
         return (eigen.Eigenvalues[0], [.. Enumerable.Range(0, order).Select(j => vectors[j, 0])]);
+    }
+
+    // The derivative 2 G L with respect to every entry of L, by rows, including those above the diagonal.
+    internal static double[] FactorDerivative(ReadOnlySpan<double> matrix, ReadOnlySpan<double> factor, int order)
+    {
+        var result = new double[order * order];
+        for (var j = 0; j < order; j++)
+        {
+            for (var k = 0; k < order; k++)
+            {
+                for (var m = k; m < order; m++)
+                {
+                    result[j * order + k] += 2 * matrix[j * order + m] * factor[Packed(m, k)];
+                }
+            }
+        }
+
+        return result;
     }
 
     private static int Packed(int row, int column) => row * (row + 1) / 2 + column;
