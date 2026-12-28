@@ -439,6 +439,7 @@ words:
   - nonmonotone
   - nonnegative
   - nonpositive
+  - nonregular
   - nonsingular
   - nonstationary
   - nonstiff
@@ -489,6 +490,7 @@ words:
   - posteriori
   - poststratification
   - Potra
+  - powerset
   - precomposed
   - predeclare
   - PreliZ
@@ -530,6 +532,7 @@ words:
   - reml
   - renv
   - replayable
+  - representability
   - resampler
   - rescored
   - restext

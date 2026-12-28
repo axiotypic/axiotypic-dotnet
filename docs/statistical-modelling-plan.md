@@ -45,6 +45,9 @@ include Bayesian or its F# companion.
 
 ## Projects and releases
 
+The [categorical models proposal](../numerics/Categorical-models.md) describes a separate table fitter and its
+compatibility checks. It leaves the existing response families and saved formats unchanged.
+
 The table describes the intended dependencies. Bayesian references Modeling and Numerics.
 
 | Source directory | Owns | Direct dependencies among these projects |
