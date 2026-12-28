@@ -68,4 +68,13 @@ public enum ModelCode
 
     /// <summary>The coefficient on the logit scale describes conditional log odds.</summary>
     ConditionalOddsRatio,
+
+    /// <summary>The treatment has fewer or more than two observed levels.</summary>
+    NonBinaryTreatment,
+
+    /// <summary>A baseline stratum lacks one of the two treatment levels.</summary>
+    EmptyStratum,
+
+    /// <summary>An input held fixed for the comparison follows treatment in the graph.</summary>
+    PostTreatmentInput,
 }

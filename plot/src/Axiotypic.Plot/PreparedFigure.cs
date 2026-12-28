@@ -52,7 +52,21 @@ public sealed class PreparedFigure
             }
 
             var size = string.Create(CultureInfo.InvariantCulture, $"Grid of {Shape.Rows} by {Shape.Columns}.");
+            size += Sharing("X", Shape.Sharing.X) + Sharing("Y", Shape.Sharing.Y);
+            if (Shape.Sharing.Legend)
+            {
+                size += " Shared legend.";
+            }
+
             return $"{size} {string.Join(" ", Panels.Select((panel, index) => DescribeCell(panel, Shape.Cells[index])))}";
+
+            static string Sharing(string axis, AxisSharing scope) => scope switch
+            {
+                AxisSharing.Row => $" {axis} shared by row.",
+                AxisSharing.Column => $" {axis} shared by column.",
+                AxisSharing.Grid => $" {axis} shared across the grid.",
+                _ => "",
+            };
 
             string DescribeCell(PreparedPanel panel, int cell)
             {
@@ -89,6 +103,12 @@ public sealed class PreparedFigure
         static string Describe(PreparedScale scale, string name)
         {
             var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
+            label += scale.Kind switch
+            {
+                ScaleKind.Log10 => " (log10)",
+                ScaleKind.SquareRoot => " (square root)",
+                _ => "",
+            };
             if (!scale.Categories.IsEmpty)
             {
                 return $"{label} categories include {string.Join(", ", scale.Categories)}.";
@@ -194,6 +214,7 @@ public sealed class PreparedFigure
     /// <remarks>
     /// <para>
     /// Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits gets two to eleven ticks.
+    /// Logarithmic axes favor powers of ten and square-root axes favor evenly spaced roots. Labels use the original units.
     /// A category axis gets one tick per level. An axis with no limits gets none.
     /// </para>
     /// <para>

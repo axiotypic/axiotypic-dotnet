@@ -8,12 +8,15 @@ namespace Axiotypic.Causal.Plot;
 /// <summary>A labeled variable on the page.</summary>
 public sealed class DiagramNode
 {
-    internal DiagramNode(Variable variable, string label, PointD center, SizeD size)
+    internal DiagramNode(Variable variable, string label, PointD center, SizeD size, DiagramView view)
     {
         Variable = variable;
         Label = label;
         Center = center;
         Bounds = new(center.X - size.Width / 2, center.Y - size.Height / 2, size.Width, size.Height);
+        IsTreatment = variable == view.Treatment;
+        IsOutcome = variable == view.Outcome;
+        IsAdjusted = view.Adjusted.Contains(variable);
     }
 
     /// <summary>Gets the original declaration.</summary>
@@ -21,6 +24,15 @@ public sealed class DiagramNode
 
     /// <summary>Gets the text shown inside the outline.</summary>
     public string Label { get; }
+
+    /// <summary>Gets whether this variable carries the treatment label.</summary>
+    public bool IsTreatment { get; }
+
+    /// <summary>Gets whether this variable carries the outcome label.</summary>
+    public bool IsOutcome { get; }
+
+    /// <summary>Gets whether this variable has a second outline as a member of the checked adjustment set.</summary>
+    public bool IsAdjusted { get; }
 
     /// <summary>Gets the center in page coordinates.</summary>
     public PointD Center { get; }

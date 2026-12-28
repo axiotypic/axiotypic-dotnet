@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
-using Axiotypic.Plot.Svg;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -234,7 +233,7 @@ public class IntervalTests
         // Two observations and the sample in the shared legend have a contrasting outline.
         Assert.Equal(3, markers.SelectMany(group => group.Elements()).Count());
         using var stream = new MemoryStream();
-        PlotSvg.Write(figure, stream);
+        figure.WriteSvg(stream);
         stream.Position = 0;
         var root = XDocument.Load(stream).Root!;
         // Drawing appends the original text of the outlined labels after the supplied description.

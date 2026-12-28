@@ -76,6 +76,31 @@ Axiotypic.Modeling.PlanPart.Response = 1 -> Axiotypic.Modeling.PlanPart
 Axiotypic.Modeling.PlanPart.Sample = 6 -> Axiotypic.Modeling.PlanPart
 Axiotypic.Modeling.PlanPart.Term = 4 -> Axiotypic.Modeling.PlanPart
 Axiotypic.Modeling.PlanPart.Unit = 5 -> Axiotypic.Modeling.PlanPart
+Axiotypic.Modeling.ReplayComparison
+Axiotypic.Modeling.ReplayComparison.IsSameEnvironment.get -> bool
+Axiotypic.Modeling.ReplayComparison.Methods.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.ReplayedMethod!>!
+Axiotypic.Modeling.ReplayComparison.Original.get -> Axiotypic.Modeling.RunRecord!
+Axiotypic.Modeling.ReplayComparison.Replay.get -> Axiotypic.Modeling.RunRecord!
+Axiotypic.Modeling.ReplayComparison.Result.get -> Axiotypic.Modeling.ReplayResult
+Axiotypic.Modeling.ReplayComparison.Tolerance.get -> double?
+Axiotypic.Modeling.ReplayedEffect
+Axiotypic.Modeling.ReplayedEffect.EstimateDifference.get -> double
+Axiotypic.Modeling.ReplayedEffect.LargestDifference.get -> double
+Axiotypic.Modeling.ReplayedEffect.LowerDifference.get -> double
+Axiotypic.Modeling.ReplayedEffect.Original.get -> Axiotypic.Modeling.ReportedEffect!
+Axiotypic.Modeling.ReplayedEffect.Replay.get -> Axiotypic.Modeling.ReportedEffect!
+Axiotypic.Modeling.ReplayedEffect.Result.get -> Axiotypic.Modeling.ReplayResult
+Axiotypic.Modeling.ReplayedEffect.UpperDifference.get -> double
+Axiotypic.Modeling.ReplayedMethod
+Axiotypic.Modeling.ReplayedMethod.Effects.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.ReplayedEffect!>!
+Axiotypic.Modeling.ReplayedMethod.MethodId.get -> string!
+Axiotypic.Modeling.ReplayedMethod.Original.get -> Axiotypic.Modeling.MethodOutcome!
+Axiotypic.Modeling.ReplayedMethod.Replay.get -> Axiotypic.Modeling.MethodOutcome!
+Axiotypic.Modeling.ReplayedMethod.Result.get -> Axiotypic.Modeling.ReplayResult
+Axiotypic.Modeling.ReplayResult
+Axiotypic.Modeling.ReplayResult.Inconclusive = 2 -> Axiotypic.Modeling.ReplayResult
+Axiotypic.Modeling.ReplayResult.Match = 0 -> Axiotypic.Modeling.ReplayResult
+Axiotypic.Modeling.ReplayResult.Mismatch = 1 -> Axiotypic.Modeling.ReplayResult
 Axiotypic.Modeling.ReportedEffect
 Axiotypic.Modeling.ReportedEffect.Details.get -> Axiotypic.Modeling.MethodValues!
 Axiotypic.Modeling.ReportedEffect.EstimandId.get -> string!
@@ -95,6 +120,9 @@ Axiotypic.Modeling.RunIssue.Scope.get -> Axiotypic.Modeling.IssueScope
 Axiotypic.Modeling.RunIssueCode.PlanChangeUnexplained = 18 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.PlanChanged = 20 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.PlanUnchanged = 19 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ReplayPlanChanged = 25 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ReplayRowsChanged = 27 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.ReplayStudyChanged = 26 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.ReuseNotChecked = 23 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.SameStudy = 21 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.StreamOverlap = 24 -> Axiotypic.Modeling.RunIssueCode
@@ -114,6 +142,7 @@ Axiotypic.Modeling.RunRecord.RowFingerprint.get -> string!
 Axiotypic.Modeling.RunRecord.Save(System.IO.Stream! destination, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> void
 Axiotypic.Modeling.RunRecord.Status.get -> Axiotypic.Modeling.RunStatus
 Axiotypic.Modeling.RunRecord.StudyId.get -> string!
+Axiotypic.Modeling.RunRequest.IsReplay.get -> bool
 Axiotypic.Modeling.RunRequest.Parent.get -> Axiotypic.Modeling.ParentRun?
 Axiotypic.Modeling.RunRequest.WithPlanChange(Axiotypic.Modeling.PlanChangeKind kind, string! reason) -> Axiotypic.Modeling.RunRequest!
 Axiotypic.Modeling.RunStatus
@@ -122,6 +151,8 @@ Axiotypic.Modeling.RunStatus.Succeeded = 2 -> Axiotypic.Modeling.RunStatus
 Axiotypic.Modeling.RunStatus.Unsuccessful = 0 -> Axiotypic.Modeling.RunStatus
 override Axiotypic.Modeling.MethodValues.ToString() -> string!
 override Axiotypic.Modeling.PlanDifference.ToString() -> string!
+override Axiotypic.Modeling.ReplayComparison.ToString() -> string!
+override Axiotypic.Modeling.ReplayedMethod.ToString() -> string!
 override Axiotypic.Modeling.RunEnvironment.ToString() -> string!
 static Axiotypic.Modeling.MethodOutcome.Blocked(Axiotypic.Modeling.BoundAnalysis! bound, string! methodId, string! reason) -> Axiotypic.Modeling.MethodOutcome!
 static Axiotypic.Modeling.MethodOutcome.Canceled(Axiotypic.Modeling.BoundAnalysis! bound, string! methodId) -> Axiotypic.Modeling.MethodOutcome!
@@ -130,7 +161,9 @@ static Axiotypic.Modeling.MethodOutcome.Succeeded(Axiotypic.Modeling.BoundAnalys
 static Axiotypic.Modeling.MethodSpec.Create(string! id, string! kind, int version, params string![]! estimandIds) -> Axiotypic.Modeling.MethodSpec!
 static Axiotypic.Modeling.MethodValues.Empty.get -> Axiotypic.Modeling.MethodValues!
 static Axiotypic.Modeling.PlanDifference.Find(Axiotypic.Modeling.AnalysisPlan! earlier, Axiotypic.Modeling.AnalysisPlan! later) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.PlanDifference!>!
+static Axiotypic.Modeling.ReplayComparison.Compare(Axiotypic.Modeling.RunRecord! original, Axiotypic.Modeling.RunRecord! replay, double? tolerance = null) -> Axiotypic.Modeling.ReplayComparison!
 static Axiotypic.Modeling.ReportedEffect.Create(string! estimandId, Axiotypic.Modeling.EstimateKind kind, double estimate, double level, double lower, double upper, Axiotypic.Modeling.MethodValues? details = null) -> Axiotypic.Modeling.ReportedEffect!
 static Axiotypic.Modeling.RunEnvironment.Current.get -> Axiotypic.Modeling.RunEnvironment!
 static Axiotypic.Modeling.RunRecord.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.RunRecord!
+static Axiotypic.Modeling.RunRequest.Replay(Axiotypic.Modeling.RunRecord! record) -> Axiotypic.Modeling.RunRequest!
 static Axiotypic.Modeling.RunRequest.Replicate(Axiotypic.Modeling.RunRecord! original, ulong seed, string! evidence) -> Axiotypic.Modeling.RunRequest!

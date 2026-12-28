@@ -17,5 +17,6 @@
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
   </ItemGroup>
 </Project>

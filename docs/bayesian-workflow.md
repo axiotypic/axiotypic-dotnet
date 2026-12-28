@@ -144,15 +144,23 @@ These questions can give different answers. In the separate model, removing a ba
 the mean probability for A from 30/104 to 25/94. The expected gap **increases by 0.225** successes per ten, even though
 the approximation raised no warning. Whether that matters depends on the precision the analyst needs.
 
+The [C# and F# batch examples](../bayesian/samples/Workflow/README.md#how-much-does-one-batch-change-the-answer)
+use `PredictiveScore.Influence` to select batches 09 and 11 by their original keys. Each training fit omits one
+batch. Both fits retain A and B, use the same calculation of expected B minus A and report the change as
+omitted minus full. Under the balanced labels the exact change is zero. Inspect the original Pareto k and
+sampling check alongside each estimate. Failed or canceled attempts have no change to report.
+
 Keep three safeguards.
 
 1. Choose the unit from the question. For a [new participant][heldout], integrate a shared new effect over the joint
    likelihood of all visits. `ByGroup` sums terms at the fitted effect and can have unstable weights. For a future
    value, follow [Forecasting][forecast] and train only on the past. As in [Learning][learn], fit transformations inside
    each training split. Also remove the held-out information from other responses and derived inputs.
-2. Use [`WithExactRefits`][heldout] for corrected scores. A replacement log score cannot correct a predictive percentile
-   or an effect estimate. Those require predictions or draws from the refit. Keep the planned refusal of automatic row
-   deletion for opaque factors and joint Gaussian process observations.
+2. Use [`RefitFlagged`](../bayesian/samples/Refits/README.md) to check each training fit before replacing a warned
+   score. Compare `Original` with `Score` and inspect each attempt's diagnostics. Rebuild learned transformations on
+   training rows. Automatic deletion refuses opaque factors, joint Gaussian process observations and multiple
+   observation factors. For an analytic correction use [`WithExactRefits`][heldout]. A predictive percentile or an
+   effect estimate still needs predictions or draws from the refit.
 3. Use `ModelRanking.MixPredictions` to combine predictions from credible alternatives on the same target. Retain
    the simple baselines and failed fits for explanation. Exclude them from averaging by default. Repeatedly choosing
    the largest score can overfit the comparison. For a large search, investigate projection from a well-checked

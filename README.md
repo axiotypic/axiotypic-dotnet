@@ -63,9 +63,10 @@ values, with no error.
 The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
 .NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
 
-CI runs small programs on CoreCLR in Node.js. They use the Learning, Learning.GaussianProcesses, Measurements, Modeling,
-Numerics, Numerics.FSharp, Numerics.GaussianProcesses, Numerics.Regression and Observations packages. The other packages
-are not tested for the browser. Microsoft [planned an early
+CI runs small programs on CoreCLR in Node.js. They use the Learning, Learning.Explainability,
+Learning.GaussianProcesses, Measurements, Modeling, Numerics, Numerics.FSharp, Numerics.GaussianProcesses,
+Numerics.Regression and Observations packages. The other packages are not tested for the browser.
+Microsoft [planned an early
 preview](https://github.com/dotnet/runtime/issues/121511) of CoreCLR in the browser for .NET 11, so test your app well
 before you release it.
 
@@ -76,8 +77,8 @@ package yet, but you can build it from source.
 
 | Directory | Family |
 | --- | --- |
-| `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions for the models](bayesian/src/Axiotypic.Bayesian.FSharp/README.md) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
-| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md) and [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md) (in development, no package yet) |
+| `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions](bayesian/src/Axiotypic.Bayesian.FSharp/README.md), [figures](bayesian/src/Axiotypic.Bayesian.Plot/README.md) (in development, no package yet) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
+| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md) and [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
@@ -85,13 +86,13 @@ package yet, but you can build it from source.
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md), [text outlines](drawing/src/Axiotypic.Drawing.Text/README.md) and [pixels and PNG](drawing/src/Axiotypic.Drawing.Raster/README.md) |
 | `globalization/` | [Language tags, ISO language, country and currency codes, and money](globalization/src/Axiotypic.Globalization/README.md), [EF Core value converters for the tags and codes](globalization/src/Axiotypic.Globalization.EntityFrameworkCore/README.md) and [OpenAPI schemas](globalization/src/Axiotypic.Globalization.OpenApi/README.md) |
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) and [EF Core value converters for them](language/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
-| `learning/` | [Dense and sparse regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md) and [exact Gaussian process regression](learning/src/Axiotypic.Learning.GaussianProcesses/README.md) |
+| `learning/` | [Dense and sparse regression, standardization and cross-validation](learning/src/Axiotypic.Learning/README.md), [exact Gaussian process regression](learning/src/Axiotypic.Learning.GaussianProcesses/README.md) and [SHAP explanations](learning/src/Axiotypic.Learning.Explainability/README.md) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
 | [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
 | `numerics/` | [Labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.Numerics.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [sparse matrices](numerics/Sparse-matrices.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Design matrices and formulas](numerics/src/Axiotypic.Modeling/README.md), [regression models](numerics/src/Axiotypic.Numerics.Regression/README.md) and [Gaussian process kernels](numerics/src/Axiotypic.Numerics.GaussianProcesses/README.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) and [simple forecasts and tests on past data](numerics/src/Axiotypic.Forecasting/README.md) (in development, no packages yet) |
 | `openapi/` | [All three OpenAPI adapters for ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) and the [shared schema transformer](openapi/src/Axiotypic.OpenApi.Core/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) and [OpenAPI schemas](outcomes/src/Axiotypic.Notifications.OpenApi/README.md) |
-| `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md) and [F# functions for composing them](plot/src/Axiotypic.Plot.FSharp/README.md) |
+| `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md), [PNG and bitmap export](plot/src/Axiotypic.Plot.Raster/README.md) and [F# functions for composing figures](plot/src/Axiotypic.Plot.FSharp/README.md) |
 | `sql/` | [Reviewed SQL Server DACPAC deployment](sql/src/Axiotypic.Sql.Deployment/README.md), [a command-line tool for it](sql/src/Axiotypic.Sql.Deployment.Tool/README.md) and [tests that an EF Core model matches a SQL project](sql/src/Axiotypic.Sql.EntityFrameworkCore.Testing/README.md) |
 | `typography/` | [Font reading, text shaping and line layout](typography/src/Axiotypic.Typography/README.md) and [the DejaVu Sans font](typography/src/Axiotypic.Typography.Fonts.DejaVuSans/README.md) |
 | `values/` | [Value types and quantities](values/src/Axiotypic.Values/README.md), [F# units of measure](values/src/Axiotypic.Values.FSharp/README.md), [abstractions](values/src/Axiotypic.Values.Abstractions/README.md), [source generators](values/src/Axiotypic.Values.Generators/README.md), [EF Core value converters](values/src/Axiotypic.Values.EntityFrameworkCore/README.md) and [OpenAPI schemas](values/src/Axiotypic.Values.OpenApi/README.md) |

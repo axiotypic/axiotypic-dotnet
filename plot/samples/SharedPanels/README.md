@@ -1,0 +1,20 @@
+# Compare sensors on shared axes
+
+The first sensor records temperatures of 12 and 16 at times 0 and 2. The second records 10 and 18 at times 1 and 4.
+Both plots use the same horizontal scale from 0 to 4 and the same vertical scale from 10 to 18.
+
+The grid shares the time axis across all panels and the temperature axis within each row. Here both sensors sit in
+one row. Their lines use the same key and title, so the shared legend has one entry for temperature.
+
+## Run the sample
+
+Run [SharedPanels.cs](SharedPanels.cs) or [SharedPanels.fsx](SharedPanels.fsx) from the repository root.
+Each command uses the SDK in `global.json` and builds what it needs on the first run.
+
+```shell
+dotnet run --file plot/samples/SharedPanels/SharedPanels.cs -c Release --
+dotnet fsi plot/samples/SharedPanels/SharedPanels.fsx
+```
+
+Both commands write `artifacts/plots/SharedPanels.svg` and print its path. Open the file in a browser.
+To choose another directory, pass its path after `--` in C# or after the script name in F#.

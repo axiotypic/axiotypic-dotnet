@@ -60,7 +60,7 @@ internal sealed record TutoringExample(
         ];
         var off = schema.Transform(without);
         var on = schema.Transform(withTutoring);
-        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+        var fit = GeneralizedLinearModel.Fit(spec, cancellationToken).GetFitOrThrow();
         var untreated = fit.PredictMean(off);
         var treated = fit.PredictMean(on);
         var p0 = untreated.Average();
@@ -92,7 +92,7 @@ internal sealed record TutoringExample(
         var prepared = figure.Prepare();
         var layout = prepared.Layout(new SizeD(640, 480), new TextStyle(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
         using var svg = new MemoryStream();
-        SvgWriter.Write(layout.Picture, svg);
+        layout.WriteSvg(svg);
 
         // Four disjoint binomial cells give an independent check on the gradient calculation.
         var expectedError = Math.Sqrt(0.16 / 20 + 0.24 / 80 + 0.21 / 80 + 0.16 / 20) / 2;

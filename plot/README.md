@@ -2,9 +2,18 @@
 
 ## Run a sample
 
-Choose [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/) or [Ordered counts](samples/OrderedCounts/).
 Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`.
 On macOS and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
+
+| Topic | Samples |
+| --- | --- |
+| Fit and count | [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
+| Axes | [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
+| Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/) |
+| Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
+| Data sources | [Frame and tensor](samples/FrameAndTensor/) |
+| Lines and legends | [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
+| Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
 ## Test the gallery
 
@@ -22,10 +31,12 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
+| `SharedPanels` | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |

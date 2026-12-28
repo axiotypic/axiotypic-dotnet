@@ -132,6 +132,11 @@ internal static class RunFormat
             writer.WriteEndObject();
         }
 
+        if (record.Request.IsReplay)
+        {
+            writer.WriteBoolean("replay", true);
+        }
+
         writer.WriteEndObject();
         writer.WriteStartObject("environment");
         writer.WriteString("library", record.Environment.LibraryVersion);
@@ -217,11 +222,12 @@ internal static class RunFormat
         study.CheckObject("id", "revision", "rows", "rowFingerprint", "observedCellFingerprint");
         var rowsField = study.Required("rows");
         var rows = rowsField.Integer<int>();
-        var request = ReadRequest(root.Required("request"), plan, readPlan);
+        var requestField = root.Required("request");
+        var request = ReadRequest(requestField, plan, readPlan);
         var hasGrid = sample.GroupColumn is not null;
         if ((request.ExpectedGrid is not null) != hasGrid)
         {
-            throw root.Required("request").Invalid("a grid if the plan needs one, and none if it does not");
+            throw requestField.Invalid("a grid if the plan needs one, and none if it does not");
         }
 
         if (rows <= 0 || (request.ExpectedGrid is { } grid && rows != (long)grid.Groups.Count * grid.Values.Count))
@@ -244,6 +250,14 @@ internal static class RunFormat
             throw studyIdField.Invalid("another name than the study that it replicates");
         }
 
+        var revision = study.Required("revision").NonblankText();
+        if (requestField.Optional("replay") is { } replayField)
+        {
+            // The two runs have the same plan, study and rows, so the file has what a new check needs.
+            request = replayField.Boolean() ? request.AsReplay(new ReplayedRun(plan, studyId, revision, rowFingerprint, cellFingerprint))
+                : throw replayField.Invalid("true, or no field for a run that is not a replay");
+        }
+
         var notesField = root.Required("notes");
         var notes = ReadNotes(notesField, plan);
         CheckParentNotes(notesField, notes, plan, request, rowFingerprint, cellFingerprint);
@@ -256,7 +270,7 @@ internal static class RunFormat
 
         var position = 0;
         var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed, blocked));
-        return new RunRecord(plan, studyId, study.Required("revision").NonblankText(), rows, request,
+        return new RunRecord(plan, studyId, revision, rows, request,
             rowFingerprint, cellFingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
     }
 
@@ -275,7 +289,7 @@ internal static class RunFormat
 
     private static RunRequest ReadRequest(SavedField field, AnalysisPlan plan, Func<SavedField, AnalysisPlan> readPlan)
     {
-        field.CheckObject("seed", "grid", "parent");
+        field.CheckObject("seed", "grid", "parent", "replay");
         var request = RunRequest.Create(ReadSeed(field.Required("seed")),
             field.Optional("parent") is { } parentField ? ReadParent(parentField, plan, readPlan) : null);
         if (field.Optional("grid") is not { } gridField)

@@ -68,6 +68,24 @@ Axiotypic.Causal.DagFaultCode.EmptyId = 0 -> Axiotypic.Causal.DagFaultCode
 Axiotypic.Causal.DagFaultCode.ForeignHandle = 2 -> Axiotypic.Causal.DagFaultCode
 Axiotypic.Causal.DagFaultCode.SelfLoop = 3 -> Axiotypic.Causal.DagFaultCode
 Axiotypic.Causal.DagFaultCode.TimeOrder = 6 -> Axiotypic.Causal.DagFaultCode
+Axiotypic.Causal.EffectInterval
+Axiotypic.Causal.EffectInterval.Confidence = 1 -> Axiotypic.Causal.EffectInterval
+Axiotypic.Causal.EffectInterval.Credible = 2 -> Axiotypic.Causal.EffectInterval
+Axiotypic.Causal.EffectInterval.None = 0 -> Axiotypic.Causal.EffectInterval
+Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectMeasure.ControlProbability = 0 -> Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectMeasure.ProbabilityDifference = 2 -> Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectMeasure.TreatedProbability = 1 -> Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectRow
+Axiotypic.Causal.EffectRow.Control.get -> string!
+Axiotypic.Causal.EffectRow.EffectRow(Axiotypic.Causal.EffectMeasure measure, double value, string! treated, string! control, string! target, Axiotypic.Causal.EffectInterval interval = Axiotypic.Causal.EffectInterval.None, double? lower = null, double? upper = null) -> void
+Axiotypic.Causal.EffectRow.Interval.get -> Axiotypic.Causal.EffectInterval
+Axiotypic.Causal.EffectRow.Lower.get -> double?
+Axiotypic.Causal.EffectRow.Measure.get -> Axiotypic.Causal.EffectMeasure
+Axiotypic.Causal.EffectRow.Target.get -> string!
+Axiotypic.Causal.EffectRow.Treated.get -> string!
+Axiotypic.Causal.EffectRow.Upper.get -> double?
+Axiotypic.Causal.EffectRow.Value.get -> double
 Axiotypic.Causal.OpenTrail
 Axiotypic.Causal.OpenTrail.Colliders.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!
 Axiotypic.Causal.OpenTrail.OpeningRoute(Axiotypic.Causal.Variable! collider) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Variable!>!

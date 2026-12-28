@@ -18,6 +18,7 @@ internal sealed class MixedModelSolver
     internal const double MaxTolerance = 0.2;
 
     private readonly RegressionSpec _spec;
+    private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
     private readonly bool _counts;
     private readonly int _order;
@@ -38,17 +39,21 @@ internal sealed class MixedModelSolver
     private double[] _rotated;
     private double _dispersion = 1;
 
-    internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, int order, MixedModelFactorization factorization)
+    internal MixedModelSolver(RegressionSpec spec, MixedModelMethod method, int order,
+        MixedModelFactorization factorization, FitCancellation cancellation = default)
     {
+        _cancellation = cancellation;
         _spec = spec;
         _method = method;
         _counts = method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature;
         _order = order;
         _design = new(spec, factorization);
+        cancellation.Check();
         _n = spec.Design.RowCount;
         _p = spec.Design.ColumnCount;
         _d = _design.Dimension;
         _population = new(spec.Design, _d, response: !_counts);
+        cancellation.Check();
         _u = new double[_d];
         _origin = new double[_p];
         _rotated = _origin;
@@ -118,6 +123,7 @@ internal sealed class MixedModelSolver
         // Keep likelihood evaluation in the units of the design.
         double Objective(ReadOnlySpan<double> scaled, Span<double> derivative)
         {
+            _cancellation.Start(FitTrial.Objective);
             TensorPrimitives.Divide<double>(scaled, scales, parameters);
             var value = Evaluate(parameters, derivative);
             TensorPrimitives.Divide<double>(derivative, scales, derivative);
@@ -128,6 +134,7 @@ internal sealed class MixedModelSolver
         var gradient = new double[size];
         LbfgsBResult Search(ObjectiveGradient objective)
         {
+            _cancellation.Check();
             var options = new LbfgsOptions { MaxIterations = maxIterations - iterations, GradientTolerance = tolerance };
             var result = LbfgsB.Minimize(objective, point, lower, upper, options);
             iterations += result.Iterations;
@@ -188,7 +195,9 @@ internal sealed class MixedModelSolver
         {
             try
             {
+                _cancellation.Check();
                 var root = PopulationRoot();
+                _cancellation.Check();
                 var covariance = PopulationCovariance(root);
                 TensorPrimitives.Multiply<double>(gradient, scales, gradient);
                 if (!ResolvesCoefficients(covariance, gradient))
@@ -331,7 +340,9 @@ internal sealed class MixedModelSolver
         var restricted = _method == MixedModelMethod.RestrictedMaximumLikelihood;
         var m = restricted ? _n - _p : _n;
         var system = _design.Factor();
+        _cancellation.Check();
         _population.Project(_design, system, response: _response);
+        _cancellation.Check();
         var projected = _population.Projected(_p);
         projected[.._d].CopyTo(_u);
         var residual = projected[_d..];
@@ -360,6 +371,7 @@ internal sealed class MixedModelSolver
         var derivative = new double[_d];
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             _design.SolveRow(system, i, derivative);
             var active = _design.GroupCoordinates(i);
             foreach (var j in active)
@@ -410,6 +422,7 @@ internal sealed class MixedModelSolver
         var rounding = 0.0;
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             var eta = _eta[i] + _design.Multiply(i, _u);
             var row = CountRow.Evaluate(_spec.Response, i, eta);
             var increment = -(row.LogKernel + CountRow.LogConstant(_spec.Response, i)) - rounding;
@@ -431,15 +444,19 @@ internal sealed class MixedModelSolver
 
         if (_quadrature is not null)
         {
+            _cancellation.Check();
             loss += _quadrature.Correct(_eta, _u, _weights) - rounding;
+            _cancellation.Check();
             _quadrature.CorrectDerivatives(_third, _rowSolutions, correction);
         }
 
         // Implicitly differentiate A' score = u. A single adjoint solve accounts for
         // the movement of the conditional mode in every covariance and fixed coordinate.
+        _cancellation.Check();
         system.Solve(correction, correction);
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             // Quadrature averages the score over the nodes. The Laplace approximation takes it at the mode.
             var (score, shift) = _quadrature?.Scores[i] ?? (_score[i], 0);
             var e = -score + _third[i] - _weights[i] * _design.Multiply(i, correction);
@@ -471,20 +488,25 @@ internal sealed class MixedModelSolver
         var trial = new double[_d];
         for (var iteration = 0; iteration < 60; iteration++)
         {
+            _cancellation.Check();
             var loss = ConditionalLoss(_u, update: true);
             if (!double.IsFinite(loss))
             {
                 return null;
             }
 
+            _cancellation.Check();
             var system = _design.Factor(_weights);
             TensorPrimitives.Negate<double>(_u, step);
             for (var i = 0; i < _n; i++)
             {
+                _cancellation.CheckRow(i);
                 _design.AddRow(i, _score[i], step);
             }
 
+            _cancellation.Check();
             system.Solve(step, trial);
+            _cancellation.Check();
             var decrement = TensorPrimitives.Dot<double>(step, trial);
             if (decrement <= ModeToleranceSquared || AtPredictorPrecision(trial))
             {
@@ -493,6 +515,7 @@ internal sealed class MixedModelSolver
                 // outer gradient retains the conditional stationarity A' score = u.
                 for (var i = 0; i < _n; i++)
                 {
+                    _cancellation.CheckRow(i);
                     _score[i] -= _weights[i] * _design.Multiply(i, trial);
                 }
 
@@ -503,12 +526,14 @@ internal sealed class MixedModelSolver
                 var changed = false;
                 for (var i = 0; i < _n; i++)
                 {
+                    _cancellation.CheckRow(i);
                     var row = CountRow.Evaluate(_spec.Response, i, _eta[i] + _design.Multiply(i, _u));
                     var weight = row.RootWeight * row.RootWeight;
                     changed |= weight != _weights[i];
                     _weights[i] = weight;
                 }
 
+                _cancellation.Check();
                 return changed ? _design.Factor(_weights) : system;
             }
 
@@ -516,6 +541,7 @@ internal sealed class MixedModelSolver
             var scale = 1.0;
             while (true)
             {
+                _cancellation.Start(FitTrial.Mode);
                 for (var j = 0; j < _d; j++)
                 {
                     trial[j] = _u[j] + scale * step[j];
@@ -551,6 +577,7 @@ internal sealed class MixedModelSolver
         var precision = 2 * (Math.BitIncrement(1.0) - 1);
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             var eta = _eta[i] + _design.Multiply(i, _u);
             var change = _design.Multiply(i, step);
             if (Math.Abs(change) > precision * Math.Max(1, Math.Abs(eta)))
@@ -567,6 +594,7 @@ internal sealed class MixedModelSolver
         var deviance = TensorPrimitives.Dot<double>(u, u);
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             var row = CountRow.Evaluate(_spec.Response, i, _eta[i] + _design.Multiply(i, u));
             deviance += row.Deviance;
             if (update)
@@ -597,7 +625,9 @@ internal sealed class MixedModelSolver
         // A Gaussian evaluation has already projected the columns.
         if (_counts)
         {
-            _population.Project(_design, _design.Factor(_weights), _weights);
+            var system = _design.Factor(_weights);
+            _cancellation.Check();
+            _population.Project(_design, system, _weights);
         }
 
         var root = _population.InverseRoot();
@@ -623,6 +653,7 @@ internal sealed class MixedModelSolver
             var information = 0.0;
             for (var i = 0; i < _n; i++)
             {
+                _cancellation.CheckRow(i);
                 information += _weights[i] * _spec.Design[i, j] * _spec.Design[i, j];
             }
 

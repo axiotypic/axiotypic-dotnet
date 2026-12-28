@@ -32,7 +32,12 @@ internal sealed partial class SpecificationInputs
             Add(new(ModelCode.UnnamedResponse, "Map the default response name explicitly.", [response],
                 ModelSeverity.Unverified, name));
         }
-        else if (mapped != response)
+
+        if (response.IsLatent)
+        {
+            Add(new(ModelCode.ResponseMismatch, "Use an observed variable for the response.", [response], sourceName: name));
+        }
+        else if (!ambiguous && mapped != response)
         {
             Add(new(ModelCode.ResponseMismatch, "Map the response to the intended variable.",
                 mapped is null ? [response] : [response, mapped], sourceName: name));
@@ -123,6 +128,18 @@ internal sealed partial class SpecificationInputs
     public IReadOnlyList<Variable> Predictors { get; }
 
     public string NameOf(Variable variable) => _names[variable];
+
+    public void CheckDeclaredInputs(IReadOnlyList<Variable> declared)
+    {
+        foreach (var variable in declared)
+        {
+            // A mapped latent input already has a finding with the offending source name.
+            if (variable.IsLatent && !_names.ContainsKey(variable))
+            {
+                Add(new(ModelCode.LatentInput, "Declare only observed adjustment variables.", [variable]));
+            }
+        }
+    }
 
     public void Add(ModelDiagnostic diagnostic) => _diagnostics.Add(diagnostic);
 

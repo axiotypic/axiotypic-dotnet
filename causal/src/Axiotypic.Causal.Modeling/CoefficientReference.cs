@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Causal.Modeling;
 
-/// <summary>The reference for a treatment interaction in the fitted encoding.</summary>
+/// <summary>The reference for a predictor in the fitted encoding.</summary>
 public sealed class CoefficientReference
 {
     internal CoefficientReference(Variable variable, object? value, string description)
@@ -13,7 +13,7 @@ public sealed class CoefficientReference
         Description = description;
     }
 
-    /// <summary>Gets the other variable in the interaction.</summary>
+    /// <summary>Gets the graph variable represented by the predictor.</summary>
     public Variable Variable { get; }
 
     /// <summary>Gets the numeric center or categorical key, or null when no single level is the reference.</summary>

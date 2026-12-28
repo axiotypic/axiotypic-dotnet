@@ -1,0 +1,43 @@
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs
+@@ -3,11 +3,11 @@
+
+ namespace Axiotypic.Bayesian.Sampling;
+
+-// One chain, one integrator. Keep at most 1 MiB of numeric buffers across transitions.
++// Benchmark copy only. Each child process sets the cap before its first fit.
+ // Each state has a current and a trial buffer, both holding position, momentum and gradient.
+ internal sealed class NutsWorkspace
+ {
+-    private const int BufferBytes = 1024 * 1024;
++    private static readonly int BufferBytes = (int?)AppContext.GetData("NutsMemory.Bytes") ?? 1024 * 1024;
+     private readonly LeapfrogState?[] _states;
+
+     internal NutsWorkspace(LeapfrogIntegrator integrator, int maxDepth)
+@@ -21,6 +21,16 @@
+     internal LeapfrogIntegrator Integrator { get; }
+     internal Stack<LeapfrogState> Available { get; } = new();
+
++    // Each worker writes its own pair after the last draw, outside the transition loop.
++    internal void Report(int chain)
++    {
++        if (AppContext.GetData("NutsMemory.Slots") is int[] counts)
++        {
++            counts[2 * chain] = _states.Length;
++            counts[2 * chain + 1] = Array.FindLastIndex(_states, static state => state is not null) + 1;
++        }
++    }
++
+     // Issue each slot once per transition. Overflow states can still be recycled within the tree.
+     internal LeapfrogState Get(int slot) => slot < _states.Length
+         ? _states[slot] ??= new LeapfrogState(Integrator)
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+@@ -184,6 +184,7 @@
+                 writer?.Retain(state.Position, next.Termination, draw == options.Draws - 1);
+             }
+
++            workspace.Report(i);
+             return new NutsChain(i, values, diagnostics, warm);
+         }
+     }

@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
-using Axiotypic.Plot.Svg;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -218,7 +217,7 @@ public class GridTests
         var wide = panel.WithX(Axis.Linear().WithTitle(new string('W', 50)));
         var figure = Figure.Grid(2, 2, panel, panel, null, wide);
         using var output = new MemoryStream();
-        var error = Assert.Throws<PlotException>(() => PlotSvg.Write(figure, output));
+        var error = Assert.Throws<PlotException>(() => figure.WriteSvg(output));
         Assert.Equal(0, output.Length);
         var fault = Assert.Single(error.Diagnostics);
         Assert.Equal(PlotDiagnosticCode.NotEnoughSpace, fault.Code);
@@ -242,7 +241,7 @@ public class GridTests
     private static byte[] Write(Figure figure)
     {
         using var stream = new MemoryStream();
-        PlotSvg.Write(figure, stream);
+        figure.WriteSvg(stream);
         return stream.ToArray();
     }
 }

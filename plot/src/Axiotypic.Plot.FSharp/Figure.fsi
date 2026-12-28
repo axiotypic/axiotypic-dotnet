@@ -19,6 +19,15 @@ module Figure =
     /// An oversized sequence is rejected as soon as the first excess cell is read.
     val grid: rows: int -> columns: int -> cells: Panel option seq -> Figure
 
+    /// Shares horizontal limits, ticks and margins across each group of panels.
+    val withSharedX: sharing: AxisSharing -> figure: Figure -> Figure
+
+    /// Shares vertical limits, ticks and margins across each group of panels.
+    val withSharedY: sharing: AxisSharing -> figure: Figure -> Figure
+
+    /// Uses one legend for the grid. Set false to restore per-panel legends.
+    val withSharedLegend: shared: bool -> figure: Figure -> Figure
+
     /// The figure with a title.
     val withTitle: title: string -> figure: Figure -> Figure
 

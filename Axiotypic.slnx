@@ -2,9 +2,11 @@
   <Folder Name="/Bayesian/">
     <Project Path="bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj" />
     <Project Path="bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj" />
+    <Project Path="bayesian/src/Axiotypic.Bayesian.Plot/Axiotypic.Bayesian.Plot.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.Samples.Tests/Axiotypic.Bayesian.Samples.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj" />
     <Project Path="bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj" />
+    <Project Path="bayesian/test/Axiotypic.Bayesian.Plot.Tests/Axiotypic.Bayesian.Plot.Tests.csproj" />
     <Project Path="bayesian/benchmarks/Axiotypic.Bayesian.Benchmarks/Axiotypic.Bayesian.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Causal/">
@@ -151,6 +153,7 @@
     <Project Path="plot/benchmarks/Axiotypic.Plot.Benchmarks/Axiotypic.Plot.Benchmarks.csproj" />
     <Project Path="plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
     <Project Path="plot/src/Axiotypic.Plot.FSharp/Axiotypic.Plot.FSharp.fsproj" />
+    <Project Path="plot/src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.Samples.Tests/Axiotypic.Plot.Samples.Tests.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.Tests/Axiotypic.Plot.Tests.csproj" />
     <Project Path="plot/test/Axiotypic.Plot.FSharp.Tests/Axiotypic.Plot.FSharp.Tests.fsproj" />

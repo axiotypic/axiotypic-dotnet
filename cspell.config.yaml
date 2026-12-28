@@ -75,10 +75,12 @@ words:
   - axiotypic
   - backpressure
   - backslashreplace
+  - backtest
   - backtests
   - Bakirov
   - Bateman
   - baydin
+  - bcaboot
   - bdiag
   - Bera
   - betabinom
@@ -166,6 +168,7 @@ words:
   - drit
   - drmac
   - dseparated
+  - Dwass
   - dxsm
   - ebfmi
   - ecdf
@@ -190,6 +193,7 @@ words:
   - estimability
   - estimand
   - estimands
+  - evals
   - exchangeability
   - expit
   - expon
@@ -252,6 +256,7 @@ words:
   - hermitenorm
   - Hernán
   - Hestenes
+  - Hesterberg
   - Higham
   - Hillstrom
   - hinkley
@@ -345,6 +350,7 @@ words:
   - majumdar
   - marginaleffects
   - Margossian
+  - Markdig
   - marquardt
   - Marsaglia
   - Marschner
@@ -388,6 +394,7 @@ words:
   - multiscale
   - multiword
   - mvvm
+  - Narasimhan
   - nbinom
   - ncdf
   - ndraws
@@ -407,6 +414,7 @@ words:
   - nologo
   - nonblank
   - noncentered
+  - noncolor
   - nonconstant
   - nonconvergence
   - nonconvex
@@ -589,6 +597,7 @@ words:
   - subpicture
   - subpictures
   - subsetted
+  - substeps
   - subtable
   - subtags
   - supersampled
@@ -631,6 +640,7 @@ words:
   - unprofiled
   - unregularized
   - unsmoothed
+  - unstarted
   - unstored
   - untimed
   - upem

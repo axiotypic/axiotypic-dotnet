@@ -13,9 +13,9 @@ only existing numerical operations.
 
 Fit once, then draw the observations and the fitted line. Both examples keep the original integer coordinates,
 give the line a finite domain and write the same figure to a caller-owned `Stream`. A call with no style uses the
-[default face](typography.md#a-default-face) and a logical size of 640 × 480. A second overload takes a size and a
-`TextStyle` built from the caller's own [font face](typography.md#first-independent-use). `PlotSvg` is a convenience
-wrapper around the [Drawing](drawing.md) SVG writer.
+[default face](typography.md#a-default-face) and a logical size of 640 × 480. For a different page, call
+`Layout` with a size and a `TextStyle` built from your own [font face](typography.md#first-independent-use).
+Both forms of `WriteSvg` pass the figure's title and description to the [Drawing](drawing.md) SVG writer.
 
 ```csharp
 using Axiotypic;
@@ -23,7 +23,6 @@ using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 static Figure ResponsePlot(int[] x, double[] y)
 {
@@ -38,8 +37,8 @@ static Figure ResponsePlot(int[] x, double[] y)
 }
 
 var figure = ResponsePlot([0, 1, 10], [10, -7, 22]);
-PlotSvg.Write(figure, output);
-PlotSvg.Write(figure, report, new SizeD(1200, 800), style);
+figure.WriteSvg(output);
+figure.Layout(new SizeD(1200, 800), style).WriteSvg(report);
 ```
 
 ```fsharp
@@ -49,7 +48,6 @@ open Axiotypic.Drawing
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
-open Axiotypic.Plot.Svg
 open Axiotypic.Plot.FSharp
 
 let responsePlot (x: int[]) (y: float[]) : Figure =
@@ -65,23 +63,23 @@ let responsePlot (x: int[]) (y: float[]) : Figure =
     |> Figure.withTitle "Response by dose"
 
 let figure = responsePlot [| 0; 1; 10 |] [| 10.; -7.; 22. |]
-PlotSvg.Write(figure, output)
-PlotSvg.Write(figure, report, SizeD(1200., 800.), style)
+figure.WriteSvg(output)
+figure.Layout(SizeD(1200., 800.), style).WriteSvg(report)
 ```
 
 `FittedLine` evaluates the fit at both ends of the domain, keeping the limits exact and rounding each height once.
 Changing the viewport or hiding the points cannot refit the line. For transformed axes, sample the fitted function
 in data space to the requested tolerance or decline the combination.
 
-The writer wraps a single `Panel` in `Figure.Single`. The following two calls produce identical output for the same
-inputs, size, culture, theme and text provider.
+Wrap a single `Panel` in `Figure.Single`. The following calls produce identical output for the same inputs.
 
 ```csharp
-PlotSvg.Write(Plots.Line(x, y), output);
+Figure.Single(Plots.Line(x, y)).WriteSvg(output);
 ```
 
 ```fsharp
-PlotSvg.Write(Plots.line x y, output)
+let line = Plots.line x y |> Figure.single
+line.WriteSvg(output)
 ```
 
 The style-free overloads are the only calls that touch the default face. An application that
@@ -89,36 +87,33 @@ passes its own style everywhere can trim the embedded font away.
 
 ### SVG, PNG and in-memory bitmaps
 
-Prepare and lay out the figure once. Write the same picture to SVG with Drawing or add
-[Axiotypic.Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) for PNG and in-memory pixels.
-The examples use a text style and two caller-owned streams, `svg` and `png`. Both writers leave the streams open.
-Neither requires a UI framework, graphics context or native handle.
+Add [Axiotypic.Plot.Raster](../plot/src/Axiotypic.Plot.Raster/README.md) for PNG and in-memory pixels. Call
+`figure.WritePng(png)` or `figure.ToBitmap()` for one output at the default size. For several outputs, lay out the
+figure once. Both writers leave the caller's streams open. Neither requires a UI framework or graphics context.
 
 ```csharp
 using Axiotypic.Drawing;
-using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot.Raster;
 
-var prepared = figure.Prepare();
-var layout = prepared.Layout(new SizeD(1200, 800), style);
-SvgWriter.Write(layout.Picture, svg);
-PngWriter.Write(layout.Picture, png, scale: 2);
+var layout = figure.Layout(new SizeD(1200, 800), style);
+layout.WriteSvg(svg);
+layout.WritePng(png, scale: 2);
 
-using var bitmap = Rasterizer.Render(layout.Picture, scale: 1);
+using var bitmap = layout.ToBitmap();
 bitmap.CopyPixelsTo(destination, stride);
 ```
 
 ```fsharp
 open System
 open Axiotypic.Drawing
-open Axiotypic.Drawing.Raster
+open Axiotypic.Plot.Raster
 
-let prepared = figure |> Figure.prepare
-let layout = prepared.Layout(SizeD(1200., 800.), style)
-SvgWriter.Write(layout.Picture, svg)
-PngWriter.Write(layout.Picture, png, scale = 2)
+let layout = figure.Layout(SizeD(1200., 800.), style)
+layout.WriteSvg(svg)
+layout.WritePng(png, scale = 2.)
 
 let copyPreview (destination: byte[]) stride =
-    use bitmap = Rasterizer.Render(layout.Picture, scale = 1)
+    use bitmap = layout.ToBitmap()
     bitmap.CopyPixelsTo(Span<byte>(destination), stride)
 ```
 
@@ -128,11 +123,12 @@ pixel in RGBA order, with straight alpha, top row first. The stride is the byte 
 preview it must be at least 4800 bytes. Validate the required length with checked arithmetic before writing any row.
 Dispose the rendered bitmap after copying. PNG export handles its own temporary storage.
 
-Use `Rasterizer.RenderInto` to draw directly into a caller-owned `Span<byte>` and avoid allocating and copying a
+Use [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) and call
+`Rasterizer.RenderInto` with `layout.Picture` to draw directly into a caller-owned `Span<byte>` and avoid copying a
 bitmap. To inspect a bitmap without copying, call `bitmap.GetRowSpan(row)`. Its `ReadOnlySpan<byte>` holds one
 row of RGBA bytes and is valid until the bitmap is disposed.
 
-Keep `SvgWriter.Write` fully vector by default. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
+`WriteSvg` produces a vector drawing. A later [mixed export](plotting-rendering.md#bitmap-and-vector-export)
 can select layers by key, for example the observations in a scatter plot, and retain vector axes, text and the fitted
 line. Keep this choice on the export request so the same figure can still produce a fully vector file.
 
@@ -157,6 +153,11 @@ Layers paint in insertion order. A [grid](../plot/src/Axiotypic.Plot/README.md#a
 panels unchanged. Call `Add` on the panel that needs the new layer. Layers are read-only and can be replaced by key.
 All `With…`, `Add` and replacement operations return new values and share unchanged data. Two views can display the
 same figure independently.
+
+By default the panels have separate axes and legends. Choose `WithSharedX` and `WithSharedY` independently to
+[compare panels](../plot/src/Axiotypic.Plot/README.md#compare-panels-on-common-axes) by row, column or grid.
+`WithSharedLegend` matches titled layers across the page by explicit key, falling back to the title for layers
+with generated keys. A series needs one title and one set of style overrides.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
 Let callers provide keys across refreshes. Validate uniqueness within the parent. A layer with no key gets one from
@@ -347,6 +348,17 @@ tables and description unchanged. Reject a varying line color within one path un
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
 a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 
+## Logarithmic and square-root axes
+
+Use `Axis.Log10()` for positive amounts or `Axis.SquareRoot()` for nonnegative amounts. The F# values are
+`Axis.log10` and `Axis.squareRoot`. Both accept the same numeric types as a linear axis. They infer limits
+before projecting the data and accept fixed ranges and reversed directions. See the
+[paired examples and domain rules](../plot/src/Axiotypic.Plot/README.md#use-a-logarithmic-or-square-root-axis).
+
+Keep statistics, tables, ticks and summaries in data units. Reject an invalid coordinate on a complete row
+with `InvalidData`, even outside fixed limits. A log axis cannot place the baseline of a bar. A two-point
+fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the function explicitly in data space.
+
 ## Units and measurement scales
 
 Support F# units at the point where values and limits meet. `MeasuredPlot` keeps both units through
@@ -396,7 +408,7 @@ warnings about precision or indistinguishable series. The examples below select 
 ```csharp
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
 {
-    SvgWriter.Write(layout.Picture, svg);
+    layout.WriteSvg(svg);
     foreach (var replaced in layout.Diagnostics)
     {
         if (replaced.Text is { } text)
@@ -417,7 +429,7 @@ else
 ```fsharp
 match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 | Ok layout ->
-    SvgWriter.Write(layout.Picture, svg)
+    layout.WriteSvg(svg)
 
     for replaced in layout.Diagnostics do
         match replaced.Text with

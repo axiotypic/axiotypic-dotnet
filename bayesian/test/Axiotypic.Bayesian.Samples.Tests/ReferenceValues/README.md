@@ -88,6 +88,19 @@ relevant deviation, rounded up. The bounds measure run-to-run variation, separat
 for each set of labels, on Linux x64. The averages agree with the exact results within five standard errors. Every
 allowance above is at least six times the larger standard deviation in those runs.
 
+For selected-row influence, update the beta parameters independently of the sampler. Under the original labels
+the two posterior distributions are Beta(30,74) and Beta(74,30). Deleting batch 09 subtracts five from each
+shape for A. Deleting batch 11 does the same for B. Under the balanced labels either deletion changes one
+Beta(52,52) to Beta(47,47). The mean of Beta(a,b) is `a / (a + b)`. Multiply the difference of the two means
+by ten and subtract the corresponding full estimate.
+
+The tests allow 0.06 expected successes per ten for each mean and 0.08 for the change. For each fit add
+the two beta variances `a b / ((a + b)² (a + b + 1))` and multiply by 100. Add the full and omitted variances
+for independent fits. Divide that sum by a budget of 2,000 effective draws per fit and take the square root.
+The resulting standard error is about 0.01990 for the original change and 0.02211 for the balanced change.
+The 0.08 allowance covers about 4.02 and 3.62 standard errors respectively. Use seeds 32, 7158 and 7160 for
+the full fit and the two omissions. Reuse this schedule across label assignments.
+
 Compare each prior and posterior share with its exact value q. Allow 5 √(q (1 − q) / 5000), plus 2/8000 for events that
 are almost impossible. The 8,000 datasets simulated after a fit are not independent, because the draws of the sampler
 are not. The largest standard deviation of a share in the 200 runs was 0.00575, as for about 7,500 independent datasets.

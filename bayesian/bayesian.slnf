@@ -10,11 +10,18 @@
       "numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj",
       "numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj",
       "numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj",
+      "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
+      "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
+      "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
+      "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",
+      "plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj",
       "bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj",
       "bayesian/src/Axiotypic.Bayesian.FSharp/Axiotypic.Bayesian.FSharp.fsproj",
+      "bayesian/src/Axiotypic.Bayesian.Plot/Axiotypic.Bayesian.Plot.csproj",
       "bayesian/test/Axiotypic.Bayesian.Samples.Tests/Axiotypic.Bayesian.Samples.Tests.csproj",
       "bayesian/test/Axiotypic.Bayesian.Tests/Axiotypic.Bayesian.Tests.csproj",
       "bayesian/test/Axiotypic.Bayesian.FSharp.Tests/Axiotypic.Bayesian.FSharp.Tests.fsproj",
+      "bayesian/test/Axiotypic.Bayesian.Plot.Tests/Axiotypic.Bayesian.Plot.Tests.csproj",
       "bayesian/benchmarks/Axiotypic.Bayesian.Benchmarks/Axiotypic.Bayesian.Benchmarks.csproj"
     ]
   }

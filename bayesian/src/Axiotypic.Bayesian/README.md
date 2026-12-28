@@ -3570,6 +3570,89 @@ Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recal
 and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
 on the score and `HasExactRefits` on a comparison.
 
+### Refit warned LOO units
+
+For one independent scalar response with common distribution inputs, let the model remove each warned row
+or group in turn. Start from a checked full fit. Reserve a range of seeds separate from the original fit.
+
+```csharp
+var report = model.RefitFlagged(loo, new NutsOptions(7150), workers: 2);
+foreach (var attempt in report.Attempts)
+    Console.WriteLine($"{attempt.Original.Unit} {attempt.Status} {attempt.Original.Elpd} {attempt.Elpd}");
+```
+
+```fsharp
+let report = model.RefitFlagged(loo, NutsOptions(7150UL), workers = 2)
+for attempt in report.Attempts do
+    printfn "%d %O %g %O" attempt.Original.Unit attempt.Status attempt.Original.Elpd attempt.Elpd
+```
+
+`Original` keeps every score and Pareto warning. `Score` replaces only units whose training fit passed
+`CheckSampling` and gave a finite log predictive density. For a group the calculation sums log likelihoods
+within each draw, then takes the log of the mean joint likelihood across draws. A replacement still has Monte
+Carlo error. It supplies neither a predictive percentile nor an estimate of a posterior quantity.
+
+Inspect `attempt.Check.Findings` and `attempt.Check.Unavailable` when a check ran, and `attempt.Failure` if
+building, fitting or scoring stopped. Cancellation returns completed work. `Canceled` and `NotStarted` identify
+unfinished units. Their warnings remain. There are no retries or partial draws. Check `report.IsComplete`
+before relying on the revised total.
+
+Each fit runs its chains on one worker. Its seed is the base seed plus the original zero-based score position,
+including positions without warnings. The library rejects overflow and overlap with the original fit. Reserve
+the range across separate calls yourself. The optional `progress` callback runs synchronously on worker threads,
+one call at a time. Completion order does not change the order or streams in `Attempts`.
+
+Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
+Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
+inputs independent of the withheld data. It refuses row-dependent inputs, custom likelihoods, `AddLogDensity`,
+multiple observation factors, joint Gaussian process observations and scores supplied with `FromValues`.
+
+For learned transformations, use `loo.RefitFlagged(options, rebuild)` or call `rebuild(loo.LeaveOut(unit))`
+for one unit. The [C# and F# examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Refits)
+fit a center on `split.Training(x)` and apply it to `split.HeldOut(x)`. Supply columns in original row order.
+
+Build a fresh model with any other training factors and call `split.Prepare(model, trainingLaw, heldOutLaw)`.
+It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
+parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
+check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
+### How much does a row change a posterior mean?
+
+A reliable predictive score can accompany an influential observation. Choose the rows by key, including
+ones without a warning. Start from the original row-wise LOO score and the posterior that supplied it.
+For a common normal mean named `mu`, use the observation target supplied to `model.IdentifyObservations`.
+
+```csharp
+var quantity = new InfluenceTarget(observations, "mu", "mean length in cm");
+var report = loo.Influence(fit, quantity, ["a", "b"], new NutsOptions(7150), model.LeaveOut);
+foreach (var row in report.Rows)
+    Console.WriteLine($"{row.RowKey} {row.Attempt.Status} {report.Full.Mean} {row.Omitted?.Mean} {row.Change}");
+```
+
+```fsharp
+let quantity = InfluenceTarget(observations, "mu", "mean length in cm")
+let keys = [| "a"; "b" |]
+let report =
+    loo.Influence(fit, quantity, System.ReadOnlySpan keys, NutsOptions 7150UL, fun split -> model.LeaveOut split)
+for row in report.Rows do
+    printfn "%s %O %g %O" row.RowKey row.Attempt.Status report.Full.Mean row.Change
+```
+
+`Change` is the omitted mean minus the full mean. Both summaries include Monte Carlo standard errors.
+Use the same scalar and scale in both fits. When you center a predictor separately in each fit, the intercepts
+refer to different predictor values. Compare predictions at a fixed value instead. The library checks the scalar
+name, shape and role. You are responsible for the calculation and its units.
+
+The [batch examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Workflow)
+use an explicit builder for row-dependent inputs. They pass `requiredPopulations` to `InfluenceTarget`
+because both processes must remain represented. A deletion that removes the last member of a required
+population fails with an explanation. Group labels used for display have no effect on deletion.
+
+The full fit must pass `CheckSampling`. Results follow request order, and seeds follow original row positions.
+As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
+omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
+`row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
 ### Check calibration with LOO
 
 For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in

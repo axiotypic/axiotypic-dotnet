@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Drawing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 using BenchmarkDotNet.Attributes;
@@ -15,7 +14,7 @@ public class PlotBenchmarks
 {
     private readonly TextStyle _style = new(DejaVuSans.Regular, 12);
     private PreparedFigure _figure = null!;
-    private Picture _picture = null!;
+    private PlotLayout _layout = null!;
 
     [Params(1_000, 100_000, 1_000_000)]
     public int Points { get; set; }
@@ -35,12 +34,12 @@ public class PlotBenchmarks
             .WithX(Axis.Linear().WithTitle("Dose"))
             .WithY(Axis.Linear().WithTitle("Response"));
         _figure = Figure.Single(panel).WithTitle("Response by dose").Prepare();
-        _picture = Layout().Picture;
+        _layout = Layout();
     }
 
     [Benchmark]
     public PlotLayout Layout() => _figure.Layout(new(640, 480), _style, CultureInfo.InvariantCulture);
 
     [Benchmark]
-    public void WriteSvg() => SvgWriter.Write(_picture, Stream.Null);
+    public void WriteSvg() => _layout.WriteSvg(Stream.Null);
 }

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Causal.Modeling;
 using Axiotypic.Drawing;
 using Axiotypic.Typography;
 
@@ -12,17 +13,17 @@ public sealed class DagDiagram
 {
     private readonly DagLayout _layout;
     private readonly ImmutableDictionary<Variable, string> _labels;
-    private readonly OpenTrail? _trail;
+    private readonly DiagramView _view;
 
-    internal DagDiagram(DagLayout layout) : this(layout, ImmutableDictionary<Variable, string>.Empty, null)
+    internal DagDiagram(DagLayout layout) : this(layout, ImmutableDictionary<Variable, string>.Empty, new())
     {
     }
 
-    private DagDiagram(DagLayout layout, ImmutableDictionary<Variable, string> labels, OpenTrail? trail)
+    private DagDiagram(DagLayout layout, ImmutableDictionary<Variable, string> labels, DiagramView view)
     {
         _layout = layout;
         _labels = labels;
-        _trail = trail;
+        _view = view;
     }
 
     /// <summary>Returns a diagram with new placement constraints for the same graph.</summary>
@@ -35,7 +36,7 @@ public sealed class DagDiagram
             throw new ArgumentException("The layout belongs to another graph.", nameof(layout));
         }
 
-        return new(layout, _labels, _trail);
+        return new(layout, _labels, _view);
     }
 
     /// <summary>Returns a diagram with a new label. <see cref="Layout"/> checks that it can be set on one line.</summary>
@@ -44,7 +45,7 @@ public sealed class DagDiagram
     {
         _layout.Graph.Parents(variable);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        return new(_layout, _labels.SetItem(variable, label), _trail);
+        return new(_layout, _labels.SetItem(variable, label), _view);
     }
 
     /// <summary>Emphasizes one open trail with thicker arrows. Each arrow still points from cause to effect.</summary>
@@ -69,7 +70,115 @@ public sealed class DagDiagram
             }
         }
 
-        return new(_layout, _labels, trail);
+        return new(_layout, _labels, new() { Path = path });
+    }
+
+    /// <summary>Labels the endpoints, outlines the candidate set twice and highlights the first reported open trail,
+    /// or the first directed path if there is no open trail.</summary>
+    public DagDiagram Highlight(AdjustmentCheck report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return Show(report.Question.Graph, DiagramView.From(report));
+    }
+
+    /// <summary>Shows the adjustment decision and just the path of the selected diagnostic, if it has one.</summary>
+    public DagDiagram Highlight(AdjustmentCheck report, AdjustmentDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        if (!report.Report.Diagnostics.Contains(diagnostic))
+        {
+            throw new ArgumentException("Choose a diagnostic from this check.", nameof(diagnostic));
+        }
+
+        return Show(report.Question.Graph, DiagramView.From(report, diagnostic));
+    }
+
+    /// <summary>Shows a model decision. For an outcome model, marks the actual adjustment predictors and highlights
+    /// the first reported open trail, falling back to the first directed path.</summary>
+    public DagDiagram Highlight(ModelCheck report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return Show(report.Graph, DiagramView.From(report));
+    }
+
+    /// <summary>Shows the model decision and just the path of the selected diagnostic, if it has one.</summary>
+    public DagDiagram Highlight(ModelCheck report, ModelDiagnostic diagnostic)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(diagnostic);
+        if (!report.Diagnostics.Contains(diagnostic))
+        {
+            throw new ArgumentException("Choose a diagnostic from this check.", nameof(diagnostic));
+        }
+
+        return Show(report.Graph, DiagramView.From(report, diagnostic));
+    }
+
+    private DagDiagram Show(Dag graph, DiagramView report)
+    {
+        if (graph != _layout.Graph)
+        {
+            throw new ArgumentException("The report belongs to another graph.", nameof(report));
+        }
+
+        if (_view.Treatment == report.Treatment && (_view.Outcome is null || _view.Outcome == report.Outcome))
+        {
+            report = report with { Hidden = _view.Hidden, Caption = _view.Caption };
+        }
+
+        return new(_layout, _labels, report);
+    }
+
+    /// <summary>Hides the first arrow on each directed path from the question's treatment to its outcome.</summary>
+    public DagDiagram AdjustmentView(TotalEffectQuestion question)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        if (question.Graph != _layout.Graph)
+        {
+            throw new ArgumentException("The question belongs to another graph.", nameof(question));
+        }
+
+        var view = _view.Treatment == question.Treatment && _view.Outcome == question.Outcome
+            ? _view : new DiagramView { Treatment = question.Treatment, Outcome = question.Outcome };
+        return new DagDiagram(_layout, _labels, view).AdjustmentView();
+    }
+
+    /// <summary>Shows the adjustment view for the highlighted total effect, keeping its decision and path.</summary>
+    /// <exception cref="InvalidOperationException">The diagram has no treatment and outcome.</exception>
+    public DagDiagram AdjustmentView()
+    {
+        if (_view.Treatment is not { } treatment || _view.Outcome is not { } outcome)
+        {
+            throw new InvalidOperationException("Supply a total effect question or highlight its check first.");
+        }
+
+        var graph = _layout.Graph;
+        var reachesOutcome = graph.Ancestors(outcome).ToHashSet();
+        reachesOutcome.Add(outcome);
+        return new(_layout, _labels, _view with
+        {
+            Caption = "Adjustment check hides the first arrow on each causal path.",
+            Hidden = [.. graph.Children(treatment).Where(reachesOutcome.Contains).Select(child => (treatment, child))],
+        });
+    }
+
+    /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
+    public DagDiagram Intervene(Variable treatment, double value)
+    {
+        var parents = _layout.Graph.Parents(treatment);
+        if (!double.IsFinite(value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(value), "The intervention value must be finite.");
+        }
+
+        var view = _view.Treatment == treatment ? _view : new DiagramView { Treatment = treatment };
+        return new(_layout, _labels, view with
+        {
+            Caption = FormattableString.Invariant($"Intervention at {value} hides arrows into the treatment."),
+            Hidden = [.. parents.Select(parent => (parent, treatment))],
+        });
     }
 
     /// <summary>Measures the labels in the supplied style and returns the picture, geometry and text summary.</summary>
@@ -79,6 +188,6 @@ public sealed class DagDiagram
     public DiagramLayout Layout(SizeD size, TextStyle textStyle)
     {
         ArgumentNullException.ThrowIfNull(textStyle);
-        return LayeredLayout.Draw(_layout, _labels, _trail, size, textStyle);
+        return LayeredLayout.Draw(_layout, _labels, _view, size, textStyle);
     }
 }

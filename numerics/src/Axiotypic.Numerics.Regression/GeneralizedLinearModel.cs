@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
 
@@ -26,21 +27,31 @@ public static class GeneralizedLinearModel
     /// <summary>Dispatches by response family. Use FitGaussian, FitBinomial or FitPoisson for a typed result.</summary>
     public static FitResult<RegressionFit> Fit(RegressionSpec spec) => FitCore(spec, correct: true);
 
+    /// <inheritdoc cref="Fit(RegressionSpec)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    public static FitResult<RegressionFit> Fit(RegressionSpec spec, CancellationToken cancellationToken) =>
+        FitCore(spec, correct: true, cancellation: new(cancellationToken));
+
     // Without the correction, a Gaussian fit has one number for each coefficient, however many digits that loses. With it, the
     // fit has two if rounding could move the fitted values by more than is allowed.
     // A Gaussian fit refuses columns that are combinations of others apart from rounding. A new design needs that check. Leave it
     // out if an earlier fit accepted the same columns, or if the caller of FitEstimable chose to keep them.
     internal static FitResult<RegressionFit> FitCore(RegressionSpec spec, bool correct, bool? restore = null,
-        double allowed = RegressionFit.LargestMovement, bool checkColumns = true, FitRecord? record = null)
+        double allowed = RegressionFit.LargestMovement, bool checkColumns = true, FitRecord? record = null,
+        FitCancellation cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        cancellation.Check();
         var maxIterations = record?.Count?.MaxIterations ?? CountFitOptions.DefaultIterations;
         var tolerance = record?.Count?.Tolerance ?? CountFitOptions.DefaultTolerance;
         return spec.Response switch
         {
-            PoissonResponse => FitPoissonCore(spec, maxIterations, tolerance, record).Then<RegressionFit>(static fit => fit),
-            BinomialResponse => FitBinomialCore(spec, maxIterations, tolerance, record).Then<RegressionFit>(static fit => fit),
-            GaussianResponse => FitGaussianCore(spec, correct, restore, allowed, checkColumns).Then<RegressionFit>(static fit => fit),
+            PoissonResponse => FitPoissonCore(spec, maxIterations, tolerance, record, cancellation)
+                .Then<RegressionFit>(static fit => fit),
+            BinomialResponse => FitBinomialCore(spec, maxIterations, tolerance, record, cancellation)
+                .Then<RegressionFit>(static fit => fit),
+            GaussianResponse => FitGaussianCore(spec, correct, restore, allowed, checkColumns, cancellation)
+                .Then<RegressionFit>(static fit => fit),
         };
     }
 
@@ -51,7 +62,8 @@ public static class GeneralizedLinearModel
     /// <see cref="FitPoisson(RegressionSpec,int,double)"/> and <see cref="FitBinomial(RegressionSpec,int,double)"/>,
     /// and then their coefficients have no meaning. This fit has no coefficients. It uses the
     /// independent columns that <see cref="DesignRank.Find"/> reports. If every column is independent, its estimates are those
-    /// of <see cref="Fit"/>. With a smaller tolerance, it also fits Gaussian designs that <see cref="FitGaussian"/> refuses.
+    /// of <see cref="Fit(RegressionSpec)"/>. With a smaller tolerance, it also fits Gaussian designs that
+    /// <see cref="FitGaussian"/> refuses.
     /// </para>
     /// <para>
     /// The result is <see cref="RankDeficient"/> if every column is zero, or if the solver refuses the independent columns.
@@ -110,24 +122,43 @@ public static class GeneralizedLinearModel
     /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.</para>
     /// </remarks>
     /// <exception cref="ArgumentException">The response is not binomial, or a row has no trials.</exception>
+#pragma warning disable RS0027 // The longer overload requires a token in place of the first optional setting.
     public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec,
+        int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance) =>
+        FitBinomial(spec, CancellationToken.None, maxIterations, tolerance);
+#pragma warning restore RS0027
+
+    /// <inheritdoc cref="FitBinomial(RegressionSpec,int,double)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    // Prefer the original overload when a caller passes the default literal for maxIterations.
+    [OverloadResolutionPriority(-1)]
+#pragma warning disable RS0026 // A call must supply the token to select this set of optional settings.
+    public static FitResult<BinomialFit> FitBinomial(RegressionSpec spec, CancellationToken cancellationToken,
         int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
+#pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return FitBinomialCore(spec, maxIterations, tolerance, null);
+        return FitBinomialCore(spec, maxIterations, tolerance, null, new(cancellationToken));
     }
 
     /// <summary>Fits the binomial response and records the controls and outcome, including rejected fits.</summary>
-    public static RecordedFit<BinomialFit> FitBinomial(RegressionSpec spec, CountFitOptions options)
+    public static RecordedFit<BinomialFit> FitBinomial(RegressionSpec spec, CountFitOptions options) =>
+        FitBinomial(spec, options, CancellationToken.None);
+
+    /// <inheritdoc cref="FitBinomial(RegressionSpec,CountFitOptions)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No record is returned.</exception>
+    public static RecordedFit<BinomialFit> FitBinomial(RegressionSpec spec, CountFitOptions options,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
         var record = new FitRecord(spec, options);
-        return new(FitBinomialCore(spec, options.MaxIterations, options.Tolerance, record), record);
+        return new(FitBinomialCore(spec, options.MaxIterations, options.Tolerance, record, new(cancellationToken)), record);
     }
 
     private static FitResult<BinomialFit> FitBinomialCore(RegressionSpec spec, int maxIterations, double tolerance,
-        FitRecord? record)
+        FitRecord? record, FitCancellation cancellation)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not BinomialResponse)
@@ -135,7 +166,7 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a binomial response with a logit link.", nameof(spec));
         }
 
-        return CountSolver.Fit(spec, maxIterations, tolerance, record)
+        return CountSolver.Fit(spec, maxIterations, tolerance, record, cancellation)
             .Then<BinomialFit>(solution => new BinomialFit(spec, solution));
     }
 
@@ -145,24 +176,43 @@ public static class GeneralizedLinearModel
     /// <para>See sections 2.1 and 3.2 of
     /// <see href="https://doi.org/10.2307/2344614">Nelder and Wedderburn (1972)</see>.</para>
     /// </remarks>
+#pragma warning disable RS0027 // The longer overload requires a token in place of the first optional setting.
     public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec,
+        int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance) =>
+        FitPoisson(spec, CancellationToken.None, maxIterations, tolerance);
+#pragma warning restore RS0027
+
+    /// <inheritdoc cref="FitPoisson(RegressionSpec,int,double)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    // Prefer the original overload when a caller passes the default literal for maxIterations.
+    [OverloadResolutionPriority(-1)]
+#pragma warning disable RS0026 // A call must supply the token to select this set of optional settings.
+    public static FitResult<PoissonFit> FitPoisson(RegressionSpec spec, CancellationToken cancellationToken,
         int maxIterations = CountFitOptions.DefaultIterations, double tolerance = CountFitOptions.DefaultTolerance)
+#pragma warning restore RS0026
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return FitPoissonCore(spec, maxIterations, tolerance, null);
+        return FitPoissonCore(spec, maxIterations, tolerance, null, new(cancellationToken));
     }
 
     /// <summary>Fits the Poisson response and records the controls and outcome, including rejected fits.</summary>
-    public static RecordedFit<PoissonFit> FitPoisson(RegressionSpec spec, CountFitOptions options)
+    public static RecordedFit<PoissonFit> FitPoisson(RegressionSpec spec, CountFitOptions options) =>
+        FitPoisson(spec, options, CancellationToken.None);
+
+    /// <inheritdoc cref="FitPoisson(RegressionSpec,CountFitOptions)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No record is returned.</exception>
+    public static RecordedFit<PoissonFit> FitPoisson(RegressionSpec spec, CountFitOptions options,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
         var record = new FitRecord(spec, options);
-        return new(FitPoissonCore(spec, options.MaxIterations, options.Tolerance, record), record);
+        return new(FitPoissonCore(spec, options.MaxIterations, options.Tolerance, record, new(cancellationToken)), record);
     }
 
     private static FitResult<PoissonFit> FitPoissonCore(RegressionSpec spec, int maxIterations, double tolerance,
-        FitRecord? record)
+        FitRecord? record, FitCancellation cancellation)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not PoissonResponse)
@@ -170,7 +220,7 @@ public static class GeneralizedLinearModel
             throw new ArgumentException("Supply a Poisson response with a log link.", nameof(spec));
         }
 
-        return CountSolver.Fit(spec, maxIterations, tolerance, record)
+        return CountSolver.Fit(spec, maxIterations, tolerance, record, cancellation)
             .Then<PoissonFit>(solution => new PoissonFit(spec, solution));
     }
 
@@ -199,7 +249,7 @@ public static class GeneralizedLinearModel
     }
 
     private static FitResult<GaussianFit> FitGaussianCore(RegressionSpec spec, bool correct, bool? restore = null,
-        double allowed = RegressionFit.LargestMovement, bool checkColumns = true)
+        double allowed = RegressionFit.LargestMovement, bool checkColumns = true, FitCancellation cancellation = default)
     {
         RequireFixedEffects(spec);
         if (spec.Response is not GaussianResponse response || spec.Link != Link.Identity)
@@ -232,6 +282,7 @@ public static class GeneralizedLinearModel
             y = adjusted;
         }
 
+        cancellation.Check();
         var design = spec.Design.AsTensorSpan();
         var intercept = spec.Design.Schema.Terms[0].Kind == TermKind.Intercept;
         LeastSquaresResult result;
@@ -249,12 +300,14 @@ public static class GeneralizedLinearModel
                 // columns as they were before. Do that first, because it can name the column.
                 var solver = LeastSquares.CreateFor<double, double>(intercept ? design.Slice([0.., 1..]) : design, y, intercept,
                     checkRank: false);
+                cancellation.Check();
                 if (checkColumns && DesignRank.FindFirst(solver) is >= 0 and var column)
                 {
                     return new RankDeficient { AliasedColumn = spec.Design.Schema.Columns[column] };
                 }
 
                 // The limit of the solver grows with the number of rows, so it also finds rounding that builds up over many rows.
+                cancellation.Check();
                 solver.EnsureSolvable();
                 result = solver.Fit<double>(y, correct, removed, restore, isNoise, allowed);
             }
@@ -265,6 +318,7 @@ public static class GeneralizedLinearModel
             return new RankDeficient();
         }
 
+        cancellation.Check();
         return new GaussianFit(spec, result);
     }
 

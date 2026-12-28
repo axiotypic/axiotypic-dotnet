@@ -7,26 +7,6 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian.Comparison;
 
-// Only used on a single worker, outside the end-to-end timings. Count before calling even if the target throws.
-internal sealed class Counter(ILogDensity target) : ILogDensity
-{
-    public int CoordinateCount => target.CoordinateCount;
-    internal long Calls { get; private set; }
-    internal long NonfiniteCalls { get; private set; }
-
-    public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-    {
-        Calls++;
-        var value = target.Evaluate(position, gradient);
-        if (!double.IsFinite(value) || gradient.ContainsAnyExceptInRange(-double.MaxValue, double.MaxValue))
-        {
-            NonfiniteCalls++;
-        }
-
-        return value;
-    }
-}
-
 // Iteration zero denotes the initial search. Each positive index starts a new dual average.
 internal sealed record MetricTrace(double[] InverseMass, int[] SearchAt, long SearchCalls);
 

@@ -540,6 +540,63 @@ for difference in PlanDifference.Find(original.Plan, plan) do
 - **The new record holds both plans.** `record.Request.Parent.Plan` is the first one.
   `record.Request.Parent.PlanChange` has your reason.
 
+### Replay a run
+
+A replay does the same run again on the same rows. It checks that the calculation still gives the numbers in the record.
+A replication is another matter, because it needs new data. `RunRequest.Replay` takes the seed and any grid from the
+record. Run the methods and record them as before, then compare the two records.
+
+```csharp
+var bound = original.Plan.Bind(data, RunRequest.Replay(original));
+var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, maxIterations: 50, tolerance: 1e-9).GetFitOrThrow();
+var estimate = fit.Estimate(bound.Resolve("B-A-at-12").Contrast)[0];
+var (lower, upper) = estimate.GetConfidenceInterval(0.95);
+
+var run = bound.StartRun();
+run.Record(MethodOutcome.Succeeded(bound, "wald",
+    [ReportedEffect.Create("B-A-at-12", EstimateKind.MaximumLikelihood, estimate.Estimate, 0.95, lower, upper)]));
+
+var comparison = ReplayComparison.Compare(original, run.Finish(), tolerance: 1e-9);
+Console.WriteLine(comparison);
+```
+
+```fsharp
+let bound = original.Plan.Bind(data, RunRequest.Replay original)
+let run = bound.StartRun()
+// Run the methods and record them here.
+let comparison = ReplayComparison.Compare(original, run.Finish(), 1e-9)
+
+for m in comparison.Methods do
+    printfn $"{m}"
+```
+
+`Bind` throws if the study is not the one in the record.
+
+| Code | What it means |
+| --- | --- |
+| `ReplayPlanChanged` | The plan is not the one in the record. The message lists the first five differences. |
+| `ReplayStudyChanged` | The study has another name, or it is another version of the data. |
+| `ReplayRowsChanged` | A value, a row key or the order of the rows differs. If the plan has a grid, the message says when only the keys or the order do. |
+
+The comparison has a `Result` for each estimate, for each method and for the whole run.
+
+| Result | What it means |
+| --- | --- |
+| `Match` | The numbers are equal, or they differ by no more than your tolerance. |
+| `Mismatch` | The numbers differ by more than that. An estimate of another kind, or an interval with another level, is also a mismatch. |
+| `Inconclusive` | A method gave no estimate in one of the runs. Or the numbers differ, the environments differ too, and you gave no tolerance. |
+
+- **The tolerance applies only between two environments.** In the same environment, any difference is a mismatch. In
+  another one, the last digits can differ for no important reason. Only you can say how large a difference matters.
+- **One tolerance applies to every method.** It is on the scale of the estimand, such as log odds. A sampler can turn a
+  difference in the last digit into other draws, so its estimates can differ by much more than those of a direct fit. Compare
+  a second time with a larger tolerance for it, and read `Methods` for that method only.
+- **`Details` are not compared.** They can have values that change in every run, such as a time.
+- **The printed text has both environments unless everything matches.** They can suggest a cause, and they do not prove
+  one. The number of threads is not in them.
+- **A match does not show that the plan is right.** It also does not show that a new study would find the same effect.
+  Nothing checks that you ran the methods again and did not copy the numbers.
+
 ## Gaussian responses and offsets
 
 The nine training rows above can also carry real-valued observations. A fixed offset contributes to

@@ -43,12 +43,12 @@ internal readonly record struct TickStep(int Digits, int Exponent)
     }
 }
 
-/// <summary>Chooses where the ticks of a linear axis go, and writes their labels.</summary>
+/// <summary>Chooses where numeric ticks go and writes their labels.</summary>
 /// <remarks>
-/// Everything here is exact until a tick becomes a fraction of the axis, which is rounded once. Each tick is a whole number
+/// Linear steps are exact until a tick becomes a fraction of the axis, which is rounded once. Each tick is a whole number
 /// times the step, so errors do not add up from one tick to the next.
 /// </remarks>
-internal static class Ticks
+internal static partial class Ticks
 {
     // The next step is at most twice as large. A step found for this many intervals is therefore at most a quarter of the
     // domain, and the list below then starts before the largest step that still gives two ticks.
@@ -58,8 +58,13 @@ internal static class Ticks
     private const int MaxPlainLength = 10;
 
     /// <summary>Returns at least two ticks, and at most one more than <paramref name="maxIntervals"/> unless that is below 4.</summary>
-    public static ImmutableArray<Tick> Choose(PreparedDomain domain, int maxIntervals)
+    public static ImmutableArray<Tick> Choose(PreparedDomain domain, int maxIntervals, ScaleKind kind = ScaleKind.Linear)
     {
+        if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            return ChooseNonlinear(domain, maxIntervals, kind);
+        }
+
         var width = domain.End - domain.Start;
         var step = TickStep.AtLeast(width / ExactNumber.FromInteger(maxIntervals));
         var (first, count) = Find(domain, step);
@@ -73,8 +78,17 @@ internal static class Ticks
     }
 
     /// <summary>Returns the ticks of each step that gives from two to nine, with the largest step first.</summary>
-    public static ImmutableArray<ImmutableArray<Tick>> ListSparse(PreparedDomain domain)
+    public static ImmutableArray<ImmutableArray<Tick>> ListSparse(PreparedDomain domain, ScaleKind kind = ScaleKind.Linear)
     {
+        if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            // Recompute the coarsest step as well. Keeping the outer labels from a denser set
+            // can retain decimal places that only its interior values needed.
+            var coarse = ChooseNonlinear(domain, 1, kind);
+            var ticks = ChooseNonlinear(domain, SparseIntervals, kind);
+            return [coarse, [ticks[0], ticks[^1]], ticks];
+        }
+
         var width = domain.End - domain.Start;
         var found = new List<ImmutableArray<Tick>>();
         for (var step = TickStep.AtLeast(width / ExactNumber.FromInteger(SparseIntervals));

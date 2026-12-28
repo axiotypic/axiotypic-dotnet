@@ -170,7 +170,8 @@ squared standard error [@sas2015b, p. 54].
 
 - **The chi-squared and normal distributions are approximations.** They need enough data. There is no general rule for
   how much. @rodriguez2001 [section A.2.3] says that some simulations favor the likelihood ratio test in small samples,
-  and @yee2022 [section 1] says that it generally performs best.
+  and @yee2022 [section 1] says that it generally performs best. The [parametric
+  bootstrap](parametric-bootstrap.qmd) uses simulated data in place of the chi-squared distribution.
 - **The Wald test can miss a large effect in a logistic model.** As an estimate moves away from zero, its standard error
   can grow by a larger factor than the estimate, so the statistic falls [@yee2022, section 2]. Suppose that 25 of 100
   people in one group succeed. If the second group goes from 91 to 99 successes of 100, $T_W$ falls from 66.4 to 30.5,

@@ -83,12 +83,13 @@ let review = graph.CheckMechanism(passed, spec, mode = MechanismMode.Review)
 ## Read the results
 
 `effect.Result` is `Pass`. The treatment interacts with prior attainment, so its coefficient is a conditional
-log odds ratio at prior attainment zero. The `TreatmentInteraction` and `ConditionalOddsRatio` advisories give
-the link and reference value. To compare probabilities, average predictions at each treatment level.
+log odds ratio at prior attainment zero. The `TreatmentInteraction` advisory names the reference for the other
+predictor. The `ConditionalOddsRatio` advisory gives the fitted references for the treatment and the other
+population predictors, even without an interaction. To compare probabilities, average predictions at each treatment level.
 
 For a centered predictor the reference is its fitted center. Treatment coding uses the reference level.
 Sum coding uses an average over levels, so no single level supplies the reference. If the checker cannot
-read the reference for a custom input type, it reports `UnsupportedTerm` and leaves the interaction unverified.
+read a required reference for a custom input type, it reports `UnsupportedTerm` and leaves the check unverified.
 
 `direct.Result` is `Fail` with `OmittedParent` for practice. The review reports the same omission and passes.
 Only a passing outcome check returns a graph adjustment `Formula`. It does not establish data support, fit a
@@ -119,6 +120,64 @@ An alias replaces the default ID for that variable. Each name must identify only
 `response` or `successes` needs an explicit map even when that is also its graph ID. The specification cannot
 tell whether the author chose the name.
 
+The mechanism response must be observed. A column or alias cannot make a latent variable observable.
+An explicit adjustment set must also contain only observed variables. A latent member gives `LatentInput`
+even when it is absent from the regression, in which case the check also reports `SetMismatch`.
+
 Inspect `Diagnostics` for the source, row, term and graph evidence. An unknown predictor fails the check. An
 offset, varying effects or a trial count other than one leaves the check `Unverified`. A failure takes precedence
 over an unverified finding. Missing observations remain in the specification and have zero-based row numbers.
+
+## Compare two treatment levels
+
+Use `BindOutcome` with a formula and its training frame. An existing `RegressionSpec` alone lacks the raw columns.
+The binding checks both the graph and the data before it offers a plan. It keeps the training rows fixed, giving
+each row equal weight. After the call you can change the frame without changing the plan.
+
+These examples use the graph and students above. The four coefficients are supplied for illustration. No fit
+is needed to check the comparison.
+
+```csharp
+var recipe = Formula.Bernoulli("passed").On(Formula.Intercept + t * s);
+var binding = question.AdjustFor(prior).BindOutcome(recipe, students);
+if (binding.TryGetPlan(out var plan))
+{
+    var comparison = plan.Compare(treated: 1, control: 0);
+    var beta = plan.Specification.Design.Schema.BindCoefficients([-1, 0.5, 1, 0.25]);
+    var rows = comparison.Predict(beta);
+    var difference = rows.Single(row => row.Measure == EffectMeasure.ProbabilityDifference);
+    Console.WriteLine($"{difference.Target}  {difference.Value}");
+}
+```
+
+```fsharp
+let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s))
+let binding = question.AdjustFor([| prior |]).BindOutcome(recipe, students)
+let plan = binding.RequirePlan()
+let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+let beta = plan.Specification.Design.Schema.BindCoefficients(System.ReadOnlySpan [| -1.; 0.5; 1.; 0.25 |])
+let rows = comparison.Predict(beta)
+let difference = rows |> Seq.find (fun row -> row.Measure = EffectMeasure.ProbabilityDifference)
+printfn "%s  %g" difference.Target difference.Value
+```
+
+The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the comparison requirements.
+`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its `Binding` retains
+both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
+
+- Use one Bernoulli observation per independent row and exactly two observed treatment levels. Pass those
+  values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
+- For categorical inputs, the training category set decides which values belong to the same level. For example,
+  a case-insensitive set groups `yes` and `YES` together. `Compare` accepts either spelling if it occurs in the
+  data. Results label each treatment level with its first observed value.
+- Use discrete baseline inputs. Declare categories explicitly or supply integer codes. Continuous measurements,
+  offsets, varying terms and grouped counts are outside this comparison. `PostTreatmentInput` rules out holding a
+  descendant of treatment fixed even when it passes the graph check.
+- `MissingValues` identifies missing inputs. No row is dropped. `NonBinaryTreatment` means the number of observed
+  levels differs from two. `EmptyStratum` identifies the first row whose combination of baseline values lacks
+  one treatment level.
+
+The plan applies the training schema to both interventions, preserving centering, category coding and
+interactions. `Predict` takes coefficients from that schema and averages probabilities after applying the inverse
+link. It returns the control probability, the treated probability and the average of the row-by-row differences
+in that order. Each row names both interventions and the target. Fixed coefficients supply no uncertainty interval.

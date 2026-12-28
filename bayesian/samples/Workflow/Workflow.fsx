@@ -85,6 +85,42 @@ let run assignment label =
         let gap = totals.Contrast("B", "A", fun b a -> abs (b - a))
         sprintf "%.5f %.5f %.5f" spread.AtLeastObserved gap.AtLeastObserved gap.AtMostObserved
 
+    let separatePrior () =
+        let model = Model()
+        let a = model.Parameter("a", Beta(2., 2.))
+        let b = model.Parameter("b", Beta(2., 2.))
+        model.Deterministic("difference", 10. * (b - a)) |> ignore
+        model, Functions.Concat(a, b)
+
+    let rebuild (split: RefitSplit) =
+        let model, rates = separatePrior ()
+        let law (labels: int array) = Binomial(Functions.Gather(rates, ReadOnlySpan<int> labels))
+        split.Prepare(model, law (split.Training group), law (split.HeldOut group))
+
+    let showInfluence (fit: Posterior) (score: PredictiveScore) =
+        // Batches 09 and 11 each have five successes. Delete one batch per fit, keeping both processes.
+        let quantity = InfluenceTarget(target, "difference", "expected B-A per ten trials", groups)
+        let options = NutsOptions(7150UL, Chains = 4, Warmup = 500, Draws = 2000, TargetAcceptance = 0.8)
+        let report = score.Influence(fit, quantity, ReadOnlySpan [| "09"; "11" |], options, rebuild, workers = 2)
+        printfn "Influence | %s | seed | status | original k | warning | full | omitted | change" quantity.Scale
+        for row in report.Rows do
+            let attempt = row.Attempt
+            let original = attempt.Original
+            let result =
+                match row.Omitted with
+                | null -> "unavailable | unavailable"
+                | estimate -> sprintf "%.5f | %.5f" estimate.Mean row.Change.Value
+            printfn
+                "Omit %s | %s | %d | %O | %.4f | %O | %.5f | %s"
+                row.RowKey
+                (label batches[original.Unit])
+                attempt.Options.Seed
+                attempt.Status
+                original.ParetoK.Value
+                original.HasWarning
+                report.Full.Mean
+                result
+
     let examine name purpose priors seed maxDepth (builder: Model) =
         builder.IdentifyObservations target
         let model = builder.Compile()
@@ -142,6 +178,7 @@ let run assignment label =
                 first.Lower
                 first.Upper
                 pit[0]
+            if name = "separate" && purpose = "candidate" then showInfluence fit score
             Some score
 
     // Reuse seeds across assignments to isolate the change of labels. Fit fresh models each time.
@@ -163,14 +200,9 @@ let run assignment label =
         |> examine "varying" "candidate" "Beta(2,2) LogNormal(1,1)" 20UL 10
 
     let separateModel () =
-        bayes {
-            let! a = parameter "a" (Beta(2., 2.))
-            let! b = parameter "b" (Beta(2., 2.))
-            let! _ = deterministic "difference" (10. * (b - a))
-            let rates = Functions.Gather(Functions.Concat(a, b), ReadOnlySpan<int> group)
-            do! observeSuccesses "y" (Binomial rates) counts
-        }
-        |> build
+        let model, rates = separatePrior ()
+        model.Observe("y", Binomial(Functions.Gather(rates, ReadOnlySpan<int> group)), counts)
+        model
 
     // Deliberately limit the pilot to a single leapfrog step. Keep its failed diagnostic check visible.
     separateModel () |> examine "separate" "pilot" "2 x Beta(2,2)" 40UL 1 |> ignore

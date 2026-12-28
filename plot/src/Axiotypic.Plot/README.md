@@ -1,11 +1,11 @@
 # Axiotypic.Plot
 
-This library composes statistical figures from [Numerics][numerics] data and draws them for SVG. See the [paired
+This library composes statistical figures from [Numerics][numerics] data. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
 Use the bundled DejaVu Sans face or supply a text style. Load only trusted fonts. Labels use one horizontal line.
 The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
-[Axiotypic.Drawing.Raster][raster] for [pixels and PNG](#export-a-png).
+[Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the proposed C# and F#
 calls.
@@ -109,7 +109,7 @@ The new layer takes over the key, unless `WithKey` gave it one of its own.
 ## Arrange panels in a grid
 
 Give `Figure.Grid` a row count, a column count and panels from left to right, then top to bottom.
-Each panel keeps its own axes, units and legend. Here the bottom left cell is blank.
+By default each panel keeps its own axes, units and legend. Here the bottom left cell is blank.
 
 ```csharp
 using Axiotypic.Plot;
@@ -150,11 +150,62 @@ figure as `Figure.Single`. The figure title spans the page.
 
 `Panels` and `PanelKeys` skip blanks. Keys count cells from one, so the keys here are `panel-1`, `panel-2` and
 `panel-4`. The summary describes those panels in that order. After layout, `PanelLayout.Bounds` includes the
-labels and legend. `PlotArea`, `X` and `Y` use positions on the full page.
+labels and any local legend. `PlotArea`, `X` and `Y` use positions on the full page.
 
 Both ranges use the key `limits`. Calling `GetTable("limits")` or replacing that layer by key alone throws
 `ArgumentException`. `TryGetTable` returns false for an ambiguous key. Pass the panel key first to select a table
 or replace a layer with `figure.ReplaceLayer("panel-2", "limits", layer)` or `Figure.replaceLayerIn` in F#.
+
+### Compare panels on common axes
+
+Use `WithSharedX` and `WithSharedY` separately. In this example both panels cover days 0 through 4 and temperatures
+from 10 to 18. The two readings for each sensor still belong to their own panel.
+
+```csharp
+using Axiotypic.Plot;
+
+var first = Mark.Line(Column.Copy([0, 2]), Column.Copy([12, 16])).WithKey("sensor").WithTitle("Temperature");
+var second = Mark.Line(Column.Copy([1, 4]), Column.Copy([10, 18])).WithKey("sensor").WithTitle("Temperature");
+var figure = Figure.Grid(1, 2, Panel.Create(first), Panel.Create(second))
+    .WithSharedX().WithSharedY(AxisSharing.Row).WithSharedLegend();
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let sensor x y =
+    Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+    |> Mark.withKey "sensor"
+    |> Mark.withTitle "Temperature"
+    |> Panel.single
+
+let first = sensor [| 0; 2 |] [| 12; 16 |]
+let second = sensor [| 1; 4 |] [| 10; 18 |]
+
+let figure =
+    Figure.grid 1 2 [ Some first; Some second ]
+    |> Figure.withSharedX AxisSharing.Grid
+    |> Figure.withSharedY AxisSharing.Row
+    |> Figure.withSharedLegend true
+```
+
+Choose `AxisSharing.Row`, `Column` or `Grid` to share limits, ticks and margins within each row, each column or the
+whole grid. Use `Independent` to restore separate axes. A blank cell contributes nothing. A panel with no data or
+axis of its own inherits the scale. Each panel keeps its axis titles.
+
+Supply values in the same units. Number types may differ. Plot combines the observations before expanding a single
+value into a range. A fixed range on any panel applies to the group and can clip marks in other panels. All fixed
+ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
+same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
+
+`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
+an explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points
+in one sample. The title, color override, opacity and line width must agree. Untitled layers keep separate styles and
+have no entry. Pass `false` to restore local legends.
+
+`TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
+Conflicting directions, fixed ranges, series titles or styles give `InvalidData`.
 
 ## Check a figure before drawing it
 
@@ -207,13 +258,13 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
-| Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
-| No complete rows to draw | Keeps any declared categories and fixed limits. A linear axis with no limits of its own then has none. |
-| One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
+| Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
+| No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
+| One distinct value on a linear axis | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
 | A fixed axis that starts and ends at one value | Reports `InvalidData`. |
 
-A linear axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`, `double`, `NFloat`, `decimal`,
+A numeric axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`, `double`, `NFloat`, `decimal`,
 `NaInt<T>` and `NaFloat<T>`. It takes no other type, even one that implements `INumber<T>`, because a conversion might
 round it without saying so.
 
@@ -225,10 +276,63 @@ slope. Read them with `table.Values<double>("intercept")` and `table.Values<doub
 or a layer without a table, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
 instead. Both methods reject a null key.
 
+## Use a logarithmic or square-root axis
+
+Use a base-10 logarithm for positive values across orders of magnitude. Use a square root for nonnegative
+values such as counts. The doses 1, 10 and 100 are equally spaced, as are counts 0, 1, 4 and 9.
+The tick labels, summary and range table keep the original units.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
+var panel = Panel.Create(limits)
+    .WithX(Axis.Log10().WithTitle("Dose (mg)"))
+    .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let figure =
+    Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)")
+    |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count")
+    |> Figure.single
+```
+
+Pass a range to either C# factory to fix the limits. In F# use `Axis.log10Between` or `Axis.squareRootBetween`.
+Without a range, a single positive value *v* gets limits *v*/10 to 10*v* on a log axis and 0 to 4*v* on a
+square-root axis. A lone zero on a square-root axis gets 0 to 1. Missing rows still break lines and bands.
+
+`Prepare` reports `InvalidData` for a limit or complete row outside the scale's mathematical domain, even if
+fixed limits would clip the row. This includes zero on a log axis, so use a linear or square-root height axis
+for bars, counts and histograms. A histogram's horizontal axis places the bin edges. The bins and densities
+stay in data units. `Mark.FittedLine` requires linear axes and reports `AxisTypeMismatch` otherwise.
+To draw a curve, sample the fit at enough values and use `Mark.Line`.
+
+Logarithms and square roots use double precision. The two limits map exactly to the ends of the plot.
+`FromPosition<T>` rounds the inverse to the nearest value of the requested type, with ties to even.
+Extrapolating below the zero of a square-root scale throws `ArgumentOutOfRangeException`. Extrapolating
+more than 1,024 decades past a log limit throws `OverflowException`.
+
 ## Draw a figure
 
-`Layout` chooses the ticks and the margins for a page of one size. The result has a picture, which [Drawing][drawing]
-writes as SVG, and says where each value is on the page.
+Call `figure.WriteSvg(stream)` to draw a 640 by 480 page in DejaVu Sans at 12 logical units. The stream stays open.
+For another size or font, use `figure.Layout(size, style).WriteSvg(stream)`. Pass a culture after the style to
+localize the numeric tick labels.
+
+If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
+For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
+
+`figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
+ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
+The example uses `TryLayout` to inspect problems and locate a point on the page.
 
 ```csharp
 using Axiotypic;
@@ -244,7 +348,7 @@ var style = new TextStyle(DejaVuSans.Regular, 12);
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
 {
     using var file = File.Create("dose.svg");
-    SvgWriter.Write(layout.Picture, file);
+    layout.WriteSvg(file);
 
     // A dose of 1 is a tenth of the way across the plot area.
     var place = layout.Panels[0];
@@ -279,7 +383,7 @@ let style = TextStyle(DejaVuSans.Regular, 12.)
 match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 | Ok layout ->
     use file = File.Create "dose.svg"
-    SvgWriter.Write(layout.Picture, file)
+    layout.WriteSvg(file)
 
     // A dose of 1 is a tenth of the way across the plot area.
     let place = layout.Panels[0]
@@ -301,8 +405,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   declines as Arabic script. It also declines the negative sign of many of them. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
   `NegativeSign` replaced.
-- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11. Each one is calculated
-  without rounding, so every platform gets the same ticks.
+- **Ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
+  A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
 - **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
   when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
   reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
@@ -310,8 +414,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
-  rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
+- **Positions.** `ToPosition` takes any supported number type. On a linear axis it calculates the fraction of the axis
+  exactly, then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
   position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
   to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
   direction without changing the limits.
@@ -319,55 +423,56 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 ## Export a PNG
 
-Add the `Axiotypic.Drawing.Raster` package to the application. Reuse the `layout` from the successful branch
+Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
 of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from the 640 × 480 page, keeping
 the same ticks, labels and margins.
 
 ```csharp
-using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot.Raster;
 
 static void WritePng(PlotLayout layout)
 {
     using var png = File.Create("dose.png");
-    PngWriter.Write(layout.Picture, png, scale: 2);
+    layout.WritePng(png, scale: 2);
 }
 ```
 
 ```fsharp
-open Axiotypic.Drawing.Raster
+open Axiotypic.Plot.Raster
 
 let writePng (layout: PlotLayout) =
     use png = File.Create "dose.png"
-    PngWriter.Write(layout.Picture, png, scale = 2.)
+    layout.WritePng(png, scale = 2.)
 ```
 
-`PngWriter.Write` leaves the stream open. For pixels in memory, call `Rasterizer.Render(layout.Picture)` and
-dispose the bitmap after reading its rows. [Raster][raster] also accepts a caller-owned buffer. For interactive
-figures in the browser, use SVG to avoid rendering a dense bitmap on the UI thread.
+`WritePng` leaves the stream open. For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
+reading its rows. For one output at the default page size, call `figure.WritePng(stream)` or `figure.ToBitmap()`.
+[Drawing.Raster][raster] also accepts a caller-owned buffer. For interactive figures in the browser, use SVG to
+avoid rendering a dense bitmap on the UI thread.
 
 ## Count observations and draw intervals
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
 the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
-total area is one.
+total area is one. Prepare once to read the counts and draw the bars with the [style above](#draw-a-figure).
 
 ```csharp
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 double[] values = [0, 1, 1, 2, 4];
 double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
-var counts = figure.Prepare().GetTable("heights").Values<int>("count");
+var prepared = figure.Prepare();
+var counts = prepared.GetTable("heights").Values<int>("count");
+var layout = prepared.Layout(new SizeD(640, 480), style);
 using var output = File.Create("heights.svg");
-PlotSvg.Write(figure, output);
+layout.WriteSvg(output);
 ```
 
 ```fsharp
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let bins = Bins.edges [| 0.; 1.; 4. |]
 let figure =
@@ -378,11 +483,13 @@ let figure =
     |> Figure.single
     |> Figure.withTitle "Heights"
 
-let counts = (Figure.prepare figure).GetTable("heights").Values<int>("count")
+let prepared = Figure.prepare figure
+let counts = prepared.GetTable("heights").Values<int>("count")
+let layout = prepared.Layout(SizeD(640., 480.), style)
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"
-    PlotSvg.Write(figure, output)
+    layout.WriteSvg(output)
 
 writeHistogram ()
 ```
@@ -396,7 +503,7 @@ falls inside the edges, the table has no columns or source groups. The lists of 
 appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
 `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists them in `OmittedRows`.
 
-Use `Mark.Bars` for one numeric height per category. Heights need a linear axis and start at zero. If a nonzero
+Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
@@ -449,13 +556,13 @@ Plot multiplies the color's alpha by the opacity and rounds to the nearest byte,
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
 raster output use the same recorded picture.
 
-Layers with the same nonblank title are one series. Layers in a series with the same settings share a legend entry.
+In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an entry.
 Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
 distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
 the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers count toward the six but are
 not checked.
 
-Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
+Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category
 labels and uses the layer key when there is no title. In the SVG title and generated summary, characters that XML
 cannot represent become U+FFFD. An explicit description must already be valid XML text.
@@ -720,5 +827,6 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
 [drawing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
+[plot.raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.Raster/README.md
 [typography]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md
 [plot.fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.FSharp/README.md
