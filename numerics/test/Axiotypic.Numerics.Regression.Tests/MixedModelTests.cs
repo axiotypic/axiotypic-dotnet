@@ -818,6 +818,76 @@ public sealed partial class MixedModelTests
         Assert.Equal(19, test.DegreesOfFreedom, 6);
     }
 
+    [Theory]
+    [InlineData(new[] { 0, 0, 0, 1, 1, 1, 2, 2, 2 }, new[] { -1, -3, 1 }, false)]
+    [InlineData(new[] { 0, 0, 0, 0, 1, 1, 1, 2, 2, 2 }, new[] { -3, 3, 0 }, true)]
+    public void PopulationColumnsThatFitEveryGroupMeanLeaveNoSmallSampleInference(int[] keys, int[] groupValues, bool covariate)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(groupValues);
+        // The intercept, x and arm fit the means of the three groups exactly, so the likelihood is the same for every group
+        // variance. Rounding leaves about 1e-33 of its information. In the first design the adjusted covariance is then not
+        // positive definite. In the second it can be, with a variance of about 1e16 in place of 1.
+        double[] scores = [2, 2, 9, 7, 4, 7, 8, 12, 11, 5];
+        var columns = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", keys.Select(g => (double)groupValues[g]).ToArray())
+            .Continuous("arm", keys.Select(g => g == 1 ? 1.0 : 0.0).ToArray());
+        var design = (covariate ? columns.Continuous("within", keys.Select((_, i) => i % 3.0).ToArray()) : columns).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(scores.AsSpan()[..keys.Length]), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder(keys.Length).Intercept().Build());
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            var last = fit.Schema.Columns.Count - 1;
+            Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(last));
+            var error = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger.GetCoefficientTest(last));
+            Assert.Equal("The REML variance components are not identifiable.", error.Message);
+
+            // A file can hold the fit. A loaded copy gives the same reason.
+            using var stream = new MemoryStream();
+            fit.Save(stream, includeKenwardRoger: true);
+            stream.Position = 0;
+            var loaded = Load(stream);
+            Assert.Equal(error.Message, Assert.Throws<InvalidOperationException>(() => loaded.KenwardRoger).Message);
+        }
+    }
+
+    [Fact]
+    public void AContrastWithAlmostNoDegreesOfFreedomHasNoSmallSampleTest()
+    {
+        // Within the groups x varies little, so the population design takes up nearly all differences between them. The definitions
+        // of both methods give 0.00694, 0.00837 and 0.00716 degrees of freedom for the coefficients, and Kenward and Roger's
+        // gives 0.00418 for x and arm together (mpmath, 50 digits, from the whole covariance matrix of the scores). The t and F
+        // distributions start at 0.01.
+        int[] keys = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [2.0, 3, 2, 1, 2, 3, -3, -3, -3])
+            .Continuous("arm", keys.Select(g => g == 1 ? 1.0 : 0.0).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([6d, 6, 0, 13, 11, 12, 12, 17, 10]), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder(keys.Length).Intercept().Build());
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[1]), Contrast.ForColumn(fit.Schema.Columns[2])).EqualTo();
+            Refused(() => fit.KenwardRoger.WaldTest(both));
+            for (var i = 0; i < 3; i++)
+            {
+                var single = Contrast.ForColumn(fit.Schema.Columns[i]);
+                Refused(() => fit.KenwardRoger.TTest(single.EqualTo()));
+                Refused(() => fit.KenwardRoger.WaldTest(single.EqualTo()));
+                Refused(() => fit.TTest(single.EqualTo()));
+                Refused(() => fit.WaldTest(single.EqualTo()));
+                Refused(() => fit.Estimate(single)[0]);
+            }
+        }
+
+        static void Refused(Func<object> test) => Assert.Contains("degrees of freedom",
+            Assert.Throws<InvalidOperationException>(test).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void KenwardRogerRejectsInvalidHypothesesAndOtherMethods()
     {

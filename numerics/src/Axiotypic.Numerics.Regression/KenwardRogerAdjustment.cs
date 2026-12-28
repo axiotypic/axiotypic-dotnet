@@ -94,6 +94,11 @@ public sealed partial class KenwardRogerInference
             }
         }
 
+        if (HasOnlyRounding(components, information, s))
+        {
+            return new(SmallSampleProblem.Unidentified);
+        }
+
         if (InvertInformation(information, s) is not { } weights)
         {
             return new(SmallSampleProblem.Unidentified);
@@ -138,9 +143,15 @@ public sealed partial class KenwardRogerInference
             }
         }
 
-        // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A.
+        // With the Cholesky factor K of the middle matrix, B K is a factor of Phi_A. The adjustment only adds to the
+        // identity, so the matrix has a factor unless the components are so poorly identified that rounding decides.
         Symmetrize(middle, p);
-        var lower = CholeskyFactorization.Create(new ReadOnlyTensorSpan<double>(middle, [p, p])).CopyL();
+        if (!CholeskyFactorization.TryCreate(new ReadOnlyTensorSpan<double>(middle, [p, p]), out var factorization))
+        {
+            return new(SmallSampleProblem.Unidentified);
+        }
+
+        var lower = factorization.CopyL();
         var root = fit.CovarianceFactor.Span;
         var factor = new double[middle.Length];
         for (var i = 0; i < p; i++)
@@ -153,6 +164,24 @@ public sealed partial class KenwardRogerInference
         }
 
         return new(new KenwardRogerSummary(p, components.Length, CoefficientFactor.GetCovariance(factor, p), factor, derivatives, weights));
+    }
+
+    // The entries of A come from a subtraction from 1, so each has an absolute error of about 1e-16. If the data say nothing about a
+    // variance, only that error is left in its trace. InvertInformation cannot tell, because it scales the diagonal to 1. The limit
+    // is 1e-10 for each group. Fits of ordinary designs with a variance close to zero left 3e-8 or more for each group.
+    private static bool HasOnlyRounding((int Row, int Column)[][] components, double[] information, int s)
+    {
+        for (var i = 0; i < components.Length; i++)
+        {
+            // The last column has half the trace of A for each component.
+            var (row, column) = components[i][0];
+            if (row == column && !(2 * information[i * s + s - 1] > 1e-10 * components[i].Length))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void AddOuterProduct(Span<double> matrix, double[] h, int p, int r, int c)
