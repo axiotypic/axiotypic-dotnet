@@ -522,10 +522,11 @@ public sealed partial class MixedModelTests
     public void SmallSampleInferenceRejectsMoreParametersThanMoments(MixedModelMethod method)
     {
         // Two rows per group have two variances and a covariance. An unstructured intercept and
-        // slope with a residual variance have four parameters, so no response can identify them.
+        // slope with a residual variance have four parameters, so no response can identify them. With less noise, equal
+        // maxima reach from the interior to the boundary, and the search ends at the boundary.
         var keys = Enumerable.Range(0, 24).Select(i => i / 2).ToArray();
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", keys.Select((_, i) => i % 2.0).ToArray()).Build();
-        RejectsEveryResponse(method, seed => ResponseByGroup(keys, seed, 0.5, design), y =>
+        RejectsEveryResponse(method, seed => ResponseByGroup(keys, seed, 8, design), y =>
             new RegressionSpec(design, y, Link.Identity).WithVarying(Groups(keys), design));
     }
 
@@ -584,7 +585,7 @@ public sealed partial class MixedModelTests
     public void FitTooFarFromTheMaximumAsksForASmallerTolerance()
     {
         // The information is indefinite at the loose fit, although the model is identified.
-        var spec = NestedParts(2, 1e-4);
+        var spec = NestedParts(408, 1e-4);
         var error = Assert.Throws<InvalidOperationException>(() => Fit(spec, tolerance: 0.1).GetFitOrThrow().GetCoefficientTest(0));
         Assert.Contains("smaller tolerance", error.Message, StringComparison.Ordinal);
         Assert.Equal(7, Fit(spec).GetFitOrThrow().GetCoefficientTest(0).DegreesOfFreedom, 1e-4);
@@ -599,8 +600,7 @@ public sealed partial class MixedModelTests
     {
         ArgumentNullException.ThrowIfNull(seeds);
         // Every group has the same nested layout, so the intercept is the mean of eight independent values.
-        // The likelihood is flat near a zero group variance, and these fits stop many orders of magnitude
-        // below its maximum.
+        // The likelihood is flat near a zero group variance, and the loose fits stop well below its maximum.
         foreach (var seed in seeds)
         {
             var fit = Fit(NestedParts((ulong)seed, 0.01), method, tolerance: tolerance).GetFitOrThrow();

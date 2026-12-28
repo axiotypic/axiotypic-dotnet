@@ -1242,10 +1242,15 @@ The solver factors the population design as `X = QR`, works with the
 of `Q` and transforms the estimates and their covariance back. This preserves precision when
 predictors lie far from zero, such as a calendar year and its square, or are strongly correlated.
 
-Both paths use L-BFGS-B with nonnegative factor diagonals. For each local predictor column, the optimizer multiplies
-the corresponding row of the covariance factor by the column's largest absolute value. For count models it also searches
-over the coefficients of `Q`, each multiplied by the largest absolute value in its column. This keeps a change of
-measurement units from shrinking the gradient enough to trigger early convergence.
+Both paths use L-BFGS-B to search over a triangular factor `L` of each group covariance `S = LL'`, with nonnegative
+diagonals. The solver also factors the local design of an unstructured block as `Z = QR` and searches for the
+covariance `RSR'` of the effects of `Q`. This is the same model, so you need not center a predictor to fit an intercept
+and a slope that vary together. The estimates and the group modes use the original columns.
+
+For each local column, the optimizer multiplies the corresponding row of the covariance factor by the column's largest
+absolute value. For count models it also searches over the coefficients of the population `Q`, each multiplied by the
+largest absolute value in its column. This keeps a change of measurement units from shrinking the gradient enough to
+trigger early convergence.
 
 The likelihood depends on relative changes of a very large factor, so its gradient can meet an absolute tolerance
 too early. When a search converges, the solver multiplies each derivative by the scaled diagonal of its row. If a
@@ -1256,6 +1261,12 @@ coordinates. Estimates, covariance matrices and group modes use the original uni
 A search also stops when a factor is within the tolerance of zero, whatever its derivative. The
 solver applies the same check there and searches again in smaller units if the product exceeds
 0.1. Those units work only for tolerances up to 0.2, so `Fit` treats a larger `tolerance` as 0.2.
+
+A search can also stop at a singular covariance that is not a maximum. A zero column of `L` has a zero derivative, even
+if a larger variance in some direction would improve the fit. So when a scaled diagonal is below `1e-4`, the solver
+takes the derivative of the negative log likelihood with respect to `S`. At a maximum of the likelihood, this matrix has
+no negative eigenvalue. If it has one, the solver adds variance in the direction of its eigenvector. If the likelihood
+improves, it searches again from there. Each of these restarts counts as an iteration.
 
 Rounding error in the likelihood can hide its last improvements and stop the line search. The
 solver then continues from the same point and
@@ -1305,9 +1316,11 @@ at a ratio of 100,000. More than half returned `NotConverged` at a ratio of a mi
 - Missing rows, rank failures, separation and non-convergence give
   [a reason instead of a fit](#handle-a-failed-fit). The solver requires at least two observed groups per block.
 - Check `Iterations` and `ProjectedGradientNorm` against the chosen work limit and tolerance.
-  Convergence is a local criterion. It cannot establish that all variance components are identifiable.
-- `IsSingular` flags a factor diagonal whose product with the largest absolute local predictor value is below `1e-4`,
-  relative to residual scale for Gaussian models. Zero variance is a valid boundary estimate.
+  Convergence is a local criterion. It cannot establish that all variance components are identifiable, or that the
+  likelihood has no higher maximum elsewhere.
+- `IsSingular` flags a factor diagonal whose product with the largest absolute value in its local column is below
+  `1e-4`, relative to residual scale for Gaussian models. For an unstructured block these are the columns of `Q`, so the
+  flag does not depend on the origin of a predictor. Zero variance is a valid boundary estimate.
 - The [tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
   include closed-form balanced designs and independent
   [R fixtures](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)

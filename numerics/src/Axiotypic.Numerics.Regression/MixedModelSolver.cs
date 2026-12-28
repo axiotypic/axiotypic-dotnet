@@ -47,7 +47,7 @@ internal sealed class MixedModelSolver
         _method = method;
         _counts = method is MixedModelMethod.Laplace or MixedModelMethod.AdaptiveQuadrature;
         _order = order;
-        _design = new(spec, factorization);
+        _design = new(spec, factorization, orthonormal: true);
         cancellation.Check();
         _n = spec.Design.RowCount;
         _p = spec.Design.ColumnCount;
@@ -100,7 +100,7 @@ internal sealed class MixedModelSolver
         Array.Fill(lower, double.NegativeInfinity);
         Array.Fill(upper, double.PositiveInfinity);
 
-        // Optimize q = s * theta, where s is the largest absolute predictor value.
+        // Optimize q = s * theta, where s is the largest absolute value in the local column.
         // This makes steps, the initial factor diagonal (0.5), and projected gradients
         // independent of column units. The zero lower bounds are unchanged. The population
         // coefficients of a count model follow, in orthonormal coordinates of their design.
@@ -159,15 +159,13 @@ internal sealed class MixedModelSolver
                 value = Objective(point, gradient);
             }
 
-            // At a zero scale the derivative in factor coordinates can vanish even at a local maximum.
-            // Probe each active bound and restart inside the box only on a genuine decrease.
             if (!search.Converged)
             {
                 break;
             }
 
             var rescaled = TryRescale(point, scales, gradient, tolerance);
-            if (!rescaled && !TryInterior(value, lower, point, gradient, Objective))
+            if (!rescaled && !TryInterior(value, point, scales, gradient, Objective))
             {
                 break;
             }
@@ -184,7 +182,8 @@ internal sealed class MixedModelSolver
                 }
             }
 
-            if (iterations >= maxIterations)
+            // Leaving a saddle is a step too. The next search may take none, so count it to limit the repeats.
+            if (iterations >= maxIterations || (!rescaled && ++iterations >= maxIterations))
             {
                 return new NotConverged(iterations) { ProjectedGradientNorm = search.ProjectedGradientNorm };
             }
@@ -208,7 +207,7 @@ internal sealed class MixedModelSolver
                 var effects = _design.Effects(parameters, _u, _dispersion);
                 var estimates = new MixedEstimates(_spec.Design.Schema.BindCoefficients(Coefficients()), covariance, root,
                     _dispersion, -value, effects, _design.Factorization);
-                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, parameters[.._design.ParameterCount]);
+                return new MixedModelFit(_spec, _method, _order, iterations, norm, estimates, _design.RestoreFactors(parameters));
             }
             catch (NumericsArgumentException)
             {
@@ -247,19 +246,6 @@ internal sealed class MixedModelSolver
         };
     }
 
-    // Reuse the fitting criterion and its exact gradient for local curvature calculations.
-    internal double[] Profile(ReadOnlySpan<double> point, Span<double> gradient)
-    {
-        if (!double.IsFinite(Evaluate(point, gradient)))
-        {
-            throw new InvalidOperationException("Could not evaluate the Gaussian likelihood around the optimum.");
-        }
-
-        return PopulationCovariance(PopulationRoot());
-    }
-
-    internal double ColumnMagnitude(int parameter) => _design.ColumnMagnitude(parameter);
-
     // The likelihood depends on relative changes of a large factor, so its gradient can fall below the
     // tolerance well before the maximum. A search also stops at any gradient once a factor is within the
     // tolerance of its zero bound. Continue while the derivative with respect to a relative change exceeds
@@ -290,27 +276,69 @@ internal sealed class MixedModelSolver
         return early;
     }
 
-    private bool TryInterior(double value, double[] lower, double[] point, double[] gradient, ObjectiveGradient objective)
+    // A search in the factor L of a group covariance S = L L' can stop at a saddle. If a column of L is zero, so is its
+    // derivative, whatever a change of S would do. At a minimum over all covariances, the derivative of the objective with
+    // respect to S has no negative eigenvalue. If it has one, with eigenvector v, restart from S + t^2 v v'. This moves the
+    // variances and the covariances together, which matters where no variance alone gives a lower value.
+    private bool TryInterior(double value, double[] point, double[] scales, double[] gradient, ObjectiveGradient objective)
     {
-        for (var j = 0; j < _design.ParameterCount; j++)
+        // Work in local predictor units. A search can change the units of the parameters.
+        var units = new double[_design.ParameterCount];
+        var factor = new double[units.Length];
+        var boundary = false;
+        for (var j = 0; j < units.Length; j++)
         {
-            if (lower[j] == 0 && point[j] == 0)
+            units[j] = scales[j] / _design.ColumnMagnitude(j);
+            factor[j] = point[j] / units[j];
+            boundary |= _design.Diagonal(j) == j && factor[j] < MixedDesign.SingularFactor;
+        }
+
+        if (!boundary)
+        {
+            return false;
+        }
+
+        // The gradient determines the derivative with respect to S only if L is nonsingular, so take it at S + d^2 I with
+        // d = 1e-8. Rotations keep the relative precision of the small columns, so d can be negligible.
+        var origin = point.ToArray();
+        var nonsingular = factor.ToArray();
+        foreach (var (first, order) in _design.FactorBlocks)
+        {
+            for (var k = 0; k < order; k++)
             {
-                // Probe in local predictor units and shrink to avoid stepping past a
-                // narrow minimum. At a zero factor the variance changes quadratically.
-                for (var step = 0.01; step >= 1e-8; step *= 0.1)
+                var axis = new double[order];
+                axis[k] = 1e-8;
+                MixedDesign.AddOuterProduct(nonsingular.AsSpan(first), axis);
+            }
+        }
+
+        TensorPrimitives.Multiply<double>(nonsingular, units, point.AsSpan(0, units.Length));
+        if (double.IsFinite(objective(point, gradient)))
+        {
+            var derivative = new double[units.Length];
+            TensorPrimitives.Multiply<double>(gradient.AsSpan(0, units.Length), units, derivative);
+            foreach (var (first, order) in _design.FactorBlocks)
+            {
+                var (slope, direction) = MixedDesign.SteepestVariance(nonsingular.AsSpan(first), derivative.AsSpan(first), order);
+
+                // For a small t, the objective changes by t^2 times the eigenvalue. Start where that predicts a gain of one,
+                // which suits any units and group sizes, and shrink the step to avoid passing a narrow minimum. A gain below
+                // 1e-6 is negligible for inference.
+                for (var gain = 1.0; gain > 1e-7 && slope < 0; gain *= 0.01)
                 {
-                    point[j] = step;
-                    if (objective(point, gradient) < value - 1e-12 * (1 + Math.Abs(value)))
+                    var moved = factor.ToArray();
+                    var step = Math.Sqrt(gain / -slope);
+                    MixedDesign.AddOuterProduct(moved.AsSpan(first), [.. direction.Select(v => step * v)]);
+                    TensorPrimitives.Multiply<double>(moved, units, point.AsSpan(0, units.Length));
+                    if (objective(point, gradient) < value - 0.1 * gain)
                     {
                         return true;
                     }
                 }
-
-                point[j] = 0;
             }
         }
 
+        origin.CopyTo(point, 0);
         return false;
     }
 
