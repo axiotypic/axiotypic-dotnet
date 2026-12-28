@@ -14,8 +14,8 @@ namespace Axiotypic.Content;
 /// </summary>
 internal static partial class MarkdownText
 {
-    // GitHub looks for names and email addresses after it has removed the backslashes, and Pandoc looks for tasks then. A comment
-    // keeps the parts of one apart.
+    // GitHub looks for names, addresses and emoji after it has removed the backslashes, and Pandoc looks for tasks then. A
+    // comment keeps the parts of one apart.
     private const string Nothing = "<!-- -->";
 
     // No name of a character in HTML is longer. See https://html.spec.whatwg.org/multipage/named-characters.html.
@@ -184,7 +184,7 @@ internal static partial class MarkdownText
             _ = written.Append(character);
 
             // A comment would show in the description of an image.
-            if ((character is '@' && place is not MarkdownPlace.Description && char.IsAsciiLetterOrDigit(At(text, index + 1)))
+            if ((place is not MarkdownPlace.Description && IsFoundWithoutBackslash(text, index))
                 || (index is 0 && edges.HasFlag(Edges.Line) && IsTask(text)))
             {
                 _ = written.Append(Nothing);
@@ -216,6 +216,15 @@ internal static partial class MarkdownText
             _ => false,
         };
     }
+
+    /// <summary>Whether GitHub makes a link or a picture from the text around this character even if it has a backslash.</summary>
+    private static bool IsFoundWithoutBackslash(string text, int index) => text[index] switch
+    {
+        '@' => char.IsAsciiLetterOrDigit(At(text, index + 1)),
+        ':' => (At(text, index + 1) is '/' && At(text, index + 2) is '/') || IsEmoji(text, index),
+        '.' => EndsWith(text, index, "www"),
+        _ => false,
+    };
 
     /// <summary>The character there, or a null character beyond the ends. The text has none, because each shows as an escape.</summary>
     private static char At(string text, int index) => (uint)index < (uint)text.Length ? text[index] : '\0';

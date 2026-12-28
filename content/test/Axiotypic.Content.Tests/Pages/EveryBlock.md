@@ -69,8 +69,8 @@ Each value below shows as plain text, first in a list and then in a table.
 
 - \<script>alert(1)\</script> and \<b>not bold\</b>
 - It costs \$5 or \$6, H\~2\~O is not x\^2\^, and \~\~nothing is struck out\~\~
-- \:smile: is not a picture, and 12:30:45 is a time
-- https\://example.com/ and www\.example.com are not links, and nor is name\@<!-- -->example.com
+- \:<!-- -->smile: is not a picture, and 12:30:45 is a time
+- https\:<!-- -->//example.com/ and www\.<!-- -->example.com are not links, and nor is name\@<!-- -->example.com
 - \@<!-- -->name is not a person, #1 is not an issue, and \[\^1\] is not a footnote
 - \{\{< env HOME >}} is not the name of a directory
 - \"Straight\" quotes, two dashes \-\- and three dots\...
@@ -83,8 +83,8 @@ Each value below shows as plain text, first in a list and then in a table.
 | --- | --- |
 | \<script>alert(1)\</script> and \<b>not bold\</b> | `<script>alert(1)</script> and <b>not bold</b>` |
 | It costs \$5 or \$6, H\~2\~O is not x\^2\^, and \~\~nothing is struck out\~\~ | `It costs $5 or $6, H~2~O is not x^2^, and ~~nothing is struck out~~` |
-| \:smile: is not a picture, and 12:30:45 is a time | `:smile: is not a picture, and 12:30:45 is a time` |
-| https\://example.com/ and www\.example.com are not links, and nor is name\@<!-- -->example.com | `https://example.com/ and www.example.com are not links, and nor is name@example.com` |
+| \:<!-- -->smile: is not a picture, and 12:30:45 is a time | `:smile: is not a picture, and 12:30:45 is a time` |
+| https\:<!-- -->//example.com/ and www\.<!-- -->example.com are not links, and nor is name\@<!-- -->example.com | `https://example.com/ and www.example.com are not links, and nor is name@example.com` |
 | \@<!-- -->name is not a person, #1 is not an issue, and \[\^1\] is not a footnote | `@name is not a person, #1 is not an issue, and [^1] is not a footnote` |
 | \{\{< env HOME >}} is not the name of a directory | <code>\{\{< env HOME >}} is not the name of a directory</code> |
 | \"Straight\" quotes, two dashes \-\- and three dots\... | `"Straight" quotes, two dashes -- and three dots...` |
