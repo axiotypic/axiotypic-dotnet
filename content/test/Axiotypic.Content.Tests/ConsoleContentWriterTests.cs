@@ -190,6 +190,49 @@ public sealed partial class ConsoleContentWriterTests
         Assert.Equal(TextContentWriter.Render(table), Write(RichContent.Create(table), new()));
     }
 
+    [Theory]
+    [InlineData(1, "1 ...", "5 of 6 columns are not shown.")]
+    [InlineData(2, "1 ... 6", "4 of 6 columns are not shown.")]
+    [InlineData(5, "1 2 3 ... 5 6", "1 of 6 columns is not shown.")]
+    [InlineData(6, "1 2 3 4 5 6", null)]
+    [InlineData(null, "1 2 3 4 5 6", null)]
+    public void EveryWriterKeepsToTheMostColumns(int? most, string headings, string? note)
+    {
+        var options = new ContentOptions { MaxColumns = most };
+        var table = Numbered(6);
+
+        var text = TextContentWriter.Render(table, options);
+
+        var lines = text.Split('\n');
+        Assert.Equal(headings, string.Join(' ', lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        Assert.Equal(note ?? "", lines[^2] is var last && last.EndsWith("shown.", StringComparison.Ordinal) ? last : "");
+        Assert.Equal(text, Write(RichContent.Create(table), new() { Width = 200 }, options));
+
+        // A table without the mark keeps every column.
+        var all = TextContentWriter.Render(new TableBlock(table) { CanDropColumns = false }, options);
+        Assert.Equal(TextContentWriter.Render(table, new() { MaxColumns = null }), all);
+    }
+
+    [Theory]
+    [InlineData(100, 200, "100 of 200 columns are not shown.")]
+    [InlineData(40, 200, "do not fit and are not shown.")]
+    public void ATerminalAppliesTheLimitAndItsWidthInOneNote(int most, int columns, string note)
+    {
+        // The headings of 100 columns take fewer than 600 characters, and those of 40 take more than 60.
+        var text = Write(RichContent.Create(Numbered(columns)), new() { Width = most is 100 ? 600 : 60 }, new() { MaxColumns = most });
+
+        Assert.Contains(note, text.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Single(text.Split("not shown."), part => part.Contains("...", StringComparison.Ordinal));
+        AssertFits(most is 100 ? 600 : 60, text);
+    }
+
+    private static TableBlock Numbered(int columns) => new(
+        Enumerable.Range(1, columns).Select(number => new TableHeading($"{number}")),
+        [Enumerable.Range(1, columns).Select(number => (RichText)$"{number}")])
+    {
+        CanDropColumns = true,
+    };
+
     [Trait("Tier", "Slow")]
     [Fact]
     public void NoEscapeCharacterOfAValueReachesTheTerminal()
@@ -306,10 +349,10 @@ public sealed partial class ConsoleContentWriterTests
     public void AMissingTerminalIsRefused() =>
         Assert.Throws<ArgumentNullException>("value", () => new ConsoleContentWriter(TextWriter.Null) { Terminal = null! });
 
-    private static string Write(RichContent content, TerminalSettings terminal)
+    private static string Write(RichContent content, TerminalSettings terminal, ContentOptions? options = null)
     {
         using var output = new StringWriter { NewLine = "\n" };
-        using (var page = new ConsoleContentWriter(output) { Terminal = terminal })
+        using (var page = new ConsoleContentWriter(output, options) { Terminal = terminal })
         {
             page.Write(content);
         }

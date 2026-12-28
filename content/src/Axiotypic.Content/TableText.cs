@@ -29,9 +29,9 @@ internal static class TableText
         else
         {
             var widths = ColumnWidths(table);
-            if (width is { } available && table.DroppedColumns is { } describe)
+            if (table.DroppedColumns is { } describe)
             {
-                (table, widths) = DropColumns(table, widths, available, describe);
+                (table, widths) = DropColumns(table, widths, width ?? int.MaxValue, describe);
             }
 
             WriteRows(table, output, widths, width);
@@ -63,19 +63,21 @@ internal static class TableText
     }
 
     /// <summary>
-    /// Leaves out columns from the middle if the table is too wide even when its wide columns wrap. It always keeps the first.
+    /// Leaves out columns from the middle if there are too many, or if the table is too wide even when its wide columns wrap. It
+    /// always keeps the first.
     /// </summary>
     private static (TextTable Table, int[] Widths) DropColumns(
-        TextTable table, int[] widths, int available, Func<int, int, StyledText> describe)
+        TextTable table, int[] widths, int available, Func<int, int, bool, StyledText> describe)
     {
-        if (widths.Length is 1 || widths.Sum(Least) - Gap <= available)
+        if (widths.Length is 1 || (widths.Length <= table.MostColumns && widths.Sum(Least) - Gap <= available))
         {
             return (table, widths);
         }
 
         // Keep as many as fit beside the mark, and take them from the two ends in turn.
         var (first, last) = (1, 0);
-        for (var used = Least(widths[0]) + Gone.Length; first + last < widths.Length - 1;)
+        var most = Math.Min(widths.Length - 1, table.MostColumns);
+        for (var used = Least(widths[0]) + Gone.Length; first + last < most;)
         {
             var isLast = first > last;
             used += Least(widths[isLast ? widths.Length - 1 - last : first]);
@@ -93,7 +95,7 @@ internal static class TableText
                 Headings = Keep<StyledText>(table.Headings, Gone),
                 AlignsEnd = Keep(table.AlignsEnd, false),
                 Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, Gone))],
-                Notes = [.. table.Notes, describe(widths.Length - first - last, widths.Length)],
+                Notes = [.. table.Notes, describe(widths.Length - first - last, widths.Length, first + last < table.MostColumns)],
             },
             Keep(widths, Gone.Length));
 

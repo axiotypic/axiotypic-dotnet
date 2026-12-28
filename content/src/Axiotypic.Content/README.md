@@ -58,8 +58,8 @@ page.Write summary
   is no color.
 - **Width.** Each line fits the terminal. Long text wraps, and so do the widest columns of a table. No column gets
   narrower than 10 characters, so a table with many columns can still be too wide.
-- **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out columns from the middle and
-  says how many.
+- **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out more columns from the middle
+  and says how many.
 - **Other output.** If the output is redirected, or is not `Console.Out`, the text is the same as from
   `TextContentWriter`. If a console on Windows refuses escape sequences, the lines still wrap but have no styles.
 - **A browser** has no terminal. The compiler reports a call to this writer from code for the browser.
@@ -141,6 +141,9 @@ page.Write(TableBlock(table, Title = "Doses"))
   changed a number, the table says so. Set `Format` on a column, or `MaxDigits` in the options, to choose. A number in a
   sentence keeps all its digits unless you give a format, because a sentence has no place for the note.
 - **Empty cells.** A `null` leaves the cell empty.
+- **Many columns.** Every column shows, unless you set `CanDropColumns` on the table. A writer then shows at most 100,
+  leaves out the others from the middle and says how many. `MaxColumns` in the options changes the limit, and `null`
+  removes it. The table of a data frame has `CanDropColumns`.
 
 ## Change how a type looks
 
