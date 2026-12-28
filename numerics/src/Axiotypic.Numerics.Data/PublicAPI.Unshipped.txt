@@ -9,6 +9,7 @@ Axiotypic.Numerics.Data.FrameImportIssue.InputColumn.get -> int?
 Axiotypic.Numerics.Data.FrameImportIssue.Reason.get -> Axiotypic.Numerics.Data.FrameImportReason
 Axiotypic.Numerics.Data.FrameImportIssue.RecordIndex.get -> int
 Axiotypic.Numerics.Data.FrameImportIssue.Source.get -> string!
+Axiotypic.Numerics.Data.FrameImportIssue.StartLine.get -> long?
 Axiotypic.Numerics.Data.FrameImportOptions
 Axiotypic.Numerics.Data.FrameImportOptions.FrameImportOptions() -> void
 Axiotypic.Numerics.Data.FrameImportOptions.MaxColumns.get -> int
@@ -27,6 +28,7 @@ Axiotypic.Numerics.Data.FrameImportReason.InvalidFormat = 1 -> Axiotypic.Numeric
 Axiotypic.Numerics.Data.FrameImportReason.Missing = 0 -> Axiotypic.Numerics.Data.FrameImportReason
 Axiotypic.Numerics.Data.FrameImportReason.OutOfRange = 2 -> Axiotypic.Numerics.Data.FrameImportReason
 Axiotypic.Numerics.Data.FrameImportReason.UnknownCategory = 3 -> Axiotypic.Numerics.Data.FrameImportReason
+Axiotypic.Numerics.Data.FrameImportReason.WrongFieldCount = 5 -> Axiotypic.Numerics.Data.FrameImportReason
 Axiotypic.Numerics.Data.FrameImportResult
 Axiotypic.Numerics.Data.FrameImportResult.AcceptedCount.get -> int
 Axiotypic.Numerics.Data.FrameImportResult.CountsByReason.get -> System.Collections.Generic.IReadOnlyDictionary<Axiotypic.Numerics.Data.FrameImportReason, long>!

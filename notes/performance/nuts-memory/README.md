@@ -1,8 +1,9 @@
 # Speed and memory in four-chain NUTS fits
 
-The [16-state comparison](Allowance.md) measures the implementation against a 1 MiB limit per chain. Earlier
-experiments [varied the limit](Limits.md) and [compared 1 MiB with the original sampler](Bounded.md). The experiment
-below compares the sampler at `6774d256` (labeled "current" in the tables) with an earlier prototype.
+The [16-state comparison](Allowance.md) measures the implementation against a 1 MiB limit per chain before and
+after the [integrator ownership fix](Allowance.md#integrator-ownership). Earlier experiments
+[varied the limit](Limits.md) and [compared 1 MiB with the original sampler](Bounded.md). The experiment below
+compares the sampler at `6774d256` (labeled "current" in the tables) with an earlier prototype.
 
 **Run independent chains in parallel if cores are available.** For a large prediction grid, decide which results you
 need before sampling. Computing one mean curve directly from two coefficients per draw avoided 125 MiB of stored

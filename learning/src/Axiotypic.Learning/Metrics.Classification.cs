@@ -227,7 +227,7 @@ public static partial class Metrics
         }
     }
 
-    private static void CheckProbabilities(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
+    internal static void CheckProbabilities(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
     {
         CheckLabels(labels, probabilities.Length, nameof(probabilities));
         for (var i = 0; i < probabilities.Length; i++)
@@ -236,7 +236,7 @@ public static partial class Metrics
         }
     }
 
-    private static void CheckProbability(double value, int row, string parameter)
+    internal static void CheckProbability(double value, int row, string parameter)
     {
         if (!(value is >= 0 and <= 1))
         {

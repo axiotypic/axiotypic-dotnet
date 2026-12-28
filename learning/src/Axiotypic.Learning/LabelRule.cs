@@ -63,7 +63,10 @@ public sealed record LabelRule
     /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
     /// <exception cref="OverflowException">A checked conversion to double overflows.</exception>
     /// <exception cref="NotSupportedException">The number type has no conversion to double.</exception>
-    public double[] EncodeTargets<T>(ReadOnlySpan<T> targets) where T : struct, INumberBase<T>
+    public double[] EncodeTargets<T>(ReadOnlySpan<T> targets) where T : struct, INumberBase<T> =>
+        EncodeTargets(targets, nameof(targets));
+
+    internal double[] EncodeTargets<T>(ReadOnlySpan<T> targets, string parameter) where T : struct, INumberBase<T>
     {
         var encoded = new double[targets.Length];
         for (var row = 0; row < targets.Length; row++)
@@ -76,7 +79,7 @@ public sealed record LabelRule
             else if (label != NegativeLabel)
             {
                 throw new ArgumentException($"Target at row {row} must be {Text(NegativeLabel)} or {Text(PositiveLabel)}.",
-                    nameof(targets));
+                    parameter);
             }
         }
 

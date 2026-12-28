@@ -293,3 +293,22 @@ let ``changing the threshold leaves log loss fixed when zero is the event`` () =
     Assert.Equal(lower.PooledScore, upper.PooledScore)
     Assert.Equal(2. / 3., lower.Metrics[1].PooledScore.Value)
     Assert.Equal(0., upper.Metrics[1].PooledScore.Value)
+
+[<Fact>]
+let ``a typed list uses the same cost for the plan and the rule in each outer fold`` () =
+    let rule = LabelRule(0., 7.)
+    let labels = [| 0.; 7.; 0.; 7.; 0.; 7.; 0.; 7. |]
+    let features = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8. |]
+    let split = Splits.KFold(2, shuffle = false)
+    let search = ThresholdSearch(ValidationScore.TotalCost(rule, 1., 4.))
+    let plans: IBinaryClassifier<PositiveShareClassificationModel>[] =
+        [| Classifiers.PositiveShare(LabelRule(0., 7., 0.9)); Classifiers.PositiveShare rule |]
+
+    let selected = Validation.SelectThreshold(plans, features, labels, split, search)
+    let report =
+        Validation.EvaluateThreshold(plans, features, labels, split, (fun _ -> split :> ValidationSplit), search)
+    Assert.Equal(0, selected.BestIndex)
+    Assert.Equal(rule, selected.LabelRule)
+    Assert.Equal<float>(selected.PredictLabels features, report.Decisions)
+    Assert.Equal(4., report.Outer.PooledScore)
+    Assert.All(report.Selections, fun fold -> Assert.Equal(rule, fold.LabelRule))

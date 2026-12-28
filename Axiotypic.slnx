@@ -37,6 +37,11 @@
     <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
   </Folder>
+  <Folder Name="/Content/">
+    <Project Path="content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <Project Path="content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj" />
+    <Project Path="content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj" />
+  </Folder>
   <Folder Name="/Core/">
     <Project Path="core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <Project Path="core/test/Axiotypic.Core.Tests/Axiotypic.Core.Tests.csproj" />
@@ -135,8 +140,11 @@
     <Project Path="numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.AutomaticDifferentiation.Tests/Axiotypic.Numerics.AutomaticDifferentiation.Tests.csproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.Data/Axiotypic.Numerics.Data.csproj" />
+    <Project Path="numerics/src/Axiotypic.Numerics.Data.Csv/Axiotypic.Numerics.Data.Csv.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Data.Tests/Axiotypic.Numerics.Data.Tests.csproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Data.Csv.Tests/Axiotypic.Numerics.Data.Csv.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Data.FSharp.Tests/Axiotypic.Numerics.Data.FSharp.Tests.fsproj" />
+    <Project Path="numerics/test/Axiotypic.Numerics.Data.Csv.FSharp.Tests/Axiotypic.Numerics.Data.Csv.FSharp.Tests.fsproj" />
     <Project Path="numerics/src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.Tests/Axiotypic.Numerics.Tests.csproj" />
     <Project Path="numerics/test/Axiotypic.Numerics.FSharp.Tests/Axiotypic.Numerics.FSharp.Tests.fsproj" />

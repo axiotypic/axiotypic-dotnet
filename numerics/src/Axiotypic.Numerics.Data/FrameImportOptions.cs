@@ -6,7 +6,7 @@ namespace Axiotypic.Numerics.Data;
 /// <summary>Limits for a single import. Row and column limits apply to the input, including rejected rows and unused fields.</summary>
 public sealed class FrameImportOptions
 {
-    /// <summary>Gets the caller's diagnostic label. Use a short name without secrets. The default is "records" or "reader".</summary>
+    /// <summary>Gets the caller's diagnostic label. Use a short name without secrets. The default is "records", "reader" or "csv".</summary>
     public string? Source { get; init; }
 
     /// <summary>Gets the maximum number of input records. Exceeding it stops the read.</summary>
@@ -15,7 +15,7 @@ public sealed class FrameImportOptions
     /// <summary>Gets the maximum width of the source and the schema. Exceeding it stops the read.</summary>
     public int MaxColumns { get; init; } = 4096;
 
-    /// <summary>Gets the maximum length of a selected string, in UTF-16 code units. A longer field rejects its row.</summary>
+    /// <summary>Gets the maximum length of a selected string or any decoded CSV field in UTF-16 code units. A longer data field rejects its row.</summary>
     public int MaxFieldLength { get; init; } = 1_048_576;
 
     /// <summary>Gets the number of issues to retain. Zero keeps only the counts and accepted positions.</summary>
