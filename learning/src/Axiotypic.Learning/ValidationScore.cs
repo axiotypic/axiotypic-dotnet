@@ -147,7 +147,7 @@ public sealed partial class ValidationScore
                 decisions.Add(rule, table);
             }
 
-            value = _decision!(table);
+            value = ScoreDecisions(table);
         }
         else if (_ranked is not null)
         {

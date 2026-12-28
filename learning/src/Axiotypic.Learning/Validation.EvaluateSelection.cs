@@ -221,9 +221,20 @@ public static partial class Validation
         }
 
         var selections = new FoldSelection[outerSplit.Folds];
-        var outer = RunFolds<TModel>(assignments, outerSplit.Folds, actual, scoring, run, Search,
+        // Outer rows can have different cutoffs. Score their actual decisions, including in the pooled score.
+        double[]? decisions = null;
+        var outerScoring = scoring;
+        if (scoring.Search is { } search)
+        {
+            decisions = new double[targets.Length];
+            Array.Fill(decisions, double.NaN);
+            outerScoring = new Scoring((_, _, rows) =>
+                ScoreDecisions(search, targets, decisions, scoring.ScoreWeights, rows));
+        }
+
+        var outer = RunFolds<TModel>(assignments, outerSplit.Folds, actual, outerScoring, run, Search,
             scoring.KeepModels, planIndex: null, cancellationToken, selections);
-        return new NestedValidationResult(outer, selections);
+        return new NestedValidationResult(outer, selections, decisions);
 
         (TModel, double[]) Search(int fold, int[] training, double[] y, int[] test, FitOptions fitOptions,
             FoldMeasurements? measurements)
@@ -254,6 +265,17 @@ public static partial class Validation
                 var result = NameFailure(index, "when refitting and predicting the outer test rows",
                     () => foldFitOf(plans[index])(fold, training, y, test, settings, measurements), cancellationToken);
                 selections[fold] = new FoldSelection(test, seed, index, scores);
+                if (decisions is not null)
+                {
+                    var chosen = selections[fold].LabelRule!;
+                    var probabilities = result.Item2;
+                    for (var i = 0; i < test.Length; i++)
+                    {
+                        Metrics.CheckProbability(probabilities[i], test[i], nameof(probabilities));
+                        decisions[test[i]] = chosen.IsPositive(probabilities[i]) ? chosen.PositiveLabel : chosen.NegativeLabel;
+                    }
+                }
+
                 return result;
             }
             catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)

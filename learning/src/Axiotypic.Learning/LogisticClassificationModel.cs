@@ -9,7 +9,7 @@ namespace Axiotypic.Learning;
 
 /// <summary>A fitted logistic regression on the feature scale supplied to the classifier.</summary>
 /// <remarks>It owns its state, so several threads can predict at once. It keeps no training rows.</remarks>
-public sealed class LogisticClassificationModel : BinaryClassificationModel, ISparseBinaryClassificationModel
+public sealed class LogisticClassificationModel : BinaryClassificationModel, ISparseBinaryClassificationModel, ISaveWithLabelRule
 {
     // The log odds of a row are _centerLogOdds + Σ (xⱼ − cⱼ) wⱼ. With centers cⱼ near the means, this keeps the digits
     // that Intercept + Σ xⱼ wⱼ would lose if a column varies little around a large value, such as a year.
@@ -91,6 +91,9 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
     /// <exception cref="NotSupportedException">The file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    void ISaveWithLabelRule.Save(Stream destination, SavedFileLimits limits, LabelRule rule) =>
+        BinaryClassifierFormat.Save(destination, this, limits, rule);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value

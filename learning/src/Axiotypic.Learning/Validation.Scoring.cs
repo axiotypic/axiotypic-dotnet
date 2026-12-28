@@ -12,6 +12,12 @@ public static partial class Validation
     {
         internal Scoring(RowMetric metric) => Single = metric;
 
+        internal Scoring(ThresholdSearch search)
+            : this((search ?? throw new ArgumentNullException(nameof(search))).Scores, classifier: true) =>
+            Search = search;
+
+        internal ThresholdSearch? Search { get; }
+
         internal Scoring(RegressionMetric metric, BestScore best, ComparedScore compared)
         {
             ArgumentNullException.ThrowIfNull(metric);

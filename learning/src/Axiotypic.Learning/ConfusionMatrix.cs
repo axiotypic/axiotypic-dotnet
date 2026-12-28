@@ -184,6 +184,17 @@ public sealed class ConfusionMatrix
         internal void Add(double weight)
         {
             Count++;
+            Accumulate(weight);
+        }
+
+        internal void Remove(double weight)
+        {
+            Count--;
+            Accumulate(-weight);
+        }
+
+        private void Accumulate(double weight)
+        {
             var next = _sum + weight;
             if (!double.IsFinite(next))
             {

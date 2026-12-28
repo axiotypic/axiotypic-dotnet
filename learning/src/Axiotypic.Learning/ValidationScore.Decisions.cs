@@ -23,6 +23,8 @@ public sealed partial class ValidationScore
     /// Decision scores compare pooled predictions. Give scores distinct names to compare several rules.</remarks>
     public LabelRule? DecisionRule { get; }
 
+    internal double ScoreDecisions(ConfusionMatrix table) => _decision!(table);
+
     /// <summary>Scores the share of correct decisions. Larger is better.</summary>
     public static ValidationScore Accuracy(LabelRule rule, string name = nameof(ConfusionMatrix.Accuracy)) =>
         new(name, rule, table => table.Accuracy);
