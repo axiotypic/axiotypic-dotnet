@@ -354,6 +354,13 @@ Pass the position, lower bound and upper bound together to [draw intervals](../p
 table and to the accessible count. Keep the original position key in the table even when a categorical axis uses its
 index for drawing. A point layer can supply an estimate independently of either bound.
 
+### Filled areas
+
+Use `Plots.Area(x, y, baseline)` or `Plots.area baseline x y` to shade the space between a curve and a
+fixed value. For a layer, use `Mark.Area` or `Mark.area`. The [filled area example](../plot/samples/FilledArea/)
+crosses the target twice. Supply the baseline in the numeric type of y. Each complete pair contributes
+one row to the table, with columns `x`, `y` and `baseline`. The summary reports the baseline even for empty input.
+
 ### Bands
 
 Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric or UTC x positions and the two y bounds.

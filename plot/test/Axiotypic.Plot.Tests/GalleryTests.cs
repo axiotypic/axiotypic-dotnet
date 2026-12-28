@@ -193,6 +193,16 @@ public class GalleryTests
     }
 
     [Fact]
+    public void FilledArea()
+    {
+        var panel = Plots.Area([0, 1, 2, 3], [8, 12, 13, 9], 10);
+        var figure = Figure.Single(panel).WithTitle("Values around the target");
+
+        Compare("area", figure, Gallery.area());
+        Assert.Contains("layer-1 (area to baseline 10), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UncertaintyBand()
     {
         int[] x = [0, 1, 2, 3];
