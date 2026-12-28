@@ -10,6 +10,146 @@ namespace Axiotypic.Plot.Tests;
 
 public class BandTests
 {
+    [Fact]
+    public void AnAreaCrossesItsBaselineWithoutFillingTheSpaceBetweenLobes()
+    {
+        var layer = Mark.Area([0, 4], [6, 14], 10).WithColor(Colors.Blue).WithOpacity(0.5);
+        var panel = Panel.Create(layer)
+            .WithX(Axis.Linear(new Range<int>(1, 3)).Reverse())
+            .WithY(Axis.Linear(new Range<int>(8, 12)).Reverse());
+        var layout = Layout(Figure.Single(panel).Prepare());
+        var area = layout.Panels[0].PlotArea;
+        var path = Assert.Single(BlueFills(layout));
+        Check(path.Attribute("d")!.Value.TrimStart('M'), At(1, 8), At(3, 12), At(3, 10), At(1, 10));
+
+        using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
+        Pixel(1.25, 9, [127, 127, 255, 255]);
+        Pixel(2.75, 11, [127, 127, 255, 255]);
+        Pixel(1.25, 11, [255, 255, 255, 255]);
+        Pixel(2.75, 9, [255, 255, 255, 255]);
+        Pixel(2, 11, [255, 255, 255, 255]);
+
+        PointD At(double x, double y) => new(area.X + (area.Width * (3 - x) / 2), area.Y + (area.Height * (y - 8) / 4));
+
+        void Pixel(double x, double y, byte[] expected)
+        {
+            var point = At(x, y);
+            Assert.Equal<byte>(expected, bitmap.GetRowSpan((int)point.Y).Slice(4 * (int)point.X, 4));
+        }
+    }
+
+    [Fact]
+    public void ClippedAreaPreservesTheCrossingOnALogarithmicAxis()
+    {
+        var layer = Mark.Area([0, 4], [1, 100], 10).WithColor(Colors.Blue);
+        var panel = Panel.Create(layer).WithX(Axis.Linear(new Range<int>(1, 3))).WithY(Axis.Log10());
+        var layout = Layout(Figure.Single(panel).Prepare());
+        var area = layout.Panels[0].PlotArea;
+        var middle = area.Y + (area.Height / 2);
+        var path = Assert.Single(BlueFills(layout));
+        Check(path.Attribute("d")!.Value.TrimStart('M'),
+            new(area.X, middle + (area.Height / 4)), new(area.Right, middle - (area.Height / 4)),
+            new(area.Right, middle), new(area.X, middle));
+    }
+
+    [Fact]
+    public void AreaPrecisionWarningsIdentifyTheObservationAfterAGap()
+    {
+        // The last x coincides with its neighbor on the page. Its height rounds to the baseline.
+        var panel = Plots.Area([0, 1, 2], [double.NaN, 1, double.Epsilon], 0.0)
+            .WithX(Axis.Linear(new Range<double>(-1e30, 1e30)));
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(),
+            out var diagnostics, TestContext.Current.CancellationToken);
+        Assert.NotNull(layout);
+        Assert.Equal(["x", "y"], diagnostics.Select(warning => warning.Channel));
+        Assert.All(diagnostics, warning =>
+        {
+            Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+            Assert.Equal(2, warning.Row);
+        });
+    }
+
+    [Fact]
+    public void CoincidentAreaBaselinesHaveNoSourceRow()
+    {
+        var panel = Panel.Create(Mark.Area([0, 1], [1.0, 1], 0.0), Mark.Area([0, 1], [1.0, 1], double.Epsilon));
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(),
+            out var diagnostics, TestContext.Current.CancellationToken);
+        Assert.NotNull(layout);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("y", warning.Channel);
+        Assert.Null(warning.Row);
+    }
+
+    [Fact]
+    public void AreaGapsSeparateRunsAndOnlyCompletePairsContributeToLimits()
+    {
+        var x = Column.FromNullable<int>([0, 1, null, 3, 4, 5, 6]);
+        var y = Column.FromNullable<int>([1, 4, -100, 3, 2, null, 3]);
+        var layer = Mark.Area(x, y, 5);
+        Assert.Equal(layer, FSharp.Mark.areaColumns(5, x, y));
+        var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare();
+        Assert.Equal("X from 0 to 6. Y from 1 to 5. layer-1 (area to baseline 5), 5 observations, 2 omitted.", prepared.Summary);
+        var table = prepared.GetTable("layer-1");
+        Assert.Equal([2, 5], table.OmittedRows);
+        Assert.Equal([0, 1, 3, 4, 6], table.SourceRows.Select(rows => Assert.Single(rows)));
+        Assert.Equal([1, 4, 3, 2, 3], table.Values<int>("y"));
+        Assert.Equal([5, 5, 5, 5, 5], table.Values<int>("baseline"));
+        var path = Assert.Single(BlueFills(Layout(prepared)));
+        Assert.Equal(2, path.Attribute("d")!.Value.Count(c => c == 'Z'));
+    }
+
+    [Fact]
+    public void EmptySingletonAndFlatAreasHaveNoFill()
+    {
+        var empty = Figure.Single(Plots.Area([0], [double.NaN], 99.0)).Prepare();
+        Assert.True(empty.IsEmpty);
+        Assert.Empty(empty.GetTable("layer-1").Values<double>("baseline"));
+        Assert.Contains("area to baseline 99", empty.Summary, StringComparison.Ordinal);
+
+        const long first = 1L << 53;
+        long[] heights = [first + 1];
+        var layer = Mark.Area([0], heights, first);
+        heights[0] = 0;
+        var prepared = Figure.Single(Panel.Create(layer.WithColor(Colors.Blue))).Prepare();
+        Assert.Equal([first + 1], prepared.GetTable("layer-1").Values<long>("y"));
+        Assert.Empty(BlueFills(Layout(prepared)));
+        var flat = Mark.Area([first, first + 1], [first + 1, first + 1], first + 1).WithColor(Colors.Blue);
+        var exact = Figure.Single(Panel.Create(flat)).Prepare();
+        Assert.Contains("area to baseline 9007199254740993", exact.Summary, StringComparison.Ordinal);
+        Assert.Empty(BlueFills(Layout(exact)));
+    }
+
+    [Fact]
+    public void AreaRejectsInvalidBaselinesPositionsAndScales()
+    {
+        Assert.Throws<ArgumentException>("y", () => Mark.Area([0], [1, 2], 0));
+        Assert.Throws<ArgumentException>("baseline", () => Mark.Area([0], ["a"], "b"));
+        Assert.Throws<ArgumentException>("baseline", () => Mark.Area([0], [1.0], double.NaN));
+        Assert.Throws<ArgumentException>("baseline", () => Mark.Area([0], [1.0], double.PositiveInfinity));
+        Assert.Throws<InvalidOperationException>(() => Mark.Area([0], [1], 0).WithLineWidth(2));
+        var log = Plots.Area([0, 1], [double.NaN, 2], 0.0).WithY(Axis.Log10());
+        Assert.False(Figure.Single(log).TryPrepare(out _, out var diagnostics));
+        var fault = Assert.Single(diagnostics);
+        Assert.Equal("y", fault.Channel);
+        Assert.Equal("layer-1", fault.Layer);
+        Assert.Null(fault.Row);
+        var repeated = Plots.Area([1, 2, 1], [1, double.NaN, 2], 0.0);
+        Assert.False(Figure.Single(repeated).TryPrepare(out _, out diagnostics));
+        Assert.Equal(2, Assert.Single(diagnostics).Row);
+    }
+
+    [Fact]
+    public void AreaAcceptsIncreasingUtcInstants()
+    {
+        var start = DateTimeOffset.UnixEpoch;
+        var area = Mark.Area([start, start.AddDays(1)], [1, 3], 2).WithColor(Colors.Blue);
+        var prepared = Figure.Single(Panel.Create(area).WithX(Axis.Utc())).Prepare();
+        Assert.Single(BlueFills(Layout(prepared)));
+        Assert.Equal([start, start.AddDays(1)], prepared.GetTable("layer-1").Values<DateTimeOffset>("x"));
+    }
+
     [Theory]
     [InlineData(IntervalKind.MeanConfidence, IntervalCoverage.Pointwise, "pointwise confidence band for the mean")]
     [InlineData(IntervalKind.Prediction, IntervalCoverage.Simultaneous, "simultaneous prediction band")]

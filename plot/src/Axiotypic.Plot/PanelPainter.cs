@@ -237,6 +237,9 @@ internal static partial class PanelPainter
                 }
 
                 break;
+            case MarkKind.Line when layer.Source is StepSource step:
+                builder.DrawPath(MakeStep(layer, step.Position, x, y, cancellationToken), Stroke(layer, color));
+                break;
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
                 builder.DrawPath(MakeLine(layer, x, y, cancellationToken), Stroke(layer, color));
@@ -272,6 +275,15 @@ internal static partial class PanelPainter
     {
         var boxes = new List<(PointD First, PointD Last)>();
         var halfWidth = ExactNumber.FromDecimal(0.4m);
+        var offset = ExactNumber.FromInteger(0);
+        if (layer.Group is { Count: > 1 } group)
+        {
+            // Divide the usual four fifths of a category equally. Leave a tenth of each place for the gap.
+            var width = ExactNumber.FromDecimal(0.8m) / ExactNumber.FromInteger(group.Count);
+            offset = (width * (ExactNumber.FromInteger(group.Index) + ExactNumber.FromDecimal(0.5m))) - halfWidth;
+            halfWidth = width * ExactNumber.FromDecimal(0.45m);
+        }
+
         var channels = layer.Channels;
         foreach (var run in layer.Runs)
         {
@@ -279,6 +291,11 @@ internal static partial class PanelPainter
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var first = channels[0].ReadExact(row);
+                if (!offset.IsZero)
+                {
+                    first += offset;
+                }
+
                 var bars = layer.Kind == MarkKind.Bars;
                 var a = x.Clamped(bars ? first - halfWidth : first);
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));

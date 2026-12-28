@@ -86,7 +86,7 @@ public sealed class LeapfrogIntegrator
     /// <summary>Copies the initial coordinates, evaluates the target once and caches the gradient.</summary>
     public LeapfrogState CreateState(ReadOnlySpan<double> position, ReadOnlySpan<double> momentum)
     {
-        if (position.Length != CoordinateCount || !VectorKernels.AllFinite(position))
+        if (position.Length != CoordinateCount || !Numerics.VectorKernels.AllFinite(position))
         {
             throw new ArgumentException("Supply a finite position for each coordinate.", nameof(position));
         }
@@ -141,7 +141,7 @@ public sealed class LeapfrogIntegrator
 
     private void ValidateMomentum(ReadOnlySpan<double> momentum)
     {
-        if (momentum.Length != CoordinateCount || !VectorKernels.AllFinite(momentum))
+        if (momentum.Length != CoordinateCount || !Numerics.VectorKernels.AllFinite(momentum))
         {
             throw new ArgumentException("Supply a finite momentum for each coordinate.", nameof(momentum));
         }
@@ -151,7 +151,7 @@ public sealed class LeapfrogIntegrator
     /// <returns>False for a non-finite proposal. The state then retains its entire previous value.</returns>
     /// <remarks>
     /// Within a sampling trajectory, treat failure as a divergence and stop. Retry with a different
-    /// step size only outside that trajectory, for example during a warmup step-size search.
+    /// step size only outside that trajectory, for example during a search for the step size in warm-up.
     /// </remarks>
     public bool TryStep(LeapfrogState state, double stepSize)
     {
@@ -178,12 +178,12 @@ public sealed class LeapfrogIntegrator
         Velocity(p, q);
         VectorKernels.Multiply(q, new ReadOnlySpan<double>(in stepSize), q);
         VectorKernels.Add(state.Position, q, q);
-        if (!VectorKernels.AllFinite(p))
+        if (!Numerics.VectorKernels.AllFinite(p))
         {
             return false;
         }
 
-        if (!VectorKernels.AllFinite(q))
+        if (!Numerics.VectorKernels.AllFinite(q))
         {
             // W p can overflow even when W (h p) fits. Use the full metric again, including any rotation.
             // EvaluateTrial overwrites this scratch space before the target sees it.
@@ -238,7 +238,7 @@ public sealed class LeapfrogIntegrator
 
     private bool CommitIfFinite(LeapfrogState state, double logDensity)
     {
-        if (!double.IsFinite(logDensity) || !VectorKernels.AllFinite(state.TrialGradient))
+        if (!double.IsFinite(logDensity) || !Numerics.VectorKernels.AllFinite(state.TrialGradient))
         {
             return false;
         }

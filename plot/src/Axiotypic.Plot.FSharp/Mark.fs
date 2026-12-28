@@ -18,6 +18,14 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let area (baseline: 'Y) (x: 'X array) (y: 'Y array) : Layer = Mark.Area(x, y, baseline)
+
+    let areaColumns (baseline: 'Y) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Area(x, y, baseline)
+
+    let step (position: StepPosition) (x: 'X array) (y: 'Y array) : Layer = Mark.Step(x, y, position)
+
+    let stepColumns (position: StepPosition) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Step(x, y, position)
+
     let residuals (fitted: float array) (residuals: float array) : Layer =
         System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
         System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)
@@ -72,6 +80,8 @@ module Mark =
         Mark.BoxPlot(categories, values, missing)
 
     let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
+
+    let barsColumns (categories: Column<'T>) (heights: Column<'Y>) : Layer = Mark.Bars(categories, heights)
 
     let ruleX (value: 'T) : Layer = Mark.RuleX value
 

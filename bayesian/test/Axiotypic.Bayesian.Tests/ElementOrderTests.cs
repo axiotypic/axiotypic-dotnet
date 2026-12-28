@@ -336,10 +336,7 @@ public sealed class ElementOrderTests
         var model = new Model();
         model.Parameter("x", new Normal(0, 1), new Dimension("site", s_names));
         model.Parameter("effect", new Normal(0, 1), Create(s_names, keys: true));
-        using var file = new MemoryStream();
-        model.SamplePrior(4, 1, Token).Save(file);
-        file.Position = 0;
-        var batch = ParameterDraws.Load<PriorDraws>(file).BeginUpdate();
+        var batch = SavedPosteriorFiles.Reload(model.SamplePrior(4, 1, Token)).BeginUpdate();
         foreach (var name in new[] { "x", "effect" })
         {
             var input = batch.Fitted(name);

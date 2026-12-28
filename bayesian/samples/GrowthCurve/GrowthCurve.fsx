@@ -80,9 +80,9 @@ let print label (row: ElementSummary) =
 
 let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9))
 let summaries = fit.Summary()
-let highest = summaries |> Seq.map _.RHat |> Seq.max
-let lowest = summaries |> Seq.map _.EffectiveSampleSize |> Seq.min
-printfn "%d divergences, highest R-hat %.3f, lowest ESS %.0f" fit.Divergences highest lowest
+let highest = summaries |> Seq.map _.RankNormalizedRHat |> Seq.max
+let lowest = summaries |> Seq.map _.BulkEffectiveSampleSize |> Seq.min
+printfn "%d divergences, highest R-hat %.3f, lowest bulk ESS %.0f" fit.Divergences highest lowest
 
 // Keep only what the predictions need: joint draws of the curve at the seven ages, and of the concentration.
 let saved = fit.Keep("curve", "concentration")

@@ -208,7 +208,7 @@ F# otherwise needs spans or generic numeric conversions. No process-wide registr
 
 These are member signatures in Modeling, grouped by declaring type. Existing types such as `RegressionFormula`,
 `RegressionSpec`, `Contrast`, `Posterior` and `IReadOnlyDataFrame` keep their roles. The two method adapters in the
-examples are the first built-in implementations.
+examples illustrate the implemented Wald method and the proposed Bayesian method.
 
 ```csharp
 // AnalysisPlan
@@ -216,6 +216,7 @@ static AnalysisPlan Create(string id, RegressionFormula formula);
 AnalysisPlan WithUnit(string column, string unit);
 AnalysisPlan WithSample(SampleRule rule);
 AnalysisPlan WithEstimand(Estimand quantity);
+AnalysisPlan WithPopulation(PopulationTarget population);
 AnalysisPlan WithMethod(MethodSpec method);
 PlanCheck Check(StudyData data, RunRequest request);
 BoundAnalysis Bind(StudyData data, RunRequest request);
@@ -224,11 +225,16 @@ static AnalysisPlan Load(Stream source, SavedFileLimits? limits = null);
 
 // Profile
 static Profile Empty { get; }
-Profile With<T>(string name, T value);
+Profile With<T>(string name, T value) where T : notnull, IEquatable<T>;
 
 // Estimand
 static Estimand LogOddsRatio(string id, Profile first, Profile second);
 Estimand AllowExtrapolation();
+
+// PopulationTarget
+static PopulationTarget Create(string id, string source, string unit,
+    PopulationPrediction prediction, params PopulationCell[] cells);
+PopulationTarget AllowExtrapolation();
 
 // SampleRule
 static SampleRule RequireComplete(string keyColumn);
@@ -305,6 +311,7 @@ void ThrowIfInvalid();
 RegressionSpec Specification { get; }
 IReadOnlyList<RunIssue> Notes { get; }
 BoundEstimand Resolve(string id);
+BoundPopulation? Population { get; }
 bool IsBlocked(string methodId);
 AnalysisRun StartRun();
 
@@ -351,14 +358,13 @@ string LibraryVersion { get; }   // With the commit, if the build knew it
 string Runtime { get; }
 string OperatingSystem { get; }
 string Architecture { get; }
-int VectorBits { get; }   // 0 if .NET used no vectors
+int VectorBits { get; }   // 0 if .NET reports no hardware acceleration for vectors
 ```
 
 `AnalysisPlan` is immutable. Each `With…` returns a copy with one more part and checks IDs with ordinal comparison. It
-refuses to replace a unit, a sample rule or an estimand that the plan already has. Freeze arrays, levels,
-keys, profile values and nested settings on construction. A change to a registered plan creates a new revision with its
-parent, author-supplied reason and explicit classification as planned amendment or exploratory analysis. Preserve the
-previous bytes. A local save alone cannot prove preregistration.
+refuses to replace a unit, sample rule, estimand, population or method. Keep the bytes of each registered revision.
+For a replication with a changed plan, record the reason and whether it was a planned amendment or an exploratory
+analysis. A local save alone cannot prove preregistration.
 
 `MethodSpec` holds a stable method ID, a versioned method kind, bounded data-only settings and the estimand IDs to
 evaluate. The method factory produces the settings and its own adapter reads them. The shared layer checks the envelope.
@@ -400,11 +406,9 @@ the `SamplingRecord` if sampling started and the `Posterior` if it completed. Bl
 partial draws. Each outcome has the method ID, status, reason, streams, details and effects.
 Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
 
-A `ReportedEffect` includes quantity ID, scale, unit, point statistic, estimate and interval kind, level and bounds. Its
-method-specific detail holds either sampling SE, reference distribution, degrees of freedom and test target, or
-posterior SD, event definition, probability, ESS and Monte Carlo SE. A failed estimate has no numeric value and a typed
-reason. Never treat a posterior SD as a Monte Carlo error. Only summaries, diagnostics and artifact references enter the
-run record.
+A `ReportedEffect` names the estimand and gives the kind of estimate, its value, the interval level and both bounds.
+The plan defines the quantity and input units. `Details` holds method-specific values such as the Wald standard error.
+A failed method records a reason and no effects. Population predictions use `BoundAnalysis.Population` separately.
 
 ### Scientific quantities
 
@@ -433,8 +437,9 @@ transformation, its version and its parameters. Do not infer units from a column
 `RunRequest.Original(seed)` records the first fit. `RunRequest.Replicate(originalRecord, seed, evidence)` carries the
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
 It supplies no coefficients or posterior draws. A plan other than that of the original run gives the blocking issue
-`PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts it. Every method can then run, the record holds both
-plans, and `PlanChanged` holds back each comparison that uses a changed part. `PlanDifference.Find` lists what changed.
+`PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts the change. Stream checks can still block individual
+methods. The record holds both plans, and `PlanChanged` holds back each comparison that uses a changed part.
+`PlanDifference.Find` lists what changed.
 `RunRequest.Replay(record)` restores the original grid and seed. Binding then stops if the plan, the study, its version
 or its ordered rows differ from those of the record. `ReplayComparison.Compare(original, replay, tolerance)` compares
 the new estimates. Prespecify the seed schedule or its derivation before examining outcomes.
@@ -443,9 +448,9 @@ the new estimates. Prespecify the seed schedule or its derivation before examini
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
 column can be any numeric input, such as an age or a dose. `WithExpectedGrid` supplies the protocol’s immutable grid on
 the request. `BinomialGrid.Create` requires nonempty lists of distinct group labels and distinct finite values, plus a
-positive trial count. It copies the inputs and expands their Cartesian product exactly once. Compare pairs by ordinal
-group label and value in the declared unit, independently of row order. Never derive expectations from the frame being
-checked. A valid new cohort may have a different prespecified grid under the same plan.
+positive trial count. It copies the two lists. Binding checks for exactly one row per pair without building the full
+grid. It compares group labels by ordinal equality and values in the declared unit, independently of row order.
+Never derive expectations from the frame being checked. A new cohort may have its own prespecified grid.
 
 An observation key identifies a row. A participant key may repeat across visits. A group key describes dependence, and a
 permutation block describes exchangeability. Treat these roles separately. For resampling, keep source row identity and
@@ -664,6 +669,64 @@ else
 methods check study independence and return a typed outcome with estimates, interval definition and warnings or a reason
 the comparison is unavailable. Never reconstruct a missing posterior from two rounded endpoints. Test the reverse
 direction with F# as producer and C# as consumer.
+
+### Predict for one reference population
+
+Suppose each study estimates a success rate of 0.2 in A and 0.8 in B at age 12. One study observes ten trials in
+each group, the other ten in A and forty in B. Their sample rates are 0.50 and 0.68. To compare them for the same
+mix of visits, take one A visit and three B visits from a fixed reference grid. Both predictions are then
+$(0.2 + 3 \times 0.8) / 4 = 0.65$ per trial, or 2.6 expected successes in four visits.
+
+Add this target to the age and group plan before saving it. The counts and source below are illustrative. Bind the
+saved plan to each study's data and request. Use the same bound specification for the regression fit and for fitting
+the Bayesian coefficient block named `beta`. Here `posterior` holds those joint draws.
+
+```csharp
+var at12 = Profile.Empty.With("age", 12.0);
+var target = PopulationTarget.Create("rate", "Visit survey 2025", "visit", PopulationPrediction.ProbabilityPerTrial,
+    new PopulationCell(at12.With("group", "A"), 1),
+    new PopulationCell(at12.With("group", "B"), 3));
+var bound = plan.WithPopulation(target).Bind(data, request);
+var population = bound.Population!;
+var fit = GeneralizedLinearModel.FitBinomial(bound.Specification).GetFitOrThrow();
+var estimate = fit.EstimatePopulation(population);
+var next = posterior.BeginUpdate();
+next.Deterministic("rate", population.PopulationMean(next.FittedCoefficients("beta")));
+var rate = next.Update()["rate"].Summary();
+```
+
+```fsharp
+let at12 = Profile.Empty.With("age", 12.0)
+let target =
+    PopulationTarget.Create(
+        "rate", "Visit survey 2025", "visit", PopulationPrediction.ProbabilityPerTrial,
+        PopulationCell(at12.With("group", "A"), 1),
+        PopulationCell(at12.With("group", "B"), 3))
+let bound = plan.WithPopulation(target).Bind(data, request)
+let population = bound.Population |> nonNull
+let fit = GeneralizedLinearModel.FitBinomial(bound.Specification).GetFitOrThrow()
+let estimate = fit.EstimatePopulation population
+let next = posterior.BeginUpdate()
+next.Deterministic("rate", population.PopulationMean(next.FittedCoefficients "beta")) |> ignore
+let rate = next.Update().["rate"].Summary()
+```
+
+Regression combines the cell gradients before applying the joint coefficient covariance. Its standard error treats
+the counts as fixed. Bayesian prediction converts each cell logit to a probability within a joint draw. For example,
+if two draws give (0.2, 0.8) and (0.8, 0.2), their population rates are 0.65 and 0.35. With posterior weights 3 and 1
+the mean is 0.575. Choose `ExpectedSuccesses` to get 2.6 and 1.4 per draw and a mean of 2.3.
+
+For a custom model, pass one logit per cell in plan order to `PopulationMeanFromLogits`. A `Fitted` cell uses its
+logit as supplied. For `NewGroup`, supply one fresh random intercept per draw, shared by all such cells. For
+`AverageOverGroups`, supply several equally weighted intercepts conditional on that draw. For instance, if the
+intercept is equally likely to be $-s$ or $s$, pass `Functions.Concat(-s, s)` as `freshEffects`. The mean of the two
+probabilities integrates over that distribution exactly. For sampled effects check the integration error by increasing
+their number. A fixed-effects regression cannot supply these effects and refuses either request.
+
+Inspect `population.Support` and `population.IsExtrapolation` in each study. A cell outside the observed ranges
+requires `target.AllowExtrapolation()` before binding. Even then the rows must determine every cell logit.
+Call `population.RequireSameTarget(other)` before comparing predictions. A change to the counts, source, units or
+prediction changes the question and prevents replay. The check leaves independence and study quality to the analyst.
 
 ## 5. Validation and inference contracts
 

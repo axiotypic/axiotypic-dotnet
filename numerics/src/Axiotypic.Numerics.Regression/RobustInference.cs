@@ -286,7 +286,7 @@ public sealed class RobustInference : IContentSource
         usual.CopyTo(movable);
         for (var k = p; k < movable.Length; k++)
         {
-            movable[k] = TensorPrimitives.Dot(_movements.AsSpan((k - p) * p, p), usual);
+            movable[k] = PinnedPrimitives.Dot(_movements.AsSpan((k - p) * p, p), usual);
         }
 
         return movable;
@@ -304,7 +304,7 @@ public sealed class RobustInference : IContentSource
         {
             _ = _fit.EstimateRow(contrast.RowSpan(i), usual);
             var row = GetMovable(usual);
-            TensorPrimitives.Divide(row, Length(row), movable.AsSpan(i * height, height));
+            PinnedPrimitives.Divide(row, Length(row), movable.AsSpan(i * height, height));
         }
 
         // Each column of Q belongs to a combination of the rows. The lengths of the combinations are one, and they are at
@@ -369,7 +369,7 @@ public sealed class RobustInference : IContentSource
     {
         for (var k = 0; k < factor.Length; k++)
         {
-            factor[k] = TensorPrimitives.Dot(_parts.AsSpan(k * usual.Length, usual.Length), usual);
+            factor[k] = PinnedPrimitives.Dot(_parts.AsSpan(k * usual.Length, usual.Length), usual);
         }
     }
 

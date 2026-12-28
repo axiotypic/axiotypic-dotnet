@@ -48,11 +48,11 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
 
 ## What we have today
 
-- **A separate table layout.** [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs) aligns its own
-  columns. Bayesian and `BacktestReport` did too before stage 2, but without allowing for characters that take two
-  columns, long values or a console that is not Unicode.
-- **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
-  [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
+- **One table layout.** CommandLine, Bayesian and `BacktestReport` each had their own. All three now use the one in
+  [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), which allows for characters that take two columns,
+  long values and a console that is not Unicode.
+- **Two escapers.** `DisplayText` in Axiotypic.Content escapes characters that reverse the direction of text. `PlanText`
+  in [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
 - **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).
@@ -366,7 +366,12 @@ These rules of the library stay:
 | `AdjustmentReport` | The verdict, and a callout for each finding |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
-figure calls `TryPrepare`, and writes the problems as text if it has any.
+figure calls `TryPrepare`, and writes the problems as text if it has any. A trimmed program keeps the `ToString()` of
+each type that it makes. So the one on a figure must not name the image, which would keep the default fonts too.
+
+A figure in a page has the size of `Figure.WriteSvg` and invariant tick labels, whatever the culture of the options.
+Its description is invariant too, and Plot cannot draw the numbers of some cultures, such as Persian. The culture
+applies to the tables in `Data`. For another size or culture, write a `PlotLayout`.
 
 Four points in the libraries need attention first:
 
@@ -384,7 +389,7 @@ Four points in the libraries need attention first:
   also equals a `double`. Plot also calculates some limits. For the single value 1.2 they are a tenth to each side, and
   no `double` equals them. Round a limit that was calculated from `double` values to the nearest `double` first.
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
-  SVG file. Stage 5 lets the content read them.
+  SVG file. Its content reads them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
   `ToString()` on `ModelRanking` and `BacktestReport` used the current culture until stage 2.
   `ToString(IFormatProvider)` stays, and uses the provider that it gets.
@@ -401,7 +406,7 @@ repository. Stage 4 must reproduce these results from committed code.
 | 200,000 random strings written as Markdown and read back with [Markdig](https://github.com/xoofx/markdig) 1.8.0 | The first attempt changed 1,804, because extensions give a meaning to `^` and other characters. After escaping those too, none changed |
 | 50,000 random table cells, half of them code | Code with a backslash or a pipe failed until it used `<code>` in place of backticks. Then none failed |
 | Two figures on one page as inline `<svg>` | The second showed the title of the first, because two files can [use the same names](drawing.md#svg) |
-| The same two figures as `<img>` | Both correct. This plan does not need the prefix for names in [task 5.6](bayesian-exploration-plan.md#stage-5-what-plot-and-drawing-must-add) |
+| The same two figures as `<img>` | Both correct. This plan does not need the [prefix for names](drawing.md#svg) |
 | A script inside an SVG image, in Chromium | Ran when inline. Did not run inside `<img>` |
 | Part of an HTML page with no stylesheet | Numbers lost their right alignment, so a part must carry that style itself |
 | The C# and F# examples on this page | They compile. Stand-ins took the place of the new `ResultWriter<T>`, the graph and, in F#, the frame and figure |

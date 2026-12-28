@@ -1,0 +1,163 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Net;
+using Axiotypic.Content;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Guides;
+
+/// <summary>
+/// The C# examples of <c>content/Guide.md</c>, in its order. <see cref="GuideTests"/> fails if an example there is not here, word
+/// for word, or if its output differs.
+/// </summary>
+/// <param name="output">Gets what an example writes to the console.</param>
+internal sealed class GuideExamples(TextWriter output)
+{
+    // An example that writes to Console.Out writes here instead, so no test depends on the console that runs it.
+    private GuideConsole Console { get; } = new(output);
+
+    public void PrintAFrame()
+    {
+        DataFrame trial =
+        [
+            Series.Create([5, 10, 20], name: "Dose"),
+            Series.Create([9.5, 23.7, 41.25], name: "Response"),
+        ];
+
+        using var page = new ConsoleContentWriter(Console.Out);
+        page.Write(trial);
+    }
+
+    public void WriteAReport(DataFrame trial)
+    {
+        double[] responses = [9.5, 23.7, 41.25];
+
+        using var page = new MarkdownContentWriter(Console.Out);
+        page.WriteHeading(1, "Dose study");
+        page.WriteLine($"The {RichText.Strong("mean")} of {responses.Length} responses is {responses.Average():F1}.");
+        page.WriteLine("Each dose is in milligrams.");
+        page.Write(trial);
+    }
+
+    public static void SaveAPage(DataFrame trial)
+    {
+        using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+        {
+            CloseOutput = true,
+            Page = new HtmlPage("Dose study"),
+        };
+        page.WriteHeading(1, "Dose study");
+        page.Write(trial);
+    }
+
+    public static void SaveImages()
+    {
+        var figure = new ImageBlock("The response rises with the dose.", ImageSource.Svg(DrawResponse))
+        {
+            Title = "Response by dose",
+        };
+
+        using var page = new MarkdownContentWriter(new StreamWriter("docs/report.md"))
+        {
+            CloseOutput = true,
+            Images = new ImageFolder("docs/images", "images"),
+        };
+        page.WriteHeading(1, "Dose study");
+        page.Write(figure);
+
+        static void DrawResponse(Stream image) => image.Write(
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
+              <path d="M5 45 95 5" stroke="black"/>
+            </svg>
+            """u8);
+    }
+
+    public void ShowAFigure(ImageBlock figure)
+    {
+        using var page = new ConsoleContentWriter(Console.Out)
+        {
+            Files = SavedFiles.Always,
+            FileDirectory = "figures",
+        };
+        page.Write(figure);
+    }
+
+    public void SaveNoFigure(ImageBlock figure)
+    {
+        using var page = new ConsoleContentWriter(Console.Out) { Files = SavedFiles.Never };
+        page.Write(figure);
+    }
+
+    public void DescribeAType()
+    {
+        using var page = new ConsoleContentWriter(Console.Out);
+        page.WriteHeading(1, "Results");
+        page.Write(new DoseSummary("Aspirin", 12.345, 10, 14.5));
+    }
+
+    public void WriteATable()
+    {
+        (string Name, int Patients, double Mean)[] sites = [("North", 12, 24.816667), ("South", 9, 19.5)];
+
+        using var page = new ConsoleContentWriter(Console.Out);
+        page.WriteTable(
+            sites,
+            new("Site", site => site.Name),
+            new("Patients", site => site.Patients),
+            new("Mean", site => site.Mean));
+    }
+
+    public void TitleATable((string Name, int Patients, double Mean)[] sites)
+    {
+        using var page = new ConsoleContentWriter(Console.Out);
+        var table = TableBlock.Create(page.Options, sites, new("Site", site => site.Name), new("Mean", site => site.Mean));
+        page.WriteBlock(new TableBlock(table) { Title = "Response by site" });
+    }
+
+    public void FormatAType()
+    {
+        var formatters = ContentFormatters.Empty.With<TimeSpan>((time, inner) =>
+            RichContent.Create(new ParagraphBlock(inner.Text($"{time.TotalMinutes:F1} min"))));
+
+        using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
+        page.WriteLine($"The longest visit took {TimeSpan.FromSeconds(750)}.");
+    }
+
+    public void AddToAType(DataFrame trial)
+    {
+        var formatters = ContentFormatters.Empty.With<DataFrame>((frame, inner) =>
+            inner.GetContent(frame).Add(new ParagraphBlock("Source: the 2026 trial.")));
+
+        using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
+        page.Write(trial);
+    }
+
+    public void WriteMarkup()
+    {
+        var name = "Smith & Sons";
+        var markup = $"<p><mark>{WebUtility.HtmlEncode(name)}</mark></p>";
+
+        using var page = new HtmlContentWriter(Console.Out);
+        page.WriteBlock(new RawBlock("text/html", markup, RichContent.Create(new ParagraphBlock(name))));
+    }
+
+    /// <summary>The example in the README of the package.</summary>
+    public void WriteTheReadme()
+    {
+        using var page = new MarkdownContentWriter(Console.Out);
+        page.WriteHeading(1, "Dose study");
+        page.WriteLine($"The mean response is {24.8167:F1}.");
+        page.WriteBlock(new ListBlock(ListKind.Bulleted, "North: 12 patients", "South: 9 patients"));
+    }
+
+    private sealed record GuideConsole(TextWriter Out);
+}
+
+internal sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource
+{
+    public RichContent ToContent(ContentOptions options) => RichContent.Create(
+        new HeadingBlock(1, drug),
+        new ParagraphBlock(options.Text($"Mean {mean:F2}, 90% interval {lower:F2} to {upper:F2}.")));
+}

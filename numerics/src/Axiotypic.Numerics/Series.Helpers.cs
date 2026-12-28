@@ -12,9 +12,9 @@ public partial class Series
     private static readonly FrozenDictionary<SeriesDataType, ElementTypeInfo> s_elementTypes =
         new Dictionary<SeriesDataType, ElementTypeInfo>
         {
-            [SeriesDataType.Float64] = Element<double>(SeriesDataTypeLabel.Float64, isNumeric: true),
-            [SeriesDataType.Float32] = Element<float>(SeriesDataTypeLabel.Float32, isNumeric: true),
-            [SeriesDataType.Float16] = Element<Half>(SeriesDataTypeLabel.Float16, isNumeric: true),
+            [SeriesDataType.Float64] = Element<double>(SeriesDataTypeLabel.Float64, isNumeric: true, double.NaN),
+            [SeriesDataType.Float32] = Element<float>(SeriesDataTypeLabel.Float32, isNumeric: true, float.NaN),
+            [SeriesDataType.Float16] = Element<Half>(SeriesDataTypeLabel.Float16, isNumeric: true, Half.NaN),
             [SeriesDataType.Int64] = Element<long>(SeriesDataTypeLabel.Int64, isNumeric: true),
             [SeriesDataType.UInt64] = Element<ulong>(SeriesDataTypeLabel.UInt64, isNumeric: true),
             [SeriesDataType.Int32] = Element<int>(SeriesDataTypeLabel.Int32, isNumeric: true),
@@ -29,18 +29,18 @@ public partial class Series
             [SeriesDataType.Bool] = Element<bool>(SeriesDataTypeLabel.Bool, isNumeric: false),
             [SeriesDataType.Char] = Element<char>(SeriesDataTypeLabel.Char, isNumeric: false),
             [SeriesDataType.String] = Element<string>(SeriesDataTypeLabel.String, isNumeric: false),
-            [SeriesDataType.NaFloat64] = Element<NaFloat<double>>(SeriesDataTypeLabel.NaFloat64, isNumeric: true),
-            [SeriesDataType.NaFloat32] = Element<NaFloat<float>>(SeriesDataTypeLabel.NaFloat32, isNumeric: true),
-            [SeriesDataType.NaFloat16] = Element<NaFloat<Half>>(SeriesDataTypeLabel.NaFloat16, isNumeric: true),
-            [SeriesDataType.NaInt64] = Element<NaInt<long>>(SeriesDataTypeLabel.NaInt64, isNumeric: true),
-            [SeriesDataType.NaUInt64] = Element<NaInt<ulong>>(SeriesDataTypeLabel.NaUInt64, isNumeric: true),
-            [SeriesDataType.NaInt32] = Element<NaInt<int>>(SeriesDataTypeLabel.NaInt32, isNumeric: true),
-            [SeriesDataType.NaUInt32] = Element<NaInt<uint>>(SeriesDataTypeLabel.NaUInt32, isNumeric: true),
-            [SeriesDataType.NaInt16] = Element<NaInt<short>>(SeriesDataTypeLabel.NaInt16, isNumeric: true),
-            [SeriesDataType.NaUInt16] = Element<NaInt<ushort>>(SeriesDataTypeLabel.NaUInt16, isNumeric: true),
-            [SeriesDataType.NaInt8] = Element<NaInt<sbyte>>(SeriesDataTypeLabel.NaInt8, isNumeric: true),
-            [SeriesDataType.NaUInt8] = Element<NaInt<byte>>(SeriesDataTypeLabel.NaUInt8, isNumeric: true),
-            [SeriesDataType.NaDateTime64] = Element<NaInt<DateTime64>>(SeriesDataTypeLabel.NaDateTime64, isNumeric: true),
+            [SeriesDataType.NaFloat64] = Element<NaFloat<double>>(SeriesDataTypeLabel.NaFloat64, isNumeric: true, NaFloat<double>.Na),
+            [SeriesDataType.NaFloat32] = Element<NaFloat<float>>(SeriesDataTypeLabel.NaFloat32, isNumeric: true, NaFloat<float>.Na),
+            [SeriesDataType.NaFloat16] = Element<NaFloat<Half>>(SeriesDataTypeLabel.NaFloat16, isNumeric: true, NaFloat<Half>.Na),
+            [SeriesDataType.NaInt64] = Element<NaInt<long>>(SeriesDataTypeLabel.NaInt64, isNumeric: true, NaInt<long>.Na),
+            [SeriesDataType.NaUInt64] = Element<NaInt<ulong>>(SeriesDataTypeLabel.NaUInt64, isNumeric: true, NaInt<ulong>.Na),
+            [SeriesDataType.NaInt32] = Element<NaInt<int>>(SeriesDataTypeLabel.NaInt32, isNumeric: true, NaInt<int>.Na),
+            [SeriesDataType.NaUInt32] = Element<NaInt<uint>>(SeriesDataTypeLabel.NaUInt32, isNumeric: true, NaInt<uint>.Na),
+            [SeriesDataType.NaInt16] = Element<NaInt<short>>(SeriesDataTypeLabel.NaInt16, isNumeric: true, NaInt<short>.Na),
+            [SeriesDataType.NaUInt16] = Element<NaInt<ushort>>(SeriesDataTypeLabel.NaUInt16, isNumeric: true, NaInt<ushort>.Na),
+            [SeriesDataType.NaInt8] = Element<NaInt<sbyte>>(SeriesDataTypeLabel.NaInt8, isNumeric: true, NaInt<sbyte>.Na),
+            [SeriesDataType.NaUInt8] = Element<NaInt<byte>>(SeriesDataTypeLabel.NaUInt8, isNumeric: true, NaInt<byte>.Na),
+            [SeriesDataType.NaDateTime64] = Element<NaInt<DateTime64>>(SeriesDataTypeLabel.NaDateTime64, isNumeric: true, NaInt<DateTime64>.Na),
             [SeriesDataType.NaDateTime] = Element<NaValue<DateTime>>(SeriesDataTypeLabel.NaDateTime, isNumeric: false),
             [SeriesDataType.NaDateTimeOffset] = Element<NaValue<DateTimeOffset>>(SeriesDataTypeLabel.NaDateTimeOffset, isNumeric: false),
             [SeriesDataType.NaBool] = Element<NaValue<bool>>(SeriesDataTypeLabel.NaBool, isNumeric: false),
@@ -48,8 +48,8 @@ public partial class Series
             [SeriesDataType.NaString] = Element<NaValue<string>>(SeriesDataTypeLabel.NaString, isNumeric: false),
             [SeriesDataType.Int128] = Element<Int128>(SeriesDataTypeLabel.Int128, isNumeric: true),
             [SeriesDataType.UInt128] = Element<UInt128>(SeriesDataTypeLabel.UInt128, isNumeric: true),
-            [SeriesDataType.NaInt128] = Element<NaInt<Int128>>(SeriesDataTypeLabel.NaInt128, isNumeric: true),
-            [SeriesDataType.NaUInt128] = Element<NaInt<UInt128>>(SeriesDataTypeLabel.NaUInt128, isNumeric: true),
+            [SeriesDataType.NaInt128] = Element<NaInt<Int128>>(SeriesDataTypeLabel.NaInt128, isNumeric: true, NaInt<Int128>.Na),
+            [SeriesDataType.NaUInt128] = Element<NaInt<UInt128>>(SeriesDataTypeLabel.NaUInt128, isNumeric: true, NaInt<UInt128>.Na),
             [SeriesDataType.Decimal] = Element<decimal>(SeriesDataTypeLabel.Decimal, isNumeric: true),
             [SeriesDataType.NaDecimal] = Element<NaValue<decimal>>(SeriesDataTypeLabel.NaDecimal, isNumeric: true),
         }.ToFrozenDictionary();
@@ -64,8 +64,8 @@ public partial class Series
 
     // Keep typed binding and copying in the same table as all supported types.
     // This also works under Native AOT without constructing a generic type at run time.
-    private static ElementTypeInfo Element<T>(string label, bool isNumeric) where T : IEquatable<T> =>
-        new(typeof(T), label, isNumeric, new FrameSeries<T>());
+    private static ElementTypeInfo Element<T>(string label, bool isNumeric, T missing = default!) where T : IEquatable<T> =>
+        new(typeof(T), label, isNumeric, new FrameSeries<T>(missing));
 
     internal static ColumnRef CreateColumnReference(string name, SeriesDataType dataType) =>
         s_elementTypes[dataType].Operations.Reference(name);

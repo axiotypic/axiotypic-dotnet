@@ -507,6 +507,56 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
+## Put a figure in a page
+
+Add [Axiotypic.Content][content] to write a figure, a panel or a layout with text and tables around it. Each writer takes
+the same calls. HTML holds each figure in an `img` element of its own, so it needs no `idPrefix`. Markdown links to an SVG
+file in the directory of `Images`. At a terminal, `ConsoleContentWriter` saves a page with the figure and shows its path.
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Plot;
+
+var figure = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])).WithTitle("Response by dose");
+
+using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+{
+    CloseOutput = true,
+    Page = new HtmlPage("Dose study"),
+};
+page.WriteHeading(1, "Dose study");
+page.Write(figure);
+```
+
+```fsharp
+open System.IO
+open Axiotypic.Content
+open Axiotypic.Plot.FSharp
+
+let figure =
+    Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Response by dose"
+
+let writeReport () =
+    use page =
+        new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
+
+    page.WriteHeading(1, "Dose study")
+    page.Write figure
+```
+
+- **Words.** The title goes with the image. A reader who cannot see the image gets the text from `WithDescription`, or
+  else `PreparedFigure.Summary`. Plain text shows the title and those words alone.
+- **Size and culture.** The image is the one from `figure.WriteSvg`, 640 by 480 with invariant tick labels. For another,
+  write `figure.Layout(size, style, culture)`.
+- **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
+  the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
+- **Tables.** The `Data` of the image holds the table behind each fit, statistic, sampled function, residual plot, range
+  and band. Grouped bars also have tables. Plain points, lines and overlay bars have none.
+  `MaxRows` limits each table. The outliers of a box plot have a table of their own.
+
+`figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
+first ten. It prepares the figure each time, which reads every value.
+
 ## Put several figures in one HTML page
 
 Every SVG uses names such as `symbol1` for the shapes that it repeats, and each letter of a label is one of them. If you
@@ -631,6 +681,73 @@ them in `OmittedRows`.
 Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
+
+## Group bars by category
+
+Give each series its own layer and set `BarLayout.Grouped` on the panel. The morning shift comes
+first in each pair. The evening shift took more orders on Tuesday.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] days = ["Mon", "Tue", "Wed"];
+var morning = Mark.Bars(days, [4, 2, 6]).WithTitle("Morning");
+var evening = Mark.Bars(days, [3, 5, 2]).WithTitle("Evening");
+var panel = Panel.Create(morning, evening).WithBarLayout(BarLayout.Grouped);
+var figure = Figure.Single(panel).WithTitle("Orders by shift");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let days = [| "Mon"; "Tue"; "Wed" |]
+let morning = Mark.bars days [| 4; 2; 6 |] |> Mark.withTitle "Morning"
+let evening = Mark.bars days [| 3; 5; 2 |] |> Mark.withTitle "Evening"
+
+let figure =
+    Panel.create [ morning; evening ]
+    |> Panel.withBarLayout BarLayout.Grouped
+    |> Figure.single
+    |> Figure.withTitle "Orders by shift"
+```
+
+The default, `BarLayout.Overlay`, centers every bar on its category. Grouping gives each bar or count
+layer a place in every category. Other marks take no space in the group. To leave gaps, give the series
+the same declared levels in the same order and pass columns to `Mark.Bars` or `Mark.barsColumns`.
+Without declared levels, the categories must appear in the same order among the complete pairs.
+
+Read `category` and `height` from the prepared table for each grouped bar layer. The columns keep their
+original types. `SourceRows` identifies the complete pairs and `OmittedRows` lists the gaps. For a count
+layer, read `count` and the source rows that contributed to each category.
+
+## Draw a step line
+
+Use `StepPosition.End` when each observation applies until the next change. Stock stays at eight
+units until hour 2, drops to three, then jumps to twelve at hour 5. The line ends at hour 6.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Step([0, 2, 5, 6], [8, 3, 12, 7], StepPosition.End);
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |]
+let figure = Figure.single panel
+```
+
+Use `StepPosition.Start` when the later reading describes the interval just completed. The line changes
+at the earlier x position. Reversing the axis leaves this choice in data order.
+
+Use `Mark.Step` or `Mark.step` for a layer. For columns in F# use `Plots.stepColumns` or `Mark.stepColumns`.
+Complete x positions must increase in numeric or UTC order, even across gaps. A missing x or y breaks the line.
+An isolated pair draws a dot. The table keeps the original x and y values, their source indices and the indices
+of omitted pairs. The corners of a step add no observations.
 
 ## Sample a function
 
@@ -837,7 +954,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -892,6 +1009,33 @@ hide caps beyond the limits. Equal endpoints draw a single cap or, without caps,
 
 The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
 source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
+
+## Fill an area to a baseline
+
+Use `Plots.Area` to show how a series moves above and below a target. Here the line from 8 to 12
+crosses the target of 10 halfway between the first two observations. The fill meets the target there.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Area([0, 1, 2, 3], [8, 12, 13, 9], 10);
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.area 10 [| 0; 1; 2; 3 |] [| 8; 12; 13; 9 |]
+let figure = Figure.single panel
+```
+
+For a layer, use `Mark.Area` or `Mark.area`. Each call also accepts columns. In F# use `Plots.areaColumns`
+or `Mark.areaColumns`. Supply a finite baseline in the same numeric type as the heights. On a logarithmic
+axis the baseline must be positive. It contributes to the y limits when at least one pair is complete.
+
+Complete x positions must increase in numeric or UTC order, even across gaps. A missing x or y breaks
+the fill. An isolated observation has no area. The prepared table keeps `x`, `y` and `baseline` for each
+complete pair, along with the original row indices and the indices of omitted pairs.
 
 ## Fill a band
 
@@ -1151,6 +1295,7 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
 [drawing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
 [plot.raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.Raster/README.md

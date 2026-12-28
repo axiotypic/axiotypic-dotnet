@@ -246,7 +246,7 @@ defaults also loads with them.
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.2 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
-| Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
+| Arrays in a file | 4,096, with the manifest and the checksum | About 2,000 model variables with two arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
 
 The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
@@ -1085,6 +1085,20 @@ A file of kind `imported` has only imported variables. It has `weights` and `wei
 weights, and then `moves` is 0. The library calculates that check from the raw weights, because the original file has
 none.
 
+**Moves.** `moves` holds the settings and results of the moves after the last selection:
+
+| Field | Content |
+| --- | --- |
+| `movesPerParticle` | How often each draw moved, from 1 |
+| `stepSize` | The step size of the moves, a finite number above 0 |
+| `maxDepth` | The largest depth of a transition, from 1 to 30 |
+| `transitions` | The number of transitions, which is `movesPerParticle` times the draws of all chains |
+| `divergences`, `maximumDepthHits` | How many transitions diverged, and how many stopped at the largest depth |
+| `meanAcceptance` | The average acceptance of the transitions, from 0 to 1 |
+| `parentAcceptanceRate` | The share of accepted proposals for the fitted values, from 0 to 1. The proposal can be the same fitted draw. |
+| `distinctParents` | How many different fitted draws the result uses, from 1 to the draws of all chains |
+| `rejectedStarts`, `rejectedMass` | How many weighted draws had no finite log density to start from, from 0, and their share of the weight, from 0 to 1. The selection leaves them out. |
+
 **Tuned moves.** `moves` has the optional part `tuning` if the call chose its own step size. A file without it holds moves
 with a step size that the caller fixed.
 
@@ -1125,7 +1139,8 @@ transition ends with `divergence` exactly when its energy increase is above `max
 `divergences` and `maximumDepthHits` cannot exceed `transitions`, since each move stops for only one reason.
 `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN because
 a later parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
+`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other. It also accepts a log
+likelihood above 0 for the kind `probability`.
 
 **What the file leaves out:**
 
@@ -1204,6 +1219,13 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
   ],
   "methods": [
     {
+      "id": "wald",
+      "kind": "wald-logit",
+      "version": 1,
+      "estimands": ["B-A-at-12"],
+      "settings": { "level": 0.95, "maxIterations": 50, "tolerance": 1e-9 }
+    },
+    {
       "id": "nuts",
       "kind": "nuts-logit",
       "version": 1,
@@ -1224,24 +1246,31 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `units` | The unit of each numeric input that has one, in ordinal order of the columns when saved |
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
-| `methods` | Version 2 only. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `methods` | From version 2. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `population` | Version 3 only. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
 | `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
-- **Version 1 has no methods.** Its other fields are the same. The library writes version 2 and reads both.
-- **A plan can be incomplete.** A file with no `sample`, or with an empty `units` or `estimands`, loads. No study can be
-  bound to it. A study can be bound to a plan with no methods, but it cannot start a run.
+- **The reader accepts all three versions.** Version 1 has no methods. The writer uses version 2 for a plan without a
+  reference population. Version 3 adds one required field, `population`.
+- **The population fixes the quantity across studies.** Each cell has a `profile` in the plan's input units, a
+  nonnegative integer number of `trials` and a `group` of `fitted`, `newGroup` or `averageOverGroups`. Counts must sum
+  to a positive number. The `prediction` is `probabilityPerTrial` or `expectedSuccesses`. See the
+  [worked example](statistical-replication.md#predict-for-one-reference-population).
+- **A plan can be incomplete.** Binding requires a `sample`, units for every numeric input and at least one estimand or
+  a population. A study can be bound to a plan with no methods, but it cannot start a run.
 - **Modeling does not know the methods.** It loads a method of any `kind`, with any settings. The library that runs the
   method must check them, and refuse a kind, a version or a setting that it does not know.
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
-  so `0.1` fits and a number with 20 digits does not. A plan writes the shortest text of the `float64`, which is
+  so `0.1` fits and `0.1000000000000000000001` does not. A plan writes the shortest text of the `float64`, which is
   `1.152921504606847E+18` for 2⁶⁰. The reader also takes the exact whole number, and refuses any other.
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
   columns before it builds a term.
-- **A plan has nothing from a study.** The file has no rows, seeds, grids or results. Category keys can still be names.
+- **A plan has nothing from a study.** The file has no study rows, seeds, expected study grids or results. Category
+  keys and reference profiles can still contain names.
 
 ## The fields of a run record
 
@@ -1299,15 +1328,15 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
-| `environment` | The program that made the record: the version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor, and the size in bits of the widest vector that .NET used, or 0 for none. |
+| `environment` | The version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor and the widest vector in bits that .NET reports as hardware accelerated, or 0 for none. |
 | `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
 | `details` | Other values from the method, in ordinal order of their names. Only a method that succeeded or failed has any. |
 
-A **fingerprint** is a SHA-256 hash, after the name of the rule that made it. Two equal hashes from one rule and
-one plan mean equal input. A changed rule gets a new name. Every count below is a little-endian integer of 4 bytes. Text
+A **fingerprint** is a SHA-256 hash after the name of the rule that made it. Each rule covers only the fields
+listed below. A changed rule gets a new name. Every count below is a little-endian integer of 4 bytes. Text
 is its number of UTF-16 code units, then those units in 2 bytes each. A floating-point number is the 8 bytes of a
 `float64`, with one form for zero.
 
@@ -1330,14 +1359,16 @@ is what the check compares with a grid.
 - **The reader checks each part against the plan.** The plan must have a sample rule, a method and a unit for each number.
   The number of rows must be the number of cells in any grid. The groups of a grid must be levels in the plan, and its
   numbers must be ones that their column can hold and tell apart. Each method must have one outcome. Each note must be one
-  that a study can have under the plan.
+  that a study can have under the plan. An `outsideObservedRange` note names an estimand or population that allows
+  extrapolation. Both use the `estimand` field.
 - **The random streams are not in the record.** The plan and the seed give them.
 - **The environment explains a difference and proves nothing.** The same calculation can give other last digits in another
   environment. The reader accepts any text that is not blank and any number of bits from 0, because a later system can
-  have a new name. It does not compare the environment with its own. A record that is loaded and saved again keeps it. No
-  field has the name of a computer or a person, or a path.
+  have a new name. It keeps the recorded environment. The writer does not request computer names, user names or paths.
+  Check text from other sources before sharing it.
 - **A replay does not name the run that it repeats.** That run had the same plan, study, version, rows, seed and grid, so
-  the file has what a new check needs. A replay of a replication keeps its `parent`.
+  the file has what a new check needs. Binding a replay checks the row count and both applicable fingerprints against
+  the supplied study. A replay of a replication keeps its `parent`.
 
 ### A run that replicates another
 
@@ -1391,7 +1422,8 @@ A changed plan adds this to `parent`:
   numbers started in the earlier run, or it draws random numbers and one that started had unknown streams, or a method with
   its name and kind started and only one of the two plans says that it draws random numbers. A method with either note has
   the status `blocked` or `notAttempted`.
-- **The file has no estimate from the earlier run.** It does not identify the file of the earlier record either.
+- **The file has no estimate from the earlier run.** A comparison checks the earlier study, revision, plan, seed,
+  fingerprints and methods that started. These can match more than one run.
 
 ## The rules in each format
 

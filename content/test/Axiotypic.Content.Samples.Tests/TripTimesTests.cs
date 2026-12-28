@@ -15,7 +15,7 @@ public sealed class TripTimesTests
         var directory = Directory.CreateTempSubdirectory();
         try
         {
-            var result = await SampleProgram.RunSampleAsync(sample, TimeSpan.FromMinutes(2), directory.FullName);
+            var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, directory.FullName);
             result.EnsureSuccess();
 
             string[] names = ["_route.md", "_trip-times.md", "time-by-distance.svg"];

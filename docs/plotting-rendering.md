@@ -209,16 +209,31 @@ Reject an empty `Range<T>`. Expand a constant auto-domain by a documented type-a
 Keep axis reversal separate. A category axis returns a zero-based position in the declared order on inverse lookup.
 Continuous inversion gives a coordinate estimate. Nearest-point queries then resolve the actual observation.
 
+**Grouped bars.** Reserve four fifths of each category for bars. A single series uses that whole width. For multiple
+series, divide it equally among bar and count layers in paint order. Center each bar in its place and use nine tenths
+of the place for its width. Leave gaps for missing pairs. Reversing the category axis also reverses the order within
+each group. Other marks keep their original positions.
+
 **Ranges.** Compare bounds in the source type before reversing axes. Omit incomplete rows from both domains.
 Clip each segment to the endpoint axis. Skip positions outside the other axis. Keep the true ends visible even
 when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds
 give one cap or, for a plain range, a round dot.
+
+**Filled areas.** Require strictly increasing numeric or UTC positions across all complete pairs. Split at each
+incomplete pair. For each run of two or more observations, trace the curve forward and the horizontal baseline
+backward. Keep that order through crossings so the fill tapers to zero where the curve meets the baseline.
+Clip each closed path as for a band. Include the baseline in automatic limits only for nonempty data.
 
 **Bands.** Split at every missing position or bound. Trace the lower boundary in source order and the upper one in
 reverse to close each run. Clip each polygon against all four limits before rounding any position. On a linear axis this
 uses exact data coordinates, and on a nonlinear axis exact shares of the axis. Reversing an axis changes only the
 projection. Fill all contours in one operation so adjacent intervals share a seamless translucent fill. SVG and raster
 output replay the same path with the layer's opacity.
+
+**Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
+start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
+first. Use data order on reversed axes. Clip the two segments independently. After leaving the panel, start a
+new path at the next visible point. Break at missing pairs and draw each isolated observation as a dot.
 
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Write each label exactly, so that two

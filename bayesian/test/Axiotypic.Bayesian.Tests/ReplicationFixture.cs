@@ -8,7 +8,7 @@ using Axiotypic.Numerics.Regression;
 
 namespace Axiotypic.Bayesian;
 
-// The two current-API examples in docs/statistical-replication.md share no fitted state.
+// The two examples in docs/statistical-replication.md share no fitted state.
 internal static class ReplicationFixture
 {
     internal const ulong OriginalSeed = 4101;

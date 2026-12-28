@@ -1,17 +1,18 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.Optimization;
 
 namespace Axiotypic.Numerics.DifferentialEquations;
 
 internal sealed class OdeEventTracker
 {
-    // Resolve the crossing to about one spacing of doubles at its time. An absolute
-    // tolerance in ordinary time units could consume an entire short step.
+    // Let Brent take steps of about one spacing. A smaller tolerance can round a
+    // secant step back to its starting point and force repeated bisections.
     private static readonly ScalarSolverOptions s_rootOptions = new()
     {
-        AbsoluteTolerance = double.Epsilon,
+        AbsoluteTolerance = 0,
         RelativeTolerance = DoubleConstants.MachineEpsilon,
         // Close to time zero, a bracket can take over 1,000 bisections to become that narrow.
         MaxIterations = 5000,
@@ -67,6 +68,7 @@ internal sealed class OdeEventTracker
     {
         var forward = end > t;
         var count = 0;
+        var copied = false;
         for (var i = 0; i < _events.Length; i++)
         {
             var previous = _values[i];
@@ -95,15 +97,13 @@ internal sealed class OdeEventTracker
                     prepared = true;
                 }
 
-                var root = Locate(_events[i].Function, t, end, previous, current, y, coefficients);
-                if (!root.Converged)
+                var status = Locate(_events[i].Function, t, end, previous, current, y, coefficients, copied, out time);
+                if (status != OdeStatus.Converged)
                 {
-                    return root.Status == SolverStatus.NonFiniteValue
-                        ? OdeStatus.NonFiniteEvent
-                        : OdeStatus.EventLocationFailed;
+                    return status;
                 }
 
-                time = root.X;
+                copied = true;
             }
 
             // Sort in integration order and break simultaneous ties by declaration order.
@@ -118,6 +118,7 @@ internal sealed class OdeEventTracker
 
         var hits = _crossings.AsSpan(0, count);
         hits.Sort();
+        var previousCount = Occurrences.Count;
         var stop = false;
         foreach (var (key, index) in hits)
         {
@@ -133,16 +134,27 @@ internal sealed class OdeEventTracker
             }
 
             var state = time == t ? y : time == end ? next : _sample;
-            var position = Occurrences.Count;
-            // An initial directed hit can precede an undirected hit recorded in Start.
-            while (position > 0 && Occurrences[position - 1].Time == time
-                && Occurrences[position - 1].EventIndex > index)
+            Occurrences.Add(new(index, time, state));
+            stop |= _events[index].IsTerminal;
+        }
+
+        // A directed initial hit can precede one recorded in Start. A refined root can also
+        // round to the previous endpoint. Sort only the shared time, without repeated list insertions.
+        if (previousCount > 0 && Occurrences[previousCount - 1].Time == Occurrences[previousCount].Time)
+        {
+            var first = previousCount - 1;
+            var last = previousCount + 1;
+            while (first > 0 && Occurrences[first - 1].Time == t)
             {
-                position--;
+                first--;
             }
 
-            Occurrences.Insert(position, new(index, time, state));
-            stop |= _events[index].IsTerminal;
+            while (last < Occurrences.Count && Occurrences[last].Time == t)
+            {
+                last++;
+            }
+
+            CollectionsMarshal.AsSpan(Occurrences)[first..last].Sort(static (a, b) => a.EventIndex.CompareTo(b.EventIndex));
         }
 
         return stop ? OdeStatus.TerminalEvent : OdeStatus.Converged;
@@ -163,16 +175,44 @@ internal sealed class OdeEventTracker
             : current <= 0 && direction != OdeEventDirection.Rising;
     }
 
-    private ScalarSolverResult Locate(OdeEventFunction function, double t, double end, double left, double right,
-        ReadOnlySpan<double> y, ReadOnlySpan<double> coefficients)
+    private OdeStatus Locate(OdeEventFunction function, double t, double end, double left, double right,
+        ReadOnlySpan<double> y, ReadOnlySpan<double> coefficients, bool copied, out double time)
     {
-        // Brent accepts a delegate, so copy the spans into reusable arrays only
-        // for steps with a bracket. Reuse both endpoint values exactly.
+        // Brent accepts a delegate. All brackets in this step share the same polynomial.
         var start = _start ??= new double[y.Length];
         var polynomial = _polynomial ??= new double[coefficients.Length];
-        y.CopyTo(start);
-        coefficients.CopyTo(polynomial);
-        return RootFinding.Brent(Residual, Math.Min(t, end), Math.Max(t, end), s_rootOptions);
+        if (!copied)
+        {
+            y.CopyTo(start);
+            coefficients.CopyTo(polynomial);
+        }
+
+        var root = RootFinding.Brent(Residual, Math.Min(t, end), Math.Max(t, end), s_rootOptions);
+        time = root.X;
+        if (!root.Converged)
+        {
+            return root.Status == SolverStatus.NonFiniteValue ? OdeStatus.NonFiniteEvent : OdeStatus.EventLocationFailed;
+        }
+
+        // At a power of two or near the subnormal range, the final bracket can still
+        // contain one representable time. It may be the exact crossing.
+        var interior = Math.BitIncrement(root.LowerBound);
+        if (interior < root.UpperBound)
+        {
+            var value = Residual(interior);
+            if (!double.IsFinite(value))
+            {
+                return OdeStatus.NonFiniteEvent;
+            }
+
+            // A sample on the same side of zero excludes the reported endpoint from the narrower bracket.
+            if ((value < 0) == (root.Value < 0) || Math.Abs(value) < Math.Abs(root.Value))
+            {
+                time = interior;
+            }
+        }
+
+        return OdeStatus.Converged;
 
         double Residual(double time)
         {

@@ -140,9 +140,9 @@ public closed class DrawSet
     public SummaryTable Summary(SummaryOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        // Every element has the same draw order and count, so all can share the normal scores of the ranks.
-        var knownScores = Variables[0].CreateRankCache();
-        return new SummaryTable(Variables.SelectMany(v => v.Summaries(options, knownScores)), options);
+        // Every element has the same draw order and count, so all can share one workspace.
+        var workspace = Variables[0].CreateRankWorkspace();
+        return new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace)), options);
     }
 
     /// <summary>Exports normalized weights in chain-major order.</summary>

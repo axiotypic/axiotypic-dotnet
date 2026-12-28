@@ -11,7 +11,7 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
-- **Results.** A user chooses text, a table, Markdown, HTML or JSON with `--output`.
+- **Results.** A user chooses text, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
 ## Write a tool
@@ -125,46 +125,46 @@ uses the program name.
 
 Pass the options to `GetContent` so that a value such as a data frame can use the command's culture and limits.
 At a terminal, text fits the available width where possible. A frame shows up to 20 rows and rounds numbers to
-six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows` and
-`MaxDigits` to `null` so the frame keeps all rows and digits.
+six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows`, `MaxColumns`
+and `MaxDigits` to `null` so the frame keeps all rows, columns and digits.
 
-HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also
-saves each figure as a temporary HTML page and prints its path. The page can contain private data. Delete it
-when you finish with it.
+HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also saves each
+figure as a temporary HTML page and prints its path. The page can contain private data. Delete it when you finish with
+it. If making or writing the text fails, or the command is canceled first, the writer deletes the pages that it saved.
 
 ## Write a result
 
-This tool lists how many lines each file has. The user chooses the format with `--output` or `-o`.
+This tool lists how many lines each file has. It shows a table by default. Use `--sentences` for one sentence per file.
+The user chooses the format with `--output` or `-o`.
 
 ```csharp
 using System.CommandLine;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.CommandLine;
+using Axiotypic.Content;
 
 var results = new ResultWriter<FileCount[]>
 {
-    Text = (counts, text) =>
+    Content = (counts, options) => RichContent.Create(new TableBlock(
+        TableBlock.Create(options, counts, new("File", count => count.File), new("Lines", count => count.Lines)))
     {
-        foreach (var count in counts)
-        {
-            text.WriteLine($"{count.File} has {count.Lines} lines");
-        }
-    },
-    Table = counts => new Table<FileCount>(
-        counts,
-        new("File", count => count.File),
-        new("Lines", count => count.Lines) { Alignment = TableAlignment.Right })
-    {
-        Notes = [$"{counts.Sum(count => count.Lines)} lines in all"],
-        EmptyMessage = "There are no files.",
-    },
+        Notes = [options.Text($"{counts.Sum(count => count.Lines)} lines in all")],
+        EmptyText = "There are no files.",
+    }),
     Json = CounterJson.Default.FileCountArray,
+};
+var sentences = new ResultWriter<FileCount[]>
+{
+    Content = (counts, options) => ResultContent.Lines(
+        counts.Select(count => options.Text($"{count.File} has {count.Lines} lines"))),
+    Json = results.Json,
 };
 
 var files = new Argument<string[]>("files") { Description = "The files to read." };
-var format = results.CreateOption(OutputFormat.Table);
-var list = new Command("list", "List files and how many lines they have.") { files, format };
+var asLines = new Option<bool>("--sentences") { Description = "Write one sentence per file." };
+var format = results.CreateOption(OutputFormat.Text);
+var list = new Command("list", "List files and how many lines they have.") { files, asLines, format };
 list.SetAction(async (parsed, cancellationToken) =>
 {
     var paths = parsed.GetRequiredValue(files);
@@ -175,7 +175,8 @@ list.SetAction(async (parsed, cancellationToken) =>
         counts[i] = new FileCount(paths[i], await input.LongCountAsync(cancellationToken));
     }
 
-    await results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
+    var writer = parsed.GetValue(asLines) ? sentences : results;
+    await writer.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
 });
 
 return await new CommandLineRunner(new RootCommand("Counts what is in files.") { list })
@@ -197,6 +198,7 @@ The same tool in F#:
 
 ```fsharp
 open System
+open System.Collections.Immutable
 open System.CommandLine
 open System.IO
 open System.Linq
@@ -204,32 +206,53 @@ open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
+open Axiotypic.Content
 
 type FileCount = { File: string; Lines: int64 }
 
 let results =
     ResultWriter<FileCount[]>(
-        Text =
-            (fun counts text ->
-                for count in counts do
-                    text.WriteLine $"{count.File} has {count.Lines} lines"),
-        Table =
-            (fun counts ->
-                Table<FileCount>(
-                    counts,
-                    TableColumn<_>("File", (fun count -> box count.File)),
-                    TableColumn<_>("Lines", (fun count -> box count.Lines), Alignment = TableAlignment.Right),
-                    Notes = [| $"{counts |> Array.sumBy _.Lines} lines in all" |],
-                    EmptyMessage = "There are no files."
+        Content =
+            (fun counts options ->
+                let table =
+                    TableBlock.Create(
+                        options,
+                        counts,
+                        ContentColumn<_>("File", fun count -> box count.File),
+                        ContentColumn<_>("Lines", fun count -> box count.Lines)
+                    )
+
+                let total = options.Format $"{counts |> Array.sumBy _.Lines} lines in all"
+
+                RichContent.Create(
+                    TableBlock(
+                        table,
+                        Notes = ImmutableArray.Create total,
+                        EmptyText = RichText.FromString "There are no files."
+                    )
                 )),
         Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>()
     )
 
+let sentences =
+    ResultWriter<FileCount[]>(
+        Content =
+            (fun counts options ->
+                counts
+                |> Seq.map (fun count -> options.Format $"{count.File} has {count.Lines} lines")
+                |> ResultContent.Lines),
+        Json = results.Json
+    )
+
 let list =
     let files = Argument<string[]>("files", Description = "The files to read.")
-    let format = results.CreateOption OutputFormat.Table
+    let asLines =
+        Option<bool>("--sentences", Description = "Write one sentence per file.", DefaultValueFactory = fun _ -> false)
+
+    let format = results.CreateOption OutputFormat.Text
     let command = Command("list", "List files and how many lines they have.")
     command.Add files
+    command.Add asLines
     command.Add format
 
     command.SetAction(
@@ -242,8 +265,10 @@ let list =
                     let! lines = input.LongCountAsync(cancellationToken)
                     counts.Add { File = file; Lines = lines }
 
+                let writer = if parsed.GetRequiredValue asLines then sentences else results
+
                 do!
-                    results.WriteAsync(
+                    writer.WriteAsync(
                         counts.ToArray(),
                         parsed.GetRequiredValue format,
                         parsed.InvocationConfiguration.Output,
@@ -285,6 +310,9 @@ report.txt   1200
 
 1205 lines in all
 
+$ counter list notes.txt --sentences
+notes.txt has 5 lines
+
 $ counter list notes.txt --output json
 [{"file":"notes.txt","lines":5}]
 ```
@@ -304,12 +332,9 @@ The option, help and completion use only the formats that you set.
 | Property | Values of `--output` |
 | --- | --- |
 | `Content` | `text`, `markdown`, `html` |
-| `Text` | `text`, even when you also set `Content` |
-| `Table` | `table` |
 | `Json` | `json` |
 
-If you set both `Text` and `Content`, the writer calls `Text` for plain text. You choose the default format
-and can change the name of the option.
+Choose the default format when you make the option. You can also change its name.
 
 ```csharp
 var format = results.CreateOption(OutputFormat.Text, "--format", "-f");
@@ -339,52 +364,63 @@ outside ASCII as `\u00C5` and similar sequences. They mean the same in JSON.
 - **Long values wrap** within their columns. For `Console.Out` on a terminal, the default width is one less than the
   terminal width. Other writers have no limit by default. Set `TableWidth` to choose a width. The writer leaves two
   spaces between columns and never narrows a wide column below ten cells, so the table can exceed a small limit. It
-  leaves titles, notes and the empty message on one line each.
+  wraps titles, notes and the empty message too.
 - **A line break in a value is shown as `\n`**, so one row never looks like two.
-- **`Title`** comes before the rows and **`Notes`** after them. **`EmptyMessage`** takes the place of the columns when there
-  are no rows.
+- **`Title`** comes before the rows and **`Notes`** after them. **`EmptyText`** takes the place of the columns when
+  there are no rows.
 
-The table copies its columns and notes. It reads the items when you first access `Rows` and saves the formatted values.
-Create a new table for each culture if you need more than one.
+`TableBlock.Create` reads the rows and formats the cells when you call it. Pass the options from `Content` to use
+the command's culture and limits. Numbers line up on the right by default. Set a column's `Alignment` to
+`CellAlignment.Start` or `CellAlignment.End` to choose a side.
 
-A custom `TableWriter` takes over after the last cancellation check. It writes directly to the output, so prepare the
-whole table before writing. This example uses [Spectre.Console](https://spectreconsole.net), an optional dependency of
-the tool:
+Set `TableWriter = DrawTable` to draw each table in text output yourself. You get a `TableBlock` with control characters
+escaped and a buffer for the result. End the last row with a line break. Leave the buffer open. If the command fails or
+is canceled while you draw the table, the writer discards the buffer. Markdown and HTML still use the original table.
+
+This example draws the column headings and rows with [Spectre.Console](https://spectreconsole.net). Add the package to
+your tool and import `Spectre.Console`. Use `Text` to keep brackets in a value from changing the style. If you use a
+title, notes or a message for an empty table, draw those too.
 
 ```csharp
-TableWriter = (table, output) =>
+static void DrawTable(TableBlock table, TextWriter output)
 {
-    var view = new Spectre.Console.Table();
+    var console = AnsiConsole.Create(new AnsiConsoleSettings
+    {
+        Out = new AnsiConsoleOutput(output),
+        Ansi = AnsiSupport.No,
+        ColorSystem = ColorSystemSupport.NoColors,
+    });
+    var view = new Table();
     foreach (var column in table.Columns)
     {
-        view.AddColumn(new Spectre.Console.TableColumn(new Text(column.Heading)));
+        view.AddColumn(new TableColumn(new Spectre.Console.Text(column.Text.ToString())));
     }
 
     foreach (var row in table.Rows)
     {
-        view.AddRow(row.Select(value => new Text(value)));
-    }
-
-    var console = AnsiConsole.Create(new AnsiConsoleSettings { Out = new AnsiConsoleOutput(output) });
-    if (Console.IsOutputRedirected)
-    {
-        // Without a terminal, Spectre.Console cannot tell how wide the table can be.
-        console.Profile.Width = 10_000;
+        view.AddRow(row.Select(cell => new Spectre.Console.Text(cell.ToString())));
     }
 
     console.Write(view);
-},
+}
 ```
 
 ### Text
 
-`WriteLine` takes only an interpolated string, `$"..."`. That is how it tells your own words from the values between them.
+For a sentence, use `options.GetContent(options.Text($"File: {path}"))`. In F#, use
+`options.GetContent(options.Format $"File: {path}")`. For consecutive lines, pass one `RichText` per line to
+`ResultContent.Lines` as in the file list. Keep each value inside the interpolation. If you pass a string straight
+to `GetContent`, it treats line breaks in that string as part of your layout.
 
 ### Values in text and tables
 
 The writer escapes control characters, line and paragraph separators and text direction controls in values. For example,
 it shows the escape character as `\u001B`. It replaces an unpaired surrogate with the Unicode replacement character.
-The literal parts of an interpolated string stay as they are.
+The same escaping applies to the words around a value. Use a `CodeBlock` for preformatted text with literal tabs.
+
+In some cultures, such as Hebrew, .NET puts an invisible direction mark in a number or a date. The mark stays in a number
+or a date that you pass as a value. It is left out if the encoding of the output lacks it. In a string, which can hold
+text from somebody else, it shows as an escape such as `\u200E`.
 
 The console of Windows often has an encoding that lacks many characters. A value then has `?`, or a character that looks
 alike, in their place, and columns still line up. Some of these encodings write an arrow or a bullet as a control

@@ -22,7 +22,7 @@ internal sealed class CoefficientFactor(CoefficientVector coefficients, ReadOnly
     internal double EstimateRow(ReadOnlySpan<double> weights, Span<double> row)
     {
         GetRow(weights, row);
-        var estimate = TensorPrimitives.Dot(weights, coefficients.AsReadOnlySpan());
+        var estimate = PinnedPrimitives.Dot(weights, coefficients.AsReadOnlySpan());
         return double.IsFinite(estimate) ? estimate : throw new OverflowException("Contrast estimate overflowed.");
     }
 
@@ -90,7 +90,7 @@ internal sealed class CoefficientFactor(CoefficientVector coefficients, ReadOnly
             for (var j = 0; j <= i; j++)
             {
                 covariance[i * count + j] = covariance[j * count + i] =
-                    TensorPrimitives.Dot(rows.Slice(i * width, width), rows.Slice(j * width, width));
+                    PinnedPrimitives.Dot(rows.Slice(i * width, width), rows.Slice(j * width, width));
             }
         }
 

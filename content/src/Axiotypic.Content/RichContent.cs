@@ -54,5 +54,5 @@ public sealed class RichContent
 
     /// <summary>Writes the content with a <see cref="TextContentWriter"/>, in the invariant culture.</summary>
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
-    public override string ToString() => TextContentWriter.Render(this);
+    public override string ToString() => TextContentWriter.RenderBlocks(Blocks);
 }

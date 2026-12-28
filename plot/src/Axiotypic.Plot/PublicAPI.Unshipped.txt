@@ -17,6 +17,9 @@ Axiotypic.Plot.BandInterval.Coverage.get -> Axiotypic.Plot.IntervalCoverage
 Axiotypic.Plot.BandInterval.Equals(Axiotypic.Plot.BandInterval? other) -> bool
 Axiotypic.Plot.BandInterval.Kind.get -> Axiotypic.Plot.IntervalKind
 Axiotypic.Plot.BandInterval.Level.get -> double
+Axiotypic.Plot.BarLayout
+Axiotypic.Plot.BarLayout.Grouped = 1 -> Axiotypic.Plot.BarLayout
+Axiotypic.Plot.BarLayout.Overlay = 0 -> Axiotypic.Plot.BarLayout
 Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.Layout() -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Plot.PlotLayout!
@@ -25,6 +28,7 @@ Axiotypic.Plot.Figure.Layout(System.Threading.CancellationToken cancellationToke
 Axiotypic.Plot.Figure.PanelKeys.get -> System.Collections.Immutable.ImmutableArray<string!>
 Axiotypic.Plot.Figure.ReplaceLayer(string! panelKey, string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.Rows.get -> int
+Axiotypic.Plot.Figure.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.Figure.WithSharedLegend(bool shared = true) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedX(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedY(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
@@ -40,7 +44,10 @@ Axiotypic.Plot.IntervalKind.Prediction = 1 -> Axiotypic.Plot.IntervalKind
 Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!
+Axiotypic.Plot.Panel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Plot.Panel.WithBarLayout(Axiotypic.Plot.BarLayout layout) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.PanelLayout.Bounds.get -> Axiotypic.Drawing.RectD
+Axiotypic.Plot.PlotLayout.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream) -> void
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream, string! idPrefix) -> void
 Axiotypic.Plot.PlotScale.FromPositionUtc(double position) -> System.DateTimeOffset
@@ -52,9 +59,15 @@ Axiotypic.Plot.PreparedFigure.TryGetTable(string! panelKey, string! key, out Axi
 Axiotypic.Plot.PreparedFigure.TryLayout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PlotLayout? layout, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 Axiotypic.Plot.PreparedTable.Interval.get -> Axiotypic.Plot.BandInterval?
 Axiotypic.Plot.PreparedTable.OutlierRows.get -> System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<int>>
+Axiotypic.Plot.StepPosition
+Axiotypic.Plot.StepPosition.End = 1 -> Axiotypic.Plot.StepPosition
+Axiotypic.Plot.StepPosition.Start = 0 -> Axiotypic.Plot.StepPosition
 override Axiotypic.Plot.BandInterval.Equals(object? obj) -> bool
 override Axiotypic.Plot.BandInterval.GetHashCode() -> int
 override Axiotypic.Plot.BandInterval.ToString() -> string!
+override Axiotypic.Plot.Figure.ToString() -> string!
+override Axiotypic.Plot.Panel.ToString() -> string!
+override Axiotypic.Plot.PlotLayout.ToString() -> string!
 static Axiotypic.Plot.Axis.Log10() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Log10<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!
@@ -65,6 +78,8 @@ static Axiotypic.Plot.BandInterval.operator !=(Axiotypic.Plot.BandInterval? left
 static Axiotypic.Plot.BandInterval.operator ==(Axiotypic.Plot.BandInterval? left, Axiotypic.Plot.BandInterval? right) -> bool
 static Axiotypic.Plot.Figure.DefaultTextStyle(double size = 12) -> Axiotypic.Typography.TextStyle!
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
+static Axiotypic.Plot.Mark.Area<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, TY baseline) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Area<TX, TY>(TX[]! x, TY[]! y, TY baseline) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, Axiotypic.Plot.BandInterval! interval) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!
@@ -85,6 +100,10 @@ static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Step<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Step<TX, TY>(TX[]! x, TY[]! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.Area<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, TY baseline) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Area<TX, TY>(TX[]! x, TY[]! y, TY baseline) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Panel!
@@ -97,3 +116,5 @@ static Axiotypic.Plot.Plots.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypi
 static Axiotypic.Plot.Plots.QqPlot<T>(T[]! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Step<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Step<TX, TY>(TX[]! x, TY[]! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Panel!

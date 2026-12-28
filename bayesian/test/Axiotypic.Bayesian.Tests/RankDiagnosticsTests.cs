@@ -95,6 +95,25 @@ public sealed class RankDiagnosticsTests
         Assert.Equal(ChainDiagnostics.SplitRHat(binary), ranked.RankNormalizedRHat, 12);
     }
 
+    // More than 95% of the draws share one value, so one of the two tail indicators is one for every draw. The other
+    // indicator is the quantity itself or its complement, and both have the ESS of the quantity.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(0)]
+    public void ARareValueHasTheTailSizeOfItsIndicator(double rare)
+    {
+        double[][] chains = [.. Enumerable.Range(0, 4).Select(c =>
+            Enumerable.Range(0, 200).Select(d => (d * 37 + c * 11) % 50 == 0 ? rare : 1 - rare).ToArray())];
+        Assert.Equal(16, chains.Sum(chain => chain.Count(value => value == rare)));
+        var result = ChainDiagnostics.EvaluateRanks(chains);
+        Assert.True(double.IsFinite(result.TailEffectiveSampleSize));
+        Assert.Equal(result.BulkEffectiveSampleSize, result.TailEffectiveSampleSize, result.BulkEffectiveSampleSize * 1e-10);
+        Assert.Equal(result.TailEffectiveSampleSize, ChainDiagnostics.TailEffectiveSampleSize(chains));
+
+        double[][] constant = [.. chains.Select(chain => chain.Select(_ => 1.0).ToArray())];
+        Assert.True(double.IsNaN(ChainDiagnostics.TailEffectiveSampleSize(constant)));
+    }
+
     [Fact]
     public void ShortAndDegenerateInputsAreHandledPerDiagnostic()
     {
@@ -217,7 +236,7 @@ public sealed class RankDiagnosticsTests
 
         var offset = (ordered.Length - 1) / 20;
         var (low, high) = (ordered[offset], ordered[^(1 + offset)]);
-        var tail = draws < 6 ? double.NaN : Math.Min(
+        var tail = draws < 6 ? double.NaN : double.MinNumber(
             Split(Map(chains, value => value <= low ? 1 : 0), rankEstimate: true).EffectiveSampleSize,
             Split(Map(chains, value => value >= high ? 1 : 0), rankEstimate: true).EffectiveSampleSize);
 

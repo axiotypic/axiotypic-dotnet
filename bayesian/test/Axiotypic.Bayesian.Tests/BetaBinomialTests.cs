@@ -56,6 +56,40 @@ public sealed class BetaBinomialTests
     }
 
     [Fact]
+    public void ShapesWhoseSumOverflowsAreRejected()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        model.Observe("hits", new BetaBinomial(1e308, 1e308), Response.Binomial([1], [2]));
+        model.Outcome("next", new BetaBinomial(1e308, 1e308), [2]);
+        Assert.Equal(double.NegativeInfinity, model.Compile().Evaluate([0], new double[1]));
+        Assert.Throws<ArithmeticException>(() => model.Simulate(model.SamplePrior(1, 3, token), 4, token));
+    }
+
+    // The exact value is the sum of log((b + j) / (a + b + j)) over the trials j, which is between -1e-18 and 0 here. Its
+    // terms cancel only to 7e-15, and a log probability above zero stops every score of a held-out row.
+    [Theory]
+    [InlineData(1, 50)]
+    [InlineData(50, 1)]
+    [InlineData(2000, 1)]
+    [InlineData(8e9, 50)]
+    public void ACountThatIsAlmostCertainHasNoPositiveLogProbability(double beta, int trials)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        model.Parameter("x", new Normal(0, 1));
+        model.Observe("hits", new BetaBinomial(1e-20, beta), Response.Binomial([0, 0, 0, 0], trials));
+        var options = new NutsOptions(3) { Chains = 2, Warmup = 50, Draws = 50 };
+        var fit = model.Sample(options, cancellationToken: token);
+        Assert.All(model.LogLikelihood(fit, "hits", token).Values, value => Assert.InRange(value, -1e-14, 0));
+        var limits = new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, minEbfmi: 0);
+        var report = model.CrossValidate("hits", [0, 0, 1, 1], options, checks: limits, cancellationToken: token);
+        Assert.All(report.Attempts, attempt => Assert.Null(attempt.Failure));
+        Assert.InRange(report.Elpd!.Value, -1e-13, 0);
+    }
+
+    [Fact]
     public void SimulationsUseThePredictionStreamInRowOrder()
     {
         var token = TestContext.Current.CancellationToken;

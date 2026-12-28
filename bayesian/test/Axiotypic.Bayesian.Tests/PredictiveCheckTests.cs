@@ -146,6 +146,8 @@ public sealed class PredictiveCheckTests
         Assert.Throws<ArgumentException>(() => batch.CheckStatistics(parent, "y", 4, Sum, groups, Sum, Token));
         var updated = batch.Update(smooth: false, cancellationToken: Token);
         var reference = batch.Simulate(updated, 4, Token);
+        var otherKeys = new PredictionGroups(["a", "b", "d"], ["A", "B", "A"]);
+        Assert.Throws<ArgumentException>("groups", () => batch.CheckStatistics(updated, "y", 4, Sum, otherKeys, Sum, Token));
         var results = batch.CheckStatistics(updated, "y", 4, Sum, groups, Sum, Token);
         Assert.Same(target, results.Check.Target);
         Assert.Same(updated, results.Check.Source);

@@ -9,7 +9,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling.Plans;
 
-/// <summary>Makes hashes that show whether two studies have the same rows.</summary>
+/// <summary>The facts about a study's rows that a replay must match.</summary>
 /// <remarks>
 /// <para>
 /// Each fingerprint starts with its rule name, followed by a SHA-256 hash of a list of values. A new rule needs a new name so two hashes
@@ -24,18 +24,22 @@ namespace Axiotypic.Modeling.Plans;
 /// decimal as text. The hash of the cells has doubles for every type, because the check of a grid compares those.
 /// </para>
 /// </remarks>
-internal static class StudyFingerprint
+internal sealed record StudyFingerprint(int RowCount, string Rows, string? ObservedCells)
 {
     private const string RowRule = "rows-v1";
     private const string CellRule = "observed-cells-v1";
 
     private static readonly SearchValues<char> s_digits = SearchValues.Create("0123456789abcdef");
 
+    /// <summary>Defers hashing until a check or a run needs it. All runs on one binding share the result.</summary>
+    public static Lazy<StudyFingerprint> For(AnalysisPlan plan, StudyData data) =>
+        new(() => new StudyFingerprint(data.RowCount, OfRows(plan, data), OfObservedCells(plan, data)));
+
     /// <summary>Hashes the names of the columns, and then the key, the inputs, the successes and the trials of each row.</summary>
-    public static string OfRows(AnalysisPlan plan, StudyData data)
+    private static string OfRows(AnalysisPlan plan, StudyData data)
     {
         var formula = plan.Description;
-        var keys = Labels(plan, data, plan.Sample!.KeyColumn);
+        var keys = Labels(data, plan.Sample!.KeyColumn);
         using var hash = new Writer();
         hash.Add(keys.Length);
         hash.Add(formula.Inputs.Count);
@@ -46,9 +50,9 @@ internal static class StudyFingerprint
             hash.Add(input.Name);
             if (input is PlanNumber)
             {
-                if (Digits(plan, data, input.Name) is { } digits)
+                if (Digits(data, input.Name) is { } digits)
                 {
-                    inputs.Add(row => hash.Add(digits[row]));
+                    inputs.Add(row => hash.Add(digits[row]!));
                 }
                 else
                 {
@@ -58,7 +62,7 @@ internal static class StudyFingerprint
             }
             else
             {
-                var labels = Labels(plan, data, input.Name);
+                var labels = Labels(data, input.Name);
                 inputs.Add(row => hash.Add(labels[row]!));
             }
         }
@@ -83,14 +87,14 @@ internal static class StudyFingerprint
 
     /// <summary>Hashes the group, number, trials and successes of each row, sorted by group and then by number.</summary>
     /// <returns>The hash, or null if the plan has no grid. Without one, two rows can have the same group and number.</returns>
-    public static string? OfObservedCells(AnalysisPlan plan, StudyData data)
+    private static string? OfObservedCells(AnalysisPlan plan, StudyData data)
     {
         if (plan.Sample is not { GroupColumn: { } groupColumn, ValueColumn: { } valueColumn })
         {
             return null;
         }
 
-        var groups = Labels(plan, data, groupColumn);
+        var groups = Labels(data, groupColumn);
         var values = Numbers(plan, data, valueColumn);
         var (successes, trials) = Counts(plan, data);
         using var hash = new Writer();
@@ -119,12 +123,22 @@ internal static class StudyFingerprint
         ((PlanNumber)plan.Description.Find(column)!).TryRead(data.Find(column).Single().Values!)!;
 
     /// <summary>Gets the exact text of each whole number or decimal, or null for a type that a double holds exactly.</summary>
-    private static string[]? Digits(AnalysisPlan plan, StudyData data, string column)
+    private static string?[]? Digits(StudyData data, string column)
     {
         var series = data.Find(column).Single().Values!;
-        return series is IReadOnlySeries<decimal> decimals ? [.. decimals.AsReadOnlySpan().ToArray().Select(Text)]
-            : SavedKeyType.TryReadLabels(series) is { } labels ? [.. labels.Select(label => label!)]
-            : null;
+        if (series is not IReadOnlySeries<decimal> decimals)
+        {
+            return SavedKeyType.TryReadLabels(series);
+        }
+
+        var values = decimals.AsReadOnlySpan();
+        var digits = new string[values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            digits[i] = Text(values[i]);
+        }
+
+        return digits;
 
         // 1.0 and 1.00 are equal and have different text, and so do the two signs of zero.
         static string Text(decimal number)
@@ -134,7 +148,7 @@ internal static class StudyFingerprint
         }
     }
 
-    private static string?[] Labels(AnalysisPlan plan, StudyData data, string column) =>
+    private static string?[] Labels(StudyData data, string column) =>
         SavedKeyType.TryReadLabels(data.Find(column).Single().Values!)!;
 
     private static (int[] Successes, int[] Trials) Counts(AnalysisPlan plan, StudyData data)
@@ -148,35 +162,47 @@ internal static class StudyFingerprint
     private sealed class Writer : IDisposable
     {
         private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        // Batch short fields and stream long keys without allocating a byte array for every row.
+        private readonly byte[] _buffer = new byte[512];
+        private int _used;
 
-        public void Add(int value)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(int)];
-            BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
-            _hash.AppendData(bytes);
-        }
+        public void Add(int value) => BinaryPrimitives.WriteInt32LittleEndian(Reserve(sizeof(int)), value);
 
-        public void Add(double value)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(double)];
-            BinaryPrimitives.WriteDoubleLittleEndian(bytes, value + 0.0);
-            _hash.AppendData(bytes);
-        }
+        public void Add(double value) => BinaryPrimitives.WriteDoubleLittleEndian(Reserve(sizeof(double)), value + 0.0);
 
         public void Add(string text)
         {
             // An encoder would replace half of a surrogate pair, and two keys could then look the same.
-            var bytes = new byte[sizeof(int) + (sizeof(char) * text.Length)];
-            BinaryPrimitives.WriteInt32LittleEndian(bytes, text.Length);
-            for (var i = 0; i < text.Length; i++)
+            Add(text.Length);
+            foreach (var character in text)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(sizeof(int) + (sizeof(char) * i)), text[i]);
+                BinaryPrimitives.WriteUInt16LittleEndian(Reserve(sizeof(char)), character);
             }
-
-            _hash.AppendData(bytes);
         }
 
-        public string Finish(string rule) => $"{rule}:{Convert.ToHexStringLower(_hash.GetHashAndReset())}";
+        public string Finish(string rule)
+        {
+            Flush();
+            return $"{rule}:{Convert.ToHexStringLower(_hash.GetHashAndReset())}";
+        }
+
+        private Span<byte> Reserve(int count)
+        {
+            if (_used + count > _buffer.Length)
+            {
+                Flush();
+            }
+
+            var bytes = _buffer.AsSpan(_used, count);
+            _used += count;
+            return bytes;
+        }
+
+        private void Flush()
+        {
+            _hash.AppendData(_buffer.AsSpan(0, _used));
+            _used = 0;
+        }
 
         public void Dispose() => _hash.Dispose();
     }

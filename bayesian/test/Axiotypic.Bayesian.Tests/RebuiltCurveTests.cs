@@ -124,10 +124,7 @@ public sealed class RebuiltCurveTests
     [Fact]
     public void ReloadedDrawsWithoutTheCoefficientsRefuseToRebuildTheCurve()
     {
-        using var file = new MemoryStream();
-        Fit(draws: 5).Keep("length", "values").Save(file);
-        file.Position = 0;
-        var loaded = ParameterDraws.Load<Posterior>(file);
+        var loaded = SavedPosteriorFiles.Reload(Fit(draws: 5).Keep("length", "values"));
         var update = loaded.BeginUpdate();
         foreach (var rebuild in new Action[] { () => loaded.PredictCurve("trend", [0.0], Token), () => update.FittedCurve("trend", [0.0]) })
         {
@@ -205,7 +202,7 @@ public sealed class RebuiltCurveTests
         update.Deterministic("own.coefficients", update.Fitted("trend.coefficients"), new Dimension("wave", 5));
         var updated = update.Update(cancellationToken: Token);
         ParameterDraws[] all = [updated, updated.Resample(cancellationToken: Token), updated.Keep([.. updated.Variables.Select(v => v.Name)])];
-        foreach (var source in all.Concat([.. all.Select(SavedPosteriorTests.Reload)]))
+        foreach (var source in all.Concat([.. all.Select(SavedPosteriorFiles.Reload)]))
         {
             foreach (var name in new[] { "raw", "borrowed", "scaled", "new" })
             {

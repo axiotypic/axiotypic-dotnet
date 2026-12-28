@@ -20,6 +20,19 @@ module Bins =
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
+    /// Fills between the curve and a horizontal baseline. Values can cross the baseline.
+    val area: baseline: 'Y -> x: 'X array -> y: 'Y array -> Layer when 'X: not null and 'Y: not null
+
+    /// Fills between the curve and a horizontal baseline. Values can cross the baseline.
+    val areaColumns: baseline: 'Y -> x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
+
+    /// Joins successive observations with a step that changes at the chosen end of each interval.
+    val step: position: StepPosition -> x: 'X array -> y: 'Y array -> Layer when 'X: not null and 'Y: not null
+
+    /// Joins successive observations with a step that changes at the chosen end of each interval.
+    val stepColumns:
+        position: StepPosition -> x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
+
     /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
     val residuals: fitted: float array -> residuals: float array -> Layer
 
@@ -62,7 +75,7 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
+    /// A line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
     /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 
@@ -96,6 +109,9 @@ module Mark =
     /// Draws a bar from zero for each complete row. Raises ArgumentException for different lengths.
     /// A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Layer when 'T: not null and 'Y: not null
+
+    /// Draws a bar for each complete category and height pair, retaining declared levels across gaps.
+    val barsColumns: categories: Column<'T> -> heights: Column<'Y> -> Layer when 'T: not null and 'Y: not null
 
     /// Draws a vertical rule.
     val ruleX: value: 'T -> Layer when 'T: not null

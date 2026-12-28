@@ -119,7 +119,7 @@ public sealed class ColumnPriorTests
             }
         }
 
-        var saved = Reload(fit);
+        var saved = SavedPosteriorFiles.Reload(fit);
         for (var i = 0; i < 2; i++)
         {
             Assert.Equal(fit["beta"].Draws(i), saved["beta"].Draws(i));
@@ -152,7 +152,7 @@ public sealed class ColumnPriorTests
         var expected = saved["beta"].Draws(0).Zip(saved["beta"].Draws(1), (a, b) => a + 2 * b);
         Assert.Equal(expected.SelectMany(value => new[] { value, value }), predictions);
         var moved = batch.ResampleAndMove(updated, 1, 0.2, 2, 17, Token);
-        foreach (var draws in new ParameterDraws[] { updated, moved, Reload(moved) })
+        foreach (var draws in new ParameterDraws[] { updated, moved, SavedPosteriorFiles.Reload(moved) })
         {
             var added = draws["extra"];
             Assert.All(added.Draws(1), value => Assert.InRange(value, 0, 1));
@@ -185,7 +185,7 @@ public sealed class ColumnPriorTests
         Assert.Equal(lower, block.LowerBoundAt(1));
         Assert.Equal(upper, block.UpperBoundAt(1));
 
-        var saved = Reload(model.SamplePrior(16, 8, Token));
+        var saved = SavedPosteriorFiles.Reload(model.SamplePrior(16, 8, Token));
         var intercepts = saved["beta"].Draws(0);
         var slopes = saved["beta"].Draws(1);
         Assert.All(intercepts, value => Assert.InRange(value, 2, 5));
@@ -217,7 +217,7 @@ public sealed class ColumnPriorTests
         model.Deterministic("means", Functions.Dot(design, beta));
         var prior = model.SamplePrior(128, 5, Token);
         Assert.Contains(1, prior["beta"].Draws(1));
-        var saved = Reload(prior);
+        var saved = SavedPosteriorFiles.Reload(prior);
         var predicted = model.PredictExpectedResponse(saved, Token);
         for (var i = 0; i < columns.Count; i++)
         {
@@ -230,14 +230,6 @@ public sealed class ColumnPriorTests
         batch.Observe("y", new Normal(Functions.Gather(fitted.Values, [2]), 1), [1d]);
         var updated = batch.Update(smooth: false, cancellationToken: Token);
         Assert.Equal(prior["logQ"].Draws(), updated["again"].Draws());
-    }
-
-    private static T Reload<T>(T draws) where T : ParameterDraws
-    {
-        using var stream = new MemoryStream();
-        draws.Save(stream);
-        stream.Position = 0;
-        return ParameterDraws.Load<T>(stream);
     }
 
     [Fact]

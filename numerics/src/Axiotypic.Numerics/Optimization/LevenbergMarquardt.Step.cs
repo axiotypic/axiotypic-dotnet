@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics.Optimization;
 
 public static partial class LevenbergMarquardt
@@ -32,7 +30,7 @@ public static partial class LevenbergMarquardt
             norm = DenseMatrix.Norm(step);
             if (norm <= radius && double.IsFinite(norm))
             {
-                predicted = TensorPrimitives.Dot(rhs, rhs);
+                predicted = PinnedPrimitives.Dot(rhs, rhs);
                 return norm;
             }
 
@@ -88,7 +86,7 @@ public static partial class LevenbergMarquardt
         predicted = 2 * damping * norm * norm;
         for (var i = 0; i < rows; i++)
         {
-            var value = TensorPrimitives.Dot<double>(r.Slice(i * n + i, n - i), step[i..]);
+            var value = PinnedPrimitives.Dot<double>(r.Slice(i * n + i, n - i), step[i..]);
             predicted += value * value;
         }
 
@@ -112,7 +110,7 @@ public static partial class LevenbergMarquardt
             work[i] = value / triangle[i * n + i];
         }
 
-        return (norm / radius - 1) / TensorPrimitives.Dot<double>(work, work);
+        return (norm / radius - 1) / PinnedPrimitives.Dot<double>(work, work);
     }
 
     private static void Substitute(ReadOnlySpan<double> triangle, Span<double> solution)

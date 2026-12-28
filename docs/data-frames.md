@@ -288,12 +288,17 @@ to get the same selections in an F# pipeline.
 | `DropMissing`, `FillMissing` | Drop rows missing any named value, or supply a present constant for one column. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
-| `Join` (proposed) | Name both keys and the expected relationship. Check uniqueness before building output. Missing keys do not match by default. For a left join retain left order, then right order within a match. Require a missing representation for unmatched fields. |
-| `AppendRows`, `PivotLonger`, `PivotWider` (proposed) | Check types, labels and category rules before appending. Require an explicit aggregation for repeated pivot cells. Check the output width before allocating. |
+| `Join`, `JoinWithPositions` | Choose an inner or left join, two keys of the same type, the relationship and a row limit. Missing keys never match. Keep left order, then right order within a match. |
+| `AppendRows` | Match columns by name, type, labels and category rules. Copy the first frame's rows followed by the second frame's rows. |
+| `PivotLonger`, `PivotWider` | Stack like columns or spread a text column into headings. Specify a width limit when widening. Repeated cells require a combining function. |
 
 For example, a left join of visits to a site table should require at most one site row per key. Two entries for A
 would otherwise turn three visits into six. Report the duplicate before calculating a mean. An intentional
 many-to-many join needs explicit permission to multiply rows and a bound on the output size.
+The [C# and F# examples](../numerics/samples/CombineVisits/README.md) combine two batches of scores, match
+visits to a site fee and recover the observations in visit order. See the
+[join and pivot rules](../numerics/src/Axiotypic.Numerics/README.md#combine-and-reshape-frames) for how to
+resolve name collisions, handle gaps and interpret the source positions.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.

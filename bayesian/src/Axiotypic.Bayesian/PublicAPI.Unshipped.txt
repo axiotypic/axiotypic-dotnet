@@ -1,4 +1,32 @@
 #nullable enable
+Axiotypic.Bayesian.CompiledModel.EstimateEvidence(int draws, ulong seed, string! transformation, double minimumEffectiveSampleSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ModelEvidence!
+Axiotypic.Bayesian.EvidenceBatch
+Axiotypic.Bayesian.EvidenceBatch.LogIncrement.get -> double
+Axiotypic.Bayesian.EvidenceBatch.LogIncrementStandardError.get -> double
+Axiotypic.Bayesian.EvidenceBatch.Name.get -> string!
+Axiotypic.Bayesian.EvidenceBatch.Passed.get -> bool
+Axiotypic.Bayesian.EvidenceBatch.Weights.get -> Axiotypic.Bayesian.WeightCheck!
+Axiotypic.Bayesian.ModelEvidence
+Axiotypic.Bayesian.ModelEvidence.Batches.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.EvidenceBatch!>!
+Axiotypic.Bayesian.ModelEvidence.LogEvidence.get -> double
+Axiotypic.Bayesian.ModelEvidence.LogEvidenceStandardError.get -> double
+Axiotypic.Bayesian.ModelEvidence.Passed.get -> bool
+Axiotypic.Bayesian.ModelEvidence.ProbabilityAgainst(Axiotypic.Bayesian.ModelEvidence! other, double priorProbability) -> double?
+Axiotypic.Bayesian.ModelEvidence.Transformation.get -> string!
+Axiotypic.Bayesian.ModelAverage
+Axiotypic.Bayesian.ModelAverage.Evidence.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Bayesian.ModelEvidence!>!
+Axiotypic.Bayesian.ModelAverage.Predictions.get -> Axiotypic.Bayesian.MixedPredictions?
+Axiotypic.Bayesian.ModelAverage.Probabilities.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>?
+Axiotypic.Bayesian.ModelAverage.Targets.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ObservationTarget!>!
+Axiotypic.Bayesian.ModelCandidate
+Axiotypic.Bayesian.ModelCandidate.Model.get -> Axiotypic.Bayesian.CompiledModel!
+Axiotypic.Bayesian.ModelCandidate.ModelCandidate(string! name, double priorMass, Axiotypic.Bayesian.CompiledModel! model, ulong seed, string! transformation, System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ObservationTarget!>! targets) -> void
+Axiotypic.Bayesian.ModelCandidate.Name.get -> string!
+Axiotypic.Bayesian.ModelCandidate.PriorMass.get -> double
+Axiotypic.Bayesian.ModelCandidate.Seed.get -> ulong
+Axiotypic.Bayesian.ModelCandidate.Targets.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ObservationTarget!>!
+Axiotypic.Bayesian.ModelCandidate.Transformation.get -> string!
+static Axiotypic.Bayesian.ModelAverage.Predict(System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ModelCandidate!>! models, int draws, ulong seed, bool simulate = false, double minimumEffectiveSampleSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ModelAverage!
 Axiotypic.Bayesian.MonteCarloPrecision
 Axiotypic.Bayesian.MonteCarloPrecision.EffectiveSampleSize.get -> double
 Axiotypic.Bayesian.MonteCarloPrecision.Estimate.get -> double
@@ -417,3 +445,5 @@ Axiotypic.Bayesian.Sampling.NutsTrajectory.Build(Axiotypic.Bayesian.Sampling.Lea
 Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> Axiotypic.Bayesian.Sampling.NutsTransition!
 Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState! previous, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Bayesian.Sampling.NutsTransition!
 Axiotypic.Bayesian.Sampling.SamplingRecord.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+static Axiotypic.Bayesian.RegressionExpressions.PopulationMean(this Axiotypic.Modeling.Plans.BoundPopulation! population, Axiotypic.Bayesian.CoefficientExpr! coefficients, Axiotypic.Bayesian.Expr? newGroupEffect = null, Axiotypic.Bayesian.Expr? freshEffects = null) -> Axiotypic.Bayesian.Expr!
+static Axiotypic.Bayesian.RegressionExpressions.PopulationMeanFromLogits(this Axiotypic.Modeling.Plans.BoundPopulation! population, Axiotypic.Bayesian.Expr! logits, Axiotypic.Bayesian.Expr? newGroupEffect = null, Axiotypic.Bayesian.Expr? freshEffects = null) -> Axiotypic.Bayesian.Expr!

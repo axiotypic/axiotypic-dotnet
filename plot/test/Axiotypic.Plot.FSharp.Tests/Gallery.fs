@@ -57,6 +57,18 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let groupedBars () =
+    let days = [| "Mon"; "Tue"; "Wed" |]
+    let morning = Mark.barsColumns (Column.ofArray days) (Column.ofArray [| 4; 2; 6 |]) |> Mark.withTitle "Morning"
+    let evening = Mark.bars days [| 3; 5; 2 |] |> Mark.withTitle "Evening"
+    Panel.create [ morning; evening ]
+    |> Panel.withBarLayout BarLayout.Grouped
+    |> Figure.single
+    |> Figure.withTitle "Orders by shift"
+
+let step () =
+    Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |] |> Figure.single |> Figure.withTitle "Units in stock"
+
 let residuals () =
     Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
     |> Figure.single
@@ -155,6 +167,9 @@ let ranges () =
     |> Panel.add (Mark.pointsColumns (Column.ofArray [| 2; 2; 5 |]) stage)
     |> Figure.single
     |> Figure.withTitle "Estimates by stage"
+
+let area () =
+    Plots.area 10 [| 0; 1; 2; 3 |] [| 8; 12; 13; 9 |] |> Figure.single |> Figure.withTitle "Values around the target"
 
 let uncertainty () =
     let x = [| 0; 1; 2; 3 |]

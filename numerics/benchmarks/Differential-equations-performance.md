@@ -18,8 +18,8 @@ solves x′ = v, v′ = −x from (1, 0). The larger system repeats that pair 64
 | RK23 | 15.065 ± 0.011 | 46.664 ± 0.137 | 644.104 ± 3.040 |
 | RK45 | 2.553 ± 0.028 | 6.245 ± 0.001 | 115.465 ± 0.252 |
 
-States of 16 or more components combine the stages of each step with SIMD and fused multiply–add where the processor
-supports them, which shortens the 128-component solves. Smaller states use the scalar loop.
+For RK4, RK23 and RK45, systems of 16 or more components can combine stage derivatives with SIMD and fused multiply–add
+when the processor supports them. Smaller systems combine those stages in the scalar loop.
 
 All five methods allocated 344 B for scalar decay, 280 B for the oscillator and 2,296 B for the larger system per call
 after warm-up. The result owns snapshots of the initial and final state. Small systems use stack workspace. Larger
@@ -44,6 +44,7 @@ and achieved a smaller endpoint error. The relative cost will vary with the deri
 
 ## Dense output and events
 
+These timings and allocations predate the use of blocks for dense history and the reuse of event endpoint values.
 Each column is a separate benchmark. Dense solve retains all accepted steps. The events solve records three
 nonterminal position zeros without retaining the trajectory. The final column measures a batch of 256 queries against
 an existing dense solution, at the midpoints of the fixed grid. Setup checks the solutions, crossing times and
@@ -58,12 +59,12 @@ sample values against analytical values.
 | RK45 | 7.799 ± 0.035 | 10,448 | 8.254 ± 0.016 | 2.663 ± 0.009 |
 
 Dense output stores the state, four polynomial coefficients and a time multiplier per component for each accepted step,
-48 bytes in total. The multiplier lets the solver preserve tiny slopes when computing the polynomial.
+48 bytes per component plus 16 bytes per step for the step length and endpoint time, before storage overhead.
+The multiplier lets the solver preserve tiny slopes when computing the polynomial.
 
-All methods allocated 1,440 B per solve with events. The times of the dense and events columns are older than
-the current code, which copies no stored steps and finds a crossing with fewer calls. Batch evaluation into a
-caller-supplied destination measured zero managed bytes and made no further derivative calls. Set `DenseOutput = false`
-when only the final state and event records are needed.
+All methods allocated 1,440 B per solve with events. Batch evaluation into a caller-supplied destination measured zero
+managed bytes and made no further derivative calls. Set `DenseOutput = false` when only the final state and event records
+are needed.
 
 ## Reproduce
 
@@ -82,3 +83,220 @@ that option out on another. Each case had three warm-ups and five measured itera
 allocation figures come from a separate run on Linux x64. These short local runs are indicative. The standard deviations
 describe variation within a single launch. Timings can vary more between launches, particularly for the 128-component
 system. See the [solver guide](../Differential-equations.md) for method selection, event handling and numerical checks.
+
+## Cancellation during a solve
+
+**Check after every attempt, including a rejection.** RK45 made four unsuccessful attempts before the first
+accepted step in the retry case. When the caller requested a stop in the first retry, waiting for acceptance
+started 23 more derivative calls. Checking after the attempt cut that to five. Checking before every evaluation
+prevented all later calls.
+
+For a future synchronous overload, also check before calling a derivative or event function when the caller's
+work can be costly. This includes the initial derivative and the event calls that locate a crossing within
+a step. Only the caller can interrupt a function that is already running. It can capture the same token and
+check it while it works. The probe changes no public API.
+
+### Observed stops
+
+Each entry gives median microseconds from request to catch followed by the number of later calls. The Accepted
+policy checks after accepted steps. Attempts adds rejected steps. Evaluations also checks before each derivative
+and event evaluation. The crossing row counts later event calls. The other rows count later derivatives.
+
+| Case | Stop inside | Accepted | Attempts | Evaluations |
+| --- | --- | ---: | ---: | ---: |
+| fixed | Derivative 2 | 5.3 / 2 | 3.7 / 2 | 3.8 / 0 |
+| large | Derivative 2 | 102.0 / 2 | 98.7 / 2 | 25.8 / 0 |
+| retry | Derivative 8 | 4.1 / 23 | 2.6 / 5 | 3.0 / 0 |
+| slow | Derivative 8 | 1016.2 / 23 | 252.8 / 5 | 49.0 / 0 |
+| crossing | Event 53 | 178.0 / 3 | 167.6 / 3 | 47.7 / 0 |
+
+The trace checks the request points. RK45 used one initial derivative and six more on the first attempt.
+Call 8 began the second attempt, which also failed the error test. The solver reused the initial derivative
+on each retry. In the crossing case the initial event call and 51 endpoint calls preceded the first interior
+evaluation. A stop at that evaluation left three calls in the root search before RK4 could accept the step.
+
+In the two costly cases the callback itself requested cancellation after the first of 65,536 terms. With
+checks before evaluations, the median time to detection was 41.4 µs for the derivative and
+39.6 µs for the event. The table also includes the time to throw and catch the exception.
+All 135 recorded stops ran synchronously on the calling thread. No background work remained.
+
+### Attempts, callbacks and gaps
+
+Times are microseconds. A separate full solve timestamps attempts, derivative and event calls and the search
+for each zero. The first four time columns give the median across trials of each trial's mean. An attempt
+includes any search, and a search includes its event calls. The last three columns give medians of the
+longest gaps between candidate checks in each trial. They estimate how long work could continue after a check
+and exclude the cost of throwing. Each timing includes the cost of reading the clock.
+
+| Case | Attempt | Derivative | Event | Search | Accepted gap | Attempt gap | Evaluation gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed | 0.837 | 0.051 | n/a | n/a | 2.250 | 2.250 | 1.625 |
+| large | 185.901 | 3.060 | n/a | n/a | 448.250 | 448.250 | 381.792 |
+| retry | 0.506 | 0.016 | n/a | n/a | 2.958 | 0.709 | 0.333 |
+| slow | 3134.807 | 521.292 | n/a | n/a | 84063.167 | 84063.167 | 83833.375 |
+| crossing | 332.085 | 0.016 | 315.861 | 214.237 | 39636.500 | 39636.500 | 39636.334 |
+
+The next table gives the largest gap and the largest request-to-catch delay in microseconds for each policy.
+The two maxima come from separate solves. A request at a fixed call can miss the longest gap.
+
+| Case | Accepted gap / delay | Attempts gap / delay | Evaluations gap / delay |
+| --- | ---: | ---: | ---: |
+| fixed | 14377.542 / 25.3 | 14377.542 / 8.2 | 14368.375 / 20.8 |
+| large | 43209.625 / 13855.0 | 43209.625 / 2729.7 | 43185.375 / 9610.2 |
+| retry | 3.458 / 4.7 | 1.000 / 4.2 | 0.583 / 5.4 |
+| slow | 171714.958 / 46109.1 | 171714.958 / 507.2 | 171508.042 / 87.7 |
+| crossing | 85772.792 / 16309.9 | 85772.792 / 175.6 | 85772.625 / 59.9 |
+
+The machine ran other jobs. A single gap reached 171.51 ms even with checks before every evaluation
+in the slow case. Scheduling pauses affect a wall clock measurement. The counts of later calls give a more
+repeatable measure of the work avoided. In the large case the solver also prepares and copies state between
+calls. A check before the next derivative cannot interrupt that work.
+
+### Cost without cancellation
+
+Times are median microseconds per complete call. Original uses the unmodified solver. Off runs the temporary
+hooks without a token check. Compare the three policies with Off to estimate the added cost of checking.
+The variation between calls prevents a precise estimate here. The bytes column gives the median allocation
+on the calling thread. Those medians matched across all five modes in this run. Setup, token source
+creation and result comparisons run outside the timers and allocation counts.
+
+| Case | Original | Off | Accepted | Attempts | Evaluations | Bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed | 131.5 | 189.3 | 186.8 | 192.9 | 192.0 | 37,232 |
+| large | 1902.5 | 1607.7 | 1666.0 | 1846.7 | 804.8 | 3,277,928 |
+| retry | 34.5 | 30.1 | 30.0 | 29.9 | 30.2 | 8,440 |
+| slow | 221328.7 | 209746.3 | 213742.0 | 193405.7 | 151321.6 | 8,440 |
+| crossing | 150407.0 | 97655.7 | 117277.5 | 82007.7 | 76852.5 | 38,392 |
+
+An independent repeat reproduced the work counts for all 135 stops and matched all saved solutions. Its
+large-case median for Accepted differed by eight bytes, and individual calls varied by up to 8,112 bytes.
+The two runs give no evidence of a consistent allocation cost from the extra checks.
+
+### Inputs and checks
+
+[OdeTrial](Axiotypic.Numerics.Benchmarks/OdeBenchmarks.cs) starts at time 0 and keeps dense output. Each pair
+starts at (1, 0) and follows the oscillator above. RK4 takes steps of 1/32. RK45 starts with a step of 8 so
+that the error estimate forces retries. Relative and absolute tolerances are 1e-7 and 1e-10. The default
+limits are 100,000 attempts and 1,000,000 derivative calls. Event calls do not count toward either limit.
+
+| Case | Method | Components | End | Accepted | Rejected | Derivative calls | Event calls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| fixed | RK4 | 2 | 8 | 256 | 0 | 1,024 | 0 |
+| large | RK4 | 8,192 | 0.25 | 8 | 0 | 32 | 0 |
+| retry | RK45 | 2 | 8 | 63 | 11 | 445 | 0 |
+| slow | RK45 | 2 | 8 | 63 | 11 | 445 | 0 |
+| crossing | RK4 | 2 | 8 | 256 | 0 | 1,024 | 269 |
+
+The slow case adds work to every derivative. The crossing case watches the first component for zeros and adds
+the same work to every event call. Each sums 65,536 square roots of the absolute position plus consecutive
+integers starting at zero. The caller checks that the sum is finite and leaves the derivative or event value
+unchanged. Original and instrumented runs use the same functions.
+
+Each policy checks at entry, after accepted steps and before return. Attempts also checks after each rejection.
+Evaluations includes both and checks before calling the derivative or event function. The driver discards three
+warmup trials and records nine. It rotates the order of the four instrumented runs, including one with all
+token checks disabled. It records phase timestamps in a separate solve.
+
+The original build saves a binary reference per case. Every complete call must match the status, accepted and
+rejected counts, derivative and event counts, last error estimate, final time and state, every step time and
+state, midpoint samples and each event's index, time and state. The crossing case found three roots.
+
+The driver also checks three outcomes without a stop request. With the retry input, limiting attempts to one
+gave `StepLimit`. Limiting derivatives to seven gave `EvaluationLimit`. Both stopped after one rejection,
+before any accepted step. A non-finite sixth derivative in the fixed case gave `NonFiniteDerivative` after
+one accepted step. Each returned the last accepted state or the initial state. A caller stop instead had to
+throw `OperationCanceledException` with the requested token. No test requires a particular elapsed time.
+
+### Repeat the cancellation study
+
+Use a POSIX shell from the repository root. The commands put the original and instrumented builds in separate
+temporary directories. The run used the Release JIT with default settings on an Apple M3 Max with 48 GiB of
+memory, macOS 27.3.1 Arm64, .NET SDK 11.0.101 and runtime 11.0.1.
+
+```sh
+study=numerics/benchmarks/Axiotypic.Numerics.Benchmarks
+tmp=$(mktemp -d)
+for version in original probe; do
+    mkdir -p "$tmp/$version"
+    git archive e9f2a412 | tar -xf - -C "$tmp/$version"
+    cp "$study/OdeBenchmarks.cs" "$tmp/$version/$study/"
+    head -n 3 "$study/Program.cs" > "$tmp/$version/$study/Program.cs"
+    echo 'Axiotypic.Numerics.Benchmarks.OdeTrial.Run(args);' >> "$tmp/$version/$study/Program.cs"
+done
+sed -n '/^```diff$/,/^```$/p' numerics/benchmarks/Differential-equations-performance.md | sed '1d;$d' | (cd "$tmp/probe" && git apply -)
+for version in original probe; do
+    dotnet build "$tmp/$version/$study" -c Release -m:1 || exit 1
+done
+for version in original probe; do
+    dotnet run --no-build --project "$tmp/$version/$study" -c Release -- "$version" "$tmp/results" || exit 1
+done
+echo "$tmp/results"
+```
+
+CSV times use microseconds. `original.csv` and `probe.csv` give times, allocated bytes, counts and statuses.
+`gaps.csv` gives attempt, derivative, event and root search times and the longest gap under each policy.
+`stops.csv` gives the request number, detection point, time to detection, time to catch and later calls.
+
+### Temporary patch for the instrumented build
+
+```diff
+--- a/numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
++++ b/numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
+@@ -15,2 +15,3 @@
+     private static readonly OdeOptions s_default = new();
++    internal static Action<string> Mark { get; } = (Action<string>)AppContext.GetData("OdeTrial")!;
+     private static readonly double s_tinySlope = Math.ScaleB(1, -900);
+@@ -263,4 +264,6 @@
+         derivative.Fill(double.NaN);
++        Mark("derivative");
+         evaluations++;
+         function(time, y, derivative);
++        Mark("done");
+         return VectorKernels.AllFinite(derivative);
+@@ -398,2 +401,3 @@
+
++                Mark("attempt");
+                 var error = 0.0;
+@@ -450,2 +454,3 @@
+                         retry = true;
++                        Mark("rejected");
+                         continue;
+@@ -494,2 +499,3 @@
+
++                Mark("accepted");
+                 if (status == OdeStatus.TerminalEvent)
+--- a/numerics/src/Axiotypic.Numerics/DifferentialEquations/OdeEventTracker.cs
++++ b/numerics/src/Axiotypic.Numerics/DifferentialEquations/OdeEventTracker.cs
+@@ -38,2 +38,10 @@
+
++    private static double Evaluate(OdeEventFunction function, double time, ReadOnlySpan<double> state)
++    {
++        Ode.Mark("event");
++        var value = function(time, state);
++        Ode.Mark("done");
++        return value;
++    }
++
+     internal OdeStatus Start(double time, ReadOnlySpan<double> y)
+@@ -42,3 +50,3 @@
+         {
+-            _values[i] = _events[i].Function(time, y);
++            _values[i] = Evaluate(_events[i].Function, time, y);
+             if (!double.IsFinite(_values[i]))
+@@ -72,3 +80,3 @@
+             var previous = _values[i];
+-            var current = _events[i].Function(end, next);
++            var current = Evaluate(_events[i].Function, end, next);
+             if (!double.IsFinite(current))
+@@ -97,3 +105,5 @@
+
++                Ode.Mark("locate");
+                 var root = Locate(_events[i].Function, t, end, previous, current, y, coefficients);
++                Ode.Mark("located");
+                 if (!root.Converged)
+@@ -185,3 +195,3 @@
+             // A time-only event could otherwise accept a root with an overflowing state.
+-            return VectorKernels.AllFinite(_sample) ? function(time, _sample) : double.NaN;
++            return VectorKernels.AllFinite(_sample) ? Evaluate(function, time, _sample) : double.NaN;
+         }
+```

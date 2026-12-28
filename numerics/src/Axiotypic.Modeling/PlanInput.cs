@@ -3,10 +3,12 @@
 
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Serialization;
+using Axiotypic.Text.Json;
 
 namespace Axiotypic.Modeling;
 
@@ -34,8 +36,8 @@ internal abstract class PlanInput(string name)
 
     public abstract ProfileValue ReadValue(SavedField field);
 
-    /// <summary>Makes a column of two rows from values that <see cref="FindProblem"/> accepts.</summary>
-    public abstract ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second);
+    /// <summary>Makes a column from values that <see cref="FindProblem"/> accepts.</summary>
+    public abstract ReadOnlySeries CreateColumn(params ProfileValue[] values);
 }
 
 /// <summary>A numeric predictor.</summary>
@@ -136,12 +138,12 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
     public override ProfileValue ReadValue(SavedField field)
     {
         var number = field.FiniteNumber();
-        return TryConvert(number) is { } value && !LosesDigits(field.Value.GetRawText(), number)
+        return TryConvert(number) is { } value && !LosesDigits(field.Value, number)
             ? new ProfileValue<T>(value) : throw field.Invalid("a number that the type of the input can hold exactly");
     }
 
-    public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) =>
-        ReadOnlySeries.Create([((ProfileValue<T>)first).Value, ((ProfileValue<T>)second).Value], Name);
+    public override ReadOnlySeries CreateColumn(params ProfileValue[] values) =>
+        ReadOnlySeries.Create(Array.ConvertAll(values, value => ((ProfileValue<T>)value).Value), Name);
 
     public override double ValueOf(ProfileValue value) => double.CreateChecked(((ProfileValue<T>)value).Value);
 
@@ -189,16 +191,24 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
     // Reading a number as a double rounds it, which can change a whole number or a decimal. The text must therefore be the
     // exact number or the shortest text of the double, which is what a plan writes. For 2^60 that is 1.152921504606847E+18.
     // A decimal holds every whole number that a saved type can.
-    private static bool LosesDigits(string text, double number)
+    private static bool LosesDigits(JsonElement token, double number)
     {
         if (s_hasFractions && typeof(T) != typeof(decimal))
         {
             return false;
         }
 
-        var shortest = decimal.Parse(number.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
-        return !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var stated) ||
-            (stated != shortest && (s_hasFractions || stated != (decimal)(Int128)number));
+        try
+        {
+            // decimal.TryParse can round a long fraction or a very small number to the expected value.
+            var stated = Utf8JsonNumberReader.ReadExactDigits<decimal>(JsonMarshal.GetRawUtf8Value(token));
+            var shortest = decimal.Parse(number.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+            return stated != shortest && (s_hasFractions || stated != (decimal)(Int128)number);
+        }
+        catch (Exception exception) when (exception is JsonException or OverflowException)
+        {
+            return true;
+        }
     }
 
     // Converts without a change to the value, or returns null.
@@ -292,15 +302,19 @@ internal sealed class PlanCategory<T>(SavedKeyType<T> type, CategoricalInput<T> 
 
     public override ProfileValue ReadValue(SavedField field) => new ProfileValue<T>(type.ReadKey(field));
 
-    public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) =>
-        ReadOnlySeries.Create([((ProfileValue<T>)first).Value, ((ProfileValue<T>)second).Value], Name);
+    public override ReadOnlySeries CreateColumn(params ProfileValue[] values) =>
+        ReadOnlySeries.Create(Array.ConvertAll(values, value => ((ProfileValue<T>)value).Value), Name);
 
     public override int FindText(string key) =>
         typeof(T) == typeof(string) ? input.Levels.IndexOf((T)(object)key)
         : typeof(T) == typeof(NaValue<string>) ? input.Levels.IndexOf((T)(object)(NaValue<string>)key)
         : -1;
 
-    public override string Show(int level) => PlanText.Show(input.Levels.Keys[level]);
+    public override string Show(int level)
+    {
+        var key = input.Levels.Keys[level];
+        return HasTextKeys ? PlanText.Show(PlanText.Shorten(key.ToString()!)) : PlanText.Show(key);
+    }
 
     public override int LevelOf(ProfileValue value) => input.Levels.IndexOf(((ProfileValue<T>)value).Value);
 

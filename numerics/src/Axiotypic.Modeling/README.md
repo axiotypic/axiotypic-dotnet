@@ -4,6 +4,9 @@ Build an immutable design from spans or typed Numerics series. Keep the resultin
 prediction data with the original column order, centers, scales and category rules. Gaussian, binomial and
 Poisson responses, fixed offsets and contrasts are available.
 
+[Labeled count tables](#labeled-count-tables) retain the cell order, possible combinations and fixed totals of a
+discrete experiment.
+
 You can [save a schema](#save-and-load-a-schema) and load it in a later run. Regression can also
 [save a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit),
 which includes its schema and groups. An [analysis plan](#use-one-plan-in-several-studies) states one question for several
@@ -332,7 +335,7 @@ Fit `bound.Specification` with a method for counts, then evaluate `effect.Contra
 [record what each method did](#record-what-each-method-did).
 
 **What the check finds.** Each issue has a code, a message and, where it applies, a column, a row, an estimand or a
-method.
+method. Messages can shorten long names. Use the issue's properties for the full names.
 
 | Question | Codes that block the study |
 | --- | --- |
@@ -366,6 +369,12 @@ levels for each category. It can have numeric inputs, categories and interaction
 `NotSupportedException` for an offset, for effects that vary by group, for one common number of trials and for another
 family. It throws `ArgumentException` for a category with no levels.
 
+**Predict for a reference population.** Add a [population target](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-replication.md#predict-for-one-reference-population)
+with `WithPopulation` to predict for the same mix of trials in each study. A plan needs at least one estimand or a
+population to bind. Use `bound.Population` for the population and `bound.Resolve` for a log odds ratio. The check
+requires the study to determine each cell's logit. A cell outside the observed ranges needs
+`target.AllowExtrapolation()` and leaves a note with the target's ID.
+
 **What a check cannot show.** It cannot show that two studies are independent, that a unit is true, or that someone wrote
 the plan before they saw the data. It compares one number at a time with its range. With two numeric inputs, each can lie
 in its range even if no row has both values together. A method can also refuse a study that passes. For example, a study
@@ -385,8 +394,9 @@ exchange a plan and a record with a C# program.
 
 ### Record what each method did
 
-A plan can also name its methods. A `MethodSpec` holds the settings as data, so that every study uses the same ones. A
-method that draws random numbers also states how many streams it needs. The seed in each request then gives those streams.
+A plan can also name its methods. A `MethodSpec` holds the settings and names one or more log odds ratios to report.
+Population predictions are separate. A method that draws random numbers also states how many streams it needs. The
+seed in each request then gives those streams.
 
 ```csharp
 using Axiotypic.Numerics.RandomNumbers;
@@ -466,9 +476,9 @@ for outcome in original.Outcomes do
 - **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of the
   record is `Succeeded` only if every method succeeded, and `Partial` if some did.
 - **A method that did not succeed has no estimate.** `Effect` then throws. Use `MethodSucceeded` to ask first.
-- **Two fingerprints say which rows a study had.** `RowFingerprint` changes with any key, value or order of rows.
-  `ObservedCellFingerprint` leaves out the keys and the order. If two studies have the same one, look for a copy. Two
-  independent studies can also have equal counts by chance.
+- **Two fingerprints describe the rows.** `RowFingerprint` covers the keys, the values in the columns the plan uses
+  and the order of the rows. With a grid, `ObservedCellFingerprint` covers the group, grid value, trials and successes
+  regardless of row order. If two studies have the same one, look for a copy. Counts can also agree by chance.
 - **`Environment` says what made the record.** It has the version of the library, the version of .NET, the operating
   system, the kind of processor and the width of its vectors. The same calculation can give other last digits if one of
   these differs. If your own numbers differ from a record, compare its `Environment` with `RunEnvironment.Current` first.
@@ -618,7 +628,7 @@ for m in comparison.Methods do
 | --- | --- |
 | `ReplayPlanChanged` | The plan is not the one in the record. The message lists the first five differences. |
 | `ReplayStudyChanged` | The study has another name, or it is another version of the data. |
-| `ReplayRowsChanged` | A value, a row key or the order of the rows differs. If the plan has a grid, the message says when only the keys or the order do. |
+| `ReplayRowsChanged` | The row count or a fingerprint differs. Even if grid counts match, check the keys, row order and other inputs. |
 
 The comparison has a `Result` for each estimate, for each method and for the whole run.
 
@@ -715,6 +725,51 @@ count for expected successes. For a probability difference, apply the inverse li
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
 [Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
 A `RegressionSpec` takes one response value per row and cannot take the table.
+
+## Labeled count tables
+
+Use `Axiotypic.Modeling.Tables` to declare the levels, including those absent from the observations. The last
+axis varies fastest. For each site below, the first count is a failure and the second is a success.
+
+```csharp
+var site = TableAxis.Create("site", new[] { "west", "east", "north" });
+var outcome = TableAxis.Create("outcome", new[] { 0, 1 });
+var table = CountTable.Create(new[] { site, outcome }, new long[] { 3, 7, 0, 5, 0, 0 });
+var totals = table.Margin(site);                    // 10, 5, 0
+var sample = SamplingPlan.FixedBy(site).Apply(table);
+bool empty = sample.IsEmptyStratum(2);              // true
+```
+
+```fsharp
+let site = TableAxis.Create("site", [| "west"; "east"; "north" |])
+let outcome = TableAxis.Create("outcome", [| 0; 1 |])
+let table = CountTable.Create([| site; outcome |], [| 3L; 7L; 0L; 5L; 0L; 0L |])
+let totals = table.Margin(site)
+let sample = SamplingPlan.FixedBy(site).Apply(table)
+let empty = sample.IsEmptyStratum(2)
+```
+
+The east site has an observed zero with a positive denominator. Both outcomes remain active. The north site has no
+trials. Its total remains visible and its conditional probabilities are undefined. Use `SamplingPlan.Poisson` for
+independent counts or `SamplingPlan.FixedTotal` for one positive fixed total. Use `CellMask.Create(allowed)` to exclude
+impossible positions. Every excluded count must be zero. A fixed profile with no possible cells lies outside
+`StratumSupport`.
+
+For individual observations use `CountTable.FromFrame(frame, axes)`. For counts already grouped by key, use
+`CountTable.FromCells(frame, axes, "n")` with a noncategorical Int32 or Int64 column. Both read typed columns by
+ordinal name. The first counts repeated keys and the second rejects them. Missing or unknown keys fail with the row
+number. Omitted combinations have zero count. Level equality follows the key type's default rules, including ordinal
+string comparison. A categorical column must have compatible equality rules, and every key must still belong to its
+declared categories. A label is only for display.
+
+`Project` keeps the named axes in the requested order. A projected cell is possible whenever any contributing cell
+is possible. `Reorder` requires every axis. Both keep the table's labels even if the selector has a different label.
+After either operation, `OriginalCellMap[i]` gives the new position of original cell `i`, and `SourceRowMap[r]` gives
+the current cell of input row `r`. Both maps include cells with count zero. Dense input has no source rows.
+
+The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a factory to change it for that operation.
+Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
+observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
 
 ## Model event counts and exposure
 

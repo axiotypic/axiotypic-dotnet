@@ -9,9 +9,10 @@ namespace Axiotypic.Modeling.Plans;
 public sealed class BoundAnalysis
 {
     private readonly BoundEstimand[] _estimands;
+    private readonly Lazy<StudyFingerprint> _fingerprint;
 
     internal BoundAnalysis(AnalysisPlan plan, StudyData data, RunRequest request, RegressionSpec specification,
-        string[] rowKeys, BoundEstimand[] estimands, RunIssue[] notes)
+        string[] rowKeys, BoundEstimand[] estimands, BoundPopulation? population, RunIssue[] notes, Lazy<StudyFingerprint> fingerprint)
     {
         Plan = plan;
         Data = data;
@@ -20,7 +21,14 @@ public sealed class BoundAnalysis
         RowKeys = ImmutableCollectionsMarshal.AsImmutableArray(rowKeys);
         Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
         _estimands = estimands;
+        Population = population;
+        _fingerprint = fingerprint;
     }
+
+    internal StudyFingerprint Fingerprint => _fingerprint.Value;
+
+    /// <summary>Gets the population in this study's coordinates, or null if the plan has none.</summary>
+    public BoundPopulation? Population { get; }
 
     /// <summary>Gets the plan.</summary>
     public AnalysisPlan Plan { get; }
@@ -42,7 +50,7 @@ public sealed class BoundAnalysis
     public IReadOnlyList<RunIssue> Notes { get; }
 
     /// <summary>Gets an estimand of the plan as a contrast of the coefficients of this study.</summary>
-    /// <param name="id">The name of the estimand.</param>
+    /// <param name="id">The name of a log odds ratio. For a population prediction, use <see cref="Population"/>.</param>
     /// <exception cref="ArgumentException">The plan has no such estimand.</exception>
     public BoundEstimand Resolve(string id)
     {

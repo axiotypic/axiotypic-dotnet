@@ -171,7 +171,7 @@ public static partial class Validation
             var variable = split.Rule?.VariableTestCount == true;
             if (keepPredictions && (repetition == 0 || variable))
             {
-                var tests = rows is SplitSequence.AssignedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
+                var tests = rows is SplitSequence.GeneratedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
                 var limit = variable ? Array.MaxLength - _tests : Array.MaxLength / split.Repetitions;
                 if (tests > limit)
                 {
@@ -220,7 +220,7 @@ public static partial class Validation
                 var draws = report?.Repetitions ?? RunDraws(fits[i], i, search, null, null);
                 scores[i] = new RepeatedPlanScores([.. draws.Select(r => new PlanScores(r.Metrics, r.Timings))],
                     report?.MeanPooledScore, report?.MeanFoldScore);
-                var score = CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
+                var score = scoring.CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
                 if (i == 0 || IsBetter(scoring.Best, score, scores[bestIndex].ComparedValue))
                 {
                     bestIndex = i;
@@ -246,6 +246,40 @@ public static partial class Validation
             return;
         }
 
+        // Both boundaries move forward. Remember the last usable row of each class so overlapping histories
+        // need one scan in total, without allocating the training and test arrays for every split.
+        if (rows is IForwardRows forward)
+        {
+            var next = 0;
+            var lastPositive = -1;
+            var lastNegative = -1;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (start, end) = forward.TrainingRange(i);
+                for (next = Math.Max(start, next); next < end; next++)
+                {
+                    if (weights?[next] == 0)
+                    {
+                        continue;
+                    }
+
+                    if (rule is not null && targets[next] == 1)
+                    {
+                        lastPositive = next;
+                    }
+                    else
+                    {
+                        lastNegative = next;
+                    }
+                }
+
+                Check(i, lastPositive >= start, lastNegative >= start);
+            }
+
+            return;
+        }
+
         // A class or a positive weight on an omitted row cannot make a training set usable.
         for (var i = 0; i < rows.Count; i++)
         {
@@ -266,15 +300,20 @@ public static partial class Validation
                 }
             }
 
-            if (count == 0)
+            Check(i, positives > 0, count > positives);
+        }
+
+        void Check(int i, bool hasPositive, bool hasNegative)
+        {
+            if (!hasPositive && !hasNegative)
             {
                 throw new ArgumentException($"Every training row of repetition {repetition}, split {i} has weight 0.",
                     nameof(weights));
             }
 
-            if (rule is not null && (positives == 0 || positives == count))
+            if (rule is not null && (!hasPositive || !hasNegative))
             {
-                var missing = positives == 0 ? rule.PositiveLabel : rule.NegativeLabel;
+                var missing = hasPositive ? rule.NegativeLabel : rule.PositiveLabel;
                 var weight = weights is null ? "" : " with positive weight";
                 throw new ArgumentException($"The training rows of repetition {repetition}, split {i} have no examples "
                     + $"of class {missing.ToString(System.Globalization.CultureInfo.InvariantCulture)}{weight}.",
@@ -331,7 +370,7 @@ public static partial class Validation
         int[] heldOut = [.. Enumerable.Range(0, targets.Length).Where(row => seen[row])];
         if (plan.HasValue)
         {
-            Score(plan, $"on the pooled rows of repetition {repetition}", Pool, cancellationToken);
+            scoring.Score(plan, $"on the pooled rows of repetition {repetition}", Pool, cancellationToken);
         }
         else
         {
@@ -366,7 +405,7 @@ public static partial class Validation
         {
             if (plan.HasValue)
             {
-                Score(plan, $"on repetition {repetition}, split {i}", () => FitAndScore(i), cancellationToken);
+                scoring.Score(plan, $"on repetition {repetition}, split {i}", () => FitAndScore(i), cancellationToken);
             }
             else
             {

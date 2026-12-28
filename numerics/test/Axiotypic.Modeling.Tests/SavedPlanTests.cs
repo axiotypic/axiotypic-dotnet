@@ -15,7 +15,7 @@ namespace Axiotypic.Modeling;
 
 public sealed class SavedPlanTests
 {
-    // Each version of the format, written out by hand. Every later version of the library must still read both.
+    // Handwritten plans from versions 1 and 2. Every later version of the library must still read both.
     private static readonly string s_versionOne = ReadFile("study.plan.v1.json");
     private static readonly string s_current = ReadFile("study.plan.json");
 
@@ -28,7 +28,7 @@ public sealed class SavedPlanTests
         var plan = Load(s_versionOne);
         Assert.Empty(plan.Methods);
 
-        // A plan is always saved in the newest version.
+        // A plan without a population is saved in version two.
         var expected = s_current[..s_current.IndexOf("  \"methods\": [", StringComparison.Ordinal)] + "  \"methods\": []\n}\n";
         Assert.Equal(expected, Text(plan));
         AssertInvalid("UnknownField", s_current.Replace("\"version\": 2", "\"version\": 1", StringComparison.Ordinal));
@@ -158,6 +158,9 @@ public sealed class SavedPlanTests
     [InlineData("1.2e1", true)]
     [InlineData("12.5", false)]
     [InlineData("12.00000000000000000001", false)]
+    [InlineData("12.000000000000000000000000000000001", false)]
+    [InlineData("12000000000000000000000000000000000e-33", true)]
+    [InlineData("1e-500", false)]
     [InlineData("1152921504606846976", true)]
     [InlineData("1.152921504606847E+18", true)]
     [InlineData("1152921504606846977", false)]
@@ -169,6 +172,9 @@ public sealed class SavedPlanTests
     [InlineData("0.12345678901234567890123", false)]
     [InlineData("0.10", true)]
     [InlineData("0.1000000000000000000001", false)]
+    [InlineData("0.100000000000000000000000000000001", false)]
+    [InlineData("0.100000000000000000000000000000000", true)]
+    [InlineData("-1e-500", false)]
     [InlineData("1e-1", true)]
     public void ADecimalInAProfileMustBeExact(string number, bool isExact) => AssertExact<decimal>(number, isExact);
 
@@ -272,7 +278,8 @@ public sealed class SavedPlanTests
 
     [Theory]
     [InlineData("UnknownFormat", "axiotypic.analysis-plan", "axiotypic.design-schema")]
-    [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 3")]
+    [InlineData("MissingField", "\"version\": 2", "\"version\": 3")]
+    [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 4")]
     [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 0")]
     [InlineData("UnknownField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"seed\": 1")]
     [InlineData("RepeatedField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"id\": \"p\"")]
@@ -433,11 +440,27 @@ public sealed class SavedPlanTests
     [Fact]
     public void AStreamStaysOpenAndDoesNotNeedToSeek()
     {
-        using var stream = new SlowStream(Encoding.UTF8.GetBytes(s_current));
+        using var stream = new NonSeekingStream(Encoding.UTF8.GetBytes(s_current), 1);
         Assert.Equal("task-success-v1", AnalysisPlan.Load(stream).Id);
         Assert.Equal(-1, stream.ReadByte());
         Assert.Throws<ArgumentNullException>("source", () => AnalysisPlan.Load(null!));
         Assert.Throws<ArgumentNullException>("destination", () => ReplicationStudy.Plan().Save(null!));
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(4096)]
+    [InlineData(4100)]
+    public void OnlyOneByteBeyondTheLimitIsNeededToRefuseAStream(int limit)
+    {
+        var bytes = new byte[limit + 10];
+        foreach (var limits in new[] { new SavedFileLimits { MaxFileBytes = limit }, new SavedFileLimits { MaxManifestBytes = limit } })
+        {
+            using var stream = new NonSeekingStream(bytes, bytes.Length);
+            var error = Assert.Throws<FormatException>(() => AnalysisPlan.Load(stream, limits));
+            Assert.StartsWith("LimitExceeded.", error.Message, StringComparison.Ordinal);
+            Assert.Equal(limit + 1, stream.Position);
+        }
     }
 
     // A checkout on Windows can change the line ends.
@@ -509,16 +532,15 @@ public sealed class SavedPlanTests
 
         public override ProfileValue ReadValue(SavedField field) => throw new NotSupportedException();
 
-        public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) => throw new NotSupportedException();
+        public override ReadOnlySeries CreateColumn(params ProfileValue[] values) => throw new NotSupportedException();
     }
 
-    // Gives one byte for each read, and cannot seek.
-    private sealed class SlowStream(byte[] bytes) : MemoryStream(bytes)
+    private sealed class NonSeekingStream(byte[] bytes, int chunkSize) : MemoryStream(bytes)
     {
         public override bool CanSeek => false;
 
-        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, 1));
+        public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, chunkSize));
 
-        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, 1)]);
+        public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, chunkSize)]);
     }
 }

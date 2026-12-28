@@ -116,7 +116,9 @@ public sealed class ParentRun
         : record.Revision != Revision ? "version of the data"
         : record.Request.Seed != Seed ? "seed"
         : record.RowFingerprint != RowFingerprint || record.ObservedCellFingerprint != ObservedCellFingerprint ? "data"
-        : PlanDifference.Find(Plan, record.Plan).Count > 0 ? "plan" : null;
+        : PlanDifference.Find(Plan, record.Plan).Count > 0 ? "plan"
+        : StartedMethodIds.SequenceEqual(record.Outcomes.Where(outcome => outcome.HasStarted).Select(outcome => outcome.MethodId), StringComparer.Ordinal)
+            ? null : "list of methods that started";
 
     /// <summary>Whether a copy of the earlier study would have the same fingerprint of its cells under a later plan.</summary>
     /// <param name="plan">The later plan.</param>

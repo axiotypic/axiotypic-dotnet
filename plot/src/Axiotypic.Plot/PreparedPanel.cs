@@ -3,6 +3,9 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Plot;
@@ -82,13 +85,16 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 /// <param name="Key">The key of the layer within its panel.</param>
 /// <param name="Kind">What the layer draws.</param>
 /// <param name="Title">The caller's title, or null.</param>
-/// <param name="Channels">Position columns in paint order. Ranges and bands have a position first, then the lower and upper bounds.</param>
+/// <param name="Channels">
+/// Position columns in paint order. Ranges and bands have a position first, then the lower and upper bounds.
+/// A filled area has a position, the curve height and the baseline.
+/// </param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in any channel is in none of them. A line joins the rows of one
 /// run and leaves a gap before the next.
 /// </param>
 /// <param name="Source">Where the rows of the channels come from.</param>
-/// <param name="Table">The exact values behind a statistic, range or band, or null for other marks.</param>
+/// <param name="Table">The values behind the layer, or null if the layer has no table.</param>
 internal sealed record PreparedLayer(
     string Key,
     MarkKind Kind,
@@ -110,6 +116,8 @@ internal sealed record PreparedLayer(
 
     public bool Caps { get; init; }
 
+    public BarGroup? Group { get; init; }
+
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 
     public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band;
@@ -126,7 +134,7 @@ internal sealed record PreparedLayer(
     {
         return (Source, Kind) switch
         {
-            (RowSource or ResidualSource, _) => row,
+            (RowSource or ResidualSource or AreaSource or StepSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             _ => null,
@@ -156,6 +164,12 @@ internal abstract record PreparedColumn(string Name)
 
     public abstract int Length { get; }
 
+    /// <summary>Gets whether the values are the keys of categories, which can be numbers.</summary>
+    public bool IsCategory { get; init; }
+
+    /// <summary>Gets a value for a table that a person reads. The writer chooses the culture and the digits of a number.</summary>
+    public abstract object Display(int row);
+
     /// <summary>Reads the value of a row that is in a run, without rounding it. It adds nothing to the values themselves.</summary>
     public abstract ExactNumber ReadExact(int row);
 
@@ -172,6 +186,25 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     public override int Length => Values.Values.Length;
 
     public override bool IsNumeric => _reader is not null;
+
+    /// <inheritdoc/>
+    public override object Display(int row)
+    {
+        var value = Values.Values[row];
+        return IsCategory ? Values.Label(value) : (object)value switch
+        {
+            // A writer does not know that these types are numbers.
+            BFloat16 number => (float)number,
+            NFloat number => (double)number,
+            NaFloat<Half> number => (Half)number,
+            NaFloat<BFloat16> number => (float)(BFloat16)number,
+            NaFloat<float> number => (float)number,
+            NaFloat<double> number => (double)number,
+            NaFloat<NFloat> number => (double)(NFloat)number,
+            { } other when _reader is { IsInteger: true } => _reader.ToExact(value).RoundToInteger(),
+            { } other => other,
+        };
+    }
 
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)
@@ -194,6 +227,17 @@ internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> V
     public override bool IsNumeric => true;
 
     public override int Length => Values.Length;
+
+    /// <inheritdoc/>
+    /// <remarks>It is the nearest double, unless that would change a whole number or lose the value to zero or infinity.</remarks>
+    public override object Display(int row)
+    {
+        var value = Values[row];
+        var rounded = value.ToDouble();
+        return !double.IsFinite(rounded) || (rounded == 0 && !value.IsZero) ? value.ToString()
+            : ExactNumber.FromDouble(rounded) != value && ExactNumber.FromInteger(value.RoundToInteger()) == value ? value.RoundToInteger()
+            : rounded;
+    }
 
     public override ExactNumber ReadExact(int row) => Values[row];
 

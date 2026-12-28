@@ -1,11 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
-
-// The F# trial compares the public monitor with the internal run object.
-[assembly: InternalsVisibleTo("Axiotypic.Bayesian.FSharp.Tests")]
-
 namespace Axiotypic.Bayesian.Sampling;
 
 // The awaitable alternative for the recorded sampling comparison. Only the sampler writes chain snapshots.

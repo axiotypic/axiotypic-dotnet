@@ -89,11 +89,30 @@ Each pair gave the same mean and variance. The [sampling trial](#await-a-sample-
 The [prediction overloads][predict] on `ExactGaussianProcessModel` take a token for latent, observation and
 joint latent predictions. They check between query blocks, between pairs of queries and during the corrections
 that refine one answer. [KernelProjection][projection] passes the token to [TrainingSystem.Subtract][subtract],
-which checks each training row. A kernel evaluation or linear solve can still delay a stop.
+which checks each training row and each training pair. A kernel evaluation or linear solve can still delay a stop.
+
+Keep the checks between pairs. In the [single-query study][prediction-study], the canceled reader finished
+pair 20,000 and stopped before the next pair. A second reader sharing the model finished its prediction.
+The longest gap on a fresh model was 110.56 ms, but the prediction thread used only 0.055 ms of CPU time in
+that interval. A check inside the kernel would do little to shorten that wait.
 
 Use the [fitted model directly][gp-cancel] to pass a token. A pre-canceled call leaves the output buffers unchanged.
 After work starts, an `Into` method can write part of any buffer. Discard those contents on cancellation. Concurrent
 readers and later retries can still use the model and its completed training covariances.
+
+### Boosted tree preparation
+
+Before fitting the first tree, the trainer sorts sampled values to choose cut points for each column. It then encodes
+blocks of rows using those cut points. [BinnedColumn][bins] can run either loop serially, even when the caller
+allows several workers.
+
+Check the existing token before each column and each chunk of rows in the serial loops. In separate
+[trials on 65,536 rows][tree-study], a request during the first sort let all 12 sorts finish. A request during
+the first encoding chunk let all 20 chunks finish. With the proposed checks, only the current unit finished
+in each case. A sort already in progress can still delay a stop.
+
+Keep the parallel loops and worker limits unchanged. With four workers, the existing checks let one sort and
+at most two chunks finish in the respective trials. A caller's scoring function can still delay a stop.
 
 ### Regression fits and refits
 
@@ -107,6 +126,15 @@ both fits and checks again before starting the second. The same token reaches or
 pairs bootstrap and deletion of one row at a time. In [permutation tests][permutations], a Gaussian solve or a count
 score calculation can delay a stop. Counting a canceled replicate as a failed one would change the reported bounds on
 the probability. The call waits for active workers and throws without returning partial results.
+
+In the [refit study][refit-study], one Gaussian permutation worker took a median 15.1 microseconds to exit after
+a request just before evaluation and 2.11 ms after a request inside the solve. The [least-squares solver][least-squares]
+first solves with the QR factors, then uses the errors in the fit to refine the coefficients. Test a check
+between those steps. Measure the work it saves and its cost on uninterrupted calls before deciding whether
+to change the shared solver.
+
+The count statistic reuses a fitted model. It took a median 0.33 ms to stop during scoring with one worker.
+Consider checks within the score only if larger inputs show a material delay.
 
 ### Search and rendering
 
@@ -127,31 +155,57 @@ quickly even if the preceding gap was long. Record when the caller requests a st
 when the caller observes the outcome. Count any additional work that starts after the request. An active worker can
 pass its check just before a different worker requests a stop.
 
-For a [low-noise prediction](#gaussian-process-predictions), separate a first query from a repeat on the same model.
-For [boosted trees][trees], distinguish the time spent scanning a column, building a leaf, updating predictions and
-running a caller's scoring function. For [regression refits](#regression-fits-and-refits), compare a request during a
-solve with one between fits. A trial on one machine cannot set an upper bound for other workloads.
+For example, the longest [pairs bootstrap][refit-study] wait was 69.18 ms from request to catch. In that same
+call, the last loop body exited after 0.18 ms. More checks inside the fit cannot shorten the time after that
+exit. Report time spent waiting for a worker to start separately. Where possible, compare elapsed time with
+thread CPU time. The difference can include time blocked, runtime pauses and time waiting to run.
 
-Before adding a token to another operation, measure how long work can continue between the proposed checks. Compare
-the cost of checking with the work a stop would save. Avoid a task or a progress event per scalar.
+## Proposed cancellation overloads
+
+The following three operations have no token overload. Each proposed synchronous overload should share the
+existing implementation. Check before expensive setup and before returning a result. Throw with the caller's
+token on cancellation. Avoid a task or a progress event per scalar.
+
+The studies used temporary checks on shared machines. Their timings apply to the measured inputs. Judge a
+check by the work it saves and measure its cost on uninterrupted runs.
 
 ### Posterior summaries
 
-A [posterior summary][summary] can cover many quantities. Measure shared setup separately from the work for each
-quantity. Compare many quantities with few draws each against a single quantity with enough draws to make ranking,
-intervals or diagnostics expensive. A check between quantities would miss that delay.
+Give callers of [`DrawSet.Summary`][summary] and [`VariableDraws.Summaries`][variables] a way to cancel the
+whole table. Check before shared setup and between quantities. In the [summary study][summary-study], stopping
+in the first of 128 quantities spared the other 127. With the same number of draws in a single quantity,
+waiting for the next row saved no work.
+
+Within one quantity, check after copying draws and after the first chain diagnostics, around the rank sort,
+between the tail, score and folded calculations and before intervals. A request as the first chain diagnostics
+began took a median 23.21 ms to reach the caller with row checks alone and 0.88 ms with checks inside the row.
+For weighted draws, check after computing effective sample size and around the interval sort. An active sort
+can finish. Keep the order, weights and interval rules unchanged and never return a partial table.
 
 ### Hierarchical clustering
 
-[Clustering][clustering] can spend time computing distances before it merges any clusters. With precomputed
-distances it still copies and checks the input. Measure both paths. Within a merge, finding a pair of mutual nearest
-neighbors can take several scans. Measure those scans as well as the work to update distances after a merge.
+For [`HierarchicalClustering.Fit`][clustering], check before allocating distances and between blocks of rows.
+In the [clustering study][cluster-study], waiting for the next merge took a median 30.00 ms on 2,048 rows
+with 64 features. For each pair of rows, call the earlier row the left row. Checking every 128 left rows
+within a block of right rows cut that wait to 0.46 ms. For `FromDistances`, check between chunks while copying
+and validating the caller's distances. The trial used 262,144 doubles per chunk (2 MiB).
+
+On both paths, check before each merge and during long searches for mutual nearest neighbors. One input
+needed 2,048 scans before its first merge. Checking every 32 unsuccessful scans cut the median delay from
+4.34 ms to 0.07 ms with precomputed distances. Let each merge update finish and check before final ordering.
+Keep tie choices and leaf order unchanged. Never modify the caller's distances or return a partial tree.
 
 ### Differential equation solvers
 
-An [adaptive solver][ode] can reject a step and try again without advancing time. Compare checks after accepted
-steps with checks on every attempt. Time the caller's derivative and event functions separately. A check between
-calls cannot interrupt a long evaluation inside one of them.
+For both scalar and vector [`Ode.Solve`][ode] calls, check after every attempt, including a rejected step.
+An adaptive solver can retry without advancing time. In the [RK45 trial][ode-study], a request in the first
+retry allowed 23 more derivative calls with checks only after acceptance. Checking after each attempt allowed
+five. Checking before each evaluation prevented all later calls.
+
+Check before the initial derivative and each later derivative or event call, including calls that locate a
+crossing within a step. Only the caller can interrupt a function already running. It can check the same token
+inside that function. Preserve step and evaluation limits, numerical failure statuses and event handling.
+Report a caller's stop by throwing `OperationCanceledException` with the caller's token.
 
 ## Progress while work runs
 
@@ -189,7 +243,7 @@ Publish the final status after all workers stop. A rejected start or worker fail
 | Monitor and where to supply it | What a reader can see | Where a stop can be delayed |
 | --- | --- | --- |
 | [`ValidationProgress` on `ValidationScores.Progress`][validation] | Scored folds, the current candidate and inner folds for each search, and the winner's refit | A fit, prediction or scoring function |
-| [`BoostingProgress` in `FitWithProgress`][trees] | The starting prediction, completed trees and the best round so far with early stopping | Sampling, a column scan, a leaf calculation or a custom score |
+| [`BoostingProgress` in `FitWithProgress`][trees] | The starting prediction, completed trees and the best round so far with early stopping | [Preparing columns](#boosted-tree-preparation), sampling, a column scan, a leaf calculation or a custom score |
 | [`ShapProgress` on `ShapLimits.Progress`][shap] | Prediction batches that passed the checks and pairs of orders evaluated in both directions | A prediction already in progress |
 | [`ResamplingProgress` on seeded calls][replicates] | Completed replicates or permutations and whether interval calculation has started | The caller's statistic or the final interval calculation |
 
@@ -203,10 +257,18 @@ A [batch of Bayesian refits][refits] can return a partial report on cancellation
 seed and outcome. An interrupted fit supplies no replacement for the original score. Distinguish a canceled fit
 from one that never started.
 
-The existing `Action<RefitProgress>` callback runs on a worker. Workers take turns invoking it, so a slow callback
-can delay other workers. Keep that contract for callers that need every event. To assess a polling alternative,
-compare a slow callback with a reader that misses updates. Check that the latest state per unit suffices to show
-progress and that the final report keeps its original order.
+Keep the synchronous `Action<RefitProgress>` callback on `RefitFlagged` and `Influence`. Workers take turns
+invoking it. A caller that needs every event can collect them in order. A display can instead use the
+[refit example][refit-progress] to store the latest event for each scheduled unit and read those slots on a
+timer. In the trial, all four refits finished while the reader was idle. A slow callback held up other workers.
+
+Keep the original unit keys and seeds. A reader can see slots from different instants. Count finished units
+in that copy, then use the returned report for the final outcomes. A canceled attempt counts as finished.
+An attempt that never started does not. Only a success supplies a replacement score or an omitted estimate.
+Pass the token to the refit and let the queued call start even after cancellation if the caller needs the report.
+
+Defer a separate public monitor. Reconsider it if short callbacks still delay workers under contention or
+callers cannot reliably map units to slots. The trial covered four units with at most two workers.
 
 ## Completion and checks
 
@@ -238,17 +300,26 @@ progress and that the final report keeps its original order.
 [gp-cancel]: ../learning/src/Axiotypic.Learning.GaussianProcesses/README.md#cancel-a-prediction
 [noise]: ../learning/benchmarks/Learning-performance.md#little-noise
 [subtract]: ../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs
+[prediction-study]: ../learning/benchmarks/Cancellation/README.md#a-single-low-noise-prediction
+[bins]: ../learning/src/Axiotypic.Learning.Trees/BinnedColumn.cs
+[tree-study]: ../learning/benchmarks/Cancellation/README.md#requests-during-specific-operations
 [projection]: ../learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs
 [bootstrap]: ../numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs
 [mixed]: ../numerics/src/Axiotypic.Numerics.Regression/MixedModelSolver.cs
 [permutations]: ../numerics/src/Axiotypic.Numerics.Regression/RegressionPermutationTest.cs
+[refit-study]: ../numerics/benchmarks/RefitCancellation/README.md#time-from-the-request
+[least-squares]: ../numerics/src/Axiotypic.Numerics/LinearAlgebra/LeastSquares.cs
 [sets]: ../causal/src/Axiotypic.Causal/TotalEffectQuestion.Sets.cs
 [prepare]: ../plot/src/Axiotypic.Plot/Figure.cs
 [render]: ../drawing/src/Axiotypic.Drawing.Raster/Rasterizer.cs
 [plot-trial]: ../plot/benchmarks/Cancellation.md#interrupted-work
 [summary]: ../bayesian/src/Axiotypic.Bayesian/DrawSet.cs
+[variables]: ../bayesian/src/Axiotypic.Bayesian/VariableDraws.cs
+[summary-study]: ../bayesian/benchmarks/PosteriorSummaries/README.md
 [clustering]: ../numerics/src/Axiotypic.Numerics/HierarchicalClustering.cs
+[cluster-study]: ../numerics/benchmarks/Clustering-performance.md#cancellation-during-clustering
 [ode]: ../numerics/src/Axiotypic.Numerics/DifferentialEquations/Ode.cs
+[ode-study]: ../numerics/benchmarks/Differential-equations-performance.md#cancellation-during-a-solve
 [comparison]: ../bayesian/benchmarks/NutsComparison/Completion.md
 [monitor]: ../bayesian/benchmarks/NutsComparison/Progress.md
 [recorded]: ../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
@@ -258,4 +329,5 @@ progress and that the final report keeps its original order.
 [shap]: ../learning/src/Axiotypic.Learning.Explainability/README.md#track-progress-and-cancel-a-call
 [replicates]: ../numerics/Statistical-resampling.md#track-progress-and-cancel
 [refits]: ../bayesian/src/Axiotypic.Bayesian/PredictiveScore.Refits.cs
+[refit-progress]: ../bayesian/benchmarks/RefitProgress/README.md#use-from-an-application
 [folds]: ../learning/src/Axiotypic.Learning/Validation.cs

@@ -159,7 +159,7 @@ public sealed class SamplingCheckTests
     public void MissingEnergyAndDepthPreventAPassEvenAfterReloading()
     {
         var imported = NetMCImportTests.Import("original");
-        foreach (var fit in new[] { imported, SavedPosteriorTests.Reload(imported) })
+        foreach (var fit in new[] { imported, SavedPosteriorFiles.Reload(imported) })
         {
             var result = fit.CheckSampling(new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, maxDivergencesPerChain: 100));
             Assert.Empty(result.Findings);

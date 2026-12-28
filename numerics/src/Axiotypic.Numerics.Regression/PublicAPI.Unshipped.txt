@@ -42,3 +42,18 @@ static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.FitPoisson(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, int maxIterations = 50, double tolerance = 1E-09) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.PoissonFit!>
 static Axiotypic.Numerics.Regression.WaldLogit.Plan(string! id, Axiotypic.Numerics.Regression.CountFitOptions! options, double level, params string![]! estimandIds) -> Axiotypic.Modeling.Plans.MethodSpec!
 static Axiotypic.Numerics.Regression.WaldLogit.Run(Axiotypic.Modeling.Plans.BoundAnalysis! bound, string! methodId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Numerics.Regression.WaldLogitResult!
+Axiotypic.Numerics.Regression.BinomialFit.EstimatePopulation(Axiotypic.Modeling.Plans.BoundPopulation! population) -> Axiotypic.Numerics.Regression.PopulationEstimate
+Axiotypic.Numerics.Regression.PopulationEstimate
+Axiotypic.Numerics.Regression.PopulationEstimate.Estimate.get -> double
+Axiotypic.Numerics.Regression.PopulationEstimate.Estimate.init -> void
+Axiotypic.Numerics.Regression.PopulationEstimate.PopulationEstimate() -> void
+Axiotypic.Numerics.Regression.PopulationEstimate.PopulationEstimate(double Estimate, double StandardError) -> void
+Axiotypic.Numerics.Regression.PopulationEstimate.StandardError.get -> double
+Axiotypic.Numerics.Regression.PopulationEstimate.StandardError.init -> void
+Axiotypic.Numerics.Regression.PopulationEstimate.Deconstruct(out double Estimate, out double StandardError) -> void
+Axiotypic.Numerics.Regression.PopulationEstimate.Equals(Axiotypic.Numerics.Regression.PopulationEstimate other) -> bool
+override Axiotypic.Numerics.Regression.PopulationEstimate.GetHashCode() -> int
+static Axiotypic.Numerics.Regression.PopulationEstimate.operator !=(Axiotypic.Numerics.Regression.PopulationEstimate left, Axiotypic.Numerics.Regression.PopulationEstimate right) -> bool
+static Axiotypic.Numerics.Regression.PopulationEstimate.operator ==(Axiotypic.Numerics.Regression.PopulationEstimate left, Axiotypic.Numerics.Regression.PopulationEstimate right) -> bool
+~override Axiotypic.Numerics.Regression.PopulationEstimate.Equals(object obj) -> bool
+~override Axiotypic.Numerics.Regression.PopulationEstimate.ToString() -> string

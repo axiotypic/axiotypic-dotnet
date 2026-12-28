@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Drawing;
+using Axiotypic.Modeling;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
@@ -35,6 +36,18 @@ public sealed class BayesPlotsTests
             (band.Points.ToArray(), band.Upper.ToArray())]));
         var wrongShape = RankBand.Create(fit.Draws, fit.Chains, new Philox(1), iterations: 500, cancellationToken: Token);
         Assert.Throws<ArgumentException>(() => BayesPlots.Rank(fit.Quantities, wrongShape));
+    }
+
+    [Fact]
+    public void RankNeedsTwoChains()
+    {
+        var (model, _) = Fit();
+        var fit = model.Sample(new NutsOptions(5) { Chains = 1, Warmup = 20, Draws = 20 }, cancellationToken: Token);
+        foreach (var quantities in new[] { fit.Quantities, model.SamplePrior(20, 5, Token).Quantities })
+        {
+            var error = Assert.Throws<ArgumentException>("quantities", () => BayesPlots.Rank(quantities));
+            Assert.Contains("two chains", error.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -127,6 +140,57 @@ public sealed class BayesPlotsTests
             var density = KernelDensity.Estimate<double>(data, options);
             return (density.Points.ToArray(), density.Heights.ToArray());
         }
+    }
+
+    // A small rate gives many simulated data sets of zeros alone. The estimator has no bandwidth for them.
+    [Fact]
+    public void DensitiesCountTheDataSetsWithoutACurve()
+    {
+        var model = new Model();
+        model.Observe("y", new Poisson(model.Parameter("rate", new Gamma(1, 4))), Response.Poisson([0, 0, 1, 0, 0, 0]));
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 50 }, cancellationToken: Token);
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var constant = Enumerable.Range(0, 50).Count(i =>
+        {
+            var row = check.Simulations.GetDraw(i % 2, i / 2);
+            return Enumerable.Range(1, 5).All(j => row["y", j] == row["y", 0]);
+        });
+        Assert.InRange(constant, 2, 48);
+        var text = FigureText.Description(BayesPlots.Densities(check));
+        Assert.Contains($"There are {50 - constant} thin curves,", text, StringComparison.Ordinal);
+        Assert.Contains($"Another {constant} simulated data sets had equal values and no curve.", text, StringComparison.Ordinal);
+
+        var smooth = FigureText.Description(BayesPlots.Densities(check, options: new KernelDensityOptions { Bandwidth = 0.5 }));
+        Assert.Contains("There are 50 thin curves,", smooth, StringComparison.Ordinal);
+        Assert.DoesNotContain("no curve", smooth, StringComparison.Ordinal);
+
+        var flat = new Model();
+        flat.Observe("y", new Poisson(flat.Parameter("rate", new Gamma(1, 1e9))), Response.Poisson([0, 0]));
+        var zeros = flat.SamplePrior(40, 5, Token);
+        var none = FigureText.Description(BayesPlots.Densities(flat.CheckPredictions(zeros, "y", 19, cancellationToken: Token)));
+        Assert.StartsWith("The 2 observed values of y are equal and have no curve. 40 simulated data sets had equal values and no curve.",
+            none, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ObservedValuesThatAreEqualHaveNoCurve()
+    {
+        var model = new Model();
+        model.Observe("y", new Normal(model.Parameter("mu", new Normal(0, 1)), 1), [0.5, 0.5, 0.5]);
+        var fit = model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: Token);
+        var check = model.CheckPredictions(fit, "y", 19, cancellationToken: Token);
+        var text = FigureText.Description(BayesPlots.Densities(check, 1));
+        Assert.Contains("The 3 observed values of y are equal and have no curve.", text, StringComparison.Ordinal);
+        Assert.Contains("There is 1 thin curve,", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALeaveOneOutUnitCannotHaveTwoValues()
+    {
+        LooPitValue[] rows = [new(1, 0.2, 0, false), new(3, 0.4, 0.9, true), new(1, 0.7, 0, false)];
+        var error = Assert.Throws<ArgumentException>("values", () => BayesPlots.Pit(rows, 40, 97));
+        Assert.Contains("Unit 1 has more than one PIT value", error.Message, StringComparison.Ordinal);
+        Assert.Contains("flagged 1 Pareto k warning.", FigureText.Description(BayesPlots.Pit(rows[..2], 40, 97)), StringComparison.Ordinal);
     }
 
     [Fact]

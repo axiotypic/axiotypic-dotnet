@@ -8,6 +8,8 @@ open System.Numerics.Tensors
 open Axiotypic.Learning
 open Axiotypic.Learning.GaussianProcesses
 open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Numerics.RandomNumbers
 open Xunit
 
 let private column (data: double[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))
@@ -207,6 +209,149 @@ let ``explicit training rows exclude visits on neither side`` () =
     Assert.Equal<int>([| 0; 0; 0; 1; 0 |], result.TestCounts)
     Assert.Equal(3., result.Predictions[0].Value)
     Assert.Equal(6., result.MeanPooledScore)
+
+[<Fact>]
+let ``forward splits keep whole time points and drop an incomplete last test`` () =
+    let times = [| 0..9 |]
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1. |]
+    let options = FitOptions(Seed = 42UL)
+    for growing in [ true; false ] do
+        let split = Splits.Forward(times, initialTrainingSize = 4, testSize = 2, step = 2, gap = 1, growing = growing)
+        let report = Validation.CrossValidateRepeated(Regressors.Mean(), column y, y, split, options = options)
+        Assert.Equal<int>([| 5; 6; 7; 8 |], report.Predictions |> Seq.map _.Row)
+        for i in 0..1 do
+            let start = if growing then 0 else 2 * i
+            let last = 3 + 2 * i
+            Assert.Equal(ForwardWindow(start, last, last + 2, last + 3), split.Window i)
+            let expected = Array.average y[start..last]
+            Assert.Equal(expected, report.Predictions[2 * i].Value, 12)
+            Assert.Equal(expected, report.Predictions[2 * i + 1].Value, 12)
+
+    Assert.Throws<ArgumentException>("times", fun () -> Splits.Forward([ 0; 0; 1 ], 1, 1, 1, gap = 1) |> ignore)
+    |> ignore
+
+[<Fact>]
+let ``each forward search matches an explicit loop inside its own five time points`` () =
+    let times = [| 0..11 |]
+    let x = Array.map float times
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+    let plans: IRegressor<RidgeRegressionModel>[] = [| Regressors.Ridge 1.; Regressors.Ridge 50. |]
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let options = FitOptions(Seed = 42UL)
+    let outer = Splits.Forward(times, 5, 2, 2, gap = 1, growing = false)
+    let estimate =
+        Validation.EvaluateSelectionRepeated(
+            plans,
+            column x,
+            y,
+            outer,
+            (fun rows ->
+                let history = rows |> Seq.map (fun i -> times[i]) |> Seq.toArray
+                Splits.Forward(history, 2, 1, 1, gap = 1) :> SplitSequence),
+            scores,
+            options
+        )
+    Assert.Equal(3, estimate.Selections.Count)
+    for i in 0..2 do
+        let start = 2 * i
+        let errors =
+            plans
+            |> Array.map (fun candidate ->
+                [|
+                    for test in start + 3 .. start + 4 do
+                        let model = candidate.Fit(column x[start .. test - 2], y[start .. test - 2], options)
+                        yield abs (model.Predict(column [| x[test] |])[0] - y[test])
+                |]
+                |> Array.average)
+        for j in 0..1 do
+            Assert.Equal(errors[j], estimate.Selections[i].Scores[j].ComparedValue, 12)
+        let best = if errors[0] <= errors[1] then 0 else 1
+        Assert.Equal(best, estimate.Selections[i].BestIndex)
+        let refit = plans[best].Fit(column x[start .. start + 4], y[start .. start + 4], options)
+        let expected = refit.Predict(column x[start + 6 .. start + 7])
+        for j in 0..1 do
+            Assert.Equal(expected[j], estimate.Outer.Predictions[2 * i + j].Value)
+
+[<Theory>]
+[<InlineData(1)>]
+[<InlineData(4)>]
+let ``the trial penalties and winner match C# for either worker count`` (workers: int) =
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = workers)
+    let x = column (Array.zeroCreate 12)
+    let y = Array.create 12 1.
+    let split = Splits.KFold 3
+    let draws count = SearchSpace.Sample(count, fun random -> random.NextInt32(1, 11))
+    let ridge p = Regressors.Ridge(float p, penalizeIntercept = true) :> IRegressor<RidgeRegressionModel>
+    let first = Validation.SelectBest(scores, draws 1, ridge, x, y, split, options)
+    let search = Validation.SelectBest(scores, draws 12, ridge, x, y, split, options)
+    Assert.Equal<int>([| 9; 3; 7; 8; 6; 7; 2; 1; 10; 5; 3; 4 |], search.Settings)
+    Assert.Equal(7, search.Result.BestIndex)
+    Assert.Equal<int>([| 9 |], first.Settings)
+    Assert.Equal<int>(Seq.toArray first.Result.FoldAssignments, search.Result.FoldAssignments)
+    Assert.Equal(1. / 9., search.Result.Scores[7].PooledScore, 12)
+
+[<Fact>]
+let ``typed grid positions index both ordinary and nested scores`` () =
+    let penalties = SearchSpace.Grid [ 0.1; 1.; 10. ]
+    let grid = penalties.Cross([ false; true ], fun p b -> p, b)
+    let ridge (p, b) = Regressors.Ridge(p, b) :> IRegressor<RidgeRegressionModel>
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let options = FitOptions(Seed = 42UL)
+    let x = column (Array.init 12 float)
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+    let split = Splits.KFold 3
+    let search = Validation.SelectBest(scores, grid, ridge, x, y, split, options)
+    Assert.Equal(6, grid.Count)
+    Assert.Equal(42UL, search.Seed)
+    Assert.Equal<float * bool>(
+        [
+            for p in [ 0.1; 1.; 10. ] do
+                for b in [ false; true ] -> p, b
+        ],
+        search.Settings
+    )
+    let sample = grid.Sample 3
+    let inner _ = Splits.KFold 2 :> ValidationSplit
+    let nested = Validation.EvaluateSelection(scores, sample, ridge, x, y, split, inner, options)
+    Assert.Equal<float * bool>([ 10., true; 10., false; 0.1, false ], sample.Draw nested.Seed)
+    Assert.Equal<float * bool>(sample.Draw nested.Seed |> Seq.toArray, nested.Settings)
+    for choice in nested.Result.Selections do
+        Assert.Equal(3, choice.Scores.Count)
+        Assert.Equal(choice.Scores |> Seq.map _.PooledScore |> Seq.min, choice.Scores[choice.BestIndex].PooledScore)
+
+[<Fact>]
+let ``typed searches accept sparse rows and documents and both forms of classification`` () =
+    let options = FitOptions(Seed = 42UL)
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let binary = ValidationScores(ValidationScore.BrierScore)
+    let split = Splits.KFold(3, shuffle = false)
+    let inner _ = Splits.KFold(2, shuffle = false) :> ValidationSplit
+    let grid = SearchSpace.Grid [ 0.25; 0.75 ]
+    let y = Array.init 12 (fun i -> float (i % 2))
+    let x = column y
+    let dense = x.AsReadOnlyTensorSpan()
+    let sparse = SparseMatrix.FromDense &dense
+    let docs = Array.init 12 (fun i -> if i % 2 = 0 then "red apple" else "green pear")
+    let text p = TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge p)
+    let ridge p = Regressors.SparseRidge p :> ISparseRegressor<SparseRidgeRegressionModel>
+    let share t = Classifiers.PositiveShare(LabelRule(threshold = t))
+    let classify t = share t :> IBinaryClassifier<PositiveShareClassificationModel>
+    let classifySparse t = share t :> ISparseBinaryClassifier<PositiveShareClassificationModel>
+    let a = Validation.SelectBest(binary, grid, classify, x, y, split, options)
+    let b = Validation.SelectBest(binary, grid, classifySparse, sparse, y, split, options)
+    Assert.Equal<double>(Seq.toArray a.Result.Predictions, b.Result.Predictions)
+    let c = Validation.EvaluateSelection(binary, grid, classify, x, y, split, inner, options)
+    let d = Validation.EvaluateSelection(binary, grid, classifySparse, sparse, y, split, inner, options)
+    Assert.Equal<double>(Seq.toArray c.Result.Outer.Predictions, d.Result.Outer.Predictions)
+    let e = Validation.SelectBest(scores, grid, ridge, sparse, y, split, options)
+    let f = Validation.SelectBest(scores, grid, text, docs, y, split, options)
+    Assert.Equal(0, e.Result.BestIndex)
+    Assert.Equal(0, f.Result.BestIndex)
+    let g = Validation.EvaluateSelection(scores, grid, ridge, sparse, y, split, inner, options)
+    let h = Validation.EvaluateSelection(scores, grid, text, docs, y, split, inner, options)
+    for choice in Seq.append g.Result.Selections h.Result.Selections do
+        Assert.Equal(0, choice.BestIndex)
 
 [<Fact>]
 let ``a single draw matches ordinary selection and repeated outer draws replay with one worker`` () =

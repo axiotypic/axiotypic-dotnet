@@ -417,7 +417,7 @@ public sealed class ApproximateGaussianProcessTests
             model.SamplePrior(5, 1, Token)];
         foreach (var draws in all)
         {
-            var loaded = SavedPosteriorTests.Reload(draws);
+            var loaded = SavedPosteriorFiles.Reload(draws);
             var dimension = loaded["trend.coefficients"].Dimension!;
             Assert.Equal(("frequency", Center, HalfWidth, Count),
                 (dimension.Name, dimension.Basis!.Center, dimension.Basis.HalfWidth, dimension.Basis.Count));
@@ -441,7 +441,7 @@ public sealed class ApproximateGaussianProcessTests
         var second = model.ApproximateGaussianProcess("second", [0.0], new HilbertSpaceBasis(Center + 1, HalfWidth, Count), 1, 1);
         model.Deterministic("firstValues", first.At(s_grid));
         model.Deterministic("secondValues", second.At(s_grid));
-        var loaded = SavedPosteriorTests.Reload(model.SamplePrior(5, 1, Token));
+        var loaded = SavedPosteriorFiles.Reload(model.SamplePrior(5, 1, Token));
         foreach (var name in new[] { "first", "second" })
         {
             Assert.Equal(Bits(loaded[name + "Values"]), Bits(loaded.PredictCurve(name, s_grid, Token)[name]));
@@ -452,7 +452,7 @@ public sealed class ApproximateGaussianProcessTests
     public void AModelThatIsDeclaredAgainMustHaveTheSavedCurve()
     {
         var draws = Again().Model.Sample(new NutsOptions(3) { Chains = 2, Warmup = 100, Draws = 20 }, cancellationToken: Token);
-        var loaded = SavedPosteriorTests.Reload(draws);
+        var loaded = SavedPosteriorFiles.Reload(draws);
 
         // Other inputs do not change the curve.
         var (again, curve) = Again(inputs: [1]);
@@ -476,7 +476,7 @@ public sealed class ApproximateGaussianProcessTests
         AssertMismatch("'trend.z' belongs to an approximate curve in the file, and not in the model.", Plain(), loaded);
 
         // The check skips a draw that can never regain weight, and no other.
-        var weighted = SavedPosteriorTests.Reload(draws.Reweight(
+        var weighted = SavedPosteriorFiles.Reload(draws.Reweight(
             draw => draw is { Chain: 0, Draw: 0 } ? double.NegativeInfinity : 0, cancellationToken: Token));
         _ = Again().Model.PredictExpectedResponse(weighted, Token);
         AssertMismatch(Formula, Again(variance: sd => sd).Model, weighted);
@@ -517,7 +517,7 @@ public sealed class ApproximateGaussianProcessTests
     [InlineData(1e12)]
     public void TheComparisonOfCoefficientsFollowsTheirSize(double variance)
     {
-        var loaded = SavedPosteriorTests.Reload(Sized(1).SamplePrior(20, 1, Token));
+        var loaded = SavedPosteriorFiles.Reload(Sized(1).SamplePrior(20, 1, Token));
         _ = Sized(1).PredictExpectedResponse(loaded, Token);
         _ = Sized(1 + 1e-9).PredictExpectedResponse(loaded, Token);
         Assert.Throws<ArgumentException>(() => Sized(1 + 1e-5).PredictExpectedResponse(loaded, Token));
@@ -540,7 +540,7 @@ public sealed class ApproximateGaussianProcessTests
         model.Deterministic("values", model.ApproximateGaussianProcess("trend", [0.0], new HilbertSpaceBasis(0, 2, 3), 1, 1).Values);
         var draws = plain.SamplePrior(5, 1, Token);
         Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(draws, Token));
-        var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(SavedPosteriorTests.Reload(draws), Token));
+        var error = Assert.Throws<ArgumentException>(() => model.PredictExpectedResponse(SavedPosteriorFiles.Reload(draws), Token));
         Assert.Contains("'trend.z'", error.Message, StringComparison.Ordinal);
         Assert.Contains("interval", error.Message, StringComparison.Ordinal);
     }
@@ -576,7 +576,7 @@ public sealed class ApproximateGaussianProcessTests
         {
             var kept = fit.Keep(name);
             Assert.Equal(SavedTrainingData.Derived, kept.TrainingData);
-            var loaded = SavedPosteriorTests.Reload(kept);
+            var loaded = SavedPosteriorFiles.Reload(kept);
             Assert.Equal(SavedTrainingData.Derived, loaded.TrainingData);
             Assert.Equal(kept[name].Dimension!.Name, loaded[name].Dimension!.Name);
             Assert.Equal(kept[name].Dimension!.ElementNames, loaded[name].Dimension!.ElementNames);
@@ -608,7 +608,7 @@ public sealed class ApproximateGaussianProcessTests
             var kept = fit.Keep(name + ".coefficients");
             Assert.Same(curve.Basis, kept.Variables[0].Dimension!.Basis);
             Assert.Equal(GaussianProcessKernel.SquaredExponential, kept.Variables[0].Dimension!.Kernel);
-            var loaded = SavedPosteriorTests.Reload(kept);
+            var loaded = SavedPosteriorFiles.Reload(kept);
             Assert.Equal(expected, Bits(loaded.PredictCurve(name, s_grid, Token)[name]));
             Assert.Equal(name == "copy" ? "frequency" : "wave", loaded.Variables[0].Dimension!.Name);
             Assert.Equal(name == "named" ? names : null, loaded.Variables[0].Dimension!.ElementNames);
@@ -619,8 +619,8 @@ public sealed class ApproximateGaussianProcessTests
 
         // The model checks the coefficients that it declared, so a caller can leave out the copies.
         var again = Declare("normal", s_inputs).Model;
-        _ = again.PredictExpectedResponse(SavedPosteriorTests.Reload(fit), Token);
-        _ = model.PredictExpectedResponse(SavedPosteriorTests.Reload(fit.Keep("length", "sd", "trend.z", "trend.coefficients")), Token);
+        _ = again.PredictExpectedResponse(SavedPosteriorFiles.Reload(fit), Token);
+        _ = model.PredictExpectedResponse(SavedPosteriorFiles.Reload(fit.Keep("length", "sd", "trend.z", "trend.coefficients")), Token);
     }
 
     private static long[] Bits(VariableDraws draws) =>

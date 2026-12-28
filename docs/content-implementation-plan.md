@@ -256,9 +256,8 @@ for the browser. The solution file, the family table and the word list are
 ### The model and plain text
 
 - Build the types above, `ContentWriter` and `TextContentWriter`.
-- Start from a copy of `DisplayText` and `TableText` in
-  [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs), with their tests. Both copies exist until stage
-  6 removes the first.
+- Start from a copy of `DisplayText` and `TableText` in CommandLine, with their tests. Both copies exist until stage 6
+  removes the first.
 - Find the content of a value in the [order that the design gives](content-plan.md#1-describe-a-value-once).
 - Write `\n` at the end of each line from `Render` and `ToString()`, on every system. The reports in Bayesian and
   Forecasting do that today, and a `StringWriter` on Windows would write `\r\n`. A writer that a caller gives a
@@ -419,6 +418,8 @@ the link and the path work.
 - **Figures as content.** `Figure`, `Panel` and `PlotLayout` give an `ImageBlock` with the title and the description
   from `WithDescription`, or else the summary. `PlotLayout` keeps its title and description in private fields today, so
   let the content read them. `Figure` and `Panel` also give the tables behind the figure as `Data`, under `MaxRows`.
+  A layer that draws the values it was given has no table. The outliers of a box plot have their own, because a cell with
+  all of them has no limit.
 - `ToContent` prepares the figure at once, so an invalid figure fails before anything is written. It leaves the layout
   until a writer asks for the image, because a text writer never does.
 - `ToString()` on a figure never throws. It calls `TryPrepare` and writes the problems if there are any.
@@ -447,7 +448,8 @@ for 1,000 random graphs with hostile names. A person confirms that GitHub draws 
   the CommandLine sample to use `Content`.
 - **HTML from a command.** `--output html` writes a complete page, because the usual use is `> report.html`. Its title
   is the first heading of the content, or else the name of the program.
-- **Files.** Check for cancellation before saving a figure, so that a stopped command leaves none.
+- **Files.** Check for cancellation before saving a figure. If a later step fails or the command is canceled before the
+  text is written, delete the figures already saved, so that the command leaves none.
 - **`axiotypic-sql status`.** Add `--output` with `text`, `markdown`, `html` and `json`. Keep `--json` as another way to
   write `--output json`, and report an error if the two disagree.
 - **The guide.** Show how to call the package from C#, F# and F# Interactive. Say who closes the output, where a figure

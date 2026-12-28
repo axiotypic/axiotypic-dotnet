@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Modeling;
@@ -65,7 +66,7 @@ internal sealed class RowSpace
         var scaled = new double[checked(width * rows.Length)];
         for (var i = 0; i < rows.Length; i++)
         {
-            TensorPrimitives.Divide(design.RowSpan(rows[i]), _scales, scaled.AsSpan(i * width, width));
+            PinnedPrimitives.Divide(design.RowSpan(rows[i]), _scales, scaled.AsSpan(i * width, width));
         }
 
         _rowCount = rows.Length;
@@ -84,7 +85,7 @@ internal sealed class RowSpace
             }
         }
 
-        _norm = TensorPrimitives.Norm<double>(_equations);
+        _norm = PinnedPrimitives.Norm<double>(_equations);
         _factors = rows.IsEmpty ? null : SvdFactorization.Create(Equations);
     }
 
@@ -111,7 +112,7 @@ internal sealed class RowSpace
             target[j] /= _scales[j];
         }
 
-        var size = TensorPrimitives.Norm<double>(target);
+        var size = PinnedPrimitives.Norm<double>(target);
         if (size == 0 || !double.IsFinite(size))
         {
             return false;
@@ -121,7 +122,7 @@ internal sealed class RowSpace
 
         // A row of the design has a rounding error in proportion to its entries, and the combination multiplies it. The
         // two profiles have errors of their own, which can be large next to a small difference.
-        var entries = _norm * TensorPrimitives.Norm(solution.Coefficients);
+        var entries = _norm * PinnedPrimitives.Norm(solution.Coefficients);
         if (contrast.TryGetSourceRows(0, out var first, out var second))
         {
             entries += ScaledNorm(first) + ScaledNorm(second);
@@ -133,7 +134,7 @@ internal sealed class RowSpace
     private double ScaledNorm(ReadOnlySpan<double> row)
     {
         var values = new double[row.Length];
-        TensorPrimitives.Divide(row, _scales, values);
-        return TensorPrimitives.Norm<double>(values);
+        PinnedPrimitives.Divide(row, _scales, values);
+        return PinnedPrimitives.Norm<double>(values);
     }
 }

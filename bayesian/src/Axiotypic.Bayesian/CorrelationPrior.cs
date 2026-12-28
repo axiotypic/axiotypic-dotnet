@@ -36,7 +36,7 @@ internal static class PartialCorrelation
         {
             // cosh(x) = 1 + 2 sinh²(x / 2). Keep the quadratic term near independence.
             var s = Math.Sinh(0.5 * x);
-            return -CompiledModel.LogOnePlus(2 * s * s);
+            return -VectorFunctions.LogOnePlus(2 * s * s);
         }
 
         return (Math.Log(2) - x) - Math.Log(1 + Math.Exp(-2 * x));

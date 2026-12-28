@@ -38,6 +38,22 @@ public sealed class PlotSampleTests
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
 
     [Fact]
+    public Task GroupedBars() =>
+        CheckBothAsync(
+            "GroupedBars",
+            Gallery.groupedBars(),
+            "Orders by shift",
+            "Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.");
+
+    [Fact]
+    public Task StepLine() =>
+        CheckBothAsync(
+            "StepLine",
+            Gallery.step(),
+            "Units in stock",
+            "layer-1 (step line, changes at interval end), 4 observations, 0 omitted.");
+
+    [Fact]
     public Task Residuals() =>
         CheckBothAsync(
             "Residuals",
@@ -72,6 +88,14 @@ public sealed class PlotSampleTests
             Gallery.ranges(),
             "Estimates by stage",
             "limits (horizontal error bars), 3 intervals.");
+
+    [Fact]
+    public Task FilledArea() =>
+        CheckBothAsync(
+            "FilledArea",
+            Gallery.area(),
+            "Values around the target",
+            "layer-1 (area to baseline 10), 4 observations, 0 omitted.");
 
     [Fact]
     public Task UncertaintyBand() =>
@@ -147,7 +171,7 @@ public sealed class PlotSampleTests
             {
                 // Give each program its own folder so it cannot pass by reading the other program's file.
                 var folder = Path.Combine(directory.FullName, extension);
-                var result = await SampleProgram.RunSampleAsync($"{name}.{extension}", TimeSpan.FromMinutes(2), folder);
+                var result = await SampleProgram.RunSampleAsync($"{name}.{extension}", SampleProgram.DefaultLimit, folder);
                 result.EnsureSuccess();
                 var path = Path.Combine(folder, $"{name}.svg");
                 Assert.Equal(path, result.StandardOutput);

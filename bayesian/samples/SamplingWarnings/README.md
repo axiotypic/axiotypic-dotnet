@@ -15,7 +15,8 @@ The [digest](development/paths.sha256) identifies the raw draw file generated be
 Run [SamplingWarnings.cs](../SamplingWarnings.cs) from the repository root. With no arguments it reproduces the
 [guide's warning table](../../src/Axiotypic.Bayesian/README.md#how-often-good-chains-raise-a-warning).
 Use `--study` for six development fits or `--grid` for the [single-quantity study][grid].
-Choose a new directory for each run. The grid needs about 190 MB.
+Choose a new directory for each run. The grid needs about 190 MB. The commands for the main study and its confirmation are
+in [Reproduce the R-hat study](../../../docs/bayesian-rhat/Reproduce.md).
 
 ```shell
 dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release -- --study
