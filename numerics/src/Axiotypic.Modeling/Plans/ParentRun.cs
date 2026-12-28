@@ -110,6 +110,14 @@ public sealed class ParentRun
     internal ParentRun With(PlanChange change) =>
         new(Plan, StudyId, Revision, Seed, RowFingerprint, ObservedCellFingerprint, _started, Evidence, change);
 
+    /// <summary>Finds a fact about the earlier run that differs in a record, or returns null if the record can be that run.</summary>
+    internal string? FindMismatch(RunRecord record) =>
+        record.StudyId != StudyId ? "study"
+        : record.Revision != Revision ? "version of the data"
+        : record.Request.Seed != Seed ? "seed"
+        : record.RowFingerprint != RowFingerprint || record.ObservedCellFingerprint != ObservedCellFingerprint ? "data"
+        : PlanDifference.Find(Plan, record.Plan).Count > 0 ? "plan" : null;
+
     /// <summary>Whether a copy of the earlier study would have the same fingerprint of its cells under a later plan.</summary>
     /// <param name="plan">The later plan.</param>
     /// <param name="differences">What differs between the two plans.</param>

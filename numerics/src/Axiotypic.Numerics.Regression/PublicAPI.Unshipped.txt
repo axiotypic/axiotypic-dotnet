@@ -2,6 +2,17 @@
 *REMOVED*Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
 *REMOVED*Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
 *REMOVED*Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Numerics.Regression.FrequentistComparison
+Axiotypic.Numerics.Regression.FrequentistComparison.Change.get -> Axiotypic.Modeling.Plans.ReportedEffect?
+Axiotypic.Numerics.Regression.FrequentistComparison.EstimandId.get -> string!
+Axiotypic.Numerics.Regression.FrequentistComparison.Evidence.get -> string?
+Axiotypic.Numerics.Regression.FrequentistComparison.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Plans.RunIssue!>!
+Axiotypic.Numerics.Regression.FrequentistComparison.MethodId.get -> string!
+Axiotypic.Numerics.Regression.FrequentistComparison.Original.get -> Axiotypic.Modeling.Plans.RunRecord!
+Axiotypic.Numerics.Regression.FrequentistComparison.OriginalEffect.get -> Axiotypic.Modeling.Plans.ReportedEffect?
+Axiotypic.Numerics.Regression.FrequentistComparison.PlanDifferences.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Plans.PlanDifference!>!
+Axiotypic.Numerics.Regression.FrequentistComparison.Replication.get -> Axiotypic.Modeling.Plans.RunRecord!
+Axiotypic.Numerics.Regression.FrequentistComparison.ReplicationEffect.get -> Axiotypic.Modeling.Plans.ReportedEffect?
 Axiotypic.Numerics.Regression.KenwardRogerFTest.IsFitSingular.get -> bool
 Axiotypic.Numerics.Regression.KenwardRogerFTest.IsFitSingular.init -> void
 Axiotypic.Numerics.Regression.KenwardRogerTTest.IsFitSingular.get -> bool
@@ -17,9 +28,11 @@ Axiotypic.Numerics.Regression.WaldLogitResult
 Axiotypic.Numerics.Regression.WaldLogitResult.Fit.get -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.BinomialFit!>?
 Axiotypic.Numerics.Regression.WaldLogitResult.Outcome.get -> Axiotypic.Modeling.Plans.MethodOutcome!
 const Axiotypic.Numerics.Regression.WaldLogit.Kind = "wald-logit" -> string!
+override Axiotypic.Numerics.Regression.FrequentistComparison.ToString() -> string!
 override Axiotypic.Numerics.Regression.MixedModelFit.ToString() -> string!
 override Axiotypic.Numerics.Regression.RobustInference.ToString() -> string!
 override sealed Axiotypic.Numerics.Regression.RegressionFit.ToString() -> string!
+static Axiotypic.Numerics.Regression.FrequentistComparison.Independent(Axiotypic.Modeling.Plans.RunRecord! original, Axiotypic.Modeling.Plans.RunRecord! replication, string! methodId, string! estimandId) -> Axiotypic.Numerics.Regression.FrequentistComparison!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedFitOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.MixedModelFit!>!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic, int quadratureOrder = 25) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.RegressionFit!>
