@@ -3,14 +3,18 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Xml;
+using Axiotypic.Drawing;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Plot;
 
 /// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
 /// A figure never changes, and threads can share one. Each method returns a new figure that shares the data it keeps. Two
-/// figures are equal when they have equal panels in the same cells, grid shape, title, description and theme.
+/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description and theme.
 /// Comparing them can read every value.
 /// </remarks>
 public sealed class Figure
@@ -88,6 +92,28 @@ public sealed class Figure
             : new(panels.DrainToImmutable(), new(rows, columns, occupied.DrainToImmutable()));
     }
 
+    /// <summary>Shares horizontal limits, ticks and margins across the specified panels. The default grid has independent axes.</summary>
+    /// <remarks>Use matching scale kinds, directions and category orders. A fixed range applies to the group. All fixed ranges must agree.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The sharing scope is unknown.</exception>
+    public Figure WithSharedX(AxisSharing sharing = AxisSharing.Grid) =>
+        Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { X = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
+
+    /// <summary>Shares vertical limits, ticks and margins across the specified panels. The default grid has independent axes.</summary>
+    /// <remarks>Use matching scale kinds, directions and category orders. A fixed range applies to the group. All fixed ranges must agree.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The sharing scope is unknown.</exception>
+    public Figure WithSharedY(AxisSharing sharing = AxisSharing.Grid) =>
+        Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { Y = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
+
+    /// <summary>Uses one legend below the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
+    /// <remarks>A titled layer identifies a series by its explicit key, or by title if it has no explicit key.
+    /// Layers of the same series must have the same title and style.</remarks>
+    public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
+
+    private Figure WithSharing(GridSharing sharing) =>
+        Shape == GridShape.Single || Shape.Sharing == sharing
+            ? this
+            : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Theme);
+
     /// <summary>Returns a figure with this title and the same panels.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
     public Figure WithTitle(string title)
@@ -159,14 +185,15 @@ public sealed class Figure
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
     /// <remarks>
     /// <para>
-    /// The limits of an axis with none of its own are the smallest and the largest value that the layers draw. If there is
-    /// only one value, they are one step to each side of it. The step is 1 for zero and for integer types, and a tenth of the
-    /// magnitude for other types. With no values a linear axis has no limits, and that is not a problem.
+    /// An axis infers limits from the smallest and largest values drawn. A single value on a linear axis gets one step
+    /// on each side. The step is 1 for zero and for integer types, and a tenth of the magnitude for other types.
+    /// A logarithmic axis adds a decade on each side. A square-root axis runs from zero to four times the value,
+    /// or to one for zero. With no values a numeric axis has no inferred limits.
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
     /// breaks a line. Counts and histograms reject missing values unless you request <see cref="MissingValues.Omit"/>.
-    /// Linear axes compare values exactly, even when the layers have different number types.
+    /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>
     /// </remarks>
     /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>
@@ -187,12 +214,52 @@ public sealed class Figure
         return prepared is not null;
     }
 
-    /// <summary>Says whether another figure has the same cells, panels, title, description and theme.</summary>
+    /// <summary>Prepares and draws a 640 by 480 page with DejaVu Sans at 12 logical units and invariant tick labels.</summary>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public PlotLayout Layout()
+    {
+        return Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
+    /// <inheritdoc cref="Layout(SizeD, TextStyle, CultureInfo)"/>
+    public PlotLayout Layout(SizeD size, TextStyle style)
+    {
+        return Layout(size, style, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Prepares and draws the figure with localized numeric tick labels.</summary>
+    /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare"/>.</remarks>
+    /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    /// <exception cref="OverflowException">A coordinate of the drawing is too large for a double.</exception>
+    public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        ArgumentNullException.ThrowIfNull(culture);
+        return Prepare().Layout(size, style, culture);
+    }
+
+    /// <summary>Writes the default 640 by 480 layout as SVG and leaves the stream open.</summary>
+    /// <remarks>
+    /// Preparation and layout finish before the first byte is written. For another size, style or culture,
+    /// call <see cref="Layout(SizeD, TextStyle, CultureInfo)"/> and then <see cref="PlotLayout.WriteSvg"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public void WriteSvg(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        Layout().WriteSvg(stream);
+    }
+
+    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description and theme.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Figure other && Title == other.Title && Description == other.Description
                 && Theme == other.Theme && Rows == other.Rows && Columns == other.Columns
+                && Shape.Sharing == other.Shape.Sharing
                 && Shape.Cells.AsSpan().SequenceEqual(other.Shape.Cells.AsSpan())
                 && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
     }
@@ -206,6 +273,7 @@ public sealed class Figure
         hash.Add(Theme);
         hash.Add(Rows);
         hash.Add(Columns);
+        hash.Add(Shape.Sharing);
         for (var i = 0; i < Panels.Length; i++)
         {
             hash.Add(Shape.Cells[i]);

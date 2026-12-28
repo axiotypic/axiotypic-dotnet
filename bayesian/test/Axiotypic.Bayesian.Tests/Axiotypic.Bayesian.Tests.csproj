@@ -7,6 +7,8 @@
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../benchmarks/NutsComparison/*.cs" Exclude="../../benchmarks/NutsComparison/Run.cs"
              LinkBase="NutsComparison" />
+    <Compile Include="../../benchmarks/NutsComparison/Calibration/*.cs"
+             Exclude="../../benchmarks/NutsComparison/Calibration/Run.cs" LinkBase="NutsComparison/Calibration" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/*.cs"
              Exclude="../../../notes/performance/nuts-target-acceptance/Compare.cs"
              LinkBase="NutsAcceptance" />

@@ -3,9 +3,9 @@
 This library composes figures from F# with pipelines over [Axiotypic.Plot][plot]. See the [paired gallery][gallery]
 for examples of figures, statistics and SVG export in both languages.
 
-Plot writes SVG. Add `Axiotypic.Drawing.Raster` to [export the same picture as PNG][png]. Labels use the same
-single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are outside the preview.
-Load only trusted fonts when supplying a text style.
+Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [export the same picture as PNG][png].
+Labels use the same single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are
+outside the preview. Load only trusted fonts when supplying a text style.
 
 The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot` and `Figure`. They return
 the C# types, so a C# program can use the result. The Plot README shows [the same figure in both
@@ -19,7 +19,9 @@ Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, r
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
-several panels use that layer key.
+several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
+each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
+`Figure.withSharedLegend true` to show each titled series once below the grid.
 
 `Figure.prepare` checks a figure and raises `PlotException` if it has a problem. `Figure.tryPrepare` returns a
 `Result`, whose error lists every problem. The Plot README has [an example in both

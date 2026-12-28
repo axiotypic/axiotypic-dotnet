@@ -55,6 +55,8 @@ public sealed class WorkflowTests
         Assert.Equal("0 structural", common[7]);
         Assert.Equal("0 structural", varying[7]);
         Assert.Equal(balanced ? 0 : 440.0 / 104, SampleEstimate.Number(separate[7]), 0.06);
+        CheckInfluence(table, separate, balanced, "09", "A", "7158");
+        CheckInfluence(table, separate, balanced, "11", "B", "7160");
 
         var change = Row(table, "separate - varying");
         var expected = balanced ? WorkflowReferenceTests.Balanced : WorkflowReferenceTests.Separate;
@@ -80,6 +82,26 @@ public sealed class WorkflowTests
             // No absolute gap is below zero, so every simulation counts.
             Assert.All([common, varying, separate], row => Assert.Equal((1, 1), (Numbers(row[4])[1], Numbers(row[6])[1])));
         }
+    }
+
+    private static void CheckInfluence(string[] table, string[] separate, bool balanced, string key, string group, string seed)
+    {
+        var row = Row(table, $"Omit {key}");
+        Assert.Equal(group, row[1]);
+        Assert.Equal(seed, row[2]);
+        Assert.Equal("Succeeded", row[3]);
+        Assert.True(double.IsFinite(SampleEstimate.Number(row[4])));
+        Assert.Equal("False", row[5]);
+        Assert.Equal(separate[7], row[6]);
+
+        // Independent beta updates. Under the balanced labels either deletion leaves both means at one half.
+        var a = balanced ? 52.0 : 30.0;
+        var b = balanced ? 52.0 : 74.0;
+        var omitted = group == "A" ? 10 * (b / 104 - (a - 5) / 94) : 10 * ((b - 5) / 94 - a / 104);
+        var change = omitted - (10 * (b - a) / 104);
+        Assert.Equal(omitted, SampleEstimate.Number(row[7]), 0.06);
+        Assert.Equal(change, SampleEstimate.Number(row[8]), 0.08);
+        Assert.Equal(SampleEstimate.Number(row[7]) - SampleEstimate.Number(row[6]), SampleEstimate.Number(row[8]), 0.000016);
     }
 
     private static void CheckShares(string[] row, JsonElement exact)

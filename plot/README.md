@@ -22,10 +22,12 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
+| `SharedPanels` | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
 | `DecimalSecondsAndLargeIntegers` | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | `MaskAndOption` | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | `RecordSelectorsKeepOnlyCompletePairs` | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |

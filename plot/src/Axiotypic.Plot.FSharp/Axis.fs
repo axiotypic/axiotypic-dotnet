@@ -12,6 +12,14 @@ module Axis =
 
     let linearBetween (domain: Range<'T>) : Axis = Axis.Linear domain
 
+    let log10: Axis = Axis.Log10()
+
+    let log10Between (domain: Range<'T>) : Axis = Axis.Log10 domain
+
+    let squareRoot: Axis = Axis.SquareRoot()
+
+    let squareRootBetween (domain: Range<'T>) : Axis = Axis.SquareRoot domain
+
     let withTitle (title: string) (axis: Axis) : Axis = axis.WithTitle title
 
     let category: Axis = Axis.Category()

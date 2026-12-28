@@ -29,6 +29,11 @@ internal static class TableEmitter
         if (figure.Shape != GridShape.Single)
         {
             Line(text, 1, $"grid {figure.Shape.Rows} by {figure.Shape.Columns}");
+            var sharing = figure.Shape.Sharing;
+            if (sharing != default)
+            {
+                Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}");
+            }
         }
 
         foreach (var panel in figure.Panels)
@@ -94,6 +99,8 @@ internal static class TableEmitter
         var kind = scale.Kind switch
         {
             ScaleKind.Linear => "linear",
+            ScaleKind.Log10 => "log10",
+            ScaleKind.SquareRoot => "square root",
             ScaleKind.Category => "category",
             ScaleKind.Ordinal => "ordinal",
             _ => throw new NotSupportedException($"{scale.Kind}"),

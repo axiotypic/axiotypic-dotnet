@@ -185,6 +185,26 @@ override Axiotypic.Bayesian.SummaryTable.ToString() -> string!
 static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
 static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities) -> Axiotypic.Bayesian.SummaryTable!
 static Axiotypic.Bayesian.SummaryExtensions.Summary(this System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, double level) -> Axiotypic.Bayesian.SummaryTable!
+Axiotypic.Bayesian.InfluenceReport
+Axiotypic.Bayesian.InfluenceReport.Full.get -> Axiotypic.Bayesian.ElementSummary!
+Axiotypic.Bayesian.InfluenceReport.IsComplete.get -> bool
+Axiotypic.Bayesian.InfluenceReport.Original.get -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.InfluenceReport.Rows.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.InfluenceRow!>!
+Axiotypic.Bayesian.InfluenceReport.Target.get -> Axiotypic.Bayesian.InfluenceTarget!
+Axiotypic.Bayesian.InfluenceRow
+Axiotypic.Bayesian.InfluenceRow.Attempt.get -> Axiotypic.Bayesian.RefitAttempt!
+Axiotypic.Bayesian.InfluenceRow.Change.get -> double?
+Axiotypic.Bayesian.InfluenceRow.Omitted.get -> Axiotypic.Bayesian.ElementSummary?
+Axiotypic.Bayesian.InfluenceRow.RowKey.get -> string!
+Axiotypic.Bayesian.InfluenceTarget
+Axiotypic.Bayesian.InfluenceTarget.InfluenceTarget(Axiotypic.Bayesian.ObservationTarget! observations, string! name, string! scale, Axiotypic.Bayesian.PredictionGroups? requiredPopulations = null) -> void
+Axiotypic.Bayesian.InfluenceTarget.Name.get -> string!
+Axiotypic.Bayesian.InfluenceTarget.Observations.get -> Axiotypic.Bayesian.ObservationTarget!
+Axiotypic.Bayesian.InfluenceTarget.RequiredPopulations.get -> Axiotypic.Bayesian.PredictionGroups?
+Axiotypic.Bayesian.InfluenceTarget.Scale.get -> string!
+Axiotypic.Bayesian.Model.LeaveOut(Axiotypic.Bayesian.RefitSplit! split) -> Axiotypic.Bayesian.RefitModel!
+Axiotypic.Bayesian.PredictiveScore.Influence(Axiotypic.Bayesian.Posterior! full, Axiotypic.Bayesian.InfluenceTarget! target, System.ReadOnlySpan<string!> rowKeys, Axiotypic.Bayesian.NutsOptions! options, System.Func<Axiotypic.Bayesian.RefitSplit!, Axiotypic.Bayesian.RefitModel!>! rebuild, int workers = 1, Axiotypic.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.InfluenceReport!
+Axiotypic.Bayesian.RefitStatus.Estimating = 7 -> Axiotypic.Bayesian.RefitStatus
 Axiotypic.Bayesian.MixedPredictions
 Axiotypic.Bayesian.MixedPredictions.Models.get -> System.Collections.Generic.IReadOnlyList<string!>!
 Axiotypic.Bayesian.MixedPredictions.Seed.get -> ulong

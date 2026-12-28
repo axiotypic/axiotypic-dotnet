@@ -3,6 +3,7 @@
 
 module Axiotypic.Causal.Modeling.FSharp.Tests.TutoringTests
 
+open System
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
 open Axiotypic.Modeling
@@ -75,3 +76,39 @@ let ``Adjustment and parent coverage answer different questions for each tutorin
         [| ModelCode.TreatmentInteraction; ModelCode.ConditionalOddsRatio |],
         result.Diagnostics |> Seq.map _.Code
     )
+
+[<Fact>]
+let ``Both interventions average over the same two hundred students`` () =
+    let builder = DagBuilder()
+    let t = builder.Observed "tutoring"
+    let s = builder.Observed "prior"
+    let y = builder.Observed "passed"
+    let question = builder.Arrow(s, t).Arrow(s, y).Arrow(t, y).Build().TotalEffect(t, y)
+
+    let cell prior tutoring passes count = Array.init count (fun i -> prior, tutoring, if i < passes then 1 else 0)
+
+    let rows = Array.concat [ cell 0 0 4 20; cell 0 1 32 80; cell 1 0 56 80; cell 1 1 16 20 ]
+    let prior, tutoring, passed = Array.unzip3 rows
+    let students = DataFrame()
+    students.Add(Series.Create(prior, name = "prior"))
+    students.Add(Series.Create(tutoring, name = "tutoring"))
+    students.Add(Series.Create(passed, name = "passed"))
+    let terms = Formula.Cross(Formula.Continuous<int>("tutoring"), Formula.Continuous<int>("prior"))
+    let recipe = Formula.Bernoulli("passed").On(Formula.Intercept + terms)
+    let binding = question.AdjustFor([| s |]).BindOutcome(recipe, students)
+    Assert.True binding.Report.Passed
+    Assert.True binding.DataReport.Passed
+    let plan = binding.RequirePlan()
+    let comparison = plan.Compare(treated = SeriesValue.FromInt32 1, control = SeriesValue.FromInt32 0)
+    let odds p = log (p / (1.0 - p))
+    let beta = [| odds 0.2; odds 0.4 - odds 0.2; odds 0.7 - odds 0.2; odds 0.8 - odds 0.7 - odds 0.4 + odds 0.2 |]
+    let values = comparison.Predict(plan.Specification.Design.Schema.BindCoefficients(ReadOnlySpan beta))
+    Assert.Equal(0.45, values[0].Value, 12)
+    Assert.Equal(0.60, values[1].Value, 12)
+    Assert.Equal(EffectMeasure.ProbabilityDifference, values[2].Measure)
+    Assert.Equal(0.15, values[2].Value, 12)
+
+    let wrong = question.AdjustFor([||]).BindOutcome(recipe, students)
+    let success, missing = wrong.TryGetPlan()
+    Assert.False success
+    Assert.Null missing

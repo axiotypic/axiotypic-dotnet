@@ -267,8 +267,8 @@ Moving bitmaps to the next increment takes 4 to 8 weeks out of the first release
 
 Follow the [family layout](development.md#layout-of-a-family). `Axiotypic.Plot` references `Axiotypic.Numerics`,
 `Axiotypic.Drawing`, `Axiotypic.Typography`, `Axiotypic.Drawing.Text` and the default face package.
-`Axiotypic.Plot.FSharp` references Plot. C# callers need no F# runtime. From the next increment, applications
-add `Axiotypic.Drawing.Raster` for bitmap and PNG export. The same picture works with both writers. A
+`Axiotypic.Plot.FSharp` references Plot. C# callers need no F# runtime. For bitmap and PNG export, applications
+add `Axiotypic.Plot.Raster`, which references Plot and `Axiotypic.Drawing.Raster`. Both writers use the same picture. A
 later `Axiotypic.Plot.Measurements` can reference Plot and Measurements.Numerics. Keep future Bayesian and
 Learning integrations downstream.
 

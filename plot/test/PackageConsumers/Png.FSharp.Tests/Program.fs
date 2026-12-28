@@ -5,18 +5,18 @@ open System
 open System.Buffers.Binary
 open System.IO
 open Axiotypic.Drawing
-open Axiotypic.Drawing.Raster
 open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Raster
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
-let prepared = Plots.points [| 1; 2; 3 |] [| 2; 4; 3 |] |> Figure.single |> Figure.withTitle "Counts" |> Figure.prepare
+let figure = Plots.points [| 1; 2; 3 |] [| 2; 4; 3 |] |> Figure.single |> Figure.withTitle "Counts"
 
-let layout = prepared.Layout(SizeD(240., 160.), TextStyle(DejaVuSans.Regular, 12.))
+let layout = figure.Layout(SizeD(240., 160.), TextStyle(DejaVuSans.Regular, 12.))
 
 for scale in [ 1; 2 ] do
     use output = new MemoryStream()
-    PngWriter.Write(layout.Picture, output, scale = float scale)
+    layout.WritePng(output, scale = float scale)
     let png = output.ToArray()
 
     if not output.CanWrite || png[..7] <> [| 137uy; 80uy; 78uy; 71uy; 13uy; 10uy; 26uy; 10uy |] then

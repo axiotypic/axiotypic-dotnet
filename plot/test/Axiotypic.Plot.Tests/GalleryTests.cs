@@ -6,7 +6,6 @@ using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Statistics;
-using Axiotypic.Plot.Svg;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;
@@ -26,6 +25,30 @@ public class GalleryTests
         var figure = Figure.Grid(2, 2, height, mass, null, time).WithTitle("Measurements");
 
         Compare("grid", figure, Gallery.grid());
+    }
+
+    [Fact]
+    public void SharedPanels()
+    {
+        var first = Mark.Line(Column.Copy([0, 2]), Column.Copy([12, 16])).WithKey("sensor").WithTitle("Temperature");
+        var second = Mark.Line(Column.Copy([1, 4]), Column.Copy([10, 18])).WithKey("sensor").WithTitle("Temperature");
+        var figure = Figure.Grid(1, 2, Panel.Create(first), Panel.Create(second))
+            .WithSharedX().WithSharedY(AxisSharing.Row).WithSharedLegend();
+
+        Compare("shared-grid", figure, Gallery.sharedGrid());
+    }
+
+    [Fact]
+    public void NonlinearAxes()
+    {
+        var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
+        var panel = Panel.Create(limits)
+            .WithX(Axis.Log10().WithTitle("Dose (mg)"))
+            .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+        var figure = Figure.Single(panel);
+
+        Compare("nonlinear", figure, Gallery.nonlinear());
+        Assert.Contains("Dose (mg) (log10) from 1 to 100. Count (square root) from 0 to 9.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -245,7 +268,7 @@ public class GalleryTests
         var first = Figure.Single(Plots.Line(Column.Copy([1, 2, 3]), Column.FromNullable<double>([3, null, 5]))).WithTitle("a漢");
         var second = FSharp.Figure.withTitle("a漢", Gallery.gap());
         using var output = new MemoryStream();
-        var left = Assert.Throws<PlotException>(() => PlotSvg.Write(first, output));
+        var left = Assert.Throws<PlotException>(() => first.WriteSvg(output));
         var right = Assert.Throws<PlotException>(() => Gallery.write(second));
         Assert.Equal(0, output.Length);
         Assert.Equal(left.Diagnostics.Select(Describe), right.Diagnostics.Select(Describe));
@@ -287,7 +310,7 @@ public class GalleryTests
 
         // Exchange figures across the language boundary and use the style-free writer in both directions.
         using var output = new MemoryStream();
-        PlotSvg.Write(fsharp, output);
+        fsharp.WriteSvg(output);
         Assert.Equal(Gallery.write(csharp), output.ToArray());
         return (left, right);
     }

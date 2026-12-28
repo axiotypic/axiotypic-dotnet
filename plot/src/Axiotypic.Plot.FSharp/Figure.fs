@@ -22,6 +22,12 @@ module Figure =
         let panels = cells |> Seq.truncate limit |> Seq.map Option.toObj |> Seq.toArray
         Figure.Grid(rows, columns, ReadOnlySpan<Panel | null>(panels))
 
+    let withSharedX (sharing: AxisSharing) (figure: Figure) : Figure = figure.WithSharedX sharing
+
+    let withSharedY (sharing: AxisSharing) (figure: Figure) : Figure = figure.WithSharedY sharing
+
+    let withSharedLegend (shared: bool) (figure: Figure) : Figure = figure.WithSharedLegend shared
+
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title
 
     let replaceLayer (key: string) (layer: Layer) (figure: Figure) : Figure = figure.ReplaceLayer(key, layer)

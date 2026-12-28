@@ -107,6 +107,7 @@ Keep changes to them small and merge them quickly.
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |
 | Typography, Drawing and Plot | [Implementation plan](plotting-implementation-plan.md), [plotting](plotting-plan.md) and [drawing and typography](drawing-typography-plan.md) |
 | Reference data and calibration | [Validation](numerical-validation.md) |
+| Text, Markdown and HTML from code | [Rich output](content-plan.md) |
 | Public documentation | [Documentation site](documentation-site.md) |
 | Saved files | [Rules for saved files](saved-files.md) |
 | Releases | [Versioning and releases](versioning.md) |

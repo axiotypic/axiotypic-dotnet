@@ -13,7 +13,6 @@ open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let grid () =
     let height =
@@ -28,6 +27,29 @@ let grid () =
         |> Panel.withY (Axis.linear |> Axis.withTitle "Mass (g)")
     let time = Plots.line [| 1; 2 |] [| 7; 9 |] |> Panel.withY (Axis.linear |> Axis.withTitle "Time (s)")
     Figure.grid 2 2 [ Some height; Some mass; None; Some time ] |> Figure.withTitle "Measurements"
+
+let sharedGrid () =
+    let sensor x y =
+        Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+        |> Mark.withKey "sensor"
+        |> Mark.withTitle "Temperature"
+        |> Panel.single
+
+    let first = sensor [| 0; 2 |] [| 12; 16 |]
+    let second = sensor [| 1; 4 |] [| 10; 18 |]
+
+    Figure.grid 1 2 [ Some first; Some second ]
+    |> Figure.withSharedX AxisSharing.Grid
+    |> Figure.withSharedY AxisSharing.Row
+    |> Figure.withSharedLegend true
+
+let nonlinear () =
+    Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)")
+    |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count")
+    |> Figure.single
 
 let fit () =
     let x = [| 0; 1; 10 |]
@@ -160,5 +182,5 @@ let shared () =
 
 let write (figure: Figure) =
     use output = new MemoryStream()
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
     output.ToArray()

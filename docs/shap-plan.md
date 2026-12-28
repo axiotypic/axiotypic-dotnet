@@ -183,10 +183,11 @@ Commit the inputs, generator and expected values. The .NET build and tests must 
 
 ### Later work
 
-- **Trees.** Measure the general method on single and boosted trees before adding [TreeSHAP][tree]. Compare the
-  specialized method with enumeration on the same reference, including repeated splits and missing branches. A
-  method that uses training frequencies along paths answers a different question. The [boosted nodes][nodes] do
-  not store those frequencies. Review the saved format separately before adding them.
+- **Trees.** The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) supports an
+  opt-in [TreeSHAP][tree] method for repeated explanations. Keep the same explicit reference and prediction scale.
+  Reuse the [saved splits and leaves][nodes]. Training frequencies would answer a different question. Bound the
+  traversal and check repeated splits, missing values and loaded models against enumeration. Keep the general
+  library independent of Trees.
 - **Figures.** Use Plot in a separate adapter. Show how the starting value reaches one prediction in a waterfall
   plot. For a set of rows, show the spread of signed contributions and rank inputs by mean absolute contribution.
   Label the population and scale. A ranking can hide differences in direction between rows.
