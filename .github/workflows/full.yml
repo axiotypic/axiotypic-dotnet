@@ -1,6 +1,6 @@
 name: Full checks
 
-# Every check that a release needs, except the long calibration, which fails by chance about 3 times in 1,000 and so
+# Every check that a release needs, except the long calibration, which fails by chance about 6 times in 1,000 and so
 # runs weekly and before a release. This runs each night, so a fault in what pull requests leave out shows within a
 # day, and the publish workflow runs it before it pushes anything. It runs even when main has not changed, because the
 # runner images change too.

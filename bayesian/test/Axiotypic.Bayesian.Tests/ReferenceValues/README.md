@@ -8,6 +8,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | --- | --- | --- |
 | `distributions.py` | `distributions.json` | Log densities and their derivatives, from [mpmath](https://mpmath.org/) at 700 digits. [`DistributionReferenceTests`](../DistributionReferenceTests.cs) reads them. |
 | `multivariate_normal.py` | `multivariate_normal.json` | Joint normal log densities and gradients for complete and incomplete rows. [`MultivariateNormalTests`](../MultivariateNormalTests.cs) reads them. |
+| `negative_binomial_posterior.py` | `negative_binomial_posterior.json` | The exact [posterior](#negative-binomial-posterior) of a model with two parameters, by numerical integration. [`NegativeBinomialPosteriorTests`](../NegativeBinomialPosteriorTests.cs) reads it. |
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
@@ -42,6 +43,7 @@ Install [uv](https://docs.astral.sh/uv/), then run a script from this directory:
 ```shell
 uv run --locked distributions.py
 uv run --locked multivariate_normal.py
+uv run --locked negative_binomial_posterior.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
@@ -60,6 +62,17 @@ from loadings, factor correlations and residual variances. For each row it selec
 the determinant and quadratic form with mpmath at 60 digits. It checks the log density against SciPy and uses
 `mp.diff` to differentiate the total, including the LKJ prior on the logit scale. The absolute tolerance of 1e-12
 allows for rounding in the double precision matrix operations on these small examples.
+
+## Negative binomial posterior
+
+The model fits eight invented counts: 3, 0, 10, 0, 5, 1, 2 and 6. The mean has a gamma prior with shape 2 and rate 0.5.
+The precision has an exponential prior with rate 0.5. For mean m and precision r, the variance of a count is m + m²/r.
+
+The script multiplies the prior by the likelihood and adds the products over a grid that is even in the logarithms of
+both parameters. The products are almost zero at the edges of the grid, so the sum approaches the integral quickly.
+Halving the space between points, or widening the grid, must change no result by more than 1e-14 of its value. SciPy's
+negative binomial distribution and two-dimensional integration must agree to 1e-7. The file holds the posterior mean of
+each parameter, then the mean of its square.
 
 ## Distributions
 

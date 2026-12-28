@@ -12,6 +12,7 @@ on:
     paths:
       - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationFixture.cs'
       - 'bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs'
+      - 'bayesian/test/Axiotypic.Bayesian.Tests/OutcomeCalibrationFixture.cs'
       - '.github/workflows/calibration.yml'
   workflow_dispatch:
     inputs:
