@@ -35,7 +35,7 @@ internal sealed class GuideExamples(TextWriter output)
 
         using var page = new MarkdownContentWriter(Console.Out);
         page.WriteHeading(1, "Dose study");
-        page.WriteLine($"The mean of {responses.Length} responses is {RichText.Strong($"{responses.Average():F1}")}.");
+        page.WriteLine($"The {RichText.Strong("mean")} of {responses.Length} responses is {responses.Average():F1}.");
         page.WriteLine("Each dose is in milligrams.");
         page.Write(trial);
     }

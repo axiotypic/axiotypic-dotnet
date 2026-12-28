@@ -132,11 +132,21 @@ public sealed class GuideTests
     private static bool IsForInteractive(GuidePage.Block block) =>
         block.Has("fsi.") || block.Has(";;") || block.Has("val it");
 
+    /// <summary>What an example writes on a machine set to German, where a number has a comma.</summary>
     private static string Written(Action<GuideExamples> example)
     {
-        using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
-        example(new GuideExamples(output));
-        return output.ToString();
+        var previous = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            using var output = new StringWriter(CultureInfo.InvariantCulture) { NewLine = "\n" };
+            example(new GuideExamples(output));
+            return output.ToString();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
     }
 
     private static string Saved(string path, Action example)

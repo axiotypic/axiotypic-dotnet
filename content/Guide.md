@@ -105,19 +105,20 @@ double[] responses = [9.5, 23.7, 41.25];
 
 using var page = new MarkdownContentWriter(Console.Out);
 page.WriteHeading(1, "Dose study");
-page.WriteLine($"The mean of {responses.Length} responses is {RichText.Strong($"{responses.Average():F1}")}.");
+page.WriteLine($"The {RichText.Strong("mean")} of {responses.Length} responses is {responses.Average():F1}.");
 page.WriteLine("Each dose is in milligrams.");
 page.Write(trial);
 ```
 
 ```fsharp
 let responses = [ 9.5; 23.7; 41.25 ]
-let mean = RichText.Strong $"{List.average responses:F1}"
+let mean = List.average responses
+let strong = RichText.Strong "mean"
 
 do
     use page = new MarkdownContentWriter(Console.Out)
     page.WriteHeading(1, "Dose study")
-    page.WriteLineFormat $"The mean of {responses.Length} responses is {mean}."
+    page.WriteLineFormat $"The {strong} of {responses.Length} responses is {mean:F1}."
     page.WriteLine "Each dose is in milligrams."
     page.Write trial
 ```
@@ -125,7 +126,7 @@ do
 ```markdown
 # Dose study
 
-The mean of 3 responses is **24.8**.\
+The **mean** of 3 responses is 24.8.\
 Each dose is in milligrams.
 
 | Dose | Response |
@@ -148,7 +149,9 @@ To change the format, change the class:
 
 - **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
   with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
-- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`.
+- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`. They take
+  a string and do not know the culture of the writer. So do not call `RichText.Strong($"{mean:F1}")` in C#. On a German
+  machine it gives `24,8`.
 - **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
   heading, a table or any other block also ends the paragraph.
 - **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
@@ -156,6 +159,7 @@ To change the format, change the class:
   except `ConsoleContentWriter`, because a string has no terminal.
 
 The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, code and a warning.
+The [TripTimes sample](samples/TripTimes/README.md) writes a data frame, a figure and a regression fit as Markdown.
 
 ## Save a page to a file
 
@@ -372,9 +376,9 @@ Mean 12.35, 90% interval 10.00 to 14.50.
 
 - **Number the headings from 1.** The writer puts them below the last heading that the caller wrote. Here `Aspirin` gets
   level 2, so its line is `-` and not `=`.
-- **Use `options.Text` in C# and `options.Format` in F# for text with values in it.** The options hold the culture, and a
-  block does not know it. In C#, `new ParagraphBlock($"Rows {count}")` with a number does not compile, and the error says
-  to use `options.Text`.
+- **For text with values in it, use `options.Text` in C# and `options.Format` in F#.** The options hold the culture, and
+  a block does not know it. In C#, `new ParagraphBlock($"Rows {count}")` with a number does not compile, and the error
+  says to use `options.Text`.
 
 ## Make a table from your own rows
 

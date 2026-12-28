@@ -34,12 +34,13 @@ let printAFrame (Console: GuideConsole) =
 
 let writeAReport (Console: GuideConsole) =
     let responses = [ 9.5; 23.7; 41.25 ]
-    let mean = RichText.Strong $"{List.average responses:F1}"
+    let mean = List.average responses
+    let strong = RichText.Strong "mean"
 
     do
         use page = new MarkdownContentWriter(Console.Out)
         page.WriteHeading(1, "Dose study")
-        page.WriteLineFormat $"The mean of {responses.Length} responses is {mean}."
+        page.WriteLineFormat $"The {strong} of {responses.Length} responses is {mean:F1}."
         page.WriteLine "Each dose is in milligrams."
         page.Write trial
 

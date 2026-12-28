@@ -5,6 +5,7 @@
 module Axiotypic.Content.FSharp.Tests.GuideTests
 
 open System
+open System.Globalization
 open System.IO
 open Axiotypic.Content.FSharp.Tests.GuideExamples
 open Xunit
@@ -25,10 +26,17 @@ let private inNewDirectory test =
         Environment.CurrentDirectory <- previous
         directory.Delete true
 
+/// What an example writes on a machine set to German, where a number has a comma.
 let private written example =
-    use output = new StringWriter(NewLine = "\n")
-    example { Out = output }
-    output.ToString()
+    let previous = CultureInfo.CurrentCulture
+    CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo "de-DE"
+
+    try
+        use output = new StringWriter(NewLine = "\n")
+        example { Out = output }
+        output.ToString()
+    finally
+        CultureInfo.CurrentCulture <- previous
 
 let private assertShown fence (output: string) = Assert.Contains($"```{fence}\n{output}```\n", guide)
 
