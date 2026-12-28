@@ -1,0 +1,114 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+
+namespace Axiotypic.Plot;
+
+/// <summary>Assigns colors, patterns and marker shapes in first appearance order, before drawing any panel.</summary>
+internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Builder faults)
+{
+    private readonly Dictionary<(bool Explicit, string Key), (int Index, string Panel, Layer Layer)> _entries = [];
+    private int _next;
+
+    public int Index(string panel, Layer layer)
+    {
+        if (string.IsNullOrWhiteSpace(layer.Title))
+        {
+            return _next++;
+        }
+
+        // Generated keys identify positions within a panel. They say nothing about the identity of a series.
+        var byKey = shared && layer.HasOwnKey;
+        var key = byKey ? layer.Key! : layer.Title;
+        if (!_entries.TryGetValue((byKey, key), out var first))
+        {
+            _entries.Add((byKey, key), (_next, panel, layer));
+            return _next++;
+        }
+
+        if (shared && (layer.Title != first.Layer.Title || layer.Style != first.Layer.Style))
+        {
+            faults.Add(new(PlotDiagnosticCode.InvalidData,
+                $"Series '{Preparation.Shorten(key)}' in panels '{first.Panel}' and '{panel}' needs the same title and style for a shared legend.",
+                panel, layer.Key, "legend"));
+        }
+
+        return first.Index;
+    }
+}
+
+internal sealed partial class ScalePreparation
+{
+    private bool _reversed = axis?.Reversed ?? false;
+
+    private string PanelKey => panel;
+
+    private bool Specified => axis is not null || _linear || _kind is ScaleKind.Category or ScaleKind.Ordinal;
+
+    /// <summary>Unites observations before single-value padding. A panel with no data or axis can inherit any scale.</summary>
+    public static void Share(ScalePreparation[] group)
+    {
+        // Prefer a declared order over a category axis that has no levels yet.
+        var first = group.FirstOrDefault(scale => scale._keys is not null) ?? group.FirstOrDefault(scale => scale.Specified);
+        if (first is null || group.Length == 1)
+        {
+            return;
+        }
+
+        var fixedScale = group.FirstOrDefault(scale => scale._limits is not null);
+        foreach (var scale in group)
+        {
+            if (!scale.Specified)
+            {
+                continue;
+            }
+
+            if (!first.Matches(scale))
+            {
+                scale.Conflict(first, PlotDiagnosticCode.AxisTypeMismatch, "the same scale kind, category keys, order and labels");
+                continue;
+            }
+
+            if (scale._reversed != first._reversed)
+            {
+                scale.Conflict(first, PlotDiagnosticCode.InvalidData, "the same direction");
+            }
+            else if (scale._limits is not null && fixedScale is not null && scale._limits != fixedScale._limits)
+            {
+                scale.Conflict(fixedScale, PlotDiagnosticCode.InvalidData, "the same fixed limits");
+            }
+
+            if (scale._smallest is { } low && scale._largest is { } high)
+            {
+                first.Include(low);
+                first.Include(high);
+                first._hasOnlyIntegers &= scale._hasOnlyIntegers;
+            }
+        }
+
+        var limits = fixedScale?._limits ?? first.FindLimits();
+        foreach (var scale in group)
+        {
+            scale._kind = first._kind;
+            scale._categories = first._categories;
+            scale._reversed = first._reversed;
+            scale._limits = limits;
+        }
+    }
+
+    private bool Matches(ScalePreparation other)
+    {
+        if (_matchesKeys is not null)
+        {
+            return other._keys is null
+                ? other._kind is ScaleKind.Category or ScaleKind.Ordinal
+                : _kind == other._kind && _matchesKeys(other._keys) && _categories.SequenceEqual(other._categories);
+        }
+
+        return _kind == other._kind;
+    }
+
+    private void Conflict(ScalePreparation first, PlotDiagnosticCode code, string requirement) =>
+        Report(code, $"Panels '{first.PanelKey}' and '{panel}' need {requirement} to share the {name} axis.");
+}

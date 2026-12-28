@@ -57,6 +57,7 @@ internal sealed partial class ScalePreparation
     private bool _linear;
     private ScaleKind _kind = axis?.Categorical == true ? ScaleKind.Category : ScaleKind.Linear;
     private object? _keys;
+    private Func<object?, bool>? _matchesKeys;
     private ImmutableArray<string> _categories = [];
 
     public PreparedColumn Bind<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, bool bars = false)
@@ -150,6 +151,7 @@ internal sealed partial class ScalePreparation
         if (_keys is null)
         {
             _keys = keys;
+            _matchesKeys = other => other is ImmutableArray<T> levels && keys.SequenceEqual(levels);
             _kind = kind;
             _categories = labels;
             if (labels.Any(string.IsNullOrWhiteSpace) || labels.Distinct(StringComparer.Ordinal).Count() != labels.Length)
@@ -157,7 +159,7 @@ internal sealed partial class ScalePreparation
                 Report(PlotDiagnosticCode.InvalidData, "Category labels must be distinct and nonblank.", layer);
             }
         }
-        else if (_keys is not ImmutableArray<T> previous || !previous.SequenceEqual(keys)
+        else if (!_matchesKeys!(keys)
             || !_categories.SequenceEqual(labels) || _kind != kind)
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "Give layers on a shared axis the same categories in the same order.", layer);

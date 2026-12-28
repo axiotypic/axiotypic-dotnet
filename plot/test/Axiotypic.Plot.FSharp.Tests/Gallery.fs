@@ -29,6 +29,21 @@ let grid () =
     let time = Plots.line [| 1; 2 |] [| 7; 9 |] |> Panel.withY (Axis.linear |> Axis.withTitle "Time (s)")
     Figure.grid 2 2 [ Some height; Some mass; None; Some time ] |> Figure.withTitle "Measurements"
 
+let sharedGrid () =
+    let sensor x y =
+        Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+        |> Mark.withKey "sensor"
+        |> Mark.withTitle "Temperature"
+        |> Panel.single
+
+    let first = sensor [| 0; 2 |] [| 12; 16 |]
+    let second = sensor [| 1; 4 |] [| 10; 18 |]
+
+    Figure.grid 1 2 [ Some first; Some second ]
+    |> Figure.withSharedX AxisSharing.Grid
+    |> Figure.withSharedY AxisSharing.Row
+    |> Figure.withSharedLegend true
+
 let fit () =
     let x = [| 0; 1; 10 |]
     let y = [| 10.; -7.; 22. |]
