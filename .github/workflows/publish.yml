@@ -33,7 +33,7 @@ jobs:
   version:
     name: Check the version
     if: github.repository == 'axiotypic/axiotypic-dotnet' && !github.event.deleted
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     outputs:
       latest: ${{ steps.version.outputs.latest }}
       previous: ${{ steps.version.outputs.previous }}
@@ -73,7 +73,7 @@ jobs:
   pack:
     name: Pack every package
     needs: version
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -106,7 +106,7 @@ jobs:
     name: Push to feedz.io
     if: github.event_name == 'push'
     needs: [version, full, calibration, pack]
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,7 +146,7 @@ jobs:
   release:
     name: Create the GitHub release
     needs: [version, publish]
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     permissions:
       contents: write
     steps:

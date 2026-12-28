@@ -38,7 +38,8 @@ identifier, and never commit a secret.
 - **Tasks:** the [tracking issue](https://github.com/axiotypic/axiotypic-dotnet/issues/32) holds tasks, order and
   status. To take one, follow [the contributor guide](CONTRIBUTING.md). Do not record progress in `docs/`.
 - **Workflows:** pin each action to a full commit SHA, with its release in a comment:
-  `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more.
+  `owner/repo@<sha> # v1.2.3`. Give a workflow read-only permissions unless a job needs more. Run a job on
+  `ubuntu-26.04-arm`, unless it needs x64 or another operating system.
 - **Commits and pull requests:** use Conventional Commits, `type(scope): description`, with the family as
   the scope. Open pull requests as drafts, and fill in the [template](.github/pull_request_template.md).
 - **AI authorship:** disclose it in pull requests and issues, never in files. Do not put a link to an AI session in a
