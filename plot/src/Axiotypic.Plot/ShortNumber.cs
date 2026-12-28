@@ -19,4 +19,7 @@ internal readonly record struct ShortNumber(double? Double, Int128? Trillionths)
 
     /// <summary>The most bits of a count. A 64-bit integer needs 104 and a decimal 96.</summary>
     public const int MaxBits = 105;
+
+    /// <summary>Gets whether one of the forms shows that the number is above zero. With no form this is not known.</summary>
+    public bool IsPositive => Double > 0 || Trillionths > 0;
 }

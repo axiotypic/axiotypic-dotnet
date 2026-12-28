@@ -351,7 +351,7 @@ internal sealed partial class ScalePreparation(
                     continue;
                 }
 
-                if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+                if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot && !reader.ToShort(value).IsPositive)
                 {
                     CheckValue(reader.ToExact(value), layer, sourceRows?[row] ?? row);
                 }
