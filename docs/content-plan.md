@@ -355,7 +355,12 @@ These rules of the library stay:
 | `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
-figure calls `TryPrepare`, and writes the problems as text if it has any.
+figure calls `TryPrepare`, and writes the problems as text if it has any. A trimmed program keeps the `ToString()` of
+each type that it makes. So the one on a figure must not name the image, which would keep the default fonts too.
+
+A figure in a page has the size of `Figure.WriteSvg` and invariant tick labels, whatever the culture of the options.
+Its description is invariant too, and Plot cannot draw the numbers of some cultures, such as Persian. The culture
+applies to the tables in `Data`. For another size or culture, write a `PlotLayout`.
 
 Four points in the libraries need attention first:
 
@@ -371,7 +376,7 @@ Four points in the libraries need attention first:
   also equals a `double`. Plot also calculates some limits. For the single value 1.2 they are a tenth to each side, and
   no `double` equals them. Round a limit that was calculated from `double` values to the nearest `double` first.
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
-  SVG file. Stage 5 lets the content read them.
+  SVG file. Its content reads them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
   `ModelRanking` and `BacktestReport` document the current culture for `ToString()`. Stage 2 changes that, so it must
   correct the documentation and describe the change in each pull request. `ToString(IFormatProvider)` stays, and uses

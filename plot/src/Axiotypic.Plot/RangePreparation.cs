@@ -20,15 +20,16 @@ internal sealed partial class PanelPreparation
         var sources = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
         var omitted = ImmutableArray.CreateBuilder<int>();
         var runs = FindRuns(data.Positions.Values.Length, Complete);
+        var positions = horizontal ? _y : _x;
         var position = band
             ? _x.BindContinuous(layer.Key!, data.Positions, runs)
-            : (horizontal ? _y : _x).Bind(layer.Key!, data.Positions, runs);
+            : positions.Bind(layer.Key!, data.Positions, runs);
         var scale = horizontal ? _x : _y;
         var lower = scale.BindContinuous(layer.Key!, data.Lower, runs);
         var upper = scale.BindContinuous(layer.Key!, data.Upper, runs);
 
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
-        var table = new PreparedTable([Keep("position", data.Positions), Keep("lower", data.Lower), Keep("upper", data.Upper)])
+        var table = new PreparedTable([Keep("position", data.Positions) with { IsCategory = positions.IsCategorical }, Keep("lower", data.Lower), Keep("upper", data.Upper)])
         {
             SourceRows = sources.DrainToImmutable(),
             OmittedRows = omitted.DrainToImmutable(),
@@ -92,7 +93,7 @@ internal sealed partial class PanelPreparation
                 kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
             }
 
-            return new PreparedColumn<TValue>(name, Column.Share(kept.MoveToImmutable()));
+            return new PreparedColumn<TValue>(name, column.WithValues(kept.MoveToImmutable()));
         }
     }
 }

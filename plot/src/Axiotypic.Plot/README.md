@@ -474,6 +474,55 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   direction without changing the limits.
 - **No data.** An axis with no limits has no ticks, and its scale is null.
 
+## Put a figure in a page
+
+Add [Axiotypic.Content][content] to write a figure, a panel or a layout with text and tables around it. Each writer takes
+the same calls. HTML holds the image itself. Markdown links to an SVG file in the directory of `Images`.
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Plot;
+
+var figure = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])).WithTitle("Response by dose");
+
+using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+{
+    CloseOutput = true,
+    Page = new HtmlPage("Dose study"),
+};
+page.WriteHeading(1, "Dose study");
+page.Write(figure);
+```
+
+```fsharp
+open System.IO
+open Axiotypic.Content
+open Axiotypic.Plot.FSharp
+
+let figure =
+    Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Response by dose"
+
+let writeReport () =
+    use page =
+        new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
+
+    page.WriteHeading(1, "Dose study")
+    page.Write figure
+```
+
+- **Words.** The title goes with the image. A reader who cannot see the image gets the text from `WithDescription`, or
+  else `PreparedFigure.Summary`. Plain text shows the title and those words alone.
+- **Size and culture.** The image is the one from `figure.WriteSvg`, 640 by 480 with invariant tick labels. For another,
+  write `figure.Layout(size, style, culture)`.
+- **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
+  the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
+- **Tables.** The `Data` of the image holds the table behind each fitted line, count, histogram, distribution, box plot,
+  range and band. Points, lines and bars show the values that you gave, so they have none. `MaxRows` limits each table.
+  The outliers of a box plot have a table of their own.
+
+`figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
+first ten. It prepares the figure each time, which reads every value.
+
 ## Export a PNG
 
 Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
@@ -964,6 +1013,7 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
 [drawing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
 [plot.raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.Raster/README.md

@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Xml;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
@@ -17,7 +18,7 @@ namespace Axiotypic.Plot;
 /// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description and theme.
 /// Comparing them can read every value.
 /// </remarks>
-public sealed class Figure
+public sealed class Figure : IContentSource
 {
     private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, PlotTheme theme = PlotTheme.Light)
     {
@@ -244,8 +245,11 @@ public sealed class Figure
     public PlotLayout Layout(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Prepare().Layout(new(640, 480), DefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
+        return DefaultLayout(Prepare(), cancellationToken);
     }
+
+    private static PlotLayout DefaultLayout(PreparedFigure figure, CancellationToken cancellationToken) =>
+        figure.Layout(new(640, 480), DefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
 
     /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
     /// <inheritdoc cref="Layout(SizeD, TextStyle, CultureInfo)"/>
@@ -278,6 +282,38 @@ public sealed class Figure
         ArgumentNullException.ThrowIfNull(stream);
         Layout().WriteSvg(stream);
     }
+
+    /// <summary>Describes the figure as an image with its title, its description and the tables behind its layers.</summary>
+    /// <remarks>
+    /// <para>
+    /// The image is the one that <see cref="WriteSvg"/> writes, so its tick labels are invariant. For another size, style or
+    /// culture, write the result of <see cref="Layout(SizeD, TextStyle, CultureInfo)"/> instead. The description is the one from
+    /// <see cref="WithDescription"/>, or else <see cref="PreparedFigure.Summary"/>.
+    /// </para>
+    /// <para>
+    /// This prepares the figure. The layout waits until a writer asks for the image, and plain text never does. A writer that
+    /// asks can then throw a <see cref="PlotException"/> if the labels do not fit.
+    /// </para>
+    /// </remarks>
+    /// <param name="options">The culture and the limits of the tables. <see cref="ContentOptions.MaxRows"/> applies to each.</param>
+    /// <returns>The image.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>
+    public RichContent ToContent(ContentOptions options) =>
+        ToContent(options, figure => DefaultLayout(figure, CancellationToken.None));
+
+    /// <summary>Describes the figure with another way to lay it out, so that a test can count the layouts.</summary>
+    internal RichContent ToContent(ContentOptions options, Func<PreparedFigure, PlotLayout> layout)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return FigureContent.Describe(Prepare(), options, layout);
+    }
+
+    /// <summary>Writes the title and the description as text. If the figure has problems, writes those instead.</summary>
+    /// <remarks>This prepares the figure, which reads every value. It does not lay the figure out.</remarks>
+    public override string ToString() => TryPrepare(out var prepared, out var problems)
+        ? FigureContent.Text(Title, prepared.Description ?? prepared.Summary)
+        : FigureContent.Text(Title, problems);
 
     /// <summary>Says whether another figure has the same cells, panels, sharing, title, description and theme.</summary>
     public override bool Equals(object? obj)

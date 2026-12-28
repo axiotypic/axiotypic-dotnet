@@ -3,6 +3,7 @@
   "releaseOrder": ["Axiotypic.Plot", "Axiotypic.Plot.FSharp", "Axiotypic.Plot.Raster"],
   "packages": {
     "Axiotypic.Plot": [
+      "Axiotypic.Content",
       "Axiotypic.Numerics",
       "Axiotypic.Drawing",
       "Axiotypic.Drawing.Text",
@@ -36,6 +37,7 @@
   },
   "families": {
     "collections": ["Axiotypic.Collections"],
+    "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
     "numerics": ["Axiotypic.Numerics"],
     "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans", "Axiotypic.Typography.Fonts.NotoSansMath"],
@@ -52,6 +54,7 @@
       "Axiotypic.Typography.Fonts.DejaVuSans",
       "Axiotypic.Typography.Fonts.NotoSansMath",
       "Axiotypic.Collections",
+      "Axiotypic.Content",
       "Axiotypic.Core",
       "CommunityToolkit.Diagnostics",
       "CommunityToolkit.HighPerformance",
@@ -70,6 +73,7 @@
       "Axiotypic.Typography.Fonts.DejaVuSans",
       "Axiotypic.Typography.Fonts.NotoSansMath",
       "Axiotypic.Collections",
+      "Axiotypic.Content",
       "Axiotypic.Core",
       "CommunityToolkit.Diagnostics",
       "CommunityToolkit.HighPerformance",
@@ -90,6 +94,7 @@
       "Axiotypic.Typography.Fonts.DejaVuSans",
       "Axiotypic.Typography.Fonts.NotoSansMath",
       "Axiotypic.Collections",
+      "Axiotypic.Content",
       "Axiotypic.Core",
       "CommunityToolkit.Diagnostics",
       "CommunityToolkit.HighPerformance",
@@ -108,6 +113,7 @@
       "Axiotypic.Typography.Fonts.DejaVuSans",
       "Axiotypic.Typography.Fonts.NotoSansMath",
       "Axiotypic.Collections",
+      "Axiotypic.Content",
       "Axiotypic.Core",
       "CommunityToolkit.Diagnostics",
       "CommunityToolkit.HighPerformance",

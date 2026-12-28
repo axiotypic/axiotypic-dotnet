@@ -63,7 +63,10 @@ internal sealed partial class PanelPreparation
         ImmutableArray<RowRun> runs = valid.IsEmpty || keys.IsEmpty ? [] : [new(0, keys.Length)];
         var heights = _y.BindHeights(layer.Key!, counts, runs);
 
-        var table = new PreparedTable([new PreparedColumn<T>("category", Column.Share(keys)), new PreparedColumn<int>("count", counts)])
+        var table = new PreparedTable([
+            new PreparedColumn<T>("category", data.Values.WithValues(keys)) { IsCategory = true },
+            new PreparedColumn<int>("count", counts),
+        ])
         {
             SourceRows = ImmutableArray.CreateRange(groups, rows => rows.DrainToImmutable()),
             OmittedRows = omitted,
