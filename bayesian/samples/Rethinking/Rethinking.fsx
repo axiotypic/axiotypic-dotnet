@@ -14,131 +14,129 @@ open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
 open type Axiotypic.Bayesian.Functions
 
-// Four models from Statistical Rethinking, second edition. The names, such as m6.1, are the book's.
+// Four examples of kinds of model that Statistical Rethinking teaches. The data are simulated or invented.
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 
-// The book prints 89% intervals.
-let precis name (shown: string array) (fit: Posterior) =
+let print name (shown: string array) (fit: Posterior) =
     printfn "%s, %d divergences" name fit.Divergences
     let table = if shown.Length = 0 then fit else fit.Keep shown
-    printfn "%O" (table.Summary 0.89)
+    printfn "%O" (table.Summary())
 
     for finding in fit.CheckSampling().Findings do
         printfn "Check: %O" finding
 
     printfn ""
 
-// m6.1: predict height from two legs that are almost the same length.
-let legs () =
-    let rng = Philox(61)
-    let height = Array.init 100 (fun _ -> NormalDistribution(10., 2.).Sample rng)
-    let leg = height |> Array.map (fun h -> h * (0.4 + 0.1 * rng.NextDouble()))
-    let measure () = leg |> Array.map (fun length -> length + NormalDistribution(0., 0.02).Sample rng)
-
-    let left = measure ()
-    let right = measure ()
+// Predict the heat that a building uses from two thermometers on the same wall.
+let heating () =
+    let rng = Philox(1)
+    let draw mean sd = Array.init 80 (fun _ -> NormalDistribution(mean, sd).Sample rng)
+    let outside = draw 5. 4.
+    let north = Array.map2 (+) outside (draw 0. 0.1)
+    let south = Array.map2 (+) outside (draw 0. 0.1)
+    let heat = Array.map2 (fun degrees noise -> 60. - 2. * degrees + noise) outside (draw 0. 3.)
 
     bayes {
-        let! a = parameter "a" (Normal(10., 100.))
-        let! bl = parameter "bl" (Normal(2., 10.))
-        let! br = parameter "br" (Normal(2., 10.))
-        let! sigma = parameter "sigma" (Exponential 1.)
-        let mu = a + bl * Expr.Constant left + br * Expr.Constant right
-        do! observeValues "height" (Normal(mu, sigma)) height
-        let! _ = deterministic "bl + br" (bl + br)
+        let! level = parameter "level" (Normal(50., 25.))
+        let! perNorth = parameter "north" (Normal(0., 5.))
+        let! perSouth = parameter "south" (Normal(0., 5.))
+        let! noise = parameter "noise" (Exponential 0.2)
+        let mean = level + perNorth * Expr.Constant north + perSouth * Expr.Constant south
+        do! observeValues "heat" (Normal(mean, noise)) heat
+        let! _ = deterministic "north + south" (perNorth + perSouth)
         return ()
     }
     |> build
-    // The two slopes trade off along a narrow ridge. The default limit of 10 cuts some of the long trajectories short.
-    |> _.Sample(NutsOptions(61UL, MaxDepth = 12))
-    |> precis "m6.1" [||]
+    |> _.Sample(NutsOptions 11UL)
+    |> print "Heating" [||]
 
-// m11.7 and m11.8: compare admission by gender, first overall and then within departments. The counts are invented.
-let admissions () =
-    let genders = [| "male"; "female"; "male"; "female"; "male"; "female" |]
-    let departments = [| "A"; "A"; "B"; "B"; "C"; "C" |]
-    let admitted = Response.Binomial([| 240; 64; 90; 88; 18; 80 |], [| 400; 100; 200; 200; 100; 400 |])
-    let gender = GroupIndex.Create(Series.Create(genders, name = "gender"), levels = [| "male"; "female" |])
-    let department = GroupIndex.Create(Series.Create(departments, name = "department"), levels = [| "A"; "B"; "C" |])
-    let male, female = [| 0 |], [| 1 |]
+// Compare two couriers, first over all their parcels and then within each kind of route.
+let couriers () =
+    let onTime = Response.Binomial([| 240; 64; 90; 88; 18; 80 |], [| 400; 100; 200; 200; 100; 400 |])
+    let couriers = Series.Create([| "Red"; "Blue"; "Red"; "Blue"; "Red"; "Blue" |], name = "courier")
+    let routes = Series.Create([| "city"; "city"; "town"; "town"; "island"; "island" |], name = "route")
+    let courier = GroupIndex.Create(couriers, levels = [| "Red"; "Blue" |])
+    let route = GroupIndex.Create(routes, levels = [| "city"; "town"; "island" |])
+    let red, blue = [| 0 |], [| 1 |]
 
-    let fit name (byDepartment: Step<Expr>) =
+    let fit name (easeOfRoute: Step<Expr>) =
         bayes {
-            let! a = parameterBy "a" gender (Normal(0., 1.5))
-            let! delta = byDepartment
-            do! observeSuccesses "admitted" (Binomial(Logistic(byRow gender a + delta))) admitted
-            let! _ = deterministic "male - female" (Gather(a, male) - Gather(a, female))
+            let! skill = parameterBy "skill" courier (Normal(0., 2.))
+            let! ease = easeOfRoute
+            do! observeSuccesses "on time" (Binomial(Logistic(byRow courier skill + ease))) onTime
+            let! _ = deterministic "Red - Blue" (Gather(skill, red) - Gather(skill, blue))
             return ()
         }
         |> build
-        |> _.Sample(NutsOptions(118UL, Draws = 4000))
-        |> precis name [||]
+        |> _.Sample(NutsOptions(12UL, Draws = 4000))
+        |> print name [||]
 
-    fit "m11.7" (bayes { return Expr.Constant 0. })
+    fit "Couriers" (bayes { return Expr.Constant 0. })
 
     fit
-        "m11.8"
+        "Couriers by route"
         (bayes {
-            let! delta = parameterBy "delta" department (Normal(0., 1.5))
-            return byRow department delta
+            let! ease = parameterBy "ease" route (Normal(0., 1.))
+            return byRow route ease
         })
 
-// m13.3: estimate survival in 60 ponds, and compare the estimates with the truth.
-let ponds () =
-    let rng = Philox(133)
-    let tadpoles = [| 5; 10; 25; 35 |] |> Array.collect (Array.replicate 15)
-    let truth = tadpoles |> Array.map (fun _ -> 1. / (1. + exp (-NormalDistribution(1.5, 1.5).Sample(rng))))
-    let survived =
-        Array.map2
-            (fun n p -> Seq.init n (fun _ -> rng.NextDouble()) |> Seq.filter (fun u -> u < p) |> Seq.length)
-            tadpoles
-            truth
+// Estimate the chance that a seed sprouts in each of 45 trays, and compare the estimates with the truth.
+let trays () =
+    let rng = Philox(3)
+    let sizes = [| 4; 12; 40 |]
+    let seeds = sizes |> Array.collect (Array.replicate 15)
+    let chance = Array.init 45 (fun _ -> 1. / (1. + exp (-NormalDistribution(0.5, 0.8).Sample(rng))))
+    let sprouted = Array.map2 (fun count (p: float) -> BinomialDistribution(count, p).Sample rng) seeds chance
 
     let fit =
         bayes {
-            let! aBar = parameter "a_bar" (Normal(0., 1.5))
-            let! sigma = parameter "sigma" (Exponential 1.)
-            let! a = parameterOn "a" (Dimension("pond", tadpoles.Length)) (Normal(aBar, sigma))
-            let! p = deterministic "p" (Logistic a)
-            do! observeSuccesses "survived" (Binomial p) (Response.Binomial(survived, tadpoles))
+            let! typical = parameter "typical" (Normal(0., 1.))
+            let! spread = parameter "spread" (HalfNormal 1.)
+            let! tray = parameterOn "tray" (Dimension("tray", seeds.Length)) (Normal(typical, spread))
+            let! sprouts = deterministic "sprouts" (Logistic tray)
+            do! observeSuccesses "sprouted" (Binomial sprouts) (Response.Binomial(sprouted, seeds))
         }
         |> build
-        |> _.Sample(NutsOptions 133UL)
+        |> _.Sample(NutsOptions 13UL)
 
-    fit |> precis "m13.3" [| "a_bar"; "sigma" |]
-    let pooled = fit["p"].Summaries()
+    fit |> print "Trays" [| "typical"; "spread" |]
+    let estimates = fit["sprouts"].Summaries()
 
-    for size, ponds in [| 0 .. tadpoles.Length - 1 |] |> Array.groupBy (fun i -> tadpoles[i]) do
-        let raw = ponds |> Array.averageBy (fun i -> abs (float survived[i] / float size - truth[i]))
-        let partial = ponds |> Array.averageBy (fun i -> abs (pooled[i].Mean - truth[i]))
-        printfn "Mean error in ponds of %d: %.3f from the raw share, %.3f from the model" size raw partial
+    for size in sizes do
+        let rows = [| 0 .. seeds.Length - 1 |] |> Array.filter (fun row -> seeds[row] = size)
+        let share = rows |> Array.averageBy (fun row -> abs (float sprouted[row] / float size - chance[row]))
+        let shared = rows |> Array.averageBy (fun row -> abs (estimates[row].Mean - chance[row]))
+        printfn "Mean error in trays of %d: %.3f from the share that sprouted, %.3f from the model" size share shared
 
     printfn ""
 
-// m12.3: count finished manuscripts. A zero comes from a day of drinking, or from a day of work that finished none.
-let monks () =
-    let rng = Philox(123)
-    let y = Array.init 365 (fun _ -> if rng.NextDouble() < 0.2 then 0 else PoissonDistribution(1.).Sample rng)
-    let isZero = y |> Array.map (fun count -> if count = 0 then 1. else 0.)
+// Count calls to a helpline. On some days the line is down, and nobody can call.
+let helpline () =
+    let rng = Philox(4)
+    let calls = Array.init 200 (fun _ -> if rng.NextDouble() < 0.25 then 0 else PoissonDistribution(2.).Sample rng)
+    let quiet = calls |> Array.map (fun count -> if count = 0 then 1. else 0.)
 
     bayes {
-        let! ap = parameter "ap" (Normal(-1.5, 1.))
-        let! al = parameter "al" (Normal(1., 0.5))
-        let drank = LogLogistic ap + Log(Expr.Constant isZero) // The log of zero rules out a positive count.
-        let worked = Log1mLogistic ap + Poisson(Exp al).LogProbabilities(Response.Poisson y)
-        do! observeLogLikelihoods "y" (LogAddExp(drank, worked)) LikelihoodKind.Probability (Array.map float y)
-        let! drink = deterministic "drink" (Logistic ap)
-        let! rate = deterministic "rate" (Exp al)
-        let! _ = deterministic "zeros" (drink + (1. - drink) * Exp(-rate))
+        let! down = parameter "down" (Beta(2., 6.))
+        let! rate = parameter "rate" (Exponential 0.5)
+        let lineDown = Log down + Log(Expr.Constant quiet) // The log of zero rules out a day with calls.
+        let lineUp = Log(1. - down) + Poisson(rate).LogProbabilities(Response.Poisson calls)
+        do!
+            observeLogLikelihoods
+                "calls"
+                (LogAddExp(lineDown, lineUp))
+                LikelihoodKind.Probability
+                (Array.map float calls)
+        let! _ = deterministic "quiet days" (down + (1. - down) * Exp(-rate))
         return ()
     }
     |> build
-    |> _.Sample(NutsOptions 123UL)
-    |> precis "m12.3" [||]
+    |> _.Sample(NutsOptions 14UL)
+    |> print "Helpline" [||]
 
-    printfn "Observed share of zeros: %.3f" (Array.average isZero)
+    printfn "Observed share of quiet days: %.3f" (Array.average quiet)
 
-legs ()
-admissions ()
-ponds ()
-monks ()
+heating ()
+couriers ()
+trays ()
+helpline ()
