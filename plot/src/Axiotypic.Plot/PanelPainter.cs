@@ -8,7 +8,7 @@ using Axiotypic.Drawing;
 namespace Axiotypic.Plot;
 
 /// <summary>The marks that share one legend sample. The first layer supplies its title and style.</summary>
-internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Lines, bool Points)
+internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Pattern, bool Lines, bool Points)
 {
     // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
     public double MinimumHeight => Points ? PanelPainter.MarkerHeight : Lines ? Layer.Style.LineWidth : 0;
@@ -19,6 +19,7 @@ internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, boo
             .GroupBy(layer => (layer.Series, layer.Style))
             .Select(group => new LegendEntry(
                 group.First(),
+                group.Any(layer => layer.UsesFill),
                 group.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Rectangles),
                 group.Any(layer => layer.UsesStroke),
                 group.Any(layer => layer.Kind == MarkKind.Points)))];
@@ -26,7 +27,7 @@ internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, boo
 }
 
 /// <summary>Draws a prepared panel once its place on the page is known.</summary>
-internal static class PanelPainter
+internal static partial class PanelPainter
 {
     // A triangle's mitered tip reaches 4 + 0.75 × √58 / 3 units from the center, just under six.
     public const double MarkerHeight = 12;
@@ -148,7 +149,7 @@ internal static class PanelPainter
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (MakePattern(first, box, theme, color) is { } pattern)
+            if (entry.Pattern && MakePattern(first, box, theme, color) is { } pattern)
             {
                 builder.DrawPicture(pattern, Affine2D.Identity, box);
             }
@@ -308,6 +309,9 @@ internal static class PanelPainter
             case MarkKind.RangeX:
             case MarkKind.RangeY:
                 PaintRanges(builder, layer, x, y, Stroke(layer, color));
+                break;
+            case MarkKind.Band:
+                builder.FillPath(MakeBand(layer, x, y), color);
                 break;
             case MarkKind.Bars:
             case MarkKind.Rectangles:

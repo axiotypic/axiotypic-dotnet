@@ -447,6 +447,39 @@ hide caps beyond the limits. Equal endpoints draw a single cap or, without caps,
 The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
 source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
 
+## Fill a band
+
+Use `Mark.Band` to fill the space between two curves. Supply the lower and upper values at each numeric x position.
+Here the band goes behind the estimates. Set its opacity so other layers remain visible.
+
+```csharp
+using Axiotypic.Plot;
+
+int[] x = [0, 1, 2];
+var band = Mark.Band(x, [1, 2, 1], [5, 6, 5]).WithOpacity(0.3);
+var line = Mark.Line(Column.Copy(x), Column.Copy<int>([3, 4, 3]));
+var figure = Figure.Single(Panel.Create(band, line));
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let x = [| 0; 1; 2 |]
+let band = Mark.band x [| 1; 2; 1 |] [| 5; 6; 5 |] |> Mark.withOpacity 0.3
+let line = Mark.lineColumns (Column.ofArray x) (Column.ofArray [| 3; 4; 3 |])
+let figure = Panel.create [ band; line ] |> Figure.single
+```
+
+To supply a mask or a column with missing values, use the column overload of `Mark.Band` or `Mark.bandColumns` in F#.
+A missing position or bound breaks the band. The table keeps the same typed columns and source indices as a range.
+Both bounds of every complete row contribute to the y limits, even if that row stands alone.
+
+Read complete rows in source order. Each x must exceed the previous x, even after a gap. A lower value may equal its
+upper value but cannot exceed it. These rules also apply on reversed axes. A single interval or a run of equal bounds
+has no area to fill. A band uses a solid fill. Pair each titled band with a line or points to distinguish series
+without relying on color.
+
 ## Hold the data in columns
 
 The two columns can have different types. These examples use a category axis to space the dates evenly in order of

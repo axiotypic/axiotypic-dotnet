@@ -217,6 +217,11 @@ Clip each segment to the endpoint axis. Skip positions outside the other axis. K
 when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds
 give one cap or, for a plain range, a round dot.
 
+**Bands.** Split at every missing position or bound. Trace the lower boundary in source order and the upper one in
+reverse to close each run. Clip each polygon against all four limits in exact data coordinates before projecting it.
+Reversing an axis changes only the projection. Fill all contours in one operation so adjacent intervals share a
+seamless translucent fill. SVG and raster output replay the same path with the layer's opacity.
+
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Escalate precision or add an explicit
 offset if adjacent labels coincide. Calendar ticks advance calendar units in the display zone. Test repeated local
