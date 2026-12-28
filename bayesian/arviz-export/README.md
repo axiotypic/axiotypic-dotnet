@@ -44,7 +44,7 @@ people. Any predictions and observed values you supply go into the tree and the 
 
 ## Leave one out and compare fits
 
-In .NET, [save the log likelihoods](../src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic) with
+In .NET, [save the log likelihoods](../Saved-draws.md#save-log-likelihoods-for-loo-and-waic) with
 `WithLogLikelihoods`. The script puts each response in `log_likelihood`. For example, `y` has dimensions `chain`, `draw`
 and `y_row`, with rows numbered from 0. For totals from `ByGroup`, the last dimension is `y_group`, with the integer keys
 in their saved order. In that case LOO leaves out a whole group at a time.
@@ -224,7 +224,8 @@ this script refuses with `MissingField`. The .NET reader refuses them too.
 
 The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
 with a divergence exactly when its energy increase is above the limit. It does not repeat the checks of parts that the
-tree leaves out, such as the history of an update.
+tree leaves out, such as the history of an update. It also accepts keys that differ only in case where the library
+ignores case, and dimensions and schemas that nothing uses. The library never writes either.
 
 ## Run the tests
 

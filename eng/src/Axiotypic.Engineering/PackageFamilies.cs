@@ -13,8 +13,8 @@ internal static partial class PackageFamilies
     [GeneratedRegex(@"^(eng/|Directory\.[^/]+$|NuGet\.config$|global\.json$|\.editorconfig$|\.github/workflows/(full|packages|publish)\.yml$)")]
     private static partial Regex SharedFile { get; }
 
-    /// <summary>Another family's tests, benchmarks and package contract cannot change its packages.</summary>
-    [GeneratedRegex("^[^/]+/(benchmarks|eng|test)/")]
+    /// <summary>These files affect the family's own checks, but are not sources for other families' packages.</summary>
+    [GeneratedRegex("^[^/]+/(arviz-export|benchmarks|eng|samples|test)/")]
     private static partial Regex PrivateFile { get; }
 
     /// <summary>Lists the families with a contract. A family joins by adding one.</summary>
@@ -89,8 +89,10 @@ internal static partial class PackageFamilies
         var sources = paths.Where(path => !PrivateFile.IsMatch(path))
             .Select(path => path.Split('/')[0])
             .ToHashSet(StringComparer.Ordinal);
-        return [.. families.Where(
-            family => changed.Contains(family) || FindDependencies(checkout, family).Any(sources.Contains))];
+        return [.. families.Where(family => changed.Contains(family)
+            || FindDependencies(checkout, family).Any(sources.Contains)
+            || checkout.Match(family, "test", "PackageConsumers", "*", "*.*proj")
+                .Any(project => TestSelection.ConsumerReads(checkout, project, paths)))];
     }
 
     /// <summary>Whether a change to some paths can affect the checks themselves, and not only the packages.</summary>

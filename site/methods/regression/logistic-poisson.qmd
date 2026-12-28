@@ -27,7 +27,8 @@ $$ \eta_i = o_i + x_i^\top \beta . $$ {#eq-count-predictor}
   with mean $\mu_i$, and $\log \mu_i = \eta_i$. If row $i$ was observed for a time $t_i$, the offset $\log t_i$ makes
   the mean proportional to that time.
 
-For logistic regression, write $\mu_i = n_i p_i$ for the mean number of successes. The rows are independent.
+For logistic regression, write $\mu_i = n_i p_i$ for the mean number of successes. The rows are independent. For rows
+that come in groups, see [mixed models](logistic-poisson-mixed-models.qmd).
 
 The fit is the $\hat\beta$ that gives the data the highest probability, which is called *maximum likelihood*. The
 code reports how close the fit is to the data as the *deviance*. This is twice the gap between the log-likelihood of the

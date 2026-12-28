@@ -149,7 +149,8 @@ The prediction is `4 + 6 + 3 = 13`.
 
 With a fitted standardizer, the calculation transforms both matrices before finding the differences. It retains the
 rounding remainder of each reference mean. For least squares and ridge, a slope that rounds to zero can still have a
-measurable effect on a large input. The starting value averages the model's predictions.
+measurable effect on a large input. When large effects cancel within a group, ridge can also recover the
+group's contribution from the unrounded slopes. The starting value averages the model's predictions.
 
 On the probability scale, a column's effect can depend on other columns. Use `ExactBinary` or `PermutationBinary`
 for probabilities. The linear methods reject unsupported models and scales before scoring.

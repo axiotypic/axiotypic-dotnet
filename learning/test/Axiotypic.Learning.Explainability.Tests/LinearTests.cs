@@ -245,6 +245,22 @@ public sealed class LinearTests
     }
 
     [Fact]
+    public void AGroupUsesTheRidgeSolutionBeforeItsSlopesWereRounded()
+    {
+        // The slopes are 2 and 2/3. Multiplying the rounded second slope by a large value
+        // leaves an error much larger than the entire change from the reference.
+        var x = Tensor.Create<double>([-1, 0, 1, 0, 0, -1, 0, 1], [4, 2]);
+        var model = Regressors.Ridge(1).Fit(x, [-3, 3, -1, 1], cancellationToken: Token);
+        var large = Math.ScaleB(1, 100);
+        var reference = Tensor.Create<double>([1, 0], [1, 2]);
+        var rows = Tensor.Create<double>([large, -3 * large], [1, 2]);
+        int[][] groups = [[0, 1]];
+        var result = Shap.Linear(model, reference, rows, groups, cancellationToken: Token);
+        Assert.Equal(-2, result.Values[0, 0]);
+        Check(Shap.Exact(model, reference, rows, groups, cancellationToken: Token), result);
+    }
+
+    [Fact]
     public void AGroupKeepsASmallEffectBetweenTwoLargeOpposingEffects()
     {
         var x = Tensor.Create<double>([0, 0, 0, 1, 1, 1], [2, 3]);

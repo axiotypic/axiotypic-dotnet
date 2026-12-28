@@ -98,13 +98,10 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
 
     internal bool IsValid()
     {
-        if (Options is null || Scheme != InferenceStreams.Scheme || Operation != InferenceOperation.Fit || Run != 0
-            || First != 0 || Count != Options.Chains || Count <= 0 || Chains.IsDefault || Chains.Length != Count
+        if (Options is null || Options.FindInvalid() is not null || Scheme != InferenceStreams.Scheme || Operation != InferenceOperation.Fit || Run != 0
+            || First != 0 || Count != Options.Chains || Chains.IsDefault || Chains.Length != Count
             || WorkerBudget <= 0 || (Options.MaxDegreeOfParallelism != -1 && WorkerBudget != Options.MaxDegreeOfParallelism)
-            || Coordinates <= 0 || Options.Warmup <= 0 || Options.Draws <= 0 || Options.MaxDepth is < 1 or > 30
-            || Options.TargetAcceptance is not (> 0 and < 1) || !Positive(Options.MaxEnergyIncrease)
-            || (long)Coordinates * Options.Draws > int.MaxValue
-            || (Options.InitialStepSize is double step && !NutsTrajectory.IsValidStepSize(step))
+            || Coordinates <= 0 || (long)Coordinates * Options.Draws > Array.MaxLength
             || Initialization is not (Generated or Supplied) || SuppliedPositions.IsDefault
             || SuppliedPositions.Length != (Initialization == Supplied ? Count : 0))
         {
@@ -169,6 +166,6 @@ internal sealed record SamplingData(NutsOptions Options, int WorkerBudget, int C
 }
 
 [JsonSourceGenerationOptions(UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    RespectRequiredConstructorParameters = true)]
+    RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false)]
 [JsonSerializable(typeof(SamplingData))]
 internal sealed partial class SamplingJson : JsonSerializerContext;

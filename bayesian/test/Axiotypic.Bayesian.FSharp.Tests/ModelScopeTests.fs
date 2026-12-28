@@ -9,11 +9,7 @@ open Axiotypic.Numerics.GaussianProcesses
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
-
-let private evaluate (model: Model) (point: float array) =
-    let graph = model.Compile()
-    let gradient = Array.zeroCreate<float> graph.CoordinateCount
-    graph.Evaluate(ReadOnlySpan<float>(point), Span<float>(gradient)), gradient
+open Axiotypic.Bayesian.FSharp.Tests.Testing
 
 [<Fact>]
 let ``A scoped custom density fits and predicts without changing the target`` () =

@@ -59,13 +59,17 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
     /// <param name="gradient">One finite derivative per coordinate, including frozen slots.</param>
     /// <param name="learningRate">A positive finite override for this step only.</param>
     /// <param name="maxGradientNorm">Optional positive finite bound on the trainable gradient norm, before momentum.</param>
-    /// <returns>The Euclidean norm before clipping, or positive infinity if it exceeds double precision.</returns>
+    /// <returns>
+    /// The Euclidean norm of the trainable gradient before clipping, or positive infinity if it exceeds double range.
+    /// </returns>
     /// <remarks>An invalid input or unrepresentable update leaves parameters, history and step count unchanged.</remarks>
     /// <exception cref="ArgumentException">The gradient has the wrong length or a value that is not finite.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The learning rate or norm bound is not positive and finite.
     /// </exception>
-    /// <exception cref="OverflowException">An updated parameter is outside the range of its type.</exception>
+    /// <exception cref="OverflowException">
+    /// An updated parameter, velocity or step count is outside the range of its type.
+    /// </exception>
     public double Step(ReadOnlySpan<T> gradient, double? learningRate = null, double? maxGradientNorm = null)
     {
         if (gradient.Length != _parameters.Length)
@@ -93,7 +97,6 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
         var oldSecond = _rule.SecondDecay * _secondWeight;
         var firstWeight = oldFirst + 1;
         var secondWeight = oldSecond + 1;
-        var oldFraction = oldFirst / firstWeight;
         var newFraction = 1 / firstWeight;
         var oldRoot = _rule.IsAdam ? Math.Sqrt(oldSecond / secondWeight) : 0;
         var newRoot = _rule.IsAdam ? Math.Sqrt(1 / secondWeight) : 0;
@@ -119,7 +122,7 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
                     double next;
                     if (_rule.IsAdam)
                     {
-                        var (mean, rms) = AdamMoments(i, g, oldFraction, newFraction, oldRoot, newRoot);
+                        var (mean, rms) = AdamMoments(i, g, oldFirst, newFraction, oldRoot, newRoot);
                         var direction = mean / (rms + _rule.Epsilon);
                         next = double.IsNormal(direction) || mean == 0
                             ? Math.FusedMultiplyAdd(-rate, direction, current)
@@ -177,16 +180,37 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
         return (multiplier, limitExponent - scaleExponent);
     }
 
-    private (double Mean, double Rms) AdamMoments(int i, double g, double oldFraction, double newFraction,
+    // Keep subnormal terms in the normal range until a moment is ready to round.
+    private const double MomentScale = 1L << 54;
+
+    private static double AdamMean(double previous, double g, double oldWeight, double newFraction)
+    {
+        if (double.IsNegative(previous) == double.IsNegative(g))
+        {
+            // Interpolate from the more heavily weighted endpoint.
+            return oldWeight < 1
+                ? Math.FusedMultiplyAdd(previous - g, oldWeight * newFraction, g)
+                : Math.FusedMultiplyAdd(g - previous, newFraction, previous);
+        }
+
+        // Let opposite signs cancel before normalizing. A spurious residue can
+        // dominate a later step if the second moment decays faster than the first.
+        var sum = Math.FusedMultiplyAdd(oldWeight, previous, g);
+        if (double.IsInfinity(sum))
+        {
+            // Only the unnormalized sum overflowed. Each weighted term fits.
+            return previous * (oldWeight * newFraction) + g * newFraction;
+        }
+
+        return double.IsSubnormal(sum)
+            ? Math.FusedMultiplyAdd(oldWeight * MomentScale, previous, g * MomentScale) * newFraction / MomentScale
+            : sum * newFraction;
+    }
+
+    private (double Mean, double Rms) AdamMoments(int i, double g, double oldWeight, double newFraction,
         double oldRoot, double newRoot)
     {
-        // Interpolate from the more heavily weighted endpoint. Opposite signs can overflow a difference.
-        var previous = _first[i];
-        var mean = double.IsNegative(previous) != double.IsNegative(g)
-            ? previous * oldFraction + g * newFraction
-            : oldFraction < newFraction
-                ? g + (previous - g) * oldFraction
-                : previous + (g - previous) * newFraction;
+        var mean = AdamMean(_first[i], g, oldWeight, newFraction);
 
         // Retain sqrt(v-hat) so a square cannot overflow or underflow. Its exact value cannot exceed
         // the larger input magnitude, even when rounding the two square roots increases their norm.
@@ -195,10 +219,8 @@ public sealed class OptimizerState<T> where T : struct, IFloatingPointIeee754<T>
         double rms;
         if (double.IsSubnormal(Math.Max(oldPart, Math.Abs(newPart))))
         {
-            // Recompute before rounding either weighted term to subnormal precision. Scaling the
-            // weights also handles a zero weight on a very large input without overflowing it.
-            const double lift = 1L << 54;
-            rms = double.Hypot((oldRoot * lift) * _rootMeanSquare[i], (newRoot * lift) * g) / lift;
+            // Scale the weights to avoid overflowing a large input with a tiny weight.
+            rms = double.Hypot((oldRoot * MomentScale) * _rootMeanSquare[i], (newRoot * MomentScale) * g) / MomentScale;
         }
         else
         {

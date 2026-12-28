@@ -66,7 +66,7 @@ public sealed class GammaDistribution : ContinuousDistribution
     /// <param name="level">The probability, such as 0.9 for a range with 5% below it and 5% above it.</param>
     /// <exception cref="ArgumentOutOfRangeException">An end is not positive and finite, <paramref name="upper"/> is not
     /// above <paramref name="lower"/>, <paramref name="level"/> is not between 0 and 1, or no shape from 0.005 to 5e14
-    /// fits, because the ends are too close together or too far apart.</exception>
+    /// fits with a positive finite rate.</exception>
     public static GammaDistribution FromInterval(double lower, double upper, double level)
     {
         IntervalFit.Validate(lower, upper, level, 0.0, double.PositiveInfinity);
@@ -102,7 +102,10 @@ public sealed class GammaDistribution : ContinuousDistribution
             return x < 0.0 || Shape > 1.0 ? 0.0 : Shape == 1.0 ? Rate : double.PositiveInfinity;
         }
 
-        return double.IsInfinity(x) ? 0.0 : GetFront(x, Shape, x);
+        // For a shape of one, dividing the rounded front by a tiny x can overflow even though the rate is finite.
+        return double.IsInfinity(x) ? 0.0
+            : Shape == 1.0 ? ExponentialDistribution.GetExponential(Rate, x, Rate)
+            : GetFront(x, Shape, x);
     }
 
     private protected override double GetLogDensity(double x)
@@ -125,15 +128,9 @@ public sealed class GammaDistribution : ContinuousDistribution
             return double.NegativeInfinity;
         }
 
-        // As for chi-squared, start from the peak, where the rate times the value is a - 1, and take off how far the value
-        // is from it.
+        // The peak is where the rate times the value is a - 1.
         var s = Shape - 1.0;
-        var logPeak = 1.0
-            - (s * GammaFunctions.LogOnePlus(1.0 / s))
-            - (0.5 * Math.Log(Shape))
-            - _stirlingError
-            - NormalFunctions.LogSqrtTwoPi
-            + Math.Log(Rate);
+        var logPeak = GammaFunctions.LogPeak(Shape, _stirlingError) + Math.Log(Rate);
 
         if (IsNearZero(events))
         {
@@ -167,7 +164,7 @@ public sealed class GammaDistribution : ContinuousDistribution
 
         return double.IsInfinity(argument)
             ? (whole, 0.0)
-            : GammaFunctions.Tails(_degreesOfFreedom, argument, _stirlingError, whole);
+            : GammaFunctions.TailsWithExcess(_degreesOfFreedom, argument, GetExcess(x), _stirlingError, whole);
     }
 
     private protected override double GetQuantile(double probability, bool upper)
@@ -184,7 +181,7 @@ public sealed class GammaDistribution : ContinuousDistribution
         return IsNearZero(argument)
                 ? GammaFunctions.FrontNearZero(_degreesOfFreedom, GetLogArgument(x), _stirlingError, factor, divisor)
             : double.IsInfinity(argument) ? 0.0
-            : GammaFunctions.Front(_degreesOfFreedom, argument, _stirlingError, factor, divisor);
+            : GammaFunctions.FrontWithExcess(_degreesOfFreedom, argument, GetExcess(x), _stirlingError, factor, divisor);
     }
 
     /// <summary>
@@ -199,6 +196,12 @@ public sealed class GammaDistribution : ContinuousDistribution
     {
         // Twice the rate alone can overflow.
         return 2.0 * (Rate * x);
+    }
+
+    private double GetExcess(double x)
+    {
+        // Near the mean, rounding the product before subtracting the shape loses digits in both tails and the density.
+        return 2.0 * Math.FusedMultiplyAdd(Rate, x, -Shape);
     }
 
     private double GetLogArgument(double x)

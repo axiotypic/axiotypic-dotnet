@@ -15,13 +15,14 @@ proposals. The other components exist, though not with every feature named here.
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
 | `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
 | [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
-| `Axiotypic.Learning` | Content and Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
+| `Axiotypic.Learning` | Content, Numerics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
 | `Axiotypic.Learning.Explainability` | Content and Learning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
-| `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Conditioning, approximation algorithms, diagnostics and probabilistic predictions. Use L-BFGS and L-BFGS-B for hyperparameter fitting. |
+| `Axiotypic.Learning.Explainability.Plot` | Learning.Explainability, Learning.Modeling and Plot. Charts of SHAP contributions. |
+| `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
 | `Axiotypic.Learning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
 | `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
 | `Axiotypic.Learning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
-| `Axiotypic.Learning.Bayesian` | Learning, Bayesian and the requisite model packages. Map priors, posterior predictions and compatible parameters. |
+| `Axiotypic.Learning.Bayesian` | Learning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
 | `Axiotypic.Learning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
 | `Axiotypic.Learning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
 
@@ -90,6 +91,16 @@ results. `CrossValidate` and `SelectBest` use it to split the rows and pass it t
 the folds, so each fold's fit gets a limit of one. The final fit of `SelectBest` runs alone and can use every worker. A
 standalone ridge fit can use several workers.
 
+For a [search over settings](machine-learning-api.md#search-a-grid-or-sample-settings), draw the candidates once
+in order, before splitting rows. Use the run seed and operation 260 with job `i` for zero-based trial `i`. Run 0
+supplies the caller's sampler. Run 1 samples a finite grid without replacement. At step `i`, exchange position
+`i` with a uniform position from `i` through `Count - 1` and take the new value at `i`. Store only the swaps that
+affect later draws. A short sample uses space in proportion to the number of trials plus the input lists.
+
+Each trial starts its own stream. How many numbers the sampler consumes cannot change a later trial or a row
+split. All outer folds use the same settings in the same order. Repeat the run with the reported seed, the same
+input order and the same functions to reproduce the candidates and partitions.
+
 In [nested validation](machine-learning-api.md#test-the-selection-procedure), only outer folds run in parallel.
 `Outer.Seed` controls the outer split as in `CrossValidate` (operation 256, run 0, job 0). For outer fold `i`, take the
 first `NextUInt64()` from operation 256 with the same seed, run 1 and job `i`. Record it in `Selections[i].Seed`. Use it
@@ -101,6 +112,13 @@ uses the original run seed. For repetition `r` above zero, `SplitSequence.SeedFo
 `NextUInt64()` from operation 256 with the original seed, run 2 and job `r`. Use that value for both the split
 and every candidate fit in that repetition. `SelectBestRepeated` draws the sequence once for all candidates
 and uses the original run seed for the final fit on all rows.
+
+[Validation and learning curves](machine-learning-api.md#draw-validation-and-learning-curves) share each repetition's
+splits and fit seed across points. For a learning curve, use that seed with operation 256, run 3 and job `i` for
+split `i`. Shuffle the integer ranks of the training rows or groups, numbered in order of first appearance.
+Keep ranks below the requested count. For forward splits take the latest whole time points without shuffling.
+Changing the fractions or worker count leaves the ranks fixed. The report can reconstruct a subset on demand
+without storing a copy of every training window.
 
 `EvaluateSelectionRepeated` uses the outer repetition's seed to start each search. For split `i` in that repetition, use
 operation 256, run 1 and job `i` as in ordinary nested validation. The first `NextUInt64()` is the seed recorded with
@@ -123,7 +141,7 @@ operation a permanent ID.
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259 |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259, candidate settings 260 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Numerics uses operation 512 for
@@ -325,9 +343,9 @@ The [tests](../learning/test/Axiotypic.Learning.MLNet.Tests) show these rules:
   number of rows. A fit reads the view once and holds all of its rows.
 * **Vectors.** Single and Double vectors with a fixed length work. An entry that a sparse row leaves out is zero. A
   value that is not finite is an error that names the row and the slot.
-* **Keys.** ML.NET key 0 is a missing key, and becomes `null`. Key 1 is the first label. A key is not a quantity, so
-  the reader refuses a key as a feature or a label. Turn it into slots with `OneHotEncoding` or `MapKeyToVector` first.
-  A missing key then gives a row of zeros.
+* **Keys.** ML.NET key 0 is missing and becomes `null`. Key 1 is the first label. Labels must be distinct and non-null.
+  The reader refuses keys as numeric features or labels. Turn a key into slots with `OneHotEncoding` or
+  `MapKeyToVector` first. A missing key then gives a row of zeros.
 * **Least squares and slots.** If every row has a kind, its slots add up to 1. `OrdinaryLeastSquares` has an intercept,
   so it refuses such columns. Ridge accepts them.
 * **Scores.** `Score` is Single, because the ML.NET regression evaluator needs that type. A score that Single cannot

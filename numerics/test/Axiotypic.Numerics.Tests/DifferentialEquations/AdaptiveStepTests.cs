@@ -6,6 +6,117 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 public sealed class AdaptiveStepTests
 {
     [Theory]
+    [InlineData(OdeMethod.RK23)]
+    [InlineData(OdeMethod.RK45)]
+    public void AnAdaptiveInitialGuessCanRoundBackToTheStart(OdeMethod method)
+    {
+        const double Start = 1e16;
+        var result = Ode.Solve((_, _) => 1, Start, 0, Start + 2, new() { Method = method, InitialStep = 1 });
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.Equal(1, result.AcceptedSteps);
+        Assert.Equal(2, result.FinalValue);
+    }
+
+    [Fact]
+    public void RelativeErrorCanRejectAStepWhenBothErrorAndScaleRoundToZero()
+    {
+        // In units of double.Epsilon the RK23 slopes are 0, 4, 9 and 16. The rounded endpoint is 3,
+        // so the embedded error 1/3 exceeds the scale 3/16.
+        var result = Ode.Solve(static (t, _) => 64 * double.Epsilon * t * t, 0, 0, 0.5, new()
+        {
+            Method = OdeMethod.RK23,
+            InitialStep = 0.5,
+            RelativeTolerance = 1.0 / 16,
+            AbsoluteTolerance = 0,
+            MaxSteps = 1,
+        });
+        Assert.Equal(OdeStatus.StepLimit, result.Status);
+        Assert.Equal(1, result.RejectedSteps);
+        Assert.Equal(0, result.AcceptedSteps);
+    }
+
+    [Fact]
+    public void DormandPrinceNormalizesTheErrorBeforeTheScaleOverflows()
+    {
+        // The fifth-order rule integrates t^4 exactly. Over this short step the error in units of
+        // MaxValue is 71/270000 divided by 16 and the scale is 1 + 1/80.
+        var result = Ode.Solve(static (t, _) => Math.Pow(16 * t, 4) * double.MaxValue, 0, 0, 1.0 / 16, new()
+        {
+            InitialStep = 1.0 / 16,
+            RelativeTolerance = 1,
+            AbsoluteTolerance = double.MaxValue,
+        });
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.Equal(1, result.AcceptedSteps);
+        Assert.Equal(71.0 / 270000 / 16 / (1 + 1.0 / 80), result.LastErrorNorm!.Value, 1e-16);
+    }
+
+    [Fact]
+    public void ErrorNormCanHaveAnOverflowingScale()
+    {
+        // In units of MaxValue the embedded error is 1/24 and the scale is 1/4 + 5/6.
+        var result = Ode.Solve(static (t, _) => double.MaxValue * t * t, 0, double.MaxValue / 2, 1, new()
+        {
+            Method = OdeMethod.RK23,
+            InitialStep = 1,
+            RelativeTolerance = 1,
+            AbsoluteTolerance = double.MaxValue / 4,
+        });
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.Equal(1.0 / 26, result.LastErrorNorm!.Value, 1e-15);
+    }
+
+    [Theory]
+    [InlineData(OdeMethod.RK23, 1)]
+    [InlineData(OdeMethod.RK23, -1)]
+    [InlineData(OdeMethod.RK45, 1)]
+    [InlineData(OdeMethod.RK45, -1)]
+    public void RetryCanUseTheSmallestRepresentableStep(OdeMethod method, int direction)
+    {
+        // The four-unit trial leaves the domain. Shrinking by a factor of five would round back to start,
+        // but two steps of one spacing each stay in the domain.
+        const double Start = 1e16;
+        var target = Start + direction * 4;
+        var options = new OdeOptions { Method = method, InitialStep = 4, RelativeTolerance = 0, AbsoluteTolerance = 1 };
+        var result = Ode.Solve(Rate, Start, 1, target, options);
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.Equal(1, result.RejectedSteps);
+        Assert.Equal([Start, Start + direction * 2, target], result.StepTimes.ToArray());
+        Assert.Equal(Ode.Solve(Rate, Start, 1, target, options with { MaxStep = 2 }).FinalValue, result.FinalValue);
+
+        double Rate(double t, double y) => y < 0 ? double.NaN : -direction * 0.4375 * y;
+    }
+
+    [Fact]
+    public void DormandPrinceStagesCanUseAWeightedSlopeBeyondTheFiniteRange()
+    {
+        // The fifth stage slope exceeds MaxValue. Its increment fits, and the fifth-order rule
+        // integrates this quartic exactly. Include both whole vectors and a scalar remainder.
+        var options = new OdeOptions
+        {
+            InitialStep = 0.25,
+            MinStep = 0.25,
+            AbsoluteTolerance = 1e306,
+            RelativeTolerance = 0,
+        };
+        var result = Ode.Solve(static (t, _, dy) =>
+        {
+            var factor = 1 - 2 * Math.Pow(4 * t, 4);
+            for (var i = 0; i < dy.Length; i++)
+            {
+                dy[i] = i % 2 == 0 ? factor * double.MaxValue : factor;
+            }
+        }, 0, new double[37], 0.25, options);
+
+        Assert.Equal(OdeStatus.Converged, result.Status);
+        Assert.Equal(1, result.AcceptedSteps);
+        for (var i = 0; i < result.FinalState.Length; i++)
+        {
+            Assert.Equal(0.15, result.FinalState[i] / (i % 2 == 0 ? double.MaxValue : 1), 1e-14);
+        }
+    }
+
+    [Theory]
     [InlineData(OdeMethod.RK23, 3)]
     [InlineData(OdeMethod.RK45, 5)]
     public void HalvingTheMaximumStepRecoversTheHigherOrderFormula(OdeMethod method, int order)

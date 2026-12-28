@@ -14,7 +14,8 @@ namespace Axiotypic.Learning.MLNet;
 public sealed class KeyColumn
 {
     /// <summary>Copies the labels and the rows.</summary>
-    /// <exception cref="ArgumentException">There are no labels, a label repeats, or a row has no such label.</exception>
+    /// <exception cref="ArgumentException">There are no labels, a label is null or repeated, or a row has no such
+    /// label.</exception>
     public KeyColumn(IEnumerable<string> labels, IEnumerable<int?> rows)
     {
         ArgumentNullException.ThrowIfNull(labels);
@@ -22,12 +23,13 @@ public sealed class KeyColumn
 
         // An array wrapped with Array.AsReadOnly can still be changed through ICollection.SyncRoot.
         Labels = new ReadOnlyListCollection<string>(labels);
-        Rows = new ReadOnlyListCollection<int?>(rows);
-        if (Labels.Count == 0 || Labels.Distinct(StringComparer.Ordinal).Count() != Labels.Count)
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (Labels.Count == 0 || Labels.Any(label => label is null || !seen.Add(label)))
         {
-            throw new ArgumentException("Supply at least one label, and each label once.", nameof(labels));
+            throw new ArgumentException("Supply at least one label. Each label must be distinct and non-null.", nameof(labels));
         }
 
+        Rows = new ReadOnlyListCollection<int?>(rows);
         if (Rows.Any(row => row < 0 || row >= Labels.Count))
         {
             throw new ArgumentException("A row has no label at its position.", nameof(rows));

@@ -27,9 +27,7 @@ public static partial class Lbfgs
             var trialSlope = trialValue = trialNorm = double.NaN;
             if (VectorKernels.AllFinite(trial))
             {
-                // A partially written gradient must never reuse a previous derivative.
-                trialGradient.Fill(double.NaN);
-                trialValue = objective(trial, trialGradient);
+                trialValue = Evaluate(objective, trial, trialGradient);
                 evaluations++;
                 trialNorm = Norm(trialGradient);
                 trialSlope = PinnedPrimitives.Dot<double>(trialGradient, direction);

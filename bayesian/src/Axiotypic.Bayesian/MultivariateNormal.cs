@@ -58,12 +58,7 @@ public sealed partial class MultivariateNormal
         CorrelationExpr? factorCorrelation = null)
     {
         ArgumentNullException.ThrowIfNull(mean);
-        ArgumentNullException.ThrowIfNull(variances);
-        if (variances.Operation == Operation.Constant && Array.Exists(variances.Data!, x => x < 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(variances));
-        }
-
+        DistributionInputs.CheckNotNegative(variances, nameof(variances));
         if (loadings.IsEmpty || loadings[0] is not { Length: > 0 } first)
         {
             throw new ArgumentException("Supply a nonempty matrix of loadings.", nameof(loadings));

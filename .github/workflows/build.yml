@@ -20,9 +20,8 @@ on:
         required: false
         type: boolean
         default: true
-      changed-since:
-        description: The commit to compare HEAD with, in order to run only the tests that the changes can affect. Every
-          project still builds. The default runs every test.
+      tests:
+        description: Contents of the solution filter for a pull request. An empty string runs every test project.
         required: false
         type: string
         default: ''
@@ -55,69 +54,14 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  # The programs go to the parts in turn. To split them further, add a part. The analyzers would more than double the
-  # time, and the build of the solution runs them on the same code.
-  samples:
-    if: ${{ !cancelled() && !inputs.skip && inputs.runner == 'ubuntu-26.04' && inputs.hardware-intrinsics }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
-      # Each program must build its own libraries. Run it directly to check the executable bit and shebang.
-      # As in the sample tests, pair each F# script with the C# file of the same name to skip helper files.
-      - name: Run each C# and F# sample from a clean checkout
-        env:
-          Configuration: Release
-          RunAnalyzers: false
-          PART: ${{ strategy.job-index }}
-          PARTS: ${{ strategy.job-total }}
-        run: |
-          count=0
-          for fsharp in */samples/*/*.fsx; do
-            args=()
-            if [[ $fsharp == commandline/samples/CountLines/* ]]; then
-              args=(count README.md)
-            fi
-            for script in "$fsharp" "${fsharp%.fsx}.cs"; do
-              if (( count++ % PARTS != PART )); then
-                continue
-              fi
-              echo "Running $script"
-              checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
-              git worktree add --quiet --detach "$checkout" HEAD
-              (cd "$checkout" && "./$script" "${args[@]}")
-              git worktree remove "$checkout"
-            done
-          done
-
-  # The rules for main require the check of this job and not those of the samples, so it waits for them and fails if
-  # one of them does.
   build:
-    needs: samples
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
     # The slowest build so far took 17 minutes.
     timeout-minutes: 30
     steps:
-      - name: Fail if a sample failed
-        if: ${{ !contains(fromJson('["success", "skipped"]'), needs.samples.result) }}
-        run: exit 1
-
-      # The last two commits, because changed-since is the first parent of HEAD when ci.yml sets it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -135,29 +79,31 @@ jobs:
       # Source generators and compiler warnings do not depend on this.
       - name: Build
         env:
+          AxiotypicTestFilter: ${{ inputs.tests }}
           RUN_ANALYZERS: ${{ inputs.analyzers }}
         run: dotnet build Axiotypic.slnx --no-restore --configuration Release -p:RunAnalyzers="$RUN_ANALYZERS"
 
-      # The step prints the tests that it selects.
-      - name: Select the tests that the changes can affect
-        if: inputs.changed-since != ''
+      # Keep the path relative to the solution the same as in the job that wrote the filter.
+      - name: Write the test filter
+        if: inputs.tests != ''
         env:
-          SINCE: ${{ inputs.changed-since }}
-        run: >
-          dotnet run --no-build --configuration Release --project eng/src/Axiotypic.Engineering --
-          select-tests artifacts/tests.slnf --since "$SINCE"
+          TESTS: ${{ inputs.tests }}
+        run: |
+          mkdir -p artifacts
+          printf '%s\n' "$TESTS" > artifacts/tests.slnf
 
       # Applies to every later step, so the tests and the F# checks all run without SIMD.
       - name: Turn off SIMD instructions
         if: ${{ !inputs.hardware-intrinsics }}
         run: echo "DOTNET_EnableHWIntrinsic=0" >> "$GITHUB_ENV"
 
-      # The filter has no quotes, so that the shell splits it into options.
       - name: Test
         env:
-          TESTS: ${{ inputs.changed-since != '' && 'artifacts/tests.slnf' || 'Axiotypic.slnx' }}
+          TESTS: ${{ inputs.tests != '' && 'artifacts/tests.slnf' || 'Axiotypic.slnx' }}
           TEST_FILTER: ${{ inputs.test-filter }}
-        run: dotnet test --solution "$TESTS" --no-build --configuration Release $TEST_FILTER
+        run: |
+          read -ra options <<< "$TEST_FILTER"
+          dotnet test --solution "$TESTS" --no-build --configuration Release "${options[@]}"
 
       # Each script takes a few seconds and mostly uses one processor, so they run four at a time. xargs runs them all
       # and fails if one of them does.

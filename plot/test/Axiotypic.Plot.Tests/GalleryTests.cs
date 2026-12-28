@@ -68,6 +68,32 @@ public class GalleryTests
     }
 
     [Fact]
+    public void GroupedBars()
+    {
+        string[] days = ["Mon", "Tue", "Wed"];
+        var morning = Mark.Bars(days, [4, 2, 6]).WithTitle("Morning");
+        var evening = Mark.Bars(days, [3, 5, 2]).WithTitle("Evening");
+        var panel = Panel.Create(morning, evening).WithBarLayout(BarLayout.Grouped);
+        var figure = Figure.Single(panel).WithTitle("Orders by shift");
+
+        Compare("groupedBars", figure, Gallery.groupedBars());
+        Assert.Contains("Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StackedBars()
+    {
+        string[] days = ["Mon", "Tue", "Wed"];
+        var north = Mark.Bars(days, [3, -2, 4]).WithTitle("North");
+        var south = Mark.Bars(days, [2, -4, -1]).WithTitle("South");
+        var panel = Panel.Create(north, south).WithBarLayout(BarLayout.Stacked);
+        var figure = Figure.Single(panel).WithTitle("Change in stock");
+
+        Compare("stackedBars", figure, Gallery.stackedBars());
+        Assert.Contains("North (stacked bars), 3 segments, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StepLine()
     {
         var panel = Plots.Step([0, 2, 5, 6], [8, 3, 12, 7], StepPosition.End);

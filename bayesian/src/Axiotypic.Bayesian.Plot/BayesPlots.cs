@@ -18,12 +18,16 @@ public static partial class BayesPlots
     private static readonly Rgba32 Accent = new(187, 67, 24, 255);
 
     /// <summary>Plots the cumulative ranks of each chain against the limits of a simultaneous rank band.</summary>
-    /// <param name="quantities">Quantities with the same number of chains and draws per chain, in time order.</param>
+    /// <param name="quantities">Quantities with the same number of draws in each of two or more chains, in time order.</param>
     /// <param name="band">A reusable reference band. By default, simulate a 95% band once for the whole figure.</param>
     /// <param name="seed">Seed for the reference simulation and random tie breaking, in sequence order.</param>
-    /// <remarks>The band applies to one quantity at a time. Staying inside it does not establish convergence.</remarks>
-    /// <exception cref="ArgumentException">The selection is empty, contains a null, has incompatible chain sizes,
-    /// or includes weighted or importance-selected draws.</exception>
+    /// <remarks>
+    /// The band applies to one quantity at a time and assumes nearly independent draws within each chain. Chains with
+    /// autocorrelation leave it more often than its level says, even when they agree. Staying inside it does not establish
+    /// convergence. Check R-hat and the effective sample size as well.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The selection is empty, contains a null, has a single chain or incompatible
+    /// chain sizes, or includes weighted or importance-selected draws.</exception>
     public static Figure Rank(IEnumerable<ElementDraws> quantities, RankBand? band = null, ulong seed = 0)
     {
         ArgumentNullException.ThrowIfNull(quantities);
@@ -34,10 +38,15 @@ public static partial class BayesPlots
         }
 
         var first = items[0].Source;
+        if (first.Chains < 2)
+        {
+            throw new ArgumentException("Compare at least two chains.", nameof(quantities));
+        }
+
         foreach (var item in items)
         {
             var source = item.Source is Predictions prediction ? prediction.Source : item.Source;
-            if (source is not (Posterior or PriorDraws or ImportedPosterior { Import.UpdateCount: 0 }))
+            if (source is not (Posterior or ImportedPosterior { Import.UpdateCount: 0 }))
             {
                 throw new ArgumentException("Use the original chains. Weighted draws do not count equally " +
                     "and importance-selected draws have no time order.", nameof(quantities));
@@ -81,7 +90,7 @@ public static partial class BayesPlots
         return UnitSquare(panel, "Pooled rank fraction", "Fraction of chain")
             .WithTitle("Chain ranks")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
-                $"The curves show {names} across {first.Chains} chains of {first.Draws} draws. " +
+                $"The curves show {names} across {first.Chains} chains of {Count(first.Draws, "draw")}. " +
                 $"{outside} of {chains.Count} curves leave the {band.Level:0.##%} band at one or more ranks."));
     }
 
@@ -111,7 +120,7 @@ public static partial class BayesPlots
                 table.Select(row => (row.Lower, row.Upper)), "Estimate")
             .WithTitle("Means and credible intervals")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
-                $"The forest has {table.Count} rows. Each point shows the mean. " +
+                $"The forest has {Count(table.Count, "row")}. Each point shows the mean. " +
                 $"Each line spans the {kind} {table.Options.Level:0.##%} credible interval."));
     }
 
@@ -129,9 +138,9 @@ public static partial class BayesPlots
                 "ELPD difference from best")
             .WithTitle($"Model ranking by {criterion}")
             .WithDescription(string.Create(CultureInfo.InvariantCulture,
-                $"The ranking shows {models.Count} models, best first. Points show differences in expected log " +
+                $"The ranking shows {Count(models.Count, "model")}, best first. Points show differences in expected log " +
                 $"predictive density from {models[0].Name}. Lines extend one paired standard error each way " +
-                $"where available. The scores have {models.Sum(model => model.Score.WarningCount)} warnings."));
+                $"where available. The scores have {Count(models.Sum(model => model.Score.WarningCount), "warning")}."));
     }
 
     private static Figure Intervals(string[] names, double[] estimates,
@@ -168,6 +177,9 @@ public static partial class BayesPlots
         var unit = Axis.Linear(new Range<double>(0, 1));
         return Figure.Single(panel.WithX(unit.WithTitle(x)).WithY(unit.WithTitle(y)));
     }
+
+    private static string Count(int number, string noun) =>
+        FormattableString.Invariant($"{number} {noun}{(number == 1 ? "" : "s")}");
 
     // One missing row separates successive paths without adding a layer or a legend entry.
     private sealed class Curves

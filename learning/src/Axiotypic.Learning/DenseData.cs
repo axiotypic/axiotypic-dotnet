@@ -100,19 +100,14 @@ internal static class DenseData
         where TFeature : struct, INumberBase<TFeature> where TTarget : struct, INumberBase<TTarget>
     {
         var (rows, columns) = TrainingShape(features.Lengths, targets.Length);
-        var x = new double[checked(rows * columns)];
+        // FitSpan checks whether the plan accepts missing features.
+        var x = NumericInput.Features(features.AsReadOnlyTensorSpan(), rows, columns, acceptsMissingFeatures: true,
+            cancellationToken);
         var y = new double[rows];
-        var source = features.AsReadOnlyTensorSpan();
-        var isConverted = TryConvert(source, x, cancellationToken);
         for (var i = 0; i < rows; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            for (var j = 0; !isConverted && j < columns; j++)
-            {
-                x[(i * columns) + j] = double.CreateChecked(source[i, j]);
-            }
-
-            y[i] = double.CreateChecked(targets[i]);
+            y[i] = NumericInput.ToDouble(targets[i], nameof(targets), i);
         }
 
         return (x, y);

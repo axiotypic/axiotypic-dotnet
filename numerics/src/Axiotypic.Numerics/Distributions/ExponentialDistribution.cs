@@ -38,7 +38,7 @@ public sealed class ExponentialDistribution : ContinuousDistribution
 
     private protected override double GetDensity(double x)
     {
-        return x < 0.0 || double.IsInfinity(x) ? 0.0 : GetExponential(x, Rate);
+        return x < 0.0 ? 0.0 : GetExponential(Rate, x, Rate);
     }
 
     private protected override double GetLogDensity(double x)
@@ -61,8 +61,20 @@ public sealed class ExponentialDistribution : ContinuousDistribution
             return (lower, whole - lower);
         }
 
-        var upper = GetExponential(x, whole);
+        var upper = GetExponential(Rate, x, whole);
         return (whole - upper, upper);
+    }
+
+    private protected override double GetProbabilityBetween(double lower, double upper)
+    {
+        if (lower <= 0.0)
+        {
+            return GetTails(upper, 1.0).Lower;
+        }
+
+        // Given a wait of at least lower, the remaining wait has the same distribution. Using the
+        // width directly keeps even the probability between adjacent values.
+        return GetExponential(Rate, lower, GetTails(upper - lower, 1.0).Lower);
     }
 
     private protected override double GetQuantile(double probability, bool upper)
@@ -71,14 +83,14 @@ public sealed class ExponentialDistribution : ContinuousDistribution
     }
 
     /// <summary>Gets <c>exp(-λx)</c> times a factor, and corrects for the rounding of the product.</summary>
-    private double GetExponential(double x, double factor)
+    internal static double GetExponential(double rate, double x, double factor)
     {
-        var events = Rate * x;
+        var events = rate * x;
 
         // Beyond this not even the largest factor gives a number above zero. The rounding of a much larger product would
         // also be too large to correct for.
         return events > 1500.0
             ? 0.0
-            : GammaFunctions.ScaledExp(-events, factor, 1.0) * (1.0 - Math.FusedMultiplyAdd(Rate, x, -events));
+            : GammaFunctions.ScaledExp(-events, factor, 1.0) * (1.0 - Math.FusedMultiplyAdd(rate, x, -events));
     }
 }

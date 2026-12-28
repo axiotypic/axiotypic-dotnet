@@ -120,6 +120,42 @@ public sealed class StochasticOptimizerTests
     }
 
     [Fact]
+    public void AdamRetainsAZeroMeanAfterCancellation()
+    {
+        var state = Optimizers.Adam(1, beta1: 0.9, beta2: 0, epsilon: 1e-16).Start<double>([0]);
+        state.Step([1]);
+        // The new gradient cancels the previous one times beta1 exactly. A residual
+        // from rounding the two normalized weights separately would be divided by epsilon.
+        state.Step([-0.9]);
+        state.Step([0]);
+        Assert.Equal(-1, state.Parameters[0], 1e-15);
+    }
+
+    [Fact]
+    public void AdamNormalizesAnOverflowingWeightedSum()
+    {
+        var state = Optimizers.Adam(1, beta1: 0.75, beta2: 0, epsilon: 1).Start<double>([0]);
+        state.Step([double.MaxValue]);
+        state.Step([double.MaxValue]);
+        state.Step([-double.MaxValue / 8]);
+        // In units of double.MaxValue the weighted sum is 21/16 - 1/8 = 19/16.
+        // Dividing by 37/16 gives a finite mean of 19/37, and the RMS is 1/8.
+        Assert.Equal(-2 - 152.0 / 37, state.Parameters[0], 2e-15);
+    }
+
+    [Fact]
+    public void AdamCombinesOppositeGradientsBeforeRoundingTheMean()
+    {
+        var unit = double.Epsilon;
+        var state = Optimizers.Adam(1, beta1: 0.375, beta2: 0, epsilon: unit).Start<double>([0, 0]);
+        state.Step([unit, -unit]);
+        state.Step([-unit, unit]);
+        // The corrected means are ±5/11 of a subnormal unit, so both round to zero.
+        // Rounding the inputs separately or the sum before division would undo the first step.
+        Assert.Equal([-0.5, 0.5], state.Parameters.ToArray());
+    }
+
+    [Fact]
     public void AdamPreservesAConstantSubnormalRootMeanSquare()
     {
         var state = Optimizers.Adam(1, beta1: 0, beta2: 0.9, epsilon: double.Epsilon).Start<double>([0]);
@@ -284,6 +320,7 @@ public sealed class StochasticOptimizerTests
         Assert.Throws<ArgumentException>("initial", () => rule.Start<double>([1, double.NaN]));
         Assert.Throws<ArgumentException>("initial", () => rule.Start<float>([float.PositiveInfinity]));
         Assert.Throws<ArgumentException>("blocks", () => rule.Start<double>([1, 2], [new(1)]));
+        Assert.Throws<ArgumentException>("blocks", () => rule.Start<double>([1], [new(1), new(1)]));
         Assert.Throws<ArgumentException>("blocks", () => rule.Start<double>([1, 2], [new(1), new(int.MaxValue)]));
         Assert.Throws<ArgumentException>("blocks", () => rule.Start<double>([1, 2], [new(0), new(2)]));
         Assert.Throws<ArgumentException>("blocks", () => rule.Start<double>([1, 2], [new(2, Frozen: true)]));

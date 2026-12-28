@@ -209,6 +209,16 @@ Reject an empty `Range<T>`. Expand a constant auto-domain by a documented type-a
 Keep axis reversal separate. A category axis returns a zero-based position in the declared order on inverse lookup.
 Continuous inversion gives a coordinate estimate. Nearest-point queries then resolve the actual observation.
 
+**Grouped bars.** Reserve four fifths of each category for bars. A single series uses that whole width. For multiple
+series, divide it equally among bar and count layers in paint order. Center each bar in its place and use nine tenths
+of the place for its width. Leave gaps for missing pairs. Reversing the category axis also reverses the order within
+each group. Other marks keep their original positions.
+
+**Stacked bars.** Keep a positive and a negative total for each category in each panel. Add each
+height or count to the appropriate total in exact source units. A zero height leaves the positive
+total unchanged. Include cumulative extremes in automatic and shared limits. Transform and clip
+both ends of each segment after addition. A stack uses the width of a single bar.
+
 **Ranges.** Compare bounds in the source type before reversing axes. Omit incomplete rows from both domains.
 Clip each segment to the endpoint axis. Skip positions outside the other axis. Keep the true ends visible even
 when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds

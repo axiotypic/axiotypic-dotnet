@@ -539,9 +539,9 @@ internal sealed partial class FigureLayout
                 return;
             }
 
-            // A range, band or rectangle can put two coordinates per row on the same axis.
+            // A range, band, stacked bar or rectangle can put two coordinates per row on the same axis.
             var length = panel.Layers.Sum(layer =>
-                layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange ? 2 : 1));
+                layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange || layer.IsStacked ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
             var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Ecdf && !layer.Runs.IsEmpty)
                 ? scale.ZeroPosition

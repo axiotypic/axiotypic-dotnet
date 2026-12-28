@@ -16,44 +16,13 @@ internal sealed class SamplingCapture
 
     internal bool Started => _attempts.Length != 0;
 
-    internal void Begin(int chains, int workers, int coordinates, IReadOnlyList<double[]>? initialPositions)
+    internal void Begin(int chains, int workers, int coordinates, ImmutableArray<ImmutableArray<double>> supplied)
     {
         _workers = workers;
         _coordinates = coordinates;
-        if (initialPositions is not null)
-        {
-            var supplied = ImmutableArray.CreateBuilder<ImmutableArray<double>>(chains);
-            for (var i = 0; i < chains; i++)
-            {
-                var position = initialPositions[i];
-                if (position is null || position.Length != coordinates || !VectorKernels.AllFinite(position))
-                {
-                    throw new ArgumentException("Supply one finite position per chain.", nameof(initialPositions));
-                }
-
-                supplied.Add([.. position]);
-            }
-
-            _supplied = supplied.MoveToImmutable();
-        }
-
+        _supplied = supplied;
         _warmup = new WarmupRecord?[chains];
         _attempts = [.. Enumerable.Range(0, chains).Select(_ => new List<StartAttempt>())];
-    }
-
-    internal LeapfrogState Start(LeapfrogIntegrator integrator, int chain, double[] zero)
-    {
-        var position = _supplied[chain];
-        var state = new LeapfrogState(integrator);
-        var accepted = integrator.TryStart(state, position.AsSpan(), zero, out var rejection);
-        Attempt(chain, position, accepted, rejection);
-        if (!accepted)
-        {
-            throw new ArgumentException(rejection.Process?.FailureMessage
-                ?? "The initial log density, gradient and Hamiltonian must all be finite.");
-        }
-
-        return state;
     }
 
     internal void Attempt(int chain, ImmutableArray<double> position, bool accepted, Rejection rejection) =>

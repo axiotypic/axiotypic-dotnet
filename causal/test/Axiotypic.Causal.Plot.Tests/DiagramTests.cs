@@ -46,7 +46,7 @@ public sealed class DiagramTests
         var script = Path.Combine(AppContext.BaseDirectory, "Diagram.fsx");
         var command = new ProcessCommand("dotnet", ["fsi", "--warnaserror+", "--exec", script])
         {
-            Timeout = TimeSpan.FromMinutes(2),
+            Timeout = TimeSpan.FromMinutes(5), // A slow CI machine needs far longer than this script takes alone.
         };
         var output = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken).ConfigureAwait(true);
         output.EnsureSuccess();

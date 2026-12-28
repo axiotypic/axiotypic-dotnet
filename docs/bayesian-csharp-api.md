@@ -1,7 +1,7 @@
 # Bayesian model components in C#
 
-**Available from source.** Use functional composition in `Axiotypic.Bayesian` with a shared `ModelScope`,
-ordinary methods and `Func<ModelScope, T>`. Start with a method when the caller knows which component to
+Use functional composition in `Axiotypic.Bayesian` with a shared `ModelScope`, ordinary methods and
+`Func<ModelScope, T>`. Start with a method when the caller knows which component to
 use. Pass a function when the caller chooses the component or wants to build several models from it.
 
 The example uses the [same six observations](bayesian-fsharp-api.md#bind-the-school-data), priors and

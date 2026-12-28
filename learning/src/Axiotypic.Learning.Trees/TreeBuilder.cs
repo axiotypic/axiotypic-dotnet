@@ -264,12 +264,21 @@ internal sealed class TreeBuilder
         }
 
         Span<double> binWeights = _weights is null ? [] : stackalloc double[BinnedColumn.Missing + 1];
+        Span<(double Weight, double Sum)> right = _weights is null ? [] : stackalloc (double, double)[data.Cuts.Length + 1];
         if (_weights is not null)
         {
             binWeights.Clear();
             for (var i = start; i < start + count; i++)
             {
                 binWeights[codes[_rows[i]]] += _leafWeights[i];
+            }
+
+            // Subtracting the left child from the parent can lose a much lighter right child.
+            // Sum the nonmissing bins above each cut from the right so either side can be small.
+            right[^1] = default;
+            for (var i = data.Cuts.Length; i > 0; i--)
+            {
+                right[i - 1] = (right[i].Weight + binWeights[i], right[i].Sum + bins[i].Sum);
             }
         }
 
@@ -288,21 +297,21 @@ internal sealed class TreeBuilder
             left.Count += bins[cut].Count;
             left.Sum += bins[cut].Sum;
             leftWeight = _weights is null ? left.Count : leftWeight + binWeights[cut];
+            var (rightWeight, rightSum) = _weights is null ? (count - left.Count - missing.Count, 0.0) : right[cut];
             if (missing.Count == 0)
             {
-                Consider(left.Count, leftWeight, left.Sum, leftWeight >= weight - leftWeight);
+                Consider(left.Count, leftWeight, left.Sum, rightWeight, rightSum, leftWeight >= rightWeight);
             }
             else
             {
-                Consider(left.Count, leftWeight, left.Sum, false);
-                Consider(left.Count + missing.Count, leftWeight + missingWeight, left.Sum + missing.Sum, true);
+                Consider(left.Count, leftWeight, left.Sum, rightWeight + missingWeight, rightSum + missing.Sum, false);
+                Consider(left.Count + missing.Count, leftWeight + missingWeight, left.Sum + missing.Sum,
+                    rightWeight, rightSum, true);
             }
 
-            void Consider(int rows, double n, double centeredSum, bool missingLeft)
+            void Consider(int rows, double n, double centeredSum, double other, double otherSum, bool missingLeft)
             {
-                // Rounded weights can leave a remainder where there are no rows.
-                var other = weight - n;
-                if (rows == count || n < _minWeight || other < _minWeight)
+                if (n < _minWeight || other < _minWeight)
                 {
                     return;
                 }
@@ -312,13 +321,17 @@ internal sealed class TreeBuilder
                 {
                     // Between-group sum of squares. Center before summing to preserve small
                     // differences between the means of two groups with a large common offset.
-                    var deviation = centeredSum - (n * (residual / weight));
-                    gain = deviation * deviation * ((1.0 / n) + (1.0 / other));
+                    var deviation = _weights is not null && other < n
+                        ? otherSum - (other * (residual / weight))
+                        : centeredSum - (n * (residual / weight));
+                    // A scaled weight can be too small to invert or to square the deviation first.
+                    gain = _weights is null ? deviation * deviation * ((1.0 / n) + (1.0 / other))
+                        : deviation * (deviation / n + deviation / other);
                 }
                 else
                 {
                     var a = centeredSum + (n * prediction);
-                    var b = total - a;
+                    var b = _weights is null ? total - a : otherSum + (other * prediction);
                     gain = Score(a, n) + Score(b, other) - Score(total, weight);
                 }
 

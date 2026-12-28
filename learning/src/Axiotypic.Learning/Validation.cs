@@ -215,12 +215,12 @@ public static partial class Validation
         int[] heldOut = [.. Enumerable.Range(0, rows).Where(row => assignments[row] != FoldAssignment.NotHeldOut)];
         if (scoring.Search is { } thresholdSearch)
         {
-            return NameFailure(planIndex!.Value, "when choosing the threshold", () =>
+            return scoring.NameFailure(planIndex!.Value, "when choosing the threshold", () =>
                 ScoreThresholds(thresholdSearch, targets, predictions, scoring.ScoreWeights, assignments, heldOut,
                     deferred!, run.Seed!.Value, cancellationToken), cancellationToken);
         }
 
-        var pooled = Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
+        var pooled = scoring.Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
             ? Measure(targets, predictions, heldOut, null)
             : Measure(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut, null),
             cancellationToken);
@@ -245,7 +245,7 @@ public static partial class Validation
             catch (Exception error) when (selections is not null
                 && (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested))
             {
-                var place = fold is { } i ? $"outer fold {i} for the plan at index {selections[i].BestIndex}"
+                var place = fold is { } i ? $"outer fold {i} for the plan at index {scoring.DescribePlan(selections[i].BestIndex)}"
                     : "the pooled outer predictions";
                 var rowsScored = training ? $"the training rows of {place}" : place;
                 throw new InvalidOperationException($"Scoring {rowsScored} failed: {error.Message}", error);
@@ -256,8 +256,8 @@ public static partial class Validation
         {
             var place = $"on fold {fold}";
             scores[fold] = deferred is null
-                ? Score(planIndex, place, () => EvaluateFold(fold), cancellationToken)
-                : NameFailure(planIndex!.Value, place, () => EvaluateFold(fold), cancellationToken);
+                ? scoring.Score(planIndex, place, () => EvaluateFold(fold), cancellationToken)
+                : scoring.NameFailure(planIndex!.Value, place, () => EvaluateFold(fold), cancellationToken);
             progress?.CompleteFold(search);
         }
 

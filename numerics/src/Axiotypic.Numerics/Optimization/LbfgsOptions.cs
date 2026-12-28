@@ -23,4 +23,22 @@ public sealed record LbfgsOptions
 
     /// <summary>Maximum number of trial steps in each line search. Defaults to 40.</summary>
     public int MaxLineSearchEvaluations { get; init; } = 40;
+
+    internal int Capacity => Math.Min(HistorySize, Math.Min(MaxIterations, MaxEvaluations));
+
+    // Check a finite iterate before saving a correction pair that only the next step would use.
+    internal SolverStatus? Stop(double norm, int iterations, int evaluations)
+    {
+        if (norm <= GradientTolerance)
+        {
+            return SolverStatus.Converged;
+        }
+
+        if (iterations == MaxIterations)
+        {
+            return SolverStatus.IterationLimit;
+        }
+
+        return evaluations == MaxEvaluations ? SolverStatus.EvaluationLimit : null;
+    }
 }

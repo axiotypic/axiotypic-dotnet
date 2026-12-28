@@ -14,17 +14,27 @@ internal static class StatusCommand
 
     private const string UtcFormat = "yyyy-MM-dd HH:mm:ss'Z'";
 
-    internal static ResultWriter<DatabaseStatus> Result { get; } = new()
+    private static readonly ResultWriter<DatabaseStatus> s_preview = new()
     {
-        Text = Write,
+        Content = (status, options) => ResultContent.Lines(Preview(status, options)),
+    };
+
+    private static readonly ResultWriter<DatabaseStatus> s_report = new()
+    {
         Content = Describe,
         Json = DatabaseStatus.JsonTypeInfo,
     };
 
+    internal static Task WriteAsync(DatabaseStatus status, OutputFormat format, TextWriter output, CancellationToken cancellationToken)
+    {
+        var writer = format == OutputFormat.Text ? s_preview : s_report;
+        return writer.WriteAsync(status, format, output, cancellationToken);
+    }
+
     public static Command Create()
     {
         var databaseName = new Option<string>("--database-name") { Description = "The database's name on the server.", Required = true };
-        var output = Result.CreateOption(OutputFormat.Text);
+        var output = s_report.CreateOption(OutputFormat.Text);
         var json = new Option<bool>("--json") { Description = "Write every journal row as JSON. Same as --output json." };
         var server = new ServerOptions();
         var command = new Command("status", "Show the releases and once-only steps that a database's journals say were applied.")
@@ -50,13 +60,13 @@ internal static class StatusCommand
             var status = await deployer.GetStatusAsync(
                 new SqlServerTarget(server.Server(parsed), parsed.GetValue(databaseName)!, server.SignIn(parsed)), cancellationToken).ConfigureAwait(false);
             var format = parsed.GetValue(json) ? OutputFormat.Json : parsed.GetRequiredValue(output);
-            await Result.WriteAsync(status, format, parsed.InvocationConfiguration.Output, cancellationToken).ConfigureAwait(false);
+            await WriteAsync(status, format, parsed.InvocationConfiguration.Output, cancellationToken).ConfigureAwait(false);
             return ExitCodes.Permitted;
         });
         return command;
     }
 
-    private static RichContent Describe(DatabaseStatus status, ContentOptions options) =>
+    internal static RichContent Describe(DatabaseStatus status, ContentOptions options) =>
         RichContent.Create(
             new HeadingBlock(1, $"{status.Target.DatabaseName} on {status.Target.Server}"),
             new HeadingBlock(2, "Releases"),
@@ -87,34 +97,33 @@ internal static class StatusCommand
         };
     }
 
-    private static void Write(DatabaseStatus status, LineWriter text)
+    private static IEnumerable<RichText> Preview(DatabaseStatus status, ContentOptions options)
     {
-        text.WriteLine($"{status.Target.DatabaseName} on {status.Target.Server}");
+        yield return options.Text($"{status.Target.DatabaseName} on {status.Target.Server}");
         if (!status.HasReleaseJournal || status.Releases.Count is 0)
         {
-            text.WriteLine($"  {(status.HasReleaseJournal ? "No release has been recorded." : "It has no release journal.")}");
+            yield return options.Text($"  {(status.HasReleaseJournal ? "No release has been recorded." : "It has no release journal.")}");
         }
 
         foreach (var release in status.Releases.Take(Shown))
         {
-            text.WriteLine($"  {release.Release ?? "(no tag)"} of {release.Repository ?? "(no repository)"}, {release.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}, commit {release.Commit}");
-            text.WriteLine($"    DACPAC SHA-256 {release.DacpacSha256 ?? "(not recorded)"}{(release.RunUrl is { } url ? $", {url}" : "")}");
+            yield return options.Text($"  {release.Release ?? "(no tag)"} of {release.Repository ?? "(no repository)"}, {release.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}, commit {release.Commit}");
+            yield return options.Text($"    DACPAC SHA-256 {release.DacpacSha256 ?? "(not recorded)"}{(release.RunUrl is { } url ? $", {url}" : "")}");
         }
 
-        WriteRest(text, status.Releases.Count, "release(s)");
+        if (status.Releases.Count > Shown)
+        {
+            yield return options.Text($"  and {status.Releases.Count - Shown} earlier release(s). Use --json for all of them.");
+        }
+
         foreach (var step in status.Steps.Take(Shown))
         {
-            text.WriteLine($"  Step {step.Id}, {step.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}");
+            yield return options.Text($"  Step {step.Id}, {step.AppliedAt.UtcDateTime:yyyy-MM-dd HH:mm:ss'Z'}");
         }
 
-        WriteRest(text, status.Steps.Count, "step(s)");
-    }
-
-    private static void WriteRest(LineWriter text, int count, string what)
-    {
-        if (count > Shown)
+        if (status.Steps.Count > Shown)
         {
-            text.WriteLine($"  and {count - Shown} earlier {what}. Use --json for all of them.");
+            yield return options.Text($"  and {status.Steps.Count - Shown} earlier step(s). Use --json for all of them.");
         }
     }
 }

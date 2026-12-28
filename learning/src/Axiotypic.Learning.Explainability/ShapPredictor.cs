@@ -16,8 +16,9 @@ internal sealed class ShapPredictor
 
     internal ShapPredictor(IRegressionModel model)
     {
-        Regression = model;
+        LeastSquares = model as OrdinaryLeastSquaresRegressionModel;
         _predict = model.PredictInto;
+        Ridge = (model as RidgeRegressionModel)?.Coefficients;
         Width = model.FeatureCount;
         AcceptsMissing = model.AcceptsMissingFeatures;
         Output = ShapOutput.Prediction;
@@ -37,8 +38,9 @@ internal sealed class ShapPredictor
         PositiveLabel = model.LabelRule.PositiveLabel;
     }
 
-    internal IRegressionModel? Regression { get; }
     internal int Width { get; }
+    internal OrdinaryLeastSquaresRegressionModel? LeastSquares { get; }
+    internal RidgeCoefficients? Ridge { get; }
     internal bool AcceptsMissing { get; }
     internal ShapOutput Output { get; }
     internal double? PositiveLabel { get; }

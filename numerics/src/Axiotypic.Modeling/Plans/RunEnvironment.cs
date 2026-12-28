@@ -11,7 +11,7 @@ namespace Axiotypic.Modeling.Plans;
 /// <summary>The version of the library and the system that made a <see cref="RunRecord"/>. It never changes.</summary>
 /// <remarks>
 /// The same calculation can give other last digits with another version or on another system. These facts help to explain such
-/// a difference. They have no name of a computer or a person, and no path.
+/// a difference. <see cref="Current"/> does not request computer names, user names or paths. A file can supply its own text.
 /// </remarks>
 public sealed class RunEnvironment
 {
@@ -50,7 +50,7 @@ public sealed class RunEnvironment
     /// <summary>Gets the kind of processor that the process ran as, such as <c>x64</c> or <c>arm64</c>.</summary>
     public string Architecture { get; }
 
-    /// <summary>Gets the size in bits of the widest vector that .NET used the processor for, or 0 if it used none.</summary>
+    /// <summary>Gets the widest vector in bits that .NET reports as hardware accelerated, or 0 if none is available.</summary>
     /// <remarks>
     /// A vector holds several numbers, and the processor works on them together. A sum with wider vectors adds its numbers in
     /// another order, and can then have other last digits. Two computers with the same system can therefore differ.

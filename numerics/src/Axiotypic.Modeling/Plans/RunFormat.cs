@@ -26,13 +26,12 @@ internal static class RunFormat
             plans.Add(CreateArray(EarlierPlanArray, parent.Plan));
         }
 
-        SavedFile.Write(destination, s_format, SavedTrainingData.Derived, writer => Write(writer, record), plans, limits);
+        var limit = Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes);
+        SavedFile.Write(destination, s_format, SavedTrainingData.Derived, writer => Write(writer, record, limit), plans, limits);
 
         SavedArray CreateArray(string name, AnalysisPlan plan)
         {
-            using var text = new MemoryStream();
-            plan.Save(text, limits);
-            var bytes = text.ToArray();
+            var bytes = PlanFormat.Encode(plan, limits);
             return SavedArray.Create<byte>(name, bytes, bytes.Length);
         }
     }
@@ -63,7 +62,7 @@ internal static class RunFormat
         }
     }
 
-    private static void Write(Utf8JsonWriter writer, RunRecord record)
+    private static void Write(Utf8JsonWriter writer, RunRecord record, long limit)
     {
         writer.WriteStartObject();
         s_format.Write(writer);
@@ -155,6 +154,12 @@ internal static class RunFormat
             WriteText("estimand", note.EstimandId);
             WriteText("method", note.MethodId);
             writer.WriteEndObject();
+
+            // Each cell can repeat one long population ID. Stop before building an oversized manifest in memory.
+            if (writer.BytesCommitted + writer.BytesPending > limit)
+            {
+                throw SavedFileError.Save(SavedFileError.LimitExceeded, "The manifest is too long.");
+            }
         }
 
         writer.WriteEndArray();
@@ -243,6 +248,7 @@ internal static class RunFormat
         }
 
         var cellFingerprint = cellField is { } cells ? ReadFingerprint(cells, isRows: false) : null;
+        var fingerprint = new StudyFingerprint(rows, rowFingerprint, cellFingerprint);
         var studyIdField = study.Required("id");
         var studyId = studyIdField.NonblankText();
         if (studyId == request.Parent?.StudyId)
@@ -254,7 +260,7 @@ internal static class RunFormat
         if (requestField.Optional("replay") is { } replayField)
         {
             // The two runs have the same plan, study and rows, so the file has what a new check needs.
-            request = replayField.Boolean() ? request.AsReplay(new ReplayedRun(plan, studyId, revision, rowFingerprint, cellFingerprint))
+            request = replayField.Boolean() ? request.AsReplay(new ReplayedRun(plan, studyId, revision, fingerprint))
                 : throw replayField.Invalid("true, or no field for a run that is not a replay");
         }
 
@@ -270,8 +276,7 @@ internal static class RunFormat
 
         var position = 0;
         var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed, blocked));
-        return new RunRecord(plan, studyId, revision, rows, request,
-            rowFingerprint, cellFingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
+        return new RunRecord(plan, studyId, revision, request, fingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
     }
 
     /// <summary>Reads text and a number that only describe a system, so a later one can have values that are new here.</summary>
@@ -401,7 +406,12 @@ internal static class RunFormat
     /// <summary>Reads the notes, and accepts only those that the binder can give for this plan.</summary>
     private static RunIssue[] ReadNotes(SavedField field, AnalysisPlan plan)
     {
-        var estimands = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
+        var canExtrapolate = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
+        if (plan.Population is { AllowsExtrapolation: true } population)
+        {
+            canExtrapolate.Add(population.Id);
+        }
+
         var notes = field.Items(item =>
         {
             item.CheckObject("code", "message", "column", "estimand", "method");
@@ -417,7 +427,7 @@ internal static class RunFormat
             var isPossible = (note.MethodId is not null) == (note.Scope == IssueScope.Method) && note.Code switch
             {
                 RunIssueCode.TransformLearned => number is { IsLearned: true } && note.EstimandId is null,
-                RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && estimands.Contains(id) && (note.Column is null || number is not null),
+                RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && canExtrapolate.Contains(id) && (note.Column is null || number is not null),
                 RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap or
                     RunIssueCode.StreamIdentityUnknown =>
                     note is { Column: null, EstimandId: null },

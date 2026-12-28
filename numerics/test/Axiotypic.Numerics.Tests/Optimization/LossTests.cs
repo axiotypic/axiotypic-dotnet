@@ -160,9 +160,18 @@ public sealed class LossTests
         Assert.Throws<ArgumentException>(() => Evaluate([0, 1, 2, double.NegativeInfinity], [0, 1], output));
         Assert.Throws<ArgumentException>(() => Evaluate(output, [0, 0, 0, 0], output));
         Assert.Throws<ArgumentOutOfRangeException>(() => Evaluate(output, [1, 1], output, (LossReduction)88));
-        Assert.Throws<ArgumentException>(() => Losses.HalfSquaredError<double>([], [], []));
         Assert.Throws<NotSupportedException>(() => Losses.HalfSquaredError<Half>([Half.One], [Half.Zero], new Half[1]));
         Assert.Equal([1, 2, 3, 4], output);
+    }
+
+    [Fact]
+    public void EmptyBatchesIdentifyTheScoreArgument()
+    {
+        Assert.Throws<ArgumentException>("predictions", () => Losses.HalfSquaredError<double>([], [], []));
+        Assert.Throws<ArgumentException>("logits", () => Losses.BinaryCrossEntropyFromLogits<double>([], [], []));
+        Assert.Throws<ArgumentException>("logits", () => Losses.CrossEntropyFromLogits(
+            new ReadOnlyTensorSpan<double>(Array.Empty<double>(), [0, 2]), [],
+            new TensorSpan<double>(Array.Empty<double>(), [0, 2])));
     }
 
     private static void AssertGradientIsRejected(Action evaluate)

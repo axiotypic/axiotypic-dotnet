@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
@@ -154,13 +153,6 @@ public sealed class ScoreDifferencesTests
 
     private static Layer Normalize(Layer layer) => layer.WithTitle("Data").WithColor(new Rgba32(0, 0, 0, 255)).WithOpacity(1);
 
-    private static (string Title, string Description) Text(Figure figure)
-    {
-        using var stream = new MemoryStream();
-        figure.WriteSvg(stream);
-        stream.Position = 0;
-        var root = XDocument.Load(stream).Root!;
-        var ns = root.Name.Namespace;
-        return (root.Element(ns + "title")!.Value, root.Element(ns + "desc")!.Value);
-    }
+    private static (string Title, string Description) Text(Figure figure) =>
+        (FigureText.Title(figure), FigureText.Description(figure));
 }

@@ -953,10 +953,13 @@ calls. Bounded integers use rejection sampling, so the number of words consumed 
 four-word block by discarding any unused words, then skips n blocks. Both discard any saved
 32-bit half. Calling either method with zero still discards buffered values.
 
-Sampling from a continuous distribution applies `Quantile` to uniform draws, redrawing zero to avoid the lower endpoint.
-Scalar, array and span calls consume the same sequence. NumPy's specialized distribution samplers can consume different
-draws. To compare in Python, apply SciPy's `ppf` to the same uniforms. Floating-point quantiles can differ slightly
-across platforms. `NextBinomial` uses a different method from NumPy, so its draws differ too.
+Sampling from a continuous distribution applies `Quantile` to uniform draws, redrawing zero. Scalar, array, span and
+tensor calls consume the same sequence. Tensors fill in row-major order, even when the storage is strided. If a source
+throws, a span or tensor keeps the preceding draws.
+
+NumPy's specialized distribution samplers can consume different draws. To compare in Python, apply SciPy's `ppf` to
+the same uniforms. Floating-point quantiles can differ slightly across platforms. `NextBinomial` uses a different
+method from NumPy, so its draws differ too.
 
 ## Bootstrap, jackknife and permutation tests
 
@@ -1029,8 +1032,8 @@ See [when this helps and how to replay one replicate](https://github.com/axiotyp
 
 ## Optimization and root finding
 
-Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` minimizes a smooth function of
-several variables. Supply a function that returns the loss and fills a gradient span. For lower or upper bounds on
+Use `Axiotypic.Numerics.Optimization` for double-precision searches. `Lbfgs.Minimize` seeks a local minimum of a smooth
+function. Supply a callback that returns the loss and fills a gradient span. For lower or upper bounds on
 individual parameters, pass the same callback to `LbfgsB.Minimize`. Equal bounds fix a parameter.
 
 `LevenbergMarquardt.Minimize` fits a nonlinear model by minimizing half the sum of squared
@@ -1039,6 +1042,7 @@ and let the solver estimate derivatives by finite differences.
 
 `ScalarMinimization.Brent` minimizes a unimodal function on a closed interval.
 `RootFinding.Brent` and `RootFinding.Bisection` find a zero of a continuous function.
+Choose an interval where the function has opposite signs at the endpoints or is zero at one of them.
 
 ```csharp
 using Axiotypic.Numerics.Optimization;
@@ -1085,17 +1089,21 @@ var pValue = 2 * t.UpperProbability(Math.Abs(statistic)); // Two-sided.
 var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% interval.
 ```
 
-For a small probability in the upper tail use the upper methods. `1 - CumulativeProbability(x)` loses digits, and
-is zero once the probability is below about 1e-16. NaN gives NaN, and a probability outside 0 to 1 throws
-`ArgumentOutOfRangeException`. A quantile too close to zero for a normal `double`, or too large for one, can be zero
-or infinite. These few exist only for very small degrees of freedom or probabilities, or a log-normal distribution
-with a very large or small median or a wide spread.
+Use `UpperProbability` and `UpperQuantile` for small upper tails. Subtracting the cumulative probability from one
+loses digits and can give zero. A NaN value or quantile probability gives NaN. A probability outside [0, 1] throws
+`ArgumentOutOfRangeException`. A quantile can round to a support limit, to zero or to infinity, especially for an
+extreme scale or probability.
+
+`GetInterval` and `FromInterval` require a level strictly between 0 and 1. They throw `ArgumentOutOfRangeException`
+for any other level, including NaN.
 
 Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the others
 it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
 1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
 
-`ProbabilityBetween` keeps digits that a difference of two cumulative probabilities loses. Here that difference is zero:
+`ProbabilityBetween` uses the smaller tails to avoid subtracting two numbers near one. Very close endpoints can still
+lose precision. For the exponential distribution it uses the interval width directly. In this normal example, subtracting
+the cumulative probabilities would give zero.
 
 ```csharp
 var small = NormalDistribution.Standard.ProbabilityBetween(9, 10);  // 1.13e-19
@@ -1154,7 +1162,7 @@ number before you see the data.
 | `StudentTDistribution` | The same, if values far from the center are more likely | `degreesOfFreedom`, and `location` and `scale`, which are 0 and 1 if you leave them out |
 | `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
 | `GammaDistribution` | A positive amount that is less likely to be far above its median, such as a waiting time | `shape` and `rate`. The mean is the shape over the rate |
-| `ExponentialDistribution` | The time until the next event, if events come at a constant average rate | `rate`, which is one over the mean |
+| `ExponentialDistribution` | The wait for the next event when events occur independently at a constant average rate | `rate`, which is one over the mean |
 | `BetaDistribution` | A share or a probability, between 0 and 1 | `alpha` and `beta`. The mean is `alpha` over their sum |
 | `HalfNormalDistribution` | A spread or another size that is zero or more | `scale`. The size is below about twice the scale in 95% of cases |
 | `HalfStudentTDistribution` | The same, if large sizes are more likely. With one degree of freedom it is the half-Cauchy distribution | `degreesOfFreedom` and `scale` |
@@ -1204,8 +1212,8 @@ let median = prior.Quantile 0.5                // 0.180
 let overHalf = prior.UpperProbability 0.5      // 0.020
 ```
 
-`Sample` applies `Quantile` to a uniform draw. The distributions in `Axiotypic.Bayesian` can draw in another way, so the
-same seed gives other values there.
+The distributions in `Axiotypic.Bayesian` can use different sampling methods, so the same seed can give different values
+there.
 
 No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
 pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
@@ -1279,8 +1287,8 @@ largest relative difference was 4e-13 for the log-normal distribution and 5e-16 
 For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search
 compared about 50,000 random cases with exact values. The shapes and degrees of freedom were up to 100,000. No
 probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
-degree of freedom or a shape of a half. The largest errors come from the product of the value and the rate, or its ratio
-to the scale. The rounding of either is like a change in the last digit of the value.
+degree of freedom or a shape of a half. At large shapes even a small relative change in the rate or scale can cause a
+much larger relative change in a tail.
 
 ### Counts
 
@@ -1330,7 +1338,7 @@ let tenOrMoreFaults = faults.UpperProbability 9                     // 0.028
 let limit = faults.UpperQuantile 0.01                               // 11, so at most 1% of boxes have more than 11.
 ```
 
-`UpperProbability(k)` leaves out `k` itself. The probability of at least `k` is `UpperProbability(k - 1)`.
+For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
 
 To compare how well distributions fit some counts, add up `LogProbability` for each, as with
 [log densities](#log-densities). It stays finite where the probability is too small for a `double`. It is minus infinity
@@ -1391,7 +1399,8 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
   the variables before j, unlike [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns), which allows for
   all the others.
 - **Densities.** `LogDensityOfCoordinates` includes the whole change of variables, so use it alone when you sample the
-  unconstrained numbers. `LogDensityOfFactor` is the density of the entries below the diagonal. Both are normalized.
+  unconstrained numbers. `LogDensityOfFactor` gives the log density of the entries below the diagonal. Both include the
+  normalization constant.
 - **Range.** A matrix can be too close to singular for a factor in double precision. `Constrain` and `SampleFactor` then
   throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
   below one.

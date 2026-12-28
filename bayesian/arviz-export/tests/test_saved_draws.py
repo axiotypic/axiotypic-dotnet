@@ -739,6 +739,13 @@ def test_a_hostile_header_is_refused(path, change, word):
     assert_refused(SavedFile("prior").write(path, change_header=change), word)
 
 
+def test_arrays_must_be_in_order_of_element_size(path):
+    file = SavedFile("resampled")
+    name = next(name for name, (dtype, _, _) in file.arrays.items() if dtype == "I32")
+    file.arrays = {name: file.arrays.pop(name), **file.arrays}
+    assert_refused(file.write(path), "InvalidLayout")
+
+
 @pytest.mark.parametrize("length", [0, 1, 2**20, 2**63, 2**64 - 1])
 def test_a_wrong_header_length_is_refused(path, length):
     write_with_checksum(path, length.to_bytes(8, "little") + SavedFile("prior").body()[8:])
@@ -837,6 +844,27 @@ def set_field(*keys, value):
     return change
 
 
+def set_keys(kind, keys):
+    def change(content):
+        content["schemas"][1]["groups"][0].update(type=kind, comparer="default", keys=keys)
+
+    return change
+
+
+def test_number_keys_never_enter_a_hash_table(monkeypatch):
+    # Python does not randomize the hash of a number, so the author of a file can choose keys that collide. A timing
+    # test would need a search for such keys.
+    def refuse(values):
+        pytest.fail("A set holds the keys.")
+
+    monkeypatch.setattr(saved_draws, "set", refuse, raising=False)
+    group = {"name": "school", "type": "int64", "comparer": "default", "keys": [2**61, 1, -7]}
+    assert len(saved_draws._keys(group, "the group")) == 3
+    group["keys"].append(1)
+    with pytest.raises(SavedDrawsError, match="RepeatedKey"):
+        saved_draws._keys(group, "the group")
+
+
 def remove_energy(content):
     # The script does not use moveCount, so the reference can go there. Each array must still have one.
     content["moveCount"] = content["sampler"].pop("energy")
@@ -908,6 +936,10 @@ def remove_energy(content):
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B"]), "DimensionMismatch"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", "A"]), "RepeatedKey"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "keys", value=["C", "A", "B", 1]), "InvalidValue"),
+        ("hierarchical", set_keys("int32", [3, -1, 2, -1]), "RepeatedKey"),
+        ("hierarchical", set_keys("uint64", [2**64 - 1, 0, 1, 2**64 - 1]), "RepeatedKey"),
+        ("hierarchical", set_keys("na_bool", [True, False, True]), "RepeatedKey"),
+        ("hierarchical", set_keys("int32", [3, 1, 2]), "DimensionMismatch"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "type", value="date"), "UnknownType"),
         ("hierarchical", set_field("schemas", 1, "groups", 0, "comparer", value="tr-TR"), "UnsupportedComparer"),
         ("moved", set_field("separateChains", value=False), None),

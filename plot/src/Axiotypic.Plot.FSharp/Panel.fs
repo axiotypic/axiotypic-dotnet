@@ -24,3 +24,5 @@ module Panel =
     let withX (axis: Axis) (panel: Panel) : Panel = panel.WithX axis
 
     let withY (axis: Axis) (panel: Panel) : Panel = panel.WithY axis
+
+    let withBarLayout (layout: BarLayout) (panel: Panel) : Panel = panel.WithBarLayout layout

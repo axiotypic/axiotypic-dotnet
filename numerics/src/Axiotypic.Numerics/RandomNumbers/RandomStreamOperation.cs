@@ -38,6 +38,8 @@ public enum RandomStreamOperation
     LearningBoostingColumns = 258,
     /// <summary>Shuffling inputs for a SHAP order and its reverse. The job is the zero-based pair.</summary>
     LearningShapPermutation = 259,
+    /// <summary>Choosing model settings. The job is the zero-based trial.</summary>
+    LearningCandidate = 260,
     /// <summary>Drawing bootstrap samples. The job is the zero-based replicate.</summary>
     NumericsBootstrap = 512,
     /// <summary>Drawing the assignments of a permutation test. The job is the zero-based permutation.</summary>

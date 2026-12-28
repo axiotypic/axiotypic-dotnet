@@ -62,6 +62,7 @@ internal static class TableEmitter
             MarkKind.Line when layer.Source is StepSource => "step line",
             MarkKind.Line => "line",
             MarkKind.Ecdf => "empirical cumulative distribution",
+            MarkKind.Bars when layer.IsStacked => "stacked bars",
             MarkKind.Bars => "bars",
             MarkKind.BoxPlot => "box plot",
             MarkKind.RuleX => "vertical rule",
@@ -75,6 +76,10 @@ internal static class TableEmitter
         };
         Line(text, 1, $"layer {layer.Key}: {kind}{Quote(", ", layer.Title)}");
         Line(text, 2, $"source: {Describe(layer.Source)}");
+        if (layer.Group is { } group)
+        {
+            Line(text, 2, $"grouped bars, series {group.Index + 1} of {group.Count}");
+        }
         if (layer.Runs.IsEmpty)
         {
             Line(text, 2, $"no rows");
@@ -116,7 +121,7 @@ internal static class TableEmitter
                 Line(text, 3, Describe(column, format));
             }
 
-            if (layer.Source is QuantileSource or ResidualSource)
+            if (layer.Source is QuantileSource or ResidualSource || (layer.Kind == MarkKind.Bars && layer.Source is RowSource))
             {
                 Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
             }

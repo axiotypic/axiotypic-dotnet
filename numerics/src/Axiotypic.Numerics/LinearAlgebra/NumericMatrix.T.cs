@@ -11,12 +11,8 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 #pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
 #pragma warning disable CA2225 // Operator overloads have named alternates
 
-/// <summary>
-/// <b>[Experimental]</b> A matrix of numbers.
-/// </summary>
-/// <remarks>This is an <b>experimental</b> exploration of a matrix type implemented over
-/// <see cref="Memory2D{T}"/> and utilizing <see cref="TensorPrimitives"/>.
-/// </remarks>
+/// <summary><b>[Experimental]</b> A writable matrix view over <see cref="Memory2D{T}"/>.</summary>
+/// <remarks>Copies of this struct share storage. Use <see cref="ToArray"/> for an independent copy.</remarks>
 public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     where T : struct, INumber<T>
 {
@@ -25,19 +21,21 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     /// <summary>An empty matrix.</summary>
     public static readonly NumericMatrix<T> Empty;
 
-    /// <summary>Creates a matrix of the given dimensions backed by a fresh <c>T[rows*columns]</c>, zero-initialized.</summary>
+    /// <summary>Creates a matrix with new, zero-initialized storage.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
+    /// <exception cref="OverflowException">The number of cells exceeds <see cref="int.MaxValue"/>.</exception>
     public NumericMatrix(int rows, int columns) : this(CreateMemory(rows, columns))
     {
     }
 
-    private static Memory2D<T> CreateMemory(int rows, int columns)
+    internal static Memory2D<T> CreateMemory(int rows, int columns)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(rows);
         ArgumentOutOfRangeException.ThrowIfNegative(columns);
         return new Memory2D<T>(new T[checked(rows * columns)], rows, columns);
     }
 
-    /// <summary>Wraps a 2-D array as a matrix; no copy is made.</summary>
+    /// <summary>Shares the storage of a two-dimensional array.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     public NumericMatrix(T[,] data)
         : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data))))
@@ -51,8 +49,21 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
     /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
     /// <exception cref="ArgumentException"><paramref name="data"/> has too few elements.</exception>
     public NumericMatrix(T[] data, int rows, int columns)
-        : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data)), rows, columns))
+        : this(Wrap(data, rows, columns))
     {
+    }
+
+    internal static Memory2D<T> Wrap(T[] data, int rows, int columns)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentOutOfRangeException.ThrowIfNegative(rows);
+        ArgumentOutOfRangeException.ThrowIfNegative(columns);
+        if ((long)rows * columns > data.Length)
+        {
+            throw new ArgumentException("The array has too few elements for the matrix.", nameof(data));
+        }
+
+        return new Memory2D<T>(data, rows, columns);
     }
 
     /// <summary>
@@ -174,17 +185,8 @@ public readonly struct NumericMatrix<T> : IEquatable<NumericMatrix<T>>
         return _data.Span.GetRowSpan(row);
     }
 
-    /// <summary>
-    /// Adds the specified matrix to this matrix and returns a <b>new</b> matrix representing
-    /// the result of the operation.
-    /// </summary>
-    /// <param name="other">The other matrix to add to this matrix.</param>
-    public NumericMatrix<T> Add(NumericMatrix<T> other)
-    {
-        var destination = new NumericMatrix<T>(RowCount, ColumnCount);
-        Matrix.Add(this, other, destination);
-        return destination;
-    }
+    /// <inheritdoc cref="ReadOnlyNumericMatrix{T}.Add"/>
+    public NumericMatrix<T> Add(NumericMatrix<T> other) => ((ReadOnlyNumericMatrix<T>)this).Add(other);
 
     /// <summary>Returns <see langword="true"/> when the underlying <see cref="Memory2D{T}"/> instances refer to the same data and shape.</summary>
     public bool Equals(NumericMatrix<T> other)

@@ -54,7 +54,7 @@ public static partial class Validation
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        var rule = SharedLabels(candidates, plan => plan.LabelRule);
+        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
         return new(scoring, scoring.EncodeTraining(rule, targets), rule,
             Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, targets, cancellationToken,
                 fitWeights: scoring.FitWeights)),
@@ -73,7 +73,7 @@ public static partial class Validation
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
-        var rule = SharedLabels(candidates, plan => plan.LabelRule);
+        var rule = SharedLabels(candidates, plan => plan.LabelRule, scoring);
         return new(scoring, scoring.EncodeTraining(rule, targets), rule,
             Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, targets, cancellationToken,
                 fitWeights: scoring.FitWeights)),
@@ -102,7 +102,7 @@ public static partial class Validation
             ?? throw new InvalidOperationException("The inner split builder returned null.");
 
     // The candidates of one search, on data that are already checked. Every kind of plan follows the same rules here.
-    private sealed class PlanSearch<TModel>(Scoring scoring, double[] targets, LabelRule? rule,
+    private sealed partial class PlanSearch<TModel>(Scoring scoring, double[] targets, LabelRule? rule,
         FoldFit<TModel>[] fits, Func<int, FitOptions, TModel> refit, CancellationToken cancellationToken)
     {
         internal PlanSelection<TModel> Select(ValidationSplit split, FitOptions? options)
@@ -158,7 +158,7 @@ public static partial class Validation
                     var (index, _, scores) = Compare(Array.ConvertAll(fits, fit => ForTrainingRows(fit, training)), inner,
                         split.Folds, y, local, settings, keepModels: false, search: fold);
                     cancellationToken.ThrowIfCancellationRequested();
-                    var result = NameFailure(index, "when refitting and predicting the outer test rows",
+                    var result = scoring.NameFailure(index, "when refitting and predicting the outer test rows",
                         () => fits[index](fold, training, y, test, settings, measurements), cancellationToken);
                     selections[fold] = new FoldSelection(test, settings.Seed.Value, index, scores);
                     if (decisions is not null)
@@ -197,7 +197,7 @@ public static partial class Validation
                 scores[i] = new PlanScores(report);
 
                 // Fold scores of opposite infinities have no mean.
-                var score = CheckScore(i, "on average over the folds", Compared(scores[i]));
+                var score = scoring.CheckScore(i, "on average over the folds", Compared(scores[i]));
                 if (bestReport is null || IsBetter(local.Best, score, Compared(scores[bestIndex])))
                 {
                     (bestIndex, bestReport) = (i, report);
@@ -215,7 +215,7 @@ public static partial class Validation
             cancellationToken.ThrowIfCancellationRequested();
             var progress = scoring.Scores?.Progress;
             progress?.StartRefit(0);
-            var model = NameFailure(index, place, () => refit(index, run), cancellationToken);
+            var model = scoring.NameFailure(index, place, () => refit(index, run), cancellationToken);
             progress?.CompleteRefit(0);
             cancellationToken.ThrowIfCancellationRequested();
             return model;
@@ -258,7 +258,7 @@ public static partial class Validation
                     var candidates = Array.ConvertAll(fits, fit => ForTrainingRows(fit, training));
                     var (index, _, scores) = inner.Compare(candidates, search);
                     cancellationToken.ThrowIfCancellationRequested();
-                    var result = NameFailure(index, "when refitting and predicting the outer test rows",
+                    var result = scoring.NameFailure(index, "when refitting and predicting the outer test rows",
                         () => fits[index](fold, training, y, test, local, measurements), cancellationToken);
                     selections[search] = new RepeatedFoldSelection(repetition, fold, seed, index, scores);
                     return result;

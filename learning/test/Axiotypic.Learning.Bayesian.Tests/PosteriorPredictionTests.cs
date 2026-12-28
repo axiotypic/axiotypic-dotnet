@@ -42,6 +42,30 @@ public sealed class PosteriorPredictionTests
     }
 
     [Fact]
+    public void ThePosteriorMeanKeepsTheDifferenceBetweenOpposingDraws()
+    {
+        // The next double above 1e20 differs by 16384. The two equally weighted
+        // intercepts leave half that difference in the mean.
+        var beta = Tensor.Create<double>([-1e20, 0, Math.BitIncrement(1e20), 0], [1, 2, 2]);
+        var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), beta, Rows(0), Rows(1),
+            FormulaShapOutput.Mean, offsets: [0], cancellationToken: Token);
+        Assert.Equal(8192, result.SummarizeBaseValue(0).Mean);
+        Assert.Equal(8192, result.SummarizePrediction(0).Mean);
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(double.MaxValue)]
+    public void UnequalWeightsKeepTheMeanInRangeAtBothExtremes(double scale)
+    {
+        var beta = Tensor.Create<double>([-scale, 0, scale, 0], [1, 2, 2]);
+        var weights = Tensor.Create<double>([1, 7], [1, 2]);
+        var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), beta, Rows(0), Rows(1),
+            FormulaShapOutput.Mean, weights, offsets: [0], cancellationToken: Token);
+        Assert.Equal(0.75 * scale, result.SummarizePrediction(0).Mean);
+    }
+
+    [Fact]
     public void ExposureScalesExpectedCountsAndLeavesUnitRatesUnchanged()
     {
         var x = Series.Create([0d, 1, 2], name: "x");
@@ -56,6 +80,10 @@ public sealed class PosteriorPredictionTests
         var rate = Explain(FormulaShapOutput.Rate);
         var counts = Explain(FormulaShapOutput.ExpectedCount);
         var predictor = Explain(FormulaShapOutput.LinearPredictor);
+        // Each draw scores two queries and the two reference rows once for rates, twice for counts.
+        Assert.Equal(8, rate.EvaluationCount);
+        Assert.Equal(12, counts.EvaluationCount);
+        Assert.Equal(12, predictor.EvaluationCount);
         for (var d = 0; d < 2; d++)
         {
             double Mean(double value) => Math.Exp(beta[0, d, 0] + value * beta[0, d, 1]);

@@ -59,7 +59,8 @@ public sealed record LabelRule
     public double[] EncodeTargets(ReadOnlySpan<double> targets) => EncodeTargets<double>(targets);
 
     /// <summary>Returns a new array with 1 for the positive label and 0 for the negative label, in input order.</summary>
-    /// <remarks>As in <c>FitNumeric</c>, the comparison uses doubles. Conversion can round a target.</remarks>
+    /// <remarks>As in <c>FitNumeric</c>, the comparison uses doubles. Conversion can round a target. A
+    /// <see cref="BigInteger"/> outside the double range cannot match either label.</remarks>
     /// <exception cref="ArgumentException">A target has neither label. The message names the zero-based row.</exception>
     /// <exception cref="OverflowException">A checked conversion to double overflows.</exception>
     /// <exception cref="NotSupportedException">The number type has no conversion to double.</exception>
@@ -71,7 +72,7 @@ public sealed record LabelRule
         var encoded = new double[targets.Length];
         for (var row = 0; row < targets.Length; row++)
         {
-            var label = double.CreateChecked(targets[row]);
+            var label = NumericInput.InRange(targets[row]) ? double.CreateChecked(targets[row]) : double.NaN;
             if (label == PositiveLabel)
             {
                 encoded[row] = 1;

@@ -34,7 +34,7 @@ include Bayesian or its F# companion.
 | --- | --- | --- |
 | [Modeling](../numerics/src/Axiotypic.Modeling/README.md) | Builder, formulas, training schemas, [saved schemas](../numerics/src/Axiotypic.Modeling/README.md#save-and-load-a-schema), coding, two-way interactions, Gaussian, Bernoulli, binomial and Poisson responses, tables of multinomial counts, offsets, contrasts, reductions, group indexes, [varying intercepts and slopes](../numerics/src/Axiotypic.Modeling/README.md#vary-intercepts-and-slopes-by-group), and [analysis plans](../numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies) with run records, replication and replay | None |
 | [Regression](../numerics/src/Axiotypic.Numerics.Regression/README.md) | Gaussian, logistic and Poisson fits, [mixed-effects fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model) with dense and sparse Cholesky factorization, small-sample inference, Wald, likelihood ratio and score tests, parametric bootstrap and permutation tests, pairs bootstrap intervals, [estimable contrasts of aliased designs](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimate-contrasts-of-an-aliased-design) and [saved fits](../numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit) | None |
-| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors), the same distributions for [continuous data](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data), a [beta-binomial likelihood](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial), Poisson counts with [any rate](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate), [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/src/Axiotypic.Bayesian/README.md#resample-and-move), PSIS-LOO, WAIC and [saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) | Further priors and likelihoods, approximate curves and the [NetMC migration](#netmc-migration) |
+| [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md) | Graph with reverse-mode gradients, normal, half-normal, [log-normal and beta priors](../bayesian/Priors.md#use-log-normal-and-beta-priors), the same distributions for [continuous data](../bayesian/Likelihoods.md#fit-continuous-data), a [beta-binomial likelihood](../bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial), Poisson counts with [any rate](../bayesian/Likelihoods.md#fit-counts-with-any-rate), [hierarchical models](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) with independent or [correlated effects](bayesian-correlated-effects.md), [shared scopes](bayesian-csharp-api.md#a-shared-scope-for-c-and-f), adaptive NUTS, split diagnostics, named posteriors, prior and posterior prediction including unseen groups, sequential importance updates, [resampling and moves](../bayesian/Updates.md#resample-and-move), PSIS-LOO, WAIC and [saved draws](../bayesian/Saved-draws.md) | Further priors and likelihoods, approximate curves and the [NetMC migration](#netmc-migration) |
 | [F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) | [Computation expression](statistical-modelling-fsharp.md#bayesian-model), component delegates shared with C#, a test project and [checks against the packed assemblies](../bayesian/eng/README.md) | None |
 
 - An ordinary fit of an aliased design fails as a whole, unless rounding hides the combination from its check.
@@ -124,8 +124,8 @@ accompany the original-scale diagnostics.
 ### Remaining Bayesian work
 
 1. **Persistence and updates.** Verify
-   [updates](../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence) on [imported
-   draws](../bayesian/src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc) before migrating saved analyses.
+   [updates](../bayesian/Updates.md) on [imported
+   draws](../bayesian/Move-from-NetMC.md#import-a-fit-from-netmc) before migrating saved analyses.
    Report sampler, update and estimate diagnostics separately. Never attach original trajectories to new rows. When
    the weights fail and the update adds parameters, NetMC resamples and moves by itself. It tunes the step size, learns
    the scale of each new parameter and keeps the chains apart, so its moved draws still have R-hat.
@@ -147,13 +147,13 @@ accompany the original-scale diagnostics.
    parents show.
 2. **Application examples.** Cover the existing normal, half-normal, log-normal, beta, binomial and beta-binomial
    models, custom densities and the Hilbert space Gaussian process approximation. Convert QuickStart and GrowthCurve.
-   Include a [new group](../bayesian/src/Axiotypic.Bayesian/README.md#add-a-new-group), a curve reconstructed from
+   Include a [new group](../bayesian/Updates.md#add-a-new-group), a curve reconstructed from
    saved draws and the same examples after reloading a result. Keep each curve's interval and coefficient order with its
    draws, so that an update or a saved file can rebuild it.
 3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
    expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
-   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability). A Poisson likelihood
-   accepts [any rate](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
+   expression](../bayesian/Likelihoods.md#fit-counts-with-any-probability). A Poisson likelihood
+   accepts [any rate](../bayesian/Likelihoods.md#fit-counts-with-any-rate).
 
    NetMC also accepts distributions that the caller defines, but only their density and support. It cannot draw
    from them. `AddLogDensity` and `AddLogLikelihood` already cover the density here, so the switch does not wait for
@@ -170,7 +170,7 @@ accompany the original-scale diagnostics.
 4. **Starting points.** R-hat can say more when the chains start apart. Unless the caller passes `initialPositions`,
    each chain therefore draws each coordinate between −2 and 2, as NetMC does. It tries up to 100 points until the
    density and its gradient are finite. The draws come from the chain's own fit stream, as the
-   [random streams](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) record. A new operation number would
+   [random streams](../bayesian/Sampling.md#random-streams) record. A new operation number would
    be permanent, and none is needed, because the start and the warm-up use different words of the stream. Any later
    change to this rule changes the draws for every seed, so make it before the first release.
 
@@ -184,7 +184,7 @@ accompany the original-scale diagnostics.
   Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and a
   stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs to
   fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping
-  version. [Version one](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) lists the operation IDs.
+  version. [Version one](../bayesian/Sampling.md#random-streams) lists the operation IDs.
   [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Bayesian.Tests/InferenceStreamsTests.cs) check
   the mapping. Expect matching distributions across generators. Require repeatability within the same recorded
   scheme and numerical environment.
@@ -208,10 +208,9 @@ For 20 future trials verify variance 4 for the expected count and 8.8 for a simu
 Version 0.23.0 met [every condition](../bayesian/Move-from-NetMC.md#what-was-checked). The
 [package checks](../bayesian/eng/README.md#the-move-from-netmc) repeat all but the samples for each new version. If one
 fails, fix the cause before the release. Record any API break and its replacement in the guide. Whether to archive the
-NetMC repository is a separate decision.
-[Exact Gaussian processes](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
-support latent curves, marginal likelihoods and conditional predictions. The Hilbert space
-approximation, additional distributions and alternative inference methods can follow independently.
+NetMC repository is a separate decision. [Exact Gaussian processes](../bayesian/Curves.md#fit-exact-gaussian-processes)
+support latent curves, marginal likelihoods and conditional predictions. The Hilbert space approximation, additional
+distributions and alternative inference methods can follow independently.
 
 ## First-class F# support
 
@@ -228,7 +227,7 @@ functions available for operations that rely on C# extension operators.
    checks shared scopes, components and the three school fixtures. The tests exercise the
    [companion API](bayesian-fsharp-api.md#public-surface) with a shared scale and a
    [component passed between languages](bayesian-csharp-api.md#exchange-components-across-languages).
-   [Prediction at unseen keys](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups)
+   [Prediction at unseen keys](../bayesian/Groups.md#predict-for-previously-unseen-groups)
    reuses one simulated effect vector per block, new key and joint draw across rows and outcomes.
 3. **Hierarchical formulas.** The [graph tests](../bayesian/test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs)
    check the diagonal and correlated formulas against independent scalar calculations. The reusable
@@ -237,7 +236,7 @@ functions available for operations that rely on C# extension operators.
    cover orders 2, 3, 4 and 8, the factor density plus Jacobian and prior marginals. The three-column
    fixture checks the saved correlations and 18 derivatives at three positions. Keep the independent
    [LKJ reference](multiple-varying-slopes.md#run-the-reference). Numerics has the standalone
-   [factor transform, inverse, density and sampler](multiple-varying-slopes.md#delivery-sequence).
+   [factor transform, inverse, density and sampler](multiple-varying-slopes.md#implement-the-lkj-prior).
 
 The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
 fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation, or by adaptive quadrature for

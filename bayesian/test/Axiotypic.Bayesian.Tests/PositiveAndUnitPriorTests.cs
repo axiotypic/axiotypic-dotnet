@@ -377,7 +377,7 @@ public sealed class PositiveAndUnitPriorTests
     private static double NextNormal(IRandomSource rng, double mean, double sd) =>
         Math.FusedMultiplyAdd(sd, NormalDistribution.Standard.Sample(rng), mean);
 
-    // Marsaglia and Tsang's method as published, in the order of values that the README records.
+    // Marsaglia and Tsang's method as published, in the order of values that bayesian/Sampling.md records.
     internal static double NextLogGamma(IRandomSource rng, double shape)
     {
         var d = (shape < 1 ? shape + 1 : shape) - (1.0 / 3);

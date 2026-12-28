@@ -94,6 +94,8 @@ public sealed class RowBlockTests
     [InlineData("beta data, one expression for both shapes")]
     [InlineData("beta data, fixed first shape")]
     [InlineData("beta data, fixed second shape")]
+    [InlineData("binomial, log odds by row")]
+    [InlineData("uniform prior by row")]
     [InlineData("no parameters")]
     public void EachOperationMatchesTheWholeGraph(string operation)
     {
@@ -150,6 +152,8 @@ public sealed class RowBlockTests
                 "beta data, one expression for both shapes" => new Beta(positive, positive).ObservedTerms(shares),
                 "beta data, fixed first shape" => new Beta(2, positive).ObservedTerms(shares),
                 "beta data, fixed second shape" => new Beta(positive, 2).ObservedTerms(shares),
+                "binomial, log odds by row" => new Binomial(Logistic(row)).LogTerms(counts),
+                "uniform prior by row" => positive * model.Parameter("u", new Uniform(-1, 3), new Dimension("row", Rows)),
                 _ => 1 - (data * data),
             };
             return [Sum(terms), Sum(-0.5 * (row * row))];

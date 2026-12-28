@@ -16,12 +16,12 @@ internal enum MassAdaptationMode
     EarlySmoothFisher,
 }
 
-// Only the benchmark replay requests setup timings and allocation counts.
+// Only the replay in bayesian/benchmarks/NutsComparison requests setup timings and allocation counts.
 internal readonly record struct MetricSetup(int Draws, int BasisSize, int Rank, RankStatus Status,
     int BufferBytes, int MetricBytes, long AllocatedBytes, double Microseconds, double[] Diagonal, double[] Eigenvalues);
 
-// The two sums are shared by every coordinate. Schedule.md uses exp(-2/t) and Schedules.md
-// uses exp(-3/t) with compensated means. Preserve the arithmetic of both seeded comparisons.
+// The two sums are shared by every coordinate. In bayesian/benchmarks/NutsComparison, Schedule.md uses exp(-2/t), and
+// Schedules.md uses exp(-3/t) with compensated means. Preserve the arithmetic of both seeded comparisons.
 internal readonly record struct MomentWeights(double Decay, double Total, double SumSquares, bool Compensated = false)
 {
     internal double EffectiveCount => Total == 0 ? 0 : Total * Total / SumSquares;

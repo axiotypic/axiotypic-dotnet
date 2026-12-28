@@ -78,7 +78,7 @@ integration error without a separate final accept or reject draw. Warm-up uses t
 | [Discounted Adam][adam-trial] | Uses dual averaging of the log step size with a default target acceptance of 0.9. | Change how the optimizer responds to the acceptance error during warm-up. |
 | Within-orbit adaptation | Changes the number of steps as the tree grows. Their magnitude stays fixed. | Subdivide parts of the trajectory as the required resolution changes. |
 | Unadjusted warm-up | Uses energy-weighted selection even for discarded transitions. | Allow an approximate transition early and validate the switch back before retaining draws. |
-| Concurrent monitoring | Runs chains in parallel for fixed counts and computes diagnostics afterward. | Observe progress and agreement across chains while they run. |
+| Concurrent monitoring | Runs chains in parallel for fixed counts. A caller can follow the progress of each chain. Diagnostics come afterward. | Observe agreement across chains while they run. |
 | Isokinetic dynamics | Uses quadratic kinetic energy that varies along a trajectory. | Keep kinetic energy constant with different dynamics and a matching integrator. |
 | Generalized HMC | Replaces momentum at every transition. | Retain part of the momentum and tune its refresh rate. |
 | Local mass matrix | Freezes one global diagonal metric per chain after warm-up. | Vary the metric with position and account for that change in the dynamics. |
@@ -145,7 +145,7 @@ would need its own evidence on premature convergence and reproducibility across 
 [progress-trial]: ../../bayesian/benchmarks/NutsComparison/Progress.md
 [correction]: https://statmodeling.stat.columbia.edu/2026/09/02/confirmation-bias-in-software-testing-walnutpie-edition/
 [revision]: https://github.com/axiotypic/axiotypic-dotnet/tree/c8899d223c86aa7e3d6a16d9781e36055eb31b3e4b1856b3c74e92b7a4322a18/bayesian
-[sampler]: ../../bayesian/src/Axiotypic.Bayesian/README.md#adapt-the-diagonal-mass-and-run-independent-chains
+[sampler]: ../../bayesian/Sampling.md#adapt-the-diagonal-mass-and-run-independent-chains
 [driver]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
 [trajectory]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
 [warmup]: ../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs

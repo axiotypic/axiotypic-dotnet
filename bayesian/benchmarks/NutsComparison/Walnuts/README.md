@@ -43,7 +43,7 @@ screen cannot justify a default change.
 
 ## Transition
 
-[WalnutsTrajectory](../../../src/Axiotypic.Bayesian/Sampling/WalnutsTrajectory.cs) implements a bounded variant of
+[WalnutsTrajectory](../WalnutsTrajectory.cs) implements a bounded variant of
 [Bou-Rabee et al., Appendix A](https://www.jmlr.org/papers/volume27/25-1452/25-1452.pdf#page=53). It uses the two
 probabilities from section 4.1 with a **dyadic successor**, a finite cap and no jitter.
 

@@ -228,6 +228,7 @@ words:
   - flatnonzero
   - fontconfig
   - Forney
+  - Fournier
   - frequentist
   - Frobenius
   - frombuffer
@@ -250,6 +251,7 @@ words:
   - Gilby
   - givens
   - glmer
+  - glmm
   - gmean
   - Gneiting
   - golay
@@ -333,6 +335,7 @@ words:
   - Kleiber
   - Koehler
   - Kreiner
+  - Kristensen
   - krmodcomp
   - kron
   - kronrod
@@ -505,6 +508,7 @@ words:
   - pchip
   - pdist
   - pearsonr
+  - Pereyra
   - philox
   - phipson
   - pinheiro
@@ -599,6 +603,7 @@ words:
   - Rutishauser
   - rvalue
   - Silvapulle
+  - Skaug
   - Starmer
   - subnamespace
   - Säilynoja
@@ -659,6 +664,7 @@ words:
   - svgp
   - syrk
   - Székely
+  - Takahashi
   - Talts
   - temme
   - Tesso
@@ -703,6 +709,7 @@ words:
   - uplo
   - vander
   - vanzee
+  - varepsilon
   - vectorizer
   - vehtari
   - Verbeek
@@ -731,6 +738,7 @@ words:
   - xrefmap
   - xtol
   - ybar
+  - zammitmangion
   - Zeger
   - Zeileis
   - zenodo

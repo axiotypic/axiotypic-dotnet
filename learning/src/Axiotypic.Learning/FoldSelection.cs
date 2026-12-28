@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The choice made using only the training rows of one outer fold.</summary>
@@ -8,10 +10,10 @@ public sealed class FoldSelection
 {
     internal FoldSelection(int[] testRows, ulong seed, int bestIndex, PlanScores[] scores)
     {
-        TestRows = Array.AsReadOnly(testRows);
+        TestRows = ImmutableCollectionsMarshal.AsImmutableArray(testRows);
         Seed = seed;
         BestIndex = bestIndex;
-        Scores = Array.AsReadOnly(scores);
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(scores);
     }
 
     /// <summary>Gets the zero-based source indices held out of this search, in input order.</summary>

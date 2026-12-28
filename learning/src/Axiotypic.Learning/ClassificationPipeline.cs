@@ -39,10 +39,7 @@ public sealed class ClassificationPipeline<TModel> : BinaryClassifier<FittedClas
     private FittedClassificationPipeline<TModel> FitPipeline(in ReadOnlyTensorSpan<double> features,
         ReadOnlySpan<double> targets, ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
-        var transform = _standardizer.FitValidated(features, weights);
-        cancellationToken.ThrowIfCancellationRequested();
-        var data = new double[checked(targets.Length * transform.FeatureCount)];
-        transform.TransformValidated(features, data);
+        var (transform, data) = _standardizer.FitAndTransformValidated(features, weights, cancellationToken);
 
         // The classifier expects its own two labels, not 1 and 0.
         var labels = new double[targets.Length];

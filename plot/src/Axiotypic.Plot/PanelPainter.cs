@@ -275,18 +275,39 @@ internal static partial class PanelPainter
     {
         var boxes = new List<(PointD First, PointD Last)>();
         var halfWidth = ExactNumber.FromDecimal(0.4m);
+        var offset = ExactNumber.FromInteger(0);
+        if (layer.Group is { Count: > 1 } group)
+        {
+            // Divide the usual four fifths of a category equally. Leave a tenth of each place for the gap.
+            var width = ExactNumber.FromDecimal(0.8m) / ExactNumber.FromInteger(group.Count);
+            offset = (width * (ExactNumber.FromInteger(group.Index) + ExactNumber.FromDecimal(0.5m))) - halfWidth;
+            halfWidth = width * ExactNumber.FromDecimal(0.45m);
+        }
+
         var channels = layer.Channels;
+        var bars = layer.Kind == MarkKind.Bars;
+        var (lower, upper) = layer.Kind switch
+        {
+            MarkKind.Bars when layer.IsStacked => (channels[1], channels[2]),
+            MarkKind.Bars => (null, channels[1]),
+            _ => (channels[2], channels[3]),
+        };
+
         foreach (var run in layer.Runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var first = channels[0].ReadExact(row);
-                var bars = layer.Kind == MarkKind.Bars;
+                if (!offset.IsZero)
+                {
+                    first += offset;
+                }
+
                 var a = x.Clamped(bars ? first - halfWidth : first);
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
-                var c = y.Clamped(bars ? ExactNumber.FromInteger(0) : channels[2].ReadExact(row));
-                var d = y.Clamped(channels[bars ? 1 : 3].ReadExact(row));
+                var c = y.Clamped(lower?.ReadExact(row) ?? ExactNumber.FromInteger(0));
+                var d = y.Clamped(upper.ReadExact(row));
                 if (a == b || c == d)
                 {
                     continue;

@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Bayesian.Sampling;
 
-// Internal trial only. W = S (I + U (Λ - I) Uᵀ) S is inverse mass. S is diagonal and U has orthonormal
+// Only the trial in bayesian/benchmarks/NutsComparison/Rank.md uses this. W = S (I + U (Λ - I) Uᵀ) S is inverse mass. S is diagonal and U has orthonormal
 // columns. Store each column contiguously. The ordinary diagonal path represents rank zero exactly.
 internal sealed class LowRankMetric
 {

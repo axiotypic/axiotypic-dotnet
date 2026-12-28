@@ -137,9 +137,10 @@ zero and subtracts ηv. Set `momentum` to zero for plain SGD.
 
 [Adam](https://arxiv.org/abs/1412.6980) defaults to η = 0.001, β₁ = 0.9, β₂ = 0.999 and ε = 1e−8. For bias-corrected
 mean m and root mean square r, each step subtracts `η × m / (r + ε)`. The correction uses the running sum of geometric
-weights, avoiding subtraction of nearly equal powers. Storing the root mean square avoids forming the square of an
-extreme gradient. If the quotient alone would overflow or lose precision through underflow, the update combines its
-scale with the learning rate before applying it.
+weights, avoiding subtraction of nearly equal powers. When gradients have opposite signs, Adam combines them before
+normalizing the mean where possible. This keeps cancellation errors from dominating later steps when r is small.
+Storing the root mean square avoids squaring an extreme gradient. If the quotient alone would overflow or underflow,
+the update combines its scale with the learning rate before applying it.
 
 History and norm calculations use double precision. Each accepted update rounds
 the parameters to their declared precision.
@@ -249,16 +250,16 @@ if (!bounded.Converged)
 var optimum = bounded.Point.Span; // (1, -1)
 ```
 
-Equal finite bounds fix a parameter. The solver projects the finite starting vector onto the box before the first call
-and keeps every trial feasible. Write every component of the gradient, including derivatives for fixed parameters. With
-all bounds infinite, the search uses `Lbfgs.Minimize` directly.
+Equal finite bounds fix a parameter. With any finite bound, the solver copies the bounds and projects the starting
+vector onto the box before the first callback. It keeps every trial feasible. Write every component of the gradient,
+including derivatives for fixed parameters. With all bounds infinite, the search uses `Lbfgs.Minimize` directly.
 
 The solver follows the projected steepest descent path to the first local minimum of its quadratic model, the
 generalized Cauchy point. It then uses conjugate gradients to refine the step in the free coordinates. The line
-search can accept a feasible endpoint when the objective is still decreasing there. As in L-BFGS, a failed search
-drops the saved pairs and tries once more. Storage grows linearly with the number of parameters for a fixed
-`HistorySize`. With n parameters and m saved pairs, an iteration can take O(nm²) time against O(nm) for L-BFGS,
-so a long history costs more here.
+search can accept a feasible endpoint when the objective is still decreasing there. If a search with saved pairs
+fails and evaluations remain, the solver drops the pairs and retries. With n parameters and m saved pairs, the model
+can take O(nm²) time. Sorting the times at which coordinates reach their bounds takes O(n log n) time. Storage
+grows linearly with n for a fixed `HistorySize`.
 
 For a bounded search, `LbfgsOptions.GradientTolerance` applies to `ProjectedGradientNorm`, the infinity norm of
 `x - project(x - gradient)`. At the example optimum the first derivative is −2. Increasing x would reduce the loss but
@@ -267,7 +268,7 @@ norm. Choose the tolerance in light of both parameter ranges and loss scaling.
 
 ## Nonlinear least squares
 
-`LevenbergMarquardt.Minimize` finds a local minimum of half the sum of squared
+`LevenbergMarquardt.Minimize` seeks a local minimum of half the sum of squared
 residuals. For example, fit the decay curve `a * exp(-b * t)` at times 0, 1, 2 and 3.
 
 ```csharp
@@ -304,7 +305,8 @@ root of its weight. The returned `Residuals` belong to the returned `Point`. `Re
 
 If derivatives are unavailable, supply just the residuals. Central differences usually cost two extra calls per
 parameter at each linearization. When only one perturbed point gives finite residuals, the solver uses a one-sided
-difference. All probes count toward the evaluation budget.
+difference. Each call counts toward the evaluation budget. The solver skips a probe outside the finite range of
+`double` without calling the function.
 
 Each perturbation is `DifferenceStep` times the absolute parameter, or times one at zero. A step of the fit can cancel
 nearly all of a parameter and leave only rounding error. A perturbation relative to that would measure rounding, not a
@@ -340,9 +342,9 @@ loss with L-BFGS-B and supply the gradient `Jᵀr` for the half-squared loss.
 | `MaxIterations` | 1,000 | Maximum accepted steps |
 | `MaxEvaluations` | 10,000 | Total callback budget, including numerical differentiation and rejected trials |
 
-Set a stopping tolerance to zero to disable that test. Keep at least one tolerance
-positive. A zero residual ends the fit immediately. Convergence can also occur on a
-flat part of a nonlinear model. Compare the costs from different starting points.
+Zero disables the function or step test. With `GradientTolerance` set to zero, the gradient test passes only at
+an exact zero. Keep at least one tolerance positive. A zero residual ends the fit immediately. Convergence can
+also occur on a flat part of a nonlinear model. Compare the costs from different starting points.
 
 ## Scalar searches
 
@@ -359,7 +361,7 @@ The first two calls solve `cos(x) = x` near 0.7390851332. The third minimizes `x
 Brent methods use interpolation, with different safeguards for each task.
 
 - **Roots.** Brent–Dekker tries a secant or inverse quadratic step, falling back to bisection when a step is unsafe
-  or makes too little progress. Bisection always halves the bracket. An exact zero ends the search immediately,
+  or makes too little progress. Bisection samples the rounded midpoint. An exact zero ends the search immediately,
   including at an endpoint. Otherwise, the result reports the final endpoint with the smaller absolute residual.
   A sign change across a discontinuity can converge to a point where the function has no zero. A root of even
   multiplicity may have no sign change. Where the function is flat at its root, as (x − 3)³ is, Brent–Dekker can need
@@ -393,7 +395,7 @@ Invalid arguments throw before the search begins. Exceptions from callbacks prop
 | `IterationLimit`, `EvaluationLimit` | The search ran out of work. Inspect the last estimate, tolerance and scale before raising a limit. |
 | `InvalidBracket` | The endpoint values have the same nonzero sign. Supply a bracket containing a sign change. |
 | `NonFiniteValue` | A scalar search reports the offending sample. Vector solvers stop on invalid starting evaluations and can retry invalid trial steps. |
-| `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget, including on the retry without saved pairs. Check the gradient, the objective's domain and its rounding error. |
+| `LineSearchFailed` | L-BFGS or L-BFGS-B exhausted its line search budget without finding an acceptable step. Check the gradient, the objective's domain and its rounding error. |
 | `Stagnation` | The solver cannot make further representable progress. |
 | `NotStarted` | A default-initialized scalar result. |
 

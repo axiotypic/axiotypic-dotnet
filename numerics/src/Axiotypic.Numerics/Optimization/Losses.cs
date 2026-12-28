@@ -25,7 +25,7 @@ public static class Losses
     public static double HalfSquaredError<T>(ReadOnlySpan<T> predictions, ReadOnlySpan<T> targets,
         Span<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
     {
-        var divisor = Divisor<T>(predictions.Length, reduction);
+        var divisor = Divisor<T>(predictions.Length, reduction, nameof(predictions));
         ValidateOutput(predictions, gradient);
         if (targets.Length != predictions.Length || targets.Overlaps(gradient))
         {
@@ -76,7 +76,7 @@ public static class Losses
     public static double BinaryCrossEntropyFromLogits<T>(ReadOnlySpan<T> logits, ReadOnlySpan<int> labels,
         Span<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
     {
-        var divisor = Divisor<T>(logits.Length, reduction);
+        var divisor = Divisor<T>(logits.Length, reduction, nameof(logits));
         ValidateOutput(logits, gradient);
         ValidateLabels(labels, logits.Length, 2);
         MatrixOutput.Disjoint(new ReadOnlyTensorSpan<int>(labels, [labels.Length, 1]), gradient);
@@ -119,7 +119,7 @@ public static class Losses
         in TensorSpan<T> gradient, LossReduction reduction = LossReduction.Mean) where T : struct, IFloatingPointIeee754<T>
     {
         var (rows, classes) = TensorViews.Dimensions(logits);
-        var divisor = Divisor<T>(rows, reduction);
+        var divisor = Divisor<T>(rows, reduction, nameof(logits));
         if (classes < 2)
         {
             throw new ArgumentException("Supply at least two classes.", nameof(logits));
@@ -199,7 +199,7 @@ public static class Losses
         return loss.Reduce(divisor);
     }
 
-    private static int Divisor<T>(int count, LossReduction reduction)
+    private static int Divisor<T>(int count, LossReduction reduction, string name)
     {
         if (typeof(T) != typeof(double) && typeof(T) != typeof(float))
         {
@@ -208,7 +208,7 @@ public static class Losses
 
         if (count == 0)
         {
-            throw new ArgumentException("Supply at least one observation.");
+            throw new ArgumentException("Supply at least one observation.", name);
         }
 
         return reduction switch

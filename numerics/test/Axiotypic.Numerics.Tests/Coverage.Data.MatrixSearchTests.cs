@@ -14,6 +14,19 @@ public class CoverageDataMatrixSearchTests
     private static NumericMatrix<byte> ByteSample => new([[1, 2], [3, 4], [2, 6]]);
 
     [Fact]
+    public void Searches_RejectNullSearchValuesEvenWithoutRows()
+    {
+        SearchValues<byte> values = null!;
+        var matrix = NumericMatrix<byte>.Empty;
+        ReadOnlyNumericMatrix<byte> readOnly = matrix;
+
+        Assert.Throws<ArgumentNullException>("values", () => matrix.ContainsAny(values));
+        Assert.Throws<ArgumentNullException>("values", () => readOnly.ContainsAny(values));
+        Assert.Throws<ArgumentNullException>("values", () => matrix.RowIndexesOfAny(values).Length);
+        Assert.Throws<ArgumentNullException>("values", () => readOnly.RowIndexesOfAny(values).Length);
+    }
+
+    [Fact]
     public void Contains_OnAReadOnlyMatrix_FindsAPresentValueOnly()
     {
         ReadOnlyNumericMatrix<int> matrix = Sample;
