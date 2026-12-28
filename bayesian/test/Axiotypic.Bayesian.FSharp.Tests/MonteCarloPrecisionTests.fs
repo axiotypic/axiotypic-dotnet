@@ -47,3 +47,23 @@ let ``Fixed chains match ArviZ`` () =
         let missing = x.ProbabilityPrecision(fun _ -> false)
         Assert.Equal(Nullable PrecisionFailure.InsufficientEvents, missing.Failure)
         Assert.False(missing.MeetsTolerance 1.0)
+
+[<Fact>]
+let ``Precision follows the selected vector element`` () =
+    let model = Model()
+    let signal = model.Parameter("signal", Normal(0., 1.), Dimension("site", [| "A"; "B" |]))
+    model.Observe("reading", Normal(signal, 1.), [| -2.; 2. |])
+    let options = NutsOptions(720UL, Chains = 2, Warmup = 200, Draws = 250)
+    let fit = model.Sample(options, cancellationToken = TestContext.Current.CancellationToken)
+    let second = fit.Quantities |> Seq.find (fun q -> q.Name = "signal[B]")
+    let variable = fit["signal"]
+
+    let check (expected: MonteCarloPrecision) (actual: MonteCarloPrecision) =
+        Assert.False(actual.Failure.HasValue)
+        Assert.Equal(expected.Estimate, actual.Estimate)
+        Assert.Equal(expected.EffectiveSampleSize, actual.EffectiveSampleSize)
+        Assert.Equal(expected.MonteCarloStandardError, actual.MonteCarloStandardError)
+
+    check (variable.ProbabilityPrecision((fun x -> x > 1.), 1)) (second.ProbabilityPrecision(fun x -> x > 1.))
+    check (variable.QuantilePrecision(0.5, 1)) (second.QuantilePrecision 0.5)
+    check (variable.StandardDeviationPrecision 1) (second.StandardDeviationPrecision())

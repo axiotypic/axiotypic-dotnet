@@ -79,8 +79,7 @@ public sealed partial class VariableDraws
         }
 
         var estimate = Stats.Quantile<double>(values, probability);
-        var tail = Math.Min(probability, 1 - probability);
-        if (values.Length * tail < MinimumTailCount)
+        if (!HasBothTails(probability, values.Length))
         {
             return new(PrecisionFailure.UnresolvedQuantile, estimate);
         }
@@ -92,7 +91,7 @@ public sealed partial class VariableDraws
         }
 
         var size = PrecisionSize(indicator);
-        if (!double.IsFinite(size) || size * tail < MinimumTailCount)
+        if (!double.IsFinite(size) || !HasBothTails(probability, size))
         {
             return new(PrecisionFailure.UnresolvedQuantile, estimate);
         }
@@ -153,6 +152,13 @@ public sealed partial class VariableDraws
 
         var error = Stats.PopulationStandardDeviation<double>(values) / (2 * Math.Sqrt(Stats.Mean<double>(values) * size));
         return MonteCarloPrecision.Create(estimate, size, Math.ScaleB(error, -shift));
+    }
+
+    // Compare probability limits directly. With 50 draws, (1 - 0.9) * 50 rounds below five.
+    private static bool HasBothTails(double probability, double size)
+    {
+        var minimum = MinimumTailCount / size;
+        return probability >= minimum && probability <= 1 - minimum;
     }
 
     // Two tied masses can straddle an interpolated median without any draws between them.
