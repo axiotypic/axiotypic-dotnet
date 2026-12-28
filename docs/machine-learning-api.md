@@ -365,7 +365,7 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
    plan on all development rows. Use an untouched test set or nested validation for a performance estimate. Never score
    a silently reduced set of successful folds. Use [`SelectBest`](#compare-plans) to fit a model and
    [`EvaluateSelection`](#test-the-selection-procedure) to estimate how well the search predicts new rows.
-   Random search and budgets remain proposals.
+   [Generate settings](#search-a-grid-or-sample-settings) from a grid or choose a trial limit before sampling.
 
 A decisive leakage test holds out `1000` from `[0, 2, 1000]`. The training scaler must have mean 1
 and scale 1. Changing the held-out value must leave both and the fitted coefficients unchanged.
@@ -378,7 +378,7 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
-| Candidates | The caller lists the plans. Use `TextRegressionPipeline<TModel>` for documents or a plan interface such as `IRegressor<TModel>` for numerical features. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
+| Candidates | List the plans or build one from each setting. Use `TextRegressionPipeline<TModel>` for documents or a plan interface such as `IRegressor<TModel>` for numerical features. | Penalties need no special support, and the model keeps its type. F# has no conversion from a list of one type to a list of its interface, so F# callers give the list a type. |
 | Folds | Draw them once, from the run seed. | Two plans with different folds differ by chance as well. |
 | Direction | The caller specifies the direction for a delegate. A named measure includes it. | A `RegressionMetric` returns a number without saying whether smaller or larger is better. |
 | Compared score | A delegate defaults to the pooled score. A named measure specifies its own rule. Both allow the mean of the fold scores. | Some metrics, such as the area under the ROC curve, compare rows with each other, and pooling mixes rows from different models. |
@@ -386,6 +386,80 @@ Repeat with a held-out-only category, duplicate column names, a missing target a
 | Failures | Stop at the first plan that fails or has a primary test score of NaN, and name the plan and the fold. | Leaving a plan or a fold out would change what is compared. |
 | Labels | Every classifier must have the same positive and negative label. | The metric gets 1 for the positive label, so other labels would answer another question. |
 | Memory | Keep the scores of every plan, but the predictions of the best one only. | A long list of plans and many rows would need a lot of memory. |
+
+### Search a grid or sample settings
+
+Suppose you want to compare three ridge penalties. For each penalty, try leaving the intercept out of the penalty
+and then including it. Supply the feature tensor `x` and the target array `y` in the same row order.
+
+```csharp
+var grid = SearchSpace.Grid<double>([0.1, 1, 10])
+    .Cross([false, true], (penalty, penalize) => (penalty, penalize));
+var scores = new ValidationScores(ValidationScore.MeanAbsoluteError);
+var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 4 };
+var search = Validation.SelectBest(scores, grid, s => Regressors.Ridge(s.penalty, s.penalize),
+    x, y, Splits.KFold(3), options);
+var chosen = search.Settings[search.Result.BestIndex];
+var model = search.Result.Model;
+```
+
+```fsharp
+let penalties = SearchSpace.Grid [ 0.1; 1.; 10. ]
+let grid = penalties.Cross([ false; true ], fun penalty penalize -> penalty, penalize)
+let ridge (p, b) = Regressors.Ridge(p, b) :> IRegressor<RidgeRegressionModel>
+let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 4)
+let search = Validation.SelectBest(scores, grid, ridge, x, y, Splits.KFold 3, options)
+let chosen = search.Settings[search.Result.BestIndex]
+let model = search.Result.Model
+```
+
+`Cross` varies the new values fastest. Positions 0 and 1 use 0.1, positions 2 and 3 use 1, and positions 4 and 5
+use 10. Each pair starts with `false`. Add another `Cross` for another setting. Each list must have at least one
+value. The grid copies the lists and checks that the product fits in `Array.MaxLength` before it forms any pairs.
+Use immutable settings. The copies and the report keep references to objects.
+
+Choose how many settings to try before you see the test scores.
+
+| Call | Candidates |
+| --- | --- |
+| `grid` | All six in order, including any repeated values in the lists. |
+| `grid.Sample(3)` | Three positions drawn uniformly without replacement. Equal settings at different positions can both appear. A limit above six gives all six in random order. |
+| `SearchSpace.Sample(12, sampler)` | Twelve calls to your function, each with its own random stream. Draws can repeat and each counts toward the limit. |
+
+For example, draw integer penalties from 1 through 10 with replacement and always penalize the intercept.
+Import `Axiotypic.Numerics.RandomNumbers` for the random source.
+
+```csharp
+var draws = SearchSpace.Sample(12, random => random.NextInt32(1, 11));
+var estimate = Validation.EvaluateSelection(scores, draws, p => Regressors.Ridge(p, penalizeIntercept: true),
+    x, y, Splits.KFold(3), _ => Splits.KFold(2), options);
+var error = estimate.Result.Outer.PooledScore;
+```
+
+```fsharp
+let draws = SearchSpace.Sample(12, fun random -> random.NextInt32(1, 11))
+let makePlan p = Regressors.Ridge(float p, penalizeIntercept = true) :> IRegressor<RidgeRegressionModel>
+let inner _ = Splits.KFold 2 :> ValidationSplit
+let estimate = Validation.EvaluateSelection(scores, draws, makePlan, x, y, Splits.KFold 3, inner, options)
+let error = estimate.Result.Outer.PooledScore
+```
+
+Both sampling methods need a positive limit. A custom sampler must fit its draws in one array. Use only the
+supplied random source. Keep the settings and the plan factory independent of the data. To replay the draws
+without fitting, call `draws.Draw(estimate.Seed)`. The [random streams](machine-learning-execution.md#random-streams)
+keep earlier draws and partitions fixed if you increase the limit.
+
+Both methods accept a grid or a sample with `ValidationScores` for dense and sparse regression, binary
+classification and text regression. They compare and refit plans just as they would for an explicit list.
+
+In `SelectBest`, `Settings[i]` describes `Result.Scores[i]`. In `EvaluateSelection`, every outer fold uses the same
+list. Each `Result.Selections[f].BestIndex` points into it. The inner folds use only the outer training rows to
+choose a plan. Only predictions on rows left out of the search contribute to the test estimate above.
+
+The grid and sampler reject null values and nonfinite floating-point values. The factory checks limits specific
+to the plan, such as a positive ridge penalty. A failed draw identifies its position. A failed fit names the
+position, settings and fold. Error messages can include settings, so keep secrets out of them.
 
 ### Selection on documents
 
