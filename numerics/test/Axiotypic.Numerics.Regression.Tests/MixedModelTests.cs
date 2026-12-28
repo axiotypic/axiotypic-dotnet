@@ -886,6 +886,53 @@ public sealed partial class MixedModelTests
         }
     }
 
+    [Theory]
+    [InlineData(0.03, true)]
+    [InlineData(0.001, false)]
+    public void AnAdjustmentThatRoundingCanChangeIsRefused(double slope, bool accurate)
+    {
+        // The population columns almost fit the slope in each of the first two groups and the intercept in each of the last two, so
+        // the data say little about the covariance. In the factor below, the slopes are almost a multiple of the intercepts, so the
+        // data also say little about their own part. More than rounding is left of each, but both magnify the rounding error. For
+        // the largest ratio of an adjusted variance to the usual one, the error was 3% with 0.001 and is 0.003% with 0.03 (mpmath,
+        // 50 digits, from the whole covariance matrix of the scores). The likelihood hardly depends on the last entry of the
+        // factor, so rounding could decide where a fit stops. Set the factor instead.
+        double[] scores = [9, 11, 12, 12, 14, 13, -7, -5, -9, -7, -7, -7, 0, 3, 5, 4, 9, 10, 13, 9, 7, 6, 6, 2];
+        double[] pattern = [-2, -1, 0, 0, 1, 2];
+        var keys = Enumerable.Range(0, scores.Length).Select(i => i / 6).ToArray();
+        double[] times = [.. keys.Select((_, i) => pattern[i % 6])];
+        int[][] fitted = [[0, 1], [2], [3], [0], [1], [2, 3]];
+        var columns = new DesignMatrixBuilder();
+        for (var j = 0; j < fitted.Length; j++)
+        {
+            var column = keys.Select((g, i) => (fitted[j].Contains(g) ? j < 3 ? 1 : times[i] : 0)
+                + 1e-5 * ((i * (j + 2) * 5 + 3 * j + i * i) % 7 - 3));
+            columns = columns.Continuous($"x{j}", column.ToArray());
+        }
+
+        var spec = new RegressionSpec(columns.Build(), Response.Gaussian(scores), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder().Intercept().Continuous("time", times).Build(), Covariance.Unstructured);
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Assert.False(fit.IsSingular);
+            var covariance = new double[fitted.Length * fitted.Length];
+            fit.Covariance.FlattenTo(covariance);
+            var estimates = new MixedEstimates(fit.Coefficients, covariance, fit.CovarianceFactor, fit.Dispersion,
+                fit.LogLikelihood, fit.Varying, fit.Factorization);
+            var atFactor = new MixedModelFit(fit.Specification, fit.Method, fit.QuadratureOrder, 1, 0, estimates, [2.5, 2.1, slope]);
+            if (accurate)
+            {
+                Assert.True(double.IsFinite(atFactor.KenwardRoger.Covariance[0, 0]));
+            }
+            else
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => atFactor.KenwardRoger);
+                Assert.Equal("The REML variance components are not identifiable.", error.Message);
+            }
+        }
+    }
+
     [Fact]
     public void AContrastWithAlmostNoDegreesOfFreedomHasNoSmallSampleTest()
     {

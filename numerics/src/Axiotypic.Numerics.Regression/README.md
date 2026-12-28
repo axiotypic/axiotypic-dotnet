@@ -1103,8 +1103,9 @@ The first request computes and caches the adjustment. The original `fit.Covarian
 available. The t test uses the adjusted standard error. A single restriction gives its squared t statistic with
 scaling one. For independent joint restrictions the reported F statistic includes the moment-matched multiplier.
 Degrees of freedom depend on the restrictions. ML and count models require a different method. A singular covariance or
-unidentifiable variance components cannot supply the adjustment, and a test with fewer than 0.01 degrees of freedom has
-no result. The request then throws `InvalidOperationException`.
+unidentifiable variance components cannot supply the adjustment. The components count as unidentifiable if rounding
+could change the adjusted variances or the degrees of freedom by more than about 1%. A test with fewer than 0.01 degrees
+of freedom has no result. In each case the request throws `InvalidOperationException`.
 
 The implementation uses the linear covariance components of the Gaussian model and expected
 REML information. It projects the group design using the joint penalized system, avoiding an
