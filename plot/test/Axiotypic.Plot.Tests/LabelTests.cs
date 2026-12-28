@@ -126,7 +126,7 @@ public class LabelTests
         var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
         culture.NumberFormat.NegativeSign = "neg.";
         culture.NumberFormat.NumberDecimalSeparator = "-";
-        var text = new LabelMeasurer(new(DejaVuSans.Regular, 12), culture.NumberFormat);
+        var text = new LabelMeasurer(new(DejaVuSans.Regular, 12), culture);
         Assert.Equal("neg.1-25eneg.10", text.Format("-1.25e-10"));
     }
 

@@ -22,6 +22,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
+| `UtcAxis` | `utc` | Forecast ranges spaced by elapsed UTC time, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
 | `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
