@@ -8,16 +8,20 @@ namespace Axiotypic.Plot;
 /// <summary>Where a panel is on the page. Get one from <see cref="PlotLayout.Panels"/>.</summary>
 public sealed class PanelLayout
 {
-    internal PanelLayout(string key, RectD plotArea, PlotScale? x, PlotScale? y)
+    internal PanelLayout(string key, RectD bounds, RectD plotArea, PlotScale? x, PlotScale? y)
     {
         Key = key;
+        Bounds = bounds;
         PlotArea = plotArea;
         X = x;
         Y = y;
     }
 
-    /// <summary>Gets the key of the panel. The first panel of a figure is <c>panel-1</c>.</summary>
+    /// <summary>Gets the key of the panel. The first cell is <c>panel-1</c>, even when blank cells follow.</summary>
     public string Key { get; }
+
+    /// <summary>Gets the cell on the page, including margins, axis labels and the legend. The grid clips the panel here.</summary>
+    public RectD Bounds { get; }
 
     /// <summary>Gets the rectangle that the two axes span. Titles and tick labels are outside it.</summary>
     public RectD PlotArea { get; }

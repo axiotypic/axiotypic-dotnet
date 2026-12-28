@@ -71,6 +71,22 @@ let ``Every short call equals its explicit composition`` () =
     Assert.Equal(line, Plots.Line(seriesX, seriesY))
 
 [<Fact>]
+let ``A grid stops reading at the first excess cell`` () =
+    let cells =
+        seq {
+            yield Some(Panel.single points)
+            yield None
+            failwith "The grid already has too many cells."
+        }
+
+    Assert.Throws<ArgumentException>("cells", (fun () -> Figure.grid 1 1 cells |> ignore)) |> ignore
+
+[<Fact>]
+let ``A grid checks its dimensions before reading any cells`` () =
+    let cells = seq { yield failwith "The grid has no rows." }
+    Assert.Throws<ArgumentOutOfRangeException>("rows", (fun () -> Figure.grid 0 1 cells |> ignore)) |> ignore
+
+[<Fact>]
 let ``The functions that make a span work with any number of layers`` () =
     Assert.Equal<string list>([ "layer-1" ], Panel.single points |> keys)
     Assert.Empty(Panel.create [] |> _.Layers)

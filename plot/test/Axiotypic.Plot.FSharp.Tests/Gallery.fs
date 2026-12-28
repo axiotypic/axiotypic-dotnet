@@ -15,6 +15,20 @@ open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 open Axiotypic.Plot.Svg
 
+let grid () =
+    let height =
+        Mark.rangeY false [| 1; 2 |] [| 10; 20 |] [| 15; 25 |]
+        |> Mark.withKey "limits"
+        |> Panel.single
+        |> Panel.withY (Axis.linear |> Axis.withTitle "Height (cm)")
+    let mass =
+        Mark.rangeY false [| 1; 2 |] [| 3; 4 |] [| 5; 6 |]
+        |> Mark.withKey "limits"
+        |> Panel.single
+        |> Panel.withY (Axis.linear |> Axis.withTitle "Mass (g)")
+    let time = Plots.line [| 1; 2 |] [| 7; 9 |] |> Panel.withY (Axis.linear |> Axis.withTitle "Time (s)")
+    Figure.grid 2 2 [ Some height; Some mass; None; Some time ] |> Figure.withTitle "Measurements"
+
 let fit () =
     let x = [| 0; 1; 10 |]
     let y = [| 10.; -7.; 22. |]
