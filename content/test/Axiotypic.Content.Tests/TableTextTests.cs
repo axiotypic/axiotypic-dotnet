@@ -156,6 +156,42 @@ public sealed class TableTextTests
             "e-name             note here");
 
     [Fact]
+    public void ANumberNeverBreaksAcrossLinesButItsHeadingCan() =>
+        AssertWrites(
+            Table([("a-long-file-name", 1234567890, "a long note here")]) with { Headings = ["File", "Number of lines", "Note"] },
+            34,
+            "File         Number of  Note",
+            "                 lines",
+            "----------  ----------  ----------",
+            "a-long-fil  1234567890  a long",
+            "e-name                  note here");
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(35)]
+    [InlineData(36)]
+    [InlineData(80)]
+    public void ANumberThatIsWiderThanTheNarrowestColumnStaysWhole(int width)
+    {
+        var table = Table([("a-long-file-name", 0, "a long note here")]);
+        table.Rows[0][1] = "-0.000123457";
+
+        Assert.Contains("  -0.000123457  ", Write(table, width), StringComparison.Ordinal);
+    }
+
+    // The first is longer than any double or decimal. The second goes to the end but is not a number.
+    [Theory]
+    [InlineData("123456789012345678901234567890123")]
+    [InlineData("incomprehensibilities")]
+    public void ALongerNumberAndATextAtTheEndStillBreak(string value)
+    {
+        var table = Table([("a.txt", 0, "x")]);
+        table.Rows[0][1] = value;
+
+        Assert.DoesNotContain(value, Write(table, 20), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ATableThatFitsItsLimitMatchesOneWithoutALimit()
     {
         var rows = Table([("東京", 10, null), ("a", 1, "abc")]);

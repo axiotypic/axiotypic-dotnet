@@ -43,3 +43,24 @@ printfn "Hits             Mean  Variance"
 print "Prior" before
 print "Expected" expected
 print "Simulated" after
+
+// Each statistic has its own sampling error. Choose a tolerance before inspecting the estimates.
+let tolerance = 0.01
+
+let precision label (result: MonteCarloPrecision) =
+    if result.Failure.HasValue then
+        printfn "%s unavailable  %O" label result.Failure.Value
+    else
+        let meets = if result.MeetsTolerance tolerance then "yes" else "no"
+        printfn
+            "%-14s %8.4f %7.4f %7.0f   %s"
+            label
+            result.Estimate
+            result.MonteCarloStandardError
+            result.EffectiveSampleSize
+            meets
+
+printfn "Statistic      Estimate    MCSE     ESS   Within %.2f" tolerance
+precision "Above 0.5" (fit["p"].ProbabilityPrecision(fun draw -> draw > 0.5))
+precision "Median" (fit["p"].QuantilePrecision 0.5)
+precision "SD" (fit["p"].StandardDeviationPrecision())

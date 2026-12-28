@@ -16,6 +16,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
 | `chain_diagnostics.R` | `chain_diagnostics.json` | Rank diagnostics from R's [posterior](https://mc-stan.org/posterior/) package, and diagnostics on the original scale from base R. |
+| `precision.py` | `precision.json` | [Monte Carlo errors and effective sample sizes](#monte-carlo-precision) from ArviZ Stats. |
 
 ## Coal mining counts
 
@@ -47,6 +48,7 @@ uv run --locked negative_binomial_posterior.py
 uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
+uv run --locked --group arviz precision.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 ```
@@ -328,6 +330,25 @@ our results. It adds three errors:
 
 The test must have at least 10,000 effective draws for each result, so the last error does not depend on how well the
 chains mixed. The digits have two decimals, because whole digits would allow up to ten times the error.
+
+## Monte Carlo precision
+
+`precision.py` generates two sets of four synthetic chains with NumPy seed 720. The first has 128 independent
+draws per chain. The second has 129 draws, adding 0.65 times the previous draw to each new standard normal.
+The file stores the inputs as integers to divide by 10,000. It records the versions of NumPy, SciPy and
+[ArviZ Stats](https://python.arviz.org/projects/stats/en/stable/api/generated/arviz_stats.mcse.html).
+
+Each triple gives the estimate, effective sample size (ESS) and Monte Carlo standard error. For the probability
+above 0.5, ArviZ uses the mean of the event indicators. The other rows use the 10th percentile, median, 90th
+percentile and sample standard deviation. C# and F# allow 1e-12 absolute error for estimates and errors, and
+1e-10 relative error for ESS. The latter accumulates rounding from lag products and sums in a different order.
+
+The explicit [calibration test](../PrecisionCalibrationTests.cs) uses the 32 pairs of seeds from the
+[replication experiment](#grouped-binomial-replication). For each cohort it checks the probability above zero,
+the 2.5th, 50th and 97.5th percentiles and the standard deviation of the contrast. All 32 fits must contribute.
+Compare the square root of the mean squared reported error with the sample standard deviation of the estimates.
+With only 31 degrees of freedom for the spread and noisy tail estimates, allow a ratio from 0.5 to 2. This still
+distinguishes a single fit from the average of 32, whose error is smaller by a factor of about 5.66.
 
 ## Chain diagnostics from R
 

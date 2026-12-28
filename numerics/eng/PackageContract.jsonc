@@ -18,7 +18,12 @@
     "Axiotypic.Numerics.FSharp": ["Axiotypic.Numerics", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.Numerics.GaussianProcesses": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.Modeling": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
-    "Axiotypic.Numerics.Regression": ["Axiotypic.Modeling", "Axiotypic.Numerics", "System.Numerics.Tensors"]
+    "Axiotypic.Numerics.Regression": [
+      "Axiotypic.Content",
+      "Axiotypic.Modeling",
+      "Axiotypic.Numerics",
+      "System.Numerics.Tensors"
+    ]
   },
   "files": {
     "Axiotypic.Numerics": [

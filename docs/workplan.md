@@ -99,7 +99,7 @@ Keep changes to them small and merge them quickly.
 
 | Topic | Plan |
 | --- | --- |
-| Long computations | [Cancellation, progress and when to offer an awaitable operation](cancellation-and-progress.md) |
+| Long computations | [Cancellation, progress and when to await a calculation](cancellation-and-progress.md) |
 | Data frames and fitted transformations | [Design](data-frames.md), [implementation plan](data-frames-plan.md) and [missing decimal values](data-frames-decimal.md) |
 | Modeling, Regression, Bayesian and NetMC | [Statistical models](statistical-modelling-plan.md) |
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |

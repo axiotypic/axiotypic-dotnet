@@ -16,6 +16,8 @@ Most tutored students have lower prior attainment. Most students without tutorin
 `FitGlm` predicts each student's probability of passing twice, keeping prior attainment fixed. It averages the
 paired differences across all 200 students. The treatment coefficient alone describes a conditional log odds ratio.
 
+[Run the TutoringEffect sample](../../samples/TutoringEffect/README.md) in C# or F# to check the estimate and its interval.
+
 ## C#
 
 ```csharp

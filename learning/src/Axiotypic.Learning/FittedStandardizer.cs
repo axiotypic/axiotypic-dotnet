@@ -93,26 +93,45 @@ public sealed class FittedStandardizer
 
             for (var j = 0; j < FeatureCount; j++)
             {
-                var x = features[row, j];
-                if (_inputScaling is not null)
-                {
-                    x *= _inputScaling.Multipliers[j];
-                }
-
-                var remainder = _meanRemainders?[j] ?? 0;
-                var delta = (x - _means[j]) - remainder;
-                // Subtracting finite numbers of opposite signs can overflow before scaling.
-                var result = double.IsFinite(delta)
-                    ? delta / _scales[j]
-                    : 2 * (((x * 0.5) - (_means[j] * 0.5) - (remainder * 0.5)) / _scales[j]);
-                if (!double.IsFinite(result))
-                {
-                    throw new OverflowException($"Standardized value at row {row}, column {j} is outside the finite double range.");
-                }
-
-                output[j] = result;
+                output[j] = TransformValue(features[row, j], row, j);
             }
         }
+    }
+
+    // The frame adapter has already filled and checked the column. Avoid a second array and one tensor slice per row.
+    internal void TransformColumn(Span<double> values, string name)
+    {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(FeatureCount, 1);
+        for (var row = 0; row < values.Length; row++)
+        {
+            values[row] = TransformValue(values[row], row, 0, name);
+        }
+    }
+
+    private double TransformValue(double x, int row, int column, string? name = null)
+    {
+        if (_inputScaling is not null)
+        {
+            x *= _inputScaling.Multipliers[column];
+        }
+
+        var remainder = _meanRemainders?[column] ?? 0;
+        var delta = (x - _means[column]) - remainder;
+        // Subtracting finite numbers of opposite signs can overflow before scaling.
+        var result = double.IsFinite(delta)
+            ? delta / _scales[column]
+            : 2 * (((x * 0.5) - (_means[column] * 0.5) - (remainder * 0.5)) / _scales[column]);
+        if (!double.IsFinite(result))
+        {
+            if (name is not null)
+            {
+                throw new OverflowException($"Standardized value of '{name}' at row {row} is outside the finite double range.");
+            }
+
+            throw new OverflowException($"Standardized value at row {row}, column {column} is outside the finite double range.");
+        }
+
+        return result;
     }
 
     private int OutputLength(in ReadOnlyTensorSpan<double> features) =>

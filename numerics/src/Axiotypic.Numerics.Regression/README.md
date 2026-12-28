@@ -20,7 +20,8 @@ or `FitPoisson` for iteration controls. An indexed contrast returns a `MarginalE
 and interval. Its degrees of freedom are absent for a normal reference. `WaldTestResult` has denominator degrees
 of freedom only for an F reference.
 
-For varying intercepts or slopes, see [mixed-effects models](#fit-a-mixed-effects-model).
+To see the estimates, [print the fit](#print-a-fit). For varying intercepts or slopes, see [mixed-effects
+models](#fit-a-mixed-effects-model).
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -72,6 +73,64 @@ var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFit
 
 The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
 Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+
+## Print a fit
+
+`Console.WriteLine(fit)` writes the coefficients with their standard errors, tests and 95% intervals:
+
+```csharp
+var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
+var scores = Series.Create([-2d, 1, 3, 6, 14, 2, -4, 9, 11, -9], name: "score");
+var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages)).GetFitOrThrow();
+Console.WriteLine(line);
+```
+
+```fsharp
+let line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + Effect ages)).GetFitOrThrow()
+Console.WriteLine line
+```
+
+```text
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term       Estimate  Std. error  Statistic  df    p-value     Lower    Upper
+---------  --------  ----------  ---------  --  ---------  --------  -------
+Intercept    1.9697    0.634876    3.10249   8  0.0146105  0.505671  3.43372
+age         2.26061    0.217761    10.3812   8   < 0.0001   1.75845  2.76276
+
+10 rows, 8 residual degrees of freedom.
+Lower and Upper are the limits of a 95% confidence interval.
+Tests use a t distribution with 8 degrees of freedom (df).
+Standard errors: usual, which assume independent rows and the variance of the model.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+- **Other errors.** Print the result of [`WithErrors`](#choose-standard-errors) for the same table with other standard
+  errors. The notes name the method.
+- **Mixed-effects fits.** A second table has the standard deviations between groups. A Gaussian fit shows its
+  [Satterthwaite tests](#small-sample-inference). The first print prepares them, which can take time for a large fit. A
+  fit of counts has only estimates and standard errors, because the library has no tests for it. A warning says if the
+  fit is singular.
+- **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
+  the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates and
+  the reason.
+- **Fits from a file.** A [loaded fit](#save-and-load-a-fit) prints the same text. `WithErrors` needs the training rows,
+  so fit the model again to use it.
+- **A narrow terminal.** To fit the table to the terminal, write it with `ConsoleContentWriter` from
+  [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
+  Long terms wrap. If that is not enough, it leaves out columns from the middle and says how many.
+
+Each type has `ToContent`, so any writer of that package can write it. To change the digits or the culture, pass options:
+
+```csharp
+using Axiotypic.Content;
+
+var text = TextContentWriter.Render(line, new ContentOptions { MaxDigits = 4 });
+```
+
+```fsharp
+let text = TextContentWriter.Render(line, ContentOptions(MaxDigits = 4))
+```
 
 ## Predict on new rows
 
@@ -429,6 +488,79 @@ says how to run it.
 
 Full deviance is 0.01385 and reduced deviance is 0.39653. The joint Wald and likelihood ratio p-values are
 0.82390 and 0.82585.
+
+## Run logistic regression from an analysis plan
+
+An [analysis plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies)
+says what to estimate before anyone sees the data. `WaldLogit.Plan` adds logistic regression to a plan, with each
+setting that can change the result. `WaldLogit.Run` fits one study with those settings. This uses the `plan`, `data`
+and `request` from that section.
+
+```csharp
+plan = plan.WithMethod(WaldLogit.Plan("wald", new CountFitOptions(), 0.95, "B-A-at-12"));
+
+var bound = plan.Bind(data, request);
+var result = WaldLogit.Run(bound, "wald");
+var run = bound.StartRun();
+run.Record(result.Outcome);
+var record = run.Finish();
+
+if (record.MethodSucceeded("wald"))
+{
+    var effect = record.Effect("wald", "B-A-at-12");
+    Console.WriteLine($"{effect.Estimate} from {effect.Lower} to {effect.Upper}");
+}
+else
+{
+    Console.WriteLine(result.Outcome.Reason);
+}
+```
+
+```fsharp
+let plan = plan.WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, "B-A-at-12"))
+
+let bound = plan.Bind(data, request)
+let result = WaldLogit.Run(bound, "wald")
+let run = bound.StartRun()
+run.Record result.Outcome
+let record = run.Finish()
+
+if record.MethodSucceeded "wald" then
+    let effect = record.Effect("wald", "B-A-at-12")
+    printfn $"{effect.Estimate} from {effect.Lower} to {effect.Upper}"
+else
+    printfn $"{result.Outcome.Reason}"
+```
+
+Each estimate is a log odds ratio. Its interval is the estimate plus and minus a quantile of the standard normal
+distribution times the standard error. The standard error is the detail `standardError` of the effect. The interval is
+an approximation, and it can be poor if there are few successes or few failures.
+
+**A study can pass the check of the plan and still have no estimate.** The check asks only whether the rows determine
+the estimand. The fit needs a value for every coefficient. A study with no rows in group C can still compare A with B,
+but it says nothing about C, so the fit refuses it. Another method of the plan can still run. `Outcome` has one of
+these values:
+
+| `Outcome.Status` | Cause | `Fit` |
+| --- | --- | --- |
+| `Succeeded` | The study has an estimate for each estimand. | The fit |
+| `Failed` | The study has no fit. `Outcome.Reason` says why. | The rejection, or null if a row has no trials |
+| `Blocked` | The check of the plan blocked the method. | Null |
+| `Canceled` | The caller canceled the token. | Null |
+
+If the fit was tried, `Outcome.Details` has the number of `iterations`, and a `fitStatus` that is the name of a
+`FitStatus`.
+
+`Run` throws `NotSupportedException` if the plan has a version or a setting of the method that this library does not
+know. A later version of the library can write such a plan. The kind of the method is `WaldLogit.Kind`, and its version
+is 1. It has these settings:
+
+| Setting | Value |
+| --- | --- |
+| `level` | The level of each interval, between 0 and 1 |
+| `maxIterations` | `CountFitOptions.MaxIterations` |
+| `tolerance` | `CountFitOptions.Tolerance` |
+| `rankTolerance` | `CountFitOptions.RankTolerance`, left out if it is null |
 
 ## Fit Poisson regression
 

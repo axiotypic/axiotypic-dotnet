@@ -39,6 +39,17 @@ public class GalleryTests
     }
 
     [Fact]
+    public void BoxPlots()
+    {
+        string[] routes = ["North", "South", "North", "South", "North", "South", "North", "South", "North"];
+        int[] minutes = [2, 3, 3, 5, 4, 7, 5, 9, 14];
+        var panel = Plots.BoxPlot(routes, minutes).WithY(Axis.Linear().WithTitle("Wait (min)"));
+        var figure = Figure.Single(panel).WithTitle("Waiting times by route");
+
+        Compare("boxes", figure, Gallery.boxes());
+    }
+
+    [Fact]
     public void UtcAxis()
     {
         var dates = new[]
@@ -53,6 +64,20 @@ public class GalleryTests
 
         Compare("utc", figure, Gallery.utc());
         Assert.Contains("Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ecdf()
+    {
+        var layer = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings").WithTitle("Readings");
+        var panel = Panel.Create(layer)
+            .WithX(Axis.Linear(new Range<int>(0, 5)).WithTitle("Value"))
+            .WithY(Axis.Linear().WithTitle("Cumulative probability"));
+        var figure = Figure.Single(panel).WithTitle("Observed values");
+
+        Compare("ecdf", figure, Gallery.ecdf());
+        Assert.Contains("Readings (empirical cumulative distribution), 6 observations, 3 jumps.",
+            figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -17,6 +17,10 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let ecdf (values: 'T array) : Layer = Mark.Ecdf<'T>(values)
+
+    let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)
+
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Points(x, y)
 
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Line(x, y)
@@ -40,6 +44,15 @@ module Mark =
         Mark.Histogram(values, bins, scale, missing)
 
     let counts (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
+
+    let boxPlot (values: 'T array) : Layer = Mark.BoxPlot values
+
+    let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.BoxPlot(values, missing)
+
+    let boxPlotBy (categories: 'Key array) (values: 'T array) : Layer = Mark.BoxPlot(categories, values)
+
+    let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Layer =
+        Mark.BoxPlot(categories, values, missing)
 
     let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
 
