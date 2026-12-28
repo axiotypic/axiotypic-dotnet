@@ -1,0 +1,191 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Runtime.CompilerServices;
+
+namespace Axiotypic.Content;
+
+/// <summary>How to turn values into content: the culture, the limits, and formatters for some types.</summary>
+public sealed record ContentOptions
+{
+    /// <summary>The invariant culture, no formatters, 20 rows and 6 digits.</summary>
+    public static ContentOptions Default { get; } = new();
+
+    /// <summary>
+    /// The culture for numbers and dates. The default is the invariant culture. A provider that lacks one kind of format, such as
+    /// a <see cref="NumberFormatInfo"/>, uses the invariant one for that kind and never the culture of the machine.
+    /// </summary>
+    public IFormatProvider FormatProvider
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = CultureInfo.InvariantCulture;
+
+    /// <summary>The formatters to ask before a value describes itself.</summary>
+    public ContentFormatters Formatters
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            field = value;
+        }
+    } = ContentFormatters.Empty;
+
+    /// <summary>
+    /// The most rows to show of a value that can have any number, such as a data frame. The default is 20, and
+    /// <see langword="null"/> removes the limit. It does not apply to a table that a caller builds.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number is less than 1.</exception>
+    public int? MaxRows
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value ?? 1, 1, nameof(value));
+            field = value;
+        }
+    } = 20;
+
+    /// <summary>
+    /// The most significant digits to show of a floating-point number in a table, if its column has no format. Digits before the
+    /// decimal point always stay, up to 1E+15. The table has a note if this changed a number. The default is 6, and
+    /// <see langword="null"/> removes the limit. A number inside a sentence keeps its digits, because a sentence has no place for
+    /// the note.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number is less than 1.</exception>
+    public int? MaxDigits
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value ?? 1, 1, nameof(value));
+            field = value;
+        }
+    } = 6;
+
+#pragma warning disable CA1822 // A caller reads the culture of these options, so the calls belong to an instance.
+    /// <summary>Makes plain text.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The text.</returns>
+    public RichText Text(string text) => text;
+
+    /// <summary>Makes text from an interpolated string, with its values in the culture of these options.</summary>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <returns>The text.</returns>
+    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    public RichText Text([InterpolatedStringHandlerArgument("")] OptionsTextHandler text) => text.ToText();
+#pragma warning restore CA1822
+
+    /// <summary>Does the same as <see cref="Text(OptionsTextHandler)"/> for F#, which has no interpolated string handlers.</summary>
+    /// <param name="text">The interpolated string. A <see cref="RichText"/> in it keeps its style.</param>
+    /// <returns>The text.</returns>
+    /// <exception cref="ArgumentException">The content of a value is more than one paragraph.</exception>
+    /// <exception cref="FormatException">The format of the string is not valid. A compiler never makes such a string.</exception>
+    public RichText Format(FormattableString text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return RichText.Join(CompositeText.Parse(text, this).SelectMany(part => part.Text.Runs));
+    }
+
+    /// <summary>
+    /// Finds the content of a value. It asks the <see cref="Formatters"/> first, the last one added before the others. Then it
+    /// takes content, a block or an <see cref="IContentSource"/>, then text, a number or a date, and then
+    /// <see cref="object.ToString"/>. It never lists the properties of a type that it does not know.
+    /// </summary>
+    /// <param name="value">The value. A <see langword="null"/> has no content.</param>
+    /// <returns>The content.</returns>
+    public RichContent GetContent(object? value) =>
+        value is { } && TryDescribe(value, out var content) ? content : GetText(value);
+
+    /// <summary>The content of a value that is only text. A string has a line for each of its own, and none is lost.</summary>
+    internal RichContent GetText(object? value)
+    {
+        if (value is null)
+        {
+            return RichContent.Empty;
+        }
+
+        if (value is RichText styled)
+        {
+            return RichContent.Create(new ParagraphBlock(styled));
+        }
+
+        var text = ValueText.Of(value, null, FormatProvider);
+        if (value is string)
+        {
+            return RichContent.Create(new ParagraphBlock([.. LineBreaks.Split(text).Select(RichText.FromString)]));
+        }
+
+        // Several lines are probably columns or a list, so keep them in place.
+        text = LineBreaks.TrimLast(text);
+        return RichContent.Create(text.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(text) : new ParagraphBlock(RichText.FromString(text)));
+    }
+
+    /// <summary>Finds the content of a value that is more than text: from a formatter, or because the value is content.</summary>
+    internal bool TryDescribe(object value, out RichContent content)
+    {
+        if (Formatters.TryFormat(value, this, out var formatted))
+        {
+            content = formatted;
+            return true;
+        }
+
+        content = value switch
+        {
+            RichContent own => own,
+            Block block => RichContent.Create(block),
+            IContentSource source => source.ToContent(this)
+                ?? throw new InvalidOperationException($"{value.GetType()} gave no content."),
+            _ => RichContent.Empty,
+        };
+        return value is RichContent or Block or IContentSource;
+    }
+
+    /// <summary>A value inside a line of text, with spaces if it is shorter than the width that the caller gave.</summary>
+    internal RichText InLine(object? value, int alignment, string? format)
+    {
+        var text = InLine(value, format);
+        if (alignment is 0)
+        {
+            return text;
+        }
+
+        // The width comes from the caller's own string, and .NET sets no limit on it either.
+        var spaces = new string(' ', (int)Math.Max(0, Math.Abs((long)alignment) - text.Runs.Sum(run => run.Text.Length)));
+        return alignment > 0 ? spaces + text : text + spaces;
+    }
+
+    /// <summary>A value in a cell. A floating-point number without a format follows <see cref="MaxDigits"/>.</summary>
+    internal RichText Cell(object? value, string? format, bool showsTime, out bool lostDigits)
+    {
+        lostDigits = false;
+        if (value is not (double or float or Half or DateTime) || !string.IsNullOrEmpty(format))
+        {
+            return InLine(value, format);
+        }
+
+        return TryDescribe(value, out var content) ? Line(value, content)
+            : value is DateTime date ? ValueText.Date(date, FormatProvider, showsTime)
+            : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits);
+    }
+
+    private RichText InLine(object? value, string? format) =>
+        // The format is the caller's choice for this one value, so it comes before a formatter for the type.
+        value is { } && (value is not IFormattable || string.IsNullOrEmpty(format)) && TryDescribe(value, out var content)
+            ? Line(value, content)
+            : value as RichText ?? ValueText.Of(value, format, FormatProvider);
+
+    private static RichText Line(object value, RichContent content) => content.Blocks switch
+    {
+        [] => RichText.Empty,
+        [ParagraphBlock { Lines: [var line] }] => line,
+        _ => throw new ArgumentException(
+            $"The content of {value.GetType()} does not fit in a line of text. Call Write with the value instead.", nameof(value)),
+    };
+}
