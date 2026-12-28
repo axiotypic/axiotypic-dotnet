@@ -114,9 +114,9 @@ place of $A$.
 | @halekoh2014 [equation 26] print $W = 2 I^{-1}$. | $W = I^{-1}$ | This looks like a misprint. Item 7 of the same list calculates $2 I$. @alnosaier2026 [section 2] and pbkrtest, the R package of the first paper, agree with the code. |
 | @halekoh2014 [appendix A.2] print $\rho$ with a factor of $1/2$. | The factor is $1/q$. | This looks like a misprint. Items (e) to (g) of appendix A.1 give $1/q$, and so does pbkrtest. |
 | @alnosaier2026 [section 2] use $C_A$ in place of $C$ in the definition of $H$. | $H$ uses $C$. | The code follows @halekoh2014 [appendix A.1, item 11]. |
-| @halekoh2014 [appendix A.2] set $(1 - A_2 / q) / (1 - c_2 B)$ to 1 if both parts are below $10^{-11}$. | The limit is $10^{-14}$. If $1 + c_1 B$ is below $10^{-10}$, the code sets it to 0. | pbkrtest 0.5.5 has the same two limits. |
+| @halekoh2014 [appendix A.2] divide $1 - A_2 / q$ by $1 - c_2 B$. They set the result to 1 if both are below $10^{-11}$. | The limit is $10^{-14}$. If $1 + c_1 B$ is below $10^{-10}$, the code sets it to 0. | pbkrtest 0.5.5 has the same two limits. |
 | $\lambda$ has the formula in @eq-kr-match. | $\lambda = 1$ if $m$ is within 0.01 of 2 | The formula divides by $m - 2$. pbkrtest has the same rule. |
-| @halekoh2014 [section 4.2] say that $m$ can be 2 or less, and that they do not address this. | The code needs a positive $\lambda$, and an $m$ from 0.01 to $10^{15}$. Otherwise it gives an error. | The F distribution of the library takes this range. |
+| @halekoh2014 [section 4.2] say that $m$ can be 2 or less, and that they do not address this. | The code needs a positive $\lambda$, and an $m$ from 0.01 to $10^{15}$. Otherwise it gives an error. | The library can use F tests in this range only. |
 | The sources have no check for rounding errors in $W$. | The code gives an error if rounding could change the results by more than about 1%. | If the data say almost nothing about a variance or a covariance, $W$ magnifies rounding errors. |
 | @halekoh2014 [section 7] have no clear answer for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. | The code gives an error. | Not recorded in the source code. |
 
