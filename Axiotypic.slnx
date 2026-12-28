@@ -97,6 +97,7 @@
     <Project Path="learning/test/Axiotypic.Learning.Explainability.Tests/Axiotypic.Learning.Explainability.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Explainability.Plot.Tests/Axiotypic.Learning.Explainability.Plot.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Modeling.Tests/Axiotypic.Learning.Modeling.Tests.csproj" />
+    <Project Path="learning/test/Axiotypic.Learning.Samples.Tests/Axiotypic.Learning.Samples.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.Bayesian.Tests/Axiotypic.Learning.Bayesian.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.MLNet.Tests/Axiotypic.Learning.MLNet.Tests.csproj" />
     <Project Path="learning/test/Axiotypic.Learning.GaussianProcesses.Tests/Axiotypic.Learning.GaussianProcesses.Tests.csproj" />
