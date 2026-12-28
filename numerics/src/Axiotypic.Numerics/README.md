@@ -1347,6 +1347,49 @@ a uniform draw.
 Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
 those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
 
+### Fixed totals and groups
+
+`MultinomialDistribution` divides a fixed number of trials among mutually exclusive categories. The constructor
+accepts finite probabilities from zero to one with sum within 10⁻¹² of one. It snapshots and normalizes them.
+Use `FromWeights` to normalize arbitrary finite nonnegative weights, such as independent Poisson rates given the
+total count. At least one weight must be positive. A positive normalized weight too small to represent is an error.
+
+```csharp
+var counts = MultinomialDistribution.FromWeights(7, [2, 3]);
+var mass = counts.Probability([3, 4]);       // 0.290304
+var sample = new MultinomialDistribution(50, [0.04, 0.12, 0.84]);
+var firstTwo = sample.Marginal([0, 1]);    // Binomial with 50 trials and probability 0.16
+var pair = sample.Conditional(8, [1, 0]);  // Given 8 in these categories, in the requested order
+var expected = pair.Mean(0);                // 6
+var covariance = sample.Covariance(0, 1);   // -0.24
+```
+
+The conditional law needs a possible subtotal and a positive probability for the selected categories.
+`Covariance(i, i)` gives the variance. A zero count in a category of probability zero contributes a factor of
+one. A positive count there, a negative count or a wrong total has probability zero and log probability minus
+infinity. A wrong vector length is an argument error. `LogProbability` adds conditional binomial log masses,
+so a positive mass can retain a finite logarithm even when `Probability` underflows.
+
+`ProductMultinomialDistribution` fixes a separate total for each independent group. It concatenates the groups
+in input order. `GroupStarts` gives their positions even when they have different widths or zero trials.
+
+```fsharp
+open System
+open Axiotypic.Numerics.Distributions
+
+let a = MultinomialDistribution.FromWeights(30, ReadOnlySpan [| 2.; 28. |])
+let b = MultinomialDistribution.FromWeights(20, ReadOnlySpan [| 6.; 14. |])
+let groups = ProductMultinomialDistribution(a, b)
+let covariance = groups.Covariance(0, 2) // 0, with means 2 and 6 as before
+let cells = groups.SampleByGroup(seed = 42UL, run = 5L, firstJob = 16L)
+```
+
+`Sample(rng)` draws from a caller-owned stream. Within a group, the largest category takes the remainder
+(first in a tie). The others use conditional binomial draws in input order. `SampleByGroup` gives each group a
+separate `PhiloxStreams.Create` stream with operation `NumericsMultinomial` (514), the supplied seed and run,
+and job `firstJob + group index`. Empty groups reserve their job. Record the stream scheme, arguments, category
+order and group order. Use different runs or disjoint job ranges to keep replicate draws independent.
+
 ### Priors for correlation matrices
 
 `LkjCorrelationDistribution` is a prior for a correlation matrix, from Lewandowski, Kurowicka and Joe (2009). Its

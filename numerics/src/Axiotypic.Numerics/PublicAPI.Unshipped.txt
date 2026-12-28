@@ -505,6 +505,32 @@ Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(int count, Axiotypi
 Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(System.Numerics.Tensors.TensorSpan<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
 Axiotypic.Numerics.Distributions.DiscreteDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
 Axiotypic.Numerics.Distributions.LkjCorrelationDistribution.SampleFactor(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng, System.Numerics.Tensors.TensorSpan<double> destination) -> void
+Axiotypic.Numerics.Distributions.MultinomialDistribution
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Conditional(int subtotal, System.ReadOnlySpan<int> categories) -> Axiotypic.Numerics.Distributions.MultinomialDistribution!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Covariance(int first, int second) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.LogProbability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Marginal(int category) -> Axiotypic.Numerics.Distributions.BinomialDistribution!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Marginal(System.ReadOnlySpan<int> categories) -> Axiotypic.Numerics.Distributions.BinomialDistribution!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Mean(int category) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.MultinomialDistribution(int trials, System.ReadOnlySpan<double> probabilities) -> void
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Probabilities.get -> System.ReadOnlySpan<double>
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Probability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int[]!
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
+Axiotypic.Numerics.Distributions.MultinomialDistribution.Trials.get -> int
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.CategoryCount.get -> int
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Covariance(int first, int second) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Groups.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.Distributions.MultinomialDistribution!>!
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.GroupStarts.get -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.LogProbability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Marginal(int category) -> Axiotypic.Numerics.Distributions.BinomialDistribution!
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Mean(int category) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Probability(System.ReadOnlySpan<int> counts) -> double
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.ProductMultinomialDistribution(params Axiotypic.Numerics.Distributions.MultinomialDistribution![]! groups) -> void
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int[]!
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.Sample(System.Span<int> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
+Axiotypic.Numerics.Distributions.ProductMultinomialDistribution.SampleByGroup(ulong seed, long run = 0, long firstJob = 0) -> int[]!
 Axiotypic.Numerics.DuplicateRetention
 Axiotypic.Numerics.DuplicateRetention.First = 0 -> Axiotypic.Numerics.DuplicateRetention
 Axiotypic.Numerics.DuplicateRetention.Last = 1 -> Axiotypic.Numerics.DuplicateRetention
@@ -696,6 +722,7 @@ Axiotypic.Numerics.Missing.Propagate = 0 -> Axiotypic.Numerics.Missing
 Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.MissingPlacement.First = 0 -> Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.MissingPlacement.Last = 1 -> Axiotypic.Numerics.MissingPlacement
+Axiotypic.Numerics.RandomNumbers.RandomStreamOperation.NumericsMultinomial = 514 -> Axiotypic.Numerics.RandomNumbers.RandomStreamOperation
 Axiotypic.Numerics.ReadOnlyDataFrame.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.ReadOnlySeries.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.RandomNumbers.IRandomSource
@@ -892,6 +919,7 @@ static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.I
 static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, System.ReadOnlySpan<int> indices) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.WithColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnExpression! expression) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.WithColumn<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.IReadOnlySeries<T>! column) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.Distributions.MultinomialDistribution.FromWeights(int trials, System.ReadOnlySpan<double> weights) -> Axiotypic.Numerics.Distributions.MultinomialDistribution!
 static Axiotypic.Numerics.FrameColumnExtensions.Ascending(this Axiotypic.Numerics.ColumnRef! column, Axiotypic.Numerics.MissingPlacement missing) -> Axiotypic.Numerics.RowSort!
 static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<T, TResult>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.ColumnRef<TResult>! destination) -> Axiotypic.Numerics.ColumnExpression!
 static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<T>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<decimal>>! destination) -> Axiotypic.Numerics.ColumnExpression!
