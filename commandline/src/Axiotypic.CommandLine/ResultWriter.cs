@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Immutable;
 using System.CommandLine;
 using System.Globalization;
 using System.Text;
@@ -15,8 +16,7 @@ namespace Axiotypic.CommandLine;
 /// <remarks>
 /// <para>A command supports the formats that are set here.</para>
 /// <para>
-/// The whole result is made first and then written in one piece. If making it fails, nothing is written. A
-/// <see cref="TableWriter"/> of the tool's own writes to the output itself, so it must keep to this rule by itself.
+/// The whole result is made first and then written in one piece. If making it fails, nothing is written.
 /// </para>
 /// </remarks>
 public sealed class ResultWriter<T>
@@ -32,12 +32,6 @@ public sealed class ResultWriter<T>
     /// </remarks>
     public Func<T, ContentOptions, RichContent>? Content { get; init; }
 
-    /// <summary>Writes the result as lines of text, in place of <see cref="Content"/> if both are set.</summary>
-    public Action<T, LineWriter>? Text { get; init; }
-
-    /// <summary>Makes a table of the result.</summary>
-    public Func<T, Table>? Table { get; init; }
-
     /// <summary>
     /// The type information for <see cref="JsonSerializer"/>. The writer supplies the encoding and line ending.
     /// For legacy encodings, the library escapes non-ASCII characters in the JSON.
@@ -45,8 +39,8 @@ public sealed class ResultWriter<T>
     public JsonTypeInfo<T>? Json { get; init; }
 
     /// <summary>
-    /// The culture for numbers and dates in content, text and tables. The default is the invariant culture. It is the current culture
-    /// while <see cref="Content"/>, <see cref="Text"/>, <see cref="Table"/> and <see cref="TableWriter"/> run.
+    /// The culture for numbers and dates. The default is the invariant culture. It is the current culture while
+    /// <see cref="Content"/> and <see cref="TableWriter"/> run.
     /// </summary>
     public CultureInfo Culture
     {
@@ -59,13 +53,14 @@ public sealed class ResultWriter<T>
     } = CultureInfo.InvariantCulture;
 
     /// <summary>
-    /// Writes a table in place of this library, for example with borders. It gets the table and the writer for the output.
+    /// Writes each table in text output, for example with borders. The table has its control characters escaped for
+    /// display. Write to the supplied buffer, ending the last row with a line break. Markdown and HTML use their own layout.
     /// </summary>
-    public Action<Table, TextWriter>? TableWriter { get; init; }
+    public Action<TableBlock, TextWriter>? TableWriter { get; init; }
 
     /// <summary>
-    /// The target width in terminal cells. By default the writer leaves one cell free on the terminal and sets no limit
-    /// for redirected output. It never narrows a column below ten cells or wraps the title, notes or empty message.
+    /// The target width of a text table in terminal cells. By default the writer leaves one cell free on the terminal and sets no limit
+    /// for redirected output. A custom <see cref="TableWriter"/> chooses its own width.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not positive.</exception>
     public int? TableWidth
@@ -143,11 +138,6 @@ public sealed class ResultWriter<T>
             var text = format == OutputFormat.Json
                 ? JsonText.Make(result, Json!, output)
                 : Show(result, format, output, terminal, figures, cancellationToken);
-            if (text is null)
-            {
-                return;
-            }
-
             cancellationToken.ThrowIfCancellationRequested();
             await output.WriteAsync(text.AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
@@ -160,38 +150,17 @@ public sealed class ResultWriter<T>
     }
 
     /// <summary>
-    /// Formats the result, and adds the temporary directory of saved figures to <paramref name="figures"/>. The result is
-    /// <see langword="null"/> if the tool's own table writer has written it.
+    /// Formats the result and records the temporary directories of saved figures.
     /// </summary>
-    private string? Show(
+    private string Show(
         T result, OutputFormat format, TextWriter output, TerminalSettings? terminal, List<string> figures, CancellationToken cancellationToken)
     {
         var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = Culture;
         try
         {
-            if (format == OutputFormat.Table && TableWriter is { } own)
-            {
-                var table = EncodedTable.Of(Table!(result), output.Encoding);
-                cancellationToken.ThrowIfCancellationRequested();
-                own(table, output);
-                return null;
-            }
-
             using var lines = new Buffer(Culture, output.Encoding) { NewLine = output.NewLine };
-            if (format == OutputFormat.Text && Text is { } write)
-            {
-                write(result, new LineWriter(lines, output.Encoding));
-            }
-            else if (format == OutputFormat.Table)
-            {
-                EncodedTable.Of(Table!(result), output.Encoding).WriteTo(lines, TableWidth ?? (terminal ?? TerminalSettings.For(output)).Width);
-            }
-            else
-            {
-                WriteContent(result, format, lines, terminal ?? TerminalSettings.For(output), figures, cancellationToken);
-            }
-
+            WriteContent(result, format, lines, terminal ?? TerminalSettings.For(output), figures, cancellationToken);
             return lines.ToString();
         }
         finally
@@ -213,11 +182,43 @@ public sealed class ResultWriter<T>
         cancellationToken.ThrowIfCancellationRequested();
         using var writer = CreateWriter();
 
-        foreach (var block in content.Blocks)
+        Write(content);
+
+        void Write(RichContent part)
         {
-            // At a terminal a figure can create a file before the buffer reaches the output.
-            cancellationToken.ThrowIfCancellationRequested();
-            writer.WriteBlock(block);
+            foreach (var block in part.Blocks)
+            {
+                // At a terminal a figure can create a file before the buffer reaches the output.
+                cancellationToken.ThrowIfCancellationRequested();
+                if (format == OutputFormat.Text && block is RawBlock raw)
+                {
+                    Write(raw.Otherwise);
+                }
+                else if (format == OutputFormat.Text && block is TableBlock table && (TableWriter is not null || TableWidth.HasValue))
+                {
+                    WriteTable(table);
+                }
+                else
+                {
+                    writer.WriteBlock(block);
+                }
+            }
+        }
+
+        void WriteTable(TableBlock table)
+        {
+            // A zero-line paragraph lets the console writer put its usual gap before and after the table.
+            writer.WriteBlock(new ParagraphBlock(ImmutableArray<RichText>.Empty));
+            if (TableWriter is { } own)
+            {
+                var displayed = ForDisplay(table, terminal.Encoding ?? lines.Encoding);
+                cancellationToken.ThrowIfCancellationRequested();
+                own(displayed, lines);
+            }
+            else
+            {
+                new TextLayout(lines, options, terminal with { Width = TableWidth }).WriteBlock(table);
+            }
         }
 
         ContentWriter CreateWriter()
@@ -249,20 +250,23 @@ public sealed class ResultWriter<T>
         }
     }
 
-    private bool IsSet(OutputFormat format)
+    private static TableBlock ForDisplay(TableBlock table, Encoding encoding)
     {
-        if (format == OutputFormat.Text)
-        {
-            return Text is not null || Content is not null;
-        }
+        RichText Show(RichText text) => RichText.Join(text.Runs.Select(run => run with { Text = DisplayText.Of(run, encoding) }));
 
-        if (format == OutputFormat.Table)
+        return new TableBlock(table.Columns.Select(column => column with { Text = Show(column.Text) }),
+            table.Rows.Select(row => row.Select(Show)))
         {
-            return Table is not null;
-        }
-
-        return format == OutputFormat.Json ? Json is not null : Content is not null;
+            Title = table.Title is { } title ? Show(title) : null,
+            EmptyText = table.EmptyText is { } empty ? Show(empty) : null,
+            Notes = [.. table.Notes.Select(Show)],
+            Omitted = table.Omitted,
+            RoundedDigits = table.RoundedDigits,
+            CanDropColumns = table.CanDropColumns,
+        };
     }
+
+    private bool IsSet(OutputFormat format) => format == OutputFormat.Json ? Json is not null : Content is not null;
 
     /// <summary>Removes saved figures after another error, which is the one that the caller must see.</summary>
     private static void Delete(string directory)
