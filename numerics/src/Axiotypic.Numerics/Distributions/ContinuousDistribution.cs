@@ -12,8 +12,8 @@ namespace Axiotypic.Numerics.Distributions;
 /// A continuous probability distribution. Each instance is immutable, so it can be reused and shared between threads.
 /// </summary>
 /// <remarks>
-/// Each tail is calculated directly, so a small probability keeps its precision. Use <see cref="UpperProbability"/>
-/// and not 1 - <see cref="CumulativeProbability"/>, which loses it. A NaN argument or probability gives NaN.
+/// Use <see cref="UpperProbability"/> for a small upper tail. Subtracting <see cref="CumulativeProbability"/> from
+/// one can lose all its digits. A NaN value or quantile probability gives NaN. An interval level must be finite.
 /// </remarks>
 public abstract class ContinuousDistribution
 {
@@ -133,9 +133,8 @@ public abstract class ContinuousDistribution
 
     /// <summary>Gets the probability of a value between <paramref name="lower"/> and <paramref name="upper"/>.</summary>
     /// <remarks>
-    /// This subtracts the smaller tails, so a small probability far from the center keeps the digits that a difference
-    /// of two values of <see cref="CumulativeProbability"/> loses. If the two arguments are so close that their tails
-    /// nearly cancel, few digits are left. The density times the difference of the arguments is then more precise.
+    /// In either tail this avoids subtracting probabilities close to one. If the ends are very close together, even
+    /// the smaller tails can nearly cancel. The exponential distribution calculates the probability directly.
     /// </remarks>
     /// <param name="lower">The lower value, which can be negative infinity.</param>
     /// <param name="upper">The upper value, which can be positive infinity.</param>
@@ -154,14 +153,7 @@ public abstract class ContinuousDistribution
             return double.NaN;
         }
 
-        var below = GetTails(lower, 1.0);
-        var above = GetTails(upper, 1.0);
-        var probability = below.Upper < below.Lower ? below.Upper - above.Upper
-            : above.Lower < above.Upper ? above.Lower - below.Lower
-            : 1.0 - below.Lower - above.Upper;
-
-        // The rounding of two equal tails can differ by a unit in the last place.
-        return Math.Max(probability, 0.0);
+        return lower == upper ? 0.0 : GetProbabilityBetween(lower, upper);
     }
 
     /// <summary>
@@ -254,6 +246,19 @@ public abstract class ContinuousDistribution
     /// a tail too small for a normal number into range with all its digits.
     /// </summary>
     private protected abstract (double Lower, double Upper) GetTails(double x, double whole);
+
+    /// <summary>Gets the probability between two distinct, ordered values.</summary>
+    private protected virtual double GetProbabilityBetween(double lower, double upper)
+    {
+        var below = GetTails(lower, 1.0);
+        var above = GetTails(upper, 1.0);
+        var probability = below.Upper < below.Lower ? below.Upper - above.Upper
+            : above.Lower < above.Upper ? above.Lower - below.Lower
+            : 1.0 - below.Lower - above.Upper;
+
+        // Rounding can reverse two nearly equal tails.
+        return Math.Max(probability, 0.0);
+    }
 
     /// <summary>Gets the value with a probability from 0 to 0.5 in one tail.</summary>
     private protected abstract double GetQuantile(double probability, bool upper);

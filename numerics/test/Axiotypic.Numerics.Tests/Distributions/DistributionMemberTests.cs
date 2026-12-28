@@ -125,6 +125,20 @@ public sealed class DistributionMemberTests
     }
 
     [Fact]
+    public void ProbabilityBetween_ExponentialRetainsNarrowIntervalsInEitherTail()
+    {
+        var exponential = new ExponentialDistribution(2);
+
+        // The density changes by less than 4e-14 across each interval.
+        foreach (var lower in new[] { 0.25, 1.0, 100.0 })
+        {
+            var upper = Math.BitIncrement(lower);
+            var expected = 2.0 * Math.Exp(-2.0 * lower) * (upper - lower);
+            AssertRelative(expected, exponential.ProbabilityBetween(lower, upper), 4e-14);
+        }
+    }
+
+    [Fact]
     public void ProbabilityBetween_MatchesClosedForms()
     {
         var uniform = new BetaDistribution(1, 1);
