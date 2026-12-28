@@ -312,7 +312,7 @@ public sealed class Figure : IContentSource
     /// <summary>Describes the figure as an image with its title, its description and the tables behind its layers.</summary>
     /// <remarks>
     /// <para>
-    /// The image is the one that <see cref="WriteSvg"/> writes, so its tick labels are invariant. For another size, style or
+    /// The image is the one that <see cref="WriteSvg(Stream)"/> writes, so its tick labels are invariant. For another size, style or
     /// culture, write the result of <see cref="Layout(SizeD, TextStyle, CultureInfo)"/> instead. The description is the one from
     /// <see cref="WithDescription"/>, or else <see cref="PreparedFigure.Summary"/>.
     /// </para>

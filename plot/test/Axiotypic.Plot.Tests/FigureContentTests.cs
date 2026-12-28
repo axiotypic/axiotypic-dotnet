@@ -129,6 +129,30 @@ public partial class FigureContentTests
     }
 
     [Fact]
+    public void ATerminalSavesAPageWithTheFigureAndItsTables()
+    {
+        var directory = Directory.CreateTempSubdirectory("axiotypic-plot-");
+        try
+        {
+            using var output = new StringWriter();
+            using (var page = new ConsoleContentWriter(output) { Files = SavedFiles.Always, FileDirectory = directory.FullName })
+            {
+                page.Write(Figure.Single(Plots.BoxPlot([1.0, 2, 3])).WithTitle("Doses"));
+            }
+
+            var file = Assert.Single(directory.GetFiles());
+            Assert.Contains(file.FullName, output.ToString(), StringComparison.Ordinal);
+            var html = File.ReadAllText(file.FullName);
+            Assert.Contains("data:image/svg+xml;base64,", html, StringComparison.Ordinal);
+            Assert.Contains("median", html, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void MarkdownLinksToAFileThatExists()
     {
         var directory = Directory.CreateTempSubdirectory("axiotypic-plot-");

@@ -478,7 +478,7 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 Add [Axiotypic.Content][content] to write a figure, a panel or a layout with text and tables around it. Each writer takes
 the same calls. HTML holds each figure in an `img` element of its own, so it needs no `idPrefix`. Markdown links to an SVG
-file in the directory of `Images`.
+file in the directory of `Images`. At a terminal, `ConsoleContentWriter` saves a page with the figure and shows its path.
 
 ```csharp
 using Axiotypic.Content;
