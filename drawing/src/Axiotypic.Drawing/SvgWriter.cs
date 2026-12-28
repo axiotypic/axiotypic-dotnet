@@ -31,7 +31,8 @@ namespace Axiotypic.Drawing;
 /// </para>
 /// <para>
 /// Two files can use the same identifiers. To show both on one web page, give each its own <c>img</c> element, and
-/// describe the picture in its <c>alt</c> attribute.
+/// describe the picture in its <c>alt</c> attribute. To put both inline, write each with a different
+/// <see cref="SvgOptions.IdPrefix"/>.
 /// </para>
 /// </remarks>
 public static class SvgWriter
@@ -55,7 +56,7 @@ public static class SvgWriter
     /// <summary>Writes a picture.</summary>
     /// <param name="picture">The picture to write.</param>
     /// <param name="stream">Where to write it, in UTF-8. The stream stays open.</param>
-    /// <param name="options">The title and description.</param>
+    /// <param name="options">The title, the description and the prefix of the identifiers.</param>
     /// <exception cref="InsufficientExecutionStackException">
     /// Pictures are nested too deep for the stack of the thread, which usually has room for thousands. Nothing is
     /// written.
@@ -66,7 +67,7 @@ public static class SvgWriter
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(options);
 
-        var plan = new SvgPlan(picture);
+        var plan = new SvgPlan(picture, options.IdPrefix);
         var settings = new XmlWriterSettings
         {
             Encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),

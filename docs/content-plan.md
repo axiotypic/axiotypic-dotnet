@@ -54,7 +54,7 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
   allows for characters that take two columns, wraps long values or handles a console that is not Unicode.
 - **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
   [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
-- **Types with no output.** `Console.WriteLine(frame)` prints `Axiotypic.Numerics.DataFrame`.
+- **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
 - **Two default cultures.** `SummaryTable` prints invariant numbers. `ModelRanking` and `BacktestReport` use the current
   culture.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
@@ -306,6 +306,9 @@ asks.
   own form.
 - **Missing values.** Write `NA` for a missing value, `NaN` for a number that is not one and `NULL` for a null string,
   as `SeriesValue` does. The three differ in Numerics.
+- **Value labels.** A column with value labels shows the stored values. A filter, a formula and a saved file all use
+  those, and a value need not have a label. The numbers also stay aligned. A program that wants the labels can make a
+  column of them.
 
 ## Adapt the CLI library
 
@@ -345,7 +348,7 @@ These rules of the library stay:
 
 | Type | Content |
 | --- | --- |
-| `IReadOnlyDataFrame` and series | Table, with the number of rows and columns |
+| `DataFrame`, `ReadOnlyDataFrame` and series | Table, with the number of rows and columns |
 | `DescriptiveStatistics<T>` | One row for each statistic |
 | `Figure`, `Panel` and `PlotLayout` | Image, with the description from `WithDescription`, or else `PreparedFigure.Summary` |
 | `SummaryTable`, `ModelRanking` and `CalibrationReport` | The tables and sentences that `ToString()` writes today, with warnings as callouts |
@@ -360,9 +363,11 @@ figure calls `TryPrepare`, and writes the problems as text if it has any.
 
 Four points in the libraries need attention first:
 
-- **`SeriesValue` writes every digit.** It has no method that takes a format, so a frame cannot round a column. Add an
-  internal one. Do not implement `IFormattable`. `Console.WriteLine(value)` passes the current culture to a value that
-  has it. In a test with the German culture, a type that wrote `1.234` then wrote `1,234`.
+- **`SeriesValue` writes every digit.** So a frame gives the table the number or date inside the value, through an
+  internal method. The table then rounds it, writes it in the culture of the options and applies a formatter for its
+  type, as for any other table. `SeriesValue` must not implement `IFormattable`. `Console.WriteLine(value)` passes the
+  current culture to a value that has it. In a test with the German culture, a type that wrote `1.234` then wrote
+  `1,234`.
 - **`PreparedFigure.Summary` writes the exact value of each limit.** A limit of 1.2 appears as
   `1.1999999999999999555910790149937383830547332763671875`. That text is also the description inside each SVG file,
   which a screen reader reads aloud. For a limit that came from a `double`, write the shortest text that reads back as
