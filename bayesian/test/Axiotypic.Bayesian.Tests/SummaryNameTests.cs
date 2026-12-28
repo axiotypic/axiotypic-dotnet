@@ -26,10 +26,7 @@ public sealed class SummaryNameTests
         model.Observe("y", spec, beta, varying: [effects], standardDeviation: 1);
         model.Deterministic("double", 2 * effects.Effects[0]);
         var fit = model.Sample(new NutsOptions(3) { Chains = 1, Warmup = 20, Draws = 10 }, cancellationToken: Token);
-        using var stream = new MemoryStream();
-        fit.Save(stream);
-        stream.Position = 0;
-        foreach (var draws in new ParameterDraws[] { fit, ParameterDraws.Load<Posterior>(stream), fit.Reweight(_ => 0, cancellationToken: Token) })
+        foreach (var draws in new ParameterDraws[] { fit, SavedPosteriorFiles.Reload(fit), fit.Reweight(_ => 0, cancellationToken: Token) })
         {
             Assert.Equal(["school.intercept.effect[C]", "school.intercept.effect[A]", "school.intercept.effect[B]",
                 "school.intercept.effect[D]"], Names(draws["school.intercept.effect"]));

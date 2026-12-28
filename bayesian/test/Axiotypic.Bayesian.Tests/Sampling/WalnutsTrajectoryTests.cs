@@ -19,13 +19,13 @@ public sealed class WalnutsTrajectoryTests
         // Direct scalar leapfrog from (-1/2, 1) over h=1.5 gives energy ranges 0.61633, 0.06850
         // and 0.01692 for 1, 2 and 4 steps. Both refined endpoints need just one step in reverse
         // (ranges 0.10042 and 0.01853). Reverse support is therefore {1, 2}, forward is {2, 4}.
-        var target = new Oscillator();
+        var target = new StandardNormalDensity();
         var integrator = new LeapfrogIntegrator(target);
         var start = integrator.CreateState([-0.5], [sign]);
         var kernel = new WalnutsTrajectory(new(integrator, 1.5, maxDepth: 1), 0.2, 2);
         var direction = sign > 0 ? 0.25 : 0.75;
         var work = new OrbitWork();
-        var two = kernel.Advance(new(start, 0), sign > 0, new Sequence(0.25), work, Token)!.Value;
+        var two = kernel.Advance(new(start, 0), sign > 0, new SequenceSource(0.25), work, Token)!.Value;
         Assert.Equal(1.0615234375, two.State.Position[0]);
         Assert.Equal(sign * 0.4964599609375, two.State.Momentum[0]);
         Assert.Equal(1, work.UnequalProbabilities);
@@ -35,11 +35,11 @@ public sealed class WalnutsTrajectoryTests
         Assert.Equal(4, work.Microsteps);
         Assert.Equal(work.Microsteps + 1, target.Calls);
 
-        var back = kernel.Advance(new(two.State, 0), sign < 0, new Sequence(0.9), work, Token)!.Value;
+        var back = kernel.Advance(new(two.State, 0), sign < 0, new SequenceSource(0.9), work, Token)!.Value;
         Assert.Equal(start.Position[0], back.State.Position[0], 12);
         Assert.Equal(start.Momentum[0], back.State.Momentum[0], 12);
         Assert.Equal(-two.LogWeight, back.LogWeight, 12);
-        var four = kernel.Advance(new(start, 0), sign > 0, new Sequence(0.9), work, Token)!.Value;
+        var four = kernel.Advance(new(start, 0), sign > 0, new SequenceSource(0.9), work, Token)!.Value;
         Assert.Equal(0.9851951450109482, four.State.Position[0], 12);
         Assert.Equal(double.NegativeInfinity, four.LogWeight);
         Assert.Equal(1, work.ZeroWeights);
@@ -57,7 +57,7 @@ public sealed class WalnutsTrajectoryTests
         {
             foreach (var u in new[] { ratio * 0.5 - 1e-6, ratio * 0.5 + 1e-6 })
             {
-                var draw = kernel.Build(start, new Sequence(direction, choice, u), new OrbitWork(), Token);
+                var draw = kernel.Build(start, new SequenceSource(direction, choice, u), new OrbitWork(), Token);
                 if (draw.State.Position[0] != start.Position[0])
                 {
                     Assert.Equal(two.State.Position[0], draw.State.Position[0]);
@@ -74,7 +74,7 @@ public sealed class WalnutsTrajectoryTests
     {
         // The same initial state as above. Enumerating the critical counts for the three
         // intervals gives (2, 2, 2) outward and (1, 2, 1) inward. The new half does not turn.
-        var integrator = new LeapfrogIntegrator(new Oscillator());
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity());
         var start = integrator.CreateState([-0.5], [1]);
         var kernel = new WalnutsTrajectory(new(integrator, 1.5, 2), 0.2, 2);
         double[] q = [1.0615234375, 0.5704917907714844, -1.0236392170190811];
@@ -94,7 +94,7 @@ public sealed class WalnutsTrajectoryTests
             {
                 var pick = categorical + (pickFar ? -1e-6 : 1e-6);
                 var accept = progressive + (adopt ? -1e-6 : 1e-6);
-                var rng = new Sequence(0, 0, 0.99, 0, 0, 0, pick, accept);
+                var rng = new SequenceSource(0, 0, 0.99, 0, 0, 0, pick, accept);
                 var draw = kernel.Build(start, rng, new OrbitWork(), Token);
                 Assert.Equal(2, draw.Depth);
                 Assert.Equal(adopt ? q[pickFar ? 2 : 1] : -0.5, draw.State.Position[0], 12);
@@ -105,11 +105,11 @@ public sealed class WalnutsTrajectoryTests
     [Fact]
     public void CriticalCountAtTheCapHasUnitForwardProbability()
     {
-        var integrator = new LeapfrogIntegrator(new Oscillator());
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity());
         var start = integrator.CreateState([-0.5], [1]);
         var kernel = new WalnutsTrajectory(new(integrator, 1.5), 0.2, 1);
         var work = new OrbitWork();
-        var step = kernel.Advance(new(start, 0), true, new Sequence(), work, Token)!.Value;
+        var step = kernel.Advance(new(start, 0), true, new SequenceSource(), work, Token)!.Value;
         Assert.Equal(start.Hamiltonian - step.State.Hamiltonian - Math.Log(3), step.LogWeight, 12);
         Assert.Equal(1, work.UnequalProbabilities);
     }
@@ -125,7 +125,7 @@ public sealed class WalnutsTrajectoryTests
         var start = integrator.CreateState([0], [1]);
         var fixedStep = new NutsTrajectory(integrator, 1, maxDepth: 2);
         var kernel = new WalnutsTrajectory(fixedStep, 0.25, 0);
-        Sequence Stream() => new(direction, 0.9, direction, pick, 0.9);
+        SequenceSource Stream() => new(direction, 0.9, direction, pick, 0.9);
         var work = new OrbitWork();
         var draw = kernel.Build(start, Stream(), work, Token);
         Assert.Equal(OrbitStop.MaximumDepth, draw.Stop);
@@ -139,10 +139,10 @@ public sealed class WalnutsTrajectoryTests
     [Fact]
     public void TurningInsideTheExtensionDiscardsItsEligibleFirstLeaf()
     {
-        var integrator = new LeapfrogIntegrator(new Oscillator());
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity());
         var kernel = new WalnutsTrajectory(new(integrator, 0.6, 3), 1, 0);
         var start = integrator.CreateState([0], [1]);
-        var draw = kernel.Build(start, new Sequence(0, 0, 0), new OrbitWork(), Token);
+        var draw = kernel.Build(start, new SequenceSource(0, 0, 0), new OrbitWork(), Token);
         Assert.Equal(OrbitStop.Subtree, draw.Stop);
         Assert.Equal(1, draw.Depth);
         Assert.Equal(0.6, draw.State.Position[0]);
@@ -155,7 +155,7 @@ public sealed class WalnutsTrajectoryTests
         var start = integrator.CreateState([0], [1]);
         var kernel = new WalnutsTrajectory(new(integrator, 1, 3), 0.1, 2);
         var work = new OrbitWork();
-        var draw = kernel.Build(start, new Sequence(0, 0, 0, 0), work, Token);
+        var draw = kernel.Build(start, new SequenceSource(0, 0, 0, 0), work, Token);
         Assert.Equal(OrbitStop.InvalidInterval, draw.Stop);
         Assert.Equal(1, draw.Depth);
         Assert.Equal(1, draw.State.Position[0]);
@@ -175,7 +175,7 @@ public sealed class WalnutsTrajectoryTests
         var kernel = new WalnutsTrajectory(new(integrator, 1), 0.1, 2);
         var start = integrator.CreateState([0], [1]);
         var work = new OrbitWork();
-        var draw = kernel.Build(start, new Sequence(0, 0.9), work, Token);
+        var draw = kernel.Build(start, new SequenceSource(0, 0.9), work, Token);
         Assert.Same(start, draw.State);
         Assert.Equal(OrbitStop.InvalidInterval, draw.Stop);
         Assert.Equal(1, work.FinerFailures);
@@ -187,11 +187,11 @@ public sealed class WalnutsTrajectoryTests
     [Fact]
     public void ExhaustionAndCancellationStopBetweenAttempts()
     {
-        var integrator = new LeapfrogIntegrator(new Oscillator());
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity());
         var start = integrator.CreateState([-0.5], [1]);
         var kernel = new WalnutsTrajectory(new(integrator, 1.5), 0.001, 2);
         var work = new OrbitWork();
-        var draw = kernel.Build(start, new Sequence(0), work, Token);
+        var draw = kernel.Build(start, new SequenceSource(0), work, Token);
         Assert.Equal(OrbitStop.InvalidInterval, draw.Stop);
         Assert.Equal(0, draw.Depth);
         Assert.Equal(3, work.RejectedTrials);
@@ -204,7 +204,7 @@ public sealed class WalnutsTrajectoryTests
         var initial = flat.CreateState([0], [1]);
         var counts = new OrbitWork();
         Assert.Throws<OperationCanceledException>(() =>
-            canceling.Build(initial, new Sequence(0, 0.99), counts, stop.Token));
+            canceling.Build(initial, new SequenceSource(0, 0.99), counts, stop.Token));
         Assert.Equal(2, counts.Microsteps);
         Assert.Equal(0, initial.Position[0]);
     }
@@ -212,7 +212,7 @@ public sealed class WalnutsTrajectoryTests
     [Fact]
     public void TransitionRejectsAnotherIntegratorsStateBeforeDrawingMomentum()
     {
-        var previous = new LeapfrogIntegrator(new Oscillator()).CreateState([1], [0]);
+        var previous = new LeapfrogIntegrator(new StandardNormalDensity()).CreateState([1], [0]);
         var integrator = new LeapfrogIntegrator(new Flat());
         var kernel = new WalnutsTrajectory(new(integrator, 1, maxDepth: 1), 0.2, 0);
         var rng = new Philox(303);
@@ -227,7 +227,7 @@ public sealed class WalnutsTrajectoryTests
     public void ATransitionPreservesIndependentStandardNormalInputs()
     {
         const int Count = 12000;
-        var integrator = new LeapfrogIntegrator(new Oscillator());
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity());
         var kernel = new WalnutsTrajectory(new(integrator, 1.5, 5), 0.2, 5);
         var inputs = NormalDistribution.Standard.Sample(Count, new Philox(301));
         var rng = new Philox(302);
@@ -283,26 +283,6 @@ public sealed class WalnutsTrajectoryTests
                     Assert.Equal(chain.Diagnostics[j].Energy, measured.Energies[j]);
                 }
             }
-        }
-    }
-
-    private sealed class Sequence(params double[] values) : IRandomSource
-    {
-        private int _index;
-        public ulong NextUInt64() => (ulong)(values[_index++] * (1UL << 53)) << 11;
-        public uint NextUInt32() => throw new NotSupportedException();
-    }
-
-    private sealed class Oscillator : ILogDensity
-    {
-        public int CoordinateCount => 1;
-        internal long Calls { get; private set; }
-
-        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        {
-            Calls++;
-            gradient[0] = -position[0];
-            return -0.5 * position[0] * position[0];
         }
     }
 

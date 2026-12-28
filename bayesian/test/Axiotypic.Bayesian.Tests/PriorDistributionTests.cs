@@ -284,10 +284,7 @@ public sealed class PriorDistributionTests
 
         // The labels, the scale of the prior and the draws survive a file. New evidence and new coefficients work too.
         var fit = model.Sample(new NutsOptions(12) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: token);
-        using var stream = new MemoryStream();
-        fit.Save(stream);
-        stream.Position = 0;
-        var loaded = ParameterDraws.Load<Posterior>(stream);
+        var loaded = SavedPosteriorFiles.Reload(fit);
         Assert.Equal(fit["beta"].Draws(1), loaded["beta"].Draws(1));
         var update = loaded.BeginUpdate();
         var fitted = update.FittedCoefficients("beta");

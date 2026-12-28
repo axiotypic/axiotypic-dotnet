@@ -1,9 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics.Distributions;
-using Axiotypic.Numerics.RandomNumbers;
-
 namespace Axiotypic.Bayesian;
 
 /// <summary>Checks each continuous distribution for data, simulated outcomes, updates and leave-one-out scores.</summary>
@@ -52,10 +49,7 @@ public sealed class ObservedDistributionTests
         Assert.True(double.IsFinite(score.Elpd));
 
         // The name of the distribution and the terms survive a file.
-        using var file = new MemoryStream();
-        fit.WithLogLikelihoods(log).Save(file);
-        file.Position = 0;
-        var saved = ParameterDraws.Load<Posterior>(file).LogLikelihood("y");
+        var saved = SavedPosteriorFiles.Reload(fit.WithLogLikelihoods(log)).LogLikelihood("y");
         Assert.Equal(name, saved.Distribution);
         Assert.Equal(score.Elpd, saved.Loo(token).Elpd);
     }
