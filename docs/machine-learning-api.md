@@ -664,6 +664,77 @@ Each score uses the scoring weights for the rows it measures.
 
 See [random streams](machine-learning-execution.md#random-streams) for the seeds and worker limit.
 
+### Draw validation and learning curves
+
+A validation curve shows how error changes with one setting. A learning curve shows how error changes as a
+fixed plan gets more training data. Both fit the whole pipeline at each point and keep the test rows fixed
+within each split. Neither chooses a winner or refits on all rows.
+
+Keep the final test rows aside. Use only the development features `x` and targets `y` below. First vary the
+ridge penalty, then fix it at 1 and vary the fraction of each training set. The examples collect coordinates
+for the first split. Use the same split index for the rows, training scores, held-out scores and optional times.
+
+```csharp
+var splits = Splits.Repeat(Splits.KFold(3), 1);
+var scores = new ValidationScores(ValidationScore.MeanAbsoluteError);
+var options = new FitOptions { Seed = 42 };
+var penalties = SearchSpace.Grid<double>([0.1, 1, 10]);
+var validation = Validation.ValidationCurve(scores, penalties, p => Regressors.Ridge(p), x, y, splits, options);
+var learning = Validation.LearningCurve(scores, [0.25, 0.5, 1], Regressors.Ridge(1), x, y, splits, options);
+var coordinates = learning.Points.Select(point =>
+{
+    var draw = point.Repetitions[0];
+    var metric = draw.Metrics[0];
+    return (rows: draw.Splits[0].TrainingRows.Count,
+        training: metric.TrainingScores[0].Value, test: metric.FoldScores[0].Value);
+}).ToArray();
+```
+
+```fsharp
+let splits = Splits.Repeat(Splits.KFold 3, 1)
+let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+let options = FitOptions(Seed = 42UL)
+let penalties = SearchSpace.Grid [ 0.1; 1.; 10. ]
+let ridge p = Regressors.Ridge p :> IRegressor<RidgeRegressionModel>
+let validation = Validation.ValidationCurve(scores, penalties, ridge, x, y, splits, options)
+let learning = Validation.LearningCurve(scores, [ 0.25; 0.5; 1. ], ridge 1., x, y, splits, options)
+let coordinates =
+    learning.Points
+    |> Seq.map (fun point ->
+        let draw = point.Repetitions[0]
+        let metric = draw.Metrics[0]
+        draw.Splits[0].TrainingRows.Count, metric.TrainingScores[0].Value, metric.FoldScores[0].Value)
+    |> Seq.toArray
+```
+
+Plot the row count horizontally and error vertically, with a line each for training and test error. For the
+validation curve, use `validation.Points` and plot `point.Setting` horizontally. Settings follow the
+[search space](#search-a-grid-or-sample-settings) order. Use separate lines or panels for each split.
+Overlapping training sets make the scores dependent. Treat an undefined score as a gap and inspect
+`UndefinedReason`. Learning has no dependency on Plot.
+
+For a learning curve, `Setting` is the requested fraction. Supply strictly increasing fractions above 0 and at
+most 1. Round up within each split. Two fractions can give the same subset. The report keeps both points.
+
+| Split | Unit and order |
+| --- | --- |
+| Ordinary or explicit rows | Take a seeded sample of the training rows without replacement. Fit in the original training order. |
+| Grouped, including stratified groups | Sample whole training groups. A fraction of the groups can give a different fraction of the rows. |
+| [Forward](#test-on-later-time-points) | Count distinct times. End at the same time as the full training window and extend backward. Keep tied rows together and preserve the gap. |
+
+Each larger set includes every row from the smaller sets. Rows outside the full training set never enter a fit.
+Reusing drawn splits with `Splits.FromRows` keeps their groups and times. A new `RowSplit` made from indices alone
+counts each row separately. Check `TrainingGroupCount` and `TestGroupCount` on each split for actual unit counts.
+
+The [subset order](machine-learning-execution.md#random-streams) is independent of the targets. Stratification
+applies to the original folds. A smaller subset may lack a class. A binary fit needs both classes and a weighted
+fit needs positive weight for each required class. An unusable training subset stops the curve without a redraw.
+
+Both curves always include training scores. Set `ValidationScores.IncludeTimings` to record fit and held-out
+prediction times, or `KeepModels` to inspect each fitted transform. All measures use the same predictions.
+If you choose the penalty from a curve, the held-out rows influenced that choice. Estimate its performance on
+the untouched test rows or use [nested validation](#test-the-selection-procedure) to test the whole procedure.
+
 ### Compare plans on repeated splits
 
 Use `SelectBestRepeated` to choose a plan and fit it to all development rows. To estimate how well this procedure

@@ -50,6 +50,7 @@ internal sealed class StratifiedGroups
     }
 
     internal int Rows => _groups.Codes.Length;
+    internal RowLabels Groups => _groups;
     internal int Folds { get; }
     internal bool Shuffle { get; }
 

@@ -102,7 +102,10 @@ public static class Splits
                 + $"{labels.Sizes.Length}.", nameof(groups));
         }
 
-        return new(folds, shuffle, labels.Codes.Length, (_, random) => FoldAssignment.GroupKFold(folds, labels, random));
+        return new(folds, shuffle, labels.Codes.Length, (_, random) => FoldAssignment.GroupKFold(folds, labels, random))
+        {
+            Groups = labels,
+        };
     }
 
     /// <summary>Divides the rows into at least two folds and spreads the rows of each class evenly over them.</summary>
@@ -203,7 +206,10 @@ public static class Splits
         }
 
         return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random),
-            rows => GroupHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])), variableTestCount: true);
+            rows => GroupHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])), variableTestCount: true)
+        {
+            Groups = labels,
+        };
     }
 
     /// <summary>Holds out one share of the rows of each class, chosen at random, and trains once on the rest.</summary>
