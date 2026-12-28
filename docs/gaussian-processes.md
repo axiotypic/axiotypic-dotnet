@@ -248,9 +248,9 @@ for a non-Gaussian likelihood before a general variational GP trainer exists.
   covariance with the exact kernel across the stated length-scale range.
 * `Axiotypic.Numerics.GaussianProcesses` owns the kernel, spectral density, basis evaluation and spectral scaling.
   Bayesian supplies the curve, priors, likelihood and posterior state directly over that numerical library. Compare the
-  implied covariance against the shared exact kernel before Learning ships. The optional `Axiotypic.Learning.Bayesian`
-  bridge exposes the resulting predictive distributions to pipelines. A finite Hilbert basis and variational Fourier
-  inducing variables have different objectives and persistence requirements.
+  implied covariance against the shared exact kernel. `Axiotypic.Learning.Bayesian` could later pass the predictive
+  distributions to pipelines. A finite Hilbert basis and variational Fourier inducing variables have different
+  objectives and persistence requirements.
 
 ### Basis functions for a curve
 

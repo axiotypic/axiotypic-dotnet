@@ -188,8 +188,9 @@ at a tolerance. It also keeps exact sums, so that it can predict accurately when
 are independent and on one scale, so the sparse fit needs few iterations. Its time grows with the number of iterations,
 which similar columns or a smaller penalty can raise many times over.
 
-WideSparseRidgeBenchmarks in the same file has the shape of a small collection of documents: 10,000 rows, 100,000 columns
-and 839,391 entries, with a few common columns and many rare ones. A dense tensor would need 8 GB.
+[WideSparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/WideSparseRidgeBenchmarks.cs) has the shape of a small
+collection of documents: 10,000 rows, 100,000 columns and 839,391 entries, with a few common columns and many rare ones.
+A dense tensor would need 8 GB.
 
 | Method | Penalty | Iterations | Mean (ms) | StdDev (ms) | Allocated (bytes) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -216,19 +217,19 @@ PredictLatent also solves for the marginal variances.
 | PredictInto | 256 | 227.9 | 225.9 | 47.0 | 0 |
 | PredictLatent | 256 | 1,235.0 | 1,154.0 | 402.0 | 1112 |
 
-In both experiments, warmed-up `PredictInto` reused a caller-supplied output buffer and rented scratch storage. These
-measurements exclude the first rental. Extreme scales and severe cancellation can require temporary integer storage.
-With noise variance 0.01 the squared exponential benchmark does not exercise the additional solves used to refine a
-nearly canceled mean or posterior covariance, including cases where a projection underflows during the triangular solve.
-[Smaller noise](#little-noise) requires them for the variance at every query. For a small mean, an extra triangular
-solve can distinguish a distant query from a prediction that needs higher precision. The GP fit retains the ordered
-responses for those mean retries, adding one double per training row. It holds two dense square matrices and one
-permutation of the row indices during factorization. In these cases the noise variance establishes the required lower
-bound on correlation eigenvalues. Fits with little or no noise can require additional checks of the correlation matrix
-using the same storage. For small pivots or eigenvalues, the higher precision likelihood calculation also uses three
-temporary doubles per training row. `GaussianProcessRegressors.EstimateExactFitBytes` includes space for optional
-weight exponents and excludes object headers and arithmetic temporaries. It also excludes the training covariances that
-a model keeps after a refined prediction.
+In the ridge and Gaussian process benchmarks above, warmed-up `PredictInto` reused a caller-supplied output buffer and
+rented scratch storage. These measurements exclude the first rental. Extreme scales and severe cancellation can require
+temporary integer storage. With noise variance 0.01 the squared exponential benchmark does not exercise the additional
+solves used to refine a nearly canceled mean or posterior covariance, including cases where a projection underflows
+during the triangular solve. [Smaller noise](#little-noise) requires them for the variance at every query. For a small
+mean, an extra triangular solve can distinguish a distant query from a prediction that needs higher precision. The GP
+fit retains the ordered responses for those mean retries, adding one double per training row. It holds two dense square
+matrices and one permutation of the row indices during factorization. In these cases the noise variance establishes the
+required lower bound on correlation eigenvalues. Fits with little or no noise can require additional checks of the
+correlation matrix using the same storage. For small pivots or eigenvalues, the higher precision likelihood calculation
+also uses three temporary doubles per training row. `GaussianProcessRegressors.EstimateExactFitBytes` includes space for
+optional weight exponents and excludes object headers and arithmetic temporaries. It also excludes the training
+covariances that a model keeps after a refined prediction.
 
 ### Little noise
 

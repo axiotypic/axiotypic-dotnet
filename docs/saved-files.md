@@ -281,6 +281,10 @@ took half a minute. The default limits allow about 8,000. A mixed-effects fit fa
 with the cube of the columns and of the variance parameters. A program that loads files from other people should lower
 the limit on columns or on the whole file.
 
+A prediction can also cost more than the load. The exact numbers of a ridge model can have large negative exponents,
+which take no space in the file. In a trial, one prediction from a file of 1.4 MiB used 2.1 GiB of memory. A program
+that predicts with ridge files from other people should limit the memory of its process.
+
 **A long name can have many uses.** A name has no limit of its own, and a short reference such as `[0, 1]` can use it
 again. Look up each name once, then compare positions or objects. Do not store text that repeats a name for each use,
 such as the name of an interaction.
@@ -646,9 +650,10 @@ that stands for each group, and the sums use only these. Two more fields are opt
   their common factor, so they are not copied from a training row.
 - `constants` gives the value of each constant column, if the intercept is penalized and a value is not zero.
 
-**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the sums
-of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
-`FormatException`.
+**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the
+sums of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
+`FormatException`. The reader does not compare `coefficients` with the numbers that predict, here or in ordinary least
+squares. A changed file can therefore report slopes that it does not use.
 
 **What cannot be saved.** A pipeline with any other model fails with `UnknownStep` before the first byte. This covers a
 Gaussian process, a pipeline inside a pipeline and an application's own model. An application's own regressor can be used
@@ -777,9 +782,9 @@ sparse pipeline, and `features` is the number of words. The steps are one `wordC
 }
 ```
 
-**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters,
-the marks that follow them, and decimal digits. It is in lower case, and each accent is combined with its letter where
-one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
+**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters
+and decimal digits, with the marks that follow them. It is in lower case, and each accent is combined with its letter
+where one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
 
 **Checks.** There is one word for each feature. Each word is in the form above, and comes after the previous one in the
 order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
@@ -924,10 +929,10 @@ empty.
 each later one starts after the one before. A child comes after its parent and in the same tree, so every prediction
 ends. Each node has exactly one parent, except the first of each tree.
 
-**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the
-edges of bins, and come from the training rows: each is halfway between two neighboring values of a feature, or equals
-one. If the split only separates missing values from the others, the number is the largest finite `float64`. A leaf
-with one row can reveal its target. `start` is the mean or the median of the training targets.
+**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the edges
+of bins, and come from the training rows: each is halfway between two values of a feature, equals one, or is the next
+`float64` below one. If the split only separates missing values from the others, the number is the largest finite
+`float64`. A leaf with one row can reveal its target. `start` is the mean or the median of the training targets.
 
 **What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
 rows of early stopping. A loaded model can predict but not continue training.
