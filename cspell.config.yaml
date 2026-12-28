@@ -517,6 +517,7 @@ words:
   - posteriori
   - poststratification
   - Potra
+  - powerset
   - precomposed
   - precomputes
   - predeclare
@@ -560,6 +561,7 @@ words:
   - reml
   - renv
   - replayable
+  - representability
   - resampler
   - rescored
   - restext
