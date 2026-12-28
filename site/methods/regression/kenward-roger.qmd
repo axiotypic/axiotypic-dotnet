@@ -132,7 +132,7 @@ slope over time, and the mean slope was zero. The standard deviation (SD) of the
 intercepts, and the errors had an SD of 1. The table shows how often a test at a level of 5% rejected the true
 hypothesis that the mean slope is zero. The right answer is 5%.
 
-| Groups, SD | With a test | Satterthwaite | Kenward-Roger |
+| Groups and SD | With a test | Satterthwaite | Kenward-Roger |
 | --- | --: | --: | --: |
 | 6, 1.0 | 58 | 1.4 | 0.8 |
 | 6, 0.3 | 13 | 0.2 | 0.0 |

@@ -106,7 +106,7 @@ We simulated groups of 3 to 8 rows. Half of the groups belonged to each of two a
 errors had a standard deviation (SD) of 1. The table shows how often a test at a level of 5% rejected the true
 hypothesis that the arms have the same mean. The right answer is 5%.
 
-| Groups, SD | With a test | Normal | Satterthwaite |
+| Groups and SD | With a test | Normal | Satterthwaite |
 | --- | --: | --: | --: |
 | 6, 1.0 | 94 | 9.5 | 3.3 |
 | 6, 0.3 | 59 | 4.2 | 0.9 |
