@@ -1,0 +1,390 @@
+# A plan for rich output from code
+
+**Proposal.** Let a program write text, tables, figures and reports to a terminal, a Markdown file or an HTML page with
+the same calls. Each type describes its content once. Each writer turns that description into its own format.
+
+A new family, `output/`, holds one package, `Axiotypic.Output`. It needs no other package. The family table in the
+[README](../README.md#families) will list it when the first step lands.
+
+## What a caller writes
+
+`output` is any `TextWriter`. Change the class to change the format.
+
+```csharp
+using var page = new MarkdownValueWriter(output);
+page.WriteHeading(1, "Dose study");
+page.WriteLine($"The mean response is {mean:F2} in {rows} rows.");
+page.Write(frame);
+page.Write(figure);
+```
+
+```fsharp
+use page = new MarkdownValueWriter(output)
+page.WriteHeading(1, "Dose study")
+page.WriteFormat($"The mean response is {mean:F2} in {rows} rows.")
+page.Write frame
+page.Write figure
+```
+
+| Writer | Destination |
+| --- | --- |
+| `TextValueWriter` | Plain text, for a log, a test or `ToString()` |
+| `ConsoleValueWriter` | The same text, with bold headings, links and the width of the terminal |
+| `MarkdownValueWriter` | Markdown that GitHub and Quarto both read |
+| `HtmlValueWriter` | Part of a page, or a complete page |
+
+Each has a `Render` method for a single value, such as `HtmlValueWriter.Render(frame)`, which returns a string.
+
+## What we have today
+
+- **Three table layouts.** [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs),
+  [Bayesian](../bayesian/src/Axiotypic.Bayesian/TableText.cs) and
+  [BacktestReport](../numerics/src/Axiotypic.Forecasting/BacktestReport.cs) each align their own columns. Only the first
+  allows for characters that take two columns, wraps long values or handles a console that is not Unicode.
+- **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
+  [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
+- **Types with no output.** `Console.WriteLine(frame)` prints `Axiotypic.Numerics.DataFrame`.
+- **Two default cultures.** `SummaryTable` prints invariant numbers. `ModelRanking` and `BacktestReport` use the current
+  culture.
+- **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
+  [documentation site](documentation-site.md#examples-and-computed-output).
+
+## Design choices
+
+### 1. Describe a value once
+
+The first idea was a formatter for each destination, such as `IConsoleValueFormatter` and `IMarkdownValueFormatter`. Every
+type would then need one formatter for every destination. With 20 types and 4 writers that is 80 formatters, and a fifth
+writer would need 20 more. With a shared description it is 20 descriptions and 4 writers, and a new writer works at once
+for types that we have never seen.
+
+A type implements one interface:
+
+```csharp
+public interface IContentSource
+{
+    Content ToContent(ContentOptions options);
+}
+```
+
+`Content` is an immutable list of blocks. The set of blocks is small and closed:
+
+| Block | Terminal | Markdown | HTML |
+| --- | --- | --- | --- |
+| `HeadingBlock` | Bold, or underlined in plain text | `##` | `<h2>` |
+| `ParagraphBlock` | Lines | Paragraph | `<p>` |
+| `ListBlock` | `-` or `1.` | List | `<ul>` or `<ol>` |
+| `TableBlock` | Aligned columns | Pipe table | `<table>` with header cells |
+| `CodeBlock` | Indented | Fenced | `<pre>` |
+| `CalloutBlock`, a note or a warning | `Warning:` | Quote with a bold label | Paragraph with a class |
+| `ImageBlock` | Description and a link to a file | Image file beside the document | `<img>` |
+| `RawBlock`, markup for one format | Its alternative | The markup, or its alternative | The markup, or its alternative |
+
+Text inside a block is `RichText`: plain, strong, emphasized or code, with an optional link. A table cell holds only
+`RichText`, because a Markdown table can hold nothing else.
+
+```csharp
+public sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource
+{
+    public Content ToContent(ContentOptions options) => Content.Create(
+        new HeadingBlock(1, drug),
+        new ParagraphBlock(options.Text($"Mean {mean:F2}, 90% interval {lower:F2} to {upper:F2}.")));
+}
+```
+
+```fsharp
+type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
+    interface IContentSource with
+        member _.ToContent options =
+            Content.Create(
+                HeadingBlock(1, drug),
+                ParagraphBlock(options.Format($"Mean {mean:F2}, 90%% interval {lower:F2} to {upper:F2}."))
+            )
+```
+
+Returning content, rather than writing to the writer, has three benefits. If `ToContent` throws, nothing has been
+written. [ResultWriter](../commandline/src/Axiotypic.CommandLine/ResultWriter.cs) already keeps that rule. A test can
+check the content without parsing text. A report can include the content of its parts.
+
+The cost is a common vocabulary that no destination can go beyond. Two things ease that:
+
+- **A formatter on one writer.** `ContentFormatters` holds functions for types that you do not own, or whose output you
+  want to change. They belong to the options of a writer, so a formatter given only to the Markdown writer changes only
+  Markdown. That covers what `IMarkdownValueFormatter` was for.
+- **`RawBlock`.** It holds markup for one format and an alternative for the others. A causal graph can offer a Mermaid
+  diagram in Markdown and a list of arrows elsewhere.
+
+```csharp
+var options = new ContentOptions
+{
+    Formatters = ContentFormatters.Empty.With<Dag>((graph, _) => Content.Create(
+        new RawBlock("text/markdown", ToMermaid(graph), otherwise: ListArrows(graph)))),
+};
+using var page = new MarkdownValueWriter(output, options);
+```
+
+A writer looks for the content of a value in this order:
+
+1. a formatter in its options, the last one added first
+2. content or a block, then `IContentSource` on the value
+3. text, or a number or date in the culture of the options
+4. `ToString()`, as a code block if it has several lines, so that columns stay in line
+
+It never lists the properties of an unknown type. That would need reflection, which does not work with trimming, and could
+print a value that nobody meant to show.
+
+### 2. Borrow from `TextWriter` but do not derive from it
+
+`TextWriter` has 56 virtual `Write` methods in .NET 11. Deriving from it would let a caller pass our writer to any method
+that takes a `TextWriter`. Such a method sees only strings, so `$"{frame}"` arrives as the name of the type. Code that
+writes its own Markdown or HTML would have it escaped. The gain is small and the public surface is large.
+
+`ValueWriter` takes a `TextWriter` and has these members:
+
+```csharp
+public abstract class ValueWriter : IDisposable
+{
+    public ContentOptions Options { get; }
+
+    public void Write(string? text);
+    public void Write(RichText text);
+    public void Write(object? value);
+    public void Write([InterpolatedStringHandlerArgument("")] ValueWriterHandler text);
+    public void WriteFormat(FormattableString text);
+
+    public void WriteLine(); // and one overload for each Write
+
+    public void WriteHeading(int level, RichText text);
+    public void WriteBlock(Block block);
+
+    protected abstract void Render(Block block);
+    public void Dispose();
+}
+```
+
+- **Text is escaped.** `Write("<b>")` shows `<b>` in every format. Only `RawBlock` writes markup.
+- **Line breaks are kept.** A single line break in Markdown or HTML joins two lines. So `WriteLine` ends a line with a hard
+  break, and `WriteLine()` on an empty line starts a new paragraph. A table or heading ends the open paragraph.
+- **Values in `$"..."` use the culture of the options.** In C#, an
+  [interpolated string handler][handler] receives each value. F# has none, and it rejects a method that has overloads
+  for both `FormattableString` and a handler. So F# calls `WriteFormat`, and `Format` in place of `Text`. Give `Format`
+  no overload that takes an `object`, because F# then chooses that one. F# can also call `Write` with `$"..."`, but the
+  text is made first, in the invariant culture, and a `RichText` inside it loses its style.
+- **A line holds only inline content.** `$"The data: {frame}"` cannot put a table inside a sentence. In the trial it wrote
+  the name of the type. Throw an exception that says to call `Write(frame)` instead. A value whose content is a single
+  paragraph can go in a line.
+- **Headings nest.** A type numbers its headings from 1. The writer adds the level of the last heading that the caller
+  wrote.
+- **`Dispose` ends the document.** It closes the open paragraph and, for a complete page, the page. It leaves the
+  `TextWriter` open, as [PlotSvg](../plot/src/Axiotypic.Plot/Svg/PlotSvg.cs) leaves its stream open.
+
+### 3. Build the console writer ourselves
+
+[Spectre.Console](https://spectreconsole.net/) is good at borders, prompts, progress and live displays. We need tables,
+headings, lists and links. We already have the harder part of that in `DisplayText` and `TableText`, about 420 lines.
+
+| Question | Our own writer | Spectre.Console 0.57.2 |
+| --- | --- | --- |
+| Escape character in a value | Shown as `\u001B` | Sent to the terminal by its `Text` type. The column was also out of line |
+| Output with no terminal | No width limit | Width was -1, and a table came out as `…` until the program set a width |
+| Size a table adds to a Native AOT program on Linux | 0.3 MB, for the trial version, which does less | 1.4 MB |
+| Markdown and HTML | From the same content | Still to be written |
+| Dependencies | None | Two packages, before version 1.0. [Release 0.55.0](https://github.com/spectreconsole/spectre.console/releases) lists breaking changes |
+| Borders, progress and prompts | None | Yes |
+
+The CommandLine design [reached the same decision](https://github.com/axiotypic/axiotypic-dotnet/issues/177). A tool can
+still use Spectre.Console. The `TableWriter` property shows how in the
+[CommandLine guide](../commandline/src/Axiotypic.CommandLine/README.md#tables). Reconsider if we want live progress or
+prompts, which are a different job from writing results.
+
+The cost to us is terminal support. Windows needs a call to
+[`SetConsoleMode`](https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences) before an older console
+accepts escape sequences. If the call fails, write plain text. Numerics and Plot also run in a browser, so mark each
+member that needs a terminal as unsupported there.
+
+The first version uses bold and underline but no color. It then needs no theme and does not depend on the background of
+the terminal. If color comes later, follow [`NO_COLOR`](https://no-color.org/).
+
+### 4. Let each library describe its own types
+
+`DataFrame` implements `IContentSource` itself, so `page.Write(frame)` works with nothing to register. Numerics, Plot and
+the others then depend on `Axiotypic.Output`.
+
+The alternative is an adapter package for each library, such as `Axiotypic.Output.Numerics`. It keeps the libraries
+apart, but a program that forgets to register one prints the name of the type. All our packages already
+[share one version](versioning.md#one-version), so the two cannot get out of step. The direct dependency has costs. Every
+program that uses Numerics carries one more package, even if it prints nothing. The package contracts of six families
+change: CommandLine, Numerics, Plot, Measurements, Learning and Bayesian.
+
+This is why `Axiotypic.Output` must depend on nothing. CommandLine brings in only System.CommandLine today, and would add
+one small package.
+
+### 5. Save what a terminal cannot show
+
+A terminal shows the description of a figure and a link to a file:
+
+```text
+Response by dose
+X from 0 to 5.5. Y from 1.2 to 5.3. layer-1 (Points), 12 rows.
+/tmp/axiotypic-Xk2f9a/response-by-dose.html
+```
+
+- **Write an HTML page, not a bare SVG file.** The program that opens an `.svg` file differs between systems. An HTML page
+  normally opens in the browser. `HtmlValueWriter` makes it, so it can also hold the description and the
+  [tables](../plot/src/Axiotypic.Plot/README.md) behind the figure.
+- **Always show the path.** Terminals use an escape sequence, [OSC 8](https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda),
+  for links. A program cannot find out whether the terminal supports it, and the link does not work over SSH or from a
+  container. The path is the visible text of the link.
+- **Never open the browser.** The reader decides.
+- **Save files only for a person at a terminal.** If the output is redirected, write the description alone. A pipeline
+  should not leave files behind. A setting can turn files on or off in both cases.
+- **Say that the file stays.** A figure can hold private data. The link must work after the program ends, so the program
+  cannot delete the file. `Directory.CreateTempSubdirectory` makes a directory that only the user can read on Linux and
+  macOS. The caller can choose another directory.
+
+Markdown puts each image in a directory that the caller names and links to it. With no directory, it writes the
+description. It does not embed the image, because GitHub is [reported to remove](https://alexwlchan.net/notes/2024/how-to-render-svgs-on-github/)
+embedded SVG. HTML embeds each image in its own `<img>` with the description as `alt` text, as the
+[drawing guide](drawing.md#svg) already asks.
+
+### 6. Never hide what is left out
+
+- **Rows.** A type of unlimited size, such as a frame, shows its first and last rows, 20 in all by default. The table says
+  how many rows are left out and where. `MaxRows` changes the limit, and `null` removes it. The writer never drops rows
+  from a table that the caller built.
+- **Columns.** On a terminal, wrap wide columns as CommandLine does today. If a frame still does not fit, leave out middle
+  columns and say how many. Other destinations show every column.
+- **Digits.** Show at most six significant digits of a floating-point column. Add a note if that changed any value.
+- **Missing values.** Write `NA` for a missing value and `NaN` for a number that is not one. They differ in Numerics.
+
+## Adapt the CLI library
+
+Do this in two steps, so that the first breaks no caller.
+
+1. **Add.** `ResultWriter<T>` gets a `Content` property beside `Text`, `Table` and `Json`. A tool that sets it supports
+   `--output text`, `markdown` and `html` from one function. `OutputFormat` gets `Markdown` and `Html`. CommandLine takes
+   its table layout and escaping from `Axiotypic.Output` and drops its own copies. It already has a public
+   `TableColumn<TRow>`, so the new one is `ContentColumn<TRow>`.
+2. **Replace.** `Content` covers what `Text`, `Table`, `LineWriter` and `Table<TRow>` do. If one release shows that it
+   does, remove them in one documented breaking change. `axiotypic-sql` is the only tool here that uses them.
+
+```csharp
+var results = new ResultWriter<FileCount[]>
+{
+    Content = (counts, options) => Content.Create(TableBlock.Create(options, counts,
+        new("File", count => count.File),
+        new("Lines", count => count.Lines) { Alignment = CellAlignment.End })),
+    Json = CounterJson.Default.FileCountArray,
+};
+```
+
+These rules of the library stay:
+
+- The whole result is ready before any of it is written.
+- Redirected output is not wrapped or shortened. So `ResultWriter` sets `MaxRows` to `null` when the output is
+  redirected, and a frame then writes every row.
+- A command writes to `InvocationConfiguration.Output`. `ConsoleValueWriter` uses terminal features only when that writer
+  is `Console.Out` and is not redirected, so a test sees plain text.
+- Progress, warnings and messages go to standard error.
+
+## Types to support first
+
+| Type | Content |
+| --- | --- |
+| `IReadOnlyDataFrame` and series | Table, with the number of rows and columns |
+| `DescriptiveStatistics<T>` | One row for each statistic |
+| `Figure`, `Panel` and `PlotLayout` | Image, with `PreparedFigure.Summary` as its description |
+| `SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck` | The tables and sentences that `ToString()` writes today, with warnings as callouts |
+| `BacktestReport` | Three tables, and its cautions as callouts |
+| Regression fits | Coefficients with their errors. A new layout, for the owner of that stream to settle |
+| `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
+
+`ToString()` on these types calls `TextValueWriter`, and the private layouts go.
+
+Three changes in the libraries come first:
+
+- **`SeriesValue` writes every digit.** It does not implement `IFormattable`, so a frame cannot round a column. Add that.
+- **`PreparedFigure.Summary` writes the exact value of each limit.** A limit of 1.2 appears as
+  `1.1999999999999999555910790149937383830547332763671875`. That text is also the description inside each SVG file, which
+  a screen reader reads aloud. Use the shortest text that gives the same number.
+- **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
+
+## Results of a trial
+
+A throwaway program tested the design on 28 December 2026 against the source at `811bc2c`. It had a small model, three
+writers and formatters for a data frame, descriptive statistics, a figure and a backtest report. It is not in the
+repository. The first step below must reproduce these results from committed code.
+
+| Check | Result |
+| --- | --- |
+| One description for each of the four types, written as text, Markdown and HTML | All three came out from the same content, with no branch on the destination |
+| 200,000 random strings written as Markdown and read back with [Markdig](https://github.com/xoofx/markdig) 1.8.0 | The first attempt changed 1,804, because extensions give a meaning to `^` and other characters. After escaping those too, none changed |
+| 50,000 random table cells, half of them code | Code with a backslash or a pipe failed until it used `<code>` in place of backticks. Then none failed |
+| Two figures on one page as inline `<svg>` | The second showed the title of the first, because two files can [use the same names](drawing.md#svg) |
+| The same two figures as `<img>` | Both correct. This plan does not need the prefix for names in [task 5.6](bayesian-exploration-plan.md#stage-5-what-plot-and-drawing-must-add) |
+| A script inside an SVG image, in Chromium | Ran when inline. Did not run inside `<img>` |
+| Part of an HTML page with no stylesheet | Numbers lost their right alignment, so a part must carry that style itself |
+| The C# and F# examples on this page | They compile. A stand-in took the place of the new `ResultWriter<T>` |
+| `fsi.AddPrinter` with a function on `IContentSource` | F# Interactive then shows the content of each value that has one, and leaves lists alone |
+
+The trial has gaps. It used registered formatters rather than changes to the types. It did not test wrapping, consoles
+that are not Unicode, nested headings, Windows or macOS, and nobody clicked a link in a real terminal.
+
+## Safety
+
+Most values come from data that somebody else may have written. Follow the
+[coding standards](coding-standards.md#input-from-outside).
+
+- **Terminal.** Escape control characters and characters that reverse the direction of text, as `DisplayText` does.
+- **Markdown.** Escape every character that CommonMark, GitHub or Pandoc gives a meaning. Two spaces, a pipe or a line
+  break in a value must not change the table around it. The trial also escaped characters that did not need it, such as
+  the colon. The page looks right, but its source is harder to read, so O1 should escape those only where they matter.
+- **HTML.** Encode all text and attributes. Put images in `<img>`, and write no script.
+- **Links.** Accept `http`, `https`, `mailto` and `file`, and refuse others such as `javascript`.
+- **File names.** Make them from the title, with only letters, digits and hyphens, and add a number if one is taken.
+- **`RawBlock`.** Its documentation must say never to build it from data.
+
+## Steps
+
+Each step is a task for the tracking issue. S is one pull request and M is two to four.
+
+| Step | Work | Size | Done when |
+| --- | --- | --- | --- |
+| O1 | Content, options, formatters and the text, Markdown and HTML writers. Start from a copy of the table layout and escaping in CommandLine | M | The Markdown and HTML checks above pass from committed tests. A Native AOT program has no warnings |
+| O2 | Console writer and saved files | M | It works by hand in Windows Terminal, the older Windows console, a macOS terminal and VS Code |
+| O3 | `Content` in `ResultWriter<T>`. CommandLine drops its own table layout and escaping | M | `axiotypic-sql status` writes Markdown, and its text and JSON are unchanged |
+| O4 | Frames, series and descriptive statistics | M | A frame with missing values, categories and a million rows prints in all four formats |
+| O5 | Plot | S | Two figures on one page are both correct |
+| O6 | Bayesian, Forecasting and Regression | M | The private table layouts are gone |
+| O7 | Causal, Learning and examples on the site | M | A page on the site shows output from a program that CI runs |
+
+A published block is hard to take back. Under the [versioning policy](versioning.md#version-numbers), even a new kind of
+block is a breaking change. But a library that ships cannot depend on one that does not, so `Axiotypic.Output` must ship
+with O3. O1 therefore tests the model on a frame, a figure and a backtest report first, with formatters in the test
+project. Keep `IsPackable` set to `false` until O3.
+
+Check O1 with Markdig rather than with our own reader. It would be a new package for tests only.
+
+## Not now
+
+- **Color, borders, progress and prompts.**
+- **Pictures inside the terminal.** Some terminals draw them, and
+  [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) already makes the pixels.
+- **Notebooks.** The [.NET Interactive repository](https://github.com/dotnet/interactive) was archived in April 2026. HTML
+  and Markdown strings are what most notebook tools ask for, so an adapter can be small.
+- **Word, PDF and CSV.** Pandoc and Quarto can convert the Markdown.
+- **A shared way to turn rows into a table.** `ElementSummary` and `ColumnDescription` might each declare their columns.
+  Any list of them would then print as a table. Decide after O6 shows what the types have in common.
+
+## Decisions
+
+| Question | Recommendation |
+| --- | --- |
+| One description for each type, or a formatter for each destination? | One description, with formatters on a writer for exceptions |
+| Derive `ValueWriter` from `TextWriter`? | No. Take one instead |
+| Depend on Spectre.Console? | No |
+| Direct dependency or adapter packages? | Direct |
+| Save figures without being asked? | Yes at a terminal. No when the output is redirected |
+| Keep the name `ValueWriter`? | Open. The [`Axiotypic.Values`](../values/src/Axiotypic.Values/README.md) family uses "value" for validated types such as quantities. `ContentWriter` would match `Content` and avoid the overlap. This plan keeps `ValueWriter` until we choose |
+
+[handler]: https://learn.microsoft.com/dotnet/csharp/advanced-topics/performance/interpolated-string-handler

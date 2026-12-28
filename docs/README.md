@@ -35,4 +35,5 @@ rules that the streams share.
 | Drawing and typography | [Plan for both families](drawing-typography-plan.md) | [Drawing](drawing.md), [typography](typography.md), [typography production plan](typography-production-plan.md), [shaping work](typography-shaping-work.md) and [owning the forked source](typography-upstream.md) |
 | Typography experiments | [Managed readers, Unicode and shapers](typography-evaluation.md) | [Shaping and reader comparison](typography-shaping-comparison.md), [hybrid prototype](typography-hybrid/README.md) and [Skia and HarfBuzz review](typography-skia-review.md) |
 | Plotting | [Plan](plotting-plan.md) | [C# and F# API](plotting-api.md), [rendering and WinUI](plotting-rendering.md), [contract signatures](plotting-contracts/README.md) and [the pull requests for all three families](plotting-implementation-plan.md) |
+| Rich output | [Plan for text, Markdown and HTML from one description](rich-output-plan.md) | |
 | Documentation site | [Plan](documentation-site.md) | |
