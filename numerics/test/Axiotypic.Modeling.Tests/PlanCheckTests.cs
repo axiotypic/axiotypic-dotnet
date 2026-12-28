@@ -78,6 +78,9 @@ public sealed class PlanCheckTests
         Assert.Equal(other, DoseIssues<NaInt<long>>([1, 10], 1, 10.5));
         Assert.Equal(other, DoseIssues([1f, 10f], 1, 1e300));
         Assert.Equal(other, DoseIssues([1m, 10m], 1, 1e300));
+
+        // The largest long rounds to 2^63 in the design, but no long can hold the planned dose.
+        Assert.Equal(other, DoseIssues([1L, long.MaxValue], 1, Math.ScaleB(1, 63)));
     }
 
     [Fact]

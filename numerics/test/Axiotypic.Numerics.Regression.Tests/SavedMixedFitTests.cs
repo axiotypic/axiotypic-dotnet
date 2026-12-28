@@ -659,7 +659,7 @@ public sealed class SavedMixedFitTests
         var spec = new RegressionSpec(aliased, Response.Gaussian([.. x.Select((v, i) => v + Math.Sin(3 * i))]), Link.Identity)
             .WithVarying(groups, new DesignMatrixBuilder(12).Intercept().Build());
         Assert.True(GeneralizedLinearMixedModel.Fit(spec).Value is RankDeficient);
-        Assert.ThrowsAny<Exception>(() => GeneralizedLinearModel.FitEstimable(spec));
+        Assert.Throws<ArgumentException>("spec", () => GeneralizedLinearModel.FitEstimable(spec));
 
         // A contrast of a loaded fit is accepted or refused by the rank of new rows, as for the original.
         foreach (var fit in new[] { MixedFitExamples.All["reml"](), Load(Save(MixedFitExamples.All["reml"]())) })

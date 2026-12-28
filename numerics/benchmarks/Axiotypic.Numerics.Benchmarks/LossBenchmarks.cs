@@ -36,10 +36,9 @@ public class LossBenchmarks<T> where T : struct, IFloatingPointIeee754<T>
         _logits = new T[Rows * Classes];
         _padded = new T[Rows * (Classes + 3)];
         _output = new T[_logits.Length];
-        if (Squared() != 0 || Binary() != Math.Log(2) || Math.Abs(Multiclass() - Math.Log(Classes)) > 1e-14)
-        {
-            throw new InvalidOperationException("Unexpected loss for all-zero scores.");
-        }
+        BenchmarkCheck.Near(0, Squared(), 0);
+        BenchmarkCheck.Near(Math.Log(2), Binary(), 0);
+        BenchmarkCheck.Near(Math.Log(Classes), Multiclass(), 1e-14);
 
         var rng = new Philox(318);
         for (var i = 0; i < Rows; i++)
@@ -58,9 +57,10 @@ public class LossBenchmarks<T> where T : struct, IFloatingPointIeee754<T>
 
         var expected = Multiclass();
         var gradient = _output.ToArray();
-        if (Padded() != expected || !gradient.AsSpan().SequenceEqual(_output))
+        if (!double.IsFinite(expected) || !gradient.All(T.IsFinite) ||
+            Padded() != expected || !gradient.AsSpan().SequenceEqual(_output))
         {
-            throw new InvalidOperationException("Padded and contiguous results disagree.");
+            throw new InvalidOperationException("Padded and contiguous results must be finite and agree.");
         }
     }
 

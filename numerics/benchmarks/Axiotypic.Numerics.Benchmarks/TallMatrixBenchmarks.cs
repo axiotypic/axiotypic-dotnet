@@ -39,7 +39,7 @@ public class TallMatrixBenchmarks
         Matrix.Multiply(Input, Input, new TensorSpan<double>(_square, [Columns, Columns]), 1, 0, transposeLeft: true);
         for (var i = 0; i < product.Length; i++)
         {
-            Check(_square[i], product[i]);
+            BenchmarkCheck.Near(_square[i], product[i], 1e-12 * Rows);
         }
 
         _column = new double[Rows];
@@ -63,16 +63,8 @@ public class TallMatrixBenchmarks
         {
             for (var j = 0; j < columns; j++)
             {
-                Check(_square[i * Columns + j], _narrow[i * columns + j]);
+                BenchmarkCheck.Near(_square[i * Columns + j], _narrow[i * columns + j], 1e-12 * Rows);
             }
-        }
-    }
-
-    private void Check(double expected, double actual)
-    {
-        if (!double.IsFinite(actual) || Math.Abs(expected - actual) > 1e-12 * Rows)
-        {
-            throw new InvalidOperationException("The product differs from the reference.");
         }
     }
 

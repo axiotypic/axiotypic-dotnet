@@ -92,6 +92,18 @@ public sealed class SampleShapeTests
     }
 
     [Fact]
+    public void QuantileDots_MatchEveryOtherCutForEveryMethod()
+    {
+        double[] sample = [4, 1, 9, 7, 4, 0, 2, 8, 7, 6];
+        foreach (var method in s_methods)
+        {
+            var cuts = new double[9];
+            Stats.Quantiles<double>(sample, cuts, method);
+            Assert.Equal([cuts[0], cuts[2], cuts[4], cuts[6], cuts[8]], SampleShape.QuantileDots(sample, 5, method));
+        }
+    }
+
+    [Fact]
     public void QuantileDots_AreTheMiddlesOfEqualShares()
     {
         // The probabilities are 1/8, 3/8, 5/8 and 7/8, at positions 3/8, 9/8, 15/8 and 21/8 from the first value.
@@ -106,7 +118,7 @@ public sealed class SampleShapeTests
         Assert.Equal([1.0, 1.0, 1.0, 5.0], SampleShape.QuantileDots([1, 5, 1, 1], 4, QuantileMethod.InvertedCdf));
 
         // Each dot stands for two values. The first of the two has a cumulative share equal to the middle of the dot's
-        // share. As a decimal fraction, 0.07 times 100 rounds to more than 7 and would give the next value.
+        // share. In double precision, 0.07 times 100 rounds to more than 7 and would give the next value.
         var dots = SampleShape.QuantileDots(Enumerable.Range(1, 100).ToArray(), 50, QuantileMethod.InvertedCdf);
         Assert.Equal(Enumerable.Range(0, 50).Select(i => (2.0 * i) + 1.0), dots);
     }
@@ -219,7 +231,7 @@ public sealed class SampleShapeTests
         CheckEdges([0.0, double.Epsilon], v => v);
         CheckEdges([(1L << 51) - 1, -(1L << 51) + 1], v => v);
 
-        // A double cannot hold these. The nearest one to the last value is below it.
+        // The nearest double to 2⁵³ + 1 lies below it. At long.MaxValue the nearest double lies above.
         CheckEdges([whole + 1], v => v);
         CheckEdges([whole - 1, whole + 1], v => v);
         CheckEdges([long.MinValue, long.MaxValue], v => v);
@@ -315,6 +327,7 @@ public sealed class SampleShapeTests
         Assert.Throws<ArgumentOutOfRangeException>(() => SampleShape.QuantileDots(sample, 2, unknown));
         Assert.Throws<ArgumentOutOfRangeException>(() => SampleShape.QuantileDots(sample, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => SampleShape.QuantileDots(sample, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SampleShape.QuantileDots(sample, int.MaxValue));
     }
 
     /// <summary>Makes a sample of 0, a number of values of 1.5, as many of 2.5, and a last value.</summary>

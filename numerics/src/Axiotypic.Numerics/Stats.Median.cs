@@ -31,8 +31,9 @@ public static partial class Stats
     /// <typeparamref name="TResult"/>.
     /// </summary>
     /// <remarks>
-    /// The mean of the middle two is computed in <see cref="double"/> for a <see cref="double"/>, <see cref="float"/>,
-    /// <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="Decimal32"/> result, with or without NA.
+    /// A <see cref="double"/>, <see cref="float"/>, <see cref="Half"/>, <see cref="BFloat16"/> or <see cref="Decimal32"/>
+    /// result, with or without NA, uses a <see cref="double"/> midpoint. For integers and decimals of opposite
+    /// signs that can lose digits on conversion, the two middle values are added before conversion.
     /// </remarks>
     /// <exception cref="OverflowException">A middle value is outside the range of <typeparamref name="TResult"/>,
     /// or a value is missing and <typeparamref name="TResult"/> has no NaN or NA to return.</exception>
@@ -122,9 +123,37 @@ public static partial class Stats
 
             // A value can be outside a narrow type that the mean fits, and rounding it first would round twice.
             _ when NumericsNumberHelper.IsStatisticComputedInDouble<TResult>() => TResult.CreateChecked(
-                MeanOfTwo(double.CreateChecked(span[mid - 1]), double.CreateChecked(span[mid]))),
+                MidpointAsDouble(span[mid - 1], span[mid])),
             _ => MeanOfTwo(TResult.CreateChecked(span[mid - 1]), TResult.CreateChecked(span[mid])),
         };
+    }
+
+    // Only signed types whose values can round on conversion to double need the original pair.
+    private static bool NeedsOriginalMidpoint<T>() =>
+        typeof(T) == typeof(long) || typeof(T) == typeof(NaInt<long>)
+        || typeof(T) == typeof(Int128) || typeof(T) == typeof(NaInt<Int128>)
+        || (IntPtr.Size == 8 && (typeof(T) == typeof(nint) || typeof(T) == typeof(NaInt<nint>)))
+        || typeof(T) == typeof(BigInteger) || typeof(T) == typeof(decimal)
+        || NumericsNumberHelper.IsDecimalFloatingPoint<T>();
+
+    private static double MidpointAsDouble<T>(T a, T b)
+        where T : struct, INumberBase<T>
+    {
+        if (NeedsOriginalMidpoint<T>() && T.IsNegative(a) != T.IsNegative(b) && T.IsFinite(a) && T.IsFinite(b))
+        {
+            // A sum of opposite signs stays between its terms, even for integers with a reserved NA value.
+            if (NumericsNumberHelper.IsDecimalFloatingPoint<T>())
+            {
+                return NumericsNumberHelper.SubtractInDecimal128(a, -b, 0.5);
+            }
+
+            // A BigInteger sum can exceed the range of a double before division.
+            return typeof(T) == typeof(BigInteger)
+                ? ExactUnits.Divide(BigInteger.CreateChecked(a + b), 2)
+                : double.CreateChecked(a + b) * 0.5;
+        }
+
+        return MeanOfTwo(double.CreateChecked(a), double.CreateChecked(b));
     }
 
     private static void ValidateMedianMethod(MedianMethod median)

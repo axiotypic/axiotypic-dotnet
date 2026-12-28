@@ -8,8 +8,8 @@ namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Gaussian fits whose response is so large that it cannot hold a fraction after an offset is subtracted.</summary>
 /// <remarks>
-/// The responses are whole numbers and the offsets are eighths, so every one is exact. The models contain a constant, so only
-/// the intercept depends on the origin. The exact values come from rational arithmetic in Python.
+/// The tests use both exact multiples of an eighth and rounded decimals. When the model contains a constant,
+/// only its coefficient depends on the response origin. The exact values come from rational arithmetic in Python.
 /// </remarks>
 public sealed class OffsetDigitsTests
 {
@@ -38,9 +38,11 @@ public sealed class OffsetDigitsTests
     [Theory]
     [InlineData(0)]
     [InlineData(Large)]
+    [InlineData(Large + 1)]
     public void RoundingDoesNotMakeAFitExact(double origin)
     {
-        // At 2⁵², each response less its offset rounds back to the response, which is on a line.
+        // At 2⁵² the first difference rounds to 2⁵² - 0.5. Starting one unit higher, subtracting each
+        // offset rounds back to the response, which is on a line.
         var fit = Line(origin, [0, 1, 2, 3], [0.375, 0.125, 0.25, 0.125]);
         Assert.Equal(1.0625, fit.Coefficients[1], 1e-14);
         Assert.Equal(3.0 / 128, fit.ResidualSumOfSquares, 1e-14);
@@ -111,7 +113,7 @@ public sealed class OffsetDigitsTests
     [InlineData(1L << 53)]
     public void ALargePartOfEveryOffsetDoesNotHideAnEffect(double shared)
     {
-        // The step cancels in each row, but makes the ranges of the responses and the offsets 2²⁶ times as large as the effect.
+        // The step of 2²⁶ cancels in each row, leaving an effect of only 0.25.
         const double Step = 1 << 26;
         var response = Response.Gaussian([0, 0.125, Step, Step + 0.375]);
         var offset = Offset.Fixed([shared, shared, shared + Step, shared + Step]);
@@ -164,8 +166,8 @@ public sealed class OffsetDigitsTests
     [InlineData(-Large)]
     public void PermutedResponsesKeepTheirTies(double origin)
     {
-        // The smaller model and the offset are constant in each block, so all 576 orders are valid. Many have the same F. Near a
-        // million, a response less 0.1 already has another rounding for each response, which can break these ties.
+        // The smaller model and the offset are constant in each block, so all 576 orders are valid.
+        // Many have the same F, even when subtracting an offset loses digits.
         double[] block = [0, 0, 0, 0, 1, 1, 1, 1];
         double[] x = [0, 1, 2, 1, 2, 0, 1, 1];
         double[] y = [0, 2, 1, 3, 1, 1, 3, 0];
@@ -187,7 +189,7 @@ public sealed class OffsetDigitsTests
     [InlineData(1L << 56)]
     public void AConstantOffsetDoesNotChangeAComparisonWithAnIntercept(double offset)
     {
-        // A double near 2⁵⁶ is a multiple of 16, so each response less the offset has the same double.
+        // The next double below 2⁵⁶ is 8 units away, so all four differences round to -2⁵⁶.
         var fit = Fit(new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", [0, 0, 1, 1]).Build(),
             Response.Gaussian([0, 1, 2, 3]), Link.Identity, Offset.Fixed([offset, offset, offset, offset])));
         var reduced = Fit(fit.Specification.Without(fit.Schema.Term("x")));

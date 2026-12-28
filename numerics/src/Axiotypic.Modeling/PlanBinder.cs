@@ -428,7 +428,11 @@ internal sealed class PlanBinder
         var values = new Dictionary<double, int>(SeededEqualityComparer<double>.Instance);
         for (var i = 0; i < grid.Values.Count; i++)
         {
-            values.TryAdd(number.Nearest(grid.Values[i]), i);
+            // A large integer in a row can round to a double outside the range of its column.
+            if (number.GridValue(grid.Values[i]) is { } value)
+            {
+                values.TryAdd(value, i);
+            }
         }
 
         var firstRows = new Dictionary<(int Group, int Value), int>();

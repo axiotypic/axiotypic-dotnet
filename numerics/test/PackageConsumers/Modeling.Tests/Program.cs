@@ -10,7 +10,7 @@ using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.
-// Only the predictions need the tolerance. The other checks are exact.
+// Allow rounding in the linear predictors and the predicted means.
 const double Tolerance = 1e-12;
 
 int[] successCounts = [2, 3, 4, 3, 5, 7, 4, 6, 8];
@@ -47,6 +47,10 @@ var bound = observations.Bind(inputs);
 Require(ReferenceEquals(bound.Column(ageColumn), age) && ReferenceEquals(bound.Column(groupColumn), group),
     "The schema must select the original series in either order.");
 Require(observations.Check(inputs, exact: true).Issues.Count == 2, "Both response columns are extra.");
+var selected = observations.SelectColumns(groupColumn, ageColumn).WithColumn(successes).WithColumn(trials)
+    .TakeRows(observations.SelectRows(ageColumn.IsPresent()));
+Check("selected frame", counts.On(Formula.Intercept + (ageTerm * groupTerm), Link.Logit).Bind(selected),
+    6, crossedBeta, crossedLogOdds);
 
 var crossed = Binomial(successes, trials).On(Intercept + (age * group), Link.Logit);
 Check("series operators", crossed, 6, crossedBeta, crossedLogOdds);

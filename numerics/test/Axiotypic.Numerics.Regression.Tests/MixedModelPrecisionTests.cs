@@ -42,8 +42,8 @@ public sealed partial class MixedModelTests
     [Fact]
     public void PredictorsThatRoundingSeparatesGiveNoEstimates()
     {
-        // With so few rows the rank check accepts a difference of 2^-48. Rounding in the predictors would then
-        // change the standard error by up to 18%.
+        // Even if a difference of 2^-48 gives full rank, rounding in the predictors can change the standard
+        // error by up to 18%.
         const int rows = 12;
         for (var seed = 1UL; seed <= 40; seed++)
         {

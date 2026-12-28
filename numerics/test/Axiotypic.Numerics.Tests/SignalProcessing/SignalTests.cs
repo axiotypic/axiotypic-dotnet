@@ -5,6 +5,18 @@ namespace Axiotypic.Numerics.SignalProcessing;
 
 public sealed class SignalTests
 {
+    [Fact]
+    public void DirectCorrelationKeepsSmallProductsEvenWhenTheSumIsNormal()
+    {
+        var normal = Math.ScaleB(1, -511);
+        var tiny = Math.ScaleB(1, -538);
+        double[] x = [normal, tiny, tiny, tiny];
+
+        // The three small squares together round up to the smallest positive double.
+        var result = Signal.Correlate(x, x, ConvolutionMode.Valid, ConvolutionMethod.Direct);
+        Assert.Equal(Math.BitIncrement(normal * normal), Assert.Single(result));
+    }
+
     [Theory]
     [InlineData(ConvolutionMethod.Auto)]
     [InlineData(ConvolutionMethod.Fft)]
@@ -160,14 +172,8 @@ public sealed class SignalTests
             Check(Signal.Correlate(x, y, mode, ConvolutionMethod.Direct), Signal.Correlate(x, y, mode, ConvolutionMethod.Fft));
         }
 
-        static void Check(double[] expected, double[] actual)
-        {
-            Assert.Equal(expected.Length, actual.Length);
-            for (var i = 0; i < expected.Length; i++)
-            {
-                Assert.Equal(expected[i], actual[i], 1e-12 * expected.Max());
-            }
-        }
+        static void Check(double[] expected, double[] actual) =>
+            SignalTests.Check(expected, actual, 1e-12 * expected.Max(Math.Abs));
     }
 
     [Theory]

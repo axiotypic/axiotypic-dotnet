@@ -223,8 +223,16 @@ public sealed class QrFactorization
         {
             var work = buffer.AsSpan(0, RowCount);
             rightHandSide.CopyTo(work);
-            Transform(work, transpose: true);
-            SolveR(work[..ColumnCount]);
+            if (TryTransformForSolve(work))
+            {
+                SolveR(work[..ColumnCount]);
+            }
+            else
+            {
+                rightHandSide.CopyTo(work);
+                SolveWithExponents(work);
+            }
+
             for (var i = 0; i < ColumnCount; i++)
             {
                 destination[_permutation[i]] = work[i];
@@ -261,14 +269,22 @@ public sealed class QrFactorization
         try
         {
             var work = buffer.AsSpan(0, RowCount);
+            Span<int> retry = stackalloc int[SolvePanels.MaxWidth];
             for (var first = 0; first < count;)
             {
                 var width = Math.Min(count - first, SolvePanels.MaxWidth);
                 var panel = buffer.AsSpan(RowCount, ColumnCount * width);
+                var retries = 0;
                 for (var j = 0; j < width; j++)
                 {
                     TensorViews.ReadLane(rightHandSide, [0, first + j], 0, work).CopyTo(work);
-                    Transform(work, transpose: true);
+                    if (!TryTransformForSolve(work))
+                    {
+                        // Substitute zeros for this column until the other solutions are ready.
+                        retry[retries++] = j;
+                        work[..ColumnCount].Clear();
+                    }
+
                     for (var i = 0; i < ColumnCount; i++)
                     {
                         panel[i * width + j] = work[i];
@@ -276,6 +292,16 @@ public sealed class QrFactorization
                 }
 
                 Triangular.SubstitutePanel(factors, panel, width, Triangle.Lower, transpose: true);
+                foreach (var j in retry[..retries])
+                {
+                    TensorViews.ReadLane(rightHandSide, [0, first + j], 0, work).CopyTo(work);
+                    SolveWithExponents(work);
+                    for (var i = 0; i < ColumnCount; i++)
+                    {
+                        panel[i * width + j] = work[i];
+                    }
+                }
+
                 SolvePanels.Write(panel, destination, first, width, _permutation);
                 first += width;
             }
@@ -284,6 +310,54 @@ public sealed class QrFactorization
         {
             ArrayPool<double>.Shared.Return(buffer);
         }
+    }
+
+    // A component of Qᵀb may overflow even when division by R gives a finite solution.
+    private bool TryTransformForSolve(Span<double> work)
+    {
+        try
+        {
+            Transform(work, transpose: true);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    // Retry the same reflectors with a separate exponent per component. A common scale could erase a
+    // small component. Keep each projection exact through the update in case its leading terms cancel.
+    private void SolveWithExponents(Span<double> work)
+    {
+        var exponents = new int[RowCount];
+        for (var k = 0; k < ColumnCount; k++)
+        {
+            if (_tau[k] == 0)
+            {
+                continue;
+            }
+
+            var column = Column(k);
+            var projection = new ExactProductSum();
+            projection.AddProduct(work[k], 1, exponents[k]);
+            for (var i = k + 1; i < RowCount; i++)
+            {
+                projection.AddProduct(work[i], column[i], exponents[i]);
+            }
+
+            projection.Multiply(-_tau[k]);
+            for (var i = k; i < RowCount; i++)
+            {
+                var updated = projection;
+                updated.Multiply(i == k ? 1 : column[i]);
+                updated.AddProduct(work[i], 1, exponents[i]);
+                (work[i], exponents[i]) = updated.GetNormalizedSum();
+            }
+        }
+
+        var factors = new ReadOnlyTensorSpan<double>(_packed, [ColumnCount, RowCount]);
+        Triangular.SubstituteScaledTranspose(factors, work[..ColumnCount], exponents);
     }
 
     // The leading n by n block of the row-major view stores R transposed in its lower triangle.

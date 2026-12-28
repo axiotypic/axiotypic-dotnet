@@ -45,7 +45,7 @@ def case(width, seed):
         return -special.log_softmax(logits, axis=1)[selected].mean()
 
     error = optimize.check_grad(objective, lambda _: np.r_[dx.ravel(), gradient], np.r_[x.ravel(), parameters])
-    if error > 1e-6:
+    if not error <= 1e-6:
         raise RuntimeError(f"Derivative mismatch: {error}")
 
     return dict(

@@ -62,7 +62,7 @@ public sealed class FitRecord
     /// <summary>Gets the predictor-change or projected gradient tolerance, or null for a direct solve.</summary>
     [JsonInclude, JsonRequired]
     public double? EffectiveTolerance { get; internal set; }
-    /// <summary>Gets the number of scoring step halvings.</summary>
+    /// <summary>Gets the number of scoring step halvings, or zero unless this is a fixed count fit.</summary>
     [JsonInclude, JsonRequired]
     public int StepHalvings { get; internal set; }
     /// <summary>Gets the number of mixed searches that fell back to integrating gradients.</summary>
@@ -129,10 +129,16 @@ public sealed class FitRecord
         }, [], limits ?? SavedFileLimits.Default);
 
     /// <summary>Reads one complete private record, leaving the stream open.</summary>
-    /// <exception cref="FormatException">The file is damaged, unsupported or exceeds a limit.</exception>
+    /// <exception cref="FormatException">The file is damaged, unsupported, inconsistent or exceeds a limit.</exception>
     public static FitRecord Load(Stream source, SavedFileLimits? limits = null)
     {
-        var content = SavedFile.Read(source, s_format, limits ?? SavedFileLimits.Default).Content;
+        var file = SavedFile.Read(source, s_format, limits ?? SavedFileLimits.Default);
+        if (file.TrainingData != SavedTrainingData.None)
+        {
+            throw SavedFileError.Load(SavedFileError.InvalidValue, "A fit record holds no training data.");
+        }
+
+        var content = file.Content;
         content.CheckObject("format", "version", "fit");
         try
         {
@@ -157,6 +163,7 @@ public sealed class FitRecord
         if (!Enum.IsDefined(Status) || (Policy is { } policy && !Enum.IsDefined(policy))
             || Link is not (Link.Log or Link.Logit or Link.Identity)
             || Columns.IsDefaultOrEmpty || Columns[0] < 0 || Iterations < 0 || StepHalvings < 0
+            || (Count is null && StepHalvings != 0)
             || IntegratedSearches < 0 || Rescalings < 0 || InteriorRestarts < 0)
         {
             return false;
@@ -172,9 +179,11 @@ public sealed class FitRecord
 
         if (Mixed is null)
         {
+            // A count fit can fail before scoring starts. Success requires at least one step.
             return (Count is null) == (Link == Link.Identity) && EffectiveTolerance == Count?.Tolerance
                 && Method is null && Factorization is null && Preliminary is null && IsSingular is null
                 && Iterations <= (Count?.MaxIterations ?? 0) && ProjectedGradientNorm is null
+                && (Status != FitStatus.Success || Count is null || Iterations > 0)
                 && IntegratedSearches == 0 && Rescalings == 0 && InteriorRestarts == 0;
         }
 
@@ -188,7 +197,8 @@ public sealed class FitRecord
             && (Factorization is null || Mixed.Factorization == MixedModelFactorization.Automatic
                 || Factorization == Mixed.Factorization)
             && (Status == FitStatus.Success) == IsSingular.HasValue
-            && (Status != FitStatus.Success || (Factorization.HasValue && ProjectedGradientNorm.HasValue))
+            && (Status != FitStatus.Success ||
+                (Factorization.HasValue && ProjectedGradientNorm >= 0 && ProjectedGradientNorm <= EffectiveTolerance))
             && (Preliminary is null ? Status == FitStatus.MissingData
                 : Preliminary.Mixed is null && Preliminary.Link == Link && Preliminary.Count == population
                 && Preliminary.IsValid() && Preliminary.Columns.SequenceEqual(Columns)

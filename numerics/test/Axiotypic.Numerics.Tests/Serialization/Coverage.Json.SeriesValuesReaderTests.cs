@@ -269,15 +269,13 @@ public class CoverageJsonSeriesValuesReaderTests
     public void ReadValues_DeclaredLengthAboveTheInitialCapacity_ReadsEveryValue()
     {
         const int length = 5000;
-        var values = string.Join(',', Enumerable.Range(0, length).Select(i => i % 256));
+        var expected = Enumerable.Range(0, length).Select(i => (byte)(i % 256)).ToArray();
+        var values = string.Join(',', expected);
 
         var series = Assert.IsType<Series<byte>>(
             ReadValues("{\"d\":\"uint8\",\"l\":" + length + ",\"v\":[" + values + "]}"));
 
-        Assert.Equal(length, series.Length);
-        Assert.Equal(0, series[0]);
-        Assert.Equal(255, series[255]);
-        Assert.Equal((byte)((length - 1) % 256), series[length - 1]);
+        Assert.Equal(expected.AsSpan(), series.AsReadOnlySpan());
 
         _ = Assert.Throws<JsonException>(() => ReadValues("{\"d\":\"uint8\",\"l\":" + length + ",\"v\":[1,2,3]}"));
     }

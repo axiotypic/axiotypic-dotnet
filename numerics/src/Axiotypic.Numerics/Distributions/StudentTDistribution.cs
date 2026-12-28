@@ -10,8 +10,8 @@ namespace Axiotypic.Numerics.Distributions;
 /// </summary>
 /// <remarks>
 /// With a location and a scale, it describes a value that is usually near the location but can be far from it. The
-/// fewer the degrees of freedom, the more likely are values that are many scales away. The scale is not the standard
-/// deviation, which is larger. With many degrees of freedom the two are nearly the same, and the distribution is close
+/// fewer the degrees of freedom, the more likely are values that are many scales away. The standard deviation is finite
+/// only above two degrees of freedom and then exceeds the scale. With many degrees of freedom the distribution is close
 /// to a normal one.
 /// </remarks>
 public sealed class StudentTDistribution : ContinuousDistribution

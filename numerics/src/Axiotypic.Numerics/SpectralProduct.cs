@@ -9,7 +9,7 @@ internal static class SpectralProduct
     public static Scaled Dot(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var dot = -LeastSquares.Difference(0, x, y);
-        if (double.IsNormal(dot))
+        if (Math.Abs(dot) > DenseMatrix.SmallProductSum && double.IsFinite(dot))
         {
             return new(dot, 0);
         }
@@ -27,7 +27,8 @@ internal static class SpectralProduct
     public static double Difference(double value, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
     {
         var result = LeastSquares.Difference(value, x, y);
-        return double.IsNormal(result) ? result : DenseMatrix.CheckResult(Subtract(value, x, y).GetSum());
+        return Math.Abs(result) > DenseMatrix.SmallProductSum && double.IsFinite(result)
+            ? result : DenseMatrix.CheckResult(Subtract(value, x, y).GetSum());
     }
 
     private static ExactProductSum Subtract(double value, ReadOnlySpan<double> x, ReadOnlySpan<double> y)

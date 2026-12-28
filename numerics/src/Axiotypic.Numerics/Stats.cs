@@ -18,12 +18,12 @@ namespace Axiotypic.Numerics;
 /// sort the caller's values in place.
 /// </para>
 /// <para>
-/// A member that has one type argument returns that type, so the mean of the integers 1 and 2 is 1. To keep the
+/// <c>Mean&lt;T&gt;</c> returns a <c>T</c>, so the mean of the integers 1 and 2 is 1. To keep the
 /// fraction, call <see cref="MeanAsDouble{T}(ReadOnlySpan{T})"/>, or name the type of the result, as in
 /// <c>values.Mean&lt;int, double&gt;()</c>.
 /// </para>
 /// <para>
-/// <see cref="Sequence"/> has the reductions that need one pass over an <see cref="IEnumerable{T}"/>, and
+/// <see cref="Sequence"/> has reductions over an <see cref="IEnumerable{T}"/>, and
 /// <see cref="SeriesPrimitives"/> has these statistics for a series. <see cref="TensorStatistics"/> reduces one
 /// dimension of a tensor. For element-wise math over spans, call <see cref="TensorPrimitives"/>.
 /// </para>

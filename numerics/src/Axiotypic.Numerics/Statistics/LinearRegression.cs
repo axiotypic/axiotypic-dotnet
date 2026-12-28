@@ -59,7 +59,7 @@ public static class LinearRegression
         {
             var xi = centerX.GetValue(x[i]);
             var yi = centerY.GetValue(y[i]);
-            lostPrecision |= Underflows(xi, x[i], centerX) || Underflows(yi, y[i], centerY);
+            lostPrecision |= centerX.Underflows(x[i], xi) || centerY.Underflows(y[i], yi);
             var dx = xi - centerX.MeanOffset;
             var dy = yi - centerY.MeanOffset;
             var product = dx * dy;
@@ -209,12 +209,6 @@ public static class LinearRegression
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
         return Fit(x.AsReadOnlySpan(), y.AsReadOnlySpan(), alternative, includeIntercept);
-    }
-
-    private static bool Underflows<T>(double scaled, T value, SampleCenter<T, double> center)
-        where T : struct, INumberBase<T>
-    {
-        return center.Exponent > 0 && (double.IsSubnormal(scaled) || (scaled == 0.0 && value != center.Origin));
     }
 
     private static void ValidatePairs(int xLength, int yLength)

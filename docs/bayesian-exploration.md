@@ -3,19 +3,19 @@
 **Proposal.** Let a C# or F# program answer the questions that [ArviZ](https://www.arviz.org/) answers for Python: did
 the sampler work, what did the model learn, does it predict data like ours, and which model predicts best? The
 [review](bayesian-exploration-review.md) compares the two function by function, and the
-[plan](bayesian-exploration-plan.md) divides the work into tasks. The types and methods marked **new** below do not
-exist yet.
+[plan](bayesian-exploration-plan.md) divides the work into tasks. The examples combine existing calls with proposed
+APIs marked **new**. For examples that run against this source tree, see the
+[Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md).
 
 ArviZ 1.4.0 has 59 functions for statistics and 38 for plots, apart from its classes and helpers. Match its range of
 questions and do not copy its functions one by one. Some answer the same question twice, some serve Python's data
 structures, and a few give results that are easy to misread. The [review](bayesian-exploration-review.md#statistics)
 accounts for every one.
 
-- **Much of the calculation exists.** `Axiotypic.Bayesian` already has convergence checks, leave-one-out scores,
-  calibration values and prior sensitivity. The largest gaps are a readable summary, a single check of the sampler,
-  checks of predictions against data, comparisons of more than two models, and every figure.
+- **Much of the calculation exists.** `Axiotypic.Bayesian` has summary tables, sampler diagnostics, predictive
+  checks, leave-one-out scores, model rankings and prior sensitivity. The proposed figures would show these results.
 - **The statistics need not wait for the figures.** Each picture shows numbers that a caller can also read. Those
-  numbers belong in Numerics and Bayesian, which are published. Figures need Plot, which is not published yet.
+  numbers belong in Numerics and Bayesian. Figures need Plot.
 - **ArviZ stays available.** A program can already [open saved draws in ArviZ](../bayesian/arviz-export/README.md). So
   this work is for people who want no Python step. Start with what they need in every analysis.
 
@@ -30,7 +30,7 @@ accounts for every one.
 | E-BFMI | Compares the change in energy from one draw to the next with the overall spread of energy. A low value warns that the sampler may explore the tails slowly. |
 | Kernel density estimate (KDE) | A smooth curve in place of a histogram. |
 | Predictive check | Simulate data from the model and compare them with the data that you have. |
-| Probability integral transform (PIT) | The share of simulated values that are at or below the observed one. If the model fits, these shares spread evenly between 0 and 1. |
+| Probability integral transform (PIT) | The predictive probability at or below the observation. For counts, randomize within the probability step at the observation. |
 | Leave-one-out score (LOO) | How well the model predicts each observation from the others. An approximation avoids a new fit for each one, and its Pareto k says when not to trust it. |
 | Calibration | Of the cases that the model gave a 30% chance, did about 30% happen? |
 | Stacking | Gives each model a weight, so that the weighted mix predicts left-out data as well as possible. |
@@ -54,8 +54,9 @@ double[] errors = [15, 10, 16, 11, 9, 11, 10, 18];
 var model = new Model();
 var mu = model.Parameter("mu", new Normal(0, 5));
 var tau = model.Parameter("tau", new HalfNormal(5));
-var z = model.Parameter("z", new Normal(0, 1), new Dimension("school", ["A", "B", "C", "D", "E", "F", "G", "H"]));
-var theta = model.Deterministic("theta", mu + tau * z);
+var school = new Dimension("school", ["A", "B", "C", "D", "E", "F", "G", "H"]);
+var z = model.Parameter("z", new Normal(0, 1), school);
+var theta = model.Deterministic("theta", mu + tau * z, school);
 model.Observe("y", new Normal(theta, Expr.Constant(errors)), effects);
 var fit = model.Sample(new NutsOptions(1));
 ```
@@ -68,27 +69,32 @@ foreach (var finding in check.Findings)
 {
     Console.WriteLine(finding);
 }
+foreach (var missing in check.Unavailable)
+{
+    Console.WriteLine(missing);
+}
 
 var chosen = fit.Quantities.Where(q => q.Variable.Name is "mu" or "tau" or "theta");
 Console.WriteLine(chosen.Summary());
 ```
 
-`CheckSampling` and `Quantities` are **new**, and so is a summary that prints as a table. Today
-`Console.WriteLine(fit.Summary()[0])` prints one line of 397 characters, with up to 16 digits for each number. The same
-numbers should print like this. They come from a run of the model above with 4 chains of 1,000 draws:
+[`CheckSampling`](../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) reports
+warnings and checks it could not run. Read both lists. Use `Quantities` to choose the rows of the summary table.
+This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
 
 ```text
-             mean     sd      5%     95%   mcse  ess bulk  ess tail   rhat
-mu           4.43   3.17   -0.72    9.77   0.05      3754      2775  1.000
-tau          3.29   2.47    0.27    8.04   0.05      1938      1776  1.001
-theta[A]     5.86   4.95   -1.26   14.35   0.08      3679      3249  1.000
-theta[B]     4.84   4.35   -2.20   11.90   0.07      4328      2947  1.001
-theta[C]     4.10   4.89   -3.86   11.60   0.08      3593      3347  1.002
-theta[D]     4.70   4.60   -2.65   12.15   0.07      4182      3124  1.001
-theta[E]     3.65   4.40   -3.93   10.56   0.07      3972      2755  1.001
-theta[F]     4.13   4.57   -3.33   11.40   0.07      3962      3206  1.000
-theta[G]     6.21   4.79   -0.83   14.83   0.07      4212      3414  1.001
-theta[H]     4.78   4.84   -2.81   12.46   0.08      3839      2773  1.000
+90% central interval
+name      mean     sd       5%    95%   mcse  ess bulk  ess tail   rhat
+mu        4.39  3.299  -0.9704   9.94  0.044      5479      2475  1.001
+tau       3.33  2.514   0.2815   8.11  0.045      2438      1605  1.001
+theta[A]  5.84  5.084   -1.667  14.74  0.074      4870      3530  1.001
+theta[B]  4.85  4.464   -2.324  12.25   0.06      5519      3093  1.001
+theta[C]  3.96  5.053   -4.776  11.76  0.072      5112      3166  1.000
+theta[D]  4.78  4.756   -2.744  12.49  0.067      5068      3303  1.002
+theta[E]  3.69  4.522   -4.051  10.66  0.062      5400      3422  1.001
+theta[F]  4.16  4.731   -3.365  11.65  0.065      5366      3218  1.002
+theta[G]  6.16  4.782   -1.028   14.6  0.071      4631      2846  1.003
+theta[H]  4.77  4.978   -3.059  12.74  0.067      5724      3335  1.002
 ```
 
 ### Look at the draws
@@ -117,12 +123,12 @@ var before = model.CheckPredictions(model.SamplePrior(1000, seed: 2), "y", seed:
 var after = model.CheckPredictions(fit, "y", seed: 4);
 
 var largest = after.Statistic(values => TensorPrimitives.Max(values));
-Console.WriteLine($"Observed {largest.Observed}. Share of simulations at or above it: {largest.UpperTail:P0}.");
+Console.WriteLine($"Observed {largest.Observed}. Share of simulations at or above it: {largest.AtLeastObserved:P0}.");
 
 Save("predictions.svg", BayesPlots.Densities(after));
 ```
 
-`CheckPredictions` is **new**. The model already holds the observed values, so the caller does not supply them again.
+`CheckPredictions` uses the observed values held by the model.
 Draws from the prior give a prior check, and draws from the fit give a posterior one.
 
 ### Compare models
@@ -180,9 +186,9 @@ let named names (draws: DrawSet) =
     draws.Quantities |> Seq.filter (fun q -> List.contains q.Variable.Name names)
 
 // Check the sampler and summarize.
-match fit.CheckSampling() with
-| check when check.Passed -> printfn "No problem found"
-| check -> check.Findings |> Seq.iter (printfn "%O")
+let check = fit.CheckSampling()
+check.Findings |> Seq.iter (printfn "%O")
+check.Unavailable |> Seq.iter (printfn "%O")
 
 let chosen = fit |> named [ "mu"; "tau"; "theta" ]
 printfn $"{chosen.Summary()}"
@@ -197,7 +203,7 @@ BayesPlots.Forest chosen
 // Compare predictions with the data.
 let after = model.CheckPredictions(fit, "y", seed = 4UL)
 let largest = after.Statistic(fun values -> TensorPrimitives.Max values)
-printfn $"Observed {largest.Observed}. Share of simulations at or above it: {largest.UpperTail:P0}."
+printfn $"Observed {largest.Observed}. Share of simulations at or above it: {largest.AtLeastObserved:P0}."
 after |> BayesPlots.Densities |> save "predictions.svg"
 
 // Compare models.
@@ -219,23 +225,23 @@ let stan =
 printfn $"{stan.Quantities.Summary()}"
 ```
 
-Both sessions [compile against stand-ins](bayesian-exploration-review.md#what-the-trials-showed) for the new types. That
-checks the calls and not the results.
+The [original trial](bayesian-exploration-review.md#what-the-trials-showed) compiled both sessions against stand-ins
+for the new types. That checked the calls. It could not verify the results.
 
 ## The design
 
 ### Choose quantities with ordinary code
 
 ArviZ passes text such as `var_names=["theta"]`, `filter_vars="like"` and `coords={"school": "A"}` to every function. C#
-has LINQ and F# has `Seq`, so one **new** property is enough:
+has LINQ and F# has `Seq`, so one property is enough:
 
 ```csharp
 IReadOnlyList<ElementDraws> DrawSet.Quantities { get; }
 ```
 
 An `ElementDraws` is one number that varies across the draws, such as `theta[A]`. It has its variable, its position, the
-name of its element and its draws. It also has the statistics that need one quantity: `Density`, `MonteCarloError` and
-`Autocorrelation`. Every table and figure takes a sequence of quantities.
+name of its element and its draws. The proposed methods `Density`, `MonteCarloError` and `Autocorrelation` are
+**new**. Each uses one quantity.
 
 ArviZ also has a `group` argument that says whether to read the prior, the posterior or the predictions. Here the type
 says so. Pass `PriorDraws`, `Posterior` or `Predictions`.
@@ -245,11 +251,11 @@ says so. Pass `PriorDraws`, `Posterior` or `Predictions`.
 Each figure draws the result of a public method, and has no calculation of its own. A caller can test the numbers, put
 them in a report or draw them with another library.
 
-| Where | What | Package published |
-| --- | --- | --- |
-| `Axiotypic.Numerics.Statistics` | Statistics of any sample: density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples | Yes |
-| `Axiotypic.Bayesian` | Everything that needs chains, a model or a posterior: summaries, sampler checks, predictive checks, rankings and refits | Yes |
-| `Axiotypic.Bayesian.Plot`, **new** | Figures of the above | After Plot |
+| Namespace | Proposed responsibilities |
+| --- | --- |
+| `Axiotypic.Numerics.Statistics` | Density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples |
+| `Axiotypic.Bayesian` | Summaries, sampler checks, predictive checks, rankings and refits |
+| `Axiotypic.Bayesian.Plot`, **new** | Figures of the above |
 
 Plot must not depend on Bayesian, as the [plotting plan](plotting-plan.md) says. The name follows the proposed
 [`Axiotypic.Causal.Plot`](causal-modeling.md). A program that needs no figures does not load Plot, Drawing or
@@ -264,11 +270,11 @@ Here the model holds the observed values and can calculate the rest. So `CheckPr
 There is a cost. A saved file [does not hold the training data](saved-files.md). To check predictions after a reload,
 declare the model again.
 
-A **new** `PredictiveCheck` holds the observed values beside the simulated ones, and offers:
+A `PredictiveCheck` holds the observed values beside the simulated ones.
 
-- `Statistic`, which applies any function to the observed data and to each simulated data set;
-- `Intervals`, which gives a predictive interval for each observation;
-- `Pit`, which gives the PIT values. For counts, it picks a random point inside each step, so it takes a seed.
+- `Statistic` applies a function to the observed data and to each simulated data set.
+- `Intervals` gives a predictive interval for each observation.
+- `Pit` gives the PIT values. For counts, it picks a random point inside each step, so it takes a seed.
 
 A posterior check uses the same data twice, to fit the model and to test it. That makes a model look better calibrated
 than it is. [`LooPit`](../bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo) reduces the problem. The
@@ -276,26 +282,22 @@ guide should lead readers from one to the other.
 
 ### Report problems in the result
 
-`CheckSampling` returns findings, and does not throw or write to the console. Each finding has the problem, the quantity
-or chain, the value and the limit that it crossed. The result also lists any check that it could not run. A pass means
-that every check ran and found nothing. It does not prove that the sampler reached every region, and the guide should
-say so.
+`CheckSampling` checks retained draws after warm-up. Each finding identifies the diagnostic, quantity or chain,
+value and limit, and suggests what to do next. `Unavailable` explains why a check could not run. `Passed` is true
+only if every check ran and found no problem. A pass cannot prove that the sampler reached every region.
 
 | Check | Default limit | Where it comes from |
 | --- | --- | --- |
 | Divergences | None allowed | ArviZ reports any |
 | Trajectories that hit the depth limit | None allowed | ArviZ reports any |
 | Rank R-hat | At most 1.01 | [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221), and the default of ArviZ |
-| Bulk and tail ESS | At least 100 for each chain, so 400 for four | The default of ArviZ. The same paper asks for more than 400 in all, and advises four chains or more. |
+| Bulk and tail ESS | At least 100 times the number of chains, so 400 for four | The default of ArviZ. The same paper asks for more than 400 in all, and advises four chains or more. |
 | E-BFMI | At least 0.3 for each chain | The default of ArviZ |
 
 A warning often means only that the run was too short. In a
 [simulation](bayesian-exploration-review.md#how-often-the-limits-warn-about-a-good-sampler) of correct but slow chains
 with a true ESS of 1,000, the R-hat of about 1 quantity in 100 passed the limit. So each finding says what to do next,
 and for a high R-hat that starts with a longer run.
-
-The Bayesian guide says today that E-BFMI has no limit and gives no warning. The default limit changes that policy, as
-[decided](#decisions) below, so the guide must change with it.
 
 ### Respect weights and the order of the draws
 
@@ -311,8 +313,8 @@ Two kinds of draws need care:
 ArviZ reads defaults from global settings that any code can change. Here each method takes an options object, as
 `NutsOptions` does. Two programs that make the same call get the same answer.
 
-`SummaryOptions` holds the level, the kind of interval (central or shortest) and whether to report the median and the
-median absolute deviation instead of the mean and standard deviation. The default level stays at 90%. ArviZ uses 89%.
+`SummaryOptions` holds the level and the kind of interval (central or shortest). The default level is 90%. ArviZ uses
+89%. A proposed option would replace the mean and standard deviation with the median and median absolute deviation.
 
 ### Design for scripts
 
@@ -337,9 +339,9 @@ The first two were decided on 27 December 2026. The others are recommendations.
    review the default or to give clearer guidance.
 
 2. **May `fit.Summary()` return a new type?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/679). Yes.
-   It returns `IReadOnlyList<ElementSummary>` today. A `SummaryTable` that implements the same interface keeps nearly
-   all source code working, and prints as a table. Compiled callers must be rebuilt, so this is a [breaking
-   change](versioning.md#version-numbers). `VariableDraws.Summaries` changes in the same release. The alternative was a
+   `SummaryTable` implements the previous return type, `IReadOnlyList<ElementSummary>`, so nearly all source code still
+   works and the result prints as a table. Compiled callers must be rebuilt, so this is a [breaking
+   change](versioning.md#version-numbers). The same applies to `VariableDraws.Summaries`. The alternative was a
    second method with a similar name, which would have left the unreadable one as the obvious choice.
 
 3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to

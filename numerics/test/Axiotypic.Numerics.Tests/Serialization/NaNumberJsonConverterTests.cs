@@ -77,6 +77,28 @@ public class NaNumberJsonConverterTests
     }
 
     [Fact]
+    public void DecimalFloatingPointNumbersKeepTheirPrecisionAndRange()
+    {
+        Check(Decimal32.MaxValue);
+        Check(Decimal64.Epsilon);
+        Check(Decimal128.Parse("1.000000000000000000000000000000001", CultureInfo.InvariantCulture));
+        Check(Decimal128.MaxValue);
+
+        static void Check<T>(T value)
+            where T : struct, IFloatingPointIeee754<T>, IMinMaxValue<T>
+        {
+            var json = JsonSerializer.Serialize<NaFloat<T>>(value, s_strict);
+            Assert.Equal(value, (T)JsonSerializer.Deserialize<NaFloat<T>>(json, s_strict));
+
+            var options = new JsonSerializerOptions();
+            options.Converters.AddDataPointArrayJsonConverter<T>();
+            var point = new DataPoint<T>(value, -value);
+            var coordinates = JsonSerializer.Serialize(point, options);
+            Assert.Equal(point, JsonSerializer.Deserialize<DataPoint<T>>(coordinates, options));
+        }
+    }
+
+    [Fact]
     public void EveryFiniteBFloat16_RoundTripsExactly()
     {
         for (var bits = 0; bits <= ushort.MaxValue; bits++)

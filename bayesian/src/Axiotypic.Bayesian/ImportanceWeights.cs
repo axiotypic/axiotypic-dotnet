@@ -113,21 +113,10 @@ internal sealed class ImportanceWeights
         var (k, tail) = ParetoLeaveOneOut.FitTail(sorted, efficiency);
         if (smooth)
         {
-            // Equal ratios must keep equal weights regardless of the sort order within a tie.
-            for (var i = 0; i < tail.Length;)
+            ParetoLeaveOneOut.AverageTies(sorted, tail);
+            for (var i = 0; i < tail.Length; i++)
             {
-                var j = i + 1;
-                var total = tail[i];
-                while (j < tail.Length && sorted[i] == sorted[j])
-                {
-                    total += tail[j++];
-                }
-
-                var average = total / (j - i);
-                while (i < j)
-                {
-                    weights[order[i++]] = average;
-                }
+                weights[order[i]] = tail[i];
             }
         }
 

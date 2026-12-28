@@ -42,7 +42,10 @@ internal readonly struct StudentTFunction
         if (IsFar(t))
         {
             var root = FarRoot(distance, scale);
-            return root * (_root / distance) * Peak * root;
+            // The ratio alone can overflow at a subnormal distance. Since t exceeds 1e9 times √ν,
+            // scaling the distance by 2³² brings that ratio into range even for the smallest scale.
+            var unit = distance < 1e-290 ? 1L << 32 : 1.0;
+            return root * (_root / (distance * unit)) * Peak * (root * unit);
         }
 
         return GammaFunctions.ScaledExp(Exponent(t), Peak, scale);

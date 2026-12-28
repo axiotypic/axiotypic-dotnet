@@ -7,8 +7,8 @@ namespace Axiotypic.Bayesian;
 
 internal static partial class NegativeBinomialKernels
 {
-    private static (double Value, double Mean, double Precision) Range(double lo, double hi,
-        double m, double logMean, double r, double p, bool log, bool precisionActive)
+    private static (double Value, double MeanChange, double Precision) Range(double lo, double hi,
+        double m, double logMean, double r, double p, bool log, bool precisionActive, double upstream)
     {
         if (m == 0 && lo == 0)
         {
@@ -62,12 +62,13 @@ internal static partial class NegativeBinomialKernels
             }
 
             var tail = mass * total;
-            return (GammaFunctions.LogOnePlus(-tail), -scaledMass * lo / (1 - tail), -mass * slope.Value / (1 - tail));
+            return (GammaFunctions.LogOnePlus(-tail), upstream * (-scaledMass * lo / (1 - tail)),
+                -mass * slope.Value / (1 - tail));
         }
 
         // The log mean score is (k - μ) p. Center at the mode to keep differences smaller than one count.
         var change = (p * (moment.Value / total)) - excess;
-        return (Math.Min(0, peak + GammaFunctions.LogOnePlus(others.Value)), log ? change : change / m,
+        return (Math.Min(0, peak + GammaFunctions.LogOnePlus(others.Value)), MeanChange(upstream, change, m, log),
             slope.Value / total);
 
         void Walk(double end, int direction)

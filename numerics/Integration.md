@@ -63,10 +63,11 @@ var gauss = Integrate.GaussLegendre(Math.Sin, 0, Math.PI, order: 16);
 var paired = Integrate.EstimateGaussLegendre(Math.Sin, 0, Math.PI, order: 16);
 ```
 
-The first two calls evaluate both endpoints and all interior grid points exactly once. Both default to 64 intervals.
-The fine grid has n intervals and the coarse grid reuses every other sample. The result is a `QuadratureEstimate` with
-`Value`, `EstimatedAbsoluteError` and `Evaluations`. If a sample, the result or its error estimate is non-finite, the
-fixed rules that return a `QuadratureEstimate` report NaN for both value and error and retain the call count.
+The first two calls evaluate both endpoints and each interior grid point once. Both default to 64 intervals.
+The fine grid has n intervals and the coarse grid reuses every other sample. Equal bounds give zero without a call.
+The result is a `QuadratureEstimate` with `Value`, `EstimatedAbsoluteError` and `Evaluations`. Fixed rules stop at the
+first non-finite sample. If a sample, result or error estimate is non-finite, a `QuadratureEstimate` reports NaN for
+both value and error and retains the call count.
 
 | Rule | Allowed n | Estimated absolute error |
 | --- | --- | --- |
@@ -102,7 +103,7 @@ The probability for a person of average ability is higher, at 0.622. In F#, pass
 open System
 open Axiotypic.Numerics.Integration
 
-let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp -x))
+let logistic = Func<float, float>(fun x -> 1.0 / (1.0 + exp (-x)))
 let probability = Integrate.GaussHermite(logistic, mean = 0.5, standardDeviation = 2.0, order = 40)
 ```
 
@@ -112,7 +113,9 @@ orders 1 through 256 are available. `EstimateGaussHermite` needs n ≥ 2 and als
 - **Choose the order for the function.** The rule is accurate if a polynomial follows the function closely over a few
   standard deviations. It converges slowly for a function that changes over a small part of one, and does not suit steps
   or corners. Use `GaussKronrod` with [breakpoints](#breakpoints) for those.
-- **Range.** The result is never outside the range of the samples, so an average of probabilities is between 0 and 1.
+- **Range.** A finite result lies between the smallest and largest samples. When all samples are tiny, the rule scales
+  them before weighting so their contributions can add up even when each would round to zero. A non-finite node or
+  sample gives NaN.
 - **A standard deviation of zero** takes one call, at the mean.
 - **Other conventions.** `GaussHermiteRule.Create(n)` exposes the `Nodes` and `Weights` for a standard normal. The
   weights add up to 1. For the integral of exp(−x²) f(x), which NumPy's `hermgauss` and SciPy's `roots_hermite` use,
@@ -417,6 +420,8 @@ var standardDeviation = Math.Sqrt(variance); // 0.0102412214
 ```
 
 ```fsharp
+open System.Collections.Generic
+
 let known = Dictionary<float, float>()
 let density p =
     match known.TryGetValue p with

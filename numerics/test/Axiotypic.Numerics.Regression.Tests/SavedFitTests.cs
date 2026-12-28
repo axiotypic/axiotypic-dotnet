@@ -655,7 +655,7 @@ public sealed class SavedFitTests
         AssertWord("InvalidValue", Wrap(VersionOneCount, CountArrays(), "derived"));
         AssertWord("InvalidValue", Wrap(VersionOneCount, CountArrays(), "rows"));
 
-        // One changed bit in the last coefficient.
+        // One changed bit in the data before the checksum.
         var changed = bytes.ToArray();
         changed[^40] ^= 1;
         AssertWord("Damaged", changed);

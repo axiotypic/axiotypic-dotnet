@@ -123,6 +123,12 @@ internal readonly struct SampleCenter<T, TResult>
     /// <summary>Gets the mean of the scaled offsets from the origin.</summary>
     public TResult MeanOffset => _mean;
 
+    /// <summary>Gets whether scaling a nonzero offset down may have lost digits.</summary>
+    public bool Underflows(T item, TResult scaled)
+    {
+        return Exponent > 0 && (TResult.IsSubnormal(scaled) || (scaled == TResult.Zero && item != _origin));
+    }
+
     /// <summary>Gets the scaled distance of a value from the mean.</summary>
     public TResult GetDeviation(T item)
     {

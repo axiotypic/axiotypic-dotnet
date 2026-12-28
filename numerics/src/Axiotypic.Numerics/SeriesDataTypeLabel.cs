@@ -14,7 +14,7 @@ namespace Axiotypic.Numerics;
 /// and parsed back via <see cref="Series.GetDataType(string)"/>. They form the
 /// stable public contract for cross-version series serialization.
 /// </remarks>
-[SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "By design")]
+[SuppressMessage("Naming", "CA1720:Identifier contains type name", Justification = "Each label names the type it identifies in JSON.")]
 public static class SeriesDataTypeLabel
 {
     /// <summary>The label for the <see cref="SeriesDataType.Bool"/> data type.</summary>

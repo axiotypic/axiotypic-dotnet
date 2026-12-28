@@ -7,24 +7,36 @@ using System.Xml;
 
 namespace Axiotypic.Plot;
 
-/// <summary>A panel with a title, ready to prepare and draw.</summary>
+/// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
-/// A figure never changes, and threads can share one. Changes return a new figure that shares the data it keeps.
-/// Figures are equal when they have equal panels and the same title, description and theme. Comparing them can read
-/// every value.
+/// A figure never changes, and threads can share one. Each method returns a new figure that shares the data it keeps. Two
+/// figures are equal when they have equal panels in the same cells, grid shape, title, description and theme.
+/// Comparing them can read every value.
 /// </remarks>
 public sealed class Figure
 {
-    private Figure(ImmutableArray<Panel> panels, string? title, string? description = null, PlotTheme theme = PlotTheme.Light)
+    private Figure(ImmutableArray<Panel> panels, GridShape shape, string? title = null, string? description = null, PlotTheme theme = PlotTheme.Light)
     {
         Panels = panels;
+        Shape = shape;
         Title = title;
         Description = description;
         Theme = theme;
     }
 
-    /// <summary>Gets the panels. A figure contains one panel.</summary>
+    /// <summary>Gets the occupied panels from left to right, then top to bottom, skipping blank cells.</summary>
     public ImmutableArray<Panel> Panels { get; }
+
+    /// <summary>Gets the keys in panel order. Cell numbers start at one and include blanks, so the second cell is <c>panel-2</c>.</summary>
+    public ImmutableArray<string> PanelKeys => Shape.Keys;
+
+    /// <summary>Gets the number of rows, including empty ones.</summary>
+    public int Rows => Shape.Rows;
+
+    /// <summary>Gets the number of columns, including empty ones.</summary>
+    public int Columns => Shape.Columns;
+
+    internal GridShape Shape { get; }
 
     internal string? Title { get; }
 
@@ -37,7 +49,43 @@ public sealed class Figure
     public static Figure Single(Panel panel)
     {
         ArgumentNullException.ThrowIfNull(panel);
-        return new([panel], null);
+        return new([panel], GridShape.Single);
+    }
+
+    /// <summary>Arranges panels in equal cells with eight logical units between adjacent cells.</summary>
+    /// <param name="rows">The number of rows, at least one.</param>
+    /// <param name="columns">The number of columns, at least one.</param>
+    /// <param name="cells">Panels in row order. A null leaves a blank. Unspecified trailing cells are also blank.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is less than one.</exception>
+    /// <exception cref="ArgumentException">There are too many cells or no occupied panel.</exception>
+    public static Figure Grid(int rows, int columns, params ReadOnlySpan<Panel?> cells)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1);
+        if (cells.Length > (long)rows * columns)
+        {
+            throw new ArgumentException("The grid has fewer cells than the list supplied.", nameof(cells));
+        }
+
+        var panels = ImmutableArray.CreateBuilder<Panel>();
+        var occupied = ImmutableArray.CreateBuilder<int>();
+        for (var i = 0; i < cells.Length; i++)
+        {
+            if (cells[i] is { } panel)
+            {
+                panels.Add(panel);
+                occupied.Add(i);
+            }
+        }
+
+        if (panels.Count == 0)
+        {
+            throw new ArgumentException("Supply at least one panel.", nameof(cells));
+        }
+
+        return rows == 1 && columns == 1
+            ? Single(panels[0])
+            : new(panels.DrainToImmutable(), new(rows, columns, occupied.DrainToImmutable()));
     }
 
     /// <summary>Returns a figure with this title and the same panels.</summary>
@@ -45,7 +93,7 @@ public sealed class Figure
     public Figure WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Panels, title, Description, Theme);
+        return new(Panels, Shape, title, Description, Theme);
     }
 
     /// <summary>Returns a figure with a description for a screen reader. By default it uses the summary of the data.</summary>
@@ -62,7 +110,7 @@ public sealed class Figure
             throw new ArgumentException("Use only characters that XML can represent.", nameof(description), error);
         }
 
-        return new(Panels, Title, description, Theme);
+        return new(Panels, Shape, Title, description, Theme);
     }
 
     /// <summary>Returns the same figure in the light or dark theme.</summary>
@@ -70,17 +118,42 @@ public sealed class Figure
     public Figure WithTheme(PlotTheme theme)
     {
         return Enum.IsDefined(theme)
-            ? new(Panels, Title, Description, theme)
+            ? new(Panels, Shape, Title, Description, theme)
             : throw new ArgumentOutOfRangeException(nameof(theme));
     }
 
-    /// <summary>Returns a figure with another layer in the place of the one that has a key.</summary>
+    /// <summary>Replaces the one layer in the figure with the given key. If several panels have the key, supply the panel key too.</summary>
     /// <remarks>It keeps the title, the axes and the other layers. See <see cref="Panel.ReplaceLayer"/>.</remarks>
     /// <inheritdoc cref="Panel.ReplaceLayer"/>
     public Figure ReplaceLayer(string key, Layer layer)
     {
-        // Keys are unique only within a panel. A figure with several panels will have to report a key that two of them use.
-        return new([Panels.Single().ReplaceLayer(key, layer)], Title, Description, Theme);
+        if (Panels.Length == 1)
+        {
+            return ReplaceLayer(PanelKeys[0], key, layer);
+        }
+
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(layer);
+        var index = -1;
+        for (var i = 0; i < Panels.Length; i++)
+        {
+            if (Panels[i].Layers.Any(item => item.Key == key))
+            {
+                index = index < 0 ? i : throw GridShape.Ambiguous(key);
+            }
+        }
+
+        return index < 0
+            ? throw new ArgumentException($"The figure has no layer with the key '{key}'.", nameof(key))
+            : ReplaceLayer(PanelKeys[index], key, layer);
+    }
+
+    /// <summary>Replaces a layer in just the named panel. Other panels can use the same layer key.</summary>
+    /// <exception cref="ArgumentException">A key is unknown or the new layer duplicates another key in the panel.</exception>
+    public Figure ReplaceLayer(string panelKey, string key, Layer layer)
+    {
+        var index = Shape.IndexOf(panelKey);
+        return new(Panels.SetItem(index, Panels[index].ReplaceLayer(key, layer)), Shape, Title, Description, Theme);
     }
 
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
@@ -114,12 +187,14 @@ public sealed class Figure
         return prepared is not null;
     }
 
-    /// <summary>Says whether another figure has equal panels and the same title, description and theme.</summary>
+    /// <summary>Says whether another figure has the same cells, panels, title, description and theme.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Figure other && Title == other.Title && Description == other.Description
-                && Theme == other.Theme && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
+                && Theme == other.Theme && Rows == other.Rows && Columns == other.Columns
+                && Shape.Cells.AsSpan().SequenceEqual(other.Shape.Cells.AsSpan())
+                && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
     }
 
     /// <inheritdoc/>
@@ -129,9 +204,12 @@ public sealed class Figure
         hash.Add(Title);
         hash.Add(Description);
         hash.Add(Theme);
-        foreach (var panel in Panels)
+        hash.Add(Rows);
+        hash.Add(Columns);
+        for (var i = 0; i < Panels.Length; i++)
         {
-            hash.Add(panel);
+            hash.Add(Shape.Cells[i]);
+            hash.Add(Panels[i]);
         }
 
         return hash.ToHashCode();

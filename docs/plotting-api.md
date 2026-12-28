@@ -143,7 +143,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
 | `Layer` | A mark and its input channels, grouping, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
-| `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, later `Figure.Grid(...)` |
+| `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
 | `PlotLayout` | Drawing picture and the transforms between values and positions, for one logical size, with the labels that show a replacement glyph. Hit regions arrive with hover and selection, their first users. | Write the same picture to SVG and PNG |
 | `ViewState` (proposed) | Per-view selection, visibility and viewport | Reset zoom without changing the figure |
@@ -153,10 +153,10 @@ line. Keep this choice on the export request so the same figure can still produc
 axes and columns are equal when they describe the same thing with equal data. The plural name `Plots` keeps the
 factory distinct from the namespace, so `using Axiotypic.Plot;` can precede `namespace Axiotypic.Consumer;`.
 
-Layers paint in insertion order. A later grid can take existing panels unchanged. This keeps a
-call to `Add` unambiguous when the page contains multiple plots. Expose read-only access to layers
-and a way to replace a layer by its stable key. All `With…`, `Add` and replacement operations
-return new values and share unchanged data. Two views can display the same figure independently.
+Layers paint in insertion order. A [grid](../plot/src/Axiotypic.Plot/README.md#arrange-panels-in-a-grid) takes existing
+panels unchanged. Call `Add` on the panel that needs the new layer. Layers are read-only and can be replaced by key.
+All `With…`, `Add` and replacement operations return new values and share unchanged data. Two views can display the
+same figure independently.
 
 Use IDs for matching data, layers, axes and panels. Generate deterministic local defaults for a single snapshot.
 Let callers provide keys across refreshes. Validate uniqueness within the parent. A layer with no key gets one from
@@ -279,9 +279,10 @@ let result = bars |> Panel.single |> Figure.single |> Figure.prepare
 let table = result.GetTable("heights")
 ```
 
-Find a table by the key of the layer that produced it. `GetTable` throws an argument error for an unknown key or a
-layer without a table. `TryGetTable` returns false in either case. A figure has one panel. A future grid will need
-panel-specific lookup because layer keys are unique only within a panel.
+Find a table by the key of the layer that produced it. `GetTable` throws an argument error for an unknown key, a layer
+without a table or a key used in several panels. `TryGetTable` returns false in each case. Use
+`result.GetTable("panel-2", "heights")` or the corresponding overload of `TryGetTable` to select a panel. For a layer
+replacement, use `figure.ReplaceLayer("panel-2", "heights", bars)` or `Figure.replaceLayerIn` in F#.
 
 The table has lower bound, upper bound, count and density columns. The counts are 1 and 4. The
 density heights are 1/5 and 4/15. The areas sum to one. Inspect these values without decoding a

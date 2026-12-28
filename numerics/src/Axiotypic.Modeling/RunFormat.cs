@@ -294,9 +294,15 @@ internal static class RunFormat
         var groups = gridField.Required("groups").Items(item =>
             item.NonblankText() is var group && category.FindText(group) >= 0 ? group : throw item.Invalid("a level of the group in the plan"));
         var valuesField = gridField.Required("values");
+        var distinct = new HashSet<double>(SeededEqualityComparer<double>.Instance);
         var values = valuesField.Items(item =>
-            item.FiniteNumber() is var value && number.CanHold(value) ? value : throw item.Invalid("a number that its column can hold"));
-        if (values.Select(number.Nearest).Distinct(SeededEqualityComparer<double>.Instance).Count() != values.Length)
+        {
+            var value = item.FiniteNumber();
+            var nearest = number.GridValue(value) ?? throw item.Invalid("a number that its column can hold");
+            distinct.Add(nearest);
+            return value;
+        });
+        if (distinct.Count != values.Length)
         {
             throw valuesField.Invalid("numbers that its column can tell apart");
         }

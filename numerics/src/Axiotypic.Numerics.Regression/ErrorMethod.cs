@@ -20,7 +20,8 @@ public abstract class ErrorMethod
     /// <remarks>
     /// <para>
     /// Tests use a t distribution with n - p degrees of freedom for a Gaussian fit, and a normal distribution for a
-    /// logistic or Poisson fit. HC2 and HC3 are undefined for a row with a leverage of 1, and refuse it.
+    /// logistic or Poisson fit. HC2 and HC3 are undefined for a leverage of 1. They refuse rows within about
+    /// 1.5e-8 of that limit because rounding can hide a leverage of 1.
     /// </para>
     /// <para>
     /// See <see href="https://doi.org/10.18637/jss.v011.i10">Zeileis (2004)</see> for a Gaussian fit and section 4.2 of

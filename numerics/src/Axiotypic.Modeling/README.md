@@ -420,11 +420,12 @@ let original =
     RunRecord.Load file
 
 for outcome in original.Outcomes do
+    let name = System.Text.Json.JsonEncodedText.Encode(outcome.MethodId)
     match outcome.Status with
     | MethodStatus.Succeeded ->
         let effect = original.Effect(outcome.MethodId, "B-A-at-12")
-        printfn $"{outcome.MethodId}: {effect.Estimate} from {effect.Lower} to {effect.Upper}"
-    | status -> printfn $"{outcome.MethodId}: {status}. {outcome.Reason}"
+        printfn $"{name}: {effect.Estimate} from {effect.Lower} to {effect.Upper}"
+    | status -> printfn $"{name}: {status}. {outcome.Reason}"
 ```
 
 - **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of the

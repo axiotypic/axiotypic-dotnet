@@ -7,9 +7,7 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Type-classification helpers used internally by <c>Axiotypic.Numerics</c> to
-/// dispatch on numeric / floating-point / NA-aware element types without
-/// resorting to reflection (which is incompatible with AOT/trimming).
+/// Classifies numeric types and converts their values for generic calculations.
 /// </summary>
 internal static partial class NumericsNumberHelper
 {

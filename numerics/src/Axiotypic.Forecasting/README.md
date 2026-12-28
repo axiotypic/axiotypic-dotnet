@@ -93,8 +93,8 @@ cancels in the total than `LastSeason` assumes. Treat its range for a year as to
 Go back to a starting point in the past. Give the method only what was known then, forecast the next 12 months, and
 compare with what happened. Then move the starting point forward one month and repeat.
 
-This differs from shuffled validation, also called K-fold, which hides months picked at random and fits on the rest. A
-hidden March then sits between a known February and a known April, so the method only fills a gap. A real forecast has
+Shuffled K-fold validation hides months picked at random and fits on the rest. A hidden March can then sit between
+a known February and a known April, so the method only fills a gap. A real forecast has
 nothing after it. In a [trial](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md#results-of-a-trial)
 with a straight line on series that wander at random, shuffled validation reported an error of 2.06, and the next 12
 months gave 3.96. Repeating the last value gave 2.59, so shuffled validation also made the worse method look better.
@@ -176,9 +176,9 @@ as the method, it ties with itself, so the answer is false.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
   unit, so you can compare a large department with a small one. Compare it between the rows, and not with 1, because
   forecasts further ahead miss by more. Percentage errors are left out: they fail when a month is near zero.
-- **Held by 90% range** should be close to 90%. It uses only forecasts that have a range and a known outcome, and the
-  report says how many if some have no range. The ranges for the total of `Last season (12)` held it only 38% of the time,
-  so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
+- **Held by 90% range** should be close to 90%. If a share uses only some known outcomes, the report says how many.
+  Others can lack a range or be too large to compare. The ranges for the total of `Last season (12)` held it only 38%
+  of the time, so do not use the range of 4939 to 5119 above for a budget. It is too narrow for this series.
 
 **Do not read too much into one test.** The 24 starting points share most of their months. Only two of them forecast
 separate years, and the report says so. A small difference between two methods can be chance, and the better one here
@@ -188,8 +188,8 @@ may not be better next year.
 method saw before. If your own class keeps data from an earlier fit, and you fitted it to the whole series first, it
 already knows the outcomes and its score means nothing. The two simple forecasts remember nothing.
 
-Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have `Overall`,
-`Periods` and `Total`, and each of those lists its `Predictions`.
+Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have scores for
+`Overall`, `Total` and each entry in `Periods`. Every score lists its `Predictions`.
 
 ## Prepare the data
 

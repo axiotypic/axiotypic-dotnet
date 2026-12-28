@@ -8,7 +8,7 @@ namespace Axiotypic.Numerics.Distributions;
 /// <summary>
 /// Compares the distributions of counts with values that <c>ReferenceValues/discrete_distributions.py</c> calculates
 /// with 80 digits, for probabilities from 1e-300 up in each tail. A step is half the gap between 1 and the next double,
-/// which is the most that rounding once can change a result.
+/// the bound on relative error when rounding a normal result to nearest.
 /// </summary>
 public sealed class DiscreteDistributionReferenceTests
 {

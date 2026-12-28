@@ -12,9 +12,9 @@ namespace Axiotypic.Forecasting;
 /// <remarks>
 /// The trial reported errors of 2.06 for shuffled 5-fold validation, 3.96 for the line over the next 12 months and 2.59
 /// for the last value. It recorded neither its seed nor its random numbers, so this cannot give the same digits. Each is
-/// a root mean squared error over all series and months, and has an exact expected value, because every error is a
-/// weighted sum of the steps. <c>simulations.py</c> works these out, with the standard error for 2,000 series. The bounds
-/// are four standard errors, set before the first run.
+/// a root mean squared error over all series and months. Each error is a weighted sum of the steps, so for fixed folds
+/// its variance is known. <c>simulations.py</c> takes the square root of the mean variance and estimates its standard
+/// error for 2,000 series. The bounds are four standard errors, set before the first run.
 /// </remarks>
 public sealed class RandomWalkTrialTests
 {

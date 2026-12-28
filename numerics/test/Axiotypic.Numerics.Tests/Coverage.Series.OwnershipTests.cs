@@ -118,10 +118,8 @@ public sealed class SeriesOwnershipTests
     [InlineData("{\"vec\":{\"d\":\"int32\",\"v\":[1,2,3]}}")]
     public void ASeriesReadFromJson_KeepsItsValues_WhenThePoolHandsTheReadersBufferOut(string json)
     {
-        // Without a declared length the reader builds the values in a buffer rented from the
-        // shared array pool and returns it when done. The series must hold a copy: renting the
-        // same size again on this thread gets that buffer back, and writing to it must not
-        // reach the series.
+        // Without a declared length the reader rents a buffer. The pool may return that
+        // buffer to this thread on the next rent. Overwriting it must leave the series intact.
         var series = JsonSerializer.Deserialize<Series<int>>(json);
         var readOnly = JsonSerializer.Deserialize<ReadOnlySeries<int>>(json);
 

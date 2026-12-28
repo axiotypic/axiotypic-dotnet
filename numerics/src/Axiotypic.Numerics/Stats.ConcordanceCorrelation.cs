@@ -106,7 +106,7 @@ public static partial class Stats
     }
 
     /// <summary>Gets n times the sum of the products, less the product of the sums.</summary>
-    private static ExactProductSum GetSpread(
+    internal static ExactProductSum GetSpread(
         ReadOnlySpan<double> x, ReadOnlySpan<double> y, ExactProductSum sumX, in ExactProductSum sumY)
     {
         var spread = ExactDotProduct.Compute(x, y);

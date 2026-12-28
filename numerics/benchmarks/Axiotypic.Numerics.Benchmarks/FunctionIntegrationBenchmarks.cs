@@ -22,15 +22,20 @@ public class FunctionIntegrationBenchmarks
         var peak = Peak();
         var infinite = Infinite();
         var singular = Singular();
-        if (!smooth.Converged || !peak.Converged || !infinite.Converged || !singular.Converged ||
-            Math.Abs(smooth.Value - 2) > 1e-10 || Math.Abs(GaussLegendre() - 2) > 1e-12 ||
-            Math.Abs(PairedGaussLegendre().Value - 2) > 1e-12 || Math.Abs(GaussHermite() - 0.5) > 1e-15 ||
-            Math.Abs(Trapezoid().Value - 2) > 5e-4 || Math.Abs(Simpson().Value - 2) > 1e-7 ||
-            Math.Abs(peak.Value - (Math.Atan(37) + Math.Atan(63)) / 100) > 1e-10 ||
-            Math.Abs(infinite.Value - Math.Sqrt(Math.PI)) > 1e-10 || Math.Abs(singular.Value - 2) > 1e-10)
+        if (!smooth.Converged || !peak.Converged || !infinite.Converged || !singular.Converged)
         {
-            throw new InvalidOperationException("The quadrature rules must match their analytical integrals.");
+            throw new InvalidOperationException("The adaptive integrals must converge.");
         }
+
+        BenchmarkCheck.Near(2, smooth.Value, 1e-10);
+        BenchmarkCheck.Near(2, GaussLegendre(), 1e-12);
+        BenchmarkCheck.Near(2, PairedGaussLegendre().Value, 1e-12);
+        BenchmarkCheck.Near(0.5, GaussHermite(), 1e-15);
+        BenchmarkCheck.Near(2, Trapezoid().Value, 5e-4);
+        BenchmarkCheck.Near(2, Simpson().Value, 1e-7);
+        BenchmarkCheck.Near((Math.Atan(37) + Math.Atan(63)) / 100, peak.Value, 1e-10);
+        BenchmarkCheck.Near(Math.Sqrt(Math.PI), infinite.Value, 1e-10);
+        BenchmarkCheck.Near(2, singular.Value, 1e-10);
     }
 
     [Benchmark]

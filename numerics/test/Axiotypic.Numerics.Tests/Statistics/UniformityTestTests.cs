@@ -42,7 +42,7 @@ public sealed class UniformityTestTests
             var values = new double[y.Length];
             for (var start = 0; start < y.Length; start += groupSize)
             {
-                var sum = y.AsSpan(start, groupSize).ToArray().Sum();
+                var sum = Stats.SumChecked<double>(y.AsSpan(start, groupSize));
                 for (var i = start; i < start + groupSize; i++)
                 {
                     var prediction = (sum - y[i]) / (groupSize - 1);
@@ -54,7 +54,7 @@ public sealed class UniformityTestTests
             return values;
         });
 
-        // The dependence makes the test cautious: it rejects less than 2% of them. Only too many rejections would be wrong.
+        // Dependence makes the test conservative. Rejection should still occur occasionally.
         Assert.InRange(rate, 0.001, 0.05 + LargestError);
     }
 
@@ -249,7 +249,9 @@ public sealed class UniformityTestTests
         var rejected = 0;
         Parallel.For(0, samples, i =>
         {
-            if (UniformityTest.PitValues(draw(new Philox(683, (uint)i))).PValue <= 0.05)
+            var probability = UniformityTest.PitValues(draw(new Philox(683, (uint)i))).PValue;
+            Assert.InRange(probability, 0.0, 0.5);
+            if (probability <= 0.05)
             {
                 Interlocked.Increment(ref rejected);
             }

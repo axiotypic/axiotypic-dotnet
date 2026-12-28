@@ -98,6 +98,7 @@ internal static class VectorKernels
             var width = Vector<double>.Count;
             var low = new Vector<double>(values);
             var high = low;
+            values = values[width..];
             while (values.Length >= width)
             {
                 var next = new Vector<double>(values);

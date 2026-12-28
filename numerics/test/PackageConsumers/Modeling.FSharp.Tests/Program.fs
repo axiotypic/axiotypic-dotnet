@@ -4,8 +4,7 @@
 // The package checks also publish this program for the browser, where it must print the same lines. The last bits of a
 // result can differ there, so a result is checked to a tolerance and printed with six decimals.
 //
-// It uses no printf, no interpolated string, and no union or record of its own. All of them use reflection, and the
-// trimmer warns about it.
+// Keep formatting simple so the browser build can trim unused code.
 
 open System
 open System.Globalization
@@ -13,7 +12,7 @@ open Axiotypic.Modeling
 open Axiotypic.Numerics
 open type Axiotypic.Modeling.Formulas.SeriesFormula
 
-// Only the predictions need the tolerance. The other checks are exact.
+// Allow rounding in the linear predictors and the predicted means.
 let tolerance = 1e-12
 
 let text (value: float) = value.ToString("R", CultureInfo.InvariantCulture)
@@ -126,6 +125,13 @@ let bound = observations.Bind(inputs)
 require (obj.ReferenceEquals(bound.Column(ageColumn), age)) "The binding must retain the age series."
 require (obj.ReferenceEquals(bound.Column(groupColumn), group)) "The binding must retain the group series."
 require (observations.Check(inputs, exact = true).Issues.Count = 2) "Both response columns are extra."
+let selected =
+    observations
+        .SelectColumns(groupColumn, ageColumn)
+        .WithColumn(successes)
+        .WithColumn(trials)
+        .TakeRows(observations.SelectRows(ageColumn.IsPresent()))
+counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(selected) |> checkCrossed "selected frame"
 
 counts.On(Formula.Intercept + ageTerm * groupTerm, Link.Logit).Bind(observations) |> checkCrossed "frame formula"
 counts.On(Formula.Intercept + ageTerm + groupTerm, Link.Logit).Bind(observations)

@@ -23,16 +23,13 @@ namespace Axiotypic.Numerics;
 /// </typeparam>
 /// <remarks>
 /// <para>
-/// <b>Storage.</b> A read-only series never writes to its storage, but it does not
-/// own it either. One made from an array or a <see cref="ReadOnlyMemory{T}"/>, or by
-/// <see cref="Series{T}.AsReadOnly"/>, wraps that storage, and whoever can write to it, the caller
-/// that supplied the array or any <see cref="Series{T}"/> over it, may keep doing so. Each write
-/// shows through the view.
+/// <b>Storage.</b> A read-only series never writes to its storage. A series made from an array,
+/// a <see cref="ReadOnlyMemory{T}"/> or <see cref="Series{T}.AsReadOnly"/> shares that storage.
+/// Writes through the original array, memory or series show through the view.
 /// </para>
 /// <para>
-/// One made from a span, a tensor, a collection expression or a scalar, or read from JSON, has an array of its own
-/// that nothing else can reach, so its values never change. <see cref="ToSeries"/> copies the
-/// values into a new, writable series.
+/// A series made from a span, a tensor, a collection expression or a scalar, or read from JSON, has its own array.
+/// Changes to the input do not affect it. <see cref="ToSeries"/> copies the values into a new, writable series.
 /// </para>
 /// </remarks>
 [CollectionBuilder(typeof(ReadOnlySeries), nameof(Create))]
@@ -374,7 +371,7 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
         return WithCopiedMetadata(_memory.Slice(start, length));
     }
 
-    private ReadOnlySeries<T> WithCopiedMetadata(ReadOnlyMemory<T> values)
+    internal ReadOnlySeries<T> WithCopiedMetadata(ReadOnlyMemory<T> values)
     {
         // Copy gives the set its own storage and keeps its order. Passing a ReadOnlyCategorySet<T>
         // to the constructor would select the IReadOnlySet<T> overload, which shares the storage.

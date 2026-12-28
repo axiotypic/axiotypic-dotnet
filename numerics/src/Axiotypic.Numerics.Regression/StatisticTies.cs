@@ -10,7 +10,7 @@ internal static class StatisticTies
     // such as 2020.1 with a rounding error. The relative gap is a few times 1e-16, times the largest value over its
     // smallest step.
 
-    /// <summary>The allowance between orders of the same responses, which share one fit.</summary>
+    /// <summary>The allowance between orders of the same responses, which share the same design.</summary>
     /// <remarks>
     /// A wider one would hide real differences. With an outlier in both the predictor and the response, most orders
     /// differ only slightly.

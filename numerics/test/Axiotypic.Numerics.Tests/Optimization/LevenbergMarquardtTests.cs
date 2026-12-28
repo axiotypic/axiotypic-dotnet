@@ -17,6 +17,23 @@ public sealed class LevenbergMarquardtTests
     }
 
     [Fact]
+    public void DifferenceQuotientSurvivesOverflowInEitherDifference()
+    {
+        // The first pair of probes overflows in x, the second in the residuals.
+        Check(1e308, 0.25);
+        Check(6e307, 2);
+
+        static void Check(double step, double slope)
+        {
+            var options = new LevenbergMarquardtOptions { DifferenceStep = step };
+            var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = slope * x[0] - 1, [0], 1, options);
+            Assert.True(fit.Converged);
+            Assert.Equal(1 / slope, fit.Point.Span[0]);
+            Assert.Equal(0, fit.ResidualNorm);
+        }
+    }
+
+    [Fact]
     public void NonzeroResidualOrthogonalToJacobianStopsWithoutTakingAStep()
     {
         var result = LevenbergMarquardt.Minimize((x, r, j) =>

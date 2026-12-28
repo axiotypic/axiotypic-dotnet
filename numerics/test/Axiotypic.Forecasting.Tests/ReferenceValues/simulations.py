@@ -1,7 +1,7 @@
 """Regenerate simulations.json with uv run --locked simulations.py.
 
 The first part gives the errors to expect in the random walk trial of docs/forecasting-plan.md. Every error there is a
-weighted sum of normal steps, so its variance is exact, and so is the standard error of a mean square. Only the choice
+weighted sum of normal steps, so its variance is known for any fixed set of folds. Only the choice
 of the shuffled folds is random. The second part counts how often a 90% range holds the outcome when its assumption is
 false. It forecasts and draws with NumPy alone.
 """
@@ -20,7 +20,7 @@ LEVEL = 0.9
 
 
 def root_mean_square(covariances):
-    """Expected root mean squared error over the trial, and its standard error."""
+    """Square root of the expected mean squared error, with a standard error from the delta method."""
     size = covariances[0].shape[0]
     mean = np.mean([np.trace(c) / size for c in covariances])
     deviation = np.sqrt(np.mean([2 * np.trace(c @ c) / size**2 for c in covariances]))

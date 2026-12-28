@@ -105,7 +105,7 @@ public sealed class SeriesElementwiseContractCoverageTests
         var close = Close<T>(tolerance);
         var closeDouble = Close<double>(1e-12);
 
-        // Each member has an overload that names the result type, here double. The values are exact in both types.
+        // The inputs are exactly representable as both float and double.
         void Unary(
             string member,
             Func<IReadOnlySeries<T>, Series<T>> operation,
@@ -200,7 +200,7 @@ public sealed class SeriesElementwiseContractCoverageTests
     private static void AddNumberCases<T>(Dictionary<string, Action> cases, string type, double tolerance)
         where T : struct, INumber<T>
     {
-        // Ten elements, so a vectorized kernel runs its vector path and its remainder.
+        // Ten elements leave a remainder for kernels that process four or eight at a time.
         // Element by element x is less than, equal to and greater than y, and y has no zero.
         var x = Values<T>(-7, -3, -1, 0, 2, 4, 5, 8, 12, 20);
         var y = Values<T>(3, -3, 2, 5, 2, -4, 7, 8, -1, 10);
@@ -419,8 +419,7 @@ public sealed class SeriesElementwiseContractCoverageTests
         Func<IReadOnlySeries<T>, Series<TOut>> operation,
         Func<T[], TOut[]> expected,
         T[] input,
-        Func<TOut, TOut, bool> matches,
-        bool emptyGivesEmpty = true)
+        Func<TOut, TOut, bool> matches)
         where T : struct, IEquatable<T>
         where TOut : struct, IEquatable<TOut>
     {
@@ -451,12 +450,9 @@ public sealed class SeriesElementwiseContractCoverageTests
         Assert.Null(operation(new Series<T>((T[])input.Clone())).Name);
 
         // An empty series gives an empty series, which still carries the name.
-        if (emptyGivesEmpty)
-        {
-            var empty = operation(new Series<T>(Array.Empty<T>(), "empty"));
-            Assert.True(empty.IsEmpty);
-            Assert.Equal("empty", empty.Name);
-        }
+        var empty = operation(new Series<T>(Array.Empty<T>(), "empty"));
+        Assert.True(empty.IsEmpty);
+        Assert.Equal("empty", empty.Name);
 
         _ = Assert.Throws<ArgumentNullException>(() => operation(null!));
     }

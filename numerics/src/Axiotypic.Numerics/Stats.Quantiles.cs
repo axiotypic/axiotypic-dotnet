@@ -30,7 +30,9 @@ public static partial class Stats
     /// <remarks>
     /// Reorders a copy in a buffer rented from <see cref="ArrayPool{T}.Shared"/>, without sorting all of it. If a value
     /// is missing, the result is NaN. A <see cref="Half"/>, <see cref="BFloat16"/>, <see cref="float"/> or
-    /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted.
+    /// <see cref="Decimal32"/> result is computed in <see cref="double"/> and converted. At a midpoint between
+    /// an integer or decimal below zero and one above, this preserves the sum as
+    /// <see cref="Median{T, TResult}(ReadOnlySpan{T}, MedianMethod)"/> does.
     /// </remarks>
     /// <exception cref="EmptySequenceException">The sequence is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The probability is NaN or outside 0 to 1, or the method is
@@ -188,11 +190,19 @@ public static partial class Stats
         }
     }
 
+    /// <summary>Writes the quantile at the midpoint of each equal probability interval.</summary>
+    internal static void WriteQuantileDots<T>(ReadOnlySpan<T> span, Span<double> destination, QuantileMethod method)
+        where T : struct, INumberBase<T>
+    {
+        WriteQuantiles<T, double, double>(span, [], destination, method, dots: true);
+    }
+
     private static void WriteQuantiles<T, TWork, TResult>(
         ReadOnlySpan<T> span,
         ReadOnlySpan<double> probabilities,
         Span<TResult> destination,
-        QuantileMethod method)
+        QuantileMethod method,
+        bool dots = false)
         where T : struct, INumberBase<T>
         where TWork : struct, IFloatingPointIeee754<TWork>
         where TResult : struct, IFloatingPointIeee754<TResult>
@@ -200,7 +210,7 @@ public static partial class Stats
         using var buffer = new PooledBuffer<TWork>(span.Length);
         var values = buffer.Values;
 
-        if (!TryConvert(span, values))
+        if (!TryConvert(span, values, out var midpoint))
         {
             destination.Fill(TResult.NaN);
             return;
@@ -217,11 +227,14 @@ public static partial class Stats
             values.Sort();
         }
 
+        // Dots use the middle of each of n intervals. Cuts separate n + 1 intervals.
+        var first = dots ? 0.5 : 1.0;
+        var intervals = dots ? (double)destination.Length : destination.Length + 1.0;
         for (var i = 0; i < destination.Length; i++)
         {
-            // The probability of a cut point stays a fraction, so that one that falls on a value is exact.
+            // Keep the probability as a fraction so a point that falls on a value is exact.
             var index = probabilities.IsEmpty
-                ? QuantileIndex(values.Length, i + 1.0, destination.Length + 1.0, method)
+                ? QuantileIndex(values.Length, i + first, intervals, method)
                 : method == QuantileMethod.Linear
                     ? probabilities[i] * (values.Length - 1)
                     : QuantileIndex(values.Length, probabilities[i], 1.0, method);
@@ -231,7 +244,7 @@ public static partial class Stats
                 placed = PlaceNeighbors(values, placed, index);
             }
 
-            destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index));
+            destination[i] = TResult.CreateChecked(InterpolateAt<TWork>(values, index, midpoint));
         }
     }
 
@@ -269,10 +282,16 @@ public static partial class Stats
     /// Writes the values in the result type, or returns <see langword="false"/> as soon as a missing value rules out
     /// every quantile.
     /// </summary>
-    private static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination)
+    private static bool TryConvert<T, TResult>(ReadOnlySpan<T> span, Span<TResult> destination, out TResult midpoint)
         where T : struct, INumberBase<T>
         where TResult : struct, IFloatingPointIeee754<TResult>
     {
+        // Only one neighboring pair can straddle zero. Keep that pair before conversion rounds the values
+        // and before a destination that overlaps the sample can overwrite them.
+        var trackMidpoint = typeof(TResult) == typeof(double) && NeedsOriginalMidpoint<T>();
+        midpoint = TResult.NaN;
+        var negative = T.Zero;
+        var positive = T.Zero;
         for (var i = 0; i < span.Length; i++)
         {
             var value = NumericsNumberHelper.ConvertInputChecked<T, TResult>(span[i]);
@@ -282,6 +301,22 @@ public static partial class Stats
             }
 
             destination[i] = value;
+            if (trackMidpoint)
+            {
+                if (value < TResult.Zero)
+                {
+                    negative = T.IsZero(negative) ? span[i] : T.MinMagnitude(negative, span[i]);
+                }
+                else if (value > TResult.Zero)
+                {
+                    positive = T.IsZero(positive) ? span[i] : T.MinMagnitude(positive, span[i]);
+                }
+            }
+        }
+
+        if (trackMidpoint && !T.IsZero(negative) && !T.IsZero(positive))
+        {
+            midpoint = TResult.CreateChecked(MidpointAsDouble(negative, positive));
         }
 
         return true;
@@ -339,7 +374,7 @@ public static partial class Stats
     }
 
     /// <summary>Gets the quantile at a position whose neighbors are where a sort puts them.</summary>
-    private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index)
+    private static T InterpolateAt<T>(ReadOnlySpan<T> sorted, double index, T midpoint)
         where T : struct, IFloatingPointIeee754<T>
     {
         if (index <= 0)
@@ -353,7 +388,10 @@ public static partial class Stats
         }
 
         var lower = (int)index;
-        return WeightedMean(sorted[lower], sorted[lower + 1], index - lower);
+        var fraction = index - lower;
+        return fraction == 0.5 && !T.IsNaN(midpoint) && sorted[lower] < T.Zero && sorted[lower + 1] > T.Zero
+            ? midpoint
+            : WeightedMean(sorted[lower], sorted[lower + 1], fraction);
     }
 
     /// <summary>Weights the second value by <paramref name="fraction"/> in [0, 1) and the first by its complement.</summary>

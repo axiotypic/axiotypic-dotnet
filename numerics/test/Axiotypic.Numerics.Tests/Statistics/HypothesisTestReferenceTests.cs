@@ -65,8 +65,11 @@ public sealed class HypothesisTestReferenceTests
                 AssertClose(expected.GetProperty("degreesOfFreedom").GetDouble(), result.DegreesOfFreedom);
                 AssertProbability(tail.GetProperty("pValue").GetDouble(), result.PValue);
 
-                foreach (var (level, interval) in s_reference.GetProperty("levels").EnumerateArray()
-                    .Zip(tail.GetProperty("intervals").EnumerateArray()))
+                var levels = s_reference.GetProperty("levels");
+                var intervals = tail.GetProperty("intervals");
+                Assert.Equal(levels.GetArrayLength(), intervals.GetArrayLength());
+
+                foreach (var (level, interval) in levels.EnumerateArray().Zip(intervals.EnumerateArray()))
                 {
                     var (lower, upper) = result.GetConfidenceInterval(level.GetDouble());
                     AssertEnd(interval[0], double.NegativeInfinity, lower - offset);

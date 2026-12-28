@@ -58,14 +58,15 @@ internal static class MatrixOutput
         {
             ref readonly var a = ref input[x.Row, x.Column];
             ref readonly var b = ref destination[y.Row, y.Column];
-            if (Before(in a, in b))
+            var order = SpanViews.CompareStorage(in a, in b);
+            if (order < 0)
             {
                 if (!x.Advance())
                 {
                     return;
                 }
             }
-            else if (Before(in b, in a))
+            else if (order > 0)
             {
                 if (!y.Advance())
                 {
@@ -80,6 +81,7 @@ internal static class MatrixOutput
         while (true);
     }
 
+    // Use only to rule out overlap. A collection between two calls can reverse the order of disjoint arrays.
     internal static bool Before<T, U>(in T a, in U b)
     {
         // Compare managed references, including partial overlaps across element types.

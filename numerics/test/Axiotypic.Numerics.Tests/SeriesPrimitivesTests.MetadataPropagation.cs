@@ -258,9 +258,6 @@ public partial class SeriesPrimitivesTests
     [Fact]
     public void GreaterThan_Drops_Categories()
     {
-        // Categories live on T, not bool, so they can never carry across the
-        // type boundary. This makes the property test almost trivial, but it
-        // documents the invariant at the test layer.
         var categories = new CategorySet<int>([1, 2, 3]);
         var x = new Series<int>([1, 2, 3], name: "x", categories: categories);
 

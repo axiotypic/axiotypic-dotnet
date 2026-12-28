@@ -283,6 +283,28 @@ public sealed class BacktestTests
     }
 
     [Fact]
+    public void AScaledErrorCanOverflowWhileItsMeanFits()
+    {
+        // The two errors divided by the past change of 0.5 are twice the largest double and zero.
+        var report = Backtest.Run(
+            Forecasters.LastValue(), Series.Create([0.5, 0, double.MaxValue, 0]), 2, 1, season: 1);
+
+        Assert.Equal(double.PositiveInfinity, report.Method.Periods[0].MeanAbsoluteScaledError);
+        Assert.Equal(double.MaxValue, report.Method.Overall.MeanAbsoluteScaledError);
+    }
+
+    [Fact]
+    public void AScaledErrorBelowTheSmallestDoubleStillContributesToItsMean()
+    {
+        // In units of the smallest double, the scaled errors are 0.5 and 1. Their mean of 0.75 rounds to 1.
+        var report = Backtest.Run(
+            Forecasters.LastValue(), Series.Create([2, 0, double.Epsilon, 2 * double.Epsilon]), 2, 1, season: 1);
+
+        Assert.Equal(0.0, report.Method.Periods[0].MeanAbsoluteScaledError);
+        Assert.Equal(double.Epsilon, report.Method.Overall.MeanAbsoluteScaledError);
+    }
+
+    [Fact]
     public void AReportCannotBeChangedThroughItsLists()
     {
         var report = Backtest.Run(Forecasters.LastValue(), Series.Create([1.0, 2, 4, 5.5]), 1, 1, season: 1);
@@ -340,12 +362,30 @@ public sealed class BacktestTests
         var report = Backtest.Run(Forecasters.LastValue(), Series.Create(values), 2, 1, season: 1);
 
         Assert.Null(report.Method.Total.Predictions[0].IsHeld);
+        Assert.Equal(double.PositiveInfinity, report.Method.Total.MeanAbsoluteScaledError);
         Assert.Equal(0, report.Method.Total.CoverageCount);
         Assert.Equal(double.NaN, report.Method.Total.Coverage);
         Assert.Contains(
             "For the total, Last value had an error too large to compare with Last value or Last season (1).",
             report.ToString(CultureInfo.InvariantCulture),
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheReportCountsComparableTotalsForEachSimpleForecast()
+    {
+        // The first total and the upper ends of both simple ranges overflow. The second total fits.
+        var method = new FunctionForecaster("Zero", (_, horizon) => new Forecast(
+            Enumerable.Repeat(ForecastValue.FromPoint(0), horizon), ForecastValue.FromStudentT(0, 1, 5)));
+        var report = Backtest.Run(method, Series.Create([1e308, 0, 6e307, 1.3e308, 0]), 2, 2, season: 1);
+
+        Assert.Equal(2, report.Method.Total.CoverageCount);
+        Assert.Equal(1, report.LastValue.Total.CoverageCount);
+        Assert.Equal(1, report.LastSeason.Total.CoverageCount);
+        var text = report.ToString(CultureInfo.InvariantCulture);
+        Assert.Contains("The share held for Last value uses 1 of 2 totals", text, StringComparison.Ordinal);
+        Assert.Contains("The share held for Last season (1) uses 1 of 2 totals", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("The share held for Zero", text, StringComparison.Ordinal);
     }
 
     [Fact]

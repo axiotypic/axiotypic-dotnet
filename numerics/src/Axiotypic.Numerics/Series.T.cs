@@ -151,7 +151,7 @@ public class Series<T>
     public override bool IsCategorical => _categories is not null && !_categories.IsEmpty;
 
     // Leave a lazily created empty set behind, but retain rules for future additions.
-    private CategorySet<T>? CategoriesToCarry =>
+    internal CategorySet<T>? CategoriesToCarry =>
         IsCategorical || _categories is { IsOrdered: true } or { Comparers.PreserveWhenEmpty: true }
             ? _categories : null;
 

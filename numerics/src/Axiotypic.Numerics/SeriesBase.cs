@@ -51,9 +51,7 @@ public abstract class SeriesBase
     public bool IsNullable { get; }
 
     /// <summary>
-    /// Gets <see langword="true"/> when this series has a non-empty
-    /// <see cref="CategorySet{T}"/> attached, restricting valid element values
-    /// to the members of that set.
+    /// Gets whether this series has a nonempty category set. Each element must be a category or a missing value.
     /// </summary>
     public virtual bool IsCategorical => false;
 

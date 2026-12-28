@@ -9,6 +9,20 @@ namespace Axiotypic.Plot.Tests;
 public class SourceTests
 {
     [Fact]
+    public void AProjectedFrameKeepsRepeatedRowsPairedInThePlot()
+    {
+        var dose = Col.Named<double>("dose");
+        var response = Col.Named<double>("response");
+        var frame = MakeFrame().SelectColumns(response, dose).RenameColumn(dose, "amount").TakeRows([2, 0, 2]);
+        var source = Source.FromFrame(frame);
+        var figure = Figure.Single(Plots.Points(source.Column<double>("amount"), source.Column<double>("response")));
+
+        var table = TableEmitter.Write(figure.Prepare());
+        Assert.Contains("x (Double, named \"amount\"): 10, 0, 10", table, StringComparison.Ordinal);
+        Assert.Contains("y (Double, named \"response\"): 22, 10, 22", table, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheFrameExampleDrawsItsColumnsUnderTheirNames()
     {
         var source = Source.FromFrame(MakeFrame());

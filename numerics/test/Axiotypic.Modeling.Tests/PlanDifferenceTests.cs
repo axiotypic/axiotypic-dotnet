@@ -112,11 +112,18 @@ public sealed class PlanDifferenceTests
         // Both interactions have the name "a:b:c".
         var (a, bc) = (Modeling.Formula.Continuous<double>("a"), Modeling.Formula.Continuous<double>("b:c"));
         var (ab, c) = (Modeling.Formula.Continuous<double>("a:b"), Modeling.Formula.Continuous<double>("c"));
-        var terms = Modeling.Formula.Intercept + a + bc + ab + c + (a * bc);
+        var mains = Modeling.Formula.Intercept + a + bc + ab + c;
+        var terms = mains + (a * bc);
         var first = AnalysisPlan.Create("p", Modeling.Formula.Binomial("s", "n").On(terms));
         var second = AnalysisPlan.Create("p", Modeling.Formula.Binomial("s", "n").On(terms + (ab * c)));
         var found = Assert.Single(PlanDifference.Find(first, second));
         Assert.Equal((PlanPart.Term, "a:b:c", null, """["a:b","c"]"""), (found.Part, found.Name, found.Earlier, found.Later));
+
+        var reversed = AnalysisPlan.Create("p", Modeling.Formula.Binomial("s", "n").On(mains + (ab * c) + (a * bc)));
+        var order = Assert.Single(PlanDifference.Find(second, reversed));
+        Assert.Equal((PlanPart.Term, "order"), (order.Part, order.Field));
+        Assert.Equal("""[["a"],["b:c"],["a:b"],["c"],["a","b:c"],["a:b","c"]]""", order.Earlier);
+        Assert.Equal("""[["a"],["b:c"],["a:b"],["c"],["a:b","c"],["a","b:c"]]""", order.Later);
     }
 
     [Fact]

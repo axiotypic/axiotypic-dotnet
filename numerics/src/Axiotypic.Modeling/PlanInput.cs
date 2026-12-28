@@ -55,15 +55,12 @@ internal abstract class PlanNumber(string name, Center center, Scale scale) : Pl
     /// <summary>Gets the value as the design reads it.</summary>
     public abstract double ValueOf(ProfileValue value);
 
-    /// <summary>Gets the number that the column holds for one in a protocol, as the design reads it.</summary>
+    /// <summary>Gets the grid value as the design reads it, or null if the column cannot hold it.</summary>
     /// <remarks>
-    /// A 32-bit float holds the nearest value to 0.1, which is not the nearest double. A whole-number type has nothing near
-    /// 10.5, so that number stays as it is and matches no row.
+    /// A 32-bit float holds the nearest value to 0.1, which is not the nearest double. A whole-number type cannot
+    /// hold 10.5, so that number matches no row.
     /// </remarks>
-    public abstract double Nearest(double number);
-
-    /// <summary>Whether the column can hold the result of <see cref="Nearest"/>. If not, that number matches no row.</summary>
-    public abstract bool CanHold(double number);
+    public abstract double? GridValue(double number);
 
     /// <summary>Reads every number, with NaN for a missing one, or returns null for a column of another type.</summary>
     public abstract double[]? TryRead(IReadOnlySeries series);
@@ -143,25 +140,23 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
 
     public override double ValueOf(ProfileValue value) => double.CreateChecked(((ProfileValue<T>)value).Value);
 
-    public override double Nearest(double number)
+    public override double? GridValue(double number)
     {
         if (!s_hasFractions)
         {
-            return number;
+            return TryConvert(number) is null ? null : number;
         }
 
         try
         {
             var kept = double.CreateChecked(Convert(number));
-            return double.IsFinite(kept) ? kept : number;
+            return double.IsFinite(kept) && TryConvert(kept) is not null ? kept : null;
         }
         catch (OverflowException)
         {
-            return number;
+            return null;
         }
     }
-
-    public override bool CanHold(double number) => TryConvert(Nearest(number)) is not null;
 
     public override double[]? TryRead(IReadOnlySeries series)
     {

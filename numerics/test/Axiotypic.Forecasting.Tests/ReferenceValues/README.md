@@ -29,7 +29,8 @@ license.
 
 ## Simulations
 
-`simulations.json` holds what a simulation in the .NET tests should give, within four standard errors.
+`simulations.json` holds reference values for the .NET simulations. The tests allow four standard errors plus 0.001
+for the shares, and four estimated standard errors for the root mean squared errors.
 
 | Value | Source |
 | --- | --- |
@@ -39,7 +40,7 @@ license.
 ## Extreme values
 
 `extreme_ranges.json` holds forecasts of values that differ in size by up to 600 powers of ten, that cancel, or that are
-close to the smallest or largest `double`. Some levels are close to 0 or 1. mpmath works out each total and range to 700
-digits from the exact value of each `double`, and inverts Student's t distribution by Newton's method. The .NET tests
+close to the smallest or largest `double`. Some levels are close to 0 or 1. mpmath uses 700 digits for the sums so that
+small values survive cancellation. It uses 60 digits to invert Student's t distribution by Newton's method. The .NET tests
 allow four units in the last place of an end, plus a relative 1e-12 of its distance from the forecast. That limit was
 set before the comparison.

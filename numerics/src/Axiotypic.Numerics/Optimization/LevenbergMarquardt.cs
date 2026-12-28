@@ -366,13 +366,17 @@ public static partial class LevenbergMarquardt
             }
 
             flat = true;
-            var width = (above ? right : x) - (below ? left : x);
+            var start = below ? left : x;
+            var end = above ? right : x;
+            var width = end - start;
             for (var i = 0; i < residuals.Length; i++)
             {
                 var low = below ? _scratch[i] : residuals[i];
                 var high = above ? _values[i] : residuals[i];
                 flat &= high == low;
-                _jacobian[i * _trial.Length + column] = (high - low) / width;
+                var change = high - low;
+                _jacobian[i * _trial.Length + column] = double.IsFinite(change) && double.IsFinite(width)
+                    ? change / width : ExactProductSum.Slope(start, end, low, high);
             }
 
             return SolverStatus.Converged;

@@ -63,9 +63,9 @@ public sealed class ResamplerTests
         Assert.Equal(3, sample?.Length);
 
         Assert.Equal(new DateTimeOffset(2023, 10, 1, 0, 0, 0, TimeSpan.Zero), period![0]);
-        Assert.Equal(1, sample![0]); // Mean of 1 and 2
+        Assert.Equal(1, sample![0]); // The integer mean truncates 1.5 to 1.
         Assert.Equal(new DateTimeOffset(2023, 10, 2, 0, 0, 0, TimeSpan.Zero), period![1]);
-        Assert.Equal(3, sample![1]); // Mean of 3 and 4
+        Assert.Equal(3, sample![1]);
         Assert.Equal(new DateTimeOffset(2023, 10, 3, 0, 0, 0, TimeSpan.Zero), period![2]);
         Assert.Equal(5, sample![2]); // Single value for the third day
     }
@@ -137,6 +137,7 @@ public sealed class ResamplerTests
     [InlineData(ResamplingFrequency.Daily)]
     [InlineData(ResamplingFrequency.Weekly)]
     [InlineData(ResamplingFrequency.Monthly)]
+    [InlineData(ResamplingFrequency.Quarterly)]
     [InlineData(ResamplingFrequency.Yearly)]
     public void Resample_GroupsRandomDatesLikeAPeriodFoundForEachRow(ResamplingFrequency frequency)
     {
@@ -235,6 +236,7 @@ public sealed class ResamplerTests
             ResamplingFrequency.Daily => true,
             ResamplingFrequency.Weekly => day.DayOfWeek == DayOfWeek.Sunday,
             ResamplingFrequency.Monthly => day.Day == 1,
+            ResamplingFrequency.Quarterly => day.Day == 1 && (day.Month - 1) % 3 == 0,
             ResamplingFrequency.Yearly => day.DayOfYear == 1,
             _ => throw new ArgumentOutOfRangeException(nameof(frequency)),
         };

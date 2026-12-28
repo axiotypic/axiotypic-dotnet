@@ -4,12 +4,7 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// Behavioral and allocation-shape coverage for the struct enumerators on
-/// <see cref="DataFrameRow"/>, <see cref="DataFrameRowCollection"/>,
-/// <see cref="ReadOnlyDataFrameRow"/> and <see cref="ReadOnlyDataFrameRowCollection"/>.
-/// These tests confirm the order and values of iteration, and that the public
-/// <c>GetEnumerator()</c> overload is the struct (so <c>foreach</c> binds to it
-/// via duck typing instead of falling back to <c>IEnumerable&lt;T&gt;</c>).
+/// Checks iteration order, struct enumerators and allocations for rows and cells.
 /// </summary>
 public class DataFrameRowEnumeratorTests
 {
@@ -23,10 +18,6 @@ public class DataFrameRowEnumeratorTests
         };
     }
 
-    // ─────────────────────────────────────────────────────────────────────
-    // DataFrameRowCollection
-    // ─────────────────────────────────────────────────────────────────────
-
     [Fact]
     public void RowCollection_Foreach_VisitsEveryRow_InOrder()
     {
@@ -35,8 +26,6 @@ public class DataFrameRowEnumeratorTests
         var visited = 0;
         foreach (var row in frame.Rows)
         {
-            // Reading row[0] confirms each iteration sees the right index, since
-            // ints column is 1-based.
             Assert.Equal((SeriesValue)(visited + 1), row[0]);
             visited++;
         }
@@ -47,8 +36,6 @@ public class DataFrameRowEnumeratorTests
     [Fact]
     public void RowCollection_GetEnumerator_ReturnsStructEnumerator()
     {
-        // `foreach (var row in df.Rows)` binds to the public GetEnumerator(), so that
-        // overload must return the struct.
         var frame = BuildSampleFrame();
         var enumerator = frame.Rows.GetEnumerator();
 
@@ -68,23 +55,16 @@ public class DataFrameRowEnumeratorTests
     [Fact]
     public void RowCollection_LinqInterop_StillWorks()
     {
-        // LINQ (Count, ToList, etc.) goes through IEnumerable<T>, which boxes the
-        // struct enumerator. Behavior-wise it must be identical to the foreach path.
         var frame = BuildSampleFrame();
-        var asList = System.Linq.Enumerable.ToList(frame.Rows);
-        Assert.Equal(3, asList.Count);
+        var asList = frame.Rows.ToList();
+        Assert.Equal([1, 2, 3], asList.Select(row => row[0].ToInt32()));
     }
 
     [Fact]
     public void RowCollection_Enumerator_ResetThrowsNotSupported()
     {
         var frame = BuildSampleFrame();
-        // Box deliberately: Reset is on the explicit IEnumerator implementation,
-        // and reaching it via the boxed interface is the only way to call it.
-        // CA1859 warns about avoiding interface dispatch for perf — not relevant here.
-#pragma warning disable CA1859
-        IEnumerator<DataFrameRow> enumerator = frame.Rows.GetEnumerator();
-#pragma warning restore CA1859
+        using var enumerator = ((IEnumerable<DataFrameRow>)frame.Rows).GetEnumerator();
 
         Assert.True(enumerator.MoveNext());
         _ = Assert.Throws<NotSupportedException>(enumerator.Reset);
@@ -111,9 +91,6 @@ public class DataFrameRowEnumeratorTests
         var frame = BuildSampleFrame();
         var enumerator = frame.Rows.GetEnumerator();
 
-        // Surfaces enumerator misuse with a clear InvalidOperationException
-        // rather than letting the underlying indexer surface a less specific
-        // out-of-range exception from inside a column read.
         _ = Assert.Throws<InvalidOperationException>(() => enumerator.Current);
     }
 
@@ -130,10 +107,6 @@ public class DataFrameRowEnumeratorTests
 
         _ = Assert.Throws<InvalidOperationException>(() => enumerator.Current);
     }
-
-    // ─────────────────────────────────────────────────────────────────────
-    // DataFrameRow
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void DataFrameRow_Foreach_VisitsEveryCell_InColumnOrder()
@@ -183,10 +156,6 @@ public class DataFrameRowEnumeratorTests
 
         _ = Assert.Throws<InvalidOperationException>(() => enumerator.Current);
     }
-
-    // ─────────────────────────────────────────────────────────────────────
-    // ReadOnlyDataFrameRowCollection / ReadOnlyDataFrameRow
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void ReadOnlyRowCollection_Foreach_VisitsEveryRow_InOrder()
@@ -254,10 +223,6 @@ public class DataFrameRowEnumeratorTests
         Assert.Equal(row[1], seen[1]);
         Assert.Equal(row[2], seen[2]);
     }
-
-    // ─────────────────────────────────────────────────────────────────────
-    // Allocation contract
-    // ─────────────────────────────────────────────────────────────────────
 
     [Fact]
     public void RowCollection_Foreach_DoesNotAllocateOnHeap()

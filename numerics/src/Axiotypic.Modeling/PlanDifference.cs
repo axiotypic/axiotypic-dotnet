@@ -43,7 +43,8 @@ public sealed class PlanDifference
     /// <summary>Gets the place within the part, such as <c>settings.level</c>, or null if all of the part differs.</summary>
     /// <remarks>
     /// The names are those in the file of a plan. If only the order of the inputs, terms, units, estimands or methods differs,
-    /// this is <c>order</c> and <see cref="Name"/> is null.
+    /// this is <c>order</c> and <see cref="Name"/> is null. The two values list the names in order. If two terms have
+    /// the same name, each term appears as an array of its inputs instead.
     /// </remarks>
     public string? Field { get; }
 
@@ -156,7 +157,8 @@ public sealed class PlanDifference
         var (first, second) = (earlier.Where(item => after.ContainsKey(item.Key)).ToArray(), later.Where(item => before.ContainsKey(item.Key)).ToArray());
         if (!first.Select(item => item.Key).SequenceEqual(second.Select(item => item.Key), StringComparer.Ordinal))
         {
-            found.Add(new PlanDifference(part, null, "order", Names(first), Names(second)));
+            var writeTerms = part == PlanPart.Term && first.Select(item => item.Name).Distinct(StringComparer.Ordinal).Count() != first.Length;
+            found.Add(new PlanDifference(part, null, "order", Names(first, writeTerms), Names(second, writeTerms)));
         }
     }
 
@@ -190,7 +192,7 @@ public sealed class PlanDifference
         string Place(JsonProperty property) => field is null ? property.Name : $"{field}.{property.Name}";
     }
 
-    private static string Names(Item[] items)
+    private static string Names(Item[] items, bool writeTerms)
     {
         using var text = new MemoryStream();
         using (var writer = new Utf8JsonWriter(text, SavedJson.Options))
@@ -198,7 +200,14 @@ public sealed class PlanDifference
             writer.WriteStartArray();
             foreach (var item in items)
             {
-                writer.WriteStringValue(item.Name);
+                if (writeTerms)
+                {
+                    item.Value.WriteTo(writer);
+                }
+                else
+                {
+                    writer.WriteStringValue(item.Name);
+                }
             }
 
             writer.WriteEndArray();

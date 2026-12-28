@@ -63,7 +63,7 @@ internal static class PoissonRangeKernels
             var hi = upper[i];
             if (lo == hi)
             {
-                target[row] += upstream[i] * (isLog ? lo - rate : lo == 0 ? -1 : (lo / rate) - 1);
+                target[row] += isLog ? upstream[i] * (lo - rate) : PoissonKernels.WeightedSlope(upstream[i], lo, rate);
             }
             else if (rate == 0)
             {

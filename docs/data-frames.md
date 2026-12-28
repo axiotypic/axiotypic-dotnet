@@ -207,8 +207,11 @@ and category definitions in a companion schema.
 ## Work on the frame
 
 `DataFrame` and `ReadOnlyDataFrame` enumerate columns. LINQ's `Select` and `Where` already operate on those columns.
-Use `SelectColumns` for columns and `FilterRows` for rows. Calls that produce a frame run immediately and return
-a `ReadOnlyDataFrame`. A rule such as `site.Trim()` also works when preparing data for prediction.
+Use `SelectColumns` for columns and `FilterRows` for rows. The [Numerics examples](../numerics/src/Axiotypic.Numerics/README.md#select-rows-and-columns)
+show how to select, drop, rename and compute columns, and how to select, copy or slice rows in the current source.
+Calls that produce a frame run immediately and return a `ReadOnlyDataFrame`.
+
+The following example also uses proposed calls for trimming, grouping and summarizing.
 
 ```csharp
 var bySite = train
@@ -254,7 +257,9 @@ calls that otherwise require a span. The functions should delegate to the same C
 | --- | --- |
 | `SelectColumns`, `DropColumns`, `RenameColumn` | Respect the requested order. Reject output name collisions. Rename locally, without changing a shared series. Reject dropping the last column of a nonempty frame because it would lose the row count. |
 | `WithColumn` | Replace a unique column in place in the output order, or append a new name. Accept a named expression or a typed series of matching length. Evaluate against the input. Chain calls to refer to earlier results. |
-| `TakeRows`, `FilterRows`, `SortRows` | Apply one index array to every column. Taking rows permits repeats. Filtering keeps input order. Sorting is stable and takes an explicit missing placement. |
+| `TakeRows`, `FilterRows` | Apply one index array to every column. Taking rows permits repeats. Filtering keeps input order. |
+| `SliceRows`, `Snapshot` | Borrow a contiguous range of built-in columns or copy the entire frame. |
+| `SortRows` (proposed) | Sort stably and take an explicit missing placement. |
 | `DropMissing`, `FillMissing`, `Recode` | Name the columns and supply any replacement. A constant fill runs immediately. A mean learned for prediction belongs in a fitted recipe. |
 | `DistinctRows`, `GroupByColumns` | Use the specified keys and their equality rules. Keep the first occurrence order. Put missing keys together by default. Make the choice of retained row explicit for duplicate keys with conflicting data. |
 | `Summarize` | Distinguish row count from present count. Propagate missing inputs unless the user filters or requests omission. A mean with no observed values is missing. Require a result type that can store it. |
@@ -290,7 +295,7 @@ let sourceRows = kept.Apply(sourceIndices)
 ```
 
 Here `weights` and `sourceIndices` are arrays aligned to `train`. The selection contains `[0, 1, 2, 3]` and expects
-five inputs. A second selection indexes the result of the first. Compose the mappings to recover original positions.
+five inputs. A second selection indexes the result of the first. Use `kept.Then(next)` to recover original positions.
 A selection checks length. It cannot detect two unrelated frames of equal length. Match by a stable key across
 sources. A join needs two positions per output row, including an absent side. A group needs its member positions.
 
@@ -301,7 +306,8 @@ cannot distinguish "declined" from "not recorded". Keep the observation batch wh
 ### Ownership and metadata
 
 A read-only series can still share writable storage. Reuse unchanged columns on projection. A rename shares values
-but owns its name. A contiguous slice can share a range. A general row selection copies into typed arrays.
+but owns its name. `SliceRows` shares a range of built-in series. A custom series can expose just a span, so
+the frame copies its values. A general row selection copies into typed arrays.
 `Snapshot()` copies values, category membership and labels. Follow the [series rules][storage] for comparers.
 The caller must keep borrowed data stable during a call. A fitted transform owns its state after the call.
 

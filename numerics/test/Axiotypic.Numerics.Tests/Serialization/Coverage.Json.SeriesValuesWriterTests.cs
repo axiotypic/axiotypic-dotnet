@@ -98,7 +98,7 @@ public class CoverageJsonSeriesValuesWriterTests
     [Fact]
     public void WriteValue_WideIntegers_ThrowsNotSupportedException()
     {
-        // A series can hold 128-bit integers, but JSON does not carry them, whatever their size.
+        // The series JSON format excludes 128-bit integer types, even for small values.
         _ = Assert.Throws<NotSupportedException>(() => WriteValue((Int128)(-5)));
         _ = Assert.Throws<NotSupportedException>(() => WriteValue((UInt128)5));
         _ = Assert.Throws<NotSupportedException>(() => WriteValue(new NaInt<Int128>(-5)));

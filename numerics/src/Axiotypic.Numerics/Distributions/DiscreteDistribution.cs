@@ -203,8 +203,8 @@ public abstract class DiscreteDistribution
     }
 
     /// <summary>
-    /// Finds the smallest count whose tail reaches a probability between 0 and 1. It compares the tails that callers
-    /// see, so that a quantile gives back the count that a probability came from.
+    /// Finds the smallest count whose tail reaches a probability between 0 and 1. If several tails round to the
+    /// same probability, the first qualifying count wins.
     /// </summary>
     private int FindCount(double probability, bool upper)
     {
