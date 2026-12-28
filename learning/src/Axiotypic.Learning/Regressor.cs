@@ -90,8 +90,8 @@ public abstract class Regressor<TModel> : IWeightedRegressor<TModel> where TMode
     }
 
     /// <summary>Copies numeric inputs to double precision with checked conversion. Values can round.</summary>
-    /// <exception cref="ArgumentException">The data have the wrong shape, or a feature or target is not
-    /// valid.</exception>
+    /// <exception cref="ArgumentException">The data have the wrong shape, a feature or target cannot be converted
+    /// to a finite double, or a feature is missing and the plan does not accept it.</exception>
     public TModel FitNumeric<TFeature, TTarget>(Tensor<TFeature> features, TTarget[] targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TFeature : struct, INumberBase<TFeature> where TTarget : struct, INumberBase<TTarget>
