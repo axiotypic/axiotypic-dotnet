@@ -20,6 +20,10 @@ public sealed partial class CompiledModel
     /// <exception cref="ArithmeticException">A log likelihood or evidence is not finite.</exception>
     public ModelEvidence EstimateEvidence(int draws, ulong seed, string transformation,
         double minimumEffectiveSampleSize = 100, CancellationToken cancellationToken = default)
+        => IntegrateEvidence(draws, seed, transformation, minimumEffectiveSampleSize, cancellationToken).Evidence;
+
+    internal (ModelEvidence Evidence, PriorDraws Prior, ImportanceWeights Weights) IntegrateEvidence(
+        int draws, ulong seed, string transformation, double minimumEffectiveSampleSize, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(draws, 2);
         ArgumentException.ThrowIfNullOrWhiteSpace(transformation);
@@ -36,7 +40,7 @@ public sealed partial class CompiledModel
         var logWeights = new double[draws];
         Array.Fill(logWeights, -Math.Log(draws));
         var joint = new double[draws];
-        double[]? previous = null;
+        ImportanceWeights? weights = null;
         var total = new CompensatedSum();
         for (var i = 0; i < batches.Length; i++)
         {
@@ -54,12 +58,12 @@ public sealed partial class CompiledModel
             }
 
             // Preserve log weights even when the corresponding probability rounds to zero.
-            var weights = new ImportanceWeights(logWeights, prior, smooth: false, cancellationToken);
+            var previous = weights?.Normalized;
+            weights = new ImportanceWeights(logWeights, prior, smooth: false, cancellationToken);
             batches[i] = new EvidenceBatch(targets[i], increment, weights, previous, minimumEffectiveSampleSize);
-            previous = weights.Normalized;
         }
 
-        return new ModelEvidence(transformation, batches, total.Value);
+        return (new ModelEvidence(transformation, batches, total.Value), prior, weights!);
     }
 
     // A batch contributes E[likelihood | earlier batches]. Keep the same joint draw across all observations.

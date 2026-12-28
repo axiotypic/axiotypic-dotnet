@@ -13,6 +13,20 @@ Axiotypic.Bayesian.ModelEvidence.LogEvidenceStandardError.get -> double
 Axiotypic.Bayesian.ModelEvidence.Passed.get -> bool
 Axiotypic.Bayesian.ModelEvidence.ProbabilityAgainst(Axiotypic.Bayesian.ModelEvidence! other, double priorProbability) -> double?
 Axiotypic.Bayesian.ModelEvidence.Transformation.get -> string!
+Axiotypic.Bayesian.ModelAverage
+Axiotypic.Bayesian.ModelAverage.Evidence.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Axiotypic.Bayesian.ModelEvidence!>!
+Axiotypic.Bayesian.ModelAverage.Predictions.get -> Axiotypic.Bayesian.MixedPredictions?
+Axiotypic.Bayesian.ModelAverage.Probabilities.get -> System.Collections.Generic.IReadOnlyDictionary<string!, double>?
+Axiotypic.Bayesian.ModelAverage.Targets.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ObservationTarget!>!
+Axiotypic.Bayesian.ModelCandidate
+Axiotypic.Bayesian.ModelCandidate.Model.get -> Axiotypic.Bayesian.CompiledModel!
+Axiotypic.Bayesian.ModelCandidate.ModelCandidate(string! name, double priorMass, Axiotypic.Bayesian.CompiledModel! model, ulong seed, string! transformation, System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ObservationTarget!>! targets) -> void
+Axiotypic.Bayesian.ModelCandidate.Name.get -> string!
+Axiotypic.Bayesian.ModelCandidate.PriorMass.get -> double
+Axiotypic.Bayesian.ModelCandidate.Seed.get -> ulong
+Axiotypic.Bayesian.ModelCandidate.Targets.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.ObservationTarget!>!
+Axiotypic.Bayesian.ModelCandidate.Transformation.get -> string!
+static Axiotypic.Bayesian.ModelAverage.Predict(System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ModelCandidate!>! models, int draws, ulong seed, bool simulate = false, double minimumEffectiveSampleSize = 100, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.ModelAverage!
 Axiotypic.Bayesian.MonteCarloPrecision
 Axiotypic.Bayesian.MonteCarloPrecision.EffectiveSampleSize.get -> double
 Axiotypic.Bayesian.MonteCarloPrecision.Estimate.get -> double
