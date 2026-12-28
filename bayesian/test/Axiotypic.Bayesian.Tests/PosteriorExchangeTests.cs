@@ -12,7 +12,7 @@ namespace Axiotypic.Bayesian;
 /// <summary>The C# half of a check that draws saved in one language give the same results in the other.</summary>
 /// <remarks>
 /// The F# test project starts each test here in a new process, and gives both languages one folder. The files in it are
-/// <c>*.posterior</c>, <c>*.bits</c> for results before the save, and a plan with a reference population.
+/// <c>*.posterior</c>, <c>*.bits</c> for results before the save, the plans and the two precision study records.
 /// Run alone, each test uses its own folder and does both halves.
 /// </remarks>
 public sealed class PosteriorExchangeTests
@@ -25,7 +25,7 @@ public sealed class PosteriorExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(19, Directory.GetFiles(folder).Length);
+        Assert.Equal(25, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -37,6 +37,7 @@ public sealed class PosteriorExchangeTests
         }
 
         PopulationPredictionTests.CheckPlan(folder);
+        StudyPrecisionExchange.Check(folder);
         Check<Posterior>("process", draws => PredictCurve(DeclareProcess(), draws));
         Check<Posterior>("scored", Scores);
         Check<PriorDraws>("prior", Results);
@@ -58,6 +59,7 @@ public sealed class PosteriorExchangeTests
     private static void SaveAll(string folder)
     {
         PopulationPredictionTests.SavePlan(folder);
+        StudyPrecisionExchange.Save(folder);
         var process = DeclareProcess();
         var fit = Fit(process);
         SaveDraws("process", fit, draws => PredictCurve(process, draws));
