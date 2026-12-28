@@ -36,12 +36,25 @@ with no burn-in. Call `filter([1.0, 0.5])` with the measurement variance first. 
 `llf_obs` after the first reading. The absolute tolerance is 1e−12. The initial gap contributes zero and the first
 reading contributes `−log(2π)/2`. The finite checks use a separate batch calculation with a Cholesky factorization.
 
-For a local check with the [Nile series](https://www.statsmodels.org/stable/datasets/generated/nile.html), use
-`statsmodels.datasets.nile.load_pandas().data.volume` and `filter([15099.0, 1469.1])` with the same initialization.
-The 100 observations cover 1871 through 1970. Statsmodels describes the data as public domain. The reference on
-December 28, 2026, with statsmodels 0.14.6, was −633.4645636488787. Compare the fixed-variance log likelihood to
-1e−9 and separately check that it is within 0.00005 of −633.4646. The observations stay outside the repository.
-This checks the likelihood at specified settings. Estimating the settings requires a separate fit.
+### Check the Nile likelihood
+
+Run this command from the repository root with the .NET SDK and uv installed.
+
+```shell
+dotnet run --file numerics/test/Axiotypic.Forecasting.Tests/ReferenceValues/LocalLevel/CheckNile.cs -c Release --
+```
+
+The command uses the separate [locked environment](LocalLevel/pyproject.toml) with Python 3.14 and statsmodels 0.14.6.
+It loads the [Nile series](https://www.statsmodels.org/stable/datasets/generated/nile.html) from the installed package
+and calls `filter([15099.0, 1469.1])` with the same exact diffuse initialization.
+
+The 100 observations cover 1871 through 1970. Statsmodels describes the data as public domain. The command passes the
+readings and reference to the explicit .NET test in memory. The ordinary build and tests require no Python. Follow
+the [data source rules](../../../../docs/numerical-validation.md#where-real-data-comes-from) before committing any data.
+
+On December 28, 2026, the reference was −633.4645636488787. The test checks the generated reference against
+that value, then checks the .NET likelihood against the generated reference, both to 1e−9 absolute. It checks
+the .NET result separately against −633.4646 to 0.00005. Estimating the settings requires a separate fit.
 
 ## Simulations
 

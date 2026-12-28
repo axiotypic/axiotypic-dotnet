@@ -266,7 +266,7 @@ Accepting the plan settled three choices:
    would be quicker to build.
 3. Forecasting is its own library in the `numerics` family.
 
-Part 5 settles its two small choices. One larger choice is open. A grid is enough to average over one or two
-settings, but a trend and a season need three or four. The candidates are the NUTS sampler in Bayesian and weighted draws
-within Forecasting. Bayesian already depends on Numerics, and no two families here depend on each other. Code that calls
-NUTS would therefore need a library outside `numerics`. Part 3 first measures how well each holds the yearly total.
+Part 5 settles its two small choices. For part 3, the comparison of weighted draws and NUTS found similar coverage
+of the yearly total with four settings. Frank Buckley chose weighted draws. They keep fitting within Forecasting
+and avoid a dependency on Bayesian. [The model design](#3-the-forecasting-model-m) lists the decisions still needed
+on priors, refinement and how to handle unstable estimates.

@@ -8,6 +8,7 @@ namespace Axiotypic.Forecasting;
 public sealed class LocalLevelTests
 {
     private const double Tolerance = 1e-12;
+    private const double Normal95 = 1.6448536269514722;
 
     [Fact]
     public void TheFirstRowIsAlreadyPredictedAndTheTotalIncludesCovariance()
@@ -38,9 +39,131 @@ public sealed class LocalLevelTests
         Assert.Equal(7.25, model.TotalVariance(3) / 2);
         Assert.Equal(3.75, Enumerable.Range(1, 3).Sum(model.PeriodVariance) / 2);
         Assert.True(forecast.Total.TryGetInterval(0.9, out var interval));
-        const double Normal95 = 1.6448536269514722;
         Assert.Equal(36 - Normal95 * Math.Sqrt(14.5), interval.Lower, Tolerance);
         Assert.Equal(36 + Normal95 * Math.Sqrt(14.5), interval.Upper, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public void ThePublicMonthlyRangesIncludeEveryTransition(int trailingGaps)
+    {
+        var method = Forecasters.LocalLevel(0.5, 1, initialLevel: 10, initialVariance: 1);
+        double[] history = [10, 12, 11, 13, double.NaN, double.NaN];
+        var forecast = method.Fit(history.AsSpan(0, 4 + trailingGaps)).Forecast(3);
+        double[] variances = trailingGaps == 0 ? [2, 2.5, 3] : [3, 3.5, 4];
+        for (var i = 0; i < variances.Length; i++)
+        {
+            var period = forecast.Periods[i];
+            Assert.Equal(12, period.Point);
+            Assert.True(period.TryGetInterval(0.9, out var range));
+            var width = Normal95 * Math.Sqrt(variances[i]);
+            Assert.Equal(12 - width, range.Lower, Tolerance);
+            Assert.Equal(12 + width, range.Upper, Tolerance);
+        }
+    }
+
+    [Fact]
+    public void SmallCorrectionsSurviveUntilTheFinalLevelIsRounded()
+    {
+        const double Origin = 1e16;
+        var method = Forecasters.LocalLevel(0.5, 1, initialLevel: Origin, initialVariance: 1);
+        var fit = Assert.IsType<LocalLevelModel>(method.Fit([Origin + 2, Origin + 2, Origin + 2]));
+        // Gains of one half give displacements 1, 1.5 and 1.75, with residuals 2, 1 and 0.5.
+        Assert.Equal(Origin + 2, fit.Forecast(1).Total.Point);
+        Assert.Equal(-1.5 * Math.Log(4 * Math.PI) - 5.25 / 4, fit.LogLikelihood, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(false, 1e6)]
+    [InlineData(true, 1e6)]
+    [InlineData(false, 1e16)]
+    [InlineData(true, 1e16)]
+    public void ACommonOffsetPreservesTheLikelihood(bool diffuse, double origin)
+    {
+        LocalLevelModel Fit(double start)
+        {
+            var method = diffuse ? Forecasters.LocalLevel(0.3, 1) : Forecasters.LocalLevel(0.3, 1, start, 1);
+            return Assert.IsType<LocalLevelModel>(method.Fit(
+                [double.NaN, start, start + 2, double.NaN, start + 2, start + 4]));
+        }
+
+        var centered = Fit(0);
+        var shifted = Fit(origin);
+        Assert.Equal(centered.LogLikelihood, shifted.LogLikelihood, Tolerance);
+        Assert.Equal(centered.Variance, shifted.Variance);
+        Assert.Equal(origin + centered.Level, shifted.Level);
+    }
+
+    [Fact]
+    public void APreciseReadingFarFromTheStartingLevelKeepsItsDigits()
+    {
+        var method = Forecasters.LocalLevel(1, 0, initialLevel: 1e16, initialVariance: 1);
+        var fit = method.Fit([1, 2, 3]);
+        Assert.Equal(3, fit.Forecast(1).Total.Point);
+    }
+
+    [Fact]
+    public void ExactReadingsKeepTheirUnitsEvenWithALargeProcessVariance()
+    {
+        var method = Forecasters.LocalLevel(1e308, 0, initialLevel: 0, initialVariance: 1e308);
+        Assert.Equal(double.Epsilon, method.Fit([double.Epsilon]).Forecast(1).Total.Point);
+    }
+
+    [Fact]
+    public void AHugePriorDoesNotSetTheUnitsOfEveryLaterObservation()
+    {
+        var u = Math.ScaleB(1, -537);
+        var method = Forecasters.LocalLevel(0, double.Epsilon, initialLevel: 0, initialVariance: 1e308);
+        var fit = method.Fit([0, u, 2 * u]);
+        Assert.Equal(1, fit.Forecast(1).Total.Point / u, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(-537)]
+    [InlineData(511)]
+    public void ChangesOfUnitsPreserveGapsAndTheTotal(int exponent)
+    {
+        var u = Math.ScaleB(1, exponent);
+        var method = Forecasters.LocalLevel(u * u, 2 * u * u);
+        var fit = Assert.IsType<LocalLevelModel>(method.Fit([double.NaN, u, double.NaN, 3 * u, double.NaN]));
+        // After a two-step gap, prediction variance is 4 and innovation variance is 6.
+        var expected = -Math.Log(2 * Math.PI) - 0.5 * (Math.Log(6) + 4.0 / 6);
+        Assert.Equal(expected, fit.LogLikelihood + Math.Log(u), Tolerance);
+        var forecast = fit.Forecast(3);
+        Assert.Equal(7.0 / 3, forecast.Periods[0].Point / u, Tolerance);
+        Assert.Equal(7 + Normal95 * Math.Sqrt(41), forecast.Total.GetInterval(0.9).Upper / u, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASubnormalVarianceStillGivesWeightToTheLastReading(bool diffuse)
+    {
+        // In units of u, use three measurements with unit variance and a constant level.
+        // A proper N(0,1) prior takes the place of the first observation in the finite case.
+        var u = Math.ScaleB(1, -537);
+        var method = diffuse ? Forecasters.LocalLevel(0, double.Epsilon)
+            : Forecasters.LocalLevel(0, double.Epsilon, 0, double.Epsilon);
+        double[] history = diffuse ? [0, u, double.NaN, 2 * u] : [u, double.NaN, 2 * u];
+        var fit = Assert.IsType<LocalLevelModel>(method.Fit(history));
+        var forecast = fit.Forecast(3);
+        Assert.Equal(1, forecast.Periods[0].Point / u, Tolerance);
+        var expected = -0.5 * ((diffuse ? 3 : 2) * Math.Log(2 * Math.PI) + Math.Log(3) + 2);
+        Assert.Equal(expected, fit.LogLikelihood + 2 * Math.Log(u), Tolerance);
+        var range = forecast.Periods[0].GetInterval(0.9);
+        Assert.Equal(1 + Normal95 * Math.Sqrt(4.0 / 3), range.Upper / u, Tolerance);
+        Assert.Equal(3 - Normal95 * Math.Sqrt(6), forecast.Total.GetInterval(0.9).Lower / u, Tolerance);
+    }
+
+    [Fact]
+    public void AnInnovationCanExceedTheLargestDouble()
+    {
+        var fit = Assert.IsType<LocalLevelModel>(Forecasters.LocalLevel(0, 1e308).Fit([0, 0]));
+        Assert.Equal(0.5, fit.Variance / 1e308, Tolerance);
+        Assert.Equal(-Math.Log(2 * Math.PI) - 0.5 * (Math.Log(2) + Math.Log(1e308)), fit.LogLikelihood, Tolerance);
+        var range = fit.Forecast(1).Total.GetInterval(0.9);
+        Assert.Equal(Normal95 * Math.Sqrt(1.5), range.Upper / 1e154, Tolerance);
     }
 
     [Fact]
