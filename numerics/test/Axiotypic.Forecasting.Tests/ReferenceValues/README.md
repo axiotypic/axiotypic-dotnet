@@ -54,7 +54,27 @@ the [data source rules](../../../../docs/numerical-validation.md#where-real-data
 
 On December 28, 2026, the reference was −633.4645636488787. The test checks the generated reference against
 that value, then checks the .NET likelihood against the generated reference, both to 1e−9 absolute. It checks
-the .NET result separately against −633.4646 to 0.00005. Estimating the settings requires a separate fit.
+the .NET result separately against −633.4646 to 0.00005.
+
+The second explicit test estimates both variances. The same command uses SciPy 1.16.3 to solve the two statsmodels
+score equations in log variances with complex-step derivatives. Start at the published pair, at (10000, 1000)
+and at (20000, 3000), with measurement variance first. Check convergence and a maximum absolute reference score
+of 1e−8 for each run. The default optimizer can stop early even when the rounded likelihood looks right.
+
+An independent calculation on December 28, 2026 used first differences and 55-digit decimal arithmetic.
+With measurement variance one and level variance equal to the ratio of the two variances, factor the tridiagonal
+covariance with a diagonal of two plus the ratio and adjacent entries of −1. Profile out the scale and solve for
+the zero of the derivative in the ratio. This gives measurement variance 15098.51832409628, level variance
+1469.176360309515 and log likelihood −633.464563636246. The two methods agree within 1.1e−8 on both variances.
+
+Apply the [estimation tolerances](../../../../docs/forecasting-plan.md#estimate-the-variances) separately from
+the fixed check. At the .NET solution, use a dense Cholesky solve on differences to check both log-variance
+scores. For a gap of g steps the diagonal of the covariance is `gQ + 2R` and each adjacent entry is `−R`.
+This calculation also checks the profile and its derivative on short synthetic series with missing readings.
+
+For the competing maxima test use `[-3, -2, 7, 4, 6, 7, 1, 5, -6]`. Solve the same statsmodels equations from
+(11, 11). Compare the result with `filter` at the sample variance and zero level variance. The interior maximum
+improves the log likelihood by 0.11612248485034.
 
 ## Simulations
 

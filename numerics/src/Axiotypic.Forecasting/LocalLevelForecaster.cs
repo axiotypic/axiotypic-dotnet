@@ -40,7 +40,9 @@ internal sealed class LocalLevelForecaster : Forecaster
         }
     }
 
-    protected override ForecastModel FitCore(ReadOnlySpan<double> history)
+    protected override ForecastModel FitCore(ReadOnlySpan<double> history) => Filter(history);
+
+    internal LocalLevelModel Filter(ReadOnlySpan<double> history, LocalLevelProfile? profile = null)
     {
         if (history.IsEmpty)
         {
@@ -71,8 +73,9 @@ internal sealed class LocalLevelForecaster : Forecaster
                 continue;
             }
 
-            var prediction = PredictVariance(variance, i - stateRow);
-            variance = Observe(ref level, prediction, reading, i, ref likelihood);
+            var steps = i - stateRow;
+            var prediction = PredictVariance(variance, steps);
+            variance = Observe(ref level, prediction, reading, i, ref likelihood, steps, profile);
             stateRow = i;
         }
 
@@ -121,7 +124,7 @@ internal sealed class LocalLevelForecaster : Forecaster
     }
 
     private Scaled Observe(ref LocalLevelMean level, Scaled prediction, double reading, int row,
-        ref ExactProductSum likelihood)
+        ref ExactProductSum likelihood, int steps, LocalLevelProfile? profile)
     {
         // The innovation is the sum of independent state and measurement errors.
         // Condition the error with the finer units, so neither variance is lost
@@ -149,6 +152,7 @@ internal sealed class LocalLevelForecaster : Forecaster
             conditionNoise ? prediction.Value : measurement, residual, row);
         likelihood.AddProduct(update.LogDensity, 1);
         likelihood.AddProduct(observationShift, Math.Log(2));
+        profile?.Add(steps, prediction.Restore(), Math.ScaleB(residual, -observationShift));
 
         if (_measurementVariance == 0)
         {
