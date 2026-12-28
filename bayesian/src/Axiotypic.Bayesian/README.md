@@ -2128,8 +2128,8 @@ page.Write(fit.CheckSampling())
 page.Write(fit.Summary())
 ```
 
-- **Digits.** Each type chooses its own digits, so `MaxDigits` has no effect. The Monte Carlo error sets those of the
-  mean in a summary table.
+- **Digits.** Each type chooses its own digits, so `MaxDigits` has no effect. In a summary table, the Monte Carlo error
+  sets those of the mean, and the limits of an interval go to a tenth of the standard deviation or finer.
 - **Rows.** `MaxRows` limits the problems of a sampling check and the Pareto k warnings of a calibration report. Both
   say how many they leave out. A summary table and a ranking show every row.
 

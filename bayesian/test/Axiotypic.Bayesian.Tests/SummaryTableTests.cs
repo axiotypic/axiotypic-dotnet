@@ -138,10 +138,10 @@ public sealed class SummaryTableTests
         var second = new ElementSummary("-", 0.25, 1, 0, 1, double.NaN, double.NaN);
         var table = new SummaryTable([first, second], new SummaryOptions(0.95));
 
-        // The text of each number is what this table printed before it had content.
+        // The mean stops at the first digit of its error, and the lower limit at a tenth of the deviation.
         string[][] expected =
         [
-            ["mu", "-1234.57", "3.142", "-1240", "1.5E-07", "0.052", "3500", "3000", "1.001"],
+            ["mu", "-1234.57", "3.142", "-1240.1", "1.5E-07", "0.052", "3500", "3000", "1.001"],
             ["-", "0.25", "1", "0", "1", "-", "-", "-", "-"],
         ];
         foreach (var options in new[] { ContentOptions.Default, new() { MaxDigits = 1, MaxRows = 1 }, new() { MaxDigits = null } })
@@ -184,6 +184,23 @@ public sealed class SummaryTableTests
         {
             CultureInfo.CurrentCulture = saved;
         }
+    }
+
+    // Four digits would print both limits of the first row as 8849, and leave its mean outside them.
+    [Theory]
+    [InlineData(8848.86, 0.21, 8848.5145, 8849.2054, "8848.51", "8849.21")]
+    [InlineData(-8848.86, 0.21, -8849.2054, -8848.5145, "-8849.21", "-8848.51")]
+    [InlineData(101325.4, 0.9, 101323.92, 101326.88, "101323.92", "101326.88")]
+    [InlineData(101325.4, 1.2, 101323.42, 101327.38, "101323.4", "101327.4")]
+    [InlineData(2.5, 1.3, 0.36172, 4.63828, "0.3617", "4.638")]
+    [InlineData(52345, 1200, 50371.2, 54318.8, "5.037E+04", "5.432E+04")]
+    [InlineData(5, 0, 5, 5, "5", "5")]
+    public void TheDeviationSetsThePrecisionOfTheLimits(double mean, double deviation, double lower, double upper,
+        string first, string second)
+    {
+        var table = new SummaryTable([new ElementSummary("x", mean, deviation, lower, upper, 1000, 1)], new SummaryOptions());
+        var cells = table.ToString().Split('\n')[4].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal([first, second], cells[3..5]);
     }
 
     [Fact]
