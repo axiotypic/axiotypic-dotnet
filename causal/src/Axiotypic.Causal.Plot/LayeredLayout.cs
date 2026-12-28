@@ -13,12 +13,12 @@ internal static class LayeredLayout
     // Allow a trillionth of an em so the tolerance stays small compared with the gaps on any page.
     internal static double FitTolerance(double em) => 1e-12 * em;
 
-    internal static DiagramLayout Draw(DagLayout layout, ImmutableDictionary<Variable, string> labels,
+    internal static DiagramLayout Draw(DagLayout layout, ImmutableDictionary<DagVariable, string> labels,
         DiagramView view, SizeD page, TextStyle style)
     {
         var graph = layout.Graph;
-        var lines = new Dictionary<Variable, TextLine>();
-        var widths = new Dictionary<Variable, double>();
+        var lines = new Dictionary<DagVariable, TextLine>();
+        var widths = new Dictionary<DagVariable, double>();
         double em = style.Size;
         double height = 0;
         foreach (var variable in graph.Variables)
@@ -33,7 +33,7 @@ internal static class LayeredLayout
             height = Math.Max(height, box.Height + em);
         }
 
-        var ranks = new Dictionary<Variable, int>();
+        var ranks = new Dictionary<DagVariable, int>();
         List<Layer> layers = [];
         foreach (var variable in graph.TopologicalOrder)
         {
@@ -65,7 +65,7 @@ internal static class LayeredLayout
         }
 
         PlaceLayers(layers, height, page.Height, em);
-        var placed = new Dictionary<Variable, DiagramNode>();
+        var placed = new Dictionary<DagVariable, DiagramNode>();
         foreach (var layer in layers)
         {
             layer.Place(placed, lines, widths, height, page.Width, em, view);
@@ -139,15 +139,15 @@ internal static class LayeredLayout
 
     internal sealed class Layer
     {
-        internal List<Variable> Free { get; } = [];
+        internal List<DagVariable> Free { get; } = [];
         internal List<DiagramNode> Fixed { get; } = [];
         internal double Top { get; set; }
         internal double Bottom { get; set; }
         internal double Left { get; set; } = double.PositiveInfinity;
         internal double Right { get; set; } = double.NegativeInfinity;
 
-        internal void Place(Dictionary<Variable, DiagramNode> placed, Dictionary<Variable, TextLine> lines,
-            Dictionary<Variable, double> widths, double height, double pageWidth, double em, DiagramView view)
+        internal void Place(Dictionary<DagVariable, DiagramNode> placed, Dictionary<DagVariable, TextLine> lines,
+            Dictionary<DagVariable, double> widths, double height, double pageWidth, double em, DiagramView view)
         {
             double edge = em / 4;
             double tolerance = FitTolerance(em);

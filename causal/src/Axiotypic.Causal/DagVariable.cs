@@ -5,9 +5,9 @@ namespace Axiotypic.Causal;
 
 /// <summary>A handle to one declaration in a <see cref="DagBuilder"/> and the snapshots that include it.</summary>
 /// <remarks>Two declarations with the same ID in different builders have distinct handles.</remarks>
-public sealed class Variable
+public sealed class DagVariable
 {
-    internal Variable(int index, string id, bool isLatent, int? time)
+    internal DagVariable(int index, string id, bool isLatent, int? time)
     {
         Index = index;
         Id = id;
@@ -27,7 +27,8 @@ public sealed class Variable
     internal int Index { get; }
 
     // The declaration itself identifies its owner. An index alone can be reused after an edit is discarded.
-    internal bool BelongsTo(IReadOnlyList<Variable> variables) => Index < variables.Count && variables[Index] == this;
+    internal bool BelongsTo(IReadOnlyList<DagVariable> variables)
+        => Index < variables.Count && variables[Index] == this;
 
     /// <summary>Returns the ID as declared, including any control characters.</summary>
     /// <remarks>Escape an untrusted ID before writing it to a terminal or log.</remarks>

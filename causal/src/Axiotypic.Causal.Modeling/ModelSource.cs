@@ -8,7 +8,7 @@ namespace Axiotypic.Causal.Modeling;
 /// <summary>One source in the fitted schema and its resolution against the graph.</summary>
 public sealed class ModelSource
 {
-    internal ModelSource(string name, SourceRole role, Variable? variable, bool mapped, DesignInput? input,
+    internal ModelSource(string name, SourceRole role, DagVariable? variable, bool mapped, DesignInput? input,
         IReadOnlyList<Term> terms, VaryingBlock? block)
     {
         Name = name;
@@ -27,7 +27,7 @@ public sealed class ModelSource
     public SourceRole Role { get; }
 
     /// <summary>Gets the matching variable, or null for an unresolved or ambiguous name.</summary>
-    public Variable? Variable { get; }
+    public DagVariable? Variable { get; }
 
     /// <summary>Gets whether the caller supplied this match in a variable map.</summary>
     public bool IsExplicit { get; }

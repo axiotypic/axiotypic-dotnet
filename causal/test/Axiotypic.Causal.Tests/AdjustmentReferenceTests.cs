@@ -34,7 +34,7 @@ public sealed class AdjustmentReferenceTests
         var reference = ReferenceGraphs.Find(name);
         var control = reference.Control!;
         var dag = DagReferenceTests.Build(reference.Graph);
-        Variable Find(string id) => dag.Variables[reference.Graph.IndexOf(id)];
+        DagVariable Find(string id) => dag.Variables[reference.Graph.IndexOf(id)];
         var question = dag.TotalEffect(Find(control.Treatment), Find(control.Outcome));
         var without = question.CheckAdjustment().Report.Passed;
         var withControl = question.CheckAdjustment(Find(control.Variable)).Report.Passed;
@@ -123,7 +123,7 @@ public sealed class AdjustmentReferenceTests
         return checks;
     }
 
-    private static IEnumerable<Variable> Members(Dag dag, int set) =>
+    private static IEnumerable<DagVariable> Members(Dag dag, int set) =>
         GraphRecord.Members(set).Select(i => dag.Variables[i]);
 
     private static void CheckWitnesses(PathOracle oracle, GraphRecord graph, int t, int y, int set, AdjustmentReport report)

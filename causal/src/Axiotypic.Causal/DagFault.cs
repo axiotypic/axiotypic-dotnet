@@ -6,7 +6,7 @@ namespace Axiotypic.Causal;
 /// <summary>One reason a graph could not be built.</summary>
 public sealed class DagFault
 {
-    internal DagFault(DagFaultCode code, IReadOnlyList<Variable> variables)
+    internal DagFault(DagFaultCode code, IReadOnlyList<DagVariable> variables)
     {
         Code = code;
         Variables = variables;
@@ -19,5 +19,5 @@ public sealed class DagFault
     /// Gets the offending declaration as a read-only list. It holds the declared variable for an ID fault, the source
     /// and target for an arrow fault, or the variables of a directed cycle with its start repeated at the end.
     /// </summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 }

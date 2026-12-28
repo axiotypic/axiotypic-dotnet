@@ -15,7 +15,7 @@ public sealed partial class Dag
     /// <exception cref="ArgumentException">
     /// A handle does not belong to this graph, the endpoints coincide, or the set contains an endpoint.
     /// </exception>
-    public bool IsDSeparated(Variable first, Variable second, IEnumerable<Variable> given)
+    public bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given)
     {
         CheckEndpoints(first, second);
         ArgumentNullException.ThrowIfNull(given);
@@ -37,7 +37,7 @@ public sealed partial class Dag
     /// <exception cref="ArgumentException">
     /// A handle does not belong to this graph, the endpoints coincide, or the set contains an endpoint.
     /// </exception>
-    public bool IsDSeparated(Variable first, Variable second, IEnumerable<Variable> given,
+    public bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given,
         [NotNullWhen(false)] out OpenTrail? trail)
     {
         CheckEndpoints(first, second);
@@ -48,13 +48,14 @@ public sealed partial class Dag
 
     // Adjustment first asks for any witness in the proper back-door graph. When both kinds of path
     // are open, the report can request the other kind separately without enumerating simple paths.
-    internal OpenTrail? FindTrail(Variable first, Variable second, IEnumerable<Variable> given, bool allowColliders = true)
+    internal OpenTrail? FindTrail(DagVariable first, DagVariable second, IEnumerable<DagVariable> given,
+        bool allowColliders = true)
     {
         IsDSeparated(first, second, given, explain: true, allowColliders, out var trail);
         return trail;
     }
 
-    private bool IsDSeparated(Variable first, Variable second, IEnumerable<Variable> given, bool explain,
+    private bool IsDSeparated(DagVariable first, DagVariable second, IEnumerable<DagVariable> given, bool explain,
         bool allowColliders, out OpenTrail? trail)
     {
         trail = null;
@@ -96,7 +97,7 @@ public sealed partial class Dag
 
         return true;
 
-        void Visit(IReadOnlyList<Variable> neighbors, bool forward, Arrival previous)
+        void Visit(IReadOnlyList<DagVariable> neighbors, bool forward, Arrival previous)
         {
             for (var i = 0; i < neighbors.Count; i++)
             {
@@ -116,8 +117,8 @@ public sealed partial class Dag
 
         OpenTrail Trace(Arrival end, Arrival[] links)
         {
-            List<Variable> variables = [second];
-            List<Variable> colliders = [];
+            List<DagVariable> variables = [second];
+            List<DagVariable> colliders = [];
             while (end != start)
             {
                 var previous = links[end.State];
@@ -137,11 +138,11 @@ public sealed partial class Dag
         }
     }
 
-    private Variable?[] MarkAncestors(Variable first, Variable second, IEnumerable<Variable> given)
+    private DagVariable?[] MarkAncestors(DagVariable first, DagVariable second, IEnumerable<DagVariable> given)
     {
         // Each conditioned node points to itself. Each other marked node points one step closer to the set.
-        var towardGiven = new Variable?[Variables.Count];
-        Queue<Variable> pending = new();
+        var towardGiven = new DagVariable?[Variables.Count];
+        Queue<DagVariable> pending = new();
         foreach (var variable in given)
         {
             var index = IndexOf(variable, nameof(given));

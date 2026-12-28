@@ -9,9 +9,9 @@ namespace Axiotypic.Causal.Modeling;
 /// <remarks>The report retains the immutable specification and graph. All returned lists are read-only.</remarks>
 public sealed class ModelCheck
 {
-    internal ModelCheck(Dag graph, Variable response, RegressionSpec specification,
-        TotalEffectQuestion? question, MechanismMode? mode, IReadOnlyList<Variable>? declaredAdjustment,
-        IReadOnlyList<ModelSource> mapping, IReadOnlyList<Variable> inputs,
+    internal ModelCheck(Dag graph, DagVariable response, RegressionSpec specification,
+        TotalEffectQuestion? question, MechanismMode? mode, IReadOnlyList<DagVariable>? declaredAdjustment,
+        IReadOnlyList<ModelSource> mapping, IReadOnlyList<DagVariable> inputs,
         IReadOnlyList<ModelDiagnostic> diagnostics, AdjustmentFormula? formula)
     {
         Graph = graph;
@@ -33,7 +33,7 @@ public sealed class ModelCheck
     public Dag Graph { get; }
 
     /// <summary>Gets the expected response variable.</summary>
-    public Variable Response { get; }
+    public DagVariable Response { get; }
 
     /// <summary>Gets the checked specification with its family, link, source encodings and observations.</summary>
     public RegressionSpec Specification { get; }
@@ -45,13 +45,13 @@ public sealed class ModelCheck
     public MechanismMode? Mode { get; }
 
     /// <summary>Gets the explicitly requested set, or null when none was supplied.</summary>
-    public IReadOnlyList<Variable>? DeclaredAdjustment { get; }
+    public IReadOnlyList<DagVariable>? DeclaredAdjustment { get; }
 
     /// <summary>Gets the source matches, including unresolved names and each varying block.</summary>
     public IReadOnlyList<ModelSource> Mapping { get; }
 
     /// <summary>Gets the distinct matched inputs in graph order, excluding the response.</summary>
-    public IReadOnlyList<Variable> Inputs { get; }
+    public IReadOnlyList<DagVariable> Inputs { get; }
 
     /// <summary>Gets the result. A failure takes precedence over an unverified finding.</summary>
     public ModelResult Result { get; }

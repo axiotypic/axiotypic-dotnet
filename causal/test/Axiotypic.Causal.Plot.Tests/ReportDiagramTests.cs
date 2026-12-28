@@ -15,11 +15,11 @@ public sealed class ReportDiagramTests
 {
     private static readonly TextStyle Style = new(DejaVuSans.Regular, 14);
     private static readonly SizeD Page = new(480, 400);
-    private readonly Variable _prior;
-    private readonly Variable _tutoring;
-    private readonly Variable _practice;
-    private readonly Variable _passed;
-    private readonly Variable _reply;
+    private readonly DagVariable _prior;
+    private readonly DagVariable _tutoring;
+    private readonly DagVariable _practice;
+    private readonly DagVariable _passed;
+    private readonly DagVariable _reply;
     private readonly Dag _graph;
     private readonly TotalEffectQuestion _question;
     private readonly DagDiagram _diagram;
