@@ -33,6 +33,8 @@ def cases():
     shares = rng.beta(0.7, 0.9, 60)
     yield "two_limits", shares, None, 0.15, 0.0, 1.0
     yield "two_limits_weights", shares, rng.integers(0, 4, 60), 0.4, 0.0, 1.0
+    # The equation of Sheather and Jones has two solutions 9% apart, near 0.51 and 0.56, and one near 0.13.
+    yield "close_solutions", np.repeat([0.0, 1, 2, 3], [7, 9, 7, 2]), None, 0.4, None, None
 
 
 def reflections(x, lower, upper):
