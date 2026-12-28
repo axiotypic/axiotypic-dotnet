@@ -6,7 +6,8 @@ namespace Axiotypic.Causal;
 /// <summary>The result of checking or seeking one adjustment set for a total effect.</summary>
 public sealed class AdjustmentCheck
 {
-    internal AdjustmentCheck(TotalEffectQuestion question, IReadOnlyList<Variable>? variables, AdjustmentReport report)
+    internal AdjustmentCheck(TotalEffectQuestion question, IReadOnlyList<DagVariable>? variables,
+        AdjustmentReport report)
     {
         Question = question;
         Variables = variables ?? [];
@@ -24,7 +25,7 @@ public sealed class AdjustmentCheck
     public string Rule { get; } = "Adjustment criterion";
 
     /// <summary>Gets the read-only candidate set in declaration order, including rejected inputs.</summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 
     /// <summary>Gets the reasons for the decision.</summary>
     public AdjustmentReport Report { get; }

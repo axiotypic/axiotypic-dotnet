@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Statistics;
 

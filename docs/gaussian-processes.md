@@ -264,9 +264,9 @@ L is the half-width of the interval, m the number of functions and ℓ the lengt
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
 
 var basis = new HilbertSpaceBasis(center: 5, halfWidth: 9, count: 18);
 double[] x = [0, 2.5, 5, 7.5, 10];
@@ -289,9 +289,9 @@ for (var i = 0; i < x.Length; i++)
 ```fsharp
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Numerics.RandomNumbers
 
 let basis = HilbertSpaceBasis(center = 5., halfWidth = 9., count = 18)
 let x = [| 0.; 2.5; 5.; 7.5; 10. |]

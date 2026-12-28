@@ -2,12 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Regression;
 
-// Kenward & Roger (1997), Small Sample Inference for Fixed Effects from Restricted
-// Maximum Likelihood, Biometrics 53, 983-997. Linear covariance components as in
-// Halekoh & Højsgaard (2014), doi:10.18637/jss.v059.i09.
+// The method of Kenward and Roger (1997), https://doi.org/10.2307/2533558, for linear covariance components. The code
+// follows appendix A.1 of Halekoh and Højsgaard (2014), https://doi.org/10.18637/jss.v059.i09, and section 2 of
+// Alnosaier and Birkes (2026), https://ph02.tci-thaijo.org/index.php/thaistat/article/view/264632.
 public sealed partial class KenwardRogerInference
 {
     private readonly MixedModelFit _fit;

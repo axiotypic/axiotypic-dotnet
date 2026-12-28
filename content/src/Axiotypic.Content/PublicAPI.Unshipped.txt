@@ -84,6 +84,19 @@ Axiotypic.Content.HeadingBlock.HeadingBlock(int level, Axiotypic.Content.BlockTe
 Axiotypic.Content.HeadingBlock.HeadingBlock(int level, Axiotypic.Content.RichText! text) -> void
 Axiotypic.Content.HeadingBlock.Level.get -> int
 Axiotypic.Content.HeadingBlock.Text.get -> Axiotypic.Content.RichText!
+Axiotypic.Content.HtmlContentWriter
+Axiotypic.Content.HtmlContentWriter.HtmlContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options = null) -> void
+Axiotypic.Content.HtmlContentWriter.Page.get -> Axiotypic.Content.HtmlPage?
+Axiotypic.Content.HtmlContentWriter.Page.init -> void
+Axiotypic.Content.HtmlPage
+Axiotypic.Content.HtmlPage.<Clone>$() -> Axiotypic.Content.HtmlPage!
+Axiotypic.Content.HtmlPage.Deconstruct(out string! Title) -> void
+Axiotypic.Content.HtmlPage.Equals(Axiotypic.Content.HtmlPage? other) -> bool
+Axiotypic.Content.HtmlPage.HtmlPage(string! Title) -> void
+Axiotypic.Content.HtmlPage.Language.get -> string!
+Axiotypic.Content.HtmlPage.Language.init -> void
+Axiotypic.Content.HtmlPage.Title.get -> string!
+Axiotypic.Content.HtmlPage.Title.init -> void
 Axiotypic.Content.IContentSource
 Axiotypic.Content.IContentSource.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Content.ImageBlock
@@ -94,6 +107,15 @@ Axiotypic.Content.ImageBlock.ImageBlock(string! description, Axiotypic.Content.I
 Axiotypic.Content.ImageBlock.Source.get -> Axiotypic.Content.ImageSource!
 Axiotypic.Content.ImageBlock.Title.get -> string?
 Axiotypic.Content.ImageBlock.Title.init -> void
+Axiotypic.Content.ImageFolder
+Axiotypic.Content.ImageFolder.<Clone>$() -> Axiotypic.Content.ImageFolder!
+Axiotypic.Content.ImageFolder.Deconstruct(out string! Directory, out string! LinkPath) -> void
+Axiotypic.Content.ImageFolder.Directory.get -> string!
+Axiotypic.Content.ImageFolder.Directory.init -> void
+Axiotypic.Content.ImageFolder.Equals(Axiotypic.Content.ImageFolder? other) -> bool
+Axiotypic.Content.ImageFolder.ImageFolder(string! Directory, string! LinkPath) -> void
+Axiotypic.Content.ImageFolder.LinkPath.get -> string!
+Axiotypic.Content.ImageFolder.LinkPath.init -> void
 Axiotypic.Content.ImageSource
 Axiotypic.Content.ImageSource.MediaType.get -> string!
 Axiotypic.Content.ImageSource.WriteTo(System.IO.Stream! output) -> void
@@ -104,6 +126,10 @@ Axiotypic.Content.ListBlock.ListBlock(Axiotypic.Content.ListKind kind, params Ax
 Axiotypic.Content.ListKind
 Axiotypic.Content.ListKind.Bulleted = 0 -> Axiotypic.Content.ListKind
 Axiotypic.Content.ListKind.Numbered = 1 -> Axiotypic.Content.ListKind
+Axiotypic.Content.MarkdownContentWriter
+Axiotypic.Content.MarkdownContentWriter.Images.get -> Axiotypic.Content.ImageFolder?
+Axiotypic.Content.MarkdownContentWriter.Images.init -> void
+Axiotypic.Content.MarkdownContentWriter.MarkdownContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options = null) -> void
 Axiotypic.Content.OmittedRows
 Axiotypic.Content.OmittedRows.<Clone>$() -> Axiotypic.Content.OmittedRows!
 Axiotypic.Content.OmittedRows.Count.get -> long
@@ -191,6 +217,12 @@ Axiotypic.Content.TextRun.TextRun(string! Text, Axiotypic.Content.RunStyle Style
 override Axiotypic.Content.ContentOptions.Equals(object? obj) -> bool
 override Axiotypic.Content.ContentOptions.GetHashCode() -> int
 override Axiotypic.Content.ContentOptions.ToString() -> string!
+override Axiotypic.Content.HtmlPage.Equals(object? obj) -> bool
+override Axiotypic.Content.HtmlPage.GetHashCode() -> int
+override Axiotypic.Content.HtmlPage.ToString() -> string!
+override Axiotypic.Content.ImageFolder.Equals(object? obj) -> bool
+override Axiotypic.Content.ImageFolder.GetHashCode() -> int
+override Axiotypic.Content.ImageFolder.ToString() -> string!
 override Axiotypic.Content.OmittedRows.Equals(object? obj) -> bool
 override Axiotypic.Content.OmittedRows.GetHashCode() -> int
 override Axiotypic.Content.OmittedRows.ToString() -> string!
@@ -210,8 +242,14 @@ static Axiotypic.Content.ContentFormatters.Empty.get -> Axiotypic.Content.Conten
 static Axiotypic.Content.ContentOptions.Default.get -> Axiotypic.Content.ContentOptions!
 static Axiotypic.Content.ContentOptions.operator !=(Axiotypic.Content.ContentOptions? left, Axiotypic.Content.ContentOptions? right) -> bool
 static Axiotypic.Content.ContentOptions.operator ==(Axiotypic.Content.ContentOptions? left, Axiotypic.Content.ContentOptions? right) -> bool
+static Axiotypic.Content.HtmlContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
+static Axiotypic.Content.HtmlPage.operator !=(Axiotypic.Content.HtmlPage? left, Axiotypic.Content.HtmlPage? right) -> bool
+static Axiotypic.Content.HtmlPage.operator ==(Axiotypic.Content.HtmlPage? left, Axiotypic.Content.HtmlPage? right) -> bool
+static Axiotypic.Content.ImageFolder.operator !=(Axiotypic.Content.ImageFolder? left, Axiotypic.Content.ImageFolder? right) -> bool
+static Axiotypic.Content.ImageFolder.operator ==(Axiotypic.Content.ImageFolder? left, Axiotypic.Content.ImageFolder? right) -> bool
 static Axiotypic.Content.ImageSource.Png(System.Action<System.IO.Stream!>! write) -> Axiotypic.Content.ImageSource!
 static Axiotypic.Content.ImageSource.Svg(System.Action<System.IO.Stream!>! write) -> Axiotypic.Content.ImageSource!
+static Axiotypic.Content.MarkdownContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
 static Axiotypic.Content.OmittedRows.operator !=(Axiotypic.Content.OmittedRows? left, Axiotypic.Content.OmittedRows? right) -> bool
 static Axiotypic.Content.OmittedRows.operator ==(Axiotypic.Content.OmittedRows? left, Axiotypic.Content.OmittedRows? right) -> bool
 static Axiotypic.Content.RichContent.Create(params Axiotypic.Content.Block![]! blocks) -> Axiotypic.Content.RichContent!

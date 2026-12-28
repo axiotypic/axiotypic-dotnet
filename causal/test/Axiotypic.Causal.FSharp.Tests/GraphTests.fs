@@ -15,21 +15,21 @@ let ``A conditioned descendant opens the trail through a latent collider`` () =
     let d = builder.Observed "D"
     let graph = builder.Arrow(a, c).Arrow(b, c).Arrow(c, d).Build()
 
-    Assert.Equal<Variable>([| a; b; c; d |], graph.TopologicalOrder)
-    Assert.Equal<Variable>([| a; b |], graph.Parents c)
-    Assert.Equal<Variable>([| d |], graph.Children c)
-    Assert.Equal<Variable>([| c; a; b |], graph.Ancestors d)
-    Assert.Equal<Variable>([| c; d |], graph.Descendants a)
+    Assert.Equal<DagVariable>([| a; b; c; d |], graph.TopologicalOrder)
+    Assert.Equal<DagVariable>([| a; b |], graph.Parents c)
+    Assert.Equal<DagVariable>([| d |], graph.Children c)
+    Assert.Equal<DagVariable>([| c; a; b |], graph.Ancestors d)
+    Assert.Equal<DagVariable>([| c; d |], graph.Descendants a)
     Assert.True(graph.CanReach(a, d))
     Assert.True(graph.IsDSeparated(a, b, [||]))
 
     let mutable trail: OpenTrail | null = null
     Assert.False(graph.IsDSeparated(a, b, [| d |], &trail))
     let witness = nonNull trail
-    Assert.Equal<Variable>([| a; c; b |], witness.Variables)
-    Assert.Equal<Variable>([| c |], witness.Colliders)
-    Assert.Equal<Variable>([| c; d |], witness.OpeningRoute c)
-    Assert.Equal<Variable>(witness.Variables, graph.SimplePaths(a, b, 1) |> Seq.exactlyOne)
+    Assert.Equal<DagVariable>([| a; c; b |], witness.Variables)
+    Assert.Equal<DagVariable>([| c |], witness.Colliders)
+    Assert.Equal<DagVariable>([| c; d |], witness.OpeningRoute c)
+    Assert.Equal<DagVariable>(witness.Variables, graph.SimplePaths(a, b, 1) |> Seq.exactlyOne)
 
 [<Fact>]
 let ``Both build methods report the same faults and the builder can recover`` () =
@@ -47,7 +47,7 @@ let ``Both build methods report the same faults and the builder can recover`` ()
     Assert.Equal<DagFaultCode>([| DagFaultCode.TimeOrder; DagFaultCode.Cycle |], codes faults)
     Assert.Equal<DagFaultCode>(codes faults, codes error.Faults)
     builder.DiscardChanges()
-    Assert.Equal<Variable>(original.TopologicalOrder, builder.Build().TopologicalOrder)
+    Assert.Equal<DagVariable>(original.TopologicalOrder, builder.Build().TopologicalOrder)
 
 [<Fact>]
 let ``Prior attainment suffices for the total effect of tutoring`` () =
@@ -71,16 +71,28 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
 
     let question = dag.TotalEffect(tutoring, passed)
     let choices = question.MinimalAdjustmentSets(maxResults = 1)
+    let token = TestContext.Current.CancellationToken
+    let cancellable = question.MinimalAdjustmentSets(maxResults = 1, cancellationToken = token)
     let check = question.CheckAdjustment [| prior |]
     Assert.True question.IsSupported
     Assert.True(question.HasAdjustmentSet())
     Assert.True choices.IsComplete
     Assert.True choices.HasAdjustmentSet
     Assert.True check.Report.Passed
-    Assert.Equal<Variable>([| prior |], (nonNull check.Formula).Variables)
-    Assert.Equal<Variable>([| prior |], (Assert.Single choices.Sets).Variables)
-    Assert.Equal<Variable>([| prior |], (nonNull (question.FindAdjustmentSet().Formula)).Variables)
-    Assert.Equal<Variable>([| prior |], (nonNull (question.OptimalAdjustmentSet().Formula)).Variables)
+    Assert.Equal<DagVariable>([| prior |], (nonNull check.Formula).Variables)
+    Assert.Equal<DagVariable>([| prior |], (Assert.Single choices.Sets).Variables)
+    Assert.Equal<DagVariable>([| prior |], (Assert.Single cancellable.Sets).Variables)
+    Assert.True cancellable.IsComplete
+
+    let canceled = System.Threading.CancellationToken(true)
+
+    let error =
+        Assert.Throws<System.OperationCanceledException>(fun () ->
+            question.MinimalAdjustmentSets(0, canceled) |> ignore)
+
+    Assert.Equal(canceled, error.CancellationToken)
+    Assert.Equal<DagVariable>([| prior |], (nonNull (question.FindAdjustmentSet().Formula)).Variables)
+    Assert.Equal<DagVariable>([| prior |], (nonNull (question.OptimalAdjustmentSet().Formula)).Variables)
 
     let selection = question.CheckAdjustment [| prior; reply |]
     Assert.Null selection.Formula

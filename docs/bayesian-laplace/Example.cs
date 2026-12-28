@@ -12,6 +12,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using LaplaceTrial;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

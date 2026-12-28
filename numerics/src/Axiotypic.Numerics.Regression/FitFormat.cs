@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Numerics.Statistics;
 

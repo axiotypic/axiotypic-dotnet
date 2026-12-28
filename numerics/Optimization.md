@@ -33,7 +33,7 @@ log(2). Its first step leaves the intercept at zero and raises the slope to 0.05
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 
 var x = new ReadOnlyTensorSpan<double>([1, -1, 1, 1], [2, 2]);

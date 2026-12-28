@@ -5,6 +5,8 @@ using System.Collections.Concurrent;
 using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
 

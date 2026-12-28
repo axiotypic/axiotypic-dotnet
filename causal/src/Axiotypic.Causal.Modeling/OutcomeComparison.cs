@@ -18,6 +18,9 @@ public sealed class OutcomeComparison
         Control = control;
         TreatedRows = treatedRows;
         ControlRows = controlRows;
+        string name = plan.Report.Question!.Treatment.Id;
+        TreatedLabel = $"{name} = {Label(treated)}";
+        ControlLabel = $"{name} = {Label(control)}";
     }
 
     /// <summary>Gets the checked plan and training population.</summary>
@@ -28,6 +31,12 @@ public sealed class OutcomeComparison
 
     /// <summary>Gets the treatment level to subtract.</summary>
     public SeriesValue Control { get; }
+
+    /// <summary>Gets the treatment name and level used to label the treated intervention in effect rows.</summary>
+    public string TreatedLabel { get; }
+
+    /// <summary>Gets the treatment name and level used to label the control intervention in effect rows.</summary>
+    public string ControlLabel { get; }
 
     /// <summary>Gets the training schema applied after setting every treatment value to <see cref="Treated"/>.</summary>
     public DesignMatrix TreatedRows { get; }
@@ -56,13 +65,10 @@ public sealed class OutcomeComparison
             treated[i] -= control[i];
         }
 
-        string name = Plan.Report.Question!.Treatment.Id;
-        string treatedLabel = $"{name} = {Label(Treated)}";
-        string controlLabel = $"{name} = {Label(Control)}";
         return [
-            new(EffectMeasure.ControlProbability, controlMean, treatedLabel, controlLabel, Plan.Target),
-            new(EffectMeasure.TreatedProbability, treatedMean, treatedLabel, controlLabel, Plan.Target),
-            new(EffectMeasure.ProbabilityDifference, Average(treated), treatedLabel, controlLabel, Plan.Target)
+            new(EffectMeasure.ControlProbability, controlMean, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.TreatedProbability, treatedMean, TreatedLabel, ControlLabel, Plan.Target),
+            new(EffectMeasure.ProbabilityDifference, Average(treated), TreatedLabel, ControlLabel, Plan.Target)
         ];
 
         static double Average(ReadOnlySpan<double> values) =>

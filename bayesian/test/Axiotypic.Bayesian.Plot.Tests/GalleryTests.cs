@@ -32,7 +32,7 @@ public sealed class GalleryTests
             var csharp = Path.Combine(root.FullName, "csharp");
             var fsharp = Path.Combine(root.FullName, "fsharp");
             BatchFigures.Write(fixture, csharp, TestContext.Current.CancellationToken);
-            await RunScript(Path.Combine(samples, "Plots", "Plots.fsx"), fsharp).ConfigureAwait(true);
+            await RunScript(Path.Combine(samples, "BatchPlots", "BatchPlots.fsx"), fsharp).ConfigureAwait(true);
             Check("original", 3);
             Check("balanced", 4);
 

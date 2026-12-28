@@ -9,9 +9,9 @@ namespace Axiotypic.Causal.Modeling;
 /// <remarks>The report retains the immutable specification and graph. All returned lists are read-only.</remarks>
 public sealed class ModelCheck
 {
-    internal ModelCheck(Dag graph, Variable response, RegressionSpec specification,
-        TotalEffectQuestion? question, MechanismMode? mode, IReadOnlyList<Variable>? declaredAdjustment,
-        IReadOnlyList<ModelSource> mapping, IReadOnlyList<Variable> inputs,
+    internal ModelCheck(Dag graph, DagVariable response, RegressionSpec specification,
+        TotalEffectQuestion? question, MechanismMode? mode, IReadOnlyList<DagVariable>? declaredAdjustment,
+        IReadOnlyList<ModelSource> mapping, IReadOnlyList<DagVariable> inputs,
         IReadOnlyList<ModelDiagnostic> diagnostics, AdjustmentFormula? formula)
     {
         Graph = graph;
@@ -33,7 +33,7 @@ public sealed class ModelCheck
     public Dag Graph { get; }
 
     /// <summary>Gets the expected response variable.</summary>
-    public Variable Response { get; }
+    public DagVariable Response { get; }
 
     /// <summary>Gets the checked specification with its family, link, source encodings and observations.</summary>
     public RegressionSpec Specification { get; }
@@ -45,13 +45,13 @@ public sealed class ModelCheck
     public MechanismMode? Mode { get; }
 
     /// <summary>Gets the explicitly requested set, or null when none was supplied.</summary>
-    public IReadOnlyList<Variable>? DeclaredAdjustment { get; }
+    public IReadOnlyList<DagVariable>? DeclaredAdjustment { get; }
 
     /// <summary>Gets the source matches, including unresolved names and each varying block.</summary>
     public IReadOnlyList<ModelSource> Mapping { get; }
 
     /// <summary>Gets the distinct matched inputs in graph order, excluding the response.</summary>
-    public IReadOnlyList<Variable> Inputs { get; }
+    public IReadOnlyList<DagVariable> Inputs { get; }
 
     /// <summary>Gets the result. A failure takes precedence over an unverified finding.</summary>
     public ModelResult Result { get; }
@@ -64,4 +64,20 @@ public sealed class ModelCheck
 
     /// <summary>Gets the adjustment formula only for a passing outcome check. This does not fit a model.</summary>
     public AdjustmentFormula? Formula { get; }
+
+    /// <summary>
+    /// Returns a new report for an observation that also uses an input outside the specification.
+    /// It keeps all findings and adds an unverified diagnostic. The original check is unchanged.
+    /// </summary>
+    /// <param name="sourceName">The name of the additional input whose sources cannot be checked.</param>
+    /// <exception cref="ArgumentException">The name is null or blank.</exception>
+    public ModelCheck WithUnverifiedInput(string sourceName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
+        var diagnostic = new ModelDiagnostic(ModelCode.UnverifiedInput,
+            $"The sources of '{sourceName}' are unknown. Include its inputs in the formula and check it again.",
+            [], ModelSeverity.Unverified, sourceName);
+        return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
+            [.. Diagnostics, diagnostic], null);
+    }
 }

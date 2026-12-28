@@ -8,6 +8,8 @@ customRules:
 ignores:
   # Roslyn defines the format of these files.
   - '**/AnalyzerReleases.*.md'
+  # A test compares this page with what the Markdown writer gives.
+  - content/test/Axiotypic.Content.Tests/Pages/*.md
 config:
   # The limit in .editorconfig. Tables and code cannot always wrap.
   line-length:

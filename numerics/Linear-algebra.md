@@ -14,7 +14,7 @@ before checking the shapes. `Matrix.MultiplyVector` uses the same convention for
 required prefix of the destination span.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var x = new ReadOnlyTensorSpan<double>(new double[] { 1, 2, 3, 4, 5, 6 }, [3, 2]);
@@ -48,7 +48,7 @@ by k. For a tall QR factorization m is the number of observations and n the numb
 require square factors. Use a vector `Solve` for a single vector.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var a = new ReadOnlyTensorSpan<double>(new double[] { 2, 1, 1, 2 }, [2, 2]);
@@ -84,7 +84,7 @@ the largest sum of the absolute values in a column. A result near 0 means that A
 could make it so. A result near 1 does not prove the opposite.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 // The second row is the mean of the other two, so the matrix is singular.
@@ -96,7 +96,7 @@ double[] x = lu.Solve([1, 2, 4]); // entries above 1e15, though no solution exis
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open System
 open System.Numerics.Tensors
 
@@ -133,7 +133,7 @@ A [Householder QR](#householder-qr) solve rejects a numerically rank-deficient m
 inverse. For example, the inverse of an information matrix holds the variances and covariances of the estimates.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var information = new ReadOnlyTensorSpan<double>([4, 2, 2, 5], [2, 2]);
@@ -143,7 +143,7 @@ double standardError = Math.Sqrt(covariance[1, 1]); // 0.5
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open System
 open System.Numerics.Tensors
 
@@ -175,7 +175,7 @@ let standardError = sqrt covariance[1, 1] // 0.5
 ## Householder QR
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 double[] values = [1, 0,  1, 1,  1, 2,  1, 3];
@@ -211,7 +211,7 @@ A returned factor knows its shape. Pass `AsReadOnlyTensorSpan()` to use it in an
 index it by row and column. In a loop over many entries, `RowSpan(row)` is faster.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var a = new ReadOnlyTensorSpan<double>([4, 2, 2, 5], [2, 2]);
@@ -230,7 +230,7 @@ view.FlattenTo(values); // [2, 0, 1, 2]
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open System
 open System.Numerics.Tensors
 
@@ -275,7 +275,7 @@ entries in `SingularValues` are nonnegative and in descending order. Each method
 | `GetPseudoInverse()` | n by m | V diag(1/σ) Uᵀ over retained directions |
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var a = new ReadOnlyTensorSpan<double>([1, 0, 1, 0, 1, 1], [2, 3]);
@@ -369,7 +369,7 @@ is an example. Its two triangles add the same terms in different orders, so thei
 For such a matrix, name the triangle to read. The other one is not read, so it can also hold unrelated values or NaN.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 // The triangles differ in the last digit.
@@ -380,7 +380,7 @@ double[] values = SymmetricEigenDecomposition.ComputeEigenvalues(a, Triangle.Upp
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open System
 open System.Numerics.Tensors
 
@@ -402,7 +402,7 @@ sampler, a "no" is often an ordinary result that leads to another step. `Cholesk
 for it, and `Create` throws.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 // The second pivot is 1 - 2 × 2 = -3.
@@ -418,7 +418,7 @@ double[] x = factor.Solve([6, 6]); // about [1, 1]
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open System
 open System.Numerics.Tensors
 
@@ -480,7 +480,7 @@ permutation to the right-hand side before solving, then scatter the solution bac
 ```csharp
 using System;
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 var a = new ReadOnlyTensorSpan<double>([1, 2, 0, 2, 5, 0, 0, 0, 1], [3, 3]);
 double[] rhs = [5, 12, 3];

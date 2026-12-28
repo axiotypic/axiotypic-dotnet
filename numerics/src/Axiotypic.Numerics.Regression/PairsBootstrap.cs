@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;

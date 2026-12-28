@@ -34,4 +34,33 @@ public static class Forecasters
 
         return new LastSeasonForecaster($"Last season ({season})", season);
     }
+
+    /// <summary>Tracks a changing level with fixed variances and an unknown starting level.</summary>
+    /// <param name="levelVariance">Variance of the independent change in the level each period.</param>
+    /// <param name="measurementVariance">Variance of the independent error in each reading.</param>
+    /// <remarks>
+    /// The changes and measurement errors are normal with mean zero. The first known value fixes the estimate of
+    /// the level, with uncertainty equal to the measurement variance. The history needs at least one known value.
+    /// A missing row advances the calendar. Ranges assume the supplied variances are known.
+    /// An exact reading of a level already known without uncertainty makes the likelihood singular.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">A variance is negative or not finite.</exception>
+    public static Forecaster LocalLevel(double levelVariance, double measurementVariance) =>
+        new LocalLevelForecaster(levelVariance, measurementVariance, null, 0);
+
+    /// <summary>Tracks a changing level from a normal prediction for the first row, with fixed variances.</summary>
+    /// <param name="levelVariance">Variance of the independent change in the level each period.</param>
+    /// <param name="measurementVariance">Variance of the independent error in each reading.</param>
+    /// <param name="initialLevel">Mean of the level at the first row, before observing it.</param>
+    /// <param name="initialVariance">Variance of the level at the first row, before observing it.</param>
+    /// <remarks>
+    /// The history needs at least one row. No change precedes the first row. Every subsequent row, even a missing
+    /// one, advances the level by one independent normal change. Measurement errors are independent and normal.
+    /// Ranges assume the supplied variances are known. An exact reading of a level already known without uncertainty
+    /// makes the likelihood singular.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">An argument is not finite or a variance is negative.</exception>
+    public static Forecaster LocalLevel(double levelVariance, double measurementVariance,
+        double initialLevel, double initialVariance) =>
+        new LocalLevelForecaster(levelVariance, measurementVariance, initialLevel, initialVariance);
 }

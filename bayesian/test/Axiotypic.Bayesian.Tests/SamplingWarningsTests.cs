@@ -4,6 +4,7 @@
 using System.Text.Json;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian.WarningStudy;
 

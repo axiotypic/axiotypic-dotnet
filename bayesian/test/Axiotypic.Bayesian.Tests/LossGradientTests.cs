@@ -3,8 +3,8 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.AutomaticDifferentiation;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 
 namespace Axiotypic.Bayesian;

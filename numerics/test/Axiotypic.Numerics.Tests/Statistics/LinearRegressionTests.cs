@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics.Statistics;

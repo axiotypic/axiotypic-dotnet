@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace NutsAcceptance;
 

@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 

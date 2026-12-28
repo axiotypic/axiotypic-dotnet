@@ -3,8 +3,8 @@
 
 
 using Axiotypic.Bayesian.Comparison;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian.Sampling;
 

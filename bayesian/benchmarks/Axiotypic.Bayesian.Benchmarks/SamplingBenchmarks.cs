@@ -3,8 +3,8 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using BenchmarkDotNet.Attributes;
 using static Axiotypic.Bayesian.Functions;
 

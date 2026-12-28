@@ -5,6 +5,7 @@ module Axiotypic.Numerics.FSharp.Tests.ResamplingTests
 
 open System
 open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Numerics.Statistics
 open Xunit
 
