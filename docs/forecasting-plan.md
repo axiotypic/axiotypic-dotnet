@@ -158,6 +158,28 @@ straight line on the random walk in the trial.
 
 ### 3. The forecasting model (M)
 
+The changing level follows a random walk. Write `Q` for the variance of a change and `R` for the variance of an
+independent measurement error. Both have normal distributions with mean zero. With fixed variances,
+`Forecasters.LocalLevel(Q, R, initialLevel, initialVariance)` treats the supplied state as the prediction for the first
+row. Each subsequent row adds `Q` before the observation. A gap keeps that prediction and contributes zero to the log
+likelihood. The [finite Gaussian update](bayesian-compendium-plan.md#condition-a-gaussian-vector) handles each known
+value once the state has finite variance.
+
+With `Forecasters.LocalLevel(Q, R)`, the initial level is unknown. Its diffuse rank stays at one through leading
+gaps. The first known reading sets the level and leaves variance `R`. The exact diffuse log likelihood includes
+`−log(2π)/2` for that reading, with unit loading and no burn-in. All later updates have finite starting variance.
+
+Given terminal variance `P`, the error variance at period `h` is `P + hQ + R`. The variance of the total through
+period `h` is `h²P + h(h + 1)(2h + 1)Q/6 + hR`. Each future change affects all remaining periods. These normal
+ranges condition on fixed variances. They exclude uncertainty about the choice of settings.
+
+For estimated settings, Frank Buckley chose **weighted draws** after the
+[comparison of four settings](https://github.com/axiotypic/axiotypic-dotnet/issues/235#issuecomment-8044976338).
+Average over the settings by default and report the best single setting alongside the average. Weight each draw by
+its likelihood times its prior density divided by its proposal density, in the same coordinates. Report the effective
+count `1 / sum(w²)` and the largest normalized weight. Set the priors, refinement budget and rule for unstable
+estimates before fitting. Check sensitivity to the prior on short histories and concentration on long ones.
+
 - Add a level, then an optional trend, damped trend and season, then known drivers. Require future values of each
   driver, because a forecast that uses demand needs a forecast of demand.
 - Treat starting values and driver effects as unknown. Skip missing months without filling them in.
@@ -244,7 +266,7 @@ Accepting the plan settled three choices:
    would be quicker to build.
 3. Forecasting is its own library in the `numerics` family.
 
-Part 5 settles its two small choices. One larger choice is open. A grid is enough to average over one or two
-settings, but a trend and a season need three or four. The candidates are the NUTS sampler in Bayesian and weighted draws
-within Forecasting. Bayesian already depends on Numerics, and no two families here depend on each other. Code that calls
-NUTS would therefore need a library outside `numerics`. Part 3 first measures how well each holds the yearly total.
+Part 5 settles its two small choices. For part 3, the comparison of weighted draws and NUTS found similar coverage
+of the yearly total with four settings. Frank Buckley chose weighted draws. They keep fitting within Forecasting
+and avoid a dependency on Bayesian. [The model design](#3-the-forecasting-model-m) lists the decisions still needed
+on priors, refinement and how to handle unstable estimates.

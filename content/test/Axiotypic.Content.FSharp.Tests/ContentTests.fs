@@ -178,3 +178,49 @@ let ``The settings of a terminal give styles and a width`` () =
         lines (output.ToString())
     )
     Assert.Equal(Nullable(), (TerminalSettings.For output).Width)
+
+[<Fact>]
+let ``The examples of Markdown and HTML in the README compile as they are there`` () =
+    let directory = Directory.CreateTempSubdirectory "axiotypic-content-"
+    let path name = Path.Combine(directory.FullName, name)
+
+    let figure = ImageBlock("Points rise.", ImageSource.Svg(fun output -> output.Write "<svg/>"B), Title = "Dose")
+
+    try
+        do
+            use page =
+                new MarkdownContentWriter(
+                    new StreamWriter(path "report.md", NewLine = "\n"),
+                    CloseOutput = true,
+                    Images = ImageFolder(path "images", "images")
+                )
+
+            page.WriteHeading(1, "Dose study")
+            page.Write figure
+
+        do
+            use page =
+                new HtmlContentWriter(
+                    new StreamWriter(path "report.html", NewLine = "\n"),
+                    CloseOutput = true,
+                    Page = HtmlPage("Dosis", Language = "de")
+                )
+
+            page.WriteHeading(1, "Dose study")
+            page.Write figure
+
+        Assert.Equal(
+            "# Dose study\n\n**Dose**\n\n![Points rise.](images/dose.svg)\n",
+            File.ReadAllText(path "report.md")
+        )
+
+        Assert.Equal("<svg/>", File.ReadAllText(path "images/dose.svg"))
+        Assert.Contains("<html lang=\"de\">", File.ReadAllText(path "report.html"))
+        Assert.Contains("<h1>Dose study</h1>\n<figure><img alt=\"Points rise.\"", File.ReadAllText(path "report.html"))
+    finally
+        directory.Delete true
+
+[<Fact>]
+let ``Render gives the Markdown or the HTML of one value`` () =
+    Assert.Equal("**a**\n", MarkdownContentWriter.Render(RichText.Strong "a"))
+    Assert.Equal("<p><strong>a</strong></p>\n", HtmlContentWriter.Render(RichText.Strong "a"))

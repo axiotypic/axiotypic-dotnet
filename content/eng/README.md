@@ -8,6 +8,7 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-family content
 ```
 
 The [package contract](PackageContract.jsonc) says that the package depends on nothing. The
-[consumer](../test/PackageConsumers/Writing.Tests/Program.cs) writes a heading, a line, a value, a table and a value with
-a formatter. It runs as an ordinary, a trimmed and a Native AOT program, and in the browser runtime. Outside the browser
-it also writes for a terminal. A second build of it puts a number in the text of a block, which must not compile.
+[consumer](../test/PackageConsumers/Writing.Tests/Program.cs) writes a heading, a line, a value, a table and a value
+with a formatter. It runs as an ordinary, a trimmed and a Native AOT program, and in the browser runtime. It also writes
+Markdown and a complete HTML page, each with an image. Outside the browser it writes for a terminal too. A second build
+of it puts a number in the text of a block, which must not compile.
