@@ -54,13 +54,18 @@ jobs:
         with:
           global-json-file: global.json
 
-      # The first parent is the base of a pull request's merge commit, or the tip of main before the merge, as in
-      # ci.yml. The other events compare with nothing and select every family.
+      # A pull request compares with the first parent of its merge commit. A push can contain several commits.
+      # If the old tip is not the first parent, the shallow checkout cannot cover the push. Check every family.
       - name: Select the families whose packages this change can affect
         id: select
         env:
+          BEFORE: ${{ github.event.before }}
           SINCE: ${{ !inputs.every-family && github.event_name != 'workflow_dispatch' && 'HEAD^1' || '' }}
-        run: dotnet run --project eng/src/Axiotypic.Engineering -- select-families --since "$SINCE"
+        run: |
+          if [[ -n "$SINCE" && "$GITHUB_EVENT_NAME" == push && "$BEFORE" != "$(git rev-parse HEAD^1)" ]]; then
+            SINCE=''
+          fi
+          dotnet run --project eng/src/Axiotypic.Engineering -p:RunAnalyzers=false -- select-families --since "$SINCE"
 
   # These tests check sample packages, so a change to a family cannot affect them.
   rules:

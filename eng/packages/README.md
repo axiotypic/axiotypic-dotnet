@@ -43,8 +43,8 @@ The [Packages workflow](../../.github/workflows/packages.yml) finds every family
 a push to `main`, it checks the families that the change can affect. A change affects a family if it touches one of
 these:
 
-- the family itself
-- another family that it builds from, except that family's tests, benchmarks and `eng/`
+- the family itself or a file that one of its consumers links from another family
+- another family that it builds from, except that family's `arviz-export/`, `benchmarks/`, `eng/`, `samples/` and `test/`
 - `eng/`, `.editorconfig`, `global.json`, `NuGet.config` or a root `Directory.*` file
 - the Packages, Full checks or Publish workflow
 
