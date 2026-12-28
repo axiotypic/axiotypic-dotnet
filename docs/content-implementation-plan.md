@@ -187,8 +187,9 @@ Stage 1 added a few members to the first list. These four change how the types a
 The [design](content-plan.md#2-borrow-from-textwriter-but-do-not-derive-from-it) lists the members of `ContentWriter`.
 F# also needs `WriteLineFormat`, which matches `WriteFormat`. A derived class can override `WriteEnd` to write what ends
 the document. `CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each
-writer takes a `TextWriter` and optional `ContentOptions`, and has a static
-`Render(object? value, ContentOptions? options = null)`.
+writer takes a `TextWriter` and optional `ContentOptions`. Each has a static
+`Render(object? value, ContentOptions? options = null)`, apart from `ConsoleContentWriter`. For a string, that would give
+the same text as `TextContentWriter`.
 
 ```csharp
 public sealed class TextContentWriter : ContentWriter;
@@ -221,7 +222,7 @@ public sealed class ConsoleContentWriter : ContentWriter
 public sealed record TerminalSettings
 {
     public int? Width { get; init; }
-    public Encoding Encoding { get; init; }
+    public Encoding? Encoding { get; init; } // null for the encoding of the writer's output
     public bool UsesEscapes { get; init; }
     [UnsupportedOSPlatform("browser")]
     public static TerminalSettings For(TextWriter output);
@@ -231,7 +232,10 @@ public enum SavedFiles { AtTerminal, Always, Never }
 ```
 
 `TerminalSettings` is separate so that CommandLine can read it from the real output and give it to a writer that writes
-to memory. A test can also describe a terminal without having one.
+to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take. `For`
+gives one less than the terminal has, because some terminals move to the next line as soon as a line is full. `Encoding`
+can be `null`, so that a caller who sets only a width still has each character replaced that the output lacks. Stage 4
+adds `SavedFiles`, `Files` and `FileDirectory`.
 
 ## Stage 1. Print a value
 
@@ -261,9 +265,10 @@ for the browser. The solution file, the family table and the word list are
 
 - Add `ConsoleContentWriter` and `TerminalSettings.For`. It reads the width and uses escape sequences only when the
   output is `Console.Out` and is not redirected. On Windows it calls `SetConsoleMode`, and it turns escape sequences off
-  if that call fails.
-- Write bold and underline, and wrap to the width. Drop middle columns only from a table that allows it, and say how
-  many.
+  if that call fails. Elsewhere it turns them off if `TERM` is missing or is `dumb`.
+- Share the layout with `TextContentWriter`, so that redirected output is the same.
+- Write bold and underline, and wrap every line to the width, code too. Drop middle columns only from a table that allows
+  it, and say how many.
 - Replace a character that the encoding of the output cannot write, as `DisplayText` does today.
 - Write the description of a figure. Stage 4 adds the saved file and its link.
 

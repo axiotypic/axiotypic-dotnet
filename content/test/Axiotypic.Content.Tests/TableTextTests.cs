@@ -208,12 +208,12 @@ public sealed class TableTextTests
     private static TextTable Table(
         (string File, int Lines, string? Note)[] rows, string? title = null, string[]? notes = null, string? message = null) => new()
         {
-            Title = title is null ? null : DisplayText.Escape(title),
+            Title = title is null ? default(StyledText?) : DisplayText.Escape(title),
             Headings = ["File", "Lines", "Note"],
             AlignsEnd = [false, true, false],
-            Rows = [.. rows.Select(row => (string[])[DisplayText.Escape(row.File), $"{row.Lines}", row.Note ?? ""])],
-            Notes = [.. (notes ?? []).Select(DisplayText.Escape)],
-            EmptyMessage = message,
+            Rows = [.. rows.Select(row => (StyledText[])[DisplayText.Escape(row.File), $"{row.Lines}", row.Note ?? ""])],
+            Notes = [.. (notes ?? []).Select(note => (StyledText)DisplayText.Escape(note))],
+            EmptyMessage = message is null ? default(StyledText?) : message,
         };
 
     private static void AssertWrites(TextTable table, int? width, params string[] lines) =>

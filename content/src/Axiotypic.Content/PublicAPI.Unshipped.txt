@@ -23,6 +23,10 @@ Axiotypic.Content.CodeBlock
 Axiotypic.Content.CodeBlock.CodeBlock(string! text, string? language = null) -> void
 Axiotypic.Content.CodeBlock.Language.get -> string?
 Axiotypic.Content.CodeBlock.Text.get -> string!
+Axiotypic.Content.ConsoleContentWriter
+Axiotypic.Content.ConsoleContentWriter.ConsoleContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options = null) -> void
+Axiotypic.Content.ConsoleContentWriter.Terminal.get -> Axiotypic.Content.TerminalSettings!
+Axiotypic.Content.ConsoleContentWriter.Terminal.init -> void
 Axiotypic.Content.ContentColumn<TRow>
 Axiotypic.Content.ContentColumn<TRow>.Alignment.get -> Axiotypic.Content.CellAlignment?
 Axiotypic.Content.ContentColumn<TRow>.Alignment.init -> void
@@ -161,6 +165,16 @@ Axiotypic.Content.TableHeading.Equals(Axiotypic.Content.TableHeading? other) -> 
 Axiotypic.Content.TableHeading.TableHeading(Axiotypic.Content.RichText! Text, Axiotypic.Content.CellAlignment Alignment = Axiotypic.Content.CellAlignment.Start) -> void
 Axiotypic.Content.TableHeading.Text.get -> Axiotypic.Content.RichText!
 Axiotypic.Content.TableHeading.Text.init -> void
+Axiotypic.Content.TerminalSettings
+Axiotypic.Content.TerminalSettings.<Clone>$() -> Axiotypic.Content.TerminalSettings!
+Axiotypic.Content.TerminalSettings.Encoding.get -> System.Text.Encoding?
+Axiotypic.Content.TerminalSettings.Encoding.init -> void
+Axiotypic.Content.TerminalSettings.Equals(Axiotypic.Content.TerminalSettings? other) -> bool
+Axiotypic.Content.TerminalSettings.TerminalSettings() -> void
+Axiotypic.Content.TerminalSettings.UsesEscapes.get -> bool
+Axiotypic.Content.TerminalSettings.UsesEscapes.init -> void
+Axiotypic.Content.TerminalSettings.Width.get -> int?
+Axiotypic.Content.TerminalSettings.Width.init -> void
 Axiotypic.Content.TextContentWriter
 Axiotypic.Content.TextContentWriter.TextContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options = null) -> void
 Axiotypic.Content.TextRun
@@ -185,6 +199,9 @@ override Axiotypic.Content.RichText.ToString() -> string!
 override Axiotypic.Content.TableHeading.Equals(object? obj) -> bool
 override Axiotypic.Content.TableHeading.GetHashCode() -> int
 override Axiotypic.Content.TableHeading.ToString() -> string!
+override Axiotypic.Content.TerminalSettings.Equals(object? obj) -> bool
+override Axiotypic.Content.TerminalSettings.GetHashCode() -> int
+override Axiotypic.Content.TerminalSettings.ToString() -> string!
 override Axiotypic.Content.TextRun.Equals(object? obj) -> bool
 override Axiotypic.Content.TextRun.GetHashCode() -> int
 override Axiotypic.Content.TextRun.ToString() -> string!
@@ -212,6 +229,9 @@ static Axiotypic.Content.RichText.Strong(string! text) -> Axiotypic.Content.Rich
 static Axiotypic.Content.TableBlock.Create<TRow>(Axiotypic.Content.ContentOptions! options, System.Collections.Generic.IEnumerable<TRow>! rows, params Axiotypic.Content.ContentColumn<TRow>![]! columns) -> Axiotypic.Content.TableBlock!
 static Axiotypic.Content.TableHeading.operator !=(Axiotypic.Content.TableHeading? left, Axiotypic.Content.TableHeading? right) -> bool
 static Axiotypic.Content.TableHeading.operator ==(Axiotypic.Content.TableHeading? left, Axiotypic.Content.TableHeading? right) -> bool
+static Axiotypic.Content.TerminalSettings.For(System.IO.TextWriter! output) -> Axiotypic.Content.TerminalSettings!
+static Axiotypic.Content.TerminalSettings.operator !=(Axiotypic.Content.TerminalSettings? left, Axiotypic.Content.TerminalSettings? right) -> bool
+static Axiotypic.Content.TerminalSettings.operator ==(Axiotypic.Content.TerminalSettings? left, Axiotypic.Content.TerminalSettings? right) -> bool
 static Axiotypic.Content.TextContentWriter.Render(object? value, Axiotypic.Content.ContentOptions? options = null) -> string!
 static Axiotypic.Content.TextRun.operator !=(Axiotypic.Content.TextRun? left, Axiotypic.Content.TextRun? right) -> bool
 static Axiotypic.Content.TextRun.operator ==(Axiotypic.Content.TextRun? left, Axiotypic.Content.TextRun? right) -> bool

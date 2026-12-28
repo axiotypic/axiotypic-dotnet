@@ -172,26 +172,34 @@ internal static class DisplayText
     /// Divides text into lines that are no wider than a limit. A new line stands for a space where there is one, and otherwise
     /// comes between two characters.
     /// </summary>
-    public static IReadOnlyList<string> Wrap(string text, int width)
+    public static IReadOnlyList<string> Wrap(string text, int width) => [.. WrapRanges(text, width).Select(line => text[line])];
+
+    /// <summary>Where the lines from <see cref="Wrap"/> are in the text.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="width">The limit.</param>
+    /// <param name="keepsSpaces">Whether a line breaks only where it is full, so that no space is lost.</param>
+    public static IReadOnlyList<Range> WrapRanges(string text, int width, bool keepsSpaces = false)
     {
         // Check the whole value once. Scanning the remainder for each line would make long values expensive.
         var isAscii = Ascii.IsValid(text);
         if (isAscii && text.Length <= width)
         {
-            return [text];
+            return [Range.All];
         }
 
-        var lines = new List<string>();
-        var rest = text.AsSpan();
-        for (int fit; (fit = LengthWithin(rest, width, isAscii, out var space)) < rest.Length;)
+        var lines = new List<Range>();
+        var start = 0;
+        for (int fit; (fit = LengthWithin(text.AsSpan(start), width, isAscii, out var space)) < text.Length - start;)
         {
-            lines.Add(rest[..(space > 0 ? space : fit)].ToString());
-            rest = rest[(space > 0 ? space + 1 : fit)..];
+            var isAtSpace = space > 0 && !keepsSpaces;
+            var end = start + (isAtSpace ? space : fit);
+            lines.Add(start..end);
+            start = isAtSpace ? end + 1 : end;
         }
 
-        if (rest.Length > 0 || lines.Count is 0)
+        if (start < text.Length || lines.Count is 0)
         {
-            lines.Add(rest.ToString());
+            lines.Add(start..text.Length);
         }
 
         return lines;
