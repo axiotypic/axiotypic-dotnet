@@ -7,8 +7,9 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Series arithmetic and reductions on <see cref="NaFloat{T}"/> run the TensorPrimitives kernel on the wrapped
-/// values, and so do the extremes of <see cref="NaInt{T}"/>. They must give exactly what the element operators give,
-/// including signed zeros, infinities and NA.
+/// values, and so do the sums and extremes of <see cref="NaInt{T}"/>. They must give exactly what the element operators
+/// give, including signed zeros, infinities and NA. But a sum of <see cref="NaInt{T}"/> may pass through the sentinel,
+/// where the <c>+</c> operator throws.
 /// </summary>
 public sealed class ElementwiseKernelsTests
 {
@@ -87,6 +88,59 @@ public sealed class ElementwiseKernelsTests
 
         static TNumber Smallest<TNumber>(TNumber x, TNumber y)
             where TNumber : INumber<TNumber> => TNumber.Min(x, y);
+    }
+
+    [Fact]
+    public void NaIntSum_WrapsAndRefusesOnlyATotalEqualToTheSentinel()
+    {
+        Assert.Equal(2_147_483_642, (int)Series.Create<NaInt<int>>([2_147_483_646, 1, -5]).Sum());
+
+        AssertSums<sbyte>();
+        AssertSums<short>();
+        AssertSums<int>();
+        AssertSums<long>();
+        AssertSums<Int128>();
+        AssertSums<byte>();
+        AssertSums<ushort>();
+        AssertSums<uint>();
+        AssertSums<ulong>();
+        AssertSums<UInt128>();
+
+        static void AssertSums<T>()
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            for (var length = 0; length <= 70; length++)
+            {
+                // The first two values add up to the sentinel, and later ones wrap the sum around several times.
+                var values = new NaInt<T>[length];
+                var total = BigInteger.Zero;
+
+                for (var i = 0; i < length; i++)
+                {
+                    values[i] = i % 9 == 0 ? NaInt<T>.MaxValue : i % 9 == 5 ? T.MinValue : T.CreateChecked(i * i % 23);
+                    total += BigInteger.CreateChecked((T)values[i]);
+                }
+
+                var wrapped = T.CreateTruncating(total);
+                var series = Series.Create(values);
+
+                if (wrapped == T.MaxValue)
+                {
+                    _ = Assert.Throws<OverflowException>(() => series.Sum());
+                }
+                else
+                {
+                    Assert.Equal(wrapped, (T)series.Sum());
+                }
+
+                for (var missing = 0; missing < length; missing++)
+                {
+                    NaInt<T>[] withNa = [.. values];
+                    withNa[missing] = NaInt<T>.Na;
+                    Assert.True(Series.Create(withNa).Sum().IsNa);
+                }
+            }
+        }
     }
 
     [Theory]

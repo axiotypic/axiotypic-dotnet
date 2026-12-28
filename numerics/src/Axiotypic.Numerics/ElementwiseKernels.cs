@@ -9,8 +9,8 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>, and the extremes of
-/// <see cref="NaInt{T}"/> of int.
+/// <see cref="TensorPrimitives"/> calls that also vectorize spans of <see cref="NaFloat{T}"/>, the sums of
+/// <see cref="NaInt{T}"/>, and its extremes for int.
 /// </summary>
 /// <remarks>
 /// TensorPrimitives vectorizes only primitive element types and loops over any other type one element
@@ -182,7 +182,25 @@ internal static class ElementwiseKernels
             return Wrap<T, Half>(SumValues(SpanViews.As<T, Half>(x)));
         }
 
-        return PinnedPrimitives.Sum(x);
+        // The + operator throws for a partial sum that equals the sentinel, even if the total does not. These are the
+        // types that a series holds, apart from DateTime64, whose own addition checks its range.
+        return typeof(T) == typeof(NaInt<int>) ? SumNaInt<T, int>(x)
+            : typeof(T) == typeof(NaInt<long>) ? SumNaInt<T, long>(x)
+            : typeof(T) == typeof(NaInt<short>) ? SumNaInt<T, short>(x)
+            : typeof(T) == typeof(NaInt<sbyte>) ? SumNaInt<T, sbyte>(x)
+            : typeof(T) == typeof(NaInt<Int128>) ? SumNaInt<T, Int128>(x)
+            : typeof(T) == typeof(NaInt<uint>) ? SumNaInt<T, uint>(x)
+            : typeof(T) == typeof(NaInt<ulong>) ? SumNaInt<T, ulong>(x)
+            : typeof(T) == typeof(NaInt<ushort>) ? SumNaInt<T, ushort>(x)
+            : typeof(T) == typeof(NaInt<byte>) ? SumNaInt<T, byte>(x)
+            : typeof(T) == typeof(NaInt<UInt128>) ? SumNaInt<T, UInt128>(x)
+            : PinnedPrimitives.Sum(x);
+    }
+
+    private static T SumNaInt<T, TValue>(ReadOnlySpan<T> x)
+        where TValue : struct, IBinaryInteger<TValue>, IMinMaxValue<TValue>
+    {
+        return Wrap<T, NaInt<TValue>>(NaNumberPrimitives.Sum(SpanViews.As<T, NaInt<TValue>>(x)));
     }
 
     // TensorPrimitives adds every nth value separately. One of those sums can overflow although the whole sum fits, and
