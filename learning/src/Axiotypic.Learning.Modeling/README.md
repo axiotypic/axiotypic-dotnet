@@ -110,7 +110,9 @@ prepared columns. The matrix has no intercept. Supply one in the model if needed
   two levels including the reference and any reserved key.
 - Null strings fail. Unseen keys fail unless you supply a new key such as `unknownLevel: "Other"` in C#
   or `unknownLevel = "Other"` in F#. This reserves a final indicator at fit time. Use the same key comparer
-  on new data. Custom comparers must keep the same behavior throughout the encoder's lifetime.
+  on new data. If a sorted set uses the default string order, the encoder keeps the training culture.
+  A change of culture then requires an explicit comparer that matches the original culture. Custom comparers
+  must keep the same behavior throughout the encoder's lifetime.
 
 Use `encoder.Features` to inspect each branch. `FittedNumericFeature` exposes the fill value and optional
 standardizer. `FittedTreatmentFeature` exposes the keys and any reserved key. A column's `TermId` indexes

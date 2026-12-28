@@ -99,16 +99,16 @@ public sealed class FittedStandardizer
     }
 
     // The frame adapter has already filled and checked the column. Avoid a second array and one tensor slice per row.
-    internal void TransformColumn(Span<double> values)
+    internal void TransformColumn(Span<double> values, string name)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(FeatureCount, 1);
         for (var row = 0; row < values.Length; row++)
         {
-            values[row] = TransformValue(values[row], row, 0);
+            values[row] = TransformValue(values[row], row, 0, name);
         }
     }
 
-    private double TransformValue(double x, int row, int column)
+    private double TransformValue(double x, int row, int column, string? name = null)
     {
         if (_inputScaling is not null)
         {
@@ -123,6 +123,11 @@ public sealed class FittedStandardizer
             : 2 * (((x * 0.5) - (_means[column] * 0.5) - (remainder * 0.5)) / _scales[column]);
         if (!double.IsFinite(result))
         {
+            if (name is not null)
+            {
+                throw new OverflowException($"Standardized value of '{name}' at row {row} is outside the finite double range.");
+            }
+
             throw new OverflowException($"Standardized value at row {row}, column {column} is outside the finite double range.");
         }
 

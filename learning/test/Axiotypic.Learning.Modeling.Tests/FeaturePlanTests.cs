@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
@@ -152,6 +153,50 @@ public sealed class FeaturePlanTests
     }
 
     [Fact]
+    public void DefaultStringOrderKeepsTheTrainingCulture()
+    {
+        static ReadOnlyDataFrame Frame(IComparer<string> comparer) =>
+            [ReadOnlySeries.Create(["A", "B"], "site", ReadOnlyCategorySet.Create(new SortedSet<string>(comparer) { "A", "B" }))];
+
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+            var original = StringComparer.CurrentCulture;
+            var encoder = Features.Combine(Site.Trim().Treatment("A")).Fit(Frame(Comparer<string>.Default));
+            Assert.Equal(1, encoder.Transform(Frame(Comparer<string>.Default))[1, 0]);
+
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("sv-SE");
+            Assert.Throws<ArgumentException>(() => encoder.Transform(Frame(Comparer<string>.Default)));
+            Assert.Equal(1, encoder.Transform(Frame(original))[1, 0]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public void ChangingHowOneComparerMatchesKeysIsRejected()
+    {
+        // The same object compares case-insensitively for sorting but uses exact equality for a hash set.
+        var comparer = new SiteComparer();
+        var sorted = ReadOnlyCategorySet.Create(new SortedSet<string>(comparer) { "A", "B" });
+        var hashed = ReadOnlyCategorySet.Create(new HashSet<string>(comparer) { "A", "B", "a" });
+        ReadOnlyDataFrame train = [ReadOnlySeries.Create(["A", "B"], "site", sorted)];
+        ReadOnlyDataFrame query = [ReadOnlySeries.Create(["a"], "site", hashed)];
+        var encoder = Features.Combine(Site.Trim().Treatment("A", unknownLevel: "other")).Fit(train);
+        Assert.Throws<ArgumentException>(() => encoder.Transform(query));
+    }
+
+    private sealed class SiteComparer : IEqualityComparer<string>, IComparer<string>
+    {
+        public bool Equals(string? x, string? y) => StringComparer.Ordinal.Equals(x, y);
+        public int GetHashCode(string obj) => StringComparer.Ordinal.GetHashCode(obj);
+        public int Compare(string? x, string? y) => StringComparer.OrdinalIgnoreCase.Compare(x, y);
+    }
+
+    [Fact]
     public void UnknownIndicatorIsReservedAtFitAndCannotHideMissingOrInvalidTrainingValues()
     {
         var plan = Features.Combine(Site.Trim().Treatment("A", ["A", "B"], unknownLevel: "other"));
@@ -178,6 +223,39 @@ public sealed class FeaturePlanTests
         Assert.Throws<ArgumentException>("destination", () => encoder.TransformInto(Sites("Z"), new TensorSpan<double>(storage, [1, 2])));
         Assert.Throws<ArgumentException>(() => encoder.TransformInto(invalid, new TensorSpan<double>(storage, [2, 1])));
         Assert.Equal([7d, 8], storage);
+    }
+
+    [Fact]
+    public void TransformIntoHonorsColumnMajorStorage()
+    {
+        var plan = Features.Combine(Hours.ImputeMean(), Site.Trim().Treatment("A", ["A", "B", "C"]));
+        ReadOnlyDataFrame frame = [ReadOnlySeries.Create([2d, 3], "hours"), ReadOnlySeries.Create(["B", "C"], "site")];
+        var encoder = plan.Fit(frame);
+        var output = new double[6];
+        encoder.TransformInto(frame, new TensorSpan<double>(output, [2, 3], [1, 2]));
+        Assert.Equal([2d, 3, 1, 0, 0, 1], output);
+    }
+
+    [Fact]
+    public void FillingAConstantFractionPreservesUnitScale()
+    {
+        var plan = Features.Combine(Hours.ImputeMean().Standardize());
+        var encoder = plan.Fit(Durations(0.1, double.NaN, 0.1, 0.1));
+        var feature = Assert.IsType<FittedNumericFeature>(encoder.Features[0]);
+        Assert.Equal(0.1, feature.FillValue);
+        Assert.Equal(1, feature.Standardizer!.Scales[0]);
+        var transformed = encoder.Transform(Durations(double.NaN, 0.1, 1.1));
+        Assert.Equal(0, transformed[0, 0]);
+        Assert.Equal(0, transformed[1, 0]);
+        Assert.Equal(1, transformed[2, 0]);
+    }
+
+    [Fact]
+    public void LargeOppositeValuesDoNotCancelTheSmallContributionToTheMean()
+    {
+        var plan = Features.Combine(Hours.ImputeMean());
+        var encoder = plan.Fit(Durations(1e16, 1, -1e16));
+        Assert.Equal(1d / 3, encoder.Transform(Durations(double.NaN))[0, 0]);
     }
 
     [Fact]
@@ -229,6 +307,24 @@ public sealed class FeaturePlanTests
     }
 
     [Fact]
+    public void ScalingErrorsIdentifyTheSourceColumnAndLeaveTheDestinationIntact()
+    {
+        var plan = Features.Combine(Site.Trim().Treatment("A"), Hours.ImputeMean().Standardize());
+        static ReadOnlyDataFrame Frame(double high) =>
+            [ReadOnlySeries.Create(["A", "B"], "site"), ReadOnlySeries.Create([0d, high], "hours")];
+        var fitFailure = Assert.Throws<OverflowException>(() => plan.Fit(Frame(double.Epsilon)));
+        Assert.Contains("hours", fitFailure.Message, StringComparison.Ordinal);
+
+        var encoder = plan.Fit(Frame(1e-200));
+        double[] output = [7, 7, 7, 7];
+        var failure = Assert.Throws<OverflowException>(() =>
+            encoder.TransformInto(Frame(double.MaxValue), new TensorSpan<double>(output, [2, 2])));
+        Assert.Contains("hours", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("row 1", failure.Message, StringComparison.Ordinal);
+        Assert.Equal([7d, 7, 7, 7], output);
+    }
+
+    [Fact]
     public void ReservedRolesAreCheckedOnlyAtFit()
     {
         var plan = Features.Combine(Hours.ImputeMean());
@@ -263,6 +359,24 @@ public sealed class FeaturePlanTests
         ReadOnlyDataFrame codes = [ReadOnlySeries.Create([1d], "hours", categories: [1d, 2])];
         Assert.Throws<ArgumentException>(() => plan.Fit(codes));
         Assert.Throws<ArgumentException>(() => encoder.Transform(codes));
+    }
+
+    [Fact]
+    public void ReplacingAnInputThroughTheSchemaCannotBypassTheTargetCheck()
+    {
+        var plan = Features.Combine(Hours.ImputeMean());
+        if (plan.Inputs.Fields is System.Collections.ICollection collection)
+        {
+            Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+        }
+
+        if (plan.Inputs.Fields is IList<ColumnRef> fields)
+        {
+            Assert.Throws<NotSupportedException>(() => fields[0] = Score);
+        }
+
+        ReadOnlyDataFrame train = [ReadOnlySeries.Create([1d], "hours"), ReadOnlySeries.Create([2d], "score")];
+        Assert.Throws<ArgumentException>(() => plan.Fit(train, target: Hours));
     }
 
     [Fact]

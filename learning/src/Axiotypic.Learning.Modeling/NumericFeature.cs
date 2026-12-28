@@ -39,16 +39,29 @@ public sealed class NumericFeature : Feature
             throw new ArgumentException($"Cannot impute '{Source.Name}' without a present training value.", nameof(frame));
         }
 
-        var mean = Stats.Mean<double>(buffer.AsSpan(0, count));
+        // Use the scaler's training mean. A rounded sum of identical values can otherwise introduce variation
+        // during filling, and large opposite values can hide smaller observations.
+        var mean = TrainingMean.Compute(buffer.AsSpan(0, count)).Mean;
         if (count != values.Length)
         {
             Fill(values, buffer, mean);
         }
 
-        var scaler = _standardize
-            ? Transforms.Standardize().FitSpan(new ReadOnlyTensorSpan<double>(buffer, [buffer.Length, 1]))
-            : null;
-        scaler?.TransformColumn(buffer);
+        FittedStandardizer? scaler = null;
+        if (_standardize)
+        {
+            try
+            {
+                scaler = Transforms.Standardize().FitSpan(new ReadOnlyTensorSpan<double>(buffer, [buffer.Length, 1]));
+            }
+            catch (OverflowException error)
+            {
+                throw new OverflowException($"Cannot represent the training scale for '{column.Name}'.", error);
+            }
+
+            scaler.TransformColumn(buffer, column.Name);
+        }
+
         builder.PreparedContinuous(Source.Name, buffer);
         return new FittedNumericFeature(column, mean, scaler);
     }

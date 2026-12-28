@@ -47,6 +47,15 @@ let FilledHoursAndTrimmedSiteMatchTheHandCalculation () =
     Assert.Equal<float>([| 0.; 0.; matrix[1, 0]; 1. |], output)
 
 [<Fact>]
+let FillingAFractionKeepsAConstantColumnConstant () =
+    let plan = Features.Combine(hours.ImputeMean().Standardize())
+    let encoder = plan.Fit(visits [| 0.1; 0.1; 0.1; nan |] [| "A"; "B"; "A"; "B" |])
+    let result = encoder.Transform(visits [| nan; 0.1; 1.1 |] [| "A"; "B"; "A" |])
+    Assert.Equal(0., result[0, 0])
+    Assert.Equal(0., result[1, 0])
+    Assert.Equal(1., result[2, 0])
+
+[<Fact>]
 let FittingAnotherSplitDoesNotChangeTheFirst () =
     let plan = Features.Combine(site.Trim().Treatment("A", unknownLevel = "other"), hours.ImputeMean())
     let durations = [| 1.; 3. |]

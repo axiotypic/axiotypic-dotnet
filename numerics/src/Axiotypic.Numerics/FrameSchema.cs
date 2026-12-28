@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>An ordered set of column requirements. Names are unique under ordinal comparison.</summary>
@@ -34,7 +36,8 @@ public sealed class FrameSchema
             copy[i] = field as ColumnRef ?? Series.CreateColumnReference(name, dataType);
         }
 
-        Fields = Array.AsReadOnly(copy);
+        // A read-only wrapper would let a caller replace a field through ICollection.SyncRoot.
+        Fields = ImmutableCollectionsMarshal.AsImmutableArray(copy);
     }
 
     /// <summary>Gets the required names and types in declaration order.</summary>

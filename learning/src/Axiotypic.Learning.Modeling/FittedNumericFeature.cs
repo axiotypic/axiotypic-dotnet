@@ -22,7 +22,7 @@ public sealed class FittedNumericFeature : FittedFeature
         var values = NumericFeature.Read(frame, (ColumnRef<double>)Source);
         var buffer = new double[values.Length];
         NumericFeature.Fill(values, buffer, FillValue);
-        Standardizer?.TransformColumn(buffer);
+        Standardizer?.TransformColumn(buffer, Source.Name);
         return buffer;
     }
 }

@@ -21,7 +21,7 @@ public sealed class FittedTreatmentFeature : FittedFeature
     {
         var series = frame.Typed((ColumnRef<string>)Source);
         var rules = FrameKeys.Rules(FrameSeries<string>.Categories(series, nameof(frame)), nameof(frame));
-        if (!Equals(Comparer(rules), Comparer(Levels.Comparers)))
+        if (Membership(rules) != Membership(Levels.Comparers))
         {
             throw new ArgumentException($"The comparer for '{Source.Name}' differs from training.", nameof(frame));
         }
@@ -43,6 +43,25 @@ public sealed class FittedTreatmentFeature : FittedFeature
         return codes;
     }
 
-    private static object Comparer(CategoryComparers<string> rules) =>
-        rules.Equality == EqualityComparer<string>.Default ? StringComparer.Ordinal : (object?)rules.Equality ?? rules.Sort!;
+    // A custom comparer can implement both interfaces with different rules. Only normalize known equivalents.
+    private static CategoryComparers<string> Membership(CategoryComparers<string> rules)
+    {
+        if (rules.Equality == EqualityComparer<string>.Default)
+        {
+            return new(StringComparer.Ordinal);
+        }
+
+        if (rules.Sort == Comparer<string>.Default)
+        {
+            return new(StringComparer.CurrentCulture);
+        }
+
+        if (rules.Sort is StringComparer comparer && (StringComparer.IsWellKnownOrdinalComparer(comparer, out _)
+            || StringComparer.IsWellKnownCultureAwareComparer(comparer, out _, out _)))
+        {
+            return new(comparer);
+        }
+
+        return rules with { IsExplicit = false };
+    }
 }
