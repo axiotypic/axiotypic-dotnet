@@ -82,14 +82,43 @@ void Run(string assignment, Func<Batch, string> label)
         .Select(item => item.Name);
     Console.WriteLine("Candidates for averaging in ELPD order | " + string.Join(" ", eligible));
 
-    Model Separate()
+    static (Model Model, Expr Rates) SeparatePrior()
     {
         var model = new Model();
         var a = model.Parameter("a", new Beta(2, 2));
         var b = model.Parameter("b", new Beta(2, 2));
         model.Deterministic("difference", 10 * (b - a));
-        model.Observe("y", new Binomial(Functions.Gather(Functions.Concat(a, b), group)), counts);
+        return (model, Functions.Concat(a, b));
+    }
+
+    Model Separate()
+    {
+        var (model, rates) = SeparatePrior();
+        model.Observe("y", new Binomial(Functions.Gather(rates, group)), counts);
         return model;
+    }
+
+    RefitModel Rebuild(RefitSplit split)
+    {
+        var (model, rates) = SeparatePrior();
+        Binomial Law(int[] labels) => new(Functions.Gather(rates, labels));
+        return split.Prepare(model, Law(split.Training(group)), Law(split.HeldOut(group)));
+    }
+
+    void ShowInfluence(Posterior fit, PredictiveScore score)
+    {
+        // Batches 09 and 11 each have five successes. Delete one batch per fit, keeping both processes.
+        var quantity = new InfluenceTarget(target, "difference", "expected B-A per ten trials", groups);
+        var report = score.Influence(fit, quantity, ["09", "11"], fit.Options with { Seed = 7150 }, Rebuild, workers: 2);
+        Console.WriteLine($"Influence | {quantity.Scale} | seed | status | original k | warning | full | omitted | change");
+        foreach (var row in report.Rows)
+        {
+            var attempt = row.Attempt;
+            var original = attempt.Original;
+            var result = row.Omitted is { } estimate ? $"{estimate.Mean:F5} | {row.Change:F5}" : "unavailable | unavailable";
+            Console.WriteLine($"Omit {row.RowKey} | {label(batches[original.Unit])} | {attempt.Options.Seed} | {attempt.Status} | " +
+                $"{original.ParetoK:F4} | {original.HasWarning} | {report.Full.Mean:F5} | {result}");
+        }
     }
 
     // Integer multiples of variance and gap keep ties exact.
@@ -170,6 +199,11 @@ void Run(string assignment, Func<Batch, string> label)
         var pit = predictions.Pit(seed + 4);
         Console.WriteLine($"Batch {batches[0].Key} | {name} | observed {predictions.Observed[0]:F0} | " +
             $"90% interval [{first.Lower:F0}, {first.Upper:F0}] | PIT {pit[0]:F5}");
+        if (name == "separate" && purpose == "candidate")
+        {
+            ShowInfluence(fit, score);
+        }
+
         return score;
     }
 }

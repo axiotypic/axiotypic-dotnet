@@ -10,6 +10,7 @@ internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]?
 {
     // Only native scores from the same fitted density can authorize automatic deletion.
     internal object? DensityId { get; init; }
+    internal object? FitId { get; init; }
     internal ulong FitSeed { get; init; }
 
     internal string? Mismatch(ScoringTarget other)

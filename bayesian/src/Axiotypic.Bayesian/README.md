@@ -3616,6 +3616,43 @@ It supplies the responses and any corresponding trial counts or reporting ranges
 parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
 check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
 
+### How much does a row change a posterior mean?
+
+A reliable predictive score can accompany an influential observation. Choose the rows by key, including
+ones without a warning. Start from the original row-wise LOO score and the posterior that supplied it.
+For a common normal mean named `mu`, use the observation target supplied to `model.IdentifyObservations`.
+
+```csharp
+var quantity = new InfluenceTarget(observations, "mu", "mean length in cm");
+var report = loo.Influence(fit, quantity, ["a", "b"], new NutsOptions(7150), model.LeaveOut);
+foreach (var row in report.Rows)
+    Console.WriteLine($"{row.RowKey} {row.Attempt.Status} {report.Full.Mean} {row.Omitted?.Mean} {row.Change}");
+```
+
+```fsharp
+let quantity = InfluenceTarget(observations, "mu", "mean length in cm")
+let keys = [| "a"; "b" |]
+let report =
+    loo.Influence(fit, quantity, System.ReadOnlySpan keys, NutsOptions 7150UL, fun split -> model.LeaveOut split)
+for row in report.Rows do
+    printfn "%s %O %g %O" row.RowKey row.Attempt.Status report.Full.Mean row.Change
+```
+
+`Change` is the omitted mean minus the full mean. Both summaries include Monte Carlo standard errors.
+Use the same scalar and scale in both fits. When you center a predictor separately in each fit, the intercepts
+refer to different predictor values. Compare predictions at a fixed value instead. The library checks the scalar
+name, shape and role. You are responsible for the calculation and its units.
+
+The [batch examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Workflow)
+use an explicit builder for row-dependent inputs. They pass `requiredPopulations` to `InfluenceTarget`
+because both processes must remain represented. A deletion that removes the last member of a required
+population fails with an explanation. Group labels used for display have no effect on deletion.
+
+The full fit must pass `CheckSampling`. Results follow request order, and seeds follow original row positions.
+As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
+omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
+`row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
 ### Check calibration with LOO
 
 For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in

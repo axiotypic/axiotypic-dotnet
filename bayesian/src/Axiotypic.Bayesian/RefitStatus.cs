@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>The state of one scheduled refit. Running and Scoring appear only in progress reports.</summary>
+/// <summary>The state of one scheduled refit. Running, Scoring and Estimating appear only in progress reports.</summary>
 public enum RefitStatus
 {
     /// <summary>Cancellation prevented the attempt from starting.</summary>
@@ -12,12 +12,14 @@ public enum RefitStatus
     Running,
     /// <summary>Sampling passed and the held-out likelihood is about to be evaluated.</summary>
     Scoring,
-    /// <summary>Sampling passed and the joint log score was computed.</summary>
+    /// <summary>Sampling passed and the requested score or estimate was computed.</summary>
     Succeeded,
     /// <summary>The sampler had a finding or a diagnostic was unavailable.</summary>
     CheckFailed,
-    /// <summary>Building, sampling or scoring failed.</summary>
+    /// <summary>Building, sampling, scoring or estimating the quantity failed.</summary>
     Failed,
     /// <summary>The attempt started but was canceled.</summary>
     Canceled,
+    /// <summary>Sampling passed and the selected quantity is about to be estimated.</summary>
+    Estimating,
 }

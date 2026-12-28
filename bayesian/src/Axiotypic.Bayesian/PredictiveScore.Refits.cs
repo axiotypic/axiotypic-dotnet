@@ -61,13 +61,19 @@ public sealed partial class PredictiveScore
     public RefitReport RefitFlagged(NutsOptions options, Func<RefitSplit, RefitModel> rebuild, int workers = 1,
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        RequireRows();
+        var indices = Enumerable.Range(0, Pointwise.Count).Where(i => Pointwise[i].HasWarning).ToArray();
+        return new RefitReport(this, RunRefits(indices, options, rebuild, workers, checks, progress, cancellationToken));
+    }
+
+    private RefitAttempt[] RunRefits(int[] indices, NutsOptions options, Func<RefitSplit, RefitModel> rebuild, int workers,
+        SamplingCheckOptions? checks, Action<RefitProgress>? progress, CancellationToken cancellationToken,
+        Func<Posterior, ElementSummary>? estimate = null)
+    {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(rebuild);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
-        RequireRows();
-
-        var indices = Enumerable.Range(0, Pointwise.Count).Where(i => Pointwise[i].HasWarning).ToArray();
         var attempts = new RefitAttempt[indices.Length];
         for (var slot = 0; slot < attempts.Length; slot++)
         {
@@ -108,7 +114,11 @@ public sealed partial class PredictiveScore
                 cancellationToken.ThrowIfCancellationRequested();
                 attempt.Check = fit.CheckSampling(checks);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (attempt.Check.Passed)
+                if (!attempt.Check.Passed)
+                {
+                    attempt.Status = RefitStatus.CheckFailed;
+                }
+                else if (estimate is null)
                 {
                     Report(attempt, RefitStatus.Scoring);
                     var score = model.LogPredictiveDensity(fit, cancellationToken);
@@ -118,7 +128,12 @@ public sealed partial class PredictiveScore
                 }
                 else
                 {
-                    attempt.Status = RefitStatus.CheckFailed;
+                    Report(attempt, RefitStatus.Estimating);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var summary = estimate(fit);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    attempt.Estimate = summary;
+                    attempt.Status = RefitStatus.Succeeded;
                 }
             }
             catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested)
@@ -136,7 +151,7 @@ public sealed partial class PredictiveScore
             Report(attempt, attempt.Status, finished: true);
         });
 
-        return new RefitReport(this, attempts);
+        return attempts;
 
         void Report(RefitAttempt attempt, RefitStatus status, bool finished = false)
         {

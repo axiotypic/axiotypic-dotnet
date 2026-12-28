@@ -25,7 +25,9 @@ public sealed class RefitAttempt
     public RefitStatus Status { get; internal set; }
     /// <summary>Gets the findings and unavailable diagnostics, or null if no check finished.</summary>
     public SamplingCheck? Check { get; internal set; }
-    /// <summary>Gets the joint log predictive density only on success.</summary>
+    internal ElementSummary? Estimate { get; set; }
+
+    /// <summary>Gets the joint log predictive density only after successful scoring. Influence leaves it null.</summary>
     public double? Elpd { get; internal set; }
     /// <summary>Gets the exception that stopped the attempt, if any. Its message can include caller data.</summary>
     public Exception? Failure { get; internal set; }
