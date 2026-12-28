@@ -22,7 +22,7 @@ public static partial class DataFrameExtensions
     {
         ArgumentNullException.ThrowIfNull(column);
         var index = IndexColumns(frame);
-        return Rename(frame, index, index.Require(column), name);
+        return Rename(frame, index, index.Require(column, nameof(frame)), name);
     }
 
     /// <summary>Renames a column by zero-based position, including an unnamed column.</summary>
@@ -53,7 +53,7 @@ public static partial class DataFrameExtensions
         }
 
         var position = ReplacementPosition(index, name);
-        var result = Series.OperationsFor(column).View(column, name, 0, column.Length);
+        var result = Series.OperationsFor(column).View(column, name, 0, column.Length, nameof(column));
         return Replace(frame, index, position, result);
     }
 
@@ -93,7 +93,7 @@ public static partial class DataFrameExtensions
         {
             var field = columns[i];
             ArgumentNullException.ThrowIfNull(field, nameof(columns));
-            var position = index.Require(field);
+            var position = index.Require(field, nameof(frame));
             if (requested[position])
             {
                 throw new ArgumentException($"Column '{field.Name}' was requested twice.", nameof(columns));
@@ -161,21 +161,21 @@ public static partial class DataFrameExtensions
         return index.TryFind(name, out var match) ? match.First : index.Count;
     }
 
-    private static void RequireUniqueNames(FrameColumnIndex index, int rename = -1)
+    private static void RequireUniqueNames(FrameColumnIndex frame, int rename = -1)
     {
-        if (!index.HasDuplicateNames)
+        if (!frame.HasDuplicateNames)
         {
             return;
         }
 
         // Only a positional rename can resolve an existing duplicate. Its new name was checked separately.
         var names = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < index.Count; i++)
+        for (var i = 0; i < frame.Count; i++)
         {
-            var name = index[i].Name;
+            var name = frame[i].Name;
             if (i != rename && name is not null && !names.Add(name))
             {
-                throw new ArgumentException($"Duplicate output column '{name}'.");
+                throw new ArgumentException($"Duplicate output column '{name}'.", nameof(frame));
             }
         }
     }

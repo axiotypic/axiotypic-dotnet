@@ -147,6 +147,32 @@ public sealed class FrameOperationsTests
     }
 
     [Fact]
+    public void ABooleanMaskFromNativeStorageKeepsEveryNonzeroEntry()
+    {
+        byte[] bytes = [0, 255, 1, 0, 2];
+        var mask = new bool[bytes.Length];
+        Buffer.BlockCopy(bytes, 0, mask, 0, bytes.Length);
+        ReadOnlyDataFrame input = [ReadOnlySeries.Create([10, 20, 30, 40, 50], "id")];
+        var kept = input.SelectRows(mask);
+        Assert.Equal([1, 2, 4], kept.Indices.ToArray());
+        Assert.Equal([20, 30, 50], input.FilterRows(mask).Column<int>("id").ToArray());
+    }
+
+    [Fact]
+    public void BindingFailuresIdentifyTheFrameBeforeRunningUserCode()
+    {
+        var missing = Col.Named<int>("missing");
+        ReadOnlyDataFrame input = [ReadOnlySeries.Create([1], "id")];
+        Assert.Throws<ArgumentException>("frame", () => input.SelectColumns(missing));
+        Assert.Throws<ArgumentException>("frame", () => input.DropColumns(missing));
+        Assert.Throws<ArgumentException>("frame", () => input.RenameColumn(missing, "other"));
+        Assert.Throws<ArgumentException>("frame", () => input.FilterRows(missing.Matches(_ => throw new InvalidOperationException())));
+        Assert.Throws<ArgumentException>("frame", () => input.WithColumn(missing.Map(_ => throw new InvalidOperationException())));
+        var duplicate = ReadOnlyDataFrame.Create(input[0], input[0]);
+        Assert.Throws<ArgumentException>("frame", () => duplicate.WithColumn(Series.Create([2], "id")));
+    }
+
+    [Fact]
     public void MasksAndPositionsRespectLengthsAndInputOrder()
     {
         DataFrame input = [Series.Create([10, 20, 30], "id")];

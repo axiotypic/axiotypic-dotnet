@@ -10,7 +10,7 @@ internal abstract class FrameSeries
 
     internal abstract bool Accepts(IReadOnlySeries source);
 
-    internal abstract ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length);
+    internal abstract ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length, string parameterName = "frame");
 
     internal abstract ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot);
 }
@@ -21,18 +21,18 @@ internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
 
     internal override bool Accepts(IReadOnlySeries source) => source is IReadOnlySeries<T>;
 
-    internal static ReadOnlySpan<T> Values(IReadOnlySeries<T> series)
+    internal static ReadOnlySpan<T> Values(IReadOnlySeries<T> series, string parameterName)
     {
         var values = series.AsReadOnlySpan();
         if (values.Length != series.Length)
         {
-            throw new ArgumentException($"Column '{series.Name}' reports {series.Length} rows but supplies {values.Length}.", nameof(series));
+            throw new ArgumentException($"Column '{series.Name}' reports {series.Length} rows but supplies {values.Length}.", parameterName);
         }
 
         return values;
     }
 
-    internal override ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length)
+    internal override ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length, string parameterName = "frame")
     {
         var whole = start == 0 && length == source.Length;
         ReadOnlySeries<T> view;
@@ -48,7 +48,8 @@ internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
         {
             // A third-party series exposes a span, which a ReadOnlySeries cannot retain.
             var typed = (IReadOnlySeries<T>)source;
-            return WithCopiedMetadata(typed, Values(typed).Slice(start, length).ToArray(), name);
+            var values = Values(typed, parameterName).Slice(start, length).ToArray();
+            return WithCopiedMetadata(typed, values, name, parameterName);
         }
 
         return view.Name == name ? view : view.WithName(name);
@@ -57,14 +58,15 @@ internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
     internal override ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot)
     {
         var typed = (IReadOnlySeries<T>)source;
-        var values = Values(typed);
+        var values = Values(typed, "frame");
         var result = snapshot ? values.ToArray() : RowSelection.Gather(values, positions);
         return source is ReadOnlySeries<T> readOnly
             ? readOnly.WithCopiedMetadata(result)
-            : WithCopiedMetadata(typed, result, source.Name);
+            : WithCopiedMetadata(typed, result, source.Name, "frame");
     }
 
-    private static ReadOnlySeries<T> WithCopiedMetadata(IReadOnlySeries<T> source, T[] values, string? name)
+    private static ReadOnlySeries<T> WithCopiedMetadata(
+        IReadOnlySeries<T> source, T[] values, string? name, string parameterName)
     {
         IReadOnlyCategorySet<T>? categories = source switch
         {
@@ -73,12 +75,19 @@ internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
             {
                 IReadOnlyCategorySet<T> typed => typed,
                 { IsEmpty: true, IsOrdered: false } => null,
-                _ => throw new ArgumentException($"Column '{name}' has incompatible categories.", nameof(source)),
+                _ => throw new ArgumentException($"Column '{name}' has incompatible categories.", parameterName),
             },
         };
         ReadOnlyCategorySet<T>? copy = categories is null ? null :
             new((IReadOnlySet<T>)CategorySet.CopyStorage(categories), CategorySet.GetComparers(categories).ForCopy());
+        // A custom series can disagree with its own category set. Never skip validation for a nonempty copy.
+        var categorical = copy is { IsEmpty: false };
+        if (categorical != source.IsCategorical)
+        {
+            throw new ArgumentException($"Column '{name}' must report IsCategorical as {categorical} for its category set.", parameterName);
+        }
+
         ReadOnlyValueLabelCollection<T>? labels = source.HasValueLabels ? new(source.ValueLabels) : null;
-        return new ReadOnlySeries<T>(values, name, copy, labels, skipCategoryValidation: !source.IsCategorical);
+        return new ReadOnlySeries<T>(values, name, copy, labels, skipCategoryValidation: !categorical);
     }
 }

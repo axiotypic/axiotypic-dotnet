@@ -58,18 +58,21 @@ internal sealed class FrameColumnIndex
             : new(FrameIssueCode.WrongType, field.Name, field.ItemType, position, actualType: series.ItemType);
     }
 
-    internal int Require(ColumnRef field)
+    internal int Require(ColumnRef field, string parameterName)
     {
         if (Find(field, out var position) is { } issue)
         {
-            throw new ArgumentException(issue.ToString());
+            throw new ArgumentException(issue.ToString(), parameterName);
         }
 
         return position;
     }
 
-    internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field) where T : IEquatable<T> =>
-        FrameSeries<T>.Values((IReadOnlySeries<T>)_columns[Require(field)].Series);
+    internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field) where T : IEquatable<T>
+    {
+        var position = Require(field, "frame");
+        return FrameSeries<T>.Values((IReadOnlySeries<T>)_columns[position].Series, "frame");
+    }
 
     internal static int GetColumnCount(IReadOnlyDataFrame frame)
     {

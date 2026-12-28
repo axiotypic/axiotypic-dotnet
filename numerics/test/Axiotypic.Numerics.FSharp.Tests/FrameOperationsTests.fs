@@ -10,6 +10,24 @@ open Axiotypic.Numerics.FSharp
 open Xunit
 
 [<Fact>]
+let ``a reusable rule binds to the current column and rejects a changed type before evaluating`` () =
+    let id = Col.Named<int>("id")
+    let frame = DataFrame.Create(Series.Create([| 1; 2 |], "id"))
+    let mutable calls = 0
+    let even =
+        id.Matches(fun value ->
+            calls <- calls + 1
+            value % 2 = 0)
+    let first = frame |> Frame.selectRows even
+    frame["id"] <- Series.Create([| 4; 5 |])
+    let second = frame |> Frame.selectRows even
+    Assert.Equal<int>([| 1 |], first.Indices)
+    Assert.Equal<int>([| 0 |], second.Indices)
+    frame["id"] <- Series.Create([| 4.; 5. |])
+    Assert.Throws<ArgumentException>("frame", fun () -> frame |> Frame.filterRows even |> ignore) |> ignore
+    Assert.Equal(4, calls)
+
+[<Fact>]
 let ``project mixed columns and compute values from the preceding result`` () =
     let site = Col.Named<string>("site")
     let hours = Col.Named<float>("hours")

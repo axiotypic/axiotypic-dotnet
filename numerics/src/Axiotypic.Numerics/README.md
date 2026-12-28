@@ -2240,7 +2240,8 @@ Keep the source stable during the call.
 | `TakeRows`, `FilterRows` or `Snapshot()` | Each copies values, categories and labels. Unused levels and their order survive an empty selection. |
 
 Views share existing category membership. A view of a mutable series copies its value labels.
-For a custom series that only exposes a span, even a view copies the values and metadata.
+For a custom series that only exposes a span, even a view copies the values and metadata. The span length
+must match `Length`. The copy rejects a series whose `IsCategorical` flag disagrees with its category set.
 
 ## JSON
 

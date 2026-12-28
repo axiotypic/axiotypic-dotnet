@@ -358,7 +358,28 @@ public sealed class FrameBindingTests
         Assert.Equal(2, result.Column(hours)[0]);
         Assert.Equal(2, projection.Column(hours)[0]);
         Assert.Equal(5, frame.SliceRows(0, 1).Column(hours)[0]);
-        Assert.Throws<ArgumentException>(() => new CountingFrame(new MetadataOnly { Values = [] }).Snapshot());
+        var shortColumn = new MetadataOnly { Values = [] };
+        Assert.Throws<ArgumentException>("frame", () => new CountingFrame(shortColumn).Snapshot());
+        Assert.Throws<ArgumentException>("column", () => ReadOnlyDataFrame.Empty.WithColumn(shortColumn));
+    }
+
+    [Fact]
+    public void CustomSeriesCannotBypassCategoryValidationOrLoseTheirCategories()
+    {
+        var levels = new ReadOnlyCategorySet<double>([1.0, 2.0], ordered: true);
+        var inconsistent = new MetadataOnly { Values = [3], Categories = levels };
+        var frame = new CountingFrame(inconsistent);
+        Assert.Throws<ArgumentException>("frame", () => frame.Snapshot());
+        Assert.Throws<ArgumentException>("frame", () => frame.TakeRows([0]));
+        Assert.Throws<ArgumentException>("column", () => ReadOnlyDataFrame.Empty.WithColumn(inconsistent));
+        var missing = new MetadataOnly { Values = [3], IsCategorical = true };
+        Assert.Throws<ArgumentException>("frame", () => new CountingFrame(missing).TakeRows([]));
+
+        var valid = new MetadataOnly { Values = [2], Categories = levels, IsCategorical = true };
+        var selected = new CountingFrame(valid).TakeRows([]);
+        var empty = Assert.IsType<ReadOnlySeries<double>>(selected[0]);
+        Assert.True(empty.IsOrdinal);
+        Assert.Equal([1.0, 2.0], empty.Categories.ToArray());
     }
 
     private sealed class CountingFrame(params IReadOnlySeries[] columns) : IReadOnlyDataFrame
@@ -386,13 +407,13 @@ public sealed class FrameBindingTests
         public int Length => 1;
         public int Count => Length;
         public bool IsEmpty => false;
-        public bool IsCategorical => false;
+        public bool IsCategorical { get; init; }
         public bool IsNullable => false;
         public bool IsNumeric => true;
         public bool HasValueLabels => false;
         public SeriesDataType DataType => SeriesDataType.Float64;
         public Type ItemType { get; init; } = typeof(double);
-        public IReadOnlyCategorySet Categories { get; } = new ReadOnlyCategorySet<double>();
+        public IReadOnlyCategorySet Categories { get; init; } = new ReadOnlyCategorySet<double>();
         public IReadOnlyValueLabelCollection<double> ValueLabels => throw new NotSupportedException();
         IReadOnlyValueLabelCollection IReadOnlySeries.ValueLabels => ValueLabels;
         public double this[int index] => throw new NotSupportedException();

@@ -53,7 +53,8 @@ public sealed class RowSelection
     /// <summary>Returns the positions of the true entries, in input order.</summary>
     public static RowSelection FromMask(ReadOnlySpan<bool> mask)
     {
-        var indices = new int[mask.Count(true)];
+        // Native data can use any nonzero byte for true. Count zeros so the size agrees with the branch below.
+        var indices = new int[mask.Length - mask.Count(false)];
         var next = 0;
         for (var i = 0; i < mask.Length; i++)
         {
