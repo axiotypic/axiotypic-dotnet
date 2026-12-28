@@ -11,7 +11,4 @@
     <ProjectReference Include="../Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <Compile Include="../Axiotypic.Learning.Explainability/CompensatedTotal.cs" Link="Shared/CompensatedTotal.cs" />
-  </ItemGroup>
 </Project>

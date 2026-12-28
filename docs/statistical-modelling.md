@@ -701,7 +701,7 @@ counts for a grouped response. One row of ten trials gives one likelihood contri
 | --- | --- | --- | --- |
 | `Response.Gaussian(y)` | Finite real value | `Link.Identity` | Expected value |
 | `Response.Bernoulli(y)` | Zero or one | `Link.Logit` | Probability of success |
-| `Response.Binomial(successes, trials)` | `0 ≤ successes ≤ trials`, trials > 0 | `Link.Logit` | Probability per trial |
+| `Response.Binomial(successes, trials)` | `0 ≤ successes ≤ trials` | `Link.Logit` | Probability per trial |
 | `Response.Poisson(counts)` | Non-negative integer count | `Link.Log` | Expected count including any exposure |
 
 `RegressionSpec` exposes `Design`, `Response`, `Link` and optional `Offset`. `Varying` holds the ordered group blocks.

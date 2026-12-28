@@ -3,80 +3,73 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Axiotypic.Numerics.Samples;
 
-/// <summary>Check both languages with the analytical results and R tolerances of the original F# examples.</summary>
+/// <summary>
+/// Checks both languages at the digits that they show. The tests of the library compare the same results with their
+/// references at strict tolerances.
+/// </summary>
 [Trait("Tier", "Functional")]
 public sealed class RegressionSampleTests
 {
-    private const double RTolerance = 1e-9;
-
     [Fact]
     public async Task GaussianLineAccountsForTheKnownOffsets()
     {
         var lines = await BothLanguagesAsync("GaussianRegression");
-        const double Tolerance = 1e-12;
-        Assert.Equal(3, Value(lines, "Intercept"), Tolerance);
-        Assert.Equal(1.5, Value(lines, "Slope"), Tolerance);
-        Assert.Equal(0.75, Value(lines, "Slope variance"), Tolerance);
-        Assert.Equal(Math.Sqrt(3), Value(lines, "Slope t"), Tolerance);
-        Assert.Equal(3, Value(lines, "Wald F"), Tolerance);
-        Assert.Equal(3, Value(lines, "Nested F"), Tolerance);
-        Assert.Equal(6, Value(lines, "Mean at x = 2"), Tolerance);
-        var interval = Fields(lines, "50% prediction interval");
-        Assert.Equal(6 - Math.Sqrt(5), Number(interval[0]), Tolerance);
-        Assert.Equal(6 + Math.Sqrt(5), Number(interval[1]), Tolerance);
-        Assert.Equal(3, Value(lines, "Partial F"), Tolerance);
-        Assert.Contains("Residual permutations 6 failed 0", lines);
-        Assert.Contains("Exact True, extreme 72 of 720, p 0.1", lines);
+        Assert.Equal(["Intercept", "3", Digits(Math.Sqrt(0.5))], Row(lines, "Intercept")[..3]);
+        Assert.Equal(["x", "1.5", Digits(Math.Sqrt(0.75)), Digits(Math.Sqrt(3))], Row(lines, "x")[..4]);
+        Assert.Equal(["t", Digits(Math.Sqrt(3))], Row(lines, "t"));
+        Assert.Equal(["Wald F", "3"], Row(lines, "Wald F"));
+        Assert.Equal(["Nested F", "3"], Row(lines, "Nested F"));
+        Assert.Equal(["Partial F", "3"], Row(lines, "Partial F"));
+        Assert.Contains("The residuals were shuffled in 6 orders, and 0 of the refits failed.", lines);
+        Assert.Contains(Text($"The mean is 6.00. The 50% prediction interval is {6 - Math.Sqrt(5):F2} to {6 + Math.Sqrt(5):F2}."), lines);
+        Assert.Contains("In 72 of 720 orders, the result is at least as extreme as the one observed.", lines);
+        Assert.Contains("The exact p-value is 0.100.", lines);
     }
 
     [Fact]
     public async Task GroupedLogisticFitsAgreeWithR()
     {
         var lines = await BothLanguagesAsync("LogisticRegression");
-        CheckThreeFits(lines);
         var reference = Reference("binomial");
-        Assert.Contains("Full and reduced ranks 6 4", lines);
-        Assert.Equal(reference.GetProperty("deviance").GetDouble(), Value(lines, "Deviance"), RTolerance);
-        Assert.Equal(reference.GetProperty("wald").GetProperty("statistic").GetDouble(), Value(lines, "Wald statistic"), RTolerance);
-        Assert.Equal(reference.GetProperty("likelihoodRatio").GetProperty("pValue").GetDouble(), Value(lines, "Likelihood ratio p"), RTolerance);
-        Assert.Equal(0.7, Value(lines, "Probability for B at 12"), RTolerance);
-        var coefficients = reference.GetProperty("coefficients");
-        var difference = coefficients[2].GetDouble() + (2 * coefficients[4].GetDouble());
-        Assert.Equal(difference, Value(lines, "Log odds ratio B to A at 12"), RTolerance);
+        var coefficients = CheckCoefficients(lines, reference, "Intercept", "age", "group[B]", "group[C]", "age:group[B]", "age:group[C]");
+        Assert.Contains("The full model has 6 coefficients. With one slope for every group, it has 4.", lines);
+        CheckThreeModels(lines,
+            reference.GetProperty("deviance"),
+            reference.GetProperty("wald").GetProperty("statistic"),
+            reference.GetProperty("likelihoodRatio").GetProperty("pValue"));
+        var difference = coefficients[2] + (2 * coefficients[4]);
+        Assert.Contains(Text($"Group B has a fitted probability of 0.700. Its log odds are {difference:F3} above those of group A."), lines);
     }
 
     [Fact]
     public async Task PoissonFitsAccountForExposureAndReportFailedRefits()
     {
         var lines = await BothLanguagesAsync("PoissonRegression");
-        CheckThreeFits(lines[..^2]);
         var reference = Reference("poisson");
-        var ratio = reference.GetProperty("likelihoodRatio").GetProperty("statistic").GetDouble();
-        Assert.Equal(reference.GetProperty("deviance").GetDouble(), Value(lines, "Deviance"), RTolerance);
-        Assert.Equal(reference.GetProperty("score").GetProperty("statistic").GetDouble(), Value(lines, "Score statistic"), RTolerance);
-        Assert.Equal(ratio, Value(lines, "Likelihood ratio"), RTolerance);
-        Assert.Equal(reference.GetProperty("fittedValues")[7].GetDouble(), Value(lines, "Last fitted count"), RTolerance);
-        Assert.Equal(reference.GetProperty("leverage")[7].GetDouble(), Value(lines, "Last leverage"), RTolerance);
-        Assert.Equal(ratio, Value(lines, "Bootstrap statistic"), RTolerance);
-        var runs = Fields(lines, "Bootstrap runs");
-        Assert.Equal("32", runs[0]);
-        var expected = runs[2] == "0" ? (Number(runs[4]) + 1) / 33 : double.NaN;
-        Assert.Equal(expected, Number(runs[6]), RTolerance);
+        var coefficients = CheckCoefficients(lines, reference, "Intercept", "x", "g");
+        var ratio = reference.GetProperty("likelihoodRatio").GetProperty("statistic");
+        CheckThreeModels(lines,
+            reference.GetProperty("deviance"),
+            reference.GetProperty("score").GetProperty("statistic"),
+            ratio,
+            reference.GetProperty("fittedValues")[7],
+            reference.GetProperty("leverage")[7]);
 
-        var pairs = Fields(lines, "Pairs runs");
-        Assert.Equal("64", pairs[0]);
-        Assert.True(Number(pairs[2]) > 0);
-        var sparse = Fields(lines, "Log rate ratio");
-        Assert.Equal(reference.GetProperty("coefficients")[2].GetDouble(), Number(sparse[0]), RTolerance);
-        Assert.True(double.IsNaN(Number(sparse[^1])));
+        var runs = Numbers(lines, @"^The parametric bootstrap made 32 runs\. (\d+) failed, and (\d+) had a likelihood ratio of (\S+) or more\.$");
+        Assert.Equal(Text($"{ratio.GetDouble():F3}"), runs[2]);
+        var expected = runs[0] == "0" ? (Number(runs[1]) + 1) / 33 : double.NaN;
+        Assert.Contains(Text($"The p-value is {expected:F4}."), lines);
+        Assert.True(Number(Numbers(lines, @"^The pairs bootstrap made 64 runs\. (\d+) failed\.$")[0]) > 0);
+        Assert.Contains(Text($"The log rate ratio is {coefficients[2]:F3}, with a lower limit of NaN."), lines);
 
-        var estimate = Value(lines, "Equal exposure log rate ratio");
-        Assert.Equal(Math.Log(52.0 / 30), estimate, RTolerance);
-        var interval = Fields(lines, "95% pairs interval");
-        Assert.True(Number(interval[0]) < estimate && estimate < Number(interval[1]));
+        var estimate = Math.Log(52.0 / 30);
+        var interval = Numbers(lines, @"^The log rate ratio is (\S+)\. The 95% pairs interval is (\S+) to (\S+)\.$");
+        Assert.Equal(Text($"{estimate:F3}"), interval[0]);
+        Assert.True(Number(interval[1]) < estimate && estimate < Number(interval[2]));
     }
 
     [Fact]
@@ -86,21 +79,16 @@ public sealed class RegressionSampleTests
 
         // The centered sums of products and squares are 186.5 and 82.5. The 95% t intervals
         // use eight degrees of freedom for the ten rows and four for the five schools.
-        Check(lines[1], "Usual", 0.217760536, 8, 2.306004135);
-        Check(lines[2], "HC3", 0.279899103, 8, 2.306004135);
-        Check(lines[3], "Groups", 0.273099240, 4, 2.776445105);
+        Check("Usual", 0.217760536, 8, 2.306004135);
+        Check("HC3", 0.279899103, 8, 2.306004135);
+        Check("Groups", 0.273099240, 4, 2.776445105);
 
-        static void Check(string line, string method, double error, int degrees, double critical)
+        void Check(string method, double error, int degrees, double critical)
         {
             const double Slope = 186.5 / 82.5;
-            const double Tolerance = 0.0000005;
-            var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            Assert.Equal(method, fields[0]);
-            Assert.Equal(Slope, Number(fields[1]), Tolerance);
-            Assert.Equal(error, Number(fields[2]), Tolerance);
-            Assert.Equal(degrees, Number(fields[3]));
-            Assert.Equal(Slope - (critical * error), Number(fields[4]), Tolerance);
-            Assert.Equal(Slope + (critical * error), Number(fields[5]), Tolerance);
+            Assert.Equal(
+                [method, Digits(Slope), Digits(error), Digits(degrees), Digits(Slope - (critical * error)), Digits(Slope + (critical * error))],
+                Row(lines, method));
         }
     }
 
@@ -111,14 +99,27 @@ public sealed class RegressionSampleTests
         return lines;
     }
 
-    private static void CheckThreeFits(string[] lines)
+    /// <summary>Checks the estimates and standard errors of the printed fit, and returns the estimates of the reference.</summary>
+    private static double[] CheckCoefficients(string[] lines, JsonElement reference, params string[] terms)
     {
-        var size = lines.Length / 3;
-        Assert.Equal("Builder", lines[0]);
-        Assert.Equal("Series", lines[size]);
-        Assert.Equal("Frame", lines[2 * size]);
-        Assert.Equal(lines[1..size], lines[(size + 1)..(2 * size)]);
-        Assert.Equal(lines[1..size], lines[((2 * size) + 1)..]);
+        double[] coefficients = [.. reference.GetProperty("coefficients").EnumerateArray().Select(value => value.GetDouble())];
+        Assert.Equal(terms.Length, coefficients.Length);
+        for (var i = 0; i < terms.Length; i++)
+        {
+            var error = Math.Sqrt(reference.GetProperty("covariance")[i][i].GetDouble());
+            Assert.Equal([terms[i], Digits(coefficients[i]), Digits(error)], Row(lines, terms[i])[..3]);
+        }
+
+        return coefficients;
+    }
+
+    private static void CheckThreeModels(string[] lines, params JsonElement[] expected)
+    {
+        string[] cells = [.. expected.Select(value => Digits(value.GetDouble()))];
+        foreach (var model in new[] { "Builder", "Series", "Frame" })
+        {
+            Assert.Equal([model, .. cells], Row(lines, model));
+        }
     }
 
     private static JsonElement Reference(string name)
@@ -128,10 +129,22 @@ public sealed class RegressionSampleTests
         return data.RootElement.GetProperty("cases").EnumerateArray().Single(row => row.GetProperty("name").GetString() == name).Clone();
     }
 
-    private static string[] Fields(string[] lines, string label) =>
-        lines.First(line => line.StartsWith(label + " ", StringComparison.Ordinal))[(label.Length + 1)..].Split(' ');
+    /// <summary>The cells of the one row of a table that starts with this label.</summary>
+    private static string[] Row(string[] lines, string label) =>
+        lines.Select(line => line.Split("  ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Single(cells => cells.Length > 1 && cells[0] == label);
 
-    private static double Value(string[] lines, string label) => Number(Fields(lines, label)[0]);
+    /// <summary>The values that a pattern finds in the one line that it matches.</summary>
+    private static string[] Numbers(string[] lines, string pattern)
+    {
+        var match = lines.Select(line => Regex.Match(line, pattern)).Single(match => match.Success);
+        return [.. match.Groups.Values.Skip(1).Select(group => group.Value)];
+    }
+
+    /// <summary>A number at the six significant digits that a table shows.</summary>
+    private static string Digits(double value) => value.ToString("G6", CultureInfo.InvariantCulture);
+
+    private static string Text(FormattableString text) => FormattableString.Invariant(text);
 
     private static double Number(string value) => double.Parse(value, CultureInfo.InvariantCulture);
 }

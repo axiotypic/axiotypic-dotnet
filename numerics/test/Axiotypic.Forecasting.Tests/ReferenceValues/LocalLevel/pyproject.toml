@@ -1,7 +1,7 @@
 [project]
 name = "local-level-check"
 version = "0.0.0"
-description = "Check the exact diffuse likelihood of a local level at fixed variances."
+description = "Check the exact diffuse likelihood and fitted variances of a local level."
 requires-python = "==3.14.*"
 dependencies = [
     "numpy==2.3.5",

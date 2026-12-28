@@ -222,6 +222,16 @@ error says to use `options.Text`.
 ## Make a table
 
 ```csharp
+page.WriteTable(doses, new("Drug", dose => dose.Drug), new("Mean", dose => dose.Mean));
+```
+
+```fsharp
+page.WriteTable(doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean))
+```
+
+For a title or notes, or for a table inside your own content, make the block first:
+
+```csharp
 var table = TableBlock.Create(options, doses,
     new("Drug", dose => dose.Drug),
     new("Mean", dose => dose.Mean));
@@ -230,12 +240,7 @@ page.Write(new TableBlock(table) { Title = "Doses" });
 
 ```fsharp
 let table =
-    TableBlock.Create(
-        options,
-        doses,
-        ContentColumn("Drug", (fun dose -> box dose.Drug)),
-        ContentColumn("Mean", (fun dose -> box dose.Mean))
-    )
+    TableBlock.Create(options, doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean))
 
 page.Write(TableBlock(table, Title = "Doses"))
 ```

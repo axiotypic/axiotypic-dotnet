@@ -48,15 +48,12 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
 
 ## What we have today
 
-- **Three table layouts.** CommandLine, [Bayesian](../bayesian/src/Axiotypic.Bayesian/TableText.cs) and
-  [BacktestReport](../numerics/src/Axiotypic.Forecasting/BacktestReport.cs) each align their own columns. Only the first
-  allows for characters that take two columns, wraps long values or handles a console that is not Unicode. That layout is
-  now in [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), and CommandLine uses it from there.
-- **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
+- **One table layout.** CommandLine, Bayesian and `BacktestReport` each had their own. All three now use the one in
+  [Axiotypic.Content](../content/src/Axiotypic.Content/TableText.cs), which allows for characters that take two columns,
+  long values and a console that is not Unicode.
+- **Two escapers.** `DisplayText` in Axiotypic.Content escapes characters that reverse the direction of text. `PlanText` in
   [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
 - **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
-- **Two default cultures.** `SummaryTable` prints invariant numbers. `ModelRanking` and `BacktestReport` use the current
-  culture.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
   [documentation site](documentation-site.md#examples-and-computed-output).
 
@@ -174,6 +171,7 @@ public abstract class ContentWriter : IDisposable
     public void WriteHeading(int level, RichText text);
     public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
     public void WriteBlock(Block block);
+    public void WriteTable<TRow>(IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns);
 
     protected abstract void WriteCore(Block block);
     public void Dispose();
@@ -356,8 +354,10 @@ These rules of the library stay:
 | `DataFrame`, `ReadOnlyDataFrame` and series | Table, with the number of rows and columns |
 | `DescriptiveStatistics<T>` | One row for each statistic |
 | `Figure`, `Panel` and `PlotLayout` | Image, with the description from `WithDescription`, or else `PreparedFigure.Summary` |
-| `SummaryTable`, `ModelRanking` and `CalibrationReport` | The tables and sentences that `ToString()` writes today, with warnings as callouts |
-| `SamplingCheck` | A callout for each finding and each check that could not run. A new layout, because only its parts have a `ToString()` today |
+| `SummaryTable` | One table, with every row and its own rule for digits |
+| `ModelRanking` | One table. A warning for each score that is unreliable, and a note for each reason to doubt the order |
+| `CalibrationReport` | A sentence for the verdict. One warning with the number of Pareto k warnings, and a table that lists them. A table of the largest contributions |
+| `SamplingCheck` | A sentence that says whether it passed. A warning for each finding, and for each check that could not run. `MaxRows` limits the findings and never the missing checks |
 | `BacktestReport` | Three tables, and its cautions as callouts |
 | Regression fits | Coefficients with their errors, tests and intervals. A mixed model adds the standard deviations between groups, and a callout if it is singular |
 | `CrossValidationResult` and `NestedValidationResult` | A row for each fold, then the mean and the pooled score. Nested validation adds the plan of each fold, and its threshold if tuned |
@@ -386,9 +386,8 @@ Four points in the libraries need attention first:
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
   SVG file. Stage 5 lets the content read them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
-  `ModelRanking` and `BacktestReport` document the current culture for `ToString()`. Stage 2 changes that, so it must
-  correct the documentation and describe the change in each pull request. `ToString(IFormatProvider)` stays, and uses
-  the provider that it gets.
+  `ToString()` on `ModelRanking` and `BacktestReport` used the current culture until stage 2.
+  `ToString(IFormatProvider)` stays, and uses the provider that it gets.
 
 ## Results of a trial
 

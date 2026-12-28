@@ -13,7 +13,7 @@ public enum IssueScope
     Method,
 
     /// <summary>
-    /// The comparison with the run that the study replicates. Every method can run. With a blocking issue, find out
+    /// The comparison with the run that the study replicates. This blocks no method. With a blocking issue, find out
     /// what it means before you compare the two studies.
     /// </summary>
     Comparison,

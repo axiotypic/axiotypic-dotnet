@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
@@ -72,7 +73,7 @@ public sealed class CalibrationReportTests
         Assert.True(report.IsLeaveOneOut);
         Assert.Equal(88, Assert.Single(report.LeadingObservations).Position);
         Assert.Equal(rows[0], Assert.Single(report.ParetoWarnings));
-        Assert.Contains("Pareto k warning at position 47", report.ToString(), StringComparison.Ordinal);
+        Assert.Contains("\n      47      0.98\n", report.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,14 +85,80 @@ public sealed class CalibrationReportTests
         {
             CultureInfo.CurrentCulture = new CultureInfo("") { NumberFormat = { NumberDecimalSeparator = "," } };
             var report = rows.CheckCalibration(3, [0.5]);
-            Assert.Equal("The leave-one-out PIT test does not reject an even spread (p = 0.25, level = 0.05). " +
-                "Pareto k warning at position 9 (k = 0.9). The leave-one-out percentiles may be unreliable. " +
-                "Position 9 (PIT 0.125) contributes 1.", report.ToString());
+            Assert.Equal("""
+                The leave-one-out PIT test does not reject an even spread (p = 0.25, level = 0.05).
+
+                Warning: 1 observation has a Pareto k warning. The leave-one-out percentiles may be unreliable.
+
+                Pareto k warnings
+
+                Position  Pareto k
+                --------  --------
+                       9       0.9
+
+                Largest contributions to the test
+
+                Position    PIT  Contribution
+                --------  -----  ------------
+                       9  0.125             1
+
+                """.ReplaceLineEndings("\n"), report.ToString());
         }
         finally
         {
             CultureInfo.CurrentCulture = saved;
         }
+    }
+
+    [Fact]
+    public void TheContentHoldsEveryNumberAndEveryParetoWarning()
+    {
+        var random = new Philox(911);
+        LooPitValue[] rows = [.. Enumerable.Range(0, 60).Select(i =>
+            new LooPitValue(100 + i, random.NextDouble() / 4, i == 7 ? double.PositiveInfinity : 0.7 + i / 1000.0, i % 2 == 1))];
+        var report = rows.CheckCalibration(400, 3UL);
+        Assert.True(report.RejectsUniformity);
+        Assert.Equal(CalibrationDirection.TooHigh, report.Direction);
+        Assert.Equal(30, report.ParetoWarnings.Count);
+
+        var blocks = report.ToContent(new() { MaxRows = null, MaxDigits = 1 }).Blocks;
+        Assert.Equal(4, blocks.Length);
+        Assert.Equal($"The leave-one-out PIT test rejects an even spread (p = {Digits(report.PValue)}, level = 0.05). " +
+            "Predictions look too high.", Assert.Single(Assert.IsType<ParagraphBlock>(blocks[0]).Lines).ToString());
+        var warning = Assert.IsType<CalloutBlock>(blocks[1]);
+        Assert.Equal(CalloutKind.Warning, warning.Kind);
+        Assert.StartsWith("30 observations have", warning.Text.ToString(), StringComparison.Ordinal);
+        var warnings = Assert.IsType<TableBlock>(blocks[2]);
+        Assert.Null(warnings.Omitted);
+        Assert.Equal(report.ParetoWarnings.Select(row => (row.Unit.ToString(CultureInfo.InvariantCulture), Digits(row.ParetoK))),
+            warnings.Rows.Select(row => (row[0].ToString(), row[1].ToString())));
+        Assert.Equal(report.LeadingObservations.Select(row =>
+                (row.Position.ToString(CultureInfo.InvariantCulture), Digits(row.Pit), Digits(row.Contribution))),
+            Assert.IsType<TableBlock>(blocks[3]).Rows.Select(row => (row[0].ToString(), row[1].ToString(), row[2].ToString())));
+
+        // The table says how many it leaves out, and the callout still counts them all.
+        var shorter = Assert.IsType<TableBlock>(report.ToContent(ContentOptions.Default).Blocks[2]);
+        Assert.Equal(20, shorter.Rows.Length);
+        Assert.Equal(new OmittedRows(20, 10), shorter.Omitted);
+        Assert.Contains("(10 rows not shown)", report.ToString(), StringComparison.Ordinal);
+        Assert.Throws<ArgumentNullException>("options", () => report.ToContent(null!));
+
+        static string Digits(double value) => value.ToString("G4", CultureInfo.InvariantCulture);
+    }
+
+    [Fact]
+    public void APosteriorCheckSaysThatItReusesTheData()
+    {
+        var model = new Model();
+        var mu = model.Parameter("mu", new Normal(0, 1));
+        model.Observe("y", new Normal(mu, 1), [-1, 0, 1, 2]);
+        var fit = model.Sample(new NutsOptions(911) { Chains = 1, Warmup = 50, Draws = 50 }, cancellationToken: Token);
+        Assert.Equal("This posterior check reuses the training data.", Reuse(fit));
+        Assert.Null(Reuse(model.SamplePrior(50, 1, Token)));
+
+        string? Reuse(ParameterDraws draws) => model.CheckPredictions(draws, "y", 2, cancellationToken: Token)
+            .CheckCalibration(3, cancellationToken: Token).ToContent(ContentOptions.Default)
+            .Blocks.OfType<CalloutBlock>().SingleOrDefault()?.Text.ToString();
     }
 
     [Fact]

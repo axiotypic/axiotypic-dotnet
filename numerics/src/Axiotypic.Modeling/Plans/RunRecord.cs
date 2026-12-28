@@ -92,11 +92,11 @@ public sealed class RunRecord
         var outcome = Find(methodId);
         if (!Plan.FindMethod(methodId)!.EstimandIds.Contains(estimandId, StringComparer.Ordinal))
         {
-            throw new ArgumentException($"The plan does not ask '{methodId}' for the estimand '{estimandId}'.", nameof(estimandId));
+            throw new ArgumentException($"The plan does not ask {PlanText.Show(methodId)} for the estimand {PlanText.Show(estimandId)}.", nameof(estimandId));
         }
 
         return outcome.Effects.FirstOrDefault(effect => effect.EstimandId == estimandId)
-            ?? throw new InvalidOperationException($"The method '{methodId}' has no estimates. Its status is {outcome.Status}.");
+            ?? throw new InvalidOperationException($"The method {PlanText.Show(methodId)} has no estimates. Its status is {outcome.Status}.");
     }
 
     /// <summary>Writes the record with a checksum, and leaves the stream open.</summary>
@@ -126,6 +126,6 @@ public sealed class RunRecord
     {
         ArgumentNullException.ThrowIfNull(methodId);
         return Outcomes.FirstOrDefault(outcome => outcome.MethodId == methodId)
-            ?? throw new ArgumentException($"The plan has no method '{methodId}'.", nameof(methodId));
+            ?? throw new ArgumentException($"The plan has no method {PlanText.Show(methodId)}.", nameof(methodId));
     }
 }

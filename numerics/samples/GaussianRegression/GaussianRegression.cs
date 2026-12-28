@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
@@ -18,31 +18,37 @@ var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
 var slope = fit.Schema.Term("x");
 var change = Contrast.ForTerm(slope).EqualTo();
 var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(slope)).GetFitOrThrow();
-Print($"Intercept {fit.Coefficients[0]:G15}");
-Print($"Slope {fit.Coefficients[1]:G15}");
-Print($"Slope variance {fit.Covariance[1, 1]:G15}");
-Print($"Slope t {fit.TTest(change).Statistic:G15}");
-Print($"Wald F {fit.WaldTest(change).Statistic:G15}");
-Print($"Nested F {fit.CompareNested(reduced).Statistic:G15}");
+
+// Shuffle the residuals from the reduced fit. Three observations give six permutations.
+var residuals = RegressionPermutationTest.Compare(reduced, fit.Specification,
+    permutations: 6, seed: 17, scheme: PermutationScheme.FreedmanLane);
+
+(string Name, double Statistic)[] tests =
+[
+    ("t", fit.TTest(change).Statistic),
+    ("Wald F", fit.WaldTest(change).Statistic),
+    ("Nested F", fit.CompareNested(reduced).Statistic),
+    ("Partial F", residuals.Statistic),
+];
 
 DataFrame frame = [Series.Create([2d], name: "x")];
 var future = fit.Schema.Transform(frame);
 var offset = Offset.Fixed(Series.Create([0d], name: "baseline"));
 var observation = fit.GetPredictionIntervals(future, offset, level: 0.5)[0];
-Print($"Mean at x = 2 {observation.Mean:G15}");
-Print($"50% prediction interval {observation.Lower:G15} {observation.Upper:G15}");
-
-// Shuffle the residuals from the reduced fit. Three observations give six permutations.
-var residuals = RegressionPermutationTest.Compare(reduced, fit.Specification,
-    permutations: 6, seed: 17, scheme: PermutationScheme.FreedmanLane);
-Print($"Partial F {residuals.Statistic:G15}");
-Print($"Residual permutations {residuals.Permutations} failed {residuals.Failed}");
 
 // Compare with permuting the outcomes in a separate randomized experiment with a binary response.
 var assignment = new DesignMatrixBuilder().Intercept().Continuous("treated", [0d, 0, 0, 1, 1, 1]).Build();
 var binary = new RegressionSpec(assignment, Response.Bernoulli([0, 0, 0, 1, 1, 1]), Link.Logit);
 var control = GeneralizedLinearModel.Fit(binary.Without(assignment.Schema.Term("treated"))).GetFitOrThrow();
-var test = RegressionPermutationTest.Compare(control, binary, permutations: 999, seed: 17);
-Print($"Exact {test.IsExact}, extreme {test.Extreme} of {test.Permutations}, p {test.PValue:G15}");
+var permuted = RegressionPermutationTest.Compare(control, binary, permutations: 999, seed: 17);
 
-static void Print(FormattableString line) => Console.WriteLine(line.ToString(CultureInfo.InvariantCulture));
+using var page = new ConsoleContentWriter(Console.Out);
+page.Write(fit);
+page.WriteHeading(1, "Is the slope zero?");
+page.WriteTable(tests, new("Test", test => test.Name), new("Statistic", test => test.Statistic));
+page.WriteLine($"The residuals were shuffled in {residuals.Permutations} orders, and {residuals.Failed} of the refits failed.");
+page.WriteHeading(1, "A new score at x = 2");
+page.WriteLine($"The mean is {observation.Mean:F2}. The 50% prediction interval is {observation.Lower:F2} to {observation.Upper:F2}.");
+page.WriteHeading(1, "The randomized experiment");
+page.WriteLine($"In {permuted.Extreme} of {permuted.Permutations} orders, the result is at least as extreme as the one observed.");
+page.WriteLine($"The {(permuted.IsExact ? "exact" : "estimated")} p-value is {permuted.PValue:F3}.");

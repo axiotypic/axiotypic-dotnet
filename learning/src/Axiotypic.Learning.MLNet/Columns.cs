@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Microsoft.ML;
 using Microsoft.ML.Data;
 
@@ -10,21 +11,25 @@ namespace Axiotypic.Learning.MLNet;
 internal static class Columns
 {
     /// <summary>Finds a column by name. If several share the name, ML.NET hides all but the last.</summary>
-    public static DataViewSchema.Column Find(DataViewSchema schema, string name) =>
-        schema.GetColumnOrNull(name) ?? throw new ArgumentException($"The view has no column '{name}'.", nameof(name));
+    public static DataViewSchema.Column Find(DataViewSchema schema, string name,
+        [CallerArgumentExpression(nameof(name))] string? parameterName = null)
+    {
+        ArgumentNullException.ThrowIfNull(name, parameterName);
+        return schema.GetColumnOrNull(name) ?? throw new ArgumentException($"The view has no column '{name}'.", parameterName);
+    }
 
-    public static void CheckNumber(DataViewSchema.Column column)
+    public static void CheckNumber(DataViewSchema.Column column, string parameterName)
     {
         if (column.Type is KeyDataViewType)
         {
             throw new ArgumentException($"Column '{column.Name}' holds keys, which are categories and not quantities.",
-                nameof(column));
+                parameterName);
         }
 
         if (column.Type != NumberDataViewType.Single && column.Type != NumberDataViewType.Double)
         {
             throw new ArgumentException($"Column '{column.Name}' has type {column.Type}. Expected Single or Double.",
-                nameof(column));
+                parameterName);
         }
     }
 

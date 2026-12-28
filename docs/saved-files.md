@@ -1,15 +1,8 @@
 # Rules for saved files
 
-Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in
-Bayesian, and pipelines, frame predictors, classifiers and boosted trees in Learning. They share these rules. A saved file
-outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
-
-Four tasks write the code:
-
-- [S4](https://github.com/axiotypic/axiotypic-dotnet/issues/61) for schemas;
-- [S5](https://github.com/axiotypic/axiotypic-dotnet/issues/62) for fits;
-- [N4](https://github.com/axiotypic/axiotypic-dotnet/issues/73) for draws;
-- [L2](https://github.com/axiotypic/axiotypic-dotnet/issues/84) for pipelines.
+Four libraries save a model to a file: design schemas, analysis plans and run records in Modeling, fits in Regression,
+draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in Learning. They share these rules. A
+saved file outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
 
 Some words used below:
 
@@ -78,7 +71,9 @@ The top level has exactly two fields:
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
 `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
-`axiotypic.binary-classifier` and `axiotypic.boosted-trees`.
+`axiotypic.binary-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
+`axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -280,6 +275,10 @@ the covariance, so the time grows with the cube of the columns. In a trial, 1,00
 took half a minute. The default limits allow about 8,000. A mixed-effects fit factors its matrices, so the time grows
 with the cube of the columns and of the variance parameters. A program that loads files from other people should lower
 the limit on columns or on the whole file.
+
+A prediction can also cost more than the load. The exact numbers of a ridge model can have large negative exponents,
+which take no space in the file. In a trial, one prediction from a file of 1.4 MiB used 2.1 GiB of memory. A program
+that predicts with ridge files from other people should limit the memory of its process.
 
 **A long name can have many uses.** A name has no limit of its own, and a short reference such as `[0, 1]` can use it
 again. Look up each name once, then compare positions or objects. Do not store text that repeats a name for each use,
@@ -646,9 +645,10 @@ that stands for each group, and the sums use only these. Two more fields are opt
   their common factor, so they are not copied from a training row.
 - `constants` gives the value of each constant column, if the intercept is penalized and a value is not zero.
 
-**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the sums
-of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
-`FormatException`.
+**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the
+sums of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
+`FormatException`. The reader does not compare `coefficients` with the numbers that predict, here or in ordinary least
+squares. A changed file can therefore report slopes that it does not use.
 
 **What cannot be saved.** A pipeline with any other model fails with `UnknownStep` before the first byte. This covers a
 Gaussian process, a pipeline inside a pipeline and an application's own model. An application's own regressor can be used
@@ -777,9 +777,9 @@ sparse pipeline, and `features` is the number of words. The steps are one `wordC
 }
 ```
 
-**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters,
-the marks that follow them, and decimal digits. It is in lower case, and each accent is combined with its letter where
-one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
+**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters
+and decimal digits, with the marks that follow them. It is in lower case, and each accent is combined with its letter
+where one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
 
 **Checks.** There is one word for each feature. Each word is in the form above, and comes after the previous one in the
 order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
@@ -924,10 +924,10 @@ empty.
 each later one starts after the one before. A child comes after its parent and in the same tree, so every prediction
 ends. Each node has exactly one parent, except the first of each tree.
 
-**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the
-edges of bins, and come from the training rows: each is halfway between two neighboring values of a feature, or equals
-one. If the split only separates missing values from the others, the number is the largest finite `float64`. A leaf
-with one row can reveal its target. `start` is the mean or the median of the training targets.
+**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the edges
+of bins, and come from the training rows: each is halfway between two values of a feature, equals one, or is the next
+`float64` below one. If the split only separates missing values from the others, the number is the largest finite
+`float64`. A leaf with one row can reveal its target. `start` is the mean or the median of the training targets.
 
 **What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
 rows of early stopping. A loaded model can predict but not continue training.
@@ -1235,7 +1235,8 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
-  so `0.1` fits and a number with 20 digits does not.
+  so `0.1` fits and a number with 20 digits does not. A plan writes the shortest text of the `float64`, which is
+  `1.152921504606847E+18` for 2⁶⁰. The reader also takes the exact whole number, and refuses any other.
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
@@ -1299,7 +1300,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
 | `environment` | The program that made the record: the version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor, and the size in bits of the widest vector that .NET used, or 0 for none. |
-| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study. |
+| `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |
 | `effects` | One for each estimand of a method that succeeded, in the order of the plan. `kind` is `maximumLikelihood` with a confidence interval, or `posteriorMean` with a credible interval. |
@@ -1394,7 +1395,7 @@ A changed plan adds this to `parent`:
 
 ## The rules in each format
 
-| Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning (L2, L11b) |
+| Rule | Design schema | Regression fit | Posterior draws | Learning |
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |

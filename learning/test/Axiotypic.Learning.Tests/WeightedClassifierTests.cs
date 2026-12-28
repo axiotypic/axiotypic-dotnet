@@ -223,6 +223,29 @@ public sealed class WeightedClassifierTests
         Assert.Equal(0, plan.Fits);
     }
 
+    [Fact]
+    public void AColumnFactorAboveTheRangeKeepsAZeroSlope()
+    {
+        var x = Column(-2.2250738585072014e-308, 0);
+        var model = Classifiers.Logistic(double.Epsilon)
+            .FitWeighted(x, [0, 1], [double.MaxValue, 1.8488927466117464e-32], cancellationToken: Token);
+        Assert.Equal<double>([0], model.Slopes);
+        using var file = new MemoryStream();
+        model.Save(file);
+        file.Position = 0;
+        var loaded = LogisticClassificationModel.Load(file);
+        Assert.Equal(model.Intercept, loaded.Intercept);
+        Assert.Equal<double>(model.Slopes, loaded.Slopes);
+    }
+
+    [Fact]
+    public void WeightsThatLeaveAColumnWithoutAScaleGiveTheDocumentedException()
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => Classifiers.Logistic(4.6e-41)
+            .FitWeighted(Column(0, 1.48e225), [0, 1], [4.4e-106, 2.3e223], cancellationToken: Token));
+        Assert.Contains("scale", error.Message, StringComparison.Ordinal);
+    }
+
     private static Tensor<double> Column(params double[] data) => Tensor.Create(data, [data.Length, 1]);
 
     private sealed class Unweighted : BinaryClassifier<PositiveShareClassificationModel>

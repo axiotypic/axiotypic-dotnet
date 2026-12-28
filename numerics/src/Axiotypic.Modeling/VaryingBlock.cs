@@ -19,61 +19,72 @@ public sealed class VaryingBlock
     internal VaryingBlock SelectRows(ReadOnlySpan<int> indices) =>
         new(Groups.SelectRows(indices), Design.SelectRows(indices), Covariance);
 
-    internal void Validate(RegressionSpec spec)
+    /// <summary>Checks a new block. The parameters have the names that a caller of <c>WithVarying</c> uses.</summary>
+    internal static void Validate(RegressionSpec spec, GroupIndex groups, DesignMatrix design)
     {
-        if (Groups.RowCount != spec.Design.RowCount || Design.RowCount != spec.Design.RowCount)
+        if (groups.RowCount != spec.Design.RowCount)
         {
-            throw new ArgumentException("Supply one group and local design row per observation.");
+            throw new ArgumentException("Supply one group per observation.", nameof(groups));
         }
 
-        if (Design.Schema.Terms.Any(t => t.Kind is not (TermKind.Intercept or TermKind.Continuous)))
+        if (design.RowCount != spec.Design.RowCount)
         {
-            throw new ArgumentException("Only intercepts and continuous main effects can vary.");
+            throw new ArgumentException("Supply one local design row per observation.", nameof(design));
         }
 
-        ValidateNames(spec.Response, spec.Offset);
-        Groups.ValidateRows(spec.Design);
-        Groups.ValidateRows(Design);
-        CheckInputs(spec.Design);
+        if (design.Schema.Terms.Any(t => t.Kind is not (TermKind.Intercept or TermKind.Continuous)))
+        {
+            throw new ArgumentException("Only intercepts and continuous main effects can vary.", nameof(design));
+        }
+
+        foreach (var name in (string?[])[spec.Response.Name, (spec.Response as BinomialResponse)?.TrialsName, spec.Offset?.Name])
+        {
+            if (name == groups.Name)
+            {
+                throw new ArgumentException($"Duplicate input '{name}'.", nameof(groups));
+            }
+
+            if (design.Schema.Inputs.Any(input => input.Name == name))
+            {
+                throw new ArgumentException($"Duplicate input '{name}'.", nameof(design));
+            }
+        }
+
+        groups.ValidateRows(spec.Design);
+        groups.ValidateRows(design);
+        CheckInputs(design, spec.Design);
         foreach (var block in spec.Varying)
         {
-            Groups.ValidateRows(block.Design);
-            block.Groups.ValidateRows(Design);
-            CheckInputs(block.Design);
-            if (block.Groups.Name == Groups.Name)
+            groups.ValidateRows(block.Design);
+            block.Groups.ValidateRows(design);
+            CheckInputs(design, block.Design);
+            if (block.Groups.Name == groups.Name)
             {
-                if (!block.Groups.SharesLevels(Groups))
+                if (!block.Groups.SharesLevels(groups))
                 {
-                    throw new ArgumentException($"Reuse the same fitted GroupIndex for all blocks grouped by '{Groups.Name}'.");
+                    throw new ArgumentException($"Reuse the same fitted GroupIndex for all blocks grouped by '{groups.Name}'.",
+                        nameof(groups));
                 }
 
-                if (!block.Groups.Codes.SequenceEqual(Groups.Codes))
+                if (!block.Groups.Codes.SequenceEqual(groups.Codes))
                 {
-                    throw new ArgumentException($"Conflicting membership for '{Groups.Name}'.");
+                    throw new ArgumentException($"Conflicting membership for '{groups.Name}'.", nameof(groups));
                 }
 
-                if (Design.Schema.Terms.Any(t => block.Design.Schema.Terms.Any(u => u.Kind == t.Kind && u.Name == t.Name)))
+                if (design.Schema.Terms.Any(t => block.Design.Schema.Terms.Any(u => u.Kind == t.Kind && u.Name == t.Name)))
                 {
-                    throw new ArgumentException($"Overlapping varying terms for '{Groups.Name}'.");
+                    throw new ArgumentException($"Overlapping varying terms for '{groups.Name}'.", nameof(design));
                 }
             }
         }
     }
 
-    internal void ValidateNames(Response response, Offset? offset)
-    {
-        foreach (var name in Design.Schema.Inputs.Select(x => x.Name).Append(Groups.Name))
-        {
-            if (name == response.Name || name == (response as BinomialResponse)?.TrialsName || name == offset?.Name)
-            {
-                throw new ArgumentException($"Duplicate input '{name}'.");
-            }
-        }
-    }
+    /// <summary>Whether the block reads an input or a group of this name.</summary>
+    internal bool Uses(string name) => name == Groups.Name || Design.Schema.Inputs.Any(input => input.Name == name);
 
-    private void CheckInputs(DesignMatrix other)
+    private static void CheckInputs(DesignMatrix design, DesignMatrix other)
     {
-        foreach (var input in Design.Schema.Inputs)
+        foreach (var input in design.Schema.Inputs)
         {
             if (other.Schema.Inputs.FirstOrDefault(x => x.Name == input.Name) is not { } shared)
             {
@@ -82,16 +93,16 @@ public sealed class VaryingBlock
 
             if (!input.SameTransform(shared))
             {
-                throw new ArgumentException($"Conflicting transforms for '{input.Name}'.");
+                throw new ArgumentException($"Conflicting transforms for '{input.Name}'.", nameof(design));
             }
 
-            var local = Design.Schema.Term(input.Name).ColumnIndices[0];
+            var local = design.Schema.Term(input.Name).ColumnIndices[0];
             var column = other.Schema.Term(input.Name).ColumnIndices[0];
-            for (var i = 0; i < Design.RowCount; i++)
+            for (var i = 0; i < design.RowCount; i++)
             {
-                if (!Design[i, local].Equals(other[i, column]))
+                if (!design[i, local].Equals(other[i, column]))
                 {
-                    throw new ArgumentException($"Conflicting values of '{input.Name}' at row {i}.");
+                    throw new ArgumentException($"Conflicting values of '{input.Name}' at row {i}.", nameof(design));
                 }
             }
         }

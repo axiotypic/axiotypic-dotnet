@@ -14,5 +14,5 @@ public abstract class FittedFeature
     public ColumnRef Source { get; }
 
     // The schema consumes numeric values and zero-based level positions, one array per predictor.
-    internal abstract double[] Prepare(FrameColumnIndex frame, int[]? sourceRows, ReadOnlySpan<double> destination);
+    internal abstract double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination);
 }

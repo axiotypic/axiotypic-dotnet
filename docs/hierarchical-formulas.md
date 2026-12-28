@@ -166,10 +166,10 @@ share the same validation and representation.
 
 ## What the formula binds
 
-Keep the existing `On(terms, link)` signature. A term collection requires at least one population term and can
-include an ordered list of varying blocks. This preserves existing F# helpers such as `specFor`. With series,
-`On` snapshots all inputs at once. With names, `Bind` learns the design on each training frame. In either
-case the result is one immutable `RegressionSpec`.
+`On(terms, link, offset)` takes the terms, and the link and the offset are optional. A term collection requires at least
+one population term and can include an ordered list of varying blocks. This preserves existing F# helpers such as
+`specFor`. With series, `On` snapshots all inputs at once. With names, `Bind` learns the design on each training frame.
+In either case the result is one immutable `RegressionSpec`.
 
 | Property | Six-row example |
 | --- | --- |
@@ -180,7 +180,7 @@ case the result is one immutable `RegressionSpec`.
 | `block.Covariance` | Unstructured or diagonal, applying to the two coefficients within each school |
 | `spec.Response` | Six counts and their six denominators, one likelihood contribution per row |
 
-Expose `RegressionSpec.Varying` as an `IReadOnlyList<VaryingBlock>`. The block's `Design` is an ordinary
+`RegressionSpec.Varying` is an `IReadOnlyList<VaryingBlock>`. The block's `Design` is an ordinary
 `DesignMatrix`. The read-only `GroupIndex` base exposes the name, sizes and codes across different key types.
 Keep the underlying `GroupIndex<TKey>` for typed keys and equality. Group membership uses declared
 categories. Require explicit levels for an unclassified series and preserve unused levels.

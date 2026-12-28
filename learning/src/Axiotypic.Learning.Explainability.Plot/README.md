@@ -10,6 +10,8 @@ explanation and makes no model calls. Code that only calculates contributions ca
 
 ## Draw both figures in C# and F#
 
+[Run the ShapPlots sample](../../samples/ShapPlots/README.md) to write both SVG files from a checkout.
+
 Use `fit` and `reference` from the [binomial example](../Axiotypic.Learning.Modeling/README.md).
 Keep the imports there and add the ones below. Explain both rows once. Give the reference population a name
 that tells readers which rows supplied the comparison.

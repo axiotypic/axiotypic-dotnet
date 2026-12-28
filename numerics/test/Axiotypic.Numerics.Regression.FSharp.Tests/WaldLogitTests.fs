@@ -23,7 +23,7 @@ let private plan =
         .WithEstimand(Estimand.LogOddsRatio("B-A-at-12", at12.With("group", "B"), at12.With("group", "A")))
         .WithMethod(WaldLogit.Plan("wald", CountFitOptions(), 0.95, "B-A-at-12"))
 
-let private bind name seed (groups: string) (ages: float array) (successes: int array) trials =
+let private bind name (request: RunRequest) (groups: string) (ages: float array) (successes: int array) trials =
     let rows =
         [|
             for group in groups do
@@ -38,10 +38,7 @@ let private bind name seed (groups: string) (ages: float array) (successes: int 
     frame.Add(Series.Create(Array.create rows.Length trials, name = "trials"))
 
     let grid = BinomialGrid.Create([| for group in groups -> string group |], ages, trials)
-    plan.Bind(
-        StudyData.FromFrame(name, "v1", frame).WithUnit("age", "year"),
-        RunRequest.Original(seed).WithExpectedGrid grid
-    )
+    plan.Bind(StudyData.FromFrame(name, "v1", frame).WithUnit("age", "year"), request.WithExpectedGrid grid)
 
 /// Runs each method that this program knows, saves the record and loads it again.
 let private analyze (bound: BoundAnalysis) =
@@ -59,8 +56,16 @@ let private analyze (bound: BoundAnalysis) =
 
 [<Fact>]
 let ``Each study gives its estimate from the settings of the plan`` () =
-    let original = bind "original" 4101UL "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
-    let replication = bind "replication" 9203UL "CBA" [| 10.0; 12.0; 14.0 |] [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |] 20
+    let original =
+        bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+    let replication =
+        bind
+            "replication"
+            (RunRequest.Original 9203UL)
+            "CBA"
+            [| 10.0; 12.0; 14.0 |]
+            [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |]
+            20
 
     // GLM fits in R give these estimates. See AnalysisPlanFitTests.cs in the C# test project.
     for bound, expected in [ original, 1.2390774317791506; replication, 1.1359569146548285 ] do
@@ -70,7 +75,7 @@ let ``Each study gives its estimate from the settings of the plan`` () =
 
 [<Fact>]
 let ``A design without full rank gives a reason and no estimate`` () =
-    let bound = bind "partial" 1UL "AB" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7 |] 10
+    let bound = bind "partial" (RunRequest.Original 1UL) "AB" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7 |] 10
     Assert.Empty bound.Notes
     let result = WaldLogit.Run(bound, "wald")
 
@@ -84,3 +89,42 @@ let ``A design without full rank gives a reason and no estimate`` () =
     Assert.Equal(MethodStatus.Failed, outcome.Status)
     Assert.Equal(Option.ofObj result.Outcome.Reason, Option.ofObj outcome.Reason)
     Assert.Empty outcome.Effects
+
+[<Fact>]
+let ``Two saved records give the change and its interval`` () =
+    let original =
+        bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+        |> analyze
+
+    let replicate seed =
+        bind
+            "replication"
+            (RunRequest.Replicate(original, seed, "Other schools"))
+            "CBA"
+            [| 10.0; 12.0; 14.0 |]
+            [| 9; 13; 16; 11; 14; 17; 6; 9; 12 |]
+            20
+        |> analyze
+
+    // The seed does not matter, because the method draws no random numbers.
+    for seed in [ 9203UL; 4101UL ] do
+        let comparison = FrequentistComparison.Independent(original, replicate seed, "wald", "B-A-at-12")
+        Assert.Empty comparison.Issues
+
+        match Option.ofObj comparison.Change with
+        | Some change ->
+            // GLM fits in R give the two estimates and their standard errors.
+            Assert.Equal(-0.10312051712432213, change.Estimate, 1e-9)
+            Assert.Equal(-1.970, change.Lower, 0.0005)
+            Assert.Equal(1.764, change.Upper, 0.0005)
+        | None -> failwith $"{comparison}"
+
+[<Fact>]
+let ``A record that replicates nothing gives a reason and no change`` () =
+    let original =
+        bind "original" (RunRequest.Original 4101UL) "ABC" [| 8.0; 10.0; 12.0 |] [| 2; 3; 4; 3; 5; 7; 4; 6; 8 |] 10
+        |> analyze
+
+    let comparison = FrequentistComparison.Independent(original, original, "wald", "B-A-at-12")
+    Assert.True(Option.ofObj comparison.Change |> Option.isNone)
+    Assert.Equal(RunIssueCode.NotAReplication, (Assert.Single comparison.Issues).Code)

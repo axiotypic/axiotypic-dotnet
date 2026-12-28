@@ -87,11 +87,11 @@ public sealed class StudyData
         PlanText.Require(unit, nameof(unit));
         if (!_columns.Contains(column))
         {
-            throw new ArgumentException($"The study has no column '{column}'.", nameof(column));
+            throw new ArgumentException($"The study has no column {PlanText.Show(column)}.", nameof(column));
         }
 
         return _units.ContainsKey(column)
-            ? throw new ArgumentException($"The column '{column}' has a unit already.", nameof(column))
+            ? throw new ArgumentException($"The column {PlanText.Show(column)} has a unit already.", nameof(column))
             : new StudyData(StudyId, Revision, RowCount, _columns, _units.Add(column, unit));
     }
 

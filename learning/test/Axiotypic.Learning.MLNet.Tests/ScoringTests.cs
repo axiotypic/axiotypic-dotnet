@@ -176,6 +176,18 @@ public sealed class ScoringTests
     }
 
     [Fact]
+    public void ANullArgumentIsRefusedWhereItIsSupplied()
+    {
+        Assert.Throws<ArgumentNullException>("model", () => new FittedRegressionStage(null!));
+        Assert.Throws<ArgumentNullException>("regressor", () => new RegressionStage<RidgeRegressionModel>(null!));
+        var stage = new FittedRegressionStage(Example.Pipeline);
+        Assert.Throws<ArgumentNullException>("inputSchema", () => stage.GetOutputSchema(null!));
+        Assert.Throws<ArgumentNullException>("inputSchema", () => stage.GetRowToRowMapper(null!));
+        Assert.Throws<ArgumentNullException>("features", () => Example.Pipeline.Predict(DataViews.FromMatrix(Example.Matrix), null!,
+            cancellationToken: Token));
+    }
+
+    [Fact]
     public void AStageChecksTheColumnTypesBeforeAFit()
     {
         var context = new MLContext(seed: 1);

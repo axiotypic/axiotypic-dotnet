@@ -102,12 +102,13 @@ in Forecasting and switch only when its diffuse rank reaches zero.
    Specify whether the initial state is already the first prediction. Keep a complete calendar. A missing period
    advances time without contributing an observation or log density. Track diffuse uncertainty separately for unknown
    starting values.
-2. **Uncertain settings.** Report the best setting and average over settings by default. The
-   [comparison on the issue](https://github.com/axiotypic/axiotypic-dotnet/issues/235#issuecomment-8044976338) favors
-   weighted draws for three or four settings. Weighted draws and NUTS both gave 89.9% annual coverage in the 60-month
-   comparison. The Forecasting owner should confirm the choice. Specify the prior, proposal correction, effective count,
-   largest weight, refinement budget and failure rule. Check sensitivity to the prior with short histories and weight
-   concentration with long ones.
+2. **Uncertain settings.** Frank Buckley chose weighted draws after the
+   [comparison on the issue](https://github.com/axiotypic/axiotypic-dotnet/issues/235#issuecomment-8044976338).
+   Report the best exact diffuse maximum likelihood setting and average over settings by default. Use a flat initial
+   location, uniform steady-state gain `a` on [0, 1] and independent density proportional to `1/s` for the steady-state
+   innovation variance. Then `Q = s a²` and `R = s(1 − a)`. Profile the scale for estimation and integrate it out for
+   averaging. Follow the [fit and weight checks](forecasting-plan.md#estimate-the-variances) for the proposal correction,
+   refinement limits, sensitivity to the prior and unstable fits.
 3. **Trend and season.** Add slope, damping, an identifiable seasonal effect and then driver coefficients. Carry
    uncertainty in the initial state and coefficients. Say how much history each season requires. Require future drivers
    and distinguish inputs known in advance from observations that only become available later.
@@ -127,8 +128,10 @@ Change a held-out outcome and prove earlier fits and predictions stay fixed. Kee
 | --- | --- |
 | [Hand calculation](forecasting-plan.md) | First predicted level 10 and variance 1, process variance 0.5 and measurement variance 1. For 10, 12, 11, 13 the gain stays at 0.5, levels are 10, 11, 11, 12 and squared errors sum to 8. |
 | Three months ahead | In units of one-step variance, the variances are 1, 1.25 and 1.5. The total has variance **7.25** because the three independent surprises enter the total with coefficients 2, 1.5 and 1. Ignoring covariance gives 3.75. |
-| Nile flow | Fit 100 years. Compare measurement and level variances to 15,099 and 1,469.1. Separately check the exact diffuse log likelihood of −633.4646 in statsmodels 0.14.6. Pin the full-precision inputs, normalization and tolerance before comparing rounded results. |
-| Simulated coverage | At smoothing setting 0.3, generate 5,000 series at each of 24, 36, 60 and 120 months. The reference 90% intervals cover the next annual total in 92%, 91%, 90% and 90% of cases. Set simultaneous bounds before running, allowing for rounding and Monte Carlo error in both experiments. |
+| Fixed Nile variances | At R = 15,099 and Q = 1,469.1 check the exact diffuse log likelihood against −633.4645636488787 to 1e−9 absolute and −633.4646 to 0.00005 separately. Keep small batch comparisons within 1e−12 absolute. |
+| Estimated Nile variances | Fit R = 15098.51832409628 and Q = 1469.176360309515 to 1e−8 plus 1e−7 times the reference magnitude. Check −633.464563636246 to 1e−9 absolute, both absolute log-variance scores at most 1e−5 and a likelihood gain above 1e−8 on the log scale. |
+| Weighted draws | Check mean gain and endpoint probabilities within 2e−4, variance means within 0.2% and level and range endpoints within 0.05% of the corresponding 90% width. Check small fixed-weight summaries to 1e−12 and mass to 1e−14. |
+| Simulated coverage | With gain 0.3 and 5,000 series each, accept 4,486–4,701 covered annual totals at 24 months, 4,432–4,656 at 36 and 4,378–4,610 at 60 and 120. See the [simultaneous limits](forecasting-plan.md#verify-annual-coverage). |
 | Trend, season and gaps | Compare a simulated series with statsmodels and KFAS using the same initialization. Include consecutive gaps, gaps at the start, insufficient history, confounded drivers and worker-order replay. |
 
 Use the paths in the [planning guide](https://github.com/axiotypic/axiotypic-dotnet/issues/238) with triangular and

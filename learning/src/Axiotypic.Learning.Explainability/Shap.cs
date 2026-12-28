@@ -151,7 +151,7 @@ public static partial class Shap
         return means[0];
     }
 
-    private static int RowCount(ReadOnlySpan<nint> lengths, int width, string name)
+    internal static int RowCount(ReadOnlySpan<nint> lengths, int width, string name)
     {
         if (lengths.Length != 2 || lengths[0] is <= 0 or > int.MaxValue || width <= 0 || lengths[1] != width)
         {
@@ -164,10 +164,7 @@ public static partial class Shap
     private static (int Batch, long BatchCount) CheckSize(int b, int n, int width, int inputs,
         ShapLimits limits, ShapMethod method, bool standardize, Sampling sampling)
     {
-        if (limits.MaxBatchRows < 1 || limits.MaxEvaluations < 1 || limits.MaxBytes < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limits), "All limits must be positive.");
-        }
+        limits.CheckPositive(nameof(limits));
 
         // The subset table needs one slot per bit pattern. Check before shifting, even for an unlimited budget.
         var enumerate = method == ShapMethod.Exact;
@@ -262,14 +259,18 @@ public static partial class Shap
         }
     }
 
-    private static void CheckFeatures(in ReadOnlyTensorSpan<double> matrix, bool acceptsMissing, string name,
+    internal static void CheckFeatures(in ReadOnlyTensorSpan<double> matrix, bool acceptsMissing, string name,
         CancellationToken token)
     {
         for (var row = 0; row < matrix.Lengths[0]; row++)
         {
-            token.ThrowIfCancellationRequested();
             for (var column = 0; column < matrix.Lengths[1]; column++)
             {
+                if ((column & 1023) == 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                }
+
                 var value = matrix[row, column];
                 if (!(double.IsFinite(value) || (acceptsMissing && double.IsNaN(value))))
                 {

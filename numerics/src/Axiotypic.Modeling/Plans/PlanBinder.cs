@@ -31,6 +31,9 @@ internal sealed class PlanBinder
     private string?[]? _keys;
     private IReadOnlyList<PlanDifference> _planDifferences = [];
 
+    // Every estimand asks about the same rows, and the factors take most of the time.
+    private RowSpace? _rowSpace;
+
     private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request) => (_plan, _data, _request) = (plan, data, request);
 
     private PlanFormula Formula => _plan.Description;
@@ -148,12 +151,15 @@ internal sealed class PlanBinder
                 "For another version of the same study, use RunRequest.Original."));
         }
 
+        // Many methods can repeat these two names, and a file can give them any length.
+        var study = PlanText.Shorten(parent.StudyId);
         foreach (var (method, earlier, code) in parent.FindStreamIssues(_plan, _request.Seed))
         {
+            var other = PlanText.Shorten(earlier.Id);
             Add(new RunIssue(code, code == RunIssueCode.StreamOverlap
-                ? Invariant($"The method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for '{parent.StudyId}', because both have the seed {parent.Seed}. Use another seed.")
-                : $"The check cannot tell whether the method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for " +
-                  $"'{parent.StudyId}', because {WhyUnknown(method, earlier)}.")
+                ? Invariant($"The method '{method.Id}' would draw some of the same random numbers as '{other}' did for '{study}', because both have the seed {parent.Seed}. Use another seed.")
+                : $"The check cannot tell whether the method '{method.Id}' would draw some of the same random numbers as '{other}' did for " +
+                  $"'{study}', because {WhyUnknown(method, earlier)}.")
             { MethodId = method.Id });
         }
 
@@ -163,7 +169,7 @@ internal sealed class PlanBinder
             : "the earlier plan does not say which ones that method drew";
     }
 
-    private static string List(IReadOnlyList<PlanDifference> differences)
+    internal static string List(IReadOnlyList<PlanDifference> differences)
     {
         var shown = string.Join("; ", differences.Take(MostListedDifferences));
         var more = differences.Count - MostListedDifferences;
@@ -590,12 +596,13 @@ internal sealed class PlanBinder
         // A row with no trials says nothing about the model.
         var rows = Enumerable.Range(0, _data.RowCount).Where(row => _trials![row] > 0).ToArray();
         var observed = _levels.ToDictionary(item => item.Key, item => rows.Select(row => item.Value[row]).ToHashSet(), StringComparer.Ordinal);
+        var groups = new RowGroups(Formula, rows, _levels, _numbers);
         var resolved = new List<BoundEstimand>();
         foreach (var estimand in _plan.Estimands)
         {
             if (AllGroupsObserved(estimand, observed) && FindContrast(estimand, specification, rows) is { } contrast)
             {
-                var bound = new BoundEstimand(estimand, contrast, FindSupport(estimand.First, rows), FindSupport(estimand.Second, rows));
+                var bound = new BoundEstimand(estimand, contrast, groups.Find(estimand.First), groups.Find(estimand.Second));
                 ReportSupport(estimand, "first", bound.First);
                 ReportSupport(estimand, "second", bound.Second);
                 resolved.Add(bound);
@@ -630,7 +637,8 @@ internal sealed class PlanBinder
             var profiles = specification.Design.Schema.Transform(ReadOnlyDataFrame.Create(
                 Formula.Inputs.Select(input => input.CreateColumn(estimand.First.Find(input.Name)!, estimand.Second.Find(input.Name)!)).ToArray()));
             var contrast = Contrast.Difference(profiles, 0, 1, estimand.Id);
-            if (RowSpace.Contains(specification.Design, rows, contrast))
+            _rowSpace ??= new RowSpace(specification.Design, rows);
+            if (_rowSpace.Contains(contrast))
             {
                 return contrast;
             }
@@ -648,25 +656,6 @@ internal sealed class PlanBinder
             "give another estimate.")
         { EstimandId = estimand.Id });
         return null;
-    }
-
-    private ProfileSupport FindSupport(Profile profile, int[] rows)
-    {
-        var near = rows;
-        foreach (var category in Formula.Inputs.OfType<PlanCategory>())
-        {
-            var level = category.LevelOf(profile.Find(category.Name)!);
-            var levels = _levels[category.Name];
-            near = Array.FindAll(near, row => levels[row] == level);
-        }
-
-        var ranges = near.Length == 0 ? [] : Formula.Inputs.OfType<PlanNumber>().Select(number =>
-        {
-            var values = _numbers[number.Name];
-            return new ObservedRange(number.Name, number.ValueOf(profile.Find(number.Name)!),
-                near.Min(row => values[row]), near.Max(row => values[row]));
-        }).ToArray();
-        return new ProfileSupport(profile, near.Length, ranges);
     }
 
     private void ReportSupport(Estimand estimand, string position, ProfileSupport support)

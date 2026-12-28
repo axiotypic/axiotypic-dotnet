@@ -15,6 +15,8 @@ public sealed class Standardizer
     }
 
     /// <summary>Learns the column means and scales from a nonempty matrix.</summary>
+    /// <exception cref="ArgumentException">There are no rows or no columns, or a value is not finite.</exception>
+    /// <exception cref="OverflowException">A column varies, but its scale is too small to represent.</exception>
     public FittedStandardizer Fit(Tensor<double> features)
     {
         ArgumentNullException.ThrowIfNull(features);
@@ -22,6 +24,8 @@ public sealed class Standardizer
     }
 
     /// <summary>Learns the column means and scales from a borrowed matrix.</summary>
+    /// <exception cref="ArgumentException">There are no rows or no columns, or a value is not finite.</exception>
+    /// <exception cref="OverflowException">A column varies, but its scale is too small to represent.</exception>
     public FittedStandardizer FitSpan(in ReadOnlyTensorSpan<double> features)
     {
         _ = DenseData.TrainingShape(features.Lengths);
@@ -36,6 +40,9 @@ public sealed class Standardizer
     /// The mean is m = Σwx / Σw and the scale is the square root of Σw(x − m)² / Σw. A row with weight 2 has the same
     /// effect as two copies of that row, and a row with weight 0 has none.
     /// </remarks>
+    /// <exception cref="ArgumentException">There are no rows or no columns, or a value or a weight is not
+    /// valid.</exception>
+    /// <exception cref="OverflowException">A column varies, but its scale is too small to represent.</exception>
     public FittedStandardizer FitWeighted(Tensor<double> features, double[] weights)
     {
         ArgumentNullException.ThrowIfNull(features);

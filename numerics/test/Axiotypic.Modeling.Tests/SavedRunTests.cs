@@ -609,6 +609,7 @@ public sealed class SavedRunTests
             "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChangeUnexplained", "planUnchanged",
             "planChanged", "sameStudy", "suspectedReuse", "reuseNotChecked", "streamOverlap",
             "replayPlanChanged", "replayStudyChanged", "replayRowsChanged", "streamIdentityUnknown",
+            "notAReplication", "estimateUnavailable", "estimateNotComparable",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [

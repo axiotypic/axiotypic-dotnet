@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
@@ -16,15 +16,18 @@ var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ag
 
 // Column 0 is the intercept. Column 1 gives the change in score per year.
 var usual = line.GetCoefficientTest(1);
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{"Method",-7} {"Slope",10} {"Std error",11} {"df",3} {"Lower 95%",11} {"Upper 95%",11}"));
-Print("Usual", usual.Estimate, usual.StandardError, usual.DegreesOfFreedom, usual.GetConfidenceInterval(0.95));
-foreach (var method in new[] { ErrorMethod.UnequalVariance(), ErrorMethod.Groups(schools) })
-{
-    var test = line.WithErrors(method).GetCoefficientTest(1);
-    Print(test.Method, test.Estimate, test.StandardError, test.DegreesOfFreedom, test.GetConfidenceInterval(0.95));
-}
+var robust = new[] { ErrorMethod.UnequalVariance(), ErrorMethod.Groups(schools) }.Select(method => line.WithErrors(method).GetCoefficientTest(1));
+(string Method, double Slope, double Error, double? Degrees, (double Lower, double Upper) Limits)[] rows =
+[
+    ("Usual", usual.Estimate, usual.StandardError, usual.DegreesOfFreedom, usual.GetConfidenceInterval(0.95)),
+    .. robust.Select(test => (test.Method, test.Estimate, test.StandardError, (double?)test.DegreesOfFreedom, test.GetConfidenceInterval(0.95))),
+];
 
-static void Print(string method, double slope, double error, double? df, (double Lower, double Upper) interval) =>
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{method,-7} {slope,10:F6} {error,11:F6} {df,3} {interval.Lower,11:F6} {interval.Upper,11:F6}"));
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(rows,
+    new("Method", row => row.Method),
+    new("Slope", row => row.Slope),
+    new("Std. error", row => row.Error),
+    new("df", row => row.Degrees),
+    new("Lower 95%", row => row.Limits.Lower),
+    new("Upper 95%", row => row.Limits.Upper));

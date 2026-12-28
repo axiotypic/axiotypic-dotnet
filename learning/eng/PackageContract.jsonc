@@ -36,7 +36,6 @@
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
   // shows that a C# program needs no FSharp.Core, and that Learning does not bring in the Gaussian process packages.
   "commonGraph": [
-    "Axiotypic.Content",
     "Axiotypic.Learning",
     "Axiotypic.Numerics",
     "Axiotypic.Collections",
