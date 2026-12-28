@@ -4,7 +4,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 
-namespace Axiotypic.Numerics;
+namespace Axiotypic.Numerics.RandomNumbers;
 
 /// <summary>NumPy's four-word SeedSequence convention for a 128-bit integer and an optional child index.</summary>
 internal static class SeedSequence
