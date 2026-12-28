@@ -60,13 +60,7 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
                     if (group.Length == 1)
                     {
                         var column = group[0];
-                        var (center, remainder) = means[column];
-                        var x = features[row, column];
-                        var delta = (x - center) - remainder;
-                        // Opposite finite extremes can overflow before multiplication by a small slope.
-                        var slope = slopes[column];
-                        value = double.IsFinite(delta) ? slope * delta
-                            : 2 * (slope * ((0.5 * x - 0.5 * center) - 0.5 * remainder));
+                        value = ColumnEffect(column, features[row, column], slopes[column], means[column]);
                     }
                     else
                     {
@@ -89,7 +83,20 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         return baseline;
     }
 
-    private static double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
+    private double ColumnEffect(int column, double x, double slope, (double Center, double Remainder) mean)
+    {
+        var (center, remainder) = mean;
+        if (!double.IsNormal(slope) && predictor.Regression is { } model)
+        {
+            return RegressionContrast.SmallSlopeEffect(model, column, x, center, remainder).Center;
+        }
+
+        // Opposite finite extremes can overflow before multiplication by a small slope.
+        var delta = (x - center) - remainder;
+        return double.IsFinite(delta) ? slope * delta : 2 * (slope * ((0.5 * x - 0.5 * center) - 0.5 * remainder));
+    }
+
+    private double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
         ReadOnlySpan<double> slopes, ReadOnlySpan<(double Center, double Remainder)> means)
     {
         // Individual products can overflow even when the group's effect is small. Leave room for the
@@ -107,10 +114,18 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         var sum = new CompensatedTotal();
         // The product errors can themselves be large enough to hide the offset until they cancel.
         var errors = new CompensatedTotal();
+        // Keep tiny effects out of the common scaling so they survive cancellation of large terms.
+        var small = new CompensatedTotal();
         foreach (var column in columns)
         {
-            var slope = shift == 0 ? slopes[column] : Math.ScaleB(slopes[column], -shift);
             var (center, remainder) = means[column];
+            if (!double.IsNormal(slopes[column]) && predictor.Regression is { } model)
+            {
+                small.Add(RegressionContrast.SmallSlopeEffect(model, column, features[row, column], center, remainder));
+                continue;
+            }
+
+            var slope = shift == 0 ? slopes[column] : Math.ScaleB(slopes[column], -shift);
             // Subtracting first could lose the entire reference offset when another column cancels x.
             AddProduct(ref sum, ref errors, slope, features[row, column]);
             AddProduct(ref sum, ref errors, slope, -center);
@@ -118,7 +133,7 @@ internal sealed class LinearContributions(ShapPredictor predictor, FittedStandar
         }
 
         sum.Add(errors.DivideBy(1));
-        return Math.ScaleB(sum.DivideBy(1), shift);
+        return Math.ScaleB(sum.DivideBy(1), shift) + small.DivideBy(1);
     }
 
     private static void AddProduct(ref CompensatedTotal sum, ref CompensatedTotal errors, double slope, double value)

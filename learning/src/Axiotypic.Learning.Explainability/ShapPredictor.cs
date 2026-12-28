@@ -16,6 +16,7 @@ internal sealed class ShapPredictor
 
     internal ShapPredictor(IRegressionModel model)
     {
+        Regression = model;
         _predict = model.PredictInto;
         Width = model.FeatureCount;
         AcceptsMissing = model.AcceptsMissingFeatures;
@@ -36,6 +37,7 @@ internal sealed class ShapPredictor
         PositiveLabel = model.LabelRule.PositiveLabel;
     }
 
+    internal IRegressionModel? Regression { get; }
     internal int Width { get; }
     internal bool AcceptsMissing { get; }
     internal ShapOutput Output { get; }

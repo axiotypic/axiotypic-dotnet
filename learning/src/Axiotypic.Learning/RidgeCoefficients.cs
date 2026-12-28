@@ -106,6 +106,11 @@ internal sealed class RidgeCoefficients
     internal double Intercept => _coefficients[0];
     internal ReadOnlySpan<double> Slopes => _coefficients.AsSpan(1);
 
+    // Called only for a zero or subnormal slope. A fast solution keeps every nonzero slope
+    // as a normal double, so a true zero needs no deferred solve.
+    internal (ExactProductSum Numerator, ExactProductSum Denominator) SmallSlope(int column) =>
+        _fast is not null ? default : (_retry?.Value ?? this)._fractions![column + 1];
+
     internal static RidgeCoefficients FromConstant(RidgeColumns groups, ExactProductSum interceptNumerator,
         ExactProductSum denominator) =>
         FromGroupSlopes(groups, interceptNumerator, denominator, [], null, interceptResolved: true);

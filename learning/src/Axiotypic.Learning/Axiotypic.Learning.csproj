@@ -11,6 +11,8 @@
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
+    <!-- Linear explanations need the fitted slopes before they round to doubles. -->
+    <InternalsVisibleTo Include="Axiotypic.Learning.Explainability" />
     <!-- Frame plans use the same standardization and validation runs as tensor plans. -->
     <InternalsVisibleTo Include="Axiotypic.Learning.Modeling" />
     <!-- The exporter reads the unrounded state of the standardizer, and its tests make that state. -->
