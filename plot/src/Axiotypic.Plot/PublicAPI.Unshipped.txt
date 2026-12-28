@@ -1,8 +1,16 @@
 #nullable enable
+Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Column = 2 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Grid = 3 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Independent = 0 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Row = 1 -> Axiotypic.Plot.AxisSharing
 Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.PanelKeys.get -> System.Collections.Immutable.ImmutableArray<string!>
 Axiotypic.Plot.Figure.ReplaceLayer(string! panelKey, string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.Rows.get -> int
+Axiotypic.Plot.Figure.WithSharedLegend(bool shared = true) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithSharedX(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithSharedY(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!

@@ -90,7 +90,7 @@ public sealed class RegressionPermutationTests
         var design = new DesignMatrixBuilder().Intercept()
             .Continuous("x", [5000.2, 0.5, 0.7, 0.4, 0.3, 0.5]).Build();
         var spec = new RegressionSpec(design, Response.Poisson([50_003, 4, 5, 5, 4, 7]), Link.Log);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 720, 17, cancellationToken: token);
         Assert.True(test.IsExact);
         Assert.Equal(40, test.Extreme);
@@ -122,13 +122,14 @@ public sealed class RegressionPermutationTests
     [Fact]
     public void UndefinedResidualPermutationKeepsItsPositionAndBoundsTheTail()
     {
+        var token = TestContext.Current.CancellationToken;
         var design = new DesignMatrixBuilder().Continuous("x", [1d, 0, 0, 0])
             .Continuous("z", [0d, 1, 1, 0]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([0, 1, 0, 0]), Link.Identity);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z")), token).GetFitOrThrow();
         // The swap makes y identical to x. Both models then have zero residual variance.
         var test = RegressionPermutationTest.Compare(small, spec, 2, 17, [0, 0, 1, 2],
-            PermutationScheme.FreedmanLane, cancellationToken: TestContext.Current.CancellationToken);
+            PermutationScheme.FreedmanLane, cancellationToken: token);
         Assert.Equal(test.Statistic, test.Statistics[0]);
         Assert.True(double.IsNaN(test.Statistics[1]));
         Assert.Equal(1, test.Failed);
@@ -146,7 +147,7 @@ public sealed class RegressionPermutationTests
             .Continuous("z", [1d, 0, 0, 0, 1, 1]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([3, 1, 4, 2, 7, 8]), Link.Identity,
             Offset.Fixed([1d, 0, 1, 0, 2, -1]));
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z")), token).GetFitOrThrow();
         int[] blocks = [10, 11, 12, 10, 11, 12];
         Assert.Throws<ArgumentException>("blocks", () =>
             RegressionPermutationTest.Compare(small, spec, 8, 7, blocks, cancellationToken: token));
@@ -164,8 +165,8 @@ public sealed class RegressionPermutationTests
         var token = TestContext.Current.CancellationToken;
         var design = new DesignMatrixBuilder().Intercept().Continuous("g", [0d, 0, 0, 1, 1, 1]).Build();
         var spec = new RegressionSpec(design, Response.Bernoulli([0, 0, 0, 1, 1, 1]), Link.Logit);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("g"))).GetFitOrThrow();
-        Assert.IsType<Separated>(GeneralizedLinearModel.Fit(spec).Value);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("g")), token).GetFitOrThrow();
+        Assert.IsType<Separated>(GeneralizedLinearModel.Fit(spec, token).Value);
         var test = RegressionPermutationTest.Compare(small, spec, 720, 89, cancellationToken: token);
         Assert.Equal(6, test.Statistic, 11);
         Assert.Equal(72, test.Extreme);
@@ -185,7 +186,7 @@ public sealed class RegressionPermutationTests
         var spec = binomial
             ? new RegressionSpec(design, Response.Binomial(counts, [4, 8, 4, 8]), Link.Logit)
             : new RegressionSpec(design, Response.Poisson(counts), Link.Log, Offset.LogExposure([1d, 2, 1, 2]));
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("g"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("g")), token).GetFitOrThrow();
         Assert.Throws<ArgumentException>("blocks", () =>
             RegressionPermutationTest.Compare(small, spec, 4, 1, cancellationToken: token));
         var test = RegressionPermutationTest.Compare(small, spec, 4, 1, [1, 2, 1, 2], cancellationToken: token);
@@ -201,7 +202,7 @@ public sealed class RegressionPermutationTests
         var token = TestContext.Current.CancellationToken;
         var design = new DesignMatrixBuilder().Intercept().Continuous("x", [0d, 1, 2, 3, 4, 5, 6, 7]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([3, 1, 4, 2, 7, 8, 6, 5]), Link.Identity);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
         var a = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 1, cancellationToken: token);
         var b = RegressionPermutationTest.Compare(small, spec, 199, 8, maxDegreeOfParallelism: 3, cancellationToken: token);
         Assert.False(a.IsExact);
@@ -231,7 +232,7 @@ public sealed class RegressionPermutationTests
         // The first response alone gives the coefficient of z, which overflows when a swap puts 1e300 there.
         var design = new DesignMatrixBuilder().Continuous("x", [0d, 0, 1, 1]).Continuous("z", [1e-10, 0, 0, 0]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([0, 1e300, 1, 2]), Link.Identity);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("z")), token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 4, 17, [0, 0, 1, 1],
             maxDegreeOfParallelism: maxDegreeOfParallelism, cancellationToken: token);
         Assert.True(test.IsExact);
@@ -241,11 +242,12 @@ public sealed class RegressionPermutationTests
     [Fact]
     public void CancellationStopsATestThatIsRunning()
     {
+        var token = TestContext.Current.CancellationToken;
         var design = new DesignMatrixBuilder().Intercept()
             .Continuous("x", Enumerable.Range(0, 200).Select(i => (double)i).ToArray()).Build();
         var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, 200).Select(i => i % 7).ToArray()), Link.Log);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
-        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(token);
         source.CancelAfter(TimeSpan.FromMilliseconds(20));
         // Without cancellation this takes many seconds.
         var error = Assert.Throws<OperationCanceledException>(() =>

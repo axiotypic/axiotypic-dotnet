@@ -4,12 +4,54 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Axiotypic.Causal.Modeling;
 
 namespace Axiotypic.Causal.Plot;
 
 internal static class DiagramText
 {
-    internal static string Describe(Dag graph, ImmutableArray<DiagramNode> nodes, ImmutableArray<DiagramArrow> arrows, OpenTrail? trail)
+    internal static string Decision(AdjustmentCheck check)
+    {
+        var text = new StringBuilder(check.Rule).Append(check.Report.Passed ? " passed\n" : " failed\n");
+        foreach (var finding in check.Report.Diagnostics)
+        {
+            text.Append(finding.IsAdvisory ? "Advisory " : "Failure ").Append(finding.Code);
+            AppendVariables(text, finding.Variables);
+        }
+
+        return text.ToString();
+    }
+
+    internal static string Decision(ModelCheck check)
+    {
+        var text = new StringBuilder(check.Question is null ? "Mechanism check " : "Outcome model check ")
+            .Append(check.Result).Append('\n');
+        foreach (var finding in check.Diagnostics)
+        {
+            text.Append(finding.Severity).Append(' ').Append(finding.Code);
+            if (finding.SourceName is { } name)
+            {
+                text.Append(" (").Append(Escape(name)).Append(')');
+            }
+
+            AppendVariables(text, finding.Variables);
+        }
+
+        return text.ToString();
+    }
+
+    private static void AppendVariables(StringBuilder text, IReadOnlyList<Variable> variables)
+    {
+        foreach (var variable in variables)
+        {
+            text.Append(' ').Append(Escape(variable.Id));
+        }
+
+        text.Append('\n');
+    }
+
+    internal static string Describe(Dag graph, ImmutableArray<DiagramNode> nodes, ImmutableArray<DiagramArrow> arrows,
+        ImmutableArray<DiagramArrow> hidden, DiagramView view)
     {
         // Each ID can occur in many arrows. Escape it just once.
         var ids = nodes.ToDictionary(node => node.Variable, node => Escape(node.Variable.Id));
@@ -22,22 +64,51 @@ internal static class DiagramText
                 text.Append(" (").Append(Escape(node.Label)).Append(')');
             }
 
-            text.Append(node.Variable.IsLatent ? " [latent]\n" : " [observed]\n");
+            text.Append(node.Variable.IsLatent ? " [latent]" : " [observed]");
+            if (node.IsTreatment)
+            {
+                text.Append(" [treatment]");
+            }
+
+            if (node.IsOutcome)
+            {
+                text.Append(" [outcome]");
+            }
+
+            if (node.IsAdjusted)
+            {
+                text.Append(" [adjusted]");
+            }
+
+            text.Append('\n');
         }
 
         text.Append("Arrows\n");
-        foreach (var arrow in arrows)
+        AppendArrows(arrows);
+        if (view.Caption is not null)
         {
-            text.Append(ids[arrow.From]).Append(" -> ").Append(ids[arrow.To]).Append('\n');
+            text.Append(view.Caption).Append("\nHidden arrows\n");
+            AppendArrows(hidden);
         }
 
-        if (trail is not null)
+        text.Append(view.Decision);
+        var path = view.Path;
+        if (path.Count > 0)
         {
-            text.Append("Highlighted trail\n").Append(ids[trail.Variables[0]]);
-            for (int i = 1; i < trail.Variables.Count; i++)
+            if (view.PathCode is { } code)
             {
-                var previous = trail.Variables[i - 1];
-                var next = trail.Variables[i];
+                text.Append("Highlighted path (").Append(code).Append(")\n");
+            }
+            else
+            {
+                text.Append("Highlighted trail\n");
+            }
+
+            text.Append(ids[path[0]]);
+            for (int i = 1; i < path.Count; i++)
+            {
+                var previous = path[i - 1];
+                var next = path[i];
                 bool forward = graph.Children(previous).Contains(next);
                 text.Append(forward ? " -> " : " <- ").Append(ids[next]);
             }
@@ -46,6 +117,14 @@ internal static class DiagramText
         }
 
         return text.ToString();
+
+        void AppendArrows(ImmutableArray<DiagramArrow> routes)
+        {
+            foreach (var arrow in routes)
+            {
+                text.Append(ids[arrow.From]).Append(" -> ").Append(ids[arrow.To]).Append('\n');
+            }
+        }
     }
 
     // A summary or error can go to a terminal. An ID may contain controls even when its label is a single line.

@@ -6,7 +6,7 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Bayesian;
 
 /// <summary>A predictive score with contributions and diagnostics in held-out unit order.</summary>
-public sealed class PredictiveScore
+public sealed partial class PredictiveScore
 {
     // Recovering the full-data log mean from ELPD plus its penalty can lose all its digits after a refit.
     private readonly double[]? _logMeanLikelihood;
@@ -48,7 +48,7 @@ public sealed class PredictiveScore
     /// <param name="elpdByUnit">One finite log predictive density per refitted row number or group key.</param>
     /// <returns>A score with updated totals, standard error and diagnostics. The original score is unchanged.</returns>
     /// <remarks>
-    /// Fit without the entire unit and take the log of its mean likelihood under that fit. The caller runs the refits.
+    /// Fit without the entire unit and take the log of its mean likelihood under that fit. RefitFlagged does this for warnings.
     /// The result keeps the full-data log mean likelihood for the effective parameter count. Replaced units have
     /// <see cref="PointwiseScore.IsExactRefit"/> set, no Pareto k and no importance sampling warning.
     /// </remarks>

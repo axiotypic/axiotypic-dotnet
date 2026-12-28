@@ -4,8 +4,18 @@ A fitted model predicts 11.7 for one row. Its mean prediction for four reference
 difference goes to each input? In this example the first input adds 2.8 and the second adds 2.4. Together they
 account for the difference of 5.2.
 
-This draft library uses the fitted model to score rows. Reference the project from C# or F#. Both languages use the
-same API.
+Use the `Axiotypic.Learning.Explainability` package from C# or F#. It scores rows with the fitted model.
+It needs no Python runtime. You can explain a model that implements the Learning regression or binary classification
+interface without adding any adapters.
+
+```shell
+dotnet add package Axiotypic.Learning.Explainability
+```
+
+For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The Learning packages require CoreCLR
+in the browser.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
 
 ## Fit once and explain a new row
 
@@ -50,7 +60,9 @@ odds of the mean probability. Multiply contributions on the probability scale by
 ## Choose the comparison
 
 Use a nonempty reference matrix and one or more rows to explain. Both must have the columns the model expects,
-in the same order. Each reference row has equal weight. Changing the reference changes the question.
+in the same order. Each reference row has equal weight. Changing the reference changes the question. For example,
+use all applicants to compare a prediction with the applicant pool. Use applicants from one year to compare with
+that year. The same prediction can have different contributions in the two comparisons.
 
 For each subset of inputs, copy those inputs from the query into each reference row and average the predictions.
 The other values stay together in their original row. The empty subset gives the starting value. The full set gives
@@ -67,6 +79,18 @@ contributions per row. Each column must appear exactly once. Each group must con
 The method reads the caller's matrices and groups during the call. The result owns its values and column indices.
 A real missing value (`NaN`) goes through the model when it accepts missing features. Omitting an input always
 takes its value from the reference row.
+
+## Choose a method
+
+| Question | Method | Why |
+| --- | --- | --- |
+| Is the requested score additive in the inputs and the model supported below? | Linear | Get the exact values from the fitted slopes. |
+| Can you afford all subsets of the groups? | Exact | Include every interaction without sampling orders. |
+| Would enumeration exceed your time or memory budget? | Permutation | Fix the number of pairs and estimate the error from sampling orders. |
+
+For example, with 16 reference rows and one query, eight inputs need 4,081 scores for enumeration. Sampling eight
+pairs needs 1,809. Sampling 64 pairs needs 14,353, more work than enumeration. Check the [costs](#bound-the-work)
+before you choose the number of pairs.
 
 ## Use the slopes of an additive model
 
@@ -127,6 +151,11 @@ pair averages by the square root of the number of pairs. The two directions with
 With one pair the error is unknown, so `StandardErrors` and `GetStandardErrors(row)` are empty. They are also empty
 for the exact and linear methods. The error measures the effect of sampling orders alone. The fitted model, query
 and reference population stay fixed. A small error estimate cannot rule out an interaction the sample missed.
+
+Read the standard error in the same units as the contribution. On the probability scale, 0.002 means 0.2 percentage
+points. It estimates the typical variation across repeated samples of orders. It gives no bound on the error of
+this particular estimate. For more precision, increase the pair count. With independent pairs, four times as many
+pairs should roughly halve the standard error.
 
 The result records `ShapMethod.Permutation`, `Seed` and `PairCount`. Every query uses the same orders. To replay
 pair `i`, start with the input indices in ascending order and shuffle them with

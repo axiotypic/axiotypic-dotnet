@@ -63,10 +63,85 @@ public sealed class MappingTests
                 report.Diagnostics.Select(d => d.Code));
             Assert.All(report.Diagnostics, d => Assert.Equal(Link.Logit, d.Scale));
             var odds = report.Diagnostics[^1];
+            Assert.Equal([treatment, age, group, literal], odds.References.Select(r => r.Variable));
             Assert.Equal(10d, odds.References.Single(r => r.Variable == age).Value);
             Assert.Equal("B", odds.References.Single(r => r.Variable == group).Value);
         }
     }
+
+    [Fact]
+    public void LogitNamesTheTreatmentReferenceAndCenterEvenWithoutAnInteraction()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var age = builder.Observed("age");
+        var y = builder.Observed("y");
+        var graph = builder.Arrow(t, y).Arrow(age, y).Build();
+        var design = new DesignMatrixBuilder().Intercept()
+            .Categorical<char>("arm", ['A', 'B', 'A', 'B'], ['A', 'B'], Coding.Treatment('B'))
+            .Continuous<int>("age", [1, 2, 3, 4], Center.Mean).Build();
+        var spec = new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1, 1, 0], name: "y")), Link.Logit);
+        var check = graph.TotalEffect(t, y).CheckOutcome(spec, VariableMap.Create().Map(t, "arm"));
+
+        Assert.True(check.Passed);
+        var odds = Assert.Single(check.Diagnostics);
+        Assert.Equal(ModelCode.ConditionalOddsRatio, odds.Code);
+        Assert.Equal(Link.Logit, odds.Scale);
+        Assert.Equal("arm", odds.SourceName);
+        Assert.Equal('B', Assert.Single(odds.References, r => r.Variable == t).Value);
+        Assert.Equal(2.5, Assert.Single(odds.References, r => r.Variable == age).Value);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADeclaredLatentVariableGetsOneFindingEvenWhenAbsent(bool included)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var u = builder.Latent("u");
+        var y = builder.Observed("y");
+        var question = builder.Arrow(t, y).Build().TotalEffect(t, y);
+        var design = new DesignMatrixBuilder().Continuous<int>("t", [0, 1]);
+        if (included)
+        {
+            design.Continuous<int>("u", [1, 0]);
+        }
+
+        var spec = new RegressionSpec(design.Build(), Response.Gaussian(Series.Create([1d, 2], name: "y")), Link.Identity);
+        var check = question.AdjustFor(u).CheckOutcome(spec);
+        Assert.Equal(ModelResult.Fail, check.Result);
+        Assert.Null(check.Formula);
+        var latent = Assert.Single(check.Diagnostics, d => d.Code == ModelCode.LatentInput);
+        Assert.Equal([u], latent.Variables);
+        Assert.Equal(!included, check.Diagnostics.Any(d => d.Code == ModelCode.SetMismatch));
+    }
+
+    [Fact]
+    public void AnUnreadableInteractionReferenceStaysUnverifiedOnTheLogitScale()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var group = builder.Observed("group");
+        var y = builder.Observed("y");
+        var graph = builder.Arrow(t, y).Arrow(group, y).Build();
+        var a = new GroupKey(1);
+        var b = new GroupKey(2);
+        var design = new DesignMatrixBuilder().Intercept().Continuous<int>("t", [0, 1, 0, 1])
+            .Categorical<GroupKey>("group", [a, b, a, b], [a, b], Coding.Treatment(b)).Interaction("t", "group").Build();
+        var spec = new RegressionSpec(design, Response.Bernoulli(Series.Create([0, 1, 1, 0], name: "y")), Link.Logit);
+
+        var check = graph.TotalEffect(t, y).CheckOutcome(spec);
+        Assert.Equal(ModelResult.Unverified, check.Result);
+        Assert.Null(check.Formula);
+        var unsupported = Assert.Single(check.Diagnostics, d => d.Code == ModelCode.UnsupportedTerm);
+        Assert.Same(design.Schema.Interaction("t", "group"), unsupported.Term);
+        Assert.Equal([group], unsupported.Variables);
+        var odds = Assert.Single(check.Diagnostics, d => d.Code == ModelCode.ConditionalOddsRatio);
+        Assert.Same(t, Assert.Single(odds.References).Variable);
+    }
+
+    private readonly record struct GroupKey(int Id);
 
     [Fact]
     public void MapsAreOneToOneAndCheckedAgainstTheCurrentGraph()

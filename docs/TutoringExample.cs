@@ -60,7 +60,7 @@ internal sealed record TutoringExample(
         ];
         var off = schema.Transform(without);
         var on = schema.Transform(withTutoring);
-        var fit = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+        var fit = GeneralizedLinearModel.Fit(spec, cancellationToken).GetFitOrThrow();
         var untreated = fit.PredictMean(off);
         var treated = fit.PredictMean(on);
         var p0 = untreated.Average();

@@ -8,18 +8,14 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class ArrowRouting
 {
-    internal static ImmutableArray<DiagramArrow> Route(Dag graph, OpenTrail? trail,
+    internal static ImmutableArray<DiagramArrow> Route(Dag graph, IReadOnlyList<Variable> path,
         List<LayeredLayout.Layer> layers, Dictionary<Variable, int> ranks, Dictionary<Variable, DiagramNode> nodes,
         double pageWidth, double em)
     {
         HashSet<(Variable, Variable)> highlighted = [];
-        if (trail is not null)
+        for (int i = 1; i < path.Count; i++)
         {
-            var path = trail.Variables;
-            for (int i = 1; i < path.Count; i++)
-            {
-                highlighted.Add((path[i - 1], path[i]));
-            }
+            highlighted.Add((path[i - 1], path[i]));
         }
 
         // Reserve a side lane only across the layers an arrow skips. Disjoint spans can reuse it.

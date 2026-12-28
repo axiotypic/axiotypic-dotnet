@@ -169,6 +169,24 @@ let private createReplication original =
     run.Record(MethodOutcome.Blocked(bound, "nuts", "StreamOverlap"))
     run.Finish()
 
+[<Fact>]
+let ``A replay compares its numbers with those of the record`` () =
+    let original = createRecord (createPlan ())
+    let data, _ = List.head (studies ())
+    let bound = original.Plan.Bind(data, RunRequest.Replay original)
+    let run = bound.StartRun()
+
+    let effect = ReportedEffect.Create("B-A-at-12", EstimateKind.MaximumLikelihood, 1.239, 0.95, -0.452, 2.930)
+
+    run.Record(MethodOutcome.Succeeded(bound, "wald", [| effect |]))
+    let replay = run.Finish()
+
+    for comparison in [ ReplayComparison.Compare(original, replay); ReplayComparison.Compare(original, replay, 1e-9) ] do
+        Assert.Equal<ReplayResult list>(
+            [ ReplayResult.Match; ReplayResult.Inconclusive ],
+            [ for m in comparison.Methods -> m.Result ]
+        )
+
 let private saveRecord (record: RunRecord) =
     use stream = new MemoryStream()
     record.Save stream

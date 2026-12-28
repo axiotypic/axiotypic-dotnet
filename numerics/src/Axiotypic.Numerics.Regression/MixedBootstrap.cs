@@ -15,7 +15,7 @@ public sealed partial class ParametricBootstrapTest
     /// Each replicate generates fresh random effects from the reduced covariance, then one shared
     /// response for the two refits. If the Gaussian population means or the offsets are so large that rounding could change the
     /// test, it first fits each model again, to the observed response less both. That does not change the ratio.
-    /// See Davison and Hinkley (1997), chapter 4.
+    /// See section 5 of <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>.
     /// </remarks>
     // The other overload compares fixed-effect fits. No fit is of both types, so a call can match only one of them.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters

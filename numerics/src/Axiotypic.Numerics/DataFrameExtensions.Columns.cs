@@ -147,26 +147,13 @@ public static partial class DataFrameExtensions
     {
         for (var i = 0; i < schema.Fields.Count; i++)
         {
-            var field = schema.Fields[i];
-            if (!index.TryFind(field.Name, out var match))
+            if (index.Find(schema.Fields[i], out var position) is { } issue)
             {
-                report(new(FrameIssueCode.Missing, field.Name, field.ItemType));
+                report(issue);
             }
-            else if (match.Second is not null)
+            else if (columns is not null)
             {
-                report(new(FrameIssueCode.Ambiguous, field.Name, field.ItemType, match.First, match.Second));
-            }
-            else
-            {
-                var series = index[match.First].Series;
-                if (series.ItemType != field.ItemType || !field.Accepts(series))
-                {
-                    report(new(FrameIssueCode.WrongType, field.Name, field.ItemType, match.First, actualType: series.ItemType));
-                }
-                else if (columns is not null)
-                {
-                    columns[i] = series;
-                }
+                columns[i] = index[position].Series;
             }
         }
 

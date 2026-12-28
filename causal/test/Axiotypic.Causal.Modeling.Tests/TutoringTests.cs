@@ -39,10 +39,11 @@ public sealed class TutoringTests
         Check(Formula.Intercept + s + m, [ModelCode.TreatmentAbsent], [tutoring]);
 
         var spec = Formula.Bernoulli("passed").On(Formula.Intercept + t + s + r).Bind(students);
-        var check = question.AdjustFor(prior).CheckOutcome(spec);
-        Assert.Equal([reply], Assert.Single(check.Diagnostics, d => d.Code == ModelCode.SetMismatch).Variables);
+        var check = question.AdjustFor(prior, practice).CheckOutcome(spec);
+        Assert.Equal([practice, reply], Assert.Single(check.Diagnostics, d => d.Code == ModelCode.SetMismatch).Variables);
         var collider = Assert.Single(check.Diagnostics, d => d.Code == ModelCode.OpenedCollider);
         Assert.Equal([tutoring, reply, passed], collider.Adjustment!.Path);
+        Assert.Equal([(tutoring, reply), (passed, reply)], collider.Adjustment.Arrows);
         Assert.Null(check.Formula);
         Assert.False(graph.CheckMechanism(passed, spec, mode: MechanismMode.Review).Passed);
 

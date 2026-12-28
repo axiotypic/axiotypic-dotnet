@@ -2,14 +2,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#load "../BuildModeling.fsx"
+#load "../Build.fsx"
 #load "../References.fsx"
-#I "../bin"
-#r "System.Numerics.Tensors.dll"
-#r "Axiotypic.Collections.dll"
-#r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Causal.Modeling.dll"
 
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
