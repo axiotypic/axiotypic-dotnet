@@ -32,11 +32,7 @@ public sealed class PlotScale
         _start = start;
         _end = end;
         _utc = kind == ScaleKind.Utc;
-        if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
-        {
-            _nonlinear = new(domain, kind);
-            return;
-        }
+        _nonlinear = kind is ScaleKind.Log10 or ScaleKind.SquareRoot ? new(domain, kind) : null;
 
         var (first, last) = (domain.Start.ToShort(), domain.End.ToShort());
         _doubles = first.Double is { } firstDouble && last.Double is { } lastDouble
@@ -189,8 +185,12 @@ public sealed class PlotScale
         return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
     }
 
-    /// <summary>Gets the exact limits for clipping before projection, even when the axis is reversed.</summary>
+    /// <summary>Gets the exact limits, even when the axis is reversed.</summary>
     internal PreparedDomain Domain => _domain;
+
+    /// <summary>Gets the limits as <see cref="ToCut"/> returns them.</summary>
+    internal (ExactNumber Start, ExactNumber End) CutLimits =>
+        _nonlinear is null ? (_domain.Start, _domain.End) : (ExactNumber.FromInteger(0), ExactNumber.FromInteger(1));
 
     /// <summary>Gets the position of zero, or null when the limits exclude it.</summary>
     internal double? ZeroPosition =>
@@ -201,6 +201,18 @@ public sealed class PlotScale
     {
         return PositionAt(_nonlinear?.Share(value) ?? value.ToShare(_domain.Start, _width));
     }
+
+    /// <summary>Returns the coordinate in which to cut a line or the edge of a band at the limits.</summary>
+    /// <remarks>
+    /// The mark is straight on the page, so the coordinate must be in proportion to the position. On a nonlinear axis it is the
+    /// share of the axis. Cutting in data units there would change the slope of the part that is left. On every other axis it is the
+    /// value itself, which is not rounded.
+    /// </remarks>
+    internal ExactNumber ToCut(ExactNumber value) => _nonlinear?.ExactShare(value) ?? value;
+
+    /// <summary>Returns the position of a coordinate from <see cref="ToCut"/>.</summary>
+    internal double PositionOfCut(ExactNumber coordinate) =>
+        PositionAt(_nonlinear is null ? coordinate.ToShare(_domain.Start, _width) : coordinate.ToDouble());
 
     /// <summary>Returns the position of a share of the axis. The marks, the ticks and the labels all use this.</summary>
     internal double PositionAt(double share)
@@ -238,10 +250,12 @@ public sealed class PlotScale
         if (_doubles is { } doubles && value.Double is { } number)
         {
             side = doubles.SideOf(number);
-            return DoublePair.Subtract(number, doubles.Start).TryDivide(doubles.Width, out share);
+            return _nonlinear is null
+                ? DoublePair.Subtract(number, doubles.Start).TryDivide(doubles.Width, out share)
+                : _nonlinear.TryShare(number, out share);
         }
 
-        if (_counts is { } counts && value.Trillionths is { } count)
+        if (_nonlinear is null && _counts is { } counts && value.Trillionths is { } count)
         {
             side = counts.SideOf(count);
             return DoublePair.FromInteger(count - counts.Start).TryDivide(counts.Width, out share);
@@ -252,20 +266,21 @@ public sealed class PlotScale
     }
 
     /// <summary>Narrows the part of a line that is inside the domain.</summary>
-    /// <param name="from">The value at the start of the line.</param>
-    /// <param name="to">The value at the end of the line.</param>
+    /// <param name="from">The start of the line, as <see cref="ToCut"/> returns it.</param>
+    /// <param name="to">The end of the line, in the same form.</param>
     /// <param name="start">Where the part starts, as a share of the line. It can only grow.</param>
     /// <param name="end">Where the part ends. It can only shrink.</param>
     /// <returns>False when nothing is left.</returns>
     internal bool TryNarrow(ExactNumber from, ExactNumber to, ref ExactNumber start, ref ExactNumber end)
     {
+        var (first, last) = CutLimits;
         var change = to - from;
         if (change.IsZero)
         {
-            return SideOf(from) == 0;
+            return from.CompareTo(first) >= 0 && from.CompareTo(last) <= 0;
         }
 
-        var (enter, leave) = ((_domain.Start - from) / change, (_domain.End - from) / change);
+        var (enter, leave) = ((first - from) / change, (last - from) / change);
         if (change.Sign < 0)
         {
             (enter, leave) = (leave, enter);

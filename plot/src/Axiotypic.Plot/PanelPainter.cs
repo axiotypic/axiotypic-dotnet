@@ -513,7 +513,7 @@ internal static partial class PanelPainter
                 }
                 else if (!from.IsBeyondTheSameLimitAs(to))
                 {
-                    var (start, end) = (Read(layer, row - 1), Read(layer, row));
+                    var (start, end) = (ReadCut(layer, row - 1, x, y), ReadCut(layer, row, x, y));
                     if (TryCut(ref start, ref end))
                     {
                         Join(Place(start), Place(end), start == end);
@@ -556,7 +556,7 @@ internal static partial class PanelPainter
 
         PointD Place(ExactPlace place)
         {
-            return new(x.ToPosition(place.X), y.ToPosition(place.Y));
+            return new(x.PositionOfCut(place.X), y.PositionOfCut(place.Y));
         }
 
         // Follows Liang and Barsky, https://doi.org/10.1145/357332.357333.
@@ -582,6 +582,12 @@ internal static partial class PanelPainter
     {
         // Preparation puts x first and y second.
         return new(layer.Channels[0].ReadExact(row), layer.Channels[1].ReadExact(row));
+    }
+
+    private static ExactPlace ReadCut(PreparedLayer layer, int row, PlotScale x, PlotScale y)
+    {
+        var (left, top) = Read(layer, row);
+        return new(x.ToCut(left), y.ToCut(top));
     }
 
     private static Path2D MakePolygon(ReadOnlySpan<PointD> corners)
