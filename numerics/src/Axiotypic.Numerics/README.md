@@ -405,12 +405,16 @@ can use the full decimal range. It also works for types such as `string` and `bo
 hold it, such as `NaInt<long>` for an `int`.
 
 ```csharp
+using Axiotypic.Numerics;
+
 bool accepted = NaInt<int>.TryFromValue(int.MaxValue, out var value); // false
 int? input = null;
 NaInt<int> missing = input; // NA
 ```
 
 ```fsharp
+open Axiotypic.Numerics
+
 let accepted, value = NaInt<int>.TryFromValue System.Int32.MaxValue // false
 let missing: NaInt<int> = NaInt<int>.op_Implicit (System.Nullable<int>()) // NA
 ```

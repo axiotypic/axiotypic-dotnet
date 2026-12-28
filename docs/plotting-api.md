@@ -45,6 +45,7 @@ figure.Layout(new SizeD(1200, 800), style).WriteSvg(report);
 open System
 open Axiotypic
 open Axiotypic.Drawing
+open Axiotypic.DataFrames
 open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp

@@ -210,6 +210,9 @@ you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of 
 `Console.WriteLine` shows a frame, a series or the result of `Describe` as a table:
 
 ```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Numerics; // for NaFloat
+
 var dose = Series.Create<NaFloat<double>>([1234.5678, NaFloat<double>.Na, 0.5], name: "dose");
 var site = Series.Create(["north", "south", "south"], name: "site");
 var trial = new DataFrame("trial") { dose, site };
