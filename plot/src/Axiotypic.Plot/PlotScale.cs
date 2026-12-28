@@ -110,6 +110,22 @@ public sealed class PlotScale
         var reader = NumberReader.Find<T>() ?? throw new NotSupportedException($"No scale conversion to {typeof(T).Name}.");
         var origin = ExactNumber.FromDouble(_start);
         var share = (ExactNumber.FromDouble(position) - origin) / (ExactNumber.FromDouble(_end) - origin);
+        if (share.Sign < 0 && _nonlinear is { IsSquareRoot: true })
+        {
+            // Compare in page units. Converting the rounded position of zero back to a fraction can
+            // otherwise put it just outside the valid branch of the square root.
+            var zero = ToPosition(ExactNumber.FromInteger(0));
+            if (position == zero)
+            {
+                return T.Zero;
+            }
+
+            if (_start < _end ? position < zero : position > zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(position), "This position would require a negative square root.");
+            }
+        }
+
         var result = reader.FromExact(_nonlinear?.Invert(share) ?? _domain.Start + (share * _width));
         return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
     }

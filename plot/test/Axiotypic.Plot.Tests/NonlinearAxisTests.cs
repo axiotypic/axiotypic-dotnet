@@ -228,6 +228,58 @@ public class NonlinearAxisTests
     }
 
     [Fact]
+    public void InvertingAPositionJustInsideTheLargestFiniteLimitStaysInRange()
+    {
+        var domain = new PreparedDomain(ExactNumber.FromInteger(1), ExactNumber.FromDouble(double.MaxValue));
+        foreach (var kind in new[] { ScaleKind.Log10, ScaleKind.SquareRoot })
+        {
+            var scale = new PlotScale(domain, 100, 0, kind);
+            Assert.Equal(double.MaxValue, scale.FromPosition<double>(1e-20));
+            Assert.Throws<OverflowException>(() => scale.FromPosition<double>(-1));
+        }
+    }
+
+    [Fact]
+    public void SquareRootInversePreservesHalfwayTiesBeforeConvertingToAnInteger()
+    {
+        // The midpoint of both scales is exactly 4.5, even though the endpoint roots are irrational.
+        foreach (var (low, high) in new[] { (0, 18), (2, 8) })
+        {
+            var domain = new PreparedDomain(ExactNumber.FromInteger(low), ExactNumber.FromInteger(high));
+            var scale = new PlotScale(domain, 100, 0, ScaleKind.SquareRoot);
+            Assert.Equal(4, scale.FromPosition<int>(50));
+            Assert.Equal(4.5m, scale.FromPosition<decimal>(50));
+            Assert.Equal(50, scale.ToPosition(4.5m));
+        }
+    }
+
+    [Theory]
+    [InlineData(3, 12)]
+    [InlineData(3, 5)]
+    public void SquareRootInverseAcceptsTheProjectedZeroAndRejectsPositionsBelowIt(int low, int high)
+    {
+        var domain = new PreparedDomain(ExactNumber.FromInteger(low), ExactNumber.FromInteger(high));
+        foreach (var (start, end) in new[] { (0, 1), (100, 20) })
+        {
+            var scale = new PlotScale(domain, start, end, ScaleKind.SquareRoot);
+            var zero = scale.ToPosition(0);
+            Assert.Equal(0, scale.FromPosition<double>(zero));
+            var outside = start < end ? Math.BitDecrement(zero) : Math.BitIncrement(zero);
+            Assert.Throws<ArgumentOutOfRangeException>("position", () => scale.FromPosition<double>(outside));
+        }
+    }
+
+    [Fact]
+    public void ASmallSquareRootAxisCanUseWholeNumberLabelsAtItsEnds()
+    {
+        var panel = Panel.Create().WithX(Axis.SquareRoot(new Range<int>(0, 1)));
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(60, 100), new FixedTextMeasurer(), out var faults);
+        Assert.Empty(faults);
+        Assert.NotNull(layout);
+        Assert.Equal(["0", "1"], layout.Labels.Select(label => label.Text));
+    }
+
+    [Fact]
     public void SquareRootTicksUseOriginalUnitsAndLostPositionsRaiseWarnings()
     {
         var domain = new PreparedDomain(ExactNumber.FromInteger(0), ExactNumber.FromInteger(9));

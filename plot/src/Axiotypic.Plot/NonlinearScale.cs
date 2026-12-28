@@ -7,25 +7,23 @@ namespace Axiotypic.Plot;
 internal sealed class NonlinearScale
 {
     private readonly PreparedDomain _domain;
-    private readonly ExactNumber _width;
     private readonly ExactNumber? _decades;
-    private readonly ExactNumber _firstRoot;
-    private readonly ExactNumber _rootSum;
+    private readonly ExactNumber _rootChange;
 
     public NonlinearScale(PreparedDomain domain, ScaleKind kind)
     {
         _domain = domain;
-        _width = domain.End - domain.Start;
         if (kind == ScaleKind.Log10)
         {
             _decades = LogRatio(domain.End, domain.Start);
         }
-        else
+        else if (!domain.Start.IsZero)
         {
-            _firstRoot = Root(domain.Start);
-            _rootSum = _firstRoot + Root(domain.End);
+            _rootChange = RelativeRootChange(domain.End);
         }
     }
+
+    public bool IsSquareRoot => _decades is null;
 
     public double Share(ExactNumber value)
     {
@@ -46,9 +44,9 @@ internal sealed class NonlinearScale
         }
 
         ArgumentOutOfRangeException.ThrowIfNegative(value.Sign, nameof(value));
-
-        // Rationalize both differences of roots before rounding. Even adjacent integers can have the same rounded root.
-        return (((value - start) * _rootSum) / (_width * (Root(value) + _firstRoot))).ToDouble();
+        return start.IsZero
+            ? Root(value / end).ToDouble()
+            : (RelativeRootChange(value) / _rootChange).ToDouble();
     }
 
     public ExactNumber Invert(ExactNumber share)
@@ -59,9 +57,14 @@ internal sealed class NonlinearScale
             return share.IsZero ? _domain.Start : _domain.End;
         }
 
+        // Measure from the nearer endpoint so an interior position cannot round past the largest
+        // finite limit when the logarithm or root of that limit is only approximate.
+        var fromEnd = (share + share).CompareTo(one) > 0;
+        var distance = fromEnd ? share - one : share;
+        var origin = fromEnd ? _domain.End : _domain.Start;
         if (_decades is { } decades)
         {
-            var power = share * decades;
+            var power = distance * decades;
             var exponent = power.ToDouble();
             if (Math.Abs(exponent) < 0.1)
             {
@@ -69,28 +72,34 @@ internal sealed class NonlinearScale
                 var change = Math.Abs(exponent) < 1e-9
                     ? power / ExactNumber.FromDouble(2 / Math.Log(10))
                     : ExactNumber.FromDouble(Math.Tanh(exponent * Math.Log(10) / 2));
-                return _domain.Start * (one + change) / (one - change);
+                return origin * (one + change) / (one - change);
             }
 
             // Keep powers of ten exact across the full domain. Bound the work for arbitrary off-page positions.
-            if (exponent < -1024 || exponent > decades.ToDouble() + 1024)
+            if (fromEnd ? exponent > 1024 : exponent < -1024)
             {
                 throw new OverflowException("The position extrapolates too far beyond the logarithmic axis.");
             }
 
             var whole = checked((int)Math.Floor(exponent));
-            return _domain.Start * ExactNumber.PowerOfTen(whole) * ExactNumber.FromDouble(Math.Pow(10, exponent - whole));
+            return origin * ExactNumber.PowerOfTen(whole) * ExactNumber.FromDouble(Math.Pow(10, exponent - whole));
         }
 
-        var changeInRoot = share * _width / _rootSum;
-        var root = _firstRoot + changeInRoot;
-        if (root.Sign < 0)
+        if (_domain.Start.IsZero)
         {
-            throw new ArgumentOutOfRangeException(nameof(share), "This position would require a negative square root.");
+            return _domain.End * share * share;
         }
 
-        return share.Sign < 0 ? root * root : _domain.Start + (changeInRoot * (root + _firstRoot));
+        // Express the change in roots relative to the chosen endpoint.
+        var step = fromEnd ? _rootChange / (one + _rootChange) : _rootChange;
+        var ratio = one + (distance * step);
+        return origin * ratio * ratio;
     }
+
+    // Rationalize sqrt(value / start) - 1 before rounding. This keeps adjacent large integers apart
+    // and avoids rounding two irrational roots separately when their ratio is exact.
+    private ExactNumber RelativeRootChange(ExactNumber value) =>
+        (value - _domain.Start) / (_domain.Start + Root(value * _domain.Start));
 
     // Scale by an even power of ten when the value itself is outside the normal range of a double.
     internal static ExactNumber Root(ExactNumber value)

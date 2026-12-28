@@ -82,8 +82,11 @@ internal static partial class Ticks
     {
         if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
         {
+            // Recompute the coarsest step as well. Keeping the outer labels from a denser set
+            // can retain decimal places that only its interior values needed.
+            var coarse = ChooseNonlinear(domain, 1, kind);
             var ticks = ChooseNonlinear(domain, SparseIntervals, kind);
-            return [[ticks[0], ticks[^1]], ticks];
+            return [coarse, [ticks[0], ticks[^1]], ticks];
         }
 
         var width = domain.End - domain.Start;
