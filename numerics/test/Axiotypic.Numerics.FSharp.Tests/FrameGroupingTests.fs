@@ -49,6 +49,15 @@ let ``group before omitting missing durations to keep every participant`` () =
     Assert.True(Double.IsNaN(emptyB.Column<float>("mean_hours")[1]))
 
 [<Fact>]
+let ``character keys support counting but numeric operations require a numeric column`` () =
+    let code = Col.Named<char>("code")
+    let data = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| 'A'; 'C'; 'A' |], "code"))
+    let counts = data |> Frame.groupByColumns [ code ] |> Frame.summarize [ Rows.Count() ]
+    Assert.Equal<int>([| 2; 1 |], counts.Column<int>("count"))
+    Assert.Throws<ArgumentException>("column", fun () -> code.Mean() |> ignore) |> ignore
+    Assert.Throws<ArgumentException>("column", fun () -> code.ConvertChecked(hours) |> ignore) |> ignore
+
+[<Fact>]
 let ``a selection of duplicate rows also selects source identifiers`` () =
     let data = attendance [| 0.; 2.; 2.; 0.; nan |] |> Frame.withColumn (site.Trim())
     let groups = data |> Frame.groupByColumns [ site; hours ]

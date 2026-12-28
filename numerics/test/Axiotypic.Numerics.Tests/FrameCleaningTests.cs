@@ -6,6 +6,42 @@ namespace Axiotypic.Numerics;
 public sealed class FrameCleaningTests
 {
     [Fact]
+    public void RecodingAPresentValueKeepsTheMissingLabelSeparateFromZero()
+    {
+        static double Normalize(double value) => double.IsNaN(value) ? 0 : value;
+        var comparer = EqualityComparer<double>.Create(
+            (x, y) => Normalize(x) == Normalize(y), x => Normalize(x).GetHashCode());
+        var levels = CategorySet.Create(new HashSet<double>([0, 1], comparer));
+        var source = Series.Create([double.NaN, 0.0, 1, double.NaN], "code", levels);
+        source.ValueLabels.Add(double.NaN, "Not recorded");
+        source.ValueLabels.Add(0, "None");
+        source.ValueLabels.Add(1, "Some");
+        var code = Col.Named<double>("code");
+
+        var clean = DataFrame.Create(source).WithColumn(code.Recode(new Dictionary<double, double> { [1] = 2 }));
+        var result = Assert.IsType<ReadOnlySeries<double>>(clean[0]);
+        Assert.Equal([double.NaN, 0.0, 2, double.NaN], result.ToArray());
+        Assert.Equal("Not recorded", result.ValueLabels[double.NaN]);
+        Assert.Equal("None", result.ValueLabels[0.0]);
+        Assert.Equal("Some", result.ValueLabels[2.0]);
+        Assert.Equal(2, clean.Profile()[0].DistinctCount);
+        Assert.Equal([2, 1, 1], clean.GroupByColumns(code).Summarize(Rows.Count()).Column<int>("count").ToArray());
+    }
+
+    [Fact]
+    public void NumericConversionsRejectCharacterColumnsInEitherDirection()
+    {
+        var code = Col.Named<char>("code");
+        var number = Col.Named<int>("number");
+        var fee = Col.Named<NaValue<decimal>>("fee");
+
+        Assert.Throws<ArgumentException>("column", () => code.ConvertChecked(number));
+        Assert.Throws<ArgumentException>("destination", () => number.ConvertChecked(code));
+        Assert.Throws<ArgumentException>("column", () => code.ConvertChecked(fee));
+        Assert.Throws<ArgumentException>("destination", () => fee.ConvertChecked(code));
+    }
+
+    [Fact]
     public void TrimAndRecodeTranslateUnusedLevelsAndLabelsInOrderWithoutMutatingTheSource()
     {
         var site = Col.Named<string>("site");

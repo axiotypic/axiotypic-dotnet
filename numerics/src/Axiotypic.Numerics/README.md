@@ -2295,6 +2295,8 @@ The default names are `count`, `hours_present` and `hours_mean`. Use `As` to giv
 
 For `decimal` and `NaValue<decimal>` inputs, the result is `NaValue<decimal>`. The calculation uses the ordinary
 decimal mean's rounding and throws on overflow. Other numbers give a `double` with NaN for a missing mean.
+`Mean` and `ConvertChecked` require numeric types. A `char` column can serve as a group key. To work with
+its UTF-16 code units as numbers, use an explicit calculation such as `code.Map("unit", c => (int)c)`.
 
 `GroupByColumns` records membership once. Reuse it for more summaries or apply a group's `RowSelection` to
 another array in the same row order. Keep the original values and metadata stable while using the groups.
@@ -2320,7 +2322,8 @@ var report = clean
 ```
 
 `Trim` and `Recode` leave missing values alone. They translate category keys and value labels, including unused
-levels. A merged level keeps its first position. Merging two labeled keys raises an error. `Recode` copies
+levels. A merged level keeps its first position. Merging two labeled keys raises an error. A missing value
+keeps its own label even when a category comparer treats it as equal to a present value. `Recode` copies
 the mapping and applies each replacement once. `FillMissing` requires a present value and, for categories,
 a declared level. `ConvertChecked` can round or truncate. It rejects overflow and a missing value the target
 cannot store. The converted column has no categories or labels.

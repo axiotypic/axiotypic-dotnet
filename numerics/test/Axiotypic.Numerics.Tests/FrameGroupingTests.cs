@@ -6,6 +6,33 @@ namespace Axiotypic.Numerics;
 public sealed class FrameGroupingTests
 {
     [Fact]
+    public void DifferentKeysThatSortEquallyStayTiedUntilTheNextSortColumn()
+    {
+        // The levels distinguish decimal scales, but the numeric order compares 1 and 1.0 as equal.
+        var byScale = EqualityComparer<decimal>.Create(
+            (x, y) => x == y && x.Scale == y.Scale, x => HashCode.Combine(x, x.Scale));
+        var levels = CategorySet.Create(new HashSet<decimal>([1m, 1.0m, 2m], byScale));
+        var key = Col.Named<decimal>("code");
+        var id = Col.Named<int>("id");
+        var frame = DataFrame.Create(Series.Create([1m, 2m, 1.0m, 1m], "code", levels),
+            Series.Create([4, 1, 3, 2], "id"));
+
+        Assert.Equal(3, frame.GroupByColumns(key).Count);
+        var ascending = frame.SortRows(key.Ascending(MissingPlacement.Last));
+        Assert.Equal([4, 3, 2, 1], ascending.Column(id).ToArray());
+        var descending = frame.SortRows(key.Descending(MissingPlacement.First), id.Ascending(MissingPlacement.Last));
+        Assert.Equal([1, 2, 3, 4], descending.Column(id).ToArray());
+    }
+
+    [Fact]
+    public void CharacterCodesAreNotNumericMeasurements()
+    {
+        var code = Col.Named<char>("code");
+        Assert.Throws<ArgumentException>("column", () => code.Mean());
+        Assert.Throws<ArgumentException>("column", () => code.Mean(Missing.Omit));
+    }
+
+    [Fact]
     public void ProfilesCountOnlyDistinctPresentValuesAndUseTheCategoryComparer()
     {
         var levels = CategorySet.Create(new SortedSet<string>(["A", "B", "unused"], StringComparer.OrdinalIgnoreCase));

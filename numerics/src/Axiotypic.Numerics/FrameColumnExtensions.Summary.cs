@@ -31,6 +31,7 @@ public static partial class FrameColumnExtensions
     }
 
     /// <summary>Computes a mean that is missing if any group member is missing.</summary>
+    /// <exception cref="ArgumentException">The column is not numeric.</exception>
     public static GroupSummary Mean<T>(this ColumnRef<T> column) where T : struct, INumberBase<T> =>
         column.Mean(Missing.Propagate);
 
@@ -40,10 +41,11 @@ public static partial class FrameColumnExtensions
     /// <summary>Computes the grouped arithmetic mean. Decimal inputs return NA-aware decimals. Other numbers return doubles.</summary>
     /// <remarks>Missing values propagate unless explicitly omitted. A group with no present values returns NA or NaN.
     /// Category codes are rejected. Decimal overflow throws.</remarks>
+    /// <exception cref="ArgumentException">The column is not numeric.</exception>
     public static GroupSummary Mean<T>(this ColumnRef<T> column, Missing missing)
         where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(column);
+        RequireNumeric(column, nameof(column));
         if (typeof(T) == typeof(decimal))
         {
             return DecimalMean<decimal>((ColumnRef<decimal>)(object)column, missing, static x => x);

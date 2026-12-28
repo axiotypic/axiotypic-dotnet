@@ -82,34 +82,47 @@ public static partial class FrameColumnExtensions
     /// <summary>Converts numbers to the destination column's type with checked numeric conversion.</summary>
     /// <remarks>Missing inputs require a destination that represents missing values. Numeric conversion can round
     /// or truncate. The new column has no categories or labels.</remarks>
+    /// <exception cref="ArgumentException">Either column is not numeric.</exception>
     public static ColumnExpression ConvertChecked<T, TResult>(this ColumnRef<T> column, ColumnRef<TResult> destination)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {
-        ArgumentNullException.ThrowIfNull(column);
-        ArgumentNullException.ThrowIfNull(destination);
+        RequireNumeric(column, nameof(column));
+        RequireNumeric(destination, nameof(destination));
         return column.Map(destination.Name, static value => ConvertNumber<T, TResult>(value));
     }
 
     /// <summary>Converts present numbers to decimals with overflow checking and preserves missing values as NA.</summary>
+    /// <exception cref="ArgumentException">The source column is not numeric.</exception>
     public static ColumnExpression ConvertChecked<T>(this ColumnRef<T> column, ColumnRef<NaValue<decimal>> destination)
         where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(column);
+        RequireNumeric(column, nameof(column));
         ArgumentNullException.ThrowIfNull(destination);
         return column.Map<NaValue<decimal>>(destination.Name, static value =>
             CategorySet.IsMissing(value) ? NaValue<decimal>.Na : ConvertNumber<T, decimal>(value));
     }
 
     /// <summary>Converts present decimals and preserves NA if the numeric destination supports it.</summary>
+    /// <exception cref="ArgumentException">The destination column is not numeric.</exception>
     public static ColumnExpression ConvertChecked<TResult>(this ColumnRef<NaValue<decimal>> column, ColumnRef<TResult> destination)
         where TResult : struct, INumberBase<TResult>
     {
         ArgumentNullException.ThrowIfNull(column);
-        ArgumentNullException.ThrowIfNull(destination);
+        RequireNumeric(destination, nameof(destination));
         return column.Map(destination.Name, static value => value.HasValue
             ? ConvertNumber<decimal, TResult>(value.Value)
             : NumericsNumberHelper.GetMissing<TResult>("The input"));
+    }
+
+    private static void RequireNumeric(ColumnRef column, string parameterName)
+    {
+        ArgumentNullException.ThrowIfNull(column, parameterName);
+        // Char implements INumberBase<char>, but a character series holds text.
+        if (!Series.IsNumericType(column.ItemType))
+        {
+            throw new ArgumentException($"Column '{column.Name}' must have a numeric element type.", parameterName);
+        }
     }
 
     private static TResult ConvertNumber<T, TResult>(T value)
@@ -166,7 +179,8 @@ public static partial class FrameColumnExtensions
                 foreach (var pair in source.ValueLabels)
                 {
                     var key = TranslateKey(pair.Value);
-                    if (!seen.TryAdd(key, mapped.Count))
+                    // A missing value keeps its own label even if the category comparer equates it with zero.
+                    if (!CategorySet.IsMissing(key) && !seen.TryAdd(key, mapped.Count))
                     {
                         throw new InvalidOperationException($"The transformation of '{column.Name}' would merge labeled values.");
                     }

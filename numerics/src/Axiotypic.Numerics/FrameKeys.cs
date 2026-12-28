@@ -118,9 +118,17 @@ internal static class FrameKeys
         var keys = positions.ToArray();
         Array.Sort(keys, (a, b) => comparer.Compare(a.Key, b.Key));
         var ranks = new int[keys.Length];
+        // A custom equality rule can distinguish keys that tie in sort order, such as 1m and 1.0m.
+        // Leave those ties to the next sort column or the original row position.
+        int rank = 0;
         for (int i = 0; i < keys.Length; i++)
         {
-            ranks[keys[i].Value] = i;
+            if (i > 0 && comparer.Compare(keys[i - 1].Key, keys[i].Key) != 0)
+            {
+                rank++;
+            }
+
+            ranks[keys[i].Value] = rank;
         }
 
         for (int i = 0; i < codes.Length; i++)
