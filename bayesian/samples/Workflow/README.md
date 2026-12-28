@@ -46,7 +46,7 @@ The batch tables keep the fixture order. Each row joins the process and count by
 log scores, their difference and the two Pareto k values. For example, compare the four rows with five successes
 under the original labels. Equal counts can hide a swap of batch keys. The comparison checks both.
 
-The optional [paired score plots](Plots/README.md) show which batches drive the reversal. Inspect the same
+The optional [paired score plots](../Plots/README.md) show which batches drive the reversal. Inspect the same
 differences by known process and by observed count. The programs above work without the plotting library.
 
 [Independent checks](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)

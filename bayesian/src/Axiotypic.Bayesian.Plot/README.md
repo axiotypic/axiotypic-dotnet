@@ -54,7 +54,7 @@ let figure = BayesPlots.ScoreDifferences(rows, "Age (years)", "participant", "ba
 
 Positive differences in expected log predictive density (ELPD) favor the candidate. Equal coordinates overlap.
 Keep the table with the figure so readers can look up each key, both scores and both diagnostics. The
-[batch examples](../../samples/Workflow/Plots/README.md) use the same table for two views.
+[batch examples](../../samples/Plots/README.md) use the same table for two views.
 
 The legend flags an unresolved warning or an exact replacement on either model. A pair can have both. A failed
 refit keeps the warned score. Check the refit report to tell failure from a warning where no one tried a refit.
