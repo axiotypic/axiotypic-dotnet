@@ -27,13 +27,17 @@ The [C#](ReferencePopulation.cs) and [F#](ReferencePopulation.fs) calculations f
 In the [two-draw example](../../Groups.md#average-over-a-reference-population), the two
 results are 0.65 and 0.35. Equal draw weights give 0.5. Posterior weights of 3 and 1 give 0.575.
 
-The first table uses four decimal places to compare the rates and their averages. To see the fit directly, use
-`Console.WriteLine(fit.Summary())` in C# or `printfn "%O" (fit.Summary())` in F#. Both print a central 90% interval
-for each quantity.
+The first table puts estimates from the fit and both updates together at four decimal places. The 5% and 95%
+columns give the limits of a central 90% interval. ESS means effective sample size. The center, tails and mean of a
+distribution can each have a different ESS. The R-hat column uses ranks to compare chains. An update has no rank
+diagnostics, so its R-hat and bulk and tail ESS appear as `NaN`. It still has an ESS for the mean.
 
-Near the end, both programs print a second table for `allOrNone`, the probability of zero or ten successes in a new
-group of ten. It shows the shortest interval covering at least 90% of the posterior weight. A dash marks each rank
-diagnostic that is unavailable after the update.
+To see the fit alone, use `page.Write(fit.Summary())` in either language. The standard summary uses the Monte Carlo
+error to choose how many digits to show.
+
+The next table compares the probability of zero or ten successes in a new group of ten before and after fitting.
+The last table shows the shortest interval covering at least 90% of the posterior weight for this probability,
+`allOrNone`. A dash marks each rank diagnostic that is unavailable after the update.
 
 ## Run the sample
 
