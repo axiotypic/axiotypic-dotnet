@@ -13,8 +13,8 @@ or Bayesian.
 
 Start with ordinary Poisson counts and one or more fixed totals. Delegate the regular fit to Regression. Preserve the
 existing closed response and result types, including their failure behavior. Return a separate table result that knows
-which totals are fixed. Defer saved table fits and external solver dependencies. Approval of this boundary permits
-designing the first contracts. Publication still needs the package review.
+which totals are fixed. Defer saved table fits and external solver dependencies. Package publication needs a separate
+review.
 
 ## Evidence from current callers
 
@@ -102,9 +102,9 @@ into `LogLinearSpec.Compile` in Modeling would invert a dependency.
    implementation detail. Expose the originating generator, coding, level order and estimability of a requested effect.
    `FitEstimable` can check contrasts but cannot supply the ordinary table likelihood or fitted means.
 
-### Review names before exposing them
+### Public names and existing types
 
-| Draft name | Existing meaning or conflict | Recommendation |
+| Draft name | Existing meaning or conflict | Decision |
 | --- | --- | --- |
 | `Axis` | `Axiotypic.Plot.Axis` | `TableAxis` with ordinal identity and declared levels. A displayed label can change without changing a key. |
 | `Term.Of` and `Generators.Maximal` | `Axiotypic.Modeling.Term` identifies a term in one schema. | `Generator.Of` and `GeneratorSet.Maximal` over table axes. Treat duplicates and order canonically. |
@@ -118,7 +118,7 @@ The first five draft names can be ambiguous for consumers importing multiple nam
 risk even with a purely additive assembly. Compile a consumer that imports the relevant pairs without aliases before
 finalizing the names.
 
-## Proposed entry points
+## Entry point sketches
 
 These are call sketches for review. Use the same .NET types from both languages. The compiled tests linked above are the
 equivalent calls available today.
@@ -356,7 +356,7 @@ to the loaded schema.
 | Versioned mixed fits and refusal of unsupported methods | [Saved mixed fit tests](test/Axiotypic.Numerics.Regression.Tests/SavedMixedFitTests.cs) |
 | Distinct training and reloaded schemas, no original rows or record, original predictions from correctly transformed rows | [C# table consumer](test/Axiotypic.Numerics.Regression.Tests/LogLinearConsumerTests.cs) |
 
-## Decisions for review
+## Implementation checks
 
 1. **Statistical models.** Confirm the neutral table namespace, numerical rank ownership, conditioning rules and
    separate result cases. Check that the C# and F# signatures preserve existing callers.
