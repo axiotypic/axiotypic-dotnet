@@ -10,7 +10,8 @@ namespace Axiotypic.Numerics.Statistics;
 public static partial class Bootstrap
 {
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
-    // Here the seed separates these overloads from the ones that take a generator.
+    // Here the seed separates these overloads from the ones that take a generator. The lower priority
+    // on the progress overloads keeps a positional default bound to the original parameter.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Draws bootstrap means from a seed, on one or more workers.</summary>
@@ -32,12 +33,22 @@ public static partial class Bootstrap
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static double[] Mean<T>(ReadOnlySpan<T> sample, int iterations, ulong seed,
         int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
+        where T : struct, INumberBase<T> =>
+            Mean(sample, null, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+
+    /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T}, int, ulong, int, CancellationToken)"/>
+    /// <exception cref="InvalidOperationException"><paramref name="progress"/> already belongs to a call.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static double[] Mean<T>(ReadOnlySpan<T> sample, ResamplingProgress? progress,
+        int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
         ArgumentOutOfRangeException.ThrowIfNegative(iterations);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         EmptySequenceException.ThrowIfEmpty(sample);
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Begin(iterations);
         if (iterations == 0)
         {
             return [];
@@ -46,7 +57,7 @@ public static partial class Bootstrap
         var results = new double[iterations];
         var observations = sample.ToArray();
         ReplicateLoop.Run(iterations, maxDegreeOfParallelism, () => observations,
-            (i, values) => results[i] = DrawMean(values, Stream(seed, i)), null, cancellationToken);
+            (i, values) => results[i] = DrawMean(values, Stream(seed, i)), null, progress, cancellationToken);
         return results;
     }
 
@@ -54,20 +65,38 @@ public static partial class Bootstrap
     [OverloadResolutionPriority(-1)]
     public static double[] Mean<T>(ReadOnlyTensorSpan<T> sample, int iterations, ulong seed,
         int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
+        where T : struct, INumberBase<T> =>
+            Mean(sample, null, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+
+    /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T},
+    ///     ResamplingProgress, int, ulong, int, CancellationToken)"/>
+    [OverloadResolutionPriority(-3)]
+    public static double[] Mean<T>(ReadOnlyTensorSpan<T> sample, ResamplingProgress? progress,
+        int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var values = new TensorSample<T>(sample);
-        return Mean(values.Values, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        return Mean(values.Values, progress, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
 
     /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T}, int, ulong, int, CancellationToken)"/>
     public static double[] Mean<T>(IReadOnlySeries<T> sample, int iterations, ulong seed,
         int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
+        where T : struct, INumberBase<T> =>
+            Mean(sample, null, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+
+    /// <inheritdoc cref="Mean{T}(ReadOnlySpan{T},
+    ///     ResamplingProgress, int, ulong, int, CancellationToken)"/>
+    [OverloadResolutionPriority(-2)]
+    public static double[] Mean<T>(IReadOnlySeries<T> sample, ResamplingProgress? progress,
+        int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
         where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(sample);
-        return Mean(sample.AsReadOnlySpan(), iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        return Mean(sample.AsReadOnlySpan(), progress, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
 
     /// <summary>Evaluates a statistic on bootstrap samples drawn from a seed, on one or more workers.</summary>
@@ -92,38 +121,65 @@ public static partial class Bootstrap
     /// </exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>
     public static double[] Replicates<T>(ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic,
-        int iterations, ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
+        int iterations, ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken = default) =>
+            Replicates(sample, statistic, null, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+
+    /// <inheritdoc cref="Replicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, int, ulong, int, CancellationToken)"/>
+    /// <exception cref="InvalidOperationException"><paramref name="progress"/> already belongs to a call.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static double[] Replicates<T>(ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress, int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statistic);
         ArgumentOutOfRangeException.ThrowIfNegative(iterations);
         ReplicateLoop.ValidateWorkers(maxDegreeOfParallelism);
         EmptySequenceException.ThrowIfEmpty(sample);
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Begin(iterations);
         if (iterations == 0)
         {
             return [];
         }
 
-        return Fill(sample.ToArray(), statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        return Fill(sample.ToArray(), statistic, iterations, seed, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
     /// <inheritdoc cref="Replicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, int, ulong, int, CancellationToken)"/>
     [OverloadResolutionPriority(-1)]
     public static double[] Replicates<T>(ReadOnlyTensorSpan<T> sample, Func<ReadOnlySpan<T>, double> statistic,
-        int iterations, ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
+        int iterations, ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken = default) =>
+            Replicates(sample, statistic, null, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+
+    /// <inheritdoc cref="Replicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, CancellationToken)"/>
+    [OverloadResolutionPriority(-3)]
+    public static double[] Replicates<T>(ReadOnlyTensorSpan<T> sample, Func<ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress, int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var values = new TensorSample<T>(sample);
-        return Replicates(values.Values, statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        return Replicates(values.Values, statistic, progress, iterations, seed, maxDegreeOfParallelism, cancellationToken);
     }
 
     /// <inheritdoc cref="Replicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, int, ulong, int, CancellationToken)"/>
     public static double[] Replicates<T>(IReadOnlySeries<T> sample, Func<ReadOnlySpan<T>, double> statistic,
         int iterations, ulong seed, int maxDegreeOfParallelism, CancellationToken cancellationToken = default)
+        where T : IEquatable<T> =>
+            Replicates(sample, statistic, null, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+
+    /// <inheritdoc cref="Replicates{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, CancellationToken)"/>
+    [OverloadResolutionPriority(-2)]
+    public static double[] Replicates<T>(IReadOnlySeries<T> sample, Func<ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress, int iterations, ulong seed, int maxDegreeOfParallelism,
+        CancellationToken cancellationToken = default)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(sample);
-        return Replicates(sample.AsReadOnlySpan(), statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        return Replicates(sample.AsReadOnlySpan(), statistic, progress, iterations, seed,
+            maxDegreeOfParallelism, cancellationToken);
     }
 
     /// <summary>
@@ -162,6 +218,24 @@ public static partial class Bootstrap
         double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            ConfidenceInterval(sample, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                level, method, alternative, cancellationToken);
+
+    /// <inheritdoc cref="ConfidenceInterval{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, int, ulong, int,
+    ///     double, BootstrapIntervalMethod, AlternativeHypothesis, CancellationToken)"/>
+    /// <exception cref="InvalidOperationException"><paramref name="progress"/> already belongs to a call.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static BootstrapResult ConfidenceInterval<T>(
+        ReadOnlySpan<T> sample,
+        Func<ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        double level = 0.95,
+        BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statistic);
@@ -175,10 +249,12 @@ public static partial class Bootstrap
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        progress?.Begin(iterations);
         var observations = sample.ToArray();
         var estimate = statistic(observations);
         cancellationToken.ThrowIfCancellationRequested();
-        var values = Fill(observations, statistic, iterations, seed, maxDegreeOfParallelism, cancellationToken);
+        var values = Fill(observations, statistic, iterations, seed, maxDegreeOfParallelism, progress, cancellationToken);
+        progress?.StartInterval();
         var bias = Bias(estimate, values, method);
         var acceleration = double.NaN;
         if (double.IsFinite(bias))
@@ -190,11 +266,14 @@ public static partial class Bootstrap
                     observations.AsSpan(0, i).CopyTo(reduced);
                     observations.AsSpan(i + 1).CopyTo(reduced.AsSpan(i));
                     omitted[i] = statistic(reduced);
-                }, null, cancellationToken);
+                }, null, progress: null, cancellationToken);
             acceleration = Acceleration(omitted);
         }
 
-        return Summarize(estimate, values, level, method, alternative, bias, acceleration);
+        cancellationToken.ThrowIfCancellationRequested();
+        var result = Summarize(estimate, values, level, method, alternative, bias, acceleration);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result;
     }
 
     /// <inheritdoc cref="ConfidenceInterval{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double}, int, ulong, int,
@@ -209,11 +288,28 @@ public static partial class Bootstrap
         double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            ConfidenceInterval(sample, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                level, method, alternative, cancellationToken);
+
+    /// <inheritdoc cref="ConfidenceInterval{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, double, BootstrapIntervalMethod, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-3)]
+    public static BootstrapResult ConfidenceInterval<T>(
+        ReadOnlyTensorSpan<T> sample,
+        Func<ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        double level = 0.95,
+        BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var values = new TensorSample<T>(sample);
-        return ConfidenceInterval(values.Values, statistic, iterations, seed, maxDegreeOfParallelism,
+        return ConfidenceInterval(values.Values, statistic, progress, iterations, seed, maxDegreeOfParallelism,
             level, method, alternative, cancellationToken);
     }
 
@@ -229,17 +325,35 @@ public static partial class Bootstrap
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
+        where T : IEquatable<T> =>
+            ConfidenceInterval(sample, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                level, method, alternative, cancellationToken);
+
+    /// <inheritdoc cref="ConfidenceInterval{T}(ReadOnlySpan{T}, Func{ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, double, BootstrapIntervalMethod, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-2)]
+    public static BootstrapResult ConfidenceInterval<T>(
+        IReadOnlySeries<T> sample,
+        Func<ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        double level = 0.95,
+        BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(sample);
-        return ConfidenceInterval(sample.AsReadOnlySpan(), statistic, iterations, seed, maxDegreeOfParallelism,
+        return ConfidenceInterval(sample.AsReadOnlySpan(), statistic, progress, iterations, seed, maxDegreeOfParallelism,
             level, method, alternative, cancellationToken);
     }
 
 #pragma warning restore RS0026
 
     private static double[] Fill<T>(T[] sample, Func<ReadOnlySpan<T>, double> statistic, int iterations, ulong seed,
-        int maxDegreeOfParallelism, CancellationToken cancellationToken)
+        int maxDegreeOfParallelism, ResamplingProgress? progress, CancellationToken cancellationToken)
     {
         var values = new double[iterations];
         ReplicateLoop.Run(iterations, maxDegreeOfParallelism, () => new T[sample.Length],
@@ -247,7 +361,7 @@ public static partial class Bootstrap
             {
                 Draw(sample, resample, Stream(seed, i));
                 values[i] = statistic(resample);
-            }, null, cancellationToken);
+            }, null, progress, cancellationToken);
         return values;
     }
 
