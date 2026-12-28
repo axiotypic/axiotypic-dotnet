@@ -432,10 +432,7 @@ public sealed partial class MixedModelTests
         const double Tolerance = 2e-6;
         const double DegreesTolerance = 0.0002;
         var reference = ModelReference.Mixed(name);
-        var spec = Schools(Family.Gaussian, structure);
-        var keep = Enumerable.Range(0, 96)
-            .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 || (i / 6 + 1) % 3 != 0)).ToArray();
-        var fit = Fit(spec.SelectRows(keep), method).GetFitOrThrow();
+        var fit = Fit(UnbalancedSchools(structure), method).GetFitOrThrow();
         Success(fit);
         var atAge = Contrast.Linear(fit.Schema, [1, 0.7]);
         var hypothesis = atAge.EqualTo([3]);
@@ -674,12 +671,10 @@ public sealed partial class MixedModelTests
         var reference = ModelReference.Mixed(
             structure == Covariance.Unstructured ? "kenwardRogerCorrelated" : "kenwardRogerUncorrelated");
         double[] units = [1, scale];
-        var spec = Schools(Family.Gaussian, structure, scale);
-        var keep = Enumerable.Range(0, 96)
-            .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 * scale || (i / 6 + 1) % 3 != 0)).ToArray();
+        var spec = UnbalancedSchools(structure, scale);
         foreach (var factorization in s_factorizations)
         {
-            var fit = Fit(spec.SelectRows(keep), factorization: factorization).GetFitOrThrow();
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
             Success(fit);
             var original = fit.Covariance[0, 0];
             var kr = fit.KenwardRoger;
@@ -724,23 +719,7 @@ public sealed partial class MixedModelTests
     [Fact]
     public void KenwardRogerMatchesCrossedPartialAndFullTestsInR()
     {
-        var school = Schools(Family.Gaussian);
-        var indices = Enumerable.Range(1, 96).ToArray();
-        var reader = indices.Select(i => (3 * ((i - 1) / 6 + 1) + i + i / 4) % 5).ToArray();
-        var groups = GroupIndex.Create(Series.Create(reader, name: "reader"), [0, 1, 2, 3, 4]);
-        double[] shifts = [-1, 0.5, -0.2, 1.3, -0.6];
-        var z = indices.Select(i => Math.Sin(i * 0.83)).ToArray();
-        var x = indices.Select(i => school.Design[i - 1, 1]).ToArray();
-        var score = ((GaussianResponse)school.Response).Values.ToArray();
-        for (var i = 0; i < score.Length; i++)
-        {
-            score[i] += 0.6 * z[i] + shifts[reader[i]];
-        }
-
-        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("z", z).Build();
-        var spec = new RegressionSpec(design, Response.Gaussian(score), Link.Identity, school.Offset)
-            .WithVarying(school.Varying[0].Groups, school.Design, Covariance.Unstructured)
-            .WithVarying(groups, new DesignMatrixBuilder(96).Intercept().Build());
+        var spec = CrossedReaders();
         var fit = Fit(spec).GetFitOrThrow();
         Success(fit);
         var kr = fit.KenwardRoger;
@@ -1352,6 +1331,37 @@ public sealed partial class MixedModelTests
 
     private static GroupIndex<int> Groups(int[] keys) =>
         GroupIndex.Create(Series.Create(keys, name: "school"), keys.Distinct().ToArray());
+
+    /// <summary>Drops rows so that the schools differ in size and in their predictor values.</summary>
+    internal static RegressionSpec UnbalancedSchools(Covariance covariance, double predictorScale = 1)
+    {
+        var spec = Schools(Family.Gaussian, covariance, predictorScale);
+        var keep = Enumerable.Range(0, 96)
+            .Where(i => (i + 1) % 7 != 0 && (spec.Design[i, 1] != 2 * predictorScale || (i / 6 + 1) % 3 != 0)).ToArray();
+        return spec.SelectRows(keep);
+    }
+
+    /// <summary>Adds a second predictor, and a reader who scores rows from many schools.</summary>
+    internal static RegressionSpec CrossedReaders()
+    {
+        var school = Schools(Family.Gaussian);
+        var indices = Enumerable.Range(1, 96).ToArray();
+        var reader = indices.Select(i => (3 * ((i - 1) / 6 + 1) + i + i / 4) % 5).ToArray();
+        var groups = GroupIndex.Create(Series.Create(reader, name: "reader"), [0, 1, 2, 3, 4]);
+        double[] shifts = [-1, 0.5, -0.2, 1.3, -0.6];
+        var z = indices.Select(i => Math.Sin(i * 0.83)).ToArray();
+        var x = indices.Select(i => school.Design[i - 1, 1]).ToArray();
+        var score = ((GaussianResponse)school.Response).Values.ToArray();
+        for (var i = 0; i < score.Length; i++)
+        {
+            score[i] += 0.6 * z[i] + shifts[reader[i]];
+        }
+
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", x).Continuous("z", z).Build();
+        return new RegressionSpec(design, Response.Gaussian(score), Link.Identity, school.Offset)
+            .WithVarying(school.Varying[0].Groups, school.Design, Covariance.Unstructured)
+            .WithVarying(groups, new DesignMatrixBuilder(96).Intercept().Build());
+    }
 
     private static RegressionSpec Schools(Family family, Covariance covariance = Covariance.Unstructured,
         double predictorScale = 1, bool varyingSlope = true)
