@@ -13,56 +13,38 @@ namespace Axiotypic.Learning;
 /// </remarks>
 public sealed class ConfusionMatrix
 {
-    private readonly ExactProductSum _falsePositive;
-    private readonly ExactProductSum _falseNegative;
-    private readonly ExactProductSum _total;
+    private readonly Counts _counts;
 
-    internal ConfusionMatrix(Cell truePositive, Cell falsePositive, Cell trueNegative, Cell falseNegative)
+    internal ConfusionMatrix(Counts counts)
     {
-        TruePositives = truePositive.Count;
-        FalsePositives = falsePositive.Count;
-        TrueNegatives = trueNegative.Count;
-        FalseNegatives = falseNegative.Count;
-
-        var hits = truePositive.Weight;
-        var correctNegatives = trueNegative.Weight;
-        _falsePositive = falsePositive.Weight;
-        _falseNegative = falseNegative.Weight;
-        TruePositiveWeight = hits.GetSum();
-        TrueNegativeWeight = correctNegatives.GetSum();
-        FalsePositiveWeight = _falsePositive.GetSum();
-        FalseNegativeWeight = _falseNegative.GetSum();
-
-        var correct = Add(hits, correctNegatives);
-        var errors = Add(_falsePositive, _falseNegative);
-        _total = Add(correct, errors);
-        TotalWeight = _total.GetSum();
-        Accuracy = correct.GetSum(_total);
-        var positives = Add(hits, _falseNegative);
-        var negatives = Add(correctNegatives, _falsePositive);
-        Sensitivity = Ratio(hits, positives);
-        Specificity = Ratio(correctNegatives, negatives);
-        Precision = Ratio(hits, Add(hits, _falsePositive));
-        var twiceHits = Add(hits, hits);
-        F1 = Ratio(twiceHits, Add(twiceHits, errors));
-
-        BalancedAccuracy = MeanRate(hits, positives, correctNegatives, negatives);
+        _counts = counts;
+        TruePositiveWeight = counts.Hits.GetSum();
+        TrueNegativeWeight = counts.CorrectNegatives.GetSum();
+        FalsePositiveWeight = counts.Alarms.GetSum();
+        FalseNegativeWeight = counts.Misses.GetSum();
+        TotalWeight = counts.Total.GetSum();
+        Accuracy = counts.Accuracy;
+        Sensitivity = counts.Sensitivity;
+        Specificity = counts.Specificity;
+        Precision = counts.Precision;
+        F1 = counts.F1;
+        BalancedAccuracy = counts.BalancedAccuracy;
     }
 
     /// <summary>Gets the number of rows, including those with zero weight.</summary>
     public int RowCount => TruePositives + FalsePositives + TrueNegatives + FalseNegatives;
 
     /// <summary>Gets the number of events predicted as events.</summary>
-    public int TruePositives { get; }
+    public int TruePositives => _counts.TruePositives;
 
     /// <summary>Gets the number of false alarms.</summary>
-    public int FalsePositives { get; }
+    public int FalsePositives => _counts.FalsePositives;
 
     /// <summary>Gets the number of correct negative decisions.</summary>
-    public int TrueNegatives { get; }
+    public int TrueNegatives => _counts.TrueNegatives;
 
     /// <summary>Gets the number of missed events.</summary>
-    public int FalseNegatives { get; }
+    public int FalseNegatives => _counts.FalseNegatives;
 
     /// <summary>Gets the sum of the weights of all rows.</summary>
     public double TotalWeight { get; }
@@ -104,12 +86,12 @@ public sealed class ConfusionMatrix
     /// <summary>Charges each false alarm and each miss its cost times its weight. Correct decisions cost zero.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A cost is negative or not finite.</exception>
     public double TotalCost(double falsePositiveCost, double falseNegativeCost) =>
-        Cost(falsePositiveCost, falseNegativeCost).GetSum();
+        _counts.TotalCost(falsePositiveCost, falseNegativeCost);
 
     /// <summary>Divides the total cost by the weight of all rows, including correct decisions.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A cost is negative or not finite.</exception>
     public double MeanCost(double falsePositiveCost, double falseNegativeCost) =>
-        Cost(falsePositiveCost, falseNegativeCost).GetSum(_total);
+        _counts.MeanCost(falsePositiveCost, falseNegativeCost);
 
     internal static void CheckCosts(double falsePositiveCost, double falseNegativeCost)
     {
@@ -124,14 +106,53 @@ public sealed class ConfusionMatrix
         }
     }
 
-    private ExactProductSum Cost(double falsePositiveCost, double falseNegativeCost)
+    // Validation needs only the requested scores. In particular a threshold sweep can visit
+    // one cutoff per row. Keep the unrounded sums and compute each rate only when requested.
+    internal readonly struct Counts(Cell hits, Cell alarms, Cell correctNegatives, Cell misses)
     {
-        CheckCosts(falsePositiveCost, falseNegativeCost);
-        var alarms = _falsePositive;
-        var misses = _falseNegative;
-        alarms.Multiply(falsePositiveCost);
-        misses.Multiply(falseNegativeCost);
-        return Add(alarms, misses);
+        internal int TruePositives { get; } = hits.Count;
+        internal int FalsePositives { get; } = alarms.Count;
+        internal int TrueNegatives { get; } = correctNegatives.Count;
+        internal int FalseNegatives { get; } = misses.Count;
+        internal ExactProductSum Hits { get; } = hits.Weight;
+        internal ExactProductSum Alarms { get; } = alarms.Weight;
+        internal ExactProductSum CorrectNegatives { get; } = correctNegatives.Weight;
+        internal ExactProductSum Misses { get; } = misses.Weight;
+
+        private ExactProductSum Correct => Add(Hits, CorrectNegatives);
+        private ExactProductSum Errors => Add(Alarms, Misses);
+        internal ExactProductSum Total => Add(Correct, Errors);
+        internal double Accuracy => Correct.GetSum(Total);
+        internal double Sensitivity => Ratio(Hits, Add(Hits, Misses));
+        internal double Specificity => Ratio(CorrectNegatives, Add(CorrectNegatives, Alarms));
+        internal double Precision => Ratio(Hits, Add(Hits, Alarms));
+        internal double BalancedAccuracy =>
+            MeanRate(Hits, Add(Hits, Misses), CorrectNegatives, Add(CorrectNegatives, Alarms));
+
+        internal double F1
+        {
+            get
+            {
+                var twiceHits = Add(Hits, Hits);
+                return Ratio(twiceHits, Add(twiceHits, Errors));
+            }
+        }
+
+        internal double TotalCost(double falsePositiveCost, double falseNegativeCost) =>
+            Cost(falsePositiveCost, falseNegativeCost).GetSum();
+
+        internal double MeanCost(double falsePositiveCost, double falseNegativeCost) =>
+            Cost(falsePositiveCost, falseNegativeCost).GetSum(Total);
+
+        private ExactProductSum Cost(double falsePositiveCost, double falseNegativeCost)
+        {
+            CheckCosts(falsePositiveCost, falseNegativeCost);
+            var falseAlarms = Alarms;
+            var missed = Misses;
+            falseAlarms.Multiply(falsePositiveCost);
+            missed.Multiply(falseNegativeCost);
+            return Add(falseAlarms, missed);
+        }
     }
 
     private static ExactProductSum Add(ExactProductSum first, ExactProductSum second)
@@ -174,6 +195,13 @@ public sealed class ConfusionMatrix
         {
             get
             {
+                // Unit weights fit in a small integer. Avoid expanding each count to the
+                // significand of a double and allocating a large integer at every cutoff.
+                if (_sum == Count && _correction == 0 && _extra.Sign == 0)
+                {
+                    return ExactProductSum.FromFixedPoint(Count, 0);
+                }
+
                 var weight = _extra;
                 weight.AddProduct(_sum, 1);
                 weight.AddProduct(_correction, 1);

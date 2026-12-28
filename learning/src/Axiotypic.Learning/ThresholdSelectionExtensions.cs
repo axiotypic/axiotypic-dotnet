@@ -14,7 +14,10 @@ public static class ThresholdSelectionExtensions
         where TModel : IBinaryClassificationModel
     {
         ArgumentNullException.ThrowIfNull(selection);
-        var probabilities = selection.ProbabilityModel.PredictProbabilities(features);
+        ArgumentNullException.ThrowIfNull(features);
+        var view = features.AsReadOnlyTensorSpan();
+        var probabilities = new double[DenseData.CheckWidth(view, selection.ProbabilityModel.FeatureCount)];
+        selection.ProbabilityModel.PredictProbabilitiesInto(view, probabilities);
         selection.LabelRule.Apply(probabilities);
         return probabilities;
     }
@@ -24,7 +27,9 @@ public static class ThresholdSelectionExtensions
         where TModel : ISparseBinaryClassificationModel
     {
         ArgumentNullException.ThrowIfNull(selection);
-        var probabilities = selection.ProbabilityModel.PredictProbabilities(features);
+        ArgumentNullException.ThrowIfNull(features);
+        var probabilities = new double[features.RowCount];
+        selection.ProbabilityModel.PredictProbabilitiesInto(features, probabilities);
         selection.LabelRule.Apply(probabilities);
         return probabilities;
     }

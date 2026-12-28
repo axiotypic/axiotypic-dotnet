@@ -6,9 +6,9 @@ namespace Axiotypic.Learning;
 public sealed partial class ValidationScore
 {
     private static readonly LabelRule s_encodedLabels = new();
-    private readonly Func<ConfusionMatrix, double>? _decision;
+    private readonly Func<ConfusionMatrix.Counts, double>? _decision;
 
-    private ValidationScore(string name, LabelRule rule, Func<ConfusionMatrix, double> measure,
+    private ValidationScore(string name, LabelRule rule, Func<ConfusionMatrix.Counts, double> measure,
         string? reason = null, BestScore best = BestScore.Largest)
         : this(name, best, ComparedScore.Pooled, ScoreInput.Probabilities)
     {
@@ -23,7 +23,7 @@ public sealed partial class ValidationScore
     /// Decision scores compare pooled predictions. Give scores distinct names to compare several rules.</remarks>
     public LabelRule? DecisionRule { get; }
 
-    internal double ScoreDecisions(ConfusionMatrix table) => _decision!(table);
+    internal double ScoreDecisions(ConfusionMatrix.Counts table) => _decision!(table);
 
     /// <summary>Scores the share of correct decisions. Larger is better.</summary>
     public static ValidationScore Accuracy(LabelRule rule, string name = nameof(ConfusionMatrix.Accuracy)) =>

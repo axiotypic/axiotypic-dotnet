@@ -225,7 +225,10 @@ public sealed class ThresholdTests
         var x = Columns(s_probabilities, s_probabilities);
         var split = Splits.FromAssignments([0, 1, 0, 1]);
         var reversed = new ThresholdSearch(ValidationScore.Accuracy(new LabelRule(0, 1)));
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentException>("labels", () => s_cost.Find([0, 7], [0.1, 0.2]));
+        Assert.Throws<ArgumentNullException>("plan", () =>
+            Validation.SelectThreshold((ColumnPlan)null!, x, s_labels, split, s_cost, s_options, Token));
+        Assert.Throws<ArgumentException>("search", () =>
             Validation.SelectThreshold(plan, x, s_labels, split, reversed, s_options, Token));
         Assert.Throws<NotSupportedException>(() =>
             Validation.SelectThreshold(plan, x, s_labels, split, s_cost.WithWeights([1, 1, 1, 1]), s_options, Token));
@@ -236,6 +239,32 @@ public sealed class ThresholdTests
             Validation.SelectThreshold(plan, x, s_labels, Splits.FromAssignments([0, -1, 0, -1]), noWeight, s_options, Token));
         Assert.Contains("index 0", error.Message, StringComparison.Ordinal);
         Assert.Equal(1, plan.Fits);
+    }
+
+    [Fact]
+    public void PredictingLabelsPreservesTheProbabilitiesReturnedByTheModel()
+    {
+        var x = Columns(s_probabilities, s_probabilities);
+        var selected = Validation.SelectThreshold(new ColumnPlan(0), x, s_labels,
+            Splits.FromAssignments([0, 1, 0, 1]), s_cost, s_options, Token);
+        IBinaryClassificationModel model = selected.ProbabilityModel;
+        var probabilities = model.PredictProbabilities(x);
+        Assert.Equal([0, 1, 1, 1], selected.PredictLabels(x));
+        Assert.Equal(s_probabilities, probabilities);
+    }
+
+    [Fact]
+    public void ComparingCostsDoesNotComputeEveryRateAtEveryCutoff()
+    {
+        const int rows = 4096;
+        double[] labels = [.. Enumerable.Range(0, rows).Select(i => (double)(i % 2))];
+        double[] probabilities = [.. Enumerable.Range(0, rows).Select(i => (double)i / rows)];
+        var before = AllocationCounter.Start();
+        var curve = s_cost.Find(labels, probabilities);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(rows + 1, curve.Points.Count);
+        // Include the sorted rows and returned points. A complete table used over 3 KB per cutoff.
+        Assert.InRange(allocated, 0, rows * 1024L);
     }
 
     private static Tensor<double> Columns(double[] first, double[] second) =>
@@ -254,9 +283,23 @@ public sealed class ThresholdTests
         }
     }
 
-    private sealed class ColumnModel(int column, LabelRule rule, int trainingRows) : BinaryClassificationModel(2, rule)
+    private sealed class ColumnModel(int column, LabelRule rule, int trainingRows)
+        : BinaryClassificationModel(2, rule), IBinaryClassificationModel
     {
+        private double[] _probabilities = [];
+
         internal int TrainingRows => trainingRows;
+
+        double[] IBinaryClassificationModel.PredictProbabilities(Tensor<double> features)
+        {
+            if (_probabilities.Length != features.Lengths[0])
+            {
+                _probabilities = new double[features.Lengths[0]];
+            }
+
+            PredictProbabilitiesInto(features.AsReadOnlyTensorSpan(), _probabilities);
+            return _probabilities;
+        }
 
         protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
         {

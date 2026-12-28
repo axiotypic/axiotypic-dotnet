@@ -16,8 +16,8 @@ public static partial class Validation
         Tensor<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => SelectThreshold([plan], features, targets, split,
-            search, options, cancellationToken);
+        => SelectThreshold([plan ?? throw new ArgumentNullException(nameof(plan))], features, targets,
+            split, search, options, cancellationToken);
 
     /// <summary>Chooses a classifier and a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The first plan with the best pooled score wins. The search supplies the tie rule.
@@ -38,8 +38,8 @@ public static partial class Validation
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
-        => EvaluateThreshold([plan], features, targets, outerSplit, innerSplit,
-            search, options, cancellationToken);
+        => EvaluateThreshold([plan ?? throw new ArgumentNullException(nameof(plan))], features, targets,
+            outerSplit, innerSplit, search, options, cancellationToken);
 
     /// <summary>Tests the choice of classifier and cutoff on rows excluded from each search and refit.</summary>
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to
@@ -60,8 +60,8 @@ public static partial class Validation
         SparseMatrix<double> features, double[] targets, ValidationSplit split, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => SelectThreshold([plan], features, targets, split,
-            search, options, cancellationToken);
+        => SelectThreshold([plan ?? throw new ArgumentNullException(nameof(plan))], features, targets,
+            split, search, options, cancellationToken);
 
     /// <summary>Chooses a classifier and a cutoff from held-out probabilities, then refits on all rows.</summary>
     /// <remarks>The first plan with the best pooled score wins. The search supplies the tie rule.
@@ -82,8 +82,8 @@ public static partial class Validation
         Func<IReadOnlyList<int>, ValidationSplit> innerSplit, ThresholdSearch search,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
-        => EvaluateThreshold([plan], features, targets, outerSplit, innerSplit,
-            search, options, cancellationToken);
+        => EvaluateThreshold([plan ?? throw new ArgumentNullException(nameof(plan))], features, targets,
+            outerSplit, innerSplit, search, options, cancellationToken);
 
     /// <summary>Tests the choice of classifier and cutoff on rows excluded from each search and refit.</summary>
     /// <remarks>The inner split builder receives the outer training indices in source order. Return a split local to

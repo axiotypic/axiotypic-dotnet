@@ -41,7 +41,8 @@ public sealed class ThresholdSearch
     /// <exception cref="ArgumentException">The rows, labels, probabilities or weights are invalid.</exception>
     /// <exception cref="InvalidOperationException">The objective is undefined at every cutoff.</exception>
     public ThresholdCurve Find(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities) =>
-        Sweep(Objective.DecisionRule!.EncodeTargets(labels), probabilities, Scores.ScoreWeights, CancellationToken.None);
+        Sweep(Objective.DecisionRule!.EncodeTargets(labels, nameof(labels)), probabilities, Scores.ScoreWeights,
+            CancellationToken.None);
 
     internal ThresholdCurve Sweep(ReadOnlySpan<double> encoded, ReadOnlySpan<double> probabilities,
         ReadOnlySpan<double> weights, CancellationToken cancellationToken)
@@ -114,7 +115,7 @@ public sealed class ThresholdSearch
 
         void Record(double threshold, bool tieIsPositive)
         {
-            var value = Objective.ScoreDecisions(new ConfusionMatrix(hits, alarms, correctNegatives, misses));
+            var value = Objective.ScoreDecisions(new ConfusionMatrix.Counts(hits, alarms, correctNegatives, misses));
             if (!double.IsNaN(value) && (best < 0 || (Objective.Best == BestScore.Smallest
                 ? value < points[best].Score : value > points[best].Score)))
             {

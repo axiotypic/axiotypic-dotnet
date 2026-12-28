@@ -135,7 +135,7 @@ public sealed partial class ValidationScore
             ComparedScore.MeanOfFolds, "Average precision needs a positive row.");
 
     internal ScoreValue Measure(double[] targets, double[] predictions, double[]? weights, ref ScoreRanking? ranking,
-        ref Dictionary<LabelRule, ConfusionMatrix>? decisions)
+        ref Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions)
     {
         double value;
         if (DecisionRule is { } rule)
