@@ -5,10 +5,16 @@ namespace Axiotypic.Plot.FSharp
 
 open System
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]
 module Plots =
+    let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Panel = Plots.QqPlot(values, distribution)
+
+    let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Panel =
+        Plots.QqPlot(values, distribution, missing)
+
     let ecdf (values: 'T array) : Panel = Plots.Ecdf<'T>(values)
 
     let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.Ecdf(values, missing)

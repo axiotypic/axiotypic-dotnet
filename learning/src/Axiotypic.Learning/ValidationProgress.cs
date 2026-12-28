@@ -5,7 +5,7 @@ namespace Axiotypic.Learning;
 
 /// <summary>Reports the latest fold and search counts for one validation call.</summary>
 /// <remarks>
-/// Set <see cref="ValidationScores.Progress"/> before calling CrossValidate, SelectBest or EvaluateSelection.
+/// Set <see cref="ValidationScores.Progress"/> before validation or selection, including repeated runs.
 /// Use a fresh monitor for each call. A second run on the same monitor throws <see cref="InvalidOperationException"/>.
 /// The monitor holds no input rows, predictions, scores or models. The call reports success, failure or cancellation.
 /// </remarks>

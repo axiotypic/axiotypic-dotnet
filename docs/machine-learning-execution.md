@@ -98,11 +98,19 @@ the seed even when workers start in a different order.
 For [repeated validation](machine-learning-api.md#repeat-validation-or-choose-both-sides-of-a-split), repetition 0
 uses the original run seed. For repetition `r` above zero, `SplitSequence.SeedFor(seed, r)` takes the first
 `NextUInt64()` from operation 256 with the original seed, run 2 and job `r`. Use that value for both the split
-and every fit in the repetition. This leaves run 0 for the split itself and run 1 for nested searches.
+and every candidate fit in that repetition. `SelectBestRepeated` draws the sequence once for all candidates
+and uses the original run seed for the final fit on all rows.
 
-To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed
-rule repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition
-run in parallel. Each fit has one worker, and scores combine in a fixed order after the workers finish.
+`EvaluateSelectionRepeated` uses the outer repetition's seed to start each search. For split `i` in that repetition, use
+operation 256, run 1 and job `i` as in ordinary nested validation. The first `NextUInt64()` is the seed recorded with
+that choice. It controls the outer refit and the first inner draw. Later inner draws apply `SeedFor` to this search
+seed. With one repetition at each level, the seeds match ordinary nested validation.
+
+To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` with the original seed. A fixed rule
+repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition run in
+parallel. In nested validation only the outer splits run in parallel. Each split fit has one worker, and scores combine
+in a fixed order after the workers finish. A progress monitor counts all candidate splits for a standalone comparison.
+For nested selection it counts outer splits and lists their searches in repetition then split order.
 
 [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) lists the permanent
 operation IDs. [PhiloxStreams](../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreams.cs) validates each field.

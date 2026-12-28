@@ -243,9 +243,7 @@ public static partial class Validation
         {
             try
             {
-                // Run zero draws the outer split. Separate jobs make inner seeds independent of worker scheduling.
-                var seed = PhiloxStreams.Create(run.Seed.Value, RandomStreamOperation.LearningSplit, run: 1, job: fold)
-                    .NextUInt64();
+                var seed = InnerSeed(run.Seed.Value, fold);
                 var settings = fitOptions with { Seed = seed };
                 var split = innerSplit(Array.AsReadOnly(training))
                     ?? throw new InvalidOperationException("The inner split builder returned null.");
@@ -285,16 +283,20 @@ public static partial class Validation
                 throw new InvalidOperationException($"The search in outer fold {fold} failed: {error.Message}", error);
             }
 
-            // The inner runner indexes y locally. Select features, original labels and any early stopping groups
-            // from the source directly, without copying a whole feature matrix for each outer fold.
-            FoldFit<TModel> InnerFit(TPlan plan)
-            {
-                var fit = foldFitOf(plan);
-                return (innerFold, trainRows, trainTargets, testRows, settings, innerMeasurements) =>
-                    fit(innerFold, SourceRows(trainRows), trainTargets, SourceRows(testRows), settings, innerMeasurements);
-            }
-
-            int[] SourceRows(int[] rows) => Array.ConvertAll(rows, row => training[row]);
+            FoldFit<TModel> InnerFit(TPlan plan) => ForTrainingRows(foldFitOf(plan), training);
         }
+    }
+
+    // Run zero draws the outer split. Separate jobs make inner seeds independent of worker scheduling.
+    private static ulong InnerSeed(ulong seed, int fold) =>
+        PhiloxStreams.Create(seed, RandomStreamOperation.LearningSplit, run: 1, job: fold).NextUInt64();
+
+    // Inner targets are local. Select features, original labels and early stopping groups by source index.
+    private static FoldFit<TModel> ForTrainingRows<TModel>(FoldFit<TModel> fit, int[] training)
+    {
+        return (fold, trainRows, targets, testRows, settings, measurements) =>
+            fit(fold, SourceRows(trainRows), targets, SourceRows(testRows), settings, measurements);
+
+        int[] SourceRows(int[] rows) => Array.ConvertAll(rows, row => training[row]);
     }
 }

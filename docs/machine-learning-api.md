@@ -451,7 +451,8 @@ pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. 
 test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
 By default the result keeps no models. Run `SelectBest` on all development rows to choose and fit a model for use.
 If early stopping uses group labels, class labels or fixed assignments, repeat the final search by hand. For each
-fit, build the stopping holdout from that fit's training rows. Only `EvaluateSelection` maps those rows for you.
+fit, build the stopping holdout from that fit's training rows. Both `EvaluateSelection` and the
+[repeated selection methods](#compare-plans-on-repeated-splits) map those rows for you.
 
 ### Divide the rows
 
@@ -589,6 +590,58 @@ Each score uses the scoring weights for the rows it measures.
   An undefined score makes its mean undefined. Reusing a row does not add an independent observation.
 
 See [random streams](machine-learning-execution.md#random-streams) for the seeds and worker limit.
+
+### Compare plans on repeated splits
+
+Use `SelectBestRepeated` to choose a plan and fit it to all development rows. To estimate how well this
+procedure predicts new observations, use `EvaluateSelectionRepeated`. Each outer split holds its test rows
+out of both the choice and the refit. Both methods take the same kinds of plans and scores as
+`CrossValidateRepeated`. Either level can use `Splits.Repeat` or `Splits.FromRows`.
+
+Here each search compares two ridge penalties on two draws of two folds. The outer evaluation runs six
+such searches. The separate call to `SelectBestRepeated` chooses a penalty for the model to use.
+
+```csharp
+RidgeRegressor[] plans = [Regressors.Ridge(1), Regressors.Ridge(50)];
+var scores = new ValidationScores(ValidationScore.MeanAbsoluteError);
+var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 3 };
+var outer = Splits.Repeat(Splits.KFold(3), 2);
+var inner = Splits.Repeat(Splits.KFold(2), 2);
+var estimate = Validation.EvaluateSelectionRepeated(plans, x, y, outer, _ => inner, scores, options);
+var error = estimate.Outer.MeanPooledScore;
+var choice = Validation.SelectBestRepeated(plans, x, y, inner, scores, options);
+var model = choice.Model;
+```
+
+```fsharp
+let plans: IRegressor<RidgeRegressionModel>[] = [| Regressors.Ridge 1.; Regressors.Ridge 50. |]
+let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 3)
+let outer = Splits.Repeat(Splits.KFold(3), 2)
+let inner = Splits.Repeat(Splits.KFold(2), 2)
+let estimate = Validation.EvaluateSelectionRepeated(plans, x, y, outer, (fun _ -> inner), scores, options)
+let error = estimate.Outer.MeanPooledScore
+let choice = Validation.SelectBestRepeated(plans, x, y, inner, scores, options)
+let model = choice.Model
+```
+
+Each candidate uses the same draws and fit seeds. The primary measure compares either the mean of the pooled
+scores or the mean of the split averages. Each repetition has equal weight, even if grouped holdouts differ
+in size. `choice.Scores[i].ComparedValue` gives the value for candidate `i`. The first candidate wins a tie.
+An undefined primary test or pooled score stops the comparison. An undefined secondary or outer score stays
+in the report. `choice.Best` keeps the winner's validation predictions and any requested split models.
+The final fit uses all supplied rows, including any omitted from individual splits.
+
+The inner builder runs once per outer split. It receives the source indices of just the training rows in
+their supplied order. For example, with training rows `[6, 1, 4, 2]`, inner indices `[2, 0]` select source
+rows 4 and 6. Fits and scores use the corresponding weights. To keep groups intact and balance classes as in
+the [grouped example](#divide-the-rows), use `rows => Splits.Repeat(rule.ForRows(rows), 2)` with a
+`StratifiedGroupSplit`. In F# use `fun rows -> Splits.Repeat(rule.ForRows(rows), 2)`.
+
+`estimate.Selections` lists choices in outer repetition then split order. For a choice `s`, look up the
+rows in `estimate.Outer.Repetitions[s.Repetition].Splits[s.Split]`. Its `Scores` give the inner results by
+candidate and repetition. Only the outer refits can be retained. To replay the inner draws, rebuild the
+sequence from the training indices and pass `s.Seed` to its `Draw` method.
 
 ### Score yes-or-no predictions
 
