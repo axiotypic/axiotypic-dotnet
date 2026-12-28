@@ -189,14 +189,13 @@ public sealed class SamplingCheck : IContentSource
         }
 
         var minimum = (double)options.MinEssPerChain * fit.Chains;
-        var scores = fit.Variables[0].CreateRankCache();
-        var buffer = new double[checked(fit.Chains * fit.Draws)];
-        var values = new TensorSpan<double>(buffer, [fit.Chains, fit.Draws]);
+        var workspace = new RankWorkspace(fit.Chains, fit.Draws);
+        var values = new TensorSpan<double>(workspace.Values, [fit.Chains, fit.Draws]);
         var quantities = prediction is null ? fit.Quantities : fit.Quantities.Append(prediction);
         foreach (var quantity in quantities)
         {
             quantity.Variable.CopyDrawsTo(quantity.Element, values);
-            var ranks = ChainDiagnostics.EvaluateRanks(values, scores);
+            var ranks = ChainDiagnostics.EvaluateRanks(values, workspace);
             // Test for success so that undefined estimates also raise a warning.
             if (!(ranks.RankNormalizedRHat <= options.MaxRHat))
             {

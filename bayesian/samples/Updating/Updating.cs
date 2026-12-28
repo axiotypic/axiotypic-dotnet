@@ -14,7 +14,7 @@ var random = new Random(1);
 var study = new List<Test>();
 for (var child = 0; child < Children; child++)
 {
-#pragma warning disable CA5394 // Reproduce the synthetic data from NetMC's seeded System.Random stream.
+#pragma warning disable CA5394 // A seeded System.Random stream makes the synthetic data. It is not used for security.
     var standing = Math.Sqrt(-2 * Math.Log(1 - random.NextDouble())) * Math.Cos(2 * Math.PI * random.NextDouble());
     var first = random.Next(24, 49);
 #pragma warning restore CA5394
@@ -103,7 +103,7 @@ static double Share(int age, double standing) => 1 / (1 + Math.Exp(2 - (0.06 * (
 Test Simulate(int child, int age, double standing)
 {
     var share = Share(age, standing);
-#pragma warning disable CA5394 // Reproduce the synthetic data from NetMC's seeded System.Random stream.
+#pragma warning disable CA5394 // A seeded System.Random stream makes the synthetic data. It is not used for security.
     var score = Enumerable.Range(0, Questions).Count(_ => random.NextDouble() < share);
 #pragma warning restore CA5394
     return new Test(child, age, score);

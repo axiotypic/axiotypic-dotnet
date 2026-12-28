@@ -578,7 +578,7 @@ public sealed class GroupEffectTests
         Assert.Throws<InvalidOperationException>(() => spec.PredictMean(beta));
         Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [foreign]));
         Assert.Throws<ArgumentException>(() => model.Observe("y", independent, beta, varying: [u]));
-        Assert.Throws<ArgumentException>(() => u.ForRows(design, Groups()));
+        Assert.Throws<ArgumentException>("groups", () => u.ForRows(design, Groups()));
         var reordered = u.ForRows(design, groups.Map(["A", "B", "B"]));
         Assert.Throws<ArgumentException>(() => model.Observe("y", spec, beta, varying: [reordered]));
         Assert.Equal(3, spec.PredictMean(design, beta, varying: [reordered]).Length);

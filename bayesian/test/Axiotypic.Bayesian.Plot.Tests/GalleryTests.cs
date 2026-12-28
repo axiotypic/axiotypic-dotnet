@@ -141,7 +141,7 @@ public sealed class GalleryTests
         var command = new ProcessCommand("dotnet",
             ["fsi", "--warnaserror+", "--lib:" + AppContext.BaseDirectory, "--exec", script, .. arguments])
         {
-            Timeout = TimeSpan.FromMinutes(2),
+            Timeout = TimeSpan.FromMinutes(5), // A slow CI machine needs far longer than this script takes alone.
         };
         var result = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken).ConfigureAwait(true);
         result.EnsureSuccess();

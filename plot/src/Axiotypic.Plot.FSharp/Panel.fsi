@@ -26,3 +26,6 @@ module Panel =
 
     /// The panel with this vertical axis in place of any earlier one.
     val withY: axis: Axis -> panel: Panel -> Panel
+
+    /// Chooses how the panel arranges bars and counts. Other layers keep their positions.
+    val withBarLayout: layout: BarLayout -> panel: Panel -> Panel

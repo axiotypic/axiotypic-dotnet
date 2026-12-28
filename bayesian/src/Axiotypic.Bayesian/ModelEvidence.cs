@@ -37,6 +37,23 @@ public sealed class ModelEvidence
             throw new ArgumentOutOfRangeException(nameof(priorProbability));
         }
 
+        CheckCompatible(other);
+        if (!Passed || !other.Passed)
+        {
+            return null;
+        }
+
+        if (priorProbability is 0 or 1)
+        {
+            return priorProbability;
+        }
+
+        var logOdds = Math.Log(priorProbability) - VectorFunctions.LogOnePlus(-priorProbability);
+        return VariableDraws.Logistic(LogEvidence - other.LogEvidence + logOdds);
+    }
+
+    internal void CheckCompatible(ModelEvidence other)
+    {
         if (Transformation != other.Transformation || Batches.Count != other.Batches.Count)
         {
             throw new ArgumentException("The transformations or batch counts differ.", nameof(other));
@@ -49,18 +66,5 @@ public sealed class ModelEvidence
                 throw new ArgumentException(mismatch, nameof(other));
             }
         }
-
-        if (!Passed || !other.Passed)
-        {
-            return null;
-        }
-
-        if (priorProbability is 0 or 1)
-        {
-            return priorProbability;
-        }
-
-        var logOdds = Math.Log(priorProbability) - CompiledModel.LogOnePlus(-priorProbability);
-        return VariableDraws.Logistic(LogEvidence - other.LogEvidence + logOdds);
     }
 }

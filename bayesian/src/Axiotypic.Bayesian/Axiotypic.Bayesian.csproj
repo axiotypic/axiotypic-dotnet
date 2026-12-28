@@ -11,5 +11,9 @@
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj" />
     <ProjectReference Include="../../../numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Bayesian.Tests" />
+    <!-- The F# trial compares the public monitor with the internal run object. -->
+    <InternalsVisibleTo Include="Axiotypic.Bayesian.FSharp.Tests" />
+    <!-- The comparison replays warm-up and calls the recorded driver. Both entry points stay internal. -->
+    <InternalsVisibleTo Include="Axiotypic.Bayesian.NutsComparison" />
   </ItemGroup>
 </Project>

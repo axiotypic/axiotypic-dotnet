@@ -33,6 +33,21 @@ public sealed class PhiloxStreamsTests
     }
 
     [Fact]
+    public void LearningCandidatesUseOperation260AndTheTrialAsChild()
+    {
+        const ulong Seed = 42;
+        for (var run = 0; run < 2; run++)
+        {
+            var expected = new Philox(((UInt128)260 << 96) | ((UInt128)run << 64) | Seed, 7);
+            var actual = PhiloxStreams.Create(Seed, RandomStreamOperation.LearningCandidate, run, job: 7);
+            for (var i = 0; i < 8; i++)
+            {
+                Assert.Equal(expected.NextUInt64(), actual.NextUInt64());
+            }
+        }
+    }
+
+    [Fact]
     public void RejectsUnknownOperationsAndOutOfRangeIndices()
     {
         const RandomStreamOperation Split = RandomStreamOperation.LearningSplit;

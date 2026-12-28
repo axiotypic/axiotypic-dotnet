@@ -19,6 +19,7 @@ internal sealed class PlanBinder
     private readonly AnalysisPlan _plan;
     private readonly StudyData _data;
     private readonly RunRequest _request;
+    private readonly Lazy<StudyFingerprint> _fingerprint;
     private readonly List<RunIssue> _issues = [];
 
     // The columns that the plan uses and the study has with the right type. A count or a level can have a mark in place of a
@@ -34,7 +35,13 @@ internal sealed class PlanBinder
     // Every estimand asks about the same rows, and the factors take most of the time.
     private RowSpace? _rowSpace;
 
-    private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request) => (_plan, _data, _request) = (plan, data, request);
+    private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request)
+    {
+        _plan = plan;
+        _data = data;
+        _request = request;
+        _fingerprint = StudyFingerprint.For(plan, data);
+    }
 
     private PlanFormula Formula => _plan.Description;
 
@@ -84,7 +91,7 @@ internal sealed class PlanBinder
         }
 
         CheckReuse();
-        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, population, [.. _issues]);
+        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, population, [.. _issues], _fingerprint);
     }
 
     private void CheckPlan()
@@ -204,11 +211,11 @@ internal sealed class PlanBinder
     /// <summary>Compares the rows with those of the run that a replay repeats. Each column has passed its checks.</summary>
     private void CheckReplayedRows()
     {
-        if (_request.Replayed is { } replayed && StudyFingerprint.OfRows(_plan, _data) != replayed.RowFingerprint)
+        if (_request.Replayed is { } replayed && _fingerprint.Value != replayed.Fingerprint)
         {
-            var hasSameCells = replayed.ObservedCellFingerprint is { } cells && StudyFingerprint.OfObservedCells(_plan, _data) == cells;
+            var hasSameCells = replayed.Fingerprint.ObservedCells is { } cells && _fingerprint.Value.ObservedCells == cells;
             Add(new RunIssue(RunIssueCode.ReplayRowsChanged, hasSameCells
-                ? "The study has the counts in the record, with other row keys or in another order. A replay needs the same keys in the same order."
+                ? "The grid counts match. Check for rows with other row keys, a different order or changes outside the grid."
                 : "The rows are not those in the record. A replay needs the same values and row keys in the same order."));
         }
     }
@@ -221,7 +228,7 @@ internal sealed class PlanBinder
             return;
         }
 
-        switch (parent.FindReuse(StudyFingerprint.OfRows(_plan, _data), StudyFingerprint.OfObservedCells(_plan, _data),
+        switch (parent.FindReuse(_fingerprint.Value.Rows, _fingerprint.Value.ObservedCells,
             ParentRun.CanCompareCells(_plan, _planDifferences)))
         {
             case RunIssueCode.SuspectedReuse:
@@ -355,13 +362,13 @@ internal sealed class PlanBinder
             else if (string.IsNullOrWhiteSpace(key))
             {
                 // An empty cell in a text file often means that the key is missing.
-                Add(new RunIssue(RunIssueCode.InvalidValue, Invariant($"Row {row} has a blank key in '{column}'."))
+                Add(new RunIssue(RunIssueCode.InvalidValue, Invariant($"Row {row} has a blank key in '{PlanText.Shorten(column)}'."))
                 { Column = column, Row = row });
             }
             else if (!first.TryAdd(key, row))
             {
                 Add(new RunIssue(RunIssueCode.DuplicateRowKey, Invariant(
-                    $"Row {row} has the same key in '{column}' as row {first[key]}."))
+                    $"Row {row} has the same key in '{PlanText.Shorten(column)}' as row {first[key]}."))
                 { Column = column, Row = row });
             }
         }
@@ -393,7 +400,7 @@ internal sealed class PlanBinder
             else if (counts[row] == CountColumn.Invalid)
             {
                 Add(new RunIssue(RunIssueCode.InvalidValue, Invariant(
-                    $"Row {row} needs a whole number from 0 to {int.MaxValue} in '{column}'."))
+                    $"Row {row} needs a whole number from 0 to {int.MaxValue} in '{PlanText.Shorten(column)}'."))
                 { Column = column, Row = row });
             }
         }
@@ -413,7 +420,7 @@ internal sealed class PlanBinder
                     }
                     else if (double.IsInfinity(numbers[row]))
                     {
-                        Add(new RunIssue(RunIssueCode.InvalidValue, Invariant($"Row {row} needs a finite number in '{input.Name}'."))
+                        Add(new RunIssue(RunIssueCode.InvalidValue, Invariant($"Row {row} needs a finite number in '{PlanText.Shorten(input.Name)}'."))
                         { Column = input.Name, Row = row });
                     }
                 }
@@ -430,7 +437,7 @@ internal sealed class PlanBinder
                     {
                         // Do not quote it. Text in the wrong column can be a name.
                         Add(new RunIssue(RunIssueCode.UnexpectedLevel, Invariant(
-                            $"Row {row} has a value in '{input.Name}' that is not a level in the plan."))
+                            $"Row {row} has a value in '{PlanText.Shorten(input.Name)}' that is not a level in the plan."))
                         { Column = input.Name, Row = row });
                     }
                 }
@@ -553,7 +560,8 @@ internal sealed class PlanBinder
             }
         }
 
-        string Cell(string group, double value) => $"'{groupColumn}' = {group} and '{valueColumn}' = {PlanText.Show(value)}";
+        string Cell(string group, double value) =>
+            $"'{PlanText.Shorten(groupColumn)}' = {group} and '{PlanText.Shorten(valueColumn)}' = {PlanText.Show(value)}";
     }
 
     private RegressionSpec? BindFormula()
@@ -620,7 +628,7 @@ internal sealed class PlanBinder
                 if (row.ContainsAnyExcept(0.0) && !_rowSpace.Contains(Contrast.Linear(design.Schema, row)))
                 {
                     Add(new RunIssue(RunIssueCode.EstimandUnsupported,
-                        Invariant($"The rows do not determine the logit of cell {i + 1} of {PlanText.Show(target.Id)}."))
+                        Invariant($"The rows do not determine the logit of cell {i + 1} of '{PlanText.Shorten(target.Id)}'."))
                     { EstimandId = target.Id });
                 }
             }
@@ -664,7 +672,8 @@ internal sealed class PlanBinder
             {
                 complete = false;
                 Add(new RunIssue(RunIssueCode.RequiredGroupMissing,
-                    $"No row with trials has '{category.Name}' = {category.Show(level)}, which the estimand '{estimand.Id}' needs.")
+                    $"No row with trials has '{PlanText.Shorten(category.Name)}' = {category.Show(level)}, " +
+                    $"which the estimand '{PlanText.Shorten(estimand.Id)}' needs.")
                 { Column = category.Name, EstimandId = estimand.Id });
             }
         }
@@ -706,7 +715,7 @@ internal sealed class PlanBinder
         if (support.RowCount == 0)
         {
             Add(new RunIssue(RunIssueCode.OutsideObservedRange,
-                $"No row with trials has every category of the {position} profile of {PlanText.Show(id)}, which is {support.Profile}. {decision}",
+                $"No row with trials has every category of the {position} profile of '{PlanText.Shorten(id)}', which is {support.Profile}. {decision}",
                 !allowsExtrapolation)
             { EstimandId = id });
         }
@@ -714,14 +723,16 @@ internal sealed class PlanBinder
         foreach (var range in support.Ranges.Where(range => !range.IsObserved))
         {
             Add(new RunIssue(RunIssueCode.OutsideObservedRange,
-                $"The {position} profile of {PlanText.Show(id)} has '{range.Column}' = {PlanText.Show(range.Value)}. The rows with its categories go " +
-                $"from {PlanText.Show(range.Minimum)} to {PlanText.Show(range.Maximum)}. {decision}", !allowsExtrapolation)
+                $"The {position} profile of '{PlanText.Shorten(id)}' has '{PlanText.Shorten(range.Column)}' = {PlanText.Show(range.Value)}. " +
+                $"The rows with its categories go from {PlanText.Show(range.Minimum)} to {PlanText.Show(range.Maximum)}. {decision}", !allowsExtrapolation)
             { Column = range.Column, EstimandId = id });
         }
     }
 
+    // A plan can supply a long name once. Keep it in the issue, but avoid copying it into a message for every row or cell.
     private void AddMissing(string column, int row) =>
-        Add(new RunIssue(RunIssueCode.MissingValue, Invariant($"Row {row} has no value in '{column}'.")) { Column = column, Row = row });
+        Add(new RunIssue(RunIssueCode.MissingValue, Invariant($"Row {row} has no value in '{PlanText.Shorten(column)}'."))
+        { Column = column, Row = row });
 
     private void Add(RunIssue issue) => _issues.Add(issue);
 

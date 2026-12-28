@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
@@ -34,7 +33,7 @@ public sealed class TraceTests
         CheckCoordinates(trace, figure);
         Assert.Single(figure.Panels[0].Layers);
         Assert.Equal(2, figure.Panels[1].Layers.Length);
-        var text = Description(figure);
+        var text = FigureText.Description(figure);
         Assert.Contains("Chain 1 diverged at draw 3, where next[0] was 29.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("warning", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Sampling checks did not pass.", text, StringComparison.Ordinal);
@@ -53,7 +52,7 @@ public sealed class TraceTests
         Assert.Equal(40, trace.Rows.Count());
         var figure = BayesPlots.Trace(trace);
         CheckCoordinates(trace, figure);
-        Assert.DoesNotContain("E-BFMI unavailable", Description(figure), StringComparison.Ordinal);
+        Assert.DoesNotContain("E-BFMI unavailable", FigureText.Description(figure), StringComparison.Ordinal);
 
         var selected = fit.Reweight(_ => 0, cancellationToken: Token).Resample(717, Token);
         Assert.Throws<InvalidOperationException>(() => selected.Trace(selected.Quantities[0]));
@@ -68,7 +67,7 @@ public sealed class TraceTests
         var trace = fit.Trace(fit.Quantities.Single());
         var figure = BayesPlots.Trace(trace);
         CheckCoordinates(trace, figure);
-        Assert.Contains("E-BFMI unavailable", Description(figure), StringComparison.Ordinal);
+        Assert.Contains("E-BFMI unavailable", FigureText.Description(figure), StringComparison.Ordinal);
     }
 
     private static void CheckCoordinates(SamplingTrace trace, Figure figure)
@@ -101,14 +100,5 @@ public sealed class TraceTests
             var black = new Rgba32(0, 0, 0, 255);
             Assert.Equal(expected.WithColor(black), actual.WithColor(black));
         }
-    }
-
-    private static string Description(Figure figure)
-    {
-        using var output = new MemoryStream();
-        figure.WriteSvg(output);
-        output.Position = 0;
-        var svg = XDocument.Load(output).Root!;
-        return svg.Element(svg.Name.Namespace + "desc")!.Value;
     }
 }

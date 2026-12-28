@@ -20,7 +20,7 @@ public sealed class NutsTrajectoryTests
         var start = integrator.CreateState([0], [2]);
         var nuts = new NutsTrajectory(integrator, stepSize: 1, maxDepth: 3);
         // For equal weights every doubling selects the new half. Zero always picks the later leaf.
-        var random = new Sequence(direction, 0, direction, 0, 0, direction, 0, 0, 0, 0);
+        var random = new SequenceSource(direction, 0, direction, 0, 0, direction, 0, 0, 0, 0);
         var result = nuts.Build(start, random);
         Assert.Equal(NutsTermination.MaximumDepth, result.Termination);
         Assert.Equal(3, result.Depth);
@@ -39,7 +39,7 @@ public sealed class NutsTrajectoryTests
         var start = integrator.CreateState([0], [1]);
         var nuts = new NutsTrajectory(integrator, 1, maxDepth: 2);
         // Visit 1, then -1 and -2. The internal draw of 0.75 keeps the first new point.
-        var result = nuts.Build(start, new Sequence(0, 0, 0.75, 0.75, 0));
+        var result = nuts.Build(start, new SequenceSource(0, 0, 0.75, 0.75, 0));
         Assert.Equal(-1, result.State.Position[0]);
     }
 
@@ -50,8 +50,8 @@ public sealed class NutsTrajectoryTests
         var nuts = new NutsTrajectory(integrator, 1, maxDepth: 1);
         var start = integrator.CreateState([0], [1]);
         // H rises from 1/2 to 5/8, so the new point is chosen with probability exp(-1/8).
-        var accept = nuts.Build(start, new Sequence(0, 0.875));
-        var stay = nuts.Build(start, new Sequence(0, 0.9));
+        var accept = nuts.Build(start, new SequenceSource(0, 0.875));
+        var stay = nuts.Build(start, new SequenceSource(0, 0.9));
         Assert.Equal(1, accept.State.Position[0]);
         Assert.Equal(0, stay.State.Position[0]);
         Assert.NotSame(start, stay.State);
@@ -69,7 +69,7 @@ public sealed class NutsTrajectoryTests
         model.AddLogDensity(-0.5 * x * x - Math.ScaleB(1, 55));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var start = integrator.CreateState([0], [4]);
-        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Build(start, new Sequence(0, 0.5));
+        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Build(start, new SequenceSource(0, 0.5));
         Assert.Equal(2, result.MaximumEnergyIncrease);
         Assert.Equal(Math.Exp(-2), result.MeanAcceptance);
         Assert.Equal(0, result.State.Position[0]);
@@ -87,7 +87,7 @@ public sealed class NutsTrajectoryTests
         model.AddLogDensity(4 * (1 - s) + s * (Math.ScaleB(1, 57) + (Math.ScaleB(1, 30) - 4) * (q - 2)));
         var integrator = new LeapfrogIntegrator(model.Compile());
         var start = integrator.CreateState([0], [2]);
-        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Build(start, new Sequence(0, 0.5));
+        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Build(start, new SequenceSource(0, 0.5));
         Assert.Equal(2, result.MaximumEnergyIncrease);
         Assert.Equal(Math.Exp(-2), result.MeanAcceptance);
         Assert.Equal(0, result.State.Position[0]);
@@ -105,7 +105,7 @@ public sealed class NutsTrajectoryTests
         model.AddLogDensity(offset - halfSquare - halfSquare);
         var integrator = new LeapfrogIntegrator(model.Compile());
         var start = integrator.CreateState([0], [Math.ScaleB(1, 512)]);
-        var result = new NutsTrajectory(integrator, 1).Build(start, new Sequence(0));
+        var result = new NutsTrajectory(integrator, 1).Build(start, new SequenceSource(0));
         Assert.Equal(NutsTermination.Divergence, result.Termination);
         Assert.Equal(offset, result.MaximumEnergyIncrease);
     }
@@ -115,7 +115,7 @@ public sealed class NutsTrajectoryTests
     {
         var integrator = Oscillator();
         var start = integrator.CreateState([1], [0.25]);
-        var result = new NutsTrajectory(integrator, 1).Build(start, new Sequence(0, 0));
+        var result = new NutsTrajectory(integrator, 1).Build(start, new SequenceSource(0, 0));
         Assert.Equal(NutsTermination.Turning, result.Termination);
         Assert.Equal(1, result.Depth);
         Assert.Equal(1, result.LeapfrogSteps);
@@ -131,7 +131,7 @@ public sealed class NutsTrajectoryTests
         var integrator = Oscillator();
         var start = integrator.CreateState([-1], [momentum]);
         // The first step reaches q = 0. The new pair has equal positions and opposing momenta.
-        var result = new NutsTrajectory(integrator, 1).Build(start, new Sequence(direction, 0, direction, 0));
+        var result = new NutsTrajectory(integrator, 1).Build(start, new SequenceSource(direction, 0, direction, 0));
         Assert.Equal(NutsTermination.Turning, result.Termination);
         Assert.Equal(3, result.LeapfrogSteps);
         Assert.Equal(1, result.Depth);
@@ -144,7 +144,7 @@ public sealed class NutsTrajectoryTests
         var target = new Flat(3);
         var integrator = new LeapfrogIntegrator(target);
         var start = integrator.CreateState([0], [1]);
-        var result = new NutsTrajectory(integrator, 1).Build(start, new Sequence(0, 0, 0));
+        var result = new NutsTrajectory(integrator, 1).Build(start, new SequenceSource(0, 0, 0));
         Assert.Equal(NutsTermination.Divergence, result.Termination);
         Assert.Equal(1, result.Depth);
         Assert.Equal(3, result.LeapfrogSteps);
@@ -159,7 +159,7 @@ public sealed class NutsTrajectoryTests
     {
         var integrator = Oscillator();
         var start = integrator.CreateState([0], [1]);
-        var result = new NutsTrajectory(integrator, 1, maxEnergyIncrease: 0.1).Build(start, new Sequence(0));
+        var result = new NutsTrajectory(integrator, 1, maxEnergyIncrease: 0.1).Build(start, new SequenceSource(0));
         Assert.Equal(NutsTermination.Divergence, result.Termination);
         Assert.Equal(0, result.Depth);
         Assert.Equal(0.125, result.MaximumEnergyIncrease);
@@ -173,7 +173,7 @@ public sealed class NutsTrajectoryTests
         var target = new Flat();
         var integrator = new LeapfrogIntegrator(target, [0.25]);
         var start = integrator.CreateState([1], [0]);
-        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Transition(start, new Sequence(0.75, 0, 0), TestContext.Current.CancellationToken);
+        var result = new NutsTrajectory(integrator, 1, maxDepth: 1).Transition(start, new SequenceSource(0.75, 0, 0), TestContext.Current.CancellationToken);
         var expected = 2 * NormalDistribution.Standard.Quantile(0.75);
         Assert.Equal(expected, result.State.Momentum[0]);
         Assert.Equal(1 + (expected / 4), result.State.Position[0]);
@@ -270,7 +270,7 @@ public sealed class NutsTrajectoryTests
         var nuts = new NutsTrajectory(updated, 1);
         var start = updated.CreateState([1], [0]);
         Assert.Throws<ArgumentException>("workspace",
-            () => nuts.Transition(start, new Sequence(), workspace, TestContext.Current.CancellationToken));
+            () => nuts.Transition(start, new SequenceSource(), workspace, TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -327,8 +327,8 @@ public sealed class NutsTrajectoryTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new NutsTrajectory(integrator, 1, maxEnergyIncrease: 0));
         var nuts = new NutsTrajectory(integrator, 0.2);
         var other = Oscillator().CreateState([1], [1]);
-        Assert.Throws<ArgumentException>(() => nuts.Build(other, new Sequence()));
-        Assert.Throws<ArgumentException>(() => nuts.Transition(other, new Sequence(), TestContext.Current.CancellationToken));
+        Assert.Throws<ArgumentException>(() => nuts.Build(other, new SequenceSource()));
+        Assert.Throws<ArgumentException>(() => nuts.Transition(other, new SequenceSource(), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -417,7 +417,7 @@ public sealed class NutsTrajectoryTests
         var nuts = new NutsTrajectory(integrator, 0.5, maxDepth: 2);
         // The second and third positions are 7/8 and 33/32. Their relative Hamiltonians
         // are q²/32, giving the third point probability 0.49767 within its fresh subtree.
-        var result = nuts.Build(start, new Sequence(0, 0, 0, draw, 0.9));
+        var result = nuts.Build(start, new SequenceSource(0, 0, 0, draw, 0.9));
         Assert.Equal(NutsTermination.MaximumDepth, result.Termination);
         Assert.Equal(expected, result.State.Position[0]);
     }
@@ -495,14 +495,6 @@ public sealed class NutsTrajectoryTests
         var x = model.FreeParameter("x");
         model.AddLogDensity(-0.5 * x * x);
         return new LeapfrogIntegrator(model.Compile());
-    }
-
-    private sealed class Sequence(params double[] values) : IRandomSource
-    {
-        private int _index;
-
-        public ulong NextUInt64() => (ulong)(values[_index++] * (1UL << 53)) << 11;
-        public uint NextUInt32() => throw new NotSupportedException();
     }
 
     private sealed class Flat(double boundary = double.PositiveInfinity, int dimensions = 1,

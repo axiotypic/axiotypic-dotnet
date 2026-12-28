@@ -90,6 +90,16 @@ results. `CrossValidate` and `SelectBest` use it to split the rows and pass it t
 the folds, so each fold's fit gets a limit of one. The final fit of `SelectBest` runs alone and can use every worker. A
 standalone ridge fit can use several workers.
 
+For a [search over settings](machine-learning-api.md#search-a-grid-or-sample-settings), draw the candidates once
+in order, before splitting rows. Use the run seed and operation 260 with job `i` for zero-based trial `i`. Run 0
+supplies the caller's sampler. Run 1 samples a finite grid without replacement. At step `i`, exchange position
+`i` with a uniform position from `i` through `Count - 1` and take the new value at `i`. Store only the swaps that
+affect later draws. A short sample uses space in proportion to the number of trials plus the input lists.
+
+Each trial starts its own stream. How many numbers the sampler consumes cannot change a later trial or a row
+split. All outer folds use the same settings in the same order. Repeat the run with the reported seed, the same
+input order and the same functions to reproduce the candidates and partitions.
+
 In [nested validation](machine-learning-api.md#test-the-selection-procedure), only outer folds run in parallel.
 `Outer.Seed` controls the outer split as in `CrossValidate` (operation 256, run 0, job 0). For outer fold `i`, take the
 first `NextUInt64()` from operation 256 with the same seed, run 1 and job `i`. Record it in `Selections[i].Seed`. Use it
@@ -123,7 +133,7 @@ operation a permanent ID.
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
-| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259 |
+| Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259, candidate settings 260 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
 The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Numerics uses operation 512 for

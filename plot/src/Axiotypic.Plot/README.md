@@ -551,8 +551,8 @@ let writeReport () =
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
 - **Tables.** The `Data` of the image holds the table behind each fit, statistic, sampled function, residual plot, range
-  and band. Points, lines and bars show the values that you gave, so they have none. `MaxRows` limits each table. The
-  outliers of a box plot have a table of their own.
+  and band. Grouped bars also have tables. Plain points, lines and overlay bars have none.
+  `MaxRows` limits each table. The outliers of a box plot have a table of their own.
 
 `figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
 first ten. It prepares the figure each time, which reads every value.
@@ -681,6 +681,45 @@ them in `OmittedRows`.
 Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
+
+## Group bars by category
+
+Give each series its own layer and set `BarLayout.Grouped` on the panel. The morning shift comes
+first in each pair. The evening shift took more orders on Tuesday.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] days = ["Mon", "Tue", "Wed"];
+var morning = Mark.Bars(days, [4, 2, 6]).WithTitle("Morning");
+var evening = Mark.Bars(days, [3, 5, 2]).WithTitle("Evening");
+var panel = Panel.Create(morning, evening).WithBarLayout(BarLayout.Grouped);
+var figure = Figure.Single(panel).WithTitle("Orders by shift");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let days = [| "Mon"; "Tue"; "Wed" |]
+let morning = Mark.bars days [| 4; 2; 6 |] |> Mark.withTitle "Morning"
+let evening = Mark.bars days [| 3; 5; 2 |] |> Mark.withTitle "Evening"
+
+let figure =
+    Panel.create [ morning; evening ]
+    |> Panel.withBarLayout BarLayout.Grouped
+    |> Figure.single
+    |> Figure.withTitle "Orders by shift"
+```
+
+The default, `BarLayout.Overlay`, centers every bar on its category. Grouping gives each bar or count
+layer a place in every category. Other marks take no space in the group. To leave gaps, give the series
+the same declared levels in the same order and pass columns to `Mark.Bars` or `Mark.barsColumns`.
+Without declared levels, the categories must appear in the same order among the complete pairs.
+
+Read `category` and `height` from the prepared table for each grouped bar layer. The columns keep their
+original types. `SourceRows` identifies the complete pairs and `OmittedRows` lists the gaps. For a count
+layer, read `count` and the source rows that contributed to each category.
 
 ## Draw a step line
 

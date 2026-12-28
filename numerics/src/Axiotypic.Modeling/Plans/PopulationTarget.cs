@@ -40,7 +40,7 @@ public sealed class PopulationTarget
     /// <summary>Gets whether the plan accepts profiles outside the observed ranges.</summary>
     public bool AllowsExtrapolation { get; }
 
-    /// <summary>Defines a population with a positive total number of trials.</summary>
+    /// <summary>Copies the cells in order and requires a positive total number of trials.</summary>
     /// <exception cref="ArgumentException">A name is invalid, a choice is unknown, a cell is missing or the total is zero.</exception>
     public static PopulationTarget Create(string id, string source, string unit, PopulationPrediction prediction, params PopulationCell[] cells)
     {

@@ -76,7 +76,7 @@ public sealed partial class Model
     /// Cancellation returns the completed work and identifies interrupted and unstarted units.
     /// Use <see cref="PredictiveScore.RefitFlagged"/> when training must learn a transformation.
     /// </remarks>
-    /// <exception cref="ArgumentException">The score, worker count or stream assignment is invalid.</exception>
+    /// <exception cref="ArgumentException">The score, worker count, a fit setting or a stream is invalid.</exception>
     /// <exception cref="InvalidOperationException">Automatic deletion would be unsafe.</exception>
     /// <exception cref="OverflowException">The schedule or aggregate score overflows.</exception>
     public RefitReport RefitFlagged(PredictiveScore score, NutsOptions options, int workers = 1,

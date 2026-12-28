@@ -1,5 +1,40 @@
 #nullable enable
+Axiotypic.CommandLine.ResultContent
 Axiotypic.CommandLine.ResultWriter<T>.Content.get -> System.Func<T, Axiotypic.Content.ContentOptions!, Axiotypic.Content.RichContent!>?
 Axiotypic.CommandLine.ResultWriter<T>.Content.init -> void
+Axiotypic.CommandLine.ResultWriter<T>.TableWriter.get -> System.Action<Axiotypic.Content.TableBlock!, System.IO.TextWriter!>?
 static Axiotypic.CommandLine.OutputFormat.Html.get -> Axiotypic.CommandLine.OutputFormat!
 static Axiotypic.CommandLine.OutputFormat.Markdown.get -> Axiotypic.CommandLine.OutputFormat!
+static Axiotypic.CommandLine.ResultContent.Lines(System.Collections.Generic.IEnumerable<Axiotypic.Content.RichText!>! lines) -> Axiotypic.Content.RichContent!
+*REMOVED*abstract Axiotypic.CommandLine.Table.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.TableColumn!>!
+*REMOVED*abstract Axiotypic.CommandLine.Table.Rows.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+*REMOVED*Axiotypic.CommandLine.LineWriter
+*REMOVED*Axiotypic.CommandLine.LineWriter.WriteLine(System.FormattableString! line) -> void
+*REMOVED*Axiotypic.CommandLine.ResultWriter<T>.Table.get -> System.Func<T, Axiotypic.CommandLine.Table!>?
+*REMOVED*Axiotypic.CommandLine.ResultWriter<T>.Table.init -> void
+*REMOVED*Axiotypic.CommandLine.ResultWriter<T>.TableWriter.get -> System.Action<Axiotypic.CommandLine.Table!, System.IO.TextWriter!>?
+*REMOVED*Axiotypic.CommandLine.ResultWriter<T>.Text.get -> System.Action<T, Axiotypic.CommandLine.LineWriter!>?
+*REMOVED*Axiotypic.CommandLine.ResultWriter<T>.Text.init -> void
+*REMOVED*Axiotypic.CommandLine.Table
+*REMOVED*Axiotypic.CommandLine.Table.EmptyMessage.get -> string?
+*REMOVED*Axiotypic.CommandLine.Table.EmptyMessage.init -> void
+*REMOVED*Axiotypic.CommandLine.Table.Notes.get -> System.Collections.Generic.IReadOnlyList<string!>!
+*REMOVED*Axiotypic.CommandLine.Table.Notes.init -> void
+*REMOVED*Axiotypic.CommandLine.Table.Title.get -> string?
+*REMOVED*Axiotypic.CommandLine.Table.Title.init -> void
+*REMOVED*Axiotypic.CommandLine.Table<TRow>
+*REMOVED*Axiotypic.CommandLine.Table<TRow>.Table(System.Collections.Generic.IEnumerable<TRow>! items, params Axiotypic.CommandLine.TableColumn<TRow>![]! columns) -> void
+*REMOVED*Axiotypic.CommandLine.TableAlignment
+*REMOVED*Axiotypic.CommandLine.TableAlignment.Left = 0 -> Axiotypic.CommandLine.TableAlignment
+*REMOVED*Axiotypic.CommandLine.TableAlignment.Right = 1 -> Axiotypic.CommandLine.TableAlignment
+*REMOVED*Axiotypic.CommandLine.TableColumn
+*REMOVED*Axiotypic.CommandLine.TableColumn.Alignment.get -> Axiotypic.CommandLine.TableAlignment
+*REMOVED*Axiotypic.CommandLine.TableColumn.Alignment.init -> void
+*REMOVED*Axiotypic.CommandLine.TableColumn.Heading.get -> string!
+*REMOVED*Axiotypic.CommandLine.TableColumn<TRow>
+*REMOVED*Axiotypic.CommandLine.TableColumn<TRow>.Format.get -> string?
+*REMOVED*Axiotypic.CommandLine.TableColumn<TRow>.Format.init -> void
+*REMOVED*Axiotypic.CommandLine.TableColumn<TRow>.TableColumn(string! heading, System.Func<TRow, object?>! value) -> void
+*REMOVED*override Axiotypic.CommandLine.Table<TRow>.Columns.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.CommandLine.TableColumn!>!
+*REMOVED*override Axiotypic.CommandLine.Table<TRow>.Rows.get -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<string!>!>!
+*REMOVED*static Axiotypic.CommandLine.OutputFormat.Table.get -> Axiotypic.CommandLine.OutputFormat!

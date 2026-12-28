@@ -49,9 +49,9 @@ public sealed class TableTests
         using var bytes = new MemoryStream();
         await using (var output = new StreamWriter(bytes, Encoding.Latin1) { NewLine = "\n" })
         {
-            await new ResultWriter<Table> { Table = result => result }.WriteAsync(
+            await new ResultWriter<TableBlock> { Content = (value, options) => options.GetContent(value) }.WriteAsync(
                 Table([("東京", 1, null), ("te\u0301", 2, null), ("👍🏽", 3, null), ("ＡＢ", 4, null), ("né", 5, null)], "東京"),
-                OutputFormat.Table,
+                OutputFormat.Text,
                 output,
                 TestContext.Current.CancellationToken);
         }
@@ -83,15 +83,20 @@ public sealed class TableTests
     }
 
     [Fact]
-    public async Task A_narrow_table_keeps_each_title_message_and_note_on_one_line() =>
+    public async Task A_narrow_table_wraps_the_title_message_and_notes() =>
         await AssertWritesAsync(
             Table([], "The full list of files", ["Looked in the given folder."], "There are no files."),
             10,
-            "The full list of files",
+            "The full",
+            "list of",
+            "files",
             "",
-            "There are no files.",
+            "There are",
+            "no files.",
             "",
-            "Looked in the given folder.");
+            "Looked in",
+            "the given",
+            "folder.");
 
     [Fact]
     public async Task A_table_that_is_not_for_a_terminal_never_wraps()
@@ -166,15 +171,15 @@ public sealed class TableTests
             "e-name             note here");
 
     [Fact]
-    public void A_table_needs_a_column() => Assert.Throws<ArgumentException>(() => new Table<int>([1]));
+    public void A_table_needs_a_column() => Assert.Throws<ArgumentException>(() => TableBlock.Create<int>(new(), [1]));
 
     [Fact]
     public void A_null_column_is_refused_before_the_table_is_read() =>
-        Assert.Throws<ArgumentException>("columns", () => new Table<int>([1], [null!]));
+        Assert.Throws<ArgumentException>("columns", () => TableBlock.Create<int>(new(), [1], [null!]));
 
     [Fact]
     public void A_null_note_is_refused_when_the_notes_are_set() =>
-        Assert.Throws<ArgumentException>("value", () => Table([], notes: [null!]));
+        Assert.Throws<ArgumentException>("value", () => new TableBlock(Table([])) { Notes = [null!] });
 
     [Fact]
     public async Task A_table_that_fits_its_limit_matches_one_without_a_limit()
@@ -182,21 +187,28 @@ public sealed class TableTests
         var rows = Table([("東京", 10, null), ("a", 1, "abc")]);
         using var expected = new StringWriter();
         using var actual = new StringWriter();
-        await new ResultWriter<Table> { Table = table => table }
-            .WriteAsync(rows, OutputFormat.Table, expected, TestContext.Current.CancellationToken);
-        await new ResultWriter<Table> { Table = table => table, TableWidth = 17 }
-            .WriteAsync(rows, OutputFormat.Table, actual, TestContext.Current.CancellationToken);
+        await new ResultWriter<TableBlock> { Content = (value, options) => options.GetContent(value) }
+            .WriteAsync(rows, OutputFormat.Text, expected, TestContext.Current.CancellationToken);
+        await new ResultWriter<TableBlock> { Content = (value, options) => options.GetContent(value), TableWidth = 17 }
+            .WriteAsync(rows, OutputFormat.Text, actual, TestContext.Current.CancellationToken);
 
         Assert.Equal(expected.ToString(), actual.ToString());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_reader_cannot_replace_a_column_or_escaped_text(bool encode)
+    [Fact]
+    public async Task A_reader_cannot_replace_a_column_or_escaped_text()
     {
         var source = Table([("a\nb", 1, null)], notes: ["First"]);
-        var table = encode ? EncodedTable.Of(source, Encoding.Latin1) : source;
+        TableBlock? table = null;
+        var results = new ResultWriter<TableBlock>
+        {
+            Content = (value, options) => options.GetContent(value),
+            TableWriter = (display, _) => table = display,
+        };
+        await results.WriteAsync(source, OutputFormat.Text, TextWriter.Null, TestContext.Current.CancellationToken);
+        Assert.NotNull(table);
+        Assert.Equal(@"a\nb", table.Rows[0][0].ToString());
+        Assert.Equal("a\nb", source.Rows[0][0].ToString());
 
         Assert.Multiple(
             () => Check(table.Columns),
@@ -229,23 +241,20 @@ public sealed class TableTests
         }
     }
 
-    private static Table<(string File, int Lines, string? Note)> Table(
+    private static TableBlock Table(
         (string File, int Lines, string? Note)[] rows, string? title = null, string[]? notes = null, string? message = null) => new(
-        rows,
-        new("File", row => row.File),
-        new("Lines", row => row.Lines) { Alignment = TableAlignment.Right },
-        new("Note", row => row.Note))
+        TableBlock.Create(new(), rows, new("File", row => row.File), new("Lines", row => row.Lines), new("Note", row => row.Note)))
         {
-            Title = title,
-            Notes = notes ?? [],
-            EmptyMessage = message,
+            Title = title is null ? null : RichText.FromString(title),
+            Notes = [.. (notes ?? []).Select(RichText.FromString)],
+            EmptyText = message is null ? null : RichText.FromString(message),
         };
 
-    private static async Task AssertWritesAsync(Table table, int? width, params string[] lines)
+    private static async Task AssertWritesAsync(TableBlock table, int? width, params string[] lines)
     {
         using var output = new StringWriter { NewLine = "\n" };
-        await new ResultWriter<Table> { Table = result => result, TableWidth = width }
-            .WriteAsync(table, OutputFormat.Table, output, TestContext.Current.CancellationToken);
+        await new ResultWriter<TableBlock> { Content = (value, options) => options.GetContent(value), TableWidth = width }
+            .WriteAsync(table, OutputFormat.Text, output, TestContext.Current.CancellationToken);
         Assert.Equal(string.Concat(lines.Select(line => line + "\n")), output.ToString());
     }
 }

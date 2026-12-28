@@ -8,32 +8,6 @@ namespace Axiotypic.Bayesian;
 public sealed class VectorKernelsTests
 {
     [Fact]
-    public void AllFinite_AcceptsAnEmptySpan()
-    {
-        Assert.True(VectorKernels.AllFinite([]));
-    }
-
-    [Theory]
-    [InlineData(double.NaN)]
-    [InlineData(double.PositiveInfinity)]
-    [InlineData(double.NegativeInfinity)]
-    public void AllFinite_FindsANonFiniteValueAtEveryPositionOnBothPaths(double value)
-    {
-        for (var length = 1; length <= (2 * VectorKernels.MinimumLength) + 7; length++)
-        {
-            var values = new double[length];
-            Array.Fill(values, double.MaxValue);
-            Assert.True(VectorKernels.AllFinite(values), $"Length {length}.");
-            for (var position = 0; position < length; position++)
-            {
-                Array.Fill(values, -0.5);
-                values[position] = value;
-                Assert.False(VectorKernels.AllFinite(values), $"Length {length}, position {position}.");
-            }
-        }
-    }
-
-    [Fact]
     public void ArithmeticMatchesTheScalarOperatorsWithEitherOperandBroadcastOnBothPaths()
     {
         var random = new Philox(3);

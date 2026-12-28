@@ -5,7 +5,7 @@ Reference the [project](Axiotypic.Bayesian.Plot.csproj) when you need a figure. 
 dependency on plotting. This project does not yet ship as a package.
 
 Each method on `BayesPlots` returns an ordinary `Axiotypic.Plot.Figure` with a title and text description.
-See the [C# and F# gallery](../../samples/Gallery/README.md) for the five figures and how to write them as SVG.
+See the [C# and F# gallery](../../samples/Gallery/README.md) for five of these figures and how to write them as SVG.
 
 ## Choose what to draw
 
@@ -62,14 +62,17 @@ Read `IsExactRefit` to identify a replacement. A missing Pareto k alone cannot t
 
 ## Read the checks
 
-- Use original chains of the same shape for ranks. Importance selection loses time order. The simulated band
-  applies to one quantity at a time. Staying inside it does not establish convergence.
+- Use two or more original chains of the same length for ranks. Importance selection loses time order. The simulated
+  band applies to one quantity at a time and assumes nearly independent draws within each chain. Chains with
+  autocorrelation leave it more often than its level says, even when they agree. Staying inside it does not establish
+  convergence. Check R-hat and the effective sample size as well.
 - The forest respects each quantity's weights and keeps the selection order. Give long selections enough height
   for a label per row. The gallery uses 1,350 units for 50 rows.
 - The comparison uses the signed difference from the best model. If there is only one observation, the paired
   error is unavailable. Read the score warnings in the ranking before interpreting the differences.
 - For densities, each curve uses a whole simulated data set. The default takes up to 50 draws, cycling through
-  chains. Resample weighted draws before generating simulations for this comparison.
+  chains. Resample weighted draws before generating simulations for this comparison. A data set of equal values has no
+  curve unless you set `KernelDensityOptions.Bandwidth`. The figure's description counts these data sets.
 - The probability integral transform (PIT) points mark the original values for observations that contribute most
   to the calibration test after its finite simulation correction. A posterior check can reuse the training data.
   For held-out predictions, pass leave-one-out values and the number of predictions per observation. For counts,

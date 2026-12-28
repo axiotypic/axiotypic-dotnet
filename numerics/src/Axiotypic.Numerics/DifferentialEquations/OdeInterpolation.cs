@@ -15,13 +15,7 @@ internal static class OdeInterpolation
     internal static void Prepare(OdeMethod method, ReadOnlySpan<double> stages, Span<double> coefficients)
     {
         var n = coefficients.Length / Width;
-        var count = method switch
-        {
-            OdeMethod.Euler => 1,
-            OdeMethod.Midpoint => 2,
-            OdeMethod.RK45 => 7,
-            _ => 4,
-        };
+        var count = stages.Length / n;
         for (var i = 0; i < n; i++)
         {
             var (up, down) = Ode.SlopeFactors(stages, n, i, count);
@@ -50,7 +44,7 @@ internal static class OdeInterpolation
                     excess = (500.0 / 1113) * d3 + (125.0 / 192) * d4
                         - (2187.0 / 6784) * d5 + (11.0 / 84) * d6;
 
-                    // Shampine's continuous extension for Dormand–Prince 5(4) adds
+                    // Shampine, Some Practical Runge-Kutta Formulas (1986). The extension adds
                     // s²(1 - s)² times this combination, preserving both endpoint slopes.
                     quartic = (87487479700.0 / 32700410799) * d3
                         - (10690763975.0 / 1880347072) * d4
@@ -87,11 +81,18 @@ internal static class OdeInterpolation
         for (var i = 0; i < y.Length; i++)
         {
             var j = Width * i;
-            var slope = coefficients[j + 2] + fraction * coefficients[j + 3];
-            slope = coefficients[j + 1] + fraction * slope;
-            slope = Math.FusedMultiplyAdd(Scale * fraction, slope, coefficients[j]);
-            // The product can overflow while the interpolated value remains finite.
-            destination[i] = Math.FusedMultiplyAdd(offset * coefficients[j + 4], slope, y[i]);
+            var tail = coefficients[j + 2] + fraction * coefficients[j + 3];
+            tail = coefficients[j + 1] + fraction * tail;
+            var slope = Math.FusedMultiplyAdd(Scale * fraction, tail, coefficients[j]);
+            var step = offset * coefficients[j + 4];
+            // A short offset can keep the increment finite even when the average slope overflows.
+            if (!double.IsFinite(slope))
+            {
+                slope = Math.FusedMultiplyAdd(fraction, tail, coefficients[j] / Scale);
+                step *= Scale;
+            }
+
+            destination[i] = Math.FusedMultiplyAdd(step, slope, y[i]);
         }
     }
 

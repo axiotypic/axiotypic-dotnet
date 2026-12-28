@@ -147,9 +147,10 @@ internal static class BetaKernels
                 term = BetaDensity.ShapeTerm(a, b);
             }
 
-            // Without trials the terms cancel, but only up to rounding.
+            // Without trials the terms cancel, but only up to rounding. For a count that is almost certain, rounding can
+            // leave a value just above zero, which no log probability has.
             output[i] = successes[i] == 0 && failures[i] == 0 ? 0
-                : BetaDensity.LogCount(successes[i], failures[i], a, b, countTerms[i], term);
+                : Math.Min(0, BetaDensity.LogCount(successes[i], failures[i], a, b, countTerms[i], term));
         }
     }
 

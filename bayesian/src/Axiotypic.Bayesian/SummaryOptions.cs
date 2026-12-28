@@ -12,11 +12,7 @@ public sealed class SummaryOptions
     /// </exception>
     public SummaryOptions(double level = 0.9, SummaryInterval interval = SummaryInterval.Central)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
-
+        CheckLevel(level);
         if (interval is not (SummaryInterval.Central or SummaryInterval.Shortest))
         {
             throw new ArgumentOutOfRangeException(nameof(interval));
@@ -31,4 +27,12 @@ public sealed class SummaryOptions
 
     /// <summary>Gets the rule for choosing the endpoints.</summary>
     public SummaryInterval Interval { get; }
+
+    internal static void CheckLevel(double level)
+    {
+        if (level is not (> 0 and < 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+    }
 }

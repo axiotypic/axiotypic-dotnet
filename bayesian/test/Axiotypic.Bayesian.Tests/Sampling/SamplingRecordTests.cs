@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Security.Cryptography;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian.Sampling;
@@ -127,6 +128,27 @@ public sealed class SamplingRecordTests
             var record = new SamplingRecord(data with { Options = settings, Chains = [chain with { Warmup = history }] });
             Assert.Throws<FormatException>(() => RoundTrip(record));
         }
+    }
+
+    [Fact]
+    public void LoadingRejectsASecondValueInPlaceOfAnOption()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        _ = model.Parameter("x", new Normal(0, 1));
+        var options = new NutsOptions(66) { Chains = 1, Warmup = 12, Draws = 5, MaxDepth = 12 };
+        using var file = new MemoryStream();
+        NutsSampler.SampleRecorded(model.Compile(), options, cancellationToken: token).Record.Save(file);
+
+        // The number of properties stays the same, so the missing option could take its default.
+        var bytes = file.ToArray();
+        var position = bytes.AsSpan().IndexOf("\"MaxDepth\":12"u8);
+        Assert.True(position > 0);
+        "\"Draws\":    5"u8.CopyTo(bytes.AsSpan(position));
+        SHA256.HashData(bytes.AsSpan(..^32)).CopyTo(bytes, bytes.Length - 32);
+        using var changed = new MemoryStream(bytes);
+        var error = Assert.Throws<FormatException>(() => SamplingRecord.Load(changed));
+        Assert.Equal("Invalid sampling record.", error.Message);
     }
 
     [Fact]

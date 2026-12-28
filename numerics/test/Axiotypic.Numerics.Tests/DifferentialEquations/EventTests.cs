@@ -6,6 +6,97 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 public sealed class EventTests
 {
     [Fact]
+    public void TheLastInteriorSampleCanExcludeTheSmallerEndpointResidual()
+    {
+        // The endpoint residuals are -2.25 and 1.75. The interior value 3 excludes the
+        // right endpoint, even though its absolute residual was the smallest of the three.
+        var end = Math.ScaleB(1, 53);
+        var start = end - 2;
+        var solution = Ode.Solve((_, _) => 1, start, 0, end, new()
+        {
+            Method = OdeMethod.Euler,
+            InitialStep = 2,
+            Events = [new((_, y) => (y[0] - 0.25) * (3 - y[0]) * (3 - y[0]), IsTerminal: true)],
+        });
+        Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
+        Assert.InRange(solution.FinalTime, start, start + 1);
+    }
+
+    [Fact]
+    public void AFailedFinalInteriorCheckDiscardsTheStep()
+    {
+        var end = Math.ScaleB(1, 53);
+        var solution = Ode.Solve((_, _) => 1, end - 2, 0, end, new()
+        {
+            Method = OdeMethod.Euler,
+            InitialStep = 2,
+            Events = [new((t, _) => t == end - 1 ? double.NaN : t - (end - 1))],
+        });
+        Assert.Equal(OdeStatus.NonFiniteEvent, solution.Status);
+        Assert.Equal(0, solution.AcceptedSteps);
+        Assert.Empty(solution.Events);
+    }
+
+    [Fact]
+    public void InterleavedInitialEventsRemainInOrderBeforeLaterCrossings()
+    {
+        var solution = Ode.Solve((_, _) => 1, 0, 0, 1, new()
+        {
+            InitialStep = 1,
+            Events =
+            [
+                new((t, _) => t - 0.75),
+                new((t, _) => t, OdeEventDirection.Rising),
+                new((t, _) => t),
+                new((t, _) => -t, OdeEventDirection.Falling),
+                new((t, _) => t),
+                new((t, _) => t - 0.25),
+            ],
+        });
+        Assert.Equal([1, 2, 3, 4, 5, 0], solution.Events.Select(static hit => hit.EventIndex));
+        Assert.Equal([0, 0, 0, 0, 0.25, 0.75], solution.Events.Select(static hit => hit.Time));
+    }
+
+    [Fact]
+    public void ABracketTwoSpacingsWideCanContainAnExactRoot()
+    {
+        var end = Math.ScaleB(1, 53);
+        var solution = Ode.Solve((_, _) => 1, end - 2, 0, end, new()
+        {
+            Method = OdeMethod.Euler,
+            InitialStep = 2,
+            Events = [new((t, _) => t - (end - 1), IsTerminal: true)],
+        });
+        Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
+        Assert.Equal(end - 1, solution.FinalTime);
+        Assert.Equal(1, solution.FinalValue);
+    }
+
+    [Fact]
+    public void TheSolverUsesTheEventsItValidated()
+    {
+        var events = new ChangingEvents();
+        var solution = Ode.Solve((_, _) => 1, 0, 0, 1, new() { InitialStep = 1, Events = events });
+        Assert.Equal(0.5, Assert.Single(solution.Events).Time);
+    }
+
+    private sealed class ChangingEvents : IReadOnlyList<OdeEvent>
+    {
+        private int _reads;
+
+        public int Count => 1;
+
+        public OdeEvent this[int index] => ++_reads == 1 ? new((t, _) => t - 0.5) : null!;
+
+        public IEnumerator<OdeEvent> GetEnumerator()
+        {
+            yield return this[0];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
     public void ACallerCannotClearTheRecordedEvents()
     {
         var options = new OdeOptions { Events = [new((t, _) => t - 1)] };

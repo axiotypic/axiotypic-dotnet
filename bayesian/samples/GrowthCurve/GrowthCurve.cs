@@ -11,7 +11,7 @@ using Axiotypic.Numerics.GaussianProcesses;
 
 const int Questions = 60;
 var random = new Random(1);
-#pragma warning disable CA5394 // Reproduce the synthetic data from NetMC's seeded System.Random stream.
+#pragma warning disable CA5394 // A seeded System.Random stream makes the synthetic data. It is not used for security.
 double[] ages = [.. Enumerable.Range(0, 300).Select(_ => (double)random.Next(24, 97))];
 int[] scores = [.. ages.Select(age => SimulateScore(TrueShare(age), 12))];
 #pragma warning restore CA5394
@@ -25,8 +25,8 @@ var start = Logit(early);
 var slope = (Logit(late) - start) / 72;
 Expr Line(double[] months) => start + (slope * (Expr.Constant(months) - 24));
 
-// NetMC uses a half-width of 3.2 times the longest scale and 1.75 times that width divided by the shortest
-// scale for the number of waves. The scales range from 8 to 40 months. The basis takes a variance.
+// The scale ranges from 8 to 40 months. The longest scale sets the half-width (3.2 times 40). The shortest sets the
+// count (1.75 times 128 / 8). The basis takes a variance.
 var position = model.Parameter("position", new Beta(3, 3));
 var length = 8 + (32 * position);
 var amplitude = model.Parameter("amplitude", new HalfNormal(0.5));
@@ -42,7 +42,7 @@ model.Deterministic("curve", Line(grid) + departure.At(grid));
 var fit = model.Sample(new NutsOptions(Seed: 1) { Chains = 4, Warmup = 1000, Draws = 1000, TargetAcceptance = 0.9 });
 var summaries = fit.Summary();
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{fit.Divergences} divergences, highest R-hat {summaries.Max(row => row.RHat):F3}, lowest ESS {summaries.Min(row => row.EffectiveSampleSize):F0}"));
+    $"{fit.Divergences} divergences, highest R-hat {summaries.Max(row => row.RankNormalizedRHat):F3}, lowest bulk ESS {summaries.Min(row => row.BulkEffectiveSampleSize):F0}"));
 
 // Keep only what the predictions need: joint draws of the curve at the seven ages, and of the concentration.
 var saved = fit.Keep("curve", "concentration");
@@ -92,7 +92,7 @@ static double TrueShare(double age) =>
     1 / (1 + Math.Exp(3 - (0.065 * (age - 24)) - (0.6 * Math.Sin((age - 24) / 14))));
 
 // Each correct answer increases the chance of another. The resulting count is beta-binomial.
-#pragma warning disable CA5394 // Reproduce the synthetic data from NetMC's seeded System.Random stream.
+#pragma warning disable CA5394 // A seeded System.Random stream makes the synthetic data. It is not used for security.
 int SimulateScore(double share, double size)
 {
     var correct = 0;

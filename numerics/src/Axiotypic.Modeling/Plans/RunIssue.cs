@@ -30,6 +30,7 @@ public sealed class RunIssue
     public bool IsBlocking { get; }
 
     /// <summary>Gets a description of the issue for a person, in English and in the same form in every culture.</summary>
+    /// <remarks>Messages can shorten long names. The properties that identify the column, estimand or method keep the full names.</remarks>
     public string Message { get; }
 
     /// <summary>Gets the column, or null if the issue is not about one column.</summary>

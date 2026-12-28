@@ -237,7 +237,8 @@ integration over hyperparameter draws. Plug-in predictions condition on a single
 Retain the one-dimensional squared-exponential [NetMC curve behavior](https://github.com/frankbuckley/netmc/blob/main/src/NetMC/GaussianProcess.cs).
 A [Hilbert space approximation](https://arxiv.org/abs/2004.11408) represents a latent curve with
 fixed basis functions and parameter-dependent spectral weights. It can supply a latent predictor
-for a non-Gaussian likelihood before a general variational GP trainer exists.
+for a non-Gaussian likelihood. `Model.ApproximateGaussianProcess` in Bayesian adds
+[such a curve](../bayesian/src/Axiotypic.Bayesian/README.md#fit-an-approximate-curve) to a model.
 
 * Record center, half-width, basis count, kernel, length-scale range and coefficient order. Evaluate each unique age
   once, gather back to rows and sum adjoints for repeated ages. Keep one likelihood contribution per observation. Check

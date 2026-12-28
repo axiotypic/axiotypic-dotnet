@@ -44,6 +44,11 @@ internal static class PlanText
     /// <summary>Gets a part of the text that is not too long, with dots for what it leaves out.</summary>
     public static string Shorten(string text, int start = 0)
     {
+        if (start == 0 && text.Length <= MostShown)
+        {
+            return text;
+        }
+
         // A name can have a surrogate pair at the end of the part.
         var end = Math.Min(text.Length, start + MostShown);
         if (end < text.Length && char.IsHighSurrogate(text[end - 1]))

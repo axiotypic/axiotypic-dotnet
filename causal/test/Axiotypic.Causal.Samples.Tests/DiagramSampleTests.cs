@@ -50,7 +50,7 @@ public sealed class DiagramSampleTests
             async Task<string> Run(string extension)
             {
                 var directory = Path.Combine(root.FullName, extension);
-                var result = await SampleProgram.RunSampleAsync("Diagram." + extension, TimeSpan.FromMinutes(2), directory);
+                var result = await SampleProgram.RunSampleAsync("Diagram." + extension, SampleProgram.DefaultLimit, directory);
                 result.EnsureSuccess();
                 return result.StandardOutput;
             }

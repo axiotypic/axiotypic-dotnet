@@ -26,6 +26,9 @@ The [empirical distribution table][ecdf] gives the count, probability and source
 Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with normal quantiles. The
 [Q–Q plot table][quantiles] keeps each observation and source index, including ties.
 
+Use `Panel.withBarLayout BarLayout.Grouped` to [compare series within each category][grouped].
+Supply a layer per series with `Mark.bars`, `Mark.barsColumns` or `Mark.counts`.
+
 Use `Plots.step StepPosition.End x y` to [hold each value until the next change][step].
 For a layer over columns, use `Mark.stepColumns`. Choose `StepPosition.Start` to change at the earlier x.
 
@@ -94,6 +97,7 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
+[grouped]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#group-bars-by-category
 [step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots

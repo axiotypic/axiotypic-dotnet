@@ -118,6 +118,7 @@ public sealed class SimulationScheduleTests
         var report = Report.Format(rows);
         Assert.Contains("fold 0 attempt 0  completed 1/1  failed 0", report, StringComparison.Ordinal);
         Assert.Contains("fold 1 attempt 0  completed 0/1  failed 1", report, StringComparison.Ordinal);
+        Assert.Equal(1, Report.ExitCode(rows));
         Assert.Contains("unresolved", report, StringComparison.Ordinal);
     }
 
@@ -128,6 +129,7 @@ public sealed class SimulationScheduleTests
         var rows = Schedule.Run(jobs, 2, false, Fit, Token);
         Assert.Equal(8, rows.Length);
         Assert.All(rows, row => Assert.Equal(Outcome.Blocked, row.Outcome));
+        Assert.Equal(0, Report.ExitCode(rows));
         var report = Report.Format(rows);
         Assert.Contains("completed 0/1  failed 0  blocked 1", report, StringComparison.Ordinal);
         Assert.Contains("Empty tutoring cell", report, StringComparison.Ordinal);
@@ -145,6 +147,8 @@ public sealed class SimulationScheduleTests
         Assert.Equal([Outcome.Completed, Outcome.Canceled, Outcome.Unattempted, Outcome.Unattempted],
             rows.Select(row => row.Outcome).ToArray());
         Assert.Contains("canceled 1  unattempted 0", Report.Format(rows), StringComparison.Ordinal);
+        Assert.Equal(1, Report.ExitCode(rows[..2]));
+        Assert.Equal(1, Report.ExitCode([rows[2]]));
         Assert.Contains("Canceled during fit or scoring", Report.Single(rows[1], false), StringComparison.Ordinal);
         Assert.Contains("Unattempted", Report.Single(rows[2], false), StringComparison.Ordinal);
 

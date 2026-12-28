@@ -26,7 +26,7 @@ public sealed partial class CompiledModel
                 "Use the original model with its fitted density or refit the changed model.", nameof(source));
         }
 
-        if (query.IsEmpty || !VectorKernels.AllFinite(query))
+        if (query.IsEmpty || !Numerics.VectorKernels.AllFinite(query))
         {
             throw new ArgumentException("Supply one or more finite query points.", nameof(query));
         }

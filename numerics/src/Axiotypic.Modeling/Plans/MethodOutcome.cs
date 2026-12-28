@@ -98,7 +98,8 @@ public sealed class MethodOutcome
         new(method, seed, status, reason, status == MethodStatus.Succeeded ? InOrder(method, effects ?? []) : [], details ?? MethodValues.Empty, null);
 
     /// <summary>Copies the outcome without its link to the rows of the study.</summary>
-    internal MethodOutcome ForRecord(MethodSpec method, ulong seed) => ForRecord(method, seed, Status, Reason, [.. _effects], Details);
+    // The effects are already checked and in plan order. Drop the reference to the study and keep the immutable array.
+    internal MethodOutcome ForRecord(MethodSpec method, ulong seed) => new(method, seed, Status, Reason, _effects, Details, null);
 
     private static MethodOutcome Create(BoundAnalysis bound, string methodId, MethodStatus status, string? reason,
         ReportedEffect[] effects, MethodValues? details)

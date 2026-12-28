@@ -9,8 +9,11 @@ namespace Axiotypic.Testing;
 /// <summary>Runs the programs that the build puts beside the tests.</summary>
 internal static class SampleProgram
 {
-    // Far longer than a sample needs, so that only one that hangs reaches it.
-    private static readonly TimeSpan s_defaultLimit = TimeSpan.FromMinutes(2);
+    /// <summary>
+    /// How long most samples may run. A script that takes 20 seconds alone has taken more than two minutes on a slow CI machine
+    /// that ran other tests too. The limit is well above that, so that only a sample that hangs reaches it.
+    /// </summary>
+    public static TimeSpan DefaultLimit { get; } = TimeSpan.FromMinutes(5);
 
     private static readonly ConcurrentDictionary<string, Lazy<Task<string[]>>> s_outputs = new();
 
@@ -21,7 +24,7 @@ internal static class SampleProgram
             var result = await RunSampleAsync(name, timeout);
             result.EnsureSuccess();
             return result.StandardOutput.Split('\n');
-        }), limit ?? s_defaultLimit).Value;
+        }), limit ?? DefaultLimit).Value;
 
     /// <summary>The directory where the build puts a sample and its data files.</summary>
     public static string DirectoryFor(string sample) =>

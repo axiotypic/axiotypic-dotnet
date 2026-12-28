@@ -81,6 +81,8 @@ module Mark =
 
     let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
 
+    let barsColumns (categories: Column<'T>) (heights: Column<'Y>) : Layer = Mark.Bars(categories, heights)
+
     let ruleX (value: 'T) : Layer = Mark.RuleX value
 
     let ruleY (value: 'T) : Layer = Mark.RuleY value

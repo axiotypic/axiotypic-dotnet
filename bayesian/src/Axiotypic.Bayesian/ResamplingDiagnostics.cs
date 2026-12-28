@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Global systematic resampling of the unsmoothed joint weights.</summary>
+/// <summary>How systematic resampling chose the draws, from the weights without smoothing.</summary>
 /// <param name="Seed">Seed used for selection and any subsequent moves.</param>
 /// <param name="Particles">Total number of equally weighted particles across all chains.</param>
 /// <param name="DistinctAncestors">Number of different weighted proposal rows selected.</param>
