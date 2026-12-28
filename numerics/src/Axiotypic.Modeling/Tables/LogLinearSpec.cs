@@ -49,6 +49,30 @@ public sealed partial class LogLinearSpec
     /// <remarks>Dependent columns remain available. A consumer can obtain one active column at a time.</remarks>
     public TableDesign Compile(CodingOptions? coding = null) => new(this, coding ?? CodingOptions.Treatment);
 
+    /// <summary>Removes one unprotected maximal interaction and retains every proper subset.</summary>
+    /// <exception cref="ArgumentException">The term is absent, protected or still implied by a higher interaction.</exception>
+    public LogLinearSpec Reduce(Generator term)
+    {
+        ArgumentNullException.ThrowIfNull(term);
+        var positions = Table.Layout.Resolve(term.Axes, nameof(term));
+        Array.Sort(positions);
+        var selected = Terms.FirstOrDefault(candidate => candidate.AxisIndices.SequenceEqual(positions));
+        if (selected is null)
+            throw new ArgumentException("The requested term is absent from this model.", nameof(term));
+        if (selected.IsProtected)
+            throw new ArgumentException("The requested term is required by the fixed sampling margin.", nameof(term));
+
+        // In a closed hierarchy a strict superset implies an immediate parent of size k + 1.
+        if (Terms.Any(candidate => candidate.AxisIndices.Count == positions.Length + 1
+            && positions.All(candidate.AxisIndices.Contains)))
+        {
+            throw new ArgumentException("Remove higher interactions that contain this term first.", nameof(term));
+        }
+
+        var retained = Terms.Where(candidate => candidate != selected).ToImmutableArray();
+        return new LogLinearSpec(Sample, Offset, retained, MaxTerms, MaxColumns);
+    }
+
     /// <summary>Forms the union of the requested hierarchy and every subset of the fixed margin.</summary>
     /// <remarks>Each limit includes the intercept. No numerical design or basis is formed here.</remarks>
     public static LogLinearSpec Create(CountTable table, GeneratorSet terms, SamplingPlan sampling,
