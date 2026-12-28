@@ -8,6 +8,9 @@ using System.Runtime.CompilerServices;
 namespace Axiotypic.Numerics.RandomNumbers;
 
 /// <summary>Uniform and count draws, bulk generation and shuffling from a caller-supplied random source.</summary>
+/// <remarks>
+/// Each method requires a non-null source. If the source throws during a fill or shuffle, earlier writes remain.
+/// </remarks>
 public static partial class RandomSourceExtensions
 {
     // For fewer 32-bit values than this, a call for each one is as fast as a loop inside the generator.
@@ -22,7 +25,7 @@ public static partial class RandomSourceExtensions
 
     internal static double ToDouble(ulong word) => (word >> 11) * (1.0 / (1UL << 53));
 
-    /// <summary>Returns a uniform value in (0, 1), whose logarithm and quantiles are finite, by redrawing zero.</summary>
+    /// <summary>Returns a uniform value in (0, 1) by redrawing zero.</summary>
     internal static double NextOpenDouble(this IRandomSource rng)
     {
         double value;
@@ -76,7 +79,7 @@ public static partial class RandomSourceExtensions
             return 0;
         }
 
-        // Lemire's multiply-and-reject method. Reject the incomplete interval at
+        // Lemire's multiply-and-reject method (https://doi.org/10.1145/3230636). Reject the incomplete interval at
         // the bottom of the product, leaving equally many words for each result.
         // proofs/Axiotypic/Numerics/BoundedRandom.lean proves this. Change its model with this code.
         var product = (ulong)rng.NextUInt32() * maxExclusive;
