@@ -52,6 +52,6 @@ public sealed class ModelDiagnostic
     /// <summary>Gets the link scale for a coefficient advisory, otherwise null.</summary>
     public Link? Scale { get; }
 
-    /// <summary>Gets the reference values of the inputs that interact with treatment.</summary>
+    /// <summary>Gets the fitted references for the interaction partner or, for log odds, the population predictors.</summary>
     public IReadOnlyList<CoefficientReference> References { get; }
 }
