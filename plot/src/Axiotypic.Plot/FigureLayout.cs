@@ -134,13 +134,16 @@ internal sealed partial class FigureLayout
         }
     }
 
+    private double BottomStrip => _legendStrip + _xTitleStrip + (_panel.X.Domain is null ? 0 : _lineHeight);
+
+    private double BelowAxis => _panel.X.Domain is null ? 0 : TickLength + Gap;
+
     private Margins ChooseMargins(SharedSpace? space = null)
     {
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
-        var hasX = _panel.X.Domain is not null || space?.HasX == true;
         var top = Padding + _titleStrip;
-        var bottom = _size.Height - Padding - (space?.Below ?? (_legendStrip + _xTitleStrip)) - (hasX ? _lineHeight : 0);
-        var below = hasX ? TickLength + Gap : 0;
+        var bottom = _size.Height - Padding - (space?.Bottom ?? BottomStrip);
+        var below = space?.Below ?? BelowAxis;
         var y = Fit(
             _panel.Y,
             bottom - below - top,
@@ -183,7 +186,7 @@ internal sealed partial class FigureLayout
 
         double StartX(AxisFit axis)
         {
-            return first + Math.Max(space?.YLabels ?? 0, YLabelWidth(axis));
+            return space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis);
         }
 
         double NeedX(ImmutableArray<Tick> ticks, double left)

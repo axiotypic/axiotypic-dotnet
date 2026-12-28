@@ -79,6 +79,7 @@ words:
   - Bakirov
   - Bateman
   - baydin
+  - bcaboot
   - bdiag
   - Bera
   - betabinom
@@ -166,6 +167,7 @@ words:
   - drit
   - drmac
   - dseparated
+  - Dwass
   - dxsm
   - ebfmi
   - ecdf
@@ -190,6 +192,7 @@ words:
   - estimability
   - estimand
   - estimands
+  - evals
   - exchangeability
   - expit
   - expon
@@ -252,6 +255,7 @@ words:
   - hermitenorm
   - Hernán
   - Hestenes
+  - Hesterberg
   - Higham
   - Hillstrom
   - hinkley
@@ -388,6 +392,7 @@ words:
   - multiscale
   - multiword
   - mvvm
+  - Narasimhan
   - nbinom
   - ncdf
   - ndraws

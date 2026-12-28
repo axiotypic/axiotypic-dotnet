@@ -89,6 +89,29 @@ internal readonly record struct CountRow(double Score, double RootWeight, double
     }
 }
 
+internal enum FitTrial { Count, Objective, Mode }
+
+// One fit, including its preliminary population solve, owns this state. Keep it out of the saved controls.
+// Tests observe the start of a trial to request cancellation without racing a timer or another fit.
+internal readonly struct FitCancellation(CancellationToken token, Action<FitTrial>? started = null)
+{
+    internal void Check() => token.ThrowIfCancellationRequested();
+
+    internal void CheckRow(int row)
+    {
+        if ((row & 255) == 0)
+        {
+            Check();
+        }
+    }
+
+    internal void Start(FitTrial trial)
+    {
+        Check();
+        started?.Invoke(trial);
+    }
+}
+
 internal sealed record CountSolution(int Iterations)
 {
     internal required double[] Coefficients { get; init; }
@@ -108,6 +131,7 @@ internal sealed class CountSolver
     private const int MinVectorColumns = 8;
 
     private readonly RegressionSpec _spec;
+    private readonly FitCancellation _cancellation;
     private readonly CountRow[] _rows;
     private readonly int _n;
     private readonly int _p;
@@ -122,8 +146,9 @@ internal sealed class CountSolver
     private readonly double[] _partial;
     private readonly double[] _rotation;
 
-    private CountSolver(RegressionSpec spec)
+    private CountSolver(RegressionSpec spec, FitCancellation cancellation = default)
     {
+        _cancellation = cancellation;
         _spec = spec;
         _n = spec.Response.Count;
         _rows = new CountRow[_n];
@@ -140,6 +165,7 @@ internal sealed class CountSolver
         _rotation = new double[checked(_p * _p)];
         for (var j = 0; j < _p; j++)
         {
+            cancellation.Check();
             for (var i = 0; i < _n; i++)
             {
                 _scale[j] = Math.Max(_scale[j], Math.Abs(spec.Design[i, j]));
@@ -157,8 +183,10 @@ internal sealed class CountSolver
         }
     }
 
-    internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance, FitRecord? record = null)
+    internal static FitResult<CountSolution> Fit(RegressionSpec spec, int maxIterations, double tolerance,
+        FitRecord? record, FitCancellation cancellation)
     {
+        cancellation.Check();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
         if (tolerance is not (> 0 and < 1))
         {
@@ -184,7 +212,10 @@ internal sealed class CountSolver
             return new RankDeficient();
         }
 
-        return new CountSolver(spec).Run(maxIterations, tolerance, record);
+        cancellation.Check();
+        var result = new CountSolver(spec, cancellation).Run(maxIterations, tolerance, record);
+        cancellation.Check();
+        return result;
     }
 
     private FitResult<CountSolution> Run(int maxIterations, double tolerance, FitRecord? record)
@@ -207,6 +238,7 @@ internal sealed class CountSolver
         // A column-major copy lets each linear predictor accumulate in passes over the observations.
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             for (var j = 0; j < _p; j++)
             {
                 _columns[j * _n + i] = _design[i * _p + j];
@@ -219,6 +251,7 @@ internal sealed class CountSolver
         var deviance = Evaluate(beta, update: true, out _);
         for (var iteration = 1; iteration <= maxIterations; iteration++)
         {
+            _cancellation.Check();
             if (!double.IsFinite(deviance) || !NewtonStep(direction))
             {
                 return new NotConverged(iteration);
@@ -229,6 +262,7 @@ internal sealed class CountSolver
             Predict(direction, _change);
             for (var i = 0; i < _n; i++)
             {
+                _cancellation.CheckRow(i);
                 largest = Math.Max(largest, Math.Abs(_change[i]));
                 scores += Math.Abs(_rows[i].Score);
             }
@@ -257,6 +291,7 @@ internal sealed class CountSolver
             var step = 1.0;
             while (true)
             {
+                _cancellation.Start(FitTrial.Count);
                 for (var j = 0; j < _p; j++)
                 {
                     next[j] = Math.FusedMultiplyAdd(step, direction[j], beta[j]);
@@ -353,17 +388,19 @@ internal sealed class CountSolver
             }
         }
 
-        MultiplyRows(_design, _rotation, _p);
+        MultiplyRows(_design, _rotation, _p, _cancellation);
     }
 
     // Replaces each row x by xW. Large terms cancel, so carry the rounding error of each product and sum. See Ogita,
     // Rump and Oishi (2005), Accurate Sum and Dot Product, https://doi.org/10.1137/030601818.
-    internal static void MultiplyRows(Span<double> rows, ReadOnlySpan<double> rotation, int count)
+    internal static void MultiplyRows(Span<double> rows, ReadOnlySpan<double> rotation, int count,
+        FitCancellation cancellation = default)
     {
         var sums = new double[count];
         var errors = new double[count];
         for (var start = 0; start < rows.Length; start += count)
         {
+            cancellation.Check();
             var row = rows.Slice(start, count);
             Array.Clear(sums);
             Array.Clear(errors);
@@ -481,6 +518,7 @@ internal sealed class CountSolver
         var beta = new double[_p];
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             TensorPrimitives.MultiplyAdd(Row(i), predictor[i], beta, beta);
         }
 
@@ -512,6 +550,7 @@ internal sealed class CountSolver
 
     private double Evaluate(ReadOnlySpan<double> beta, bool update, out double logMass)
     {
+        _cancellation.Check();
         logMass = 0;
         var deviance = 0.0;
         if (update)
@@ -522,6 +561,7 @@ internal sealed class CountSolver
         Predict(beta, _eta);
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             var x = Row(i);
             var eta = _eta[i] + _spec.OffsetAt(i);
             if (!double.IsFinite(eta))
@@ -557,9 +597,12 @@ internal sealed class CountSolver
 
     private SvdFactorization? TryFactor(double[] matrix)
     {
+        _cancellation.Check();
         try
         {
-            return SvdFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [_n, _p]));
+            var factor = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(matrix, [_n, _p]));
+            _cancellation.Check();
+            return factor;
         }
         catch (InvalidOperationException)
         {
@@ -609,6 +652,7 @@ internal sealed class CountSolver
         var tolerance = 32 * _p * DoubleConstants.MachineEpsilon * Math.Abs(TensorPrimitives.MaxMagnitude(direction));
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             // Do not discard opposing evidence just because a row is small.
             var slack = tolerance * Math.Abs(TensorPrimitives.MaxMagnitude(Row(i)));
             var binomial = _spec.Response as BinomialResponse;
@@ -657,6 +701,7 @@ internal sealed class CountSolver
         var factor = new double[vt.Length];
         for (var j = 0; j < _p; j++)
         {
+            _cancellation.Check();
             for (var m = 0; m < _p; m++)
             {
                 var weight = _rotation[j * _p + m];
@@ -681,6 +726,7 @@ internal sealed class CountSolver
         var leverage = new double[_n];
         for (var i = 0; i < _n; i++)
         {
+            _cancellation.CheckRow(i);
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = TensorPrimitives.Dot<double>(row, row);
             logMass += CountRow.LogConstant(_spec.Response, i);

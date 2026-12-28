@@ -10,6 +10,8 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed class PoissonFitTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static RegressionSpec Example()
     {
         var y = Series.Create([0, 2, 4, 3, 1, 5, 7, 10], name: "y");
@@ -23,7 +25,7 @@ public sealed class PoissonFitTests
     {
         var reference = ModelReference.Linear("poisson");
         var spec = Example();
-        var fit = Assert.IsType<PoissonFit>(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
+        var fit = Assert.IsType<PoissonFit>(GeneralizedLinearModel.Fit(spec, Token).GetFitOrThrow());
         Assert.Equal(3, fit.Rank);
         Assert.Equal(5, fit.DegreesOfFreedom);
         Assert.InRange(fit.Iterations, 1, 12);
@@ -39,7 +41,7 @@ public sealed class PoissonFitTests
         Assert.Equal(fit.Deviance, fit.DevianceResiduals.ToArray().Sum(x => x * x), 11);
         Assert.Equal(3, fit.Leverage.ToArray().Sum(), 12);
         var term = fit.Schema.Term("g");
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(term)).GetFitOrThrow();
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(term), Token).GetFitOrThrow();
         reference.Check("reducedDeviance", reduced.Deviance, 5e-12);
         var score = ScoreTest.Compare(reduced, spec);
         var lr = LikelihoodRatioTest.Compare(reduced, fit);
@@ -83,7 +85,7 @@ public sealed class PoissonFitTests
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [0, 1]).Build();
         var spec = new RegressionSpec(design, Response.Poisson([0, 4]), Link.Log);
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), Token).GetFitOrThrow();
         Assert.Equal(4, ScoreTest.Compare(reduced, spec).Statistic, 12);
         Assert.IsType<Separated>(GeneralizedLinearModel.FitPoisson(spec).Value);
     }
@@ -148,14 +150,14 @@ public sealed class PoissonFitTests
     public void MissingRankSeparatedAndIterationFailuresGiveTheReason()
     {
         var design = new DesignMatrixBuilder(2).Intercept().Build();
-        var zeros = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Poisson([0, 0]), Link.Log));
+        var zeros = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Poisson([0, 0]), Link.Log), Token);
         Assert.IsType<Separated>(zeros.Value);
         var missing = new RegressionSpec(design, Response.Poisson<double>([1, double.NaN]), Link.Log);
-        Assert.IsType<MissingData>(GeneralizedLinearModel.Fit(missing).Value);
+        Assert.IsType<MissingData>(GeneralizedLinearModel.Fit(missing, Token).Value);
         var singular = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [2, 2]).Build();
         var spec = new RegressionSpec(singular, Response.Poisson([1, 2]), Link.Log);
-        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(spec).Value);
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(singular.Schema.Term("x"))).GetFitOrThrow();
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(spec, Token).Value);
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(singular.Schema.Term("x")), Token).GetFitOrThrow();
         Assert.Throws<ArgumentException>(() => ScoreTest.Compare(reduced, spec));
         Assert.Equal(new NotConverged(1), GeneralizedLinearModel.FitPoisson(Example(), maxIterations: 1).Value);
         Assert.Throws<ArgumentOutOfRangeException>(() => GeneralizedLinearModel.FitPoisson(Example(), tolerance: 0).GetFitOrThrow());

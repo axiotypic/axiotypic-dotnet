@@ -5,6 +5,13 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian.Sampling;
 
+// The comparison counts evaluations during the independent replay, outside the timed driver.
+internal interface IStepSearchObserver
+{
+    void Starting(int iteration);
+    void Finished();
+}
+
 /// <summary>Adapts the NUTS step size for one chain and optionally its diagonal mass.</summary>
 /// <remarks>
 /// The initial search and log-step updates follow Hoffman and Gelman (2014), Algorithms 4 and 6,
@@ -39,16 +46,16 @@ public static class NutsWarmup
     internal static NutsWarmupResult RunChain(LeapfrogState start, IRandomSource rng, NutsOptions options,
         MassAdaptationMode mode, out int restarts, CancellationToken cancellationToken,
         StepFactory? optimizer = null, Action<WarmupStep>? observe = null,
-        NutsProgress.Writer? writer = null, Action<MetricSetup>? report = null)
+        NutsProgress.Writer? writer = null, Action<MetricSetup>? report = null, IStepSearchObserver? searches = null)
         => RunCore(start, rng, options.Warmup, options.TargetAcceptance, options.InitialStepSize, options.MaxDepth,
             options.MaxEnergyIncrease, options.AdaptMass, mode, out restarts, cancellationToken, optimizer, observe,
-            writer, report);
+            writer, report, searches);
 
     private static NutsWarmupResult RunCore(LeapfrogState start, IRandomSource rng, int iterations,
         double targetAcceptance, double? initialStepSize, int maxDepth, double maxEnergyIncrease,
         bool adaptMass, MassAdaptationMode mode, out int restarts, CancellationToken cancellationToken,
         StepFactory? optimizer = null, Action<WarmupStep>? observe = null,
-        NutsProgress.Writer? writer = null, Action<MetricSetup>? report = null)
+        NutsProgress.Writer? writer = null, Action<MetricSetup>? report = null, IStepSearchObserver? searches = null)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(rng);
@@ -58,13 +65,21 @@ public static class NutsWarmup
             throw new ArgumentOutOfRangeException(nameof(targetAcceptance));
         }
 
+        double Search(LeapfrogState trial, int iteration)
+        {
+            searches?.Starting(iteration);
+            var step = FindStepSize(trial, cancellationToken);
+            searches?.Finished();
+            return step;
+        }
+
         // Validate every setting before advancing a caller-owned stream.
         var sampler = new NutsTrajectory(start.Integrator, initialStepSize ?? 1, maxDepth, maxEnergyIncrease);
         cancellationToken.ThrowIfCancellationRequested();
         if (initialStepSize is null)
         {
             var trial = sampler.RefreshMomentum(start, rng);
-            var step = FindStepSize(trial, cancellationToken);
+            var step = Search(trial, 0);
             sampler = new NutsTrajectory(start.Integrator, step, maxDepth, maxEnergyIncrease);
         }
 
@@ -107,7 +122,7 @@ public static class NutsWarmup
                 {
                     restarts++;
                     var search = new NutsTrajectory(integrator, 1, maxDepth, maxEnergyIncrease);
-                    var step = FindStepSize(search.RefreshMomentum(state, rng), cancellationToken);
+                    var step = Search(search.RefreshMomentum(state, rng), i + 1);
                     // The transition belongs to the old metric. It never updates the new optimizer.
                     observe?.Invoke(new(sampler.StepSize, transition.MeanAcceptance, null));
                     adaptation = Start(step);

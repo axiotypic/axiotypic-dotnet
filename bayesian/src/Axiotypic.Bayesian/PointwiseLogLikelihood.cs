@@ -28,7 +28,11 @@ public sealed partial class PointwiseLogLikelihood
         // A marginalized Gaussian process is one correlated observation block.
         var groups = observed.Terms.Process is null ? null : new int[observed.Data.Length];
         _target = new ScoringTarget(observed.Name, observed.Kind, observed.Data, observed.Trials, groups,
-            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1, observed.Target);
+            observed.UpperCounts, observed.Terms.Multivariate?.Columns ?? 1, observed.Target)
+        {
+            DensityId = source.DensityId,
+            FitSeed = source.Seed,
+        };
         IsGrouped = groups is not null;
         Units = Array.AsReadOnly(Enumerable.Range(0, observed.Terms.Length).ToArray());
     }
@@ -131,7 +135,10 @@ public sealed partial class PointwiseLogLikelihood
         }
 
         var target = new ScoringTarget(name, kind, observations.ToArray(), trials.IsEmpty ? null : trials.ToArray(), map,
-            Identity: identity);
+            Identity: identity)
+        {
+            FitSeed = source.Seed,
+        };
         return new PointwiseLogLikelihood(source, "Custom", terms, target, keys ?? Enumerable.Range(0, units).ToArray());
     }
 

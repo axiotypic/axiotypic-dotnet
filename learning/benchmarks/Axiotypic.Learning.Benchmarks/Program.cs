@@ -4,6 +4,12 @@
 using Axiotypic.Learning.Benchmarks;
 using BenchmarkDotNet.Running;
 
+if (args is ["--shap"])
+{
+    ShapComparison.Run();
+    return;
+}
+
 if (args is ["--tree", ..])
 {
     TreeComparison.Run(args);

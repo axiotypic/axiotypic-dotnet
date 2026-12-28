@@ -111,6 +111,50 @@ public sealed class BindingTests
     }
 
     [Fact]
+    public void RemovingATermRetainsItsMissingRowForOutcomeChecksOnly()
+    {
+        var question = Question();
+        var design = new DesignMatrixBuilder().Continuous<int>("t", [0, 1])
+            .Continuous<double>("other", [1, double.NaN]).Build();
+        var response = Response.Gaussian(Series.Create([0d, 1], name: "y"));
+        var reduced = new RegressionSpec(design, response, Link.Identity).Without(design.Schema.Term("other"));
+
+        var check = question.CheckOutcome(reduced);
+        Assert.Equal(ModelResult.Fail, check.Result);
+        Assert.Null(check.Formula);
+        var missing = Assert.Single(check.Diagnostics);
+        Assert.Equal(ModelCode.MissingValues, missing.Code);
+        Assert.Equal("other", missing.SourceName);
+        Assert.Equal(1, missing.Row);
+        Assert.True(question.Graph.CheckMechanism(question.Outcome, reduced).Passed);
+    }
+
+    [Theory]
+    [InlineData(MechanismMode.Exact)]
+    [InlineData(MechanismMode.Review)]
+    public void AResponseColumnCannotMakeALatentMechanismObserved(MechanismMode mode)
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("t");
+        var hidden = builder.Latent("hidden");
+        var graph = builder.Arrow(t, hidden).Build();
+        var spec = new RegressionSpec(Design(), Response.Gaussian(Series.Create([0d, 1], name: "y")), Link.Identity);
+        var check = graph.CheckMechanism(hidden, spec, VariableMap.Create().Map(hidden, "y"), mode);
+
+        Assert.Equal(ModelResult.Fail, check.Result);
+        var mismatch = Assert.Single(check.Diagnostics);
+        Assert.Equal(ModelCode.ResponseMismatch, mismatch.Code);
+        Assert.Equal([hidden], mismatch.Variables);
+        Assert.Equal("y", mismatch.SourceName);
+
+        var unnamed = new RegressionSpec(Design(), Response.Gaussian([0d, 1]), Link.Identity);
+        var unresolved = graph.CheckMechanism(hidden, unnamed, mode: mode);
+        Assert.Equal(ModelResult.Fail, unresolved.Result);
+        Assert.Contains(unresolved.Diagnostics, d => d.Code == ModelCode.UnnamedResponse);
+        Assert.Contains(unresolved.Diagnostics, d => d.Code == ModelCode.ResponseMismatch);
+    }
+
+    [Fact]
     public void TheVaryingGroupAndLocalPredictorAreVisibleWithoutCountingTheGroupAsAdjustment()
     {
         var builder = new DagBuilder();

@@ -42,8 +42,8 @@ public sealed class ParametricBootstrapTests
         var spec = new RegressionSpec(design, Response.Poisson([11, 22, 12, 17, 27, 16]), Link.Log,
             Offset.LogExposure([1d, 2, 1, 1, 2, 1]));
         var reduced = spec.Without(design.Schema.Term("group"));
-        var small = GeneralizedLinearModel.Fit(reduced).GetFitOrThrow();
-        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(reduced, token).GetFitOrThrow();
+        var full = GeneralizedLinearModel.Fit(spec, token).GetFitOrThrow();
         var test = ParametricBootstrapTest.Compare(small, full, 100, 318, cancellationToken: token);
         Assert.Equal(LikelihoodRatioTest.Compare(small, full).Statistic, test.Statistic);
         Assert.Equal(0, test.Failed);
@@ -55,19 +55,20 @@ public sealed class ParametricBootstrapTests
         // Reconstruct the first replicate from its child stream, including the log exposure.
         var rng = new Philox(((UInt128)0x42535450 << 96) | 318, 0);
         var copy = Response.Poisson(small.FittedValues.ToArray().Select(rng.NextPoisson).ToArray());
-        var a = GeneralizedLinearModel.Fit(reduced.WithResponse(copy)).GetFitOrThrow();
-        var b = GeneralizedLinearModel.Fit(spec.WithResponse(copy)).GetFitOrThrow();
+        var a = GeneralizedLinearModel.Fit(reduced.WithResponse(copy), token).GetFitOrThrow();
+        var b = GeneralizedLinearModel.Fit(spec.WithResponse(copy), token).GetFitOrThrow();
         Assert.Equal(LikelihoodRatioTest.Compare(a, b).Statistic, test.Replicates[0].Statistic);
     }
 
     [Fact]
     public void SeparationLeavesFailuresInPlaceAndBoundsTheTailProbability()
     {
+        var token = TestContext.Current.CancellationToken;
         var spec = Example(Response.Bernoulli([0, 1, 0, 1, 0, 1]));
-        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
-        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
+        var full = GeneralizedLinearModel.Fit(spec, token).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")), token).GetFitOrThrow();
         var result = ParametricBootstrapTest.Compare(small, full, 512, 14,
-            cancellationToken: TestContext.Current.CancellationToken);
+            cancellationToken: token);
         // Each three-trial group is constant with probability 1/4. Both must vary for a finite fit.
         Assert.InRange(result.Failed, 170, 280);
         Assert.Equal(512, result.Replicates.Count);
@@ -81,11 +82,12 @@ public sealed class ParametricBootstrapTests
     [Fact]
     public void GroupedTrialsAndTiesAreRetained()
     {
+        var token = TestContext.Current.CancellationToken;
         var spec = Example(Response.Binomial([8, 9, 10, 9, 10, 8], [16, 18, 20, 18, 20, 16]));
-        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
-        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
+        var full = GeneralizedLinearModel.Fit(spec, token).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")), token).GetFitOrThrow();
         var result = ParametricBootstrapTest.Compare(small, full, 64, 114,
-            cancellationToken: TestContext.Current.CancellationToken);
+            cancellationToken: token);
         Assert.Equal(1, result.PValue);
         Assert.Equal(64, result.Extreme);
 
@@ -130,13 +132,57 @@ public sealed class ParametricBootstrapTests
         }
     }
 
+    // Halekoh and Højsgaard (2014, https://doi.org/10.18637/jss.v059.i09) test the harvest and sowing times of a sugar beet
+    // experiment. Section 3 prints the sums of squares, which fix both likelihoods because the plots are balanced. This response
+    // has the same sums of squares. Sections 3.2 and 6 print the statistics, and the p-values from 1,000 simulated responses.
+    [Theory]
+    [InlineData("harvest", 12.914, 0.0380)]
+    [InlineData("sow", 85.203, 0.000999)]
+    public void SugarBeetExampleAgreesWithThePublishedMixedModelTest(string term, double statistic, double pValue)
+    {
+        const double block = 0.098 / 3;
+        const double harvest = 0.289 / 3;
+        const double wholePlots = 0.038 / 3;
+        const double sow = 1.01;
+        const double plots = 0.05;
+        double[] blocks = [1, -1, 0];
+        double[] pairs = [1, 0, -1];
+        double[] times = [2, 1, 0, -1, -2];
+        double[] errors = [1, -1, 0, 0, 0];
+        var rows = Enumerable.Range(0, 30).Select(i => (Block: i / 10, Harvest: i / 5 % 2, Sow: i % 5)).ToArray();
+        var y = rows.Select(r =>
+        {
+            var sign = r.Harvest == 0 ? 1 : -1;
+            return 17 + blocks[r.Block] * Math.Sqrt(block / 20) + sign * Math.Sqrt(harvest / 30)
+                + sign * pairs[r.Block] * Math.Sqrt(wholePlots / 20) + times[r.Sow] * Math.Sqrt(sow / 60)
+                + sign * pairs[r.Block] * errors[r.Sow] * Math.Sqrt(plots / 8);
+        }).ToArray();
+        var design = new DesignMatrixBuilder().Intercept()
+            .Categorical("block", rows.Select(r => r.Block).ToArray(), [0, 1, 2], Coding.Treatment(0))
+            .Categorical("sow", rows.Select(r => r.Sow).ToArray(), [0, 1, 2, 3, 4], Coding.Treatment(0))
+            .Categorical("harvest", rows.Select(r => r.Harvest).ToArray(), [0, 1], Coding.Treatment(0)).Build();
+        var plot = GroupIndex.Create(
+            Series.Create(rows.Select(r => 2 * r.Block + r.Harvest).ToArray(), name: "plot"), [0, 1, 2, 3, 4, 5]);
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
+            .WithVarying(plot, new DesignMatrixBuilder(rows.Length).Intercept().Build());
+        const MixedModelMethod method = MixedModelMethod.MaximumLikelihood;
+        var full = GeneralizedLinearMixedModel.Fit(spec, method).GetFitOrThrow();
+        var small = GeneralizedLinearMixedModel.Fit(spec.Without(design.Schema.Term(term)), method).GetFitOrThrow();
+        var test = ParametricBootstrapTest.Compare(small, full, 999, 5, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(statistic, test.Statistic, 0.0005);
+        Assert.Equal(0, test.Failed);
+        // Both p-values have random error, from 1,000 and from 999 responses.
+        Assert.InRange(Math.Abs(test.PValue - pValue), 0, 3 * Math.Sqrt(2 * pValue * (1 - pValue) / 999));
+    }
+
     [Fact]
     public void InvalidComparisonsAndCancellationReturnNoResult()
     {
         var token = TestContext.Current.CancellationToken;
         var spec = Example(Response.Poisson([2, 1, 0, 1, 3, 1]));
-        var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
-        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group"))).GetFitOrThrow();
+        var full = GeneralizedLinearModel.Fit(spec, token).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("group")), token).GetFitOrThrow();
         Assert.Throws<ArgumentException>(() => ParametricBootstrapTest.Compare(full, small, 10, 1, cancellationToken: token));
         Assert.Throws<ArgumentOutOfRangeException>(() => ParametricBootstrapTest.Compare(small, full, 0, 1, cancellationToken: token));
         Assert.Throws<OperationCanceledException>(() => ParametricBootstrapTest.Compare(small, full, 10, 1,

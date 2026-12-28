@@ -14,6 +14,8 @@ namespace Axiotypic.Numerics.Regression;
 /// </remarks>
 public sealed class LostDigitsTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const int Count = 40;
     private const double Origin = 1_750_000_000;
     private const double Middle = Origin + 20;
@@ -576,7 +578,7 @@ public sealed class LostDigitsTests
             .Continuous("t", [2, 2, 1, 3, 3, 3]).Continuous("u", [3, 3, 0, 3, 0, 2]).Continuous("x", [2, 2, 3, 3, 2, 3]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(Array.ConvertAll(y, v => v + mean)), Link.Identity,
             Offset.Fixed([offset, offset, offset, offset, offset, offset]));
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), Token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 720, 5, scheme: PermutationScheme.FreedmanLane,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(2, test.Extreme + test.Failed);
@@ -627,7 +629,8 @@ public sealed class LostDigitsTests
 
         var design = builder.Build();
         var spec = new RegressionSpec(design, Response.Gaussian(response), Link.Identity);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term($"x{columns.Length - 1}"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(
+            spec.Without(design.Schema.Term($"x{columns.Length - 1}")), Token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 24, 5, blocks, PermutationScheme.FreedmanLane,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(orders, test.Permutations);
@@ -658,7 +661,7 @@ public sealed class LostDigitsTests
             .Continuous("x", [3, 2, 3, 3, 2]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(new double[5]), Link.Identity,
             Offset.Fixed([0.375, 0.375, 0.375, 0.375, 0.375]));
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), Token).GetFitOrThrow();
         IsRefused(() => RegressionPermutationTest.Compare(small, spec, 120, 5, scheme: PermutationScheme.FreedmanLane,
             cancellationToken: TestContext.Current.CancellationToken));
     }
@@ -672,7 +675,7 @@ public sealed class LostDigitsTests
         var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1, 1]).Continuous("x", [1, 0, 1, 1, 2]).Build();
         var offset = Offset.Fixed(Enumerable.Repeat((double)(1L << 56), 5).ToArray());
         var spec = new RegressionSpec(design, Response.Gaussian([2d, 0, 0, 2, 4]), Link.Identity, offset);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), Token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 120, 5, scheme: scheme,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal(7.5, test.Statistic, 1e-9);
@@ -734,7 +737,7 @@ public sealed class LostDigitsTests
         var design = new DesignMatrixBuilder().Continuous("ones", [1, 1, 1, 1]).Continuous("t", [1, 4, 5, 4])
             .Continuous("x", [2, 0, 1, 0]).Build();
         var spec = new RegressionSpec(design, Response.Gaussian([1, 3000, 4003, 3002]), Link.Identity);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), Token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 2, 5, [0, 0, 2, 3], PermutationScheme.FreedmanLane,
             cancellationToken: TestContext.Current.CancellationToken);
         Assert.Equal((1, 1), (test.Extreme, test.Failed));
@@ -771,7 +774,7 @@ public sealed class LostDigitsTests
         var design = new DesignMatrixBuilder().Continuous("constant", [1, 1, 1, 1, 1, 1])
             .Continuous("t", Enumerable.Range(0, Rows).Select(i => Origin + i).ToArray()).Build();
         var spec = new RegressionSpec(design, Response.Gaussian(Steep(slope).AsSpan(0, Rows)), Link.Identity);
-        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("t"))).GetFitOrThrow();
+        var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("t")), Token).GetFitOrThrow();
         var test = RegressionPermutationTest.Compare(small, spec, 720, 5, scheme: scheme,
             cancellationToken: TestContext.Current.CancellationToken);
 

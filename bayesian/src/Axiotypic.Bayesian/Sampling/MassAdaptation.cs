@@ -12,23 +12,25 @@ internal enum MassAdaptationMode
     DiscountedFisher,
     SmoothFisher,
     LowRankFisher,
+    StrongDiscountFisher,
+    EarlySmoothFisher,
 }
 
 // Only the benchmark replay requests setup timings and allocation counts.
 internal readonly record struct MetricSetup(int Draws, int BasisSize, int Rank, RankStatus Status,
     int BufferBytes, int MetricBytes, long AllocatedBytes, double Microseconds, double[] Diagonal, double[] Eigenvalues);
 
-// The comparison chooses exp(-2/t) to give roughly 200 effective observations after 375 updates.
-// See bayesian/benchmarks/NutsComparison/Schedule.md. The two sums are shared by every coordinate.
-internal readonly record struct MomentWeights(double Decay, double Total, double SumSquares)
+// The two sums are shared by every coordinate. Schedule.md uses exp(-2/t) and Schedules.md
+// uses exp(-3/t) with compensated means. Preserve the arithmetic of both seeded comparisons.
+internal readonly record struct MomentWeights(double Decay, double Total, double SumSquares, bool Compensated = false)
 {
-    internal double EffectiveCount => Total * Total / SumSquares;
-    internal double VarianceDivisor => Total - SumSquares / Total;
+    internal double EffectiveCount => Total == 0 ? 0 : Total * Total / SumSquares;
+    internal double VarianceDivisor => Total == 0 ? 0 : Total - SumSquares / Total;
 
-    internal MomentWeights Discount(int observation)
+    internal MomentWeights Discount(int observation, bool strong = false)
     {
-        var decay = Math.Exp(-2.0 / observation);
-        return new(decay, decay * Total + 1, decay * decay * SumSquares + 1);
+        var decay = Math.Exp((strong ? -3.0 : -2.0) / observation);
+        return new(decay, decay * Total + 1, decay * decay * SumSquares + 1, strong);
     }
 }
 
@@ -46,6 +48,7 @@ internal sealed class MassAdaptation
     private readonly FisherWindow? _window;
     private readonly Action<MetricSetup>? _report;
     private readonly bool _discount;
+    private readonly bool _strong;
     private readonly bool _smooth;
     private MomentWeights _weights;
     private int _end;
@@ -60,8 +63,9 @@ internal sealed class MassAdaptation
         _end = iterations < 150 ? _last : WindowEnd(_initial, 25);
         _report = report;
         _window = mode == MassAdaptationMode.LowRankFisher ? new FisherWindow(coordinateCount) : null;
-        _discount = mode is MassAdaptationMode.DiscountedFisher or MassAdaptationMode.SmoothFisher;
-        _smooth = mode == MassAdaptationMode.SmoothFisher;
+        _strong = mode is MassAdaptationMode.StrongDiscountFisher or MassAdaptationMode.EarlySmoothFisher;
+        _discount = _strong || mode is MassAdaptationMode.DiscountedFisher or MassAdaptationMode.SmoothFisher;
+        _smooth = mode is MassAdaptationMode.SmoothFisher or MassAdaptationMode.EarlySmoothFisher;
         var useFisher = mode != MassAdaptationMode.Position;
         _mean = useFisher ? [] : new double[coordinateCount];
         _sumSquares = useFisher ? [] : new double[coordinateCount];
@@ -91,7 +95,7 @@ internal sealed class MassAdaptation
         if (_fisher is not null)
         {
             _window?.Add(position, gradient);
-            _weights = _discount ? _weights.Discount(iteration - _initial) : new(1, _count, _count);
+            _weights = _discount ? _weights.Discount(iteration - _initial, _strong) : new(1, _count, _count);
             for (var j = 0; j < _fisher.Length; j++)
             {
                 _fisher[j].Add(position[j], gradient[j], _weights);
@@ -109,7 +113,9 @@ internal sealed class MassAdaptation
         }
 
         RestartStep = iteration == _end;
-        if (!RestartStep && (!_smooth || Updates == 0))
+        // Early smoothing starts at the tenth pair. The other trial waits for the first window end.
+        var refresh = _smooth && (_strong ? iteration - _initial >= 10 : Updates > 0);
+        if (!RestartStep && !refresh)
         {
             return null;
         }

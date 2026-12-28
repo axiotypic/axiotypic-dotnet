@@ -36,3 +36,45 @@ module Frame =
 
     /// Bind the selected series and reject extra columns.
     val bindExact: schema: FrameSchema -> frame: IReadOnlyDataFrame -> FrameBinding
+
+    /// Return columns in the given order. Built-in series share their values.
+    val selectColumns: columns: ColumnRef list -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Remove the named columns. A frame with rows must keep at least one.
+    val dropColumns: columns: ColumnRef list -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Give a column a new name in the result only.
+    val renameColumn: column: ColumnRef -> name: string -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Give a column a new name by zero-based position.
+    val renameColumnAt: index: int -> name: string -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Evaluate the expression on the input and replace its output name or append it.
+    val withColumn: expression: ColumnExpression -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Replace or append a named series. Its length must match any existing columns.
+    val withSeries: column: IReadOnlySeries<'T> -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Record the positions of matching rows for use with the frame or aligned arrays.
+    val selectRows: predicate: RowPredicate -> frame: IReadOnlyDataFrame -> RowSelection
+
+    /// Record the true positions in a mask with one entry per row.
+    val selectMask: mask: bool array -> frame: IReadOnlyDataFrame -> RowSelection
+
+    /// Copy the selected rows, their categories and their labels.
+    val takeRows: selection: RowSelection -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Copy rows by zero-based position in the requested order. Positions may repeat.
+    val takeIndices: indices: int array -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Copy the matching rows in input order.
+    val filterRows: predicate: RowPredicate -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Copy rows whose mask entry is true. Supply one entry per row.
+    val filterMask: mask: bool array -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Return a contiguous range. Built-in series share values and categories with the input.
+    val sliceRows: start: int -> length: int -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Copy all values, categories and labels.
+    val snapshot: frame: IReadOnlyDataFrame -> ReadOnlyDataFrame

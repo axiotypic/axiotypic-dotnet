@@ -25,3 +25,31 @@ module Frame =
     let bind (schema: FrameSchema) (frame: IReadOnlyDataFrame) = frame.Bind(schema)
 
     let bindExact (schema: FrameSchema) (frame: IReadOnlyDataFrame) = frame.Bind(schema, exact = true)
+
+    let selectColumns (columns: ColumnRef list) (frame: IReadOnlyDataFrame) = frame.SelectColumns(List.toArray columns)
+
+    let dropColumns (columns: ColumnRef list) (frame: IReadOnlyDataFrame) = frame.DropColumns(List.toArray columns)
+
+    let renameColumn (column: ColumnRef) (name: string) (frame: IReadOnlyDataFrame) = frame.RenameColumn(column, name)
+
+    let renameColumnAt (index: int) (name: string) (frame: IReadOnlyDataFrame) = frame.RenameColumn(index, name)
+
+    let withColumn (expression: ColumnExpression) (frame: IReadOnlyDataFrame) = frame.WithColumn(expression)
+
+    let withSeries (column: IReadOnlySeries<'T>) (frame: IReadOnlyDataFrame) = frame.WithColumn(column)
+
+    let selectRows (predicate: RowPredicate) (frame: IReadOnlyDataFrame) = frame.SelectRows(predicate)
+
+    let selectMask (mask: bool array) (frame: IReadOnlyDataFrame) = frame.SelectRows(mask)
+
+    let takeRows (selection: RowSelection) (frame: IReadOnlyDataFrame) = frame.TakeRows(selection)
+
+    let takeIndices (indices: int array) (frame: IReadOnlyDataFrame) = frame.TakeRows(indices)
+
+    let filterRows (predicate: RowPredicate) (frame: IReadOnlyDataFrame) = frame.FilterRows(predicate)
+
+    let filterMask (mask: bool array) (frame: IReadOnlyDataFrame) = frame.FilterRows(mask)
+
+    let sliceRows (start: int) (length: int) (frame: IReadOnlyDataFrame) = frame.SliceRows(start, length)
+
+    let snapshot (frame: IReadOnlyDataFrame) = frame.Snapshot()
