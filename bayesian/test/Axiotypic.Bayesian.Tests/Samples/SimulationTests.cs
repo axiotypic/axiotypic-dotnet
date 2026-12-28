@@ -71,7 +71,8 @@ public sealed class SimulationTests
     [Trait("Tier", "Acceptance")]
     public void FullExperimentChecksRecoveryAndDetectsBothBrokenFits()
     {
-        var results = Experiments.Run(true, Candidates.Rate, Candidates.Tutoring, TestContext.Current.CancellationToken);
+        var results = Experiments.Run(Experiments.Plan(true), Candidates.Rate, Candidates.Tutoring,
+            TestContext.Current.CancellationToken);
         Assert.All(results, row => Assert.Equal(Outcome.Completed, row.Outcome));
         foreach (var scenario in new[] { Scenario.Recovery, Scenario.Weak })
         {

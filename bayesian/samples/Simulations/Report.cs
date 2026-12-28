@@ -15,20 +15,20 @@ internal static class Report
         var options = results[0].Job.Options;
         text.AppendLine(CultureInfo.InvariantCulture,
             $"First data seed {results[0].Job.DataSeed}, {options.Chains} chains, {options.Warmup} warmup, {options.Draws} draws each.");
-        foreach (var group in results.GroupBy(r => (r.Job.Id.Scenario, r.Job.Id.Candidate, r.Job.Id.Attempt)))
+        foreach (var group in results.GroupBy(r => (r.Job.Id.Scenario, r.Job.Id.Candidate, r.Job.Id.Fold, r.Job.Id.Attempt)))
         {
             var rows = group.ToArray();
             var data = rows[0].Job.Data;
             var completed = Count(Outcome.Completed);
             var warnings = rows.Where(r => r.Estimate?.Findings.Length > 0).ToArray();
             text.AppendLine(CultureInfo.InvariantCulture,
-                $"{group.Key.Scenario} {group.Key.Candidate} attempt {group.Key.Attempt}  completed {completed}/{rows.Length}  failed {Count(Outcome.Failed)}  blocked {Count(Outcome.Blocked)}");
+                $"{group.Key.Scenario} {group.Key.Candidate} fold {group.Key.Fold} attempt {group.Key.Attempt}  completed {completed}/{rows.Length}  failed {Count(Outcome.Failed)}  blocked {Count(Outcome.Blocked)}");
             text.AppendLine(CultureInfo.InvariantCulture,
                 $"  canceled {Count(Outcome.Canceled)}  unattempted {Count(Outcome.Unattempted)}  fits with sampling warnings {warnings.Length}");
             foreach (var row in warnings)
             {
                 text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  dataset {row.Job.Id.Dataset}, fit seed {row.Job.Options.Seed}  {row.Estimate!.Findings}");
+                    $"  dataset {row.Job.Id.Dataset}  {Replay(row.Job, full)}  {row.Estimate!.Findings}");
             }
 
             if (completed != rows.Length)
@@ -37,7 +37,7 @@ internal static class Report
                 foreach (var row in rows.Where(r => r.Outcome != Outcome.Completed))
                 {
                     text.AppendLine(CultureInfo.InvariantCulture,
-                        $"  dataset {row.Job.Id.Dataset}, fit seed {row.Job.Options.Seed}  {row.Outcome} {row.Reason}");
+                        $"  dataset {row.Job.Id.Dataset}  {Replay(row.Job, full)}  {row.Outcome} {row.Reason}");
                 }
 
                 continue;
@@ -83,6 +83,60 @@ internal static class Report
 
         return text.ToString();
     }
+
+    // A single fit can explain a failure. It cannot estimate coverage or test calibration.
+    internal static string Single(Result result, bool full)
+    {
+        var text = new StringBuilder();
+        var job = result.Job;
+        var id = job.Id;
+        var data = job.Data;
+        var options = job.Options;
+        text.AppendLine(CultureInfo.InvariantCulture,
+            $"{id.Scenario} {id.Candidate} dataset {id.Dataset} fold {id.Fold} attempt {id.Attempt}  {result.Outcome}");
+        text.AppendLine(CultureInfo.InvariantCulture,
+            $"  data seed {job.DataSeed}  fit seed {options.Seed}  {Replay(job, full)}");
+        if (id.Scenario == Scenario.Calibration)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"  parameter tie seed {job.ParameterTies}  likelihood tie seed {job.LikelihoodTies}");
+        }
+
+        text.AppendLine(CultureInfo.InvariantCulture,
+            $"  {options.Chains} chains, {options.Warmup} warmup, {options.Draws} draws each, target acceptance {options.TargetAcceptance}");
+        text.AppendLine(CultureInfo.InvariantCulture,
+            $"  truth {data.Truth:R}  successes [{string.Join(", ", data.Successes)}]  trials [{string.Join(", ", data.Trials)}]");
+        if (result.Estimate is { } estimate)
+        {
+            var summary = estimate.Target;
+            text.AppendLine(CultureInfo.InvariantCulture,
+                $"  {summary.Name} mean {summary.Mean:R}  90% interval [{summary.Lower:R}, {summary.Upper:R}]");
+            if (estimate.ParameterRank is int rank)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture,
+                    $"  p rank {rank}  log likelihood rank {estimate.LikelihoodRank}");
+            }
+
+            if (estimate.PredictionError is double error)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  prediction RMSE {error:R}");
+            }
+
+            if (estimate.Findings.Length > 0)
+            {
+                text.AppendLine(estimate.Findings);
+            }
+        }
+        else if (result.Reason is { } reason)
+        {
+            text.AppendLine(reason);
+        }
+
+        return text.ToString();
+    }
+
+    private static string Replay(Job job, bool full) =>
+        string.Create(CultureInfo.InvariantCulture, $"--replay {(full ? "full" : "short")} {job.Options.Seed}");
 
     internal static (double Bias, double Width, double Coverage) Recovery(Result[] rows) =>
         (rows.Average(r => r.Estimate!.Target.Mean - r.Job.Data.Truth),

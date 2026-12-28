@@ -14,11 +14,13 @@ internal static class Experiments
     internal const int CalibrationCount = 1000;
     internal const int RecoveryCount = 256;
 
-    internal static Result[] Run(bool full, Func<int, int, bool, bool, Model> rate,
+    internal static Job[] Plan(bool full, int attempts = 1) =>
+        Schedule.Plan(Seed, full ? RecoveryCount : 16, full ? CalibrationCount : 20, full ? 32 : 4,
+            Generator.Generate, attempts);
+
+    internal static Result[] Run(Job[] jobs, Func<int, int, bool, bool, Model> rate,
         Func<int[], int[], bool, Model> tutoring, CancellationToken token)
     {
-        var jobs = Schedule.Plan(Seed, full ? RecoveryCount : 16, full ? CalibrationCount : 20, full ? 32 : 4,
-            Generator.Generate);
         return Schedule.Run(jobs, Math.Min(4, Environment.ProcessorCount), false, Fit, token);
 
         Estimate Fit(Job job, CancellationToken cancellationToken)
