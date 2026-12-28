@@ -3,29 +3,30 @@
 **Offer a separate monitor on the synchronous recorded call.** Both C# and F# callers can schedule the fit, read
 progress while it runs and await the task they already own. A run object saves the caller a few lines but commits
 the library to a scheduler, a policy for copying inputs and a second way to report a stop before the work starts.
-Both designs here are internal. This comparison makes no change to the public API.
+The [public monitor](../../src/Axiotypic.Bayesian/README.md#follow-a-recorded-fit) reports phases and counts.
+The alternative run object remains internal.
 
 ## What the application owns
 
-The application creates one [monitor](Progress.md) per fit. It passes a token to the sampler and keeps the
+The application creates one `SamplingProgress` per fit. It passes a token to the sampler and keeps the
 cancellation source until the task ends. A display timer can call `read` as often as needed. The application can
 use its own worker queue or call the sampler directly if it already runs on a worker.
 
 In C#, the [scheduling helper](CompletionTrial.cs) copies the starts before it queues the synchronous call.
 
 ```csharp
-var monitor = new NutsProgress(options.Chains);
+var monitor = new SamplingProgress(options.Chains);
 var completion = CompletionTrial.Schedule(target, options, monitor, starts, token);
-Func<ProgressSnapshot> read = monitor.Read;
+Func<SamplingSnapshot> read = monitor.Read;
 SamplingRun result = await completion;
 ```
 
 The [F# trial](../../test/Axiotypic.Bayesian.FSharp.Tests/SamplingOperationTests.fs) does the same in a task expression.
 
 ```fsharp
-let monitor = NutsProgress(options.Chains)
+let monitor = SamplingProgress(options.Chains)
 let owned = Array.map Array.copy starts
-let sample () = NutsSampler.SampleMonitored(target, options, monitor, owned, token)
+let sample () = NutsSampler.SampleRecorded(target, options, owned, monitor, token)
 let completion = task { return! Task.Run(sample, CancellationToken.None) }
 let read = monitor.Read
 let! result = completion
@@ -69,8 +70,8 @@ With two workers, a test holds a target evaluation open while the caller cancels
 and the task stays incomplete until the test releases that evaluation. The tests check that no evaluation remains
 active on return, including when the target throws.
 
-If we expose the monitor, offer phases and counts first. A count predicts neither time left nor convergence.
-Keep the [provisional agreement statistics](Progress.md#provisional-agreement) internal. The caller decides when to stop.
+A count predicts neither time left nor convergence. Only the [internal trial](Progress.md#provisional-agreement)
+computes provisional agreement statistics. The public monitor does not inspect draw values.
 
 ## Reproduce the comparison
 
@@ -80,7 +81,7 @@ Run from the repository root with the default Release JIT settings.
 dotnet run --file bayesian/benchmarks/NutsComparison/Run.cs -c Release -- --completion
 ```
 
-The [measurements](completion.jsonl) used .NET SDK 11.0.101, runtime 11.0.1 and macOS on Arm64 with 16 logical
+The [measurements](completion-counts.jsonl) used .NET SDK 11.0.101, runtime 11.0.1 and macOS on Arm64 with 16 logical
 processors. We fit [two independent normals and a pooled radon regression](Targets.cs). Each fit used two chains,
 zero starting vectors, 500 warm-up transitions and 1,000 retained draws per chain, with target acceptance 0.8.
 We limited each fit to one or two workers. For each model and limit, we warmed all four paths with seeds 84599 and
@@ -91,7 +92,31 @@ Operation uses the run object. Each group of four matched on positions, diagnost
 byte. None of the 128 measured fits had a retained divergence or reached the depth limit. The C# tests also compare
 slow polling and no polling with the control at both worker limits.
 
-### Time and allocation
+### Cost of the public monitor
+
+The table compares the original synchronous call with the same call given a fresh monitor. Each time is a median
+over eight seeds. The extra bytes are the median paired difference in process allocation. Timings include monitor
+creation and exclude the final read. Separate runs requested cancellation on target evaluation 64. The stop time
+includes all active workers returning and the caller catching the exception.
+
+| Target | Workers | Control (ms) | Monitor (ms) | Extra bytes | Control stop (µs) | Monitor stop (µs) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Independent | 1 | 11.98 | 11.86 | 7,888 | 18.9 | 18.9 |
+| Independent | 2 | 3.26 | 3.45 | 7,888 | 25.5 | 35.6 |
+| Pooled radon | 1 | 239.85 | 225.54 | 7,888 | 28.9 | 26.0 |
+| Pooled radon | 2 | 110.99 | 90.59 | 7,824 | 75.7 | 56.2 |
+
+The machine ran other work. These timings do not establish a speed difference. With two workers the longest stop
+for the pooled model took about 10 ms with either call. In six monitored stops and seven control stops a second
+worker entered at least one evaluation after the request. With one worker no later evaluation started.
+
+### Original comparison with the internal monitor
+
+The [original measurements](completion.jsonl) used the same targets and settings with the internal monitor that
+also tracked agreement. To repeat that version, use the [original driver and sampler][original]. The current
+driver uses the public monitor and measures stops for all four paths.
+
+#### Time and allocation
 
 Median elapsed time in milliseconds includes monitor setup, any copies, dispatch and the wait for completion.
 We checked results and read the final snapshot outside the timed section.
@@ -117,7 +142,7 @@ runtime activity. Both queued designs added about 12 KB per fit, most of which t
 | Pooled radon | 1 | 11064 | 11896 | 11752 |
 | Pooled radon | 2 | 11128 | 12032 | 11836 |
 
-### Time to start and stop
+#### Time to start and stop
 
 We ran two more fits per group, one per queued design, and alternated their order. A wrapper around the target
 requested cancellation on evaluation 64. We measured these runs separately because the wrapper can change how
@@ -137,3 +162,5 @@ workers and resuming the caller. All times below are in microseconds.
 In one of 64 stops, a second worker entered an evaluation with the token already canceled. A worker can pass its
 check just before another requests a stop. The sampler must wait for an evaluation already in progress. These
 observations give no upper bound on how long that can take for a caller's target.
+
+[original]: https://github.com/axiotypic/axiotypic-dotnet/tree/9fc88894841cccd28246f797591e1f524793cbdf9cf4ce950b4b49bacdcc662d/bayesian/benchmarks/NutsComparison

@@ -34,26 +34,59 @@ public static class NutsSampler
     /// Copies supplied positions. Invalid settings and malformed vectors throw before initialization. A rejected start
     /// or a worker failure returns a failed run without draws. Cancellation throws without returning partial chains.
     /// </remarks>
+#pragma warning disable RS0027 // The monitor overload requires all five arguments, so no existing call can select it.
     public static SamplingRun SampleRecorded(ILogDensity target, NutsOptions options,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default) =>
         SampleRecordedCore(target, options, initialPositions, MassAdaptationMode.Position, cancellationToken);
+#pragma warning restore RS0027
 
-    // The monitor is deliberately absent from saved settings and replay.
+    /// <summary>Records a run and reports each chain's phase and counts to a fresh monitor.</summary>
+    /// <remarks>
+    /// Pass null for random starts or one vector per chain. The sampler copies supplied positions on entry.
+    /// The caller schedules the work and must keep the target available until the call ends. The monitor stays
+    /// out of the record and replay. A rejected start or a worker failure returns a failed run without draws.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The target, options or monitor is null.</exception>
+    /// <exception cref="ArgumentException">The chain counts differ, or settings or starting vectors are invalid.</exception>
+    /// <exception cref="InvalidOperationException">Another call already used this monitor.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the run. No partial draws are returned.</exception>
+    public static SamplingRun SampleRecorded(ILogDensity target, NutsOptions options,
+        IReadOnlyList<double[]>? initialPositions, SamplingProgress progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(progress);
+        if (progress.Monitor.ChainCount != options.Chains)
+        {
+            throw new ArgumentException("Supply a monitor with one entry per chain.", nameof(progress));
+        }
+
+        progress.Monitor.Begin();
+        return RunMonitored(target, options, progress.Monitor, initialPositions, cancellationToken);
+    }
+
+    // The internal trial also tracks provisional agreement for one coordinate.
     internal static SamplingRun SampleMonitored(ILogDensity target, NutsOptions options, NutsProgress progress,
         IReadOnlyList<double[]>? initialPositions = null, CancellationToken cancellationToken = default)
     {
         progress.Begin(options.Chains, target.CoordinateCount);
-        var status = ProgressStatus.Failed;
+        return RunMonitored(target, options, progress, initialPositions, cancellationToken);
+    }
+
+    private static SamplingRun RunMonitored(ILogDensity target, NutsOptions options, NutsProgress progress,
+        IReadOnlyList<double[]>? initialPositions, CancellationToken cancellationToken)
+    {
+        var status = SamplingStatus.Failed;
         try
         {
             var run = SampleRecordedCore(target, options, initialPositions, MassAdaptationMode.Position,
                 cancellationToken, progress: progress);
-            status = run.Succeeded ? ProgressStatus.Completed : ProgressStatus.Failed;
+            status = run.Succeeded ? SamplingStatus.Completed : SamplingStatus.Failed;
             return run;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            status = ProgressStatus.Canceled;
+            status = SamplingStatus.Canceled;
             throw;
         }
         finally

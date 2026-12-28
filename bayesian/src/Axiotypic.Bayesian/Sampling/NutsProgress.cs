@@ -6,17 +6,15 @@ using System.Numerics;
 
 namespace Axiotypic.Bayesian.Sampling;
 
-internal enum ProgressStatus { Waiting, Running, Completed, Canceled, Failed }
-internal enum ChainPhase { Waiting, Warmup, Sampling, Completed }
 internal enum EstimateStatus { Available, SingleChain, TooShort, ConstantChain, NoWithinVariation, Nonfinite }
 
-internal sealed record ChainProgress(long Sequence, ChainPhase Phase, int Warmup, int Retained, double? StepSize,
+internal sealed record ChainReport(long Sequence, ChainPhase Phase, int Warmup, int Retained, double? StepSize,
     int MassUpdates, int WarmupDivergences, int RetainedDivergences);
 
 internal readonly record struct ProvisionalAgreement(int Coordinate, int Prefix, EstimateStatus Status,
     double? SplitRHat = null, double? ScaleRatio = null);
 
-internal sealed record ProgressSnapshot(ProgressStatus Status, ImmutableArray<ChainProgress> Chains,
+internal sealed record ProgressSnapshot(SamplingStatus Status, ImmutableArray<ChainReport> Chains,
     ProvisionalAgreement Provisional);
 
 // A single fit owns this monitor. Each chain has one writer, no callbacks and no queue for slow readers.
@@ -25,7 +23,7 @@ internal sealed class NutsProgress
     private readonly Writer[] _writers;
     private int _status;
 
-    internal NutsProgress(int chains, int coordinate = 0, int interval = 32)
+    internal NutsProgress(int chains, int coordinate = 0, int interval = 32, bool countsOnly = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chains);
         ArgumentOutOfRangeException.ThrowIfNegative(coordinate);
@@ -34,30 +32,37 @@ internal sealed class NutsProgress
         _writers = new Writer[chains];
         for (var i = 0; i < chains; i++)
         {
-            _writers[i] = new Writer(interval, coordinate);
+            _writers[i] = new Writer(interval, coordinate, countsOnly);
         }
     }
 
     internal int Coordinate { get; }
+    internal int ChainCount => _writers.Length;
+    internal SamplingStatus Status => (SamplingStatus)Volatile.Read(ref _status);
     internal Writer this[int chain] => _writers[chain];
 
     internal void Begin(int chains, int dimensions)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(chains, _writers.Length);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(Coordinate, dimensions);
-        if (Interlocked.CompareExchange(ref _status, (int)ProgressStatus.Running, (int)ProgressStatus.Waiting) != 0)
+        Begin();
+    }
+
+    internal void Begin()
+    {
+        if (Interlocked.CompareExchange(ref _status, (int)SamplingStatus.Running, (int)SamplingStatus.Waiting) != 0)
         {
             throw new InvalidOperationException("A progress monitor belongs to a single run.");
         }
     }
 
-    internal void Finish(ProgressStatus status) => Volatile.Write(ref _status, (int)status);
+    internal void Finish(SamplingStatus status) => Volatile.Write(ref _status, (int)status);
 
     internal ProgressSnapshot Read()
     {
         // Read status first so a terminal observation includes the last publication from every joined worker.
-        var status = (ProgressStatus)Volatile.Read(ref _status);
-        var chains = ImmutableArray.CreateBuilder<ChainProgress>(_writers.Length);
+        var status = Status;
+        var chains = ImmutableArray.CreateBuilder<ChainReport>(_writers.Length);
         var shortest = int.MaxValue;
         foreach (var writer in _writers)
         {
@@ -135,18 +140,19 @@ internal sealed class NutsProgress
 
     internal readonly record struct Split(Moments First, Moments Second, double TotalSquares);
 
-    internal sealed class Writer(int interval, int coordinate)
+    internal sealed class Writer(int interval, int coordinate, bool countsOnly)
     {
         // Every power of two from 4 through 2^30 fits in an Int32 draw count. Each slot is written once,
         // before releasing the corresponding count. Subsequent writes cannot change a reader's prefix.
-        private readonly Split[] _prefixes = new Split[29];
+        private readonly Split[] _prefixes = countsOnly ? [] : new Split[29];
+        private int _retained;
         private Moments _all;
         private Moments _first;
         private Moments _block;
         private int _divergences;
-        private ChainProgress _latest = new(0, ChainPhase.Waiting, 0, 0, null, 0, 0, 0);
+        private ChainReport _latest = new(0, ChainPhase.Waiting, 0, 0, null, 0, 0, 0);
 
-        internal ChainProgress Latest => Volatile.Read(ref _latest);
+        internal ChainReport Latest => Volatile.Read(ref _latest);
         internal Split At(int level) => _prefixes[level - 2];
 
         internal void Starting() =>
@@ -167,25 +173,29 @@ internal sealed class NutsProgress
 
         internal void Retain(ReadOnlySpan<double> position, NutsTermination termination, bool last)
         {
-            var value = position[coordinate];
-            _all.Add(value);
-            _block.Add(value);
-            if (termination == NutsTermination.Divergence)
-            {
-                _divergences++;
-            }
-
-            var n = _all.Count;
+            var n = ++_retained;
             var checkpoint = n >= 2 && BitOperations.IsPow2(n);
-            if (checkpoint)
+            // Only the internal agreement trial inspects a draw or stores moments for a prefix.
+            if (_prefixes.Length != 0)
             {
-                if (n >= 4)
+                var value = position[coordinate];
+                _all.Add(value);
+                _block.Add(value);
+                if (termination == NutsTermination.Divergence)
                 {
-                    _prefixes[BitOperations.Log2((uint)n) - 2] = new(_first, _block, _all.Squares);
+                    _divergences++;
                 }
 
-                _first = _all;
-                _block = default;
+                if (checkpoint)
+                {
+                    if (n >= 4)
+                    {
+                        _prefixes[BitOperations.Log2((uint)n) - 2] = new(_first, _block, _all.Squares);
+                    }
+
+                    _first = _all;
+                    _block = default;
+                }
             }
 
             if (last || checkpoint || n % interval == 0)

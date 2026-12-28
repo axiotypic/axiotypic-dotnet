@@ -10,15 +10,15 @@ internal sealed record StopCost(double LaunchMicroseconds, double StopMicrosecon
 
 internal sealed record CompletionTrial(string Model, NutsOptions Settings, int First, ProgressCost Control,
     ProgressCost Direct, ProgressCost Scheduled, ProgressCost Operation, int Divergences, int DepthHits,
-    StopCost ScheduledStop, StopCost OperationStop)
+    StopCost ControlStop, StopCost DirectStop, StopCost ScheduledStop, StopCost OperationStop)
 {
     // The application owns this scheduling decision. Always enter the sampler, even for a stop while queued,
     // so that the monitor can report cancellation. Copy both levels before the caller can reuse its arrays.
-    internal static async Task<SamplingRun> Schedule(ILogDensity target, NutsOptions options, NutsProgress progress,
+    internal static async Task<SamplingRun> Schedule(ILogDensity target, NutsOptions options, SamplingProgress progress,
         double[][]? initialPositions, CancellationToken cancellationToken)
     {
         var starts = initialPositions is null ? null : Array.ConvertAll(initialPositions, row => (double[])row.Clone());
-        return await Task.Run(() => NutsSampler.SampleMonitored(target, options, progress, starts, cancellationToken),
+        return await Task.Run(() => NutsSampler.SampleRecorded(target, options, starts, progress, cancellationToken),
             CancellationToken.None).ConfigureAwait(false);
     }
 
@@ -34,7 +34,7 @@ internal sealed record CompletionTrial(string Model, NutsOptions Settings, int F
             var path = (first + i) % costs.Length;
             var before = GC.GetTotalAllocatedBytes(precise: true);
             var start = Stopwatch.GetTimestamp();
-            NutsProgress? monitor = null;
+            SamplingProgress? monitor = null;
             SamplingOperation? operation = null;
             switch (path)
             {
@@ -42,11 +42,11 @@ internal sealed record CompletionTrial(string Model, NutsOptions Settings, int F
                     runs[path] = NutsSampler.SampleRecorded(model, options, starts, stop.Token);
                     break;
                 case 1:
-                    monitor = new NutsProgress(options.Chains);
-                    runs[path] = NutsSampler.SampleMonitored(model, options, monitor, starts, stop.Token);
+                    monitor = new SamplingProgress(options.Chains);
+                    runs[path] = NutsSampler.SampleRecorded(model, options, starts, monitor, stop.Token);
                     break;
                 case 2:
-                    monitor = new NutsProgress(options.Chains);
+                    monitor = new SamplingProgress(options.Chains);
                     runs[path] = await Schedule(model, options, monitor, starts, stop.Token).ConfigureAwait(false);
                     break;
                 default:
@@ -60,7 +60,7 @@ internal sealed record CompletionTrial(string Model, NutsOptions Settings, int F
             if (path != 0)
             {
                 var final = monitor?.Read() ?? operation!.ReadProgress();
-                if (final.Status != ProgressStatus.Completed ||
+                if (final.Status != SamplingStatus.Completed ||
                     final.Chains.Any(c => c.Warmup != options.Warmup || c.Retained != options.Draws))
                 {
                     throw new InvalidOperationException("The last snapshot omitted completed work.");
@@ -79,11 +79,15 @@ internal sealed record CompletionTrial(string Model, NutsOptions Settings, int F
         }
 
         var posterior = sample.ToPosterior(stop.Token);
-        var operationFirst = first % 2 == 0;
-        var a = await InterruptAsync(model, options, starts, operationFirst).ConfigureAwait(false);
-        var b = await InterruptAsync(model, options, starts, !operationFirst).ConfigureAwait(false);
+        var stops = new StopCost[costs.Length];
+        for (var i = 0; i < stops.Length; i++)
+        {
+            var path = (first + i) % stops.Length;
+            stops[path] = await InterruptAsync(model, options, starts, path).ConfigureAwait(false);
+        }
+
         return new(target.Name, options, first, costs[0], costs[1], costs[2], costs[3], posterior.Divergences,
-            posterior.MaximumDepthHits, operationFirst ? b : a, operationFirst ? a : b);
+            posterior.MaximumDepthHits, stops[0], stops[1], stops[2], stops[3]);
 
         static byte[] Save(SamplingRun run)
         {
@@ -95,17 +99,29 @@ internal sealed record CompletionTrial(string Model, NutsOptions Settings, int F
 
     // Wrapping a compiled model changes how it can share spare workers. Keep this separate from the timed fits.
     private static async Task<StopCost> InterruptAsync(ILogDensity model, NutsOptions options, double[][] starts,
-        bool operation)
+        int path)
     {
         using var stop = new CancellationTokenSource();
         var probe = new StopProbe(model, stop);
         var launched = Stopwatch.GetTimestamp();
-        var task = operation
-            ? SamplingOperation.Start(probe, options, starts, stop.Token).Completion
-            : Schedule(probe, options, new NutsProgress(options.Chains), starts, stop.Token);
         try
         {
-            await task.ConfigureAwait(false);
+            switch (path)
+            {
+                case 0:
+                    NutsSampler.SampleRecorded(probe, options, starts, stop.Token);
+                    break;
+                case 1:
+                    NutsSampler.SampleRecorded(probe, options, starts, new SamplingProgress(options.Chains), stop.Token);
+                    break;
+                case 2:
+                    await Schedule(probe, options, new SamplingProgress(options.Chains), starts, stop.Token).ConfigureAwait(false);
+                    break;
+                default:
+                    await SamplingOperation.Start(probe, options, starts, stop.Token).Completion.ConfigureAwait(false);
+                    break;
+            }
+
             throw new InvalidOperationException("Canceled sampling returned a result.");
         }
         catch (OperationCanceledException error) when (error.CancellationToken == stop.Token)

@@ -8,7 +8,7 @@ namespace Axiotypic.Bayesian.Sampling;
 [Collection(nameof(NutsSamplerTests))]
 public sealed class SamplingOperationTests
 {
-    private static (Task<SamplingRun> Completion, Func<ProgressSnapshot> Read) Start(bool operation, ILogDensity target,
+    private static (Task<SamplingRun> Completion, Func<SamplingSnapshot> Read) Start(bool operation, ILogDensity target,
         NutsOptions options, double[][]? starts, CancellationToken token)
     {
         if (operation)
@@ -17,8 +17,82 @@ public sealed class SamplingOperationTests
             return (run.Completion, run.ReadProgress);
         }
 
-        var monitor = new NutsProgress(options.Chains);
+        var monitor = new SamplingProgress(options.Chains);
         return (CompletionTrial.Schedule(target, options, monitor, starts, token), monitor.Read);
+    }
+
+    [Fact]
+    public void ExistingCallsAndTheMonitorAgreeOnRandomStarts()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var target = new Density();
+        var options = Options;
+        var original = NutsSampler.SampleRecorded(target, options, default, token);
+        var progress = new SamplingProgress(options.Chains);
+        var waiting = progress.Read();
+        var observed = NutsSampler.SampleRecorded(target, options, initialPositions: null, progress: progress,
+            cancellationToken: token);
+        Assert.True(original.Succeeded);
+        Assert.True(observed.Succeeded);
+        Assert.True(Fit.SameChains(original.Sample, observed.Sample));
+        Assert.Equal(SamplingStatus.Waiting, waiting.Status);
+        Assert.All(waiting.Chains, chain =>
+        {
+            Assert.Equal(ChainPhase.Waiting, chain.Phase);
+            Assert.Equal(0, chain.Warmup);
+            Assert.Equal(0, chain.Retained);
+        });
+
+        var calls = target.Calls;
+        Assert.Throws<InvalidOperationException>(() => NutsSampler.SampleRecorded(target, options, null, progress, token));
+        Assert.Equal(calls, target.Calls);
+        Assert.Equal(SamplingStatus.Completed, progress.Read().Status);
+    }
+
+    [Fact]
+    public void InvalidMonitorArgumentsLeaveTheMonitorAndTargetAlone()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var options = Options;
+        var progress = new SamplingProgress(options.Chains);
+        var target = new Density { BeforeSetup = () => Assert.Fail("The sampler inspected the target.") };
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SamplingProgress(0));
+        Assert.Throws<ArgumentNullException>("progress", () =>
+            NutsSampler.SampleRecorded(target, options, null, null!, token));
+        Assert.Throws<ArgumentException>("progress", () =>
+            NutsSampler.SampleRecorded(target, options with { Chains = 1 }, null, progress, token));
+        Assert.Equal(SamplingStatus.Waiting, progress.Read().Status);
+    }
+
+    [Fact]
+    public void AReaderCanSkipTheRestOfARunAndKeepItsEarlierCounts()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var options = Options;
+        var progress = new SamplingProgress(options.Chains);
+        SamplingSnapshot? earlier = null;
+        var target = new Density
+        {
+            At = options.Chains + 33,
+            Interrupt = () =>
+            {
+                earlier = progress.Read();
+                Assert.Throws<InvalidOperationException>(() =>
+                    NutsSampler.SampleRecorded(new Density(), options, null, progress, token));
+            },
+        };
+
+        var run = NutsSampler.SampleRecorded(target, options, [[1], [2]], progress, token);
+        Assert.True(run.Succeeded);
+        Assert.NotNull(earlier);
+        Assert.Equal(SamplingStatus.Running, earlier.Status);
+        Assert.Equal(ChainPhase.Warmup, earlier.Chains[0].Phase);
+        Assert.Equal(32, earlier.Chains[0].Warmup);
+        Assert.Equal(0, earlier.Chains[0].Retained);
+        Assert.Equal(ChainPhase.Waiting, earlier.Chains[1].Phase);
+        var final = progress.Read();
+        Assert.Equal(SamplingStatus.Completed, final.Status);
+        Assert.All(final.Chains, chain => Assert.Equal(options.Draws, chain.Retained));
     }
 
     [Theory]
@@ -36,14 +110,17 @@ public sealed class SamplingOperationTests
         foreach (var poll in new[] { false, true })
         {
             var (completion, read) = Start(operation, target, options, null, token);
-            var prior = new long[options.Chains];
+            var prior = new ChainProgress[options.Chains];
             while (poll && !completion.IsCompleted)
             {
                 var snapshot = read();
                 for (var i = 0; i < prior.Length; i++)
                 {
-                    Assert.True(snapshot.Chains[i].Sequence >= prior[i]);
-                    prior[i] = snapshot.Chains[i].Sequence;
+                    var current = snapshot.Chains[i];
+                    Assert.True(current.Phase >= prior[i].Phase);
+                    Assert.True(current.Warmup >= prior[i].Warmup);
+                    Assert.True(current.Retained >= prior[i].Retained);
+                    prior[i] = current;
                 }
 
                 await Task.Delay(5, token).ConfigureAwait(true);
@@ -54,7 +131,7 @@ public sealed class SamplingOperationTests
             Assert.True(Fit.SameChains(control.Sample, result.Sample));
             Assert.Equal(Save(control), Save(result));
             var final = read();
-            Assert.Equal(ProgressStatus.Completed, final.Status);
+            Assert.Equal(SamplingStatus.Completed, final.Status);
             Assert.Equal(options.Chains, final.Chains.Length);
             Assert.All(final.Chains, chain =>
             {
@@ -79,9 +156,18 @@ public sealed class SamplingOperationTests
     {
         var token = TestContext.Current.CancellationToken;
         using var release = new ManualResetEventSlim();
-        var target = new Density { BeforeSetup = () => Assert.True(release.Wait(TimeSpan.FromSeconds(30), token)) };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var target = new Density
+        {
+            BeforeSetup = () =>
+            {
+                entered.TrySetResult();
+                Assert.True(release.Wait(TimeSpan.FromSeconds(30), token));
+            },
+        };
         double[][] starts = [[1], [2]];
         var (completion, read) = Start(operation, target, Options, starts, token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), token).ConfigureAwait(true);
         var before = read();
         starts[0][0] = 99;
         starts[1] = [100];
@@ -89,7 +175,7 @@ public sealed class SamplingOperationTests
 
         var result = await completion.ConfigureAwait(true);
         Assert.True(result.Succeeded);
-        Assert.Equal(ProgressStatus.Waiting, before.Status);
+        Assert.Equal(SamplingStatus.Running, before.Status);
         Assert.All(before.Chains, chain => Assert.Equal(ChainPhase.Waiting, chain.Phase));
         Assert.Equal(1, result.Record.Chains[0].Attempts.Single().Position[0]);
         Assert.Equal(2, result.Record.Chains[1].Attempts.Single().Position[0]);
@@ -111,7 +197,7 @@ public sealed class SamplingOperationTests
         Assert.Equal(StartStatus.NonfiniteDensity, Assert.Single(run.Record.Chains[0].Attempts).Status);
         Assert.Empty(run.Record.Chains[1].Attempts);
         var final = read();
-        Assert.Equal(ProgressStatus.Failed, final.Status);
+        Assert.Equal(SamplingStatus.Failed, final.Status);
         Assert.All(final.Chains, chain => Assert.Equal(ChainPhase.Waiting, chain.Phase));
         Assert.Equal(0, target.Active);
     }
@@ -144,7 +230,12 @@ public sealed class SamplingOperationTests
         }
 
         var options = Options;
-        var target = new Density { At = options.Chains + transition, Interrupt = stop.Cancel };
+        var target = new Density
+        {
+            At = options.Chains + transition,
+            Interrupt = stop.Cancel,
+            BeforeSetup = () => Assert.NotEqual(0, transition),
+        };
         var (completion, read) = Start(operation, target, options, [[1], [2]], stop.Token);
         var error = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => completion).ConfigureAwait(true);
         Assert.Equal(stop.Token, error.CancellationToken);
@@ -152,7 +243,7 @@ public sealed class SamplingOperationTests
         Assert.Equal(0, target.Active);
         Assert.Equal(transition == 0 ? 0 : options.Chains + transition, target.Calls);
         var snapshot = read();
-        Assert.Equal(ProgressStatus.Canceled, snapshot.Status);
+        Assert.Equal(SamplingStatus.Canceled, snapshot.Status);
         Assert.Equal(ChainPhase.Waiting, snapshot.Chains[1].Phase);
         var first = snapshot.Chains[0];
         Assert.Equal(transition switch { 0 => ChainPhase.Waiting, 33 => ChainPhase.Warmup, _ => ChainPhase.Sampling }, first.Phase);
@@ -177,7 +268,7 @@ public sealed class SamplingOperationTests
         Assert.Null(run.Sample);
         Assert.Contains(failure, Assert.IsType<AggregateException>(run.Failure).Flatten().InnerExceptions);
         Assert.Equal(0, target.Active);
-        Assert.Equal(ProgressStatus.Failed, read().Status);
+        Assert.Equal(SamplingStatus.Failed, read().Status);
     }
 
     [Theory]
@@ -206,7 +297,7 @@ public sealed class SamplingOperationTests
             await stop.CancelAsync().ConfigureAwait(true);
             Assert.True(target.Active > 0);
             Assert.False(completion.IsCompleted);
-            Assert.Equal(ProgressStatus.Running, read().Status);
+            Assert.Equal(SamplingStatus.Running, read().Status);
         }
         finally
         {
@@ -217,7 +308,7 @@ public sealed class SamplingOperationTests
         Assert.Equal(stop.Token, error.CancellationToken);
         Assert.Equal(0, target.Active);
         var final = read();
-        Assert.Equal(ProgressStatus.Canceled, final.Status);
+        Assert.Equal(SamplingStatus.Canceled, final.Status);
         Assert.Contains(final.Chains, chain => chain.Phase == ChainPhase.Warmup);
     }
 
