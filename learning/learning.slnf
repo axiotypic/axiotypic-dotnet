@@ -7,6 +7,8 @@
       "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj",
+      "numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj",
       "numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj",
       "numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj",
       "numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj",

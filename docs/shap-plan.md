@@ -4,11 +4,11 @@ Why does a model predict a 70% chance of success for one person when it predicts
 additive explanations) divides the difference among the inputs to the model. Each input gets a signed contribution,
 called its Shapley value. The contributions and the starting value add up to the prediction.
 
-`Axiotypic.MachineLearning.Explainability` calculates these values for tabular data in managed .NET. The caller supplies a
-fitted model, a set of reference rows and one or more rows to explain. No step fits the model again. The [package
-guide](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) shows the calls. This page explains the choices
-behind them. The [original paper][paper] and the [SHAP project][shap] describe the method. The [Learning
-stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) tracks the work.
+`Axiotypic.MachineLearning.Explainability` calculates these values for tabular data in managed .NET. The caller supplies
+a fitted model, a set of reference rows and one or more rows to explain. No step fits the model again. The
+[package guide](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) shows the calls. This page explains
+the choices behind them. The [original paper][paper] and the [SHAP project][shap] describe the method. The
+[MachineLearning stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) tracks the work.
 
 ## A prediction we can check by hand
 
@@ -129,7 +129,7 @@ close an individual contribution is to its exact value.
 
 For each input, divide the sample standard deviation of its pair averages by the square root of the number of
 pairs. Report this standard error as unavailable for one pair. It measures error from sampling orders with this
-fixed reference. Use the [Learning random streams][streams] so changing worker count leaves the orders unchanged.
+fixed reference. Use the [MachineLearning random streams][streams] so changing worker count leaves the orders unchanged.
 With k pairs, the work grows in proportion to `k × b × p`. Never sample reference rows without the caller's consent.
 
 For example, take the product of three inputs. Use (0, 0, 0) as the only reference row and explain (1, 1, 1). The
@@ -139,9 +139,10 @@ even though every contribution is wrong.
 
 ## Formulas and posterior draws
 
-Keep the subset calculation independent of how a model makes predictions. A dense adapter builds batches for Learning. A
-formula adapter builds batches of original rows and applies the fitted schema. The latter belongs in the [Learning
-integration projects][integration], so that Numerics and Bayesian stay independent of Learning.
+Keep the subset calculation independent of how a model makes predictions. A dense adapter builds batches for
+MachineLearning. A formula adapter builds batches of original rows and applies the fitted schema. The latter belongs in
+the [MachineLearning integration projects][integration], so that Numerics and Bayesian stay independent of
+MachineLearning.
 
 Use [expected responses][bayes] with the same parameter draw for every subset. For a binomial probability use one
 trial. Preserve the chain, draw index and any posterior weight. Compute the starting value and contributions within
@@ -186,8 +187,8 @@ scale. Commit the inputs, generator and expected values. The .NET build and test
   walks the saved splits and leaves with the same explicit reference and prediction scale. Training frequencies would
   answer a different question. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
   when [TreeSHAP][tree] costs less than enumeration. The general library stays independent of Trees.
-- **Figures.** A [separate adapter](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) uses Plot. A
-  waterfall shows how the starting value reaches one prediction. For a set of rows, a distribution shows the spread of
+- **Figures.** A [separate adapter](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) uses Plot.
+  A waterfall shows how the starting value reaches one prediction. For a set of rows, a distribution shows the spread of
   signed contributions and ranks inputs by mean absolute contribution. A ranking can hide differences in direction
   between rows.
 

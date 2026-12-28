@@ -34,7 +34,7 @@ internal static class ReplicationSimulation
         return pairs.Length == Repeats && pairs.All(p => seeds.Add(p.Original) && seeds.Add(p.Replication));
     }
 
-    internal static (double Mean, double Spread, double Error) Statistics(double[] values)
+    internal static (double Mean, double Spread, double Error) Moments(double[] values)
     {
         // Center before summing. Averaging 32 copies of 0.9 can otherwise invent a nonzero spread.
         var origin = values[0];
@@ -180,7 +180,7 @@ internal static class ReplicationSimulation
         for (var i = 0; i < 12; i++)
         {
             var series = rows.Select(r => r[i]).ToArray();
-            var (mean, spread, error) = Statistics(series);
+            var (mean, spread, error) = Moments(series);
             var name = cohorts[i / 4] + "-" + statistics[i % 4];
             var maximum = (i % 4) switch { 0 => 0.012, 1 => 0.006, _ => 0.035 };
             var bias = i % 4 >= 2 ? 0.01 : 0;

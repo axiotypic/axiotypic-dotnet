@@ -1,12 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Typed, labeled data series and frames with generic numeric kernels.</Description>
-    <!-- The numeric kernels use MemoryMarshal, and source-generated JSON emits unsafe setters. -->
+    <Description>Linear algebra, optimization, integration, interpolation, signal processing and random numbers.</Description>
+    <!-- The numeric kernels use MemoryMarshal. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- RS0041: the System.Text.Json generator writes the public properties of DataFrameJsonSerializationContext
-         without nullable annotations. An .editorconfig section does not apply to generated files. -->
-    <NoWarn>$(NoWarn);RS0041</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Diagnostics" />
@@ -17,12 +14,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
-    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
-    <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. Measurements.Numerics
-         shares Selection and the rules for tables of categories. -->
-    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
-    <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
+    <!-- These libraries share the exact and vector kernels, or the reader and writer of saved files.
+         Measurements.Numerics shares Selection. -->
+    <InternalsVisibleTo Include="Axiotypic.DataFrames" />
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Tests" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
@@ -31,18 +27,19 @@
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees" />
     <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
-    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />
-    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.AutomaticDifferentiation" />
-    <!-- Import fields retain source and null rules when FrameSchema captures a ColumnRef. -->
-    <InternalsVisibleTo Include="Axiotypic.DataFrames.Import" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Plot" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Regression" />
     <InternalsVisibleTo Include="Axiotypic.Statistics.Regression.Tests" />
-    <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
-    <!-- Plot shares the column index but copies values only when a caller requests a column. -->
-    <InternalsVisibleTo Include="Axiotypic.Plot" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Tests" />
   </ItemGroup>
   <ItemGroup>
     <!-- Internal helpers that Core also compiles for DateTime64. -->
@@ -50,7 +47,6 @@
     <Compile Include="../../../core/src/Axiotypic.Core/Text/Json/Utf8JsonNumberReader.cs" Link="Serialization/Utf8JsonNumberReader.cs" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
     <None Include="buildTransitive/Axiotypic.Numerics.targets" Pack="true" PackagePath="build;buildTransitive" />
   </ItemGroup>
 </Project>

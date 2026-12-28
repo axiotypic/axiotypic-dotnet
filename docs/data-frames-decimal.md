@@ -3,7 +3,7 @@
 [Data frame design](data-frames.md) · [Implementation plan](data-frames-plan.md)
 
 Use `Series<NaValue<decimal>>` or `ReadOnlySeries<NaValue<decimal>>` when a decimal can be missing.
-Use `Series<decimal>` for complete data. [Numerics](../numerics/src/Axiotypic.Numerics/README.md#series-storage)
+Use `Series<decimal>` for complete data. [DataFrames](../numerics/src/Axiotypic.DataFrames/README.md#series-storage)
 supports both in frames and JSON. Choose how to handle missing observations before arithmetic.
 
 ## What works today
@@ -141,7 +141,7 @@ needed to fit. Preserve scale where possible. For a database reader, check `IsDB
 An adapter cannot recover digits that a database provider already rounded. Require a provider-specific conversion
 or an exact text projection for a source with wider precision.
 
-## Changes in Numerics
+## Changes in DataFrames
 
 | Area | Behavior |
 | --- | --- |
@@ -159,7 +159,7 @@ or an exact text projection for a source with wider precision.
 does not, and it also lacks the `INumberBase<T>` required by [continuous predictors][builder]. Never dispatch
 an operation on the flag alone. Use the existing decimal reductions after checking or removing missing entries.
 
-The [grouped mean](../numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows) returns a
+The [grouped mean](../numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows) returns a
 `NaValue<decimal>` column for both `decimal` and `NaValue<decimal>` inputs. `fee.Mean()` returns NA if any
 fee in the group is missing. `fee.Mean(Missing.Omit)` uses the recorded fees and returns NA when there are
 none. Both use the checked arithmetic and rounding of the existing decimal mean. For example, adding

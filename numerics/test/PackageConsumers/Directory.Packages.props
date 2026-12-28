@@ -9,7 +9,8 @@
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Statistics.Modeling" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Statistics.Regression" Version="$(AxiotypicVersion)" />
-    <PackageVersion Include="Axiotypic.Numerics.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.DataFrames.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Statistics.FSharp" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Statistics.GaussianProcesses" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>

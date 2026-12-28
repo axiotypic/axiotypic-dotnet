@@ -52,11 +52,11 @@ The last column gives the task in the [plan](bayesian-exploration-plan.md). The 
 | | | `compare` | `ModelComparison` takes two models. `ModelRanking` takes any number, with weights. | 4.1 |
 | | | `reloo` | `RefitFlagged` | 4.2 |
 | **Add** | 24 | `diagnose` | `CheckSampling` | 1.4 |
-| | | `kde`, `mode` | Numerics. It has the most frequent value now, which suits whole numbers and not continuous draws. | 2.1 |
-| | | `histogram`, `ecdf`, `qds`, `mad`, `iqr` | Numerics. It has the quantiles that `iqr` needs. | 2.2 |
+| | | `kde`, `mode` | Statistics. It has the most frequent value now, which suits whole numbers and not continuous draws. | 2.1 |
+| | | `histogram`, `ecdf`, `qds`, `mad`, `iqr` | Statistics. It has the quantiles that `iqr` needs. | 2.2 |
 | | | `text_ppc_pit`, `text_loo_pit` | A test that PIT values are spread evenly, with a result that prints as a sentence | 3.2 |
-| | | `metrics`, `loo_metrics`, `loo_score`, `loo_expectations`, `bayesian_r2`, `residual_r2`, `loo_r2` | Methods on `PredictiveCheck` and on the LOO result. Learning has the plain errors of point predictions. | 3.4 |
-| | | `kaplan_meier`, `generate_survival_curves` | A survival curve in Numerics, applied to the observed and the simulated data | 3.5 |
+| | | `metrics`, `loo_metrics`, `loo_score`, `loo_expectations`, `bayesian_r2`, `residual_r2`, `loo_r2` | Methods on `PredictiveCheck` and on the LOO result. MachineLearning has the plain errors of point predictions. | 3.4 |
+| | | `kaplan_meier`, `generate_survival_curves` | A survival curve in Statistics, applied to the observed and the simulated data | 3.5 |
 | | | `loo_kfold` | `CrossValidate` | 4.3 |
 | | | `lfo_cv`, `lfo_score` | `ValidateForecasts` | 4.4 |
 | | | `loo_moment_match` | An option of `RefitFlagged` that repairs a score without a new fit where it can | 4.5 |
@@ -144,9 +144,9 @@ then lower. The chains are also simpler than those of NUTS. Task 1.4 repeats the
 
 ## What this review does not show
 
-- **Agreement of the numbers.** We compared what the functions do, not their results. The [reference
-  values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) already compare the available ones. Each
-  new one needs its own check.
+- **Agreement of the numbers.** We compared what the functions do, not their results. The
+  [reference values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) already compare the
+  available ones. Each new one needs its own check.
 - **What users need.** The tables say what ArviZ has. They do not say how often anyone uses it.
 - **Refits of every model.** The trial used one model with a normal outcome. Counts, groups, censored values and
   Gaussian processes are not tried.

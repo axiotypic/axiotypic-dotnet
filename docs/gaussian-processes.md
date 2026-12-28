@@ -11,8 +11,8 @@ diagonal adjustment to the observation variance. Compare latent variances before
 The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
 curves and predictions over posterior draws. Its squared exponential and Matérn kernels live in
-[Numerics.GaussianProcesses](../numerics/src/Axiotypic.Statistics.GaussianProcesses/StationaryCovariance.cs). The Learning
-and Bayesian projects share this assembly. Learning uses the composable `Kernel` API for feature matrices. Bayesian
+[Statistics.GaussianProcesses](../numerics/src/Axiotypic.Statistics.GaussianProcesses/StationaryCovariance.cs). The MachineLearning
+and Bayesian projects share this assembly. MachineLearning uses the composable `Kernel` API for feature matrices. Bayesian
 models use `StationaryCovariance` for one-dimensional inputs and derivatives with respect to kernel parameters.
 
 ## Name the variance and length scale

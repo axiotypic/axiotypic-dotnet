@@ -1,7 +1,7 @@
 [project]
 name = "axiotypic-learning-shap-reference-values"
 version = "0"
-description = "Generate independent exact explanations for the Learning tests."
+description = "Generate independent exact explanations for the MachineLearning tests."
 requires-python = "==3.13.*"
 dependencies = [
     "numpy==2.3.5",

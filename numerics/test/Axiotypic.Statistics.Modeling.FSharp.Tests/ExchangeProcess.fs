@@ -15,7 +15,11 @@ let run (project: string) (test: string) (variable: string) (folder: string) =
         // Both projects have the same layout below their own folders.
         let assembly =
             Path.Combine(
-                AppContext.BaseDirectory.Replace("Axiotypic.Statistics.Modeling.FSharp.Tests", project, StringComparison.Ordinal),
+                AppContext.BaseDirectory.Replace(
+                    "Axiotypic.Statistics.Modeling.FSharp.Tests",
+                    project,
+                    StringComparison.Ordinal
+                ),
                 project + ".dll"
             )
 

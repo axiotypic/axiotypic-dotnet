@@ -3,6 +3,6 @@
     <Compile Include="Program.fs" />
     <PackageReference Include="FSharp.Core" />
     <PackageReference Include="Axiotypic.Statistics.Regression" />
-    <PackageReference Include="Axiotypic.Numerics.FSharp" />
+    <PackageReference Include="Axiotypic.Statistics.FSharp" />
   </ItemGroup>
 </Project>

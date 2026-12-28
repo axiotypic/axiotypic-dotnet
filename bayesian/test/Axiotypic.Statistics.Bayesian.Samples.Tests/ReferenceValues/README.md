@@ -121,9 +121,9 @@ relevant deviation, rounded up. The bounds measure run-to-run variation, separat
 | Its paired standard error | 0.01351 | 0.01611 | 0.10 |
 | Estimated B minus A | 0.00664 | 0.00975 | 0.06 |
 
-[WorkflowSimulationTests](../../Axiotypic.Statistics.Bayesian.Tests/WorkflowSimulationTests.cs) repeats this with 200 other seeds
-for each set of labels, on Linux x64. The averages agree with the exact results within five standard errors. Every
-allowance above is at least six times the larger standard deviation in those runs.
+[WorkflowSimulationTests](../../Axiotypic.Statistics.Bayesian.Tests/WorkflowSimulationTests.cs) repeats this with 200
+other seeds for each set of labels, on Linux x64. The averages agree with the exact results within five standard errors.
+Every allowance above is at least six times the larger standard deviation in those runs.
 
 For selected-row influence, update the beta parameters independently of the sampler. Under the original labels
 the two posterior distributions are Beta(30,74) and Beta(74,30). Deleting batch 09 subtracts five from each

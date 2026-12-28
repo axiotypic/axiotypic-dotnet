@@ -5,9 +5,9 @@ The examples need `using Axiotypic.Statistics.Bayesian;` and `using Axiotypic.St
 
 ## Predict means and simulate outcomes
 
-Continue the [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), where `target` is the
-compiled model. `Model` and its immutable `CompiledModel` snapshot both expose the following operations. Use the
-compiled snapshot for repeated calls on a fixed graph.
+Continue the [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), where
+`target` is the compiled model. `Model` and its immutable `CompiledModel` snapshot both expose the following operations.
+Use the compiled snapshot for repeated calls on a fixed graph.
 
 ```csharp
 var prior = target.SamplePrior(draws: 1000, seed: 91);
@@ -179,7 +179,7 @@ for row in report.LeadingObservations do
     printfn "Position %d, PIT %g, contribution %g" row.Position row.Pit row.Contribution
 ```
 
-The [PIT test](../numerics/src/Axiotypic.Numerics/README.md#pit-values) asks whether the percentiles spread evenly.
+The [PIT test](../numerics/src/Axiotypic.Statistics/README.md#pit-values) asks whether the percentiles spread evenly.
 `RejectsUniformity` means that `PValue` is below `Level`, by default 0.05. The approximate p-value cannot exceed 0.5. A
 larger p-value does not prove calibration. The report lists up to three positive contributions to the test statistic,
 largest first. Positions start at zero. Inspect these observations in context before drawing conclusions about them.

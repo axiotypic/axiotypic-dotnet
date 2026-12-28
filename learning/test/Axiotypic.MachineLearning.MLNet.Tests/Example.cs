@@ -27,7 +27,7 @@ internal static class Example
     public static FittedPipeline<RidgeRegressionModel> Pipeline { get; } =
         Plan.Fit(Matrix, [.. Labels.Select(label => (double)label)], cancellationToken: TestContext.Current.CancellationToken);
 
-    public static RegressionPipeline<RidgeRegressionModel> Plan => Learning.Pipeline.Start(Transforms.Standardize())
+    public static RegressionPipeline<RidgeRegressionModel> Plan => MachineLearning.Pipeline.Start(Transforms.Standardize())
         .Then(Regressors.Ridge(penalty: 2));
 
     public static double[] Scores => Pipeline.Predict(Matrix);

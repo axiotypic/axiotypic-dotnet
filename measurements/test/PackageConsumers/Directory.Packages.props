@@ -14,6 +14,6 @@
     <PackageVersion Include="Axiotypic.Values" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Values.FSharp" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Numerics" Version="$(AxiotypicVersion)" />
-    <PackageVersion Include="Axiotypic.Numerics.FSharp" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Statistics.FSharp" Version="$(AxiotypicVersion)" />
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 namespace Axiotypic.Measurements.Numerics;
 

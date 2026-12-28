@@ -1,6 +1,6 @@
 # Validating numerics and statistical models
 
-This plan adds independent evidence that Numerics, Regression and Bayesian give
+This plan adds independent evidence that Numerics, Statistics, Regression and Bayesian give
 correct results. It names the datasets and reference software to use, puts them in order and says when each part is
 done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issues/37) shows which parts are done. A
 [second round](#second-round) adds parts 6 to 10.
@@ -19,8 +19,8 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
-[Bayesian](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
-Python generator. The largest gaps are in the models, so the work starts there.
+[Bayesian](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) guides to reference values
+list every Python generator. The largest gaps are in the models, so the work starts there.
 
 ## Results of a trial
 
@@ -71,8 +71,8 @@ later run of the same kind of fit compared the two:
 
 The correction applies only when the mean is at least as large as the standard deviation. A smaller mean can come from
 large draws that cancel, and then the deviations round more than the plain sum does.
-[SummaryMeanTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
-from the smallest `double` to the largest.
+[SummaryMeanTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with
+exact fractions, from the smallest `double` to the largest.
 
 What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
 1e13, so a tolerance for the harder NIST datasets must allow for that spacing. `Stats.Mean` keeps its documented
@@ -116,10 +116,10 @@ long, and an error of 100 failed with no divergences. Finite differences are the
 
 #### What the committed check does
 
-[CalibrationTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs) fits varying intercepts and slopes to
-Gaussian, binomial and Poisson data. Four groups of four rows leave the posterior wide, so an omitted Jacobian moves
-it further. The four binomial rows of a group have 1, 8, 4 and 2 trials, and the Poisson rows have the same numbers as
-exposures. They differ so that a density that reads the wrong row is wrong.
+[CalibrationTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs) fits varying intercepts and
+slopes to Gaussian, binomial and Poisson data. Four groups of four rows leave the posterior wide, so an omitted Jacobian
+moves it further. The four binomial rows of a group have 1, 8, 4 and 2 trials, and the Poisson rows have the same
+numbers as exposures. They differ so that a density that reads the wrong row is wrong.
 
 | Fitted model | Data | Datasets for each | Runs |
 | --- | --- | ---: | --- |
@@ -151,7 +151,8 @@ exposures. They differ so that a density that reads the wrong row is wrong.
   a failure, trial counts read from the next row, exposures ignored and half an event added to each count. The check
   with 500 datasets caught all four.
 - **Constants.** It cannot see a missing factorial or binomial coefficient. Those terms depend only on the data, so they
-  do not change the posterior. [BinomialGraphTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/BinomialGraphTests.cs) and
+  do not change the posterior.
+  [BinomialGraphTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/BinomialGraphTests.cs) and
   [PoissonGraphTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PoissonGraphTests.cs) compare them with hand
   calculations.
 - **Seeds.** Every test run uses the same seed. The [weekly run](../.github/workflows/calibration.yml), which each
@@ -236,8 +237,8 @@ each of the last two groups.
 
 #### What the NIST posterior check does
 
-[NistMcmcTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NistMcmcTests.cs) fits the six MCMC datasets in every test
-run. Each has 11 values with 9 to 14 constant leading digits.
+[NistMcmcTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NistMcmcTests.cs) fits the six MCMC datasets in
+every test run. Each has 11 values with 9 to 14 constant leading digits.
 
 - **Comparisons.** NIST certifies ten results for each dataset, which makes 60 comparisons.
 - **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
@@ -350,8 +351,8 @@ agrees with the draws.
 
 #### What the check of other data does
 
-[CalibrationTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs) also fits these three models, which
-have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds are those of
+[CalibrationTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs) also fits these three
+models, which have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds are those of
 [part 1](#what-the-committed-check-does).
 
 | Data | Model | Quantities |
@@ -372,8 +373,8 @@ have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds
 - **Long run.** The first long run, on 4,000 new datasets of each kind, passed. Its smallest p-value was 0.027, among 18.
   About 2 in 100,000 transitions diverged with multivariate normal data, and none with the others.
 - **The fixed answer.**
-  [NegativeBinomialPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NegativeBinomialPosteriorTests.cs) compares
-  80,000 draws with means and mean squares from
+  [NegativeBinomialPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NegativeBinomialPosteriorTests.cs)
+  compares 80,000 draws with means and mean squares from
   [numerical integration](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#negative-binomial-posterior).
   The four comparisons share a false alarm rate of 0.001, which gives a threshold of 3.66 standard errors. A precision
   that is 10% too large must fail, and was wrong by 15 standard errors.
@@ -451,8 +452,8 @@ library with each other. Three more posteriors in posteriordb fill that gap.
 
 #### What the three new posteriors add
 
-[PublishedPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs) fits them with the rules
-of [part 2](#what-the-posterior-check-does).
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs) fits them
+with the rules of [part 2](#what-the-posterior-check-does).
 
 - **Result.** The 42 comparisons agree within 1.9 combined standard errors. In a trial, each model also passed with eight
   other seeds, where the largest difference was 2.0.

@@ -76,7 +76,7 @@ still take seconds to stop on a difficult input.
 
 ### Gaussian process predictions
 
-In Learning, [fitting][fit] accepts a token. Prediction can spend longer than the fit on a single query.
+In MachineLearning, [fitting][fit] accepts a token. Prediction can spend longer than the fit on a single query.
 When training rows carry nearly the same information, the model can need higher precision to calculate a small
 predictive variance. The first such query can evaluate every pair of training rows. Later queries reuse cached values.
 

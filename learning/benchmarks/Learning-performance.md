@@ -52,9 +52,10 @@ which adds eight bytes on x64. Only those fits need the additional scaling array
 
 ## Linear SHAP
 
-[LinearShapBenchmarks](Axiotypic.MachineLearning.Benchmarks/LinearShapBenchmarks.cs) fits standardized ridge with penalty 1
-on 16 reference rows. The training matrix repeats eight distinct columns to keep the fit small. Each column has its
-own slope and gets a separate contribution. Philox with seed 42 supplies the training values and new query values.
+[LinearShapBenchmarks](Axiotypic.MachineLearning.Benchmarks/LinearShapBenchmarks.cs) fits standardized ridge with
+penalty 1 on 16 reference rows. The training matrix repeats eight distinct columns to keep the fit small. Each column
+has its own slope and gets a separate contribution. Philox with seed 42 supplies the training values and new query
+values.
 
 Each timed call applies the fitted standardizer, scores both matrices, computes the reference means and returns all
 contributions and predictions. Setup fits the model and checks that the starting value plus the contributions matches
@@ -266,12 +267,12 @@ variance 0.01, one joint prediction at 100 queries took about 4 s and allocated 
 
 ### Covariance matrices
 
-[CovarianceKernelBenchmarks](Axiotypic.MachineLearning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a 100 × 100 matrix from
-one feature on an even grid, with length scale 0.2. Over a range of 1 all the covariances are ordinary numbers. Over
-a range of 40 most of the squared exponentials round to zero or lose digits near the smallest double. Exact arithmetic
-would allocate memory and take hundreds of milliseconds, so any allocation here shows that a case has started to use it.
-CrossAndMultiply also multiplies each row by a vector of weights. A sum evaluates a second exponential for each distant
-pair, to keep the digits that its terms would lose separately.
+[CovarianceKernelBenchmarks](Axiotypic.MachineLearning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a 100 × 100
+matrix from one feature on an even grid, with length scale 0.2. Over a range of 1 all the covariances are ordinary
+numbers. Over a range of 40 most of the squared exponentials round to zero or lose digits near the smallest double.
+Exact arithmetic would allocate memory and take hundreds of milliseconds, so any allocation here shows that a case has
+started to use it. CrossAndMultiply also multiplies each row by a vector of weights. A sum evaluates a second
+exponential for each distant pair, to keep the digits that its terms would lose separately.
 
 A squared exponential alone measures the distances to several rows at once, with one row in each lane of a vector. A sum
 still takes one pair at a time. The figures below, and those for the Gaussian process above, do not include that gain.

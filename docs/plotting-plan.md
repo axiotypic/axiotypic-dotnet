@@ -42,10 +42,11 @@ It looks like the second example but needs the first example's continuous x scal
 
 ## Check the inputs today
 
-The [C# file-based app](plotting-reference.cs) and [F# script](plotting-reference.fsx) use today's Numerics APIs. They
-check the inputs to the renderer. The [bitmap reference](plotting-bitmap-reference.cs) draws directly into RGBA rows,
-writes PNG with the framework's zlib stream and compares byte counts with a compact SVG path, raw and gzip-compressed.
-None needs a chart package or a window. From the repository root with the SDK in [global.json](../global.json), run
+The [C# file-based app](plotting-reference.cs) and [F# script](plotting-reference.fsx) use today's DataFrames and
+Statistics APIs. They check the inputs to the renderer. The [bitmap reference](plotting-bitmap-reference.cs) draws
+directly into RGBA rows, writes PNG with the framework's zlib stream and compares byte counts with a compact SVG path,
+raw and gzip-compressed. None needs a chart package or a window. From the repository root with the SDK in
+[global.json](../global.json), run
 
 ```shell
 dotnet build Axiotypic.slnx --configuration Release
@@ -119,7 +120,7 @@ entire requested figure. [Check the mapping](plotting-rendering.md#winui-integra
 
 ### What to build and what to reuse
 
-Reuse Numerics for statistical and tensor operations. Use [Typography](typography.md) to measure
+Reuse Statistics and Numerics for statistical and tensor operations. Use [Typography](typography.md) to measure
 the actual labels and [Drawing](drawing.md) to record a picture and export it. Keep domains,
 guides, layer order, tick selection, accessibility summaries and data queries with Plot.
 See the [managed package review](drawing-typography-plan.md#managed-package-review) for the
@@ -160,7 +161,7 @@ are those two. WinUI Chart is a third, and it accepts only the categorical cases
 | **API and composition** | Sketch public signatures and minimal in-memory layer descriptions. Own identifiers and diagnostics. | Supply a dummy prepared panel and a reader for tests. A convenience call and explicit composition agree. |
 | **F# and cross-language testing** | Compile the same scenarios against draft signatures. Try arrays, records, optional values, measures and pipelines. | Return a core figure to C# and edit a C# figure in F#. Compare prepared columns, diagnostics and source keys. Review each public change together with the C# owner. |
 | **Columns and alignment** | Snapshot series, tensors and frame selections. Test mutation, order, masks and provenance independently. | Deliver labeled columns and one common row selection to statistics and scales. No padding or placeholder reaches a kernel. |
-| **Statistical layers** | Start from arrays. Verify counts, uneven bins and regression using the executable examples. | Return ordinary layers, derived tables and provenance to composition. No renderer fits or bins. Propose reusable kernels in Numerics separately. |
+| **Statistical layers** | Start from arrays. Verify counts, uneven bins and regression using the executable examples. | Return ordinary layers, derived tables and provenance to composition. No renderer fits or bins. Propose reusable kernels in Statistics separately. |
 | **Scales and layout** | Work against fixed panels and a fake text measurer. Check inverse transforms, domains and tick stability. | Supply projected coordinates, clips and label positions to the picture builder. Check the 30-unit offset and distinct decimal labels. |
 | **Typography integration** | Measure the scientific tick set and report label through Typography with the default face. | Test rotated bounds, fallback and missing glyph diagnostics with no installed fonts. |
 | **Drawing integration** | Record an unlabeled scatter plot against the Drawing builder. | Compare the fit and bars with the exported SVG. Replay the same pictures through the raster prototype at two scales. Keep the dense plot for the bitmap increment. |
@@ -251,7 +252,7 @@ Moving bitmaps to the next increment takes 4 to 8 weeks out of the first release
 
 | Decision | Starting choice | Evidence that would change it |
 | --- | --- | --- |
-| How much should the core depend on Numerics? | Reference it directly for typed series and statistics. | Compare the size and start-up of a trimmed array-only example with a separate Numerics adapter. Split if the cost is substantial and both languages keep the same calls. |
+| How much should the core depend on DataFrames and Statistics? | Reference them directly for typed series and statistics. | Compare the size and start-up of a trimmed array-only example with a separate adapter. Split if the cost is substantial and both languages keep the same calls. |
 | How should we measure text? | Use the same Typography line for placement and recording. | If labels collide under rotation, compare the transformed ink bounds and revisit tick selection. |
 | Can the native control cover a release scenario? | Begin with ordered bars and snapshot replacement. | If empty levels, order, automation or updates fail, narrow the advertised support to the verified cases and keep the experiment separate. |
 | Is another public extension point needed? | Compose built-in marks and pass precomputed columns. | Try a box plot, confidence ribbon and dendrogram. Add an extension point only for a demonstrated gap shared by several recipes. |
@@ -262,12 +263,12 @@ Moving bitmaps to the next increment takes 4 to 8 weeks out of the first release
 
 ## Packaging and release
 
-Follow the [family layout](development.md#layout-of-a-family). `Axiotypic.Plot` references `Axiotypic.Numerics`,
-`Axiotypic.Drawing`, `Axiotypic.Typography`, `Axiotypic.Drawing.Text` and the two default face packages.
-`Axiotypic.Plot.FSharp` references Plot. C# callers need no F# runtime. For bitmap and PNG export, applications
-add `Axiotypic.Plot.Raster`, which references Plot and `Axiotypic.Drawing.Raster`. Both writers use the same picture. A
-later `Axiotypic.Plot.Measurements` can reference Plot and Measurements.Numerics. Keep future Bayesian and
-Learning integrations downstream.
+Follow the [family layout](development.md#layout-of-a-family). `Axiotypic.Plot` references `Axiotypic.DataFrames`,
+`Axiotypic.Numerics`, `Axiotypic.Statistics`, `Axiotypic.Drawing`, `Axiotypic.Typography`, `Axiotypic.Drawing.Text` and
+the two default face packages. `Axiotypic.Plot.FSharp` references Plot. C# callers need no F# runtime. For bitmap and
+PNG export, applications add `Axiotypic.Plot.Raster`, which references Plot and `Axiotypic.Drawing.Raster`. Both writers
+use the same picture. A later `Axiotypic.Plot.Measurements` can reference Plot and Measurements.Numerics. Keep future
+Bayesian and MachineLearning integrations downstream.
 
 Use `plot/plot.slnf`, `src/`, matching `test/*.Tests/` projects in both languages and optional
 `benchmarks/*.Benchmarks/`. Add a `plot/Directory.Build.props` only if the family needs settings of its own. Include

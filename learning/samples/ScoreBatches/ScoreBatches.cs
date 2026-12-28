@@ -10,7 +10,6 @@ using Axiotypic.DataFrames.Csv;
 using Axiotypic.DataFrames.Import;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Modeling;
-using Axiotypic.Statistics;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 int batchSize = args.Length == 0 ? 2 : int.Parse(args[0], CultureInfo.InvariantCulture);

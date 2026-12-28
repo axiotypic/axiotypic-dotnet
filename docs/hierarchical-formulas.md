@@ -29,7 +29,7 @@ glmer(cbind(successes, trials - successes) ~ 1 + age10 + (1 + age10 | school),
       data = observations, family = binomial(link = "logit"))
 ```
 
-### C# with Numerics series
+### C# with series
 
 ```csharp
 using Axiotypic.Statistics.Modeling;

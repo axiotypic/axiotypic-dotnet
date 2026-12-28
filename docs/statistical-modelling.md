@@ -1,7 +1,7 @@
 # A common API for statistical models
 
 **Implementation status.** Four projects are packages. Version 0.22.0 and earlier do not include Bayesian or its F#
-companion.
+companion. Versions up to 0.24.0 use the [old names](../README.md#packages-with-new-names).
 
 - [Modeling](../numerics/src/Axiotypic.Statistics.Modeling/README.md) provides the design builder, formulas over series
   and frames, Gaussian, binomial and Poisson responses, offsets and contrasts.
@@ -12,10 +12,11 @@ companion.
 - The [F# companion](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md) provides the `bayes`
   computation expression over the same graph.
 
-Priors by term are still a proposal. The
-[plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the remaining work. All data are synthetic.
-The starting point is the existing [Numerics library](../numerics/src/Axiotypic.Numerics/README.md).
-Run the two analysis examples separately with the common setup and the indicated namespaces in scope.
+Priors by term are still a proposal. The [plan](statistical-modelling-plan.md#what-exists-and-what-remains) lists the
+remaining work. All data are synthetic. The starting point is the existing
+[DataFrames](../numerics/src/Axiotypic.DataFrames/README.md) and
+[Statistics](../numerics/src/Axiotypic.Statistics/README.md) libraries. Run the two analysis examples separately with
+the common setup and the indicated namespaces in scope.
 
 ## Design goals
 
@@ -197,7 +198,7 @@ grouped binomial formulas with the logit link, and Poisson formulas with the log
 
 ### Use series directly
 
-Suppose `age`, `group`, `successes` and `trials` are already named Numerics series. The group series has
+Suppose `age`, `group`, `successes` and `trials` are already named series. The group series has
 declared categories A, B and C. This example is independent of the earlier array example.
 
 ```csharp
@@ -236,16 +237,17 @@ Check that counts and predictors have equal lengths. The caller is responsible f
 **Operator scope.** Put the
 [C# 14 extension operators](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/extension)
 in a dedicated opt-in namespace in Modeling. The static import above enables formula composition. `+`
-and `*` on raw series are reserved for these opt-in extensions. Numerics must keep applicable operators
+and `*` on raw series are reserved for these opt-in extensions. DataFrames must keep applicable operators
 off the series interfaces and concrete types. An operator declared on an operand could take precedence
 and silently change a numeric crossing into an elementwise calculation. The elementwise `Multiply` in
-[Numerics](../numerics/src/Axiotypic.DataFrames/SeriesPrimitives.Multiply.cs) is a named method, so it cannot conflict.
+[DataFrames](../numerics/src/Axiotypic.DataFrames/SeriesPrimitives.Multiply.cs) is a named method, so it cannot conflict.
 
-The [formula tests](../numerics/test/Axiotypic.Statistics.Modeling.Tests/FormulaTests.cs) bind `age * income` for numeric series.
-They verify that the row (2, 3) produces [2, 3, 6] without an intercept for mutable, read-only and mixed pairs. If
-Numerics later adds series arithmetic operators, callers can express a crossing with `Effect(age) * Effect(income)`
-or `Cross(age, income)` in either language. To call the named methods without enabling operators, use the alias
-`using F = Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;` and write `F.Cross(age, group)`.
+The [formula tests](../numerics/test/Axiotypic.Statistics.Modeling.Tests/FormulaTests.cs) bind `age * income` for
+numeric series. They verify that the row (2, 3) produces [2, 3, 6] without an intercept for mutable, read-only and mixed
+pairs. If DataFrames later adds series arithmetic operators, callers can express a crossing with
+`Effect(age) * Effect(income)` or `Cross(age, income)` in either language. To call the named methods without enabling
+operators, use the alias `using F = Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;` and write
+`F.Cross(age, group)`.
 
 **Binding.** The series overloads of `+` and `*` accept independently typed `IReadOnlySeries<T>` operands.
 Forward them to the same expansion as `Include` and `Cross`. Keep terms that refer to series separate
@@ -262,7 +264,7 @@ See the [F# examples](statistical-modelling-fsharp.md#compose-a-formula).
 
 ### Bind a reusable formula by name
 
-Given the [Numerics frame](#how-numerics-data-becomes-a-model) called `observations`, a grouped logistic
+Given the [data frame](#how-a-data-frame-becomes-a-model) called `observations`, a grouped logistic
 regression could read as follows.
 
 ```csharp
@@ -356,15 +358,17 @@ All of these projects are available from source.
 
 | Project directory | Modeling dependencies | Responsibility |
 | --- | --- | --- |
-| `numerics/src/Axiotypic.Numerics` | None | Frames, series, tensors, distributions, least squares and numeric regression |
-| `numerics/src/Axiotypic.Statistics.Modeling` | Numerics | Terms, encoding, design, responses, links and contrasts |
-| `numerics/src/Axiotypic.Statistics.Regression` | Modeling, Numerics | Estimation, covariance, tests and diagnostics |
-| `bayesian/src/Axiotypic.Statistics.Bayesian` | Modeling, Numerics | Priors, expressions, inference and prediction |
+| `numerics/src/Axiotypic.Numerics` | None | Tensors, random streams and least squares |
+| `numerics/src/Axiotypic.DataFrames` | None | Frames and series |
+| `numerics/src/Axiotypic.Statistics` | None | Statistics, distributions and numeric regression |
+| `numerics/src/Axiotypic.Statistics.Modeling` | None | Terms, encoding, design, responses, links and contrasts |
+| `numerics/src/Axiotypic.Statistics.Regression` | Modeling | Estimation, covariance, tests and diagnostics |
+| `bayesian/src/Axiotypic.Statistics.Bayesian` | Modeling | Priors, expressions, inference and prediction |
 | `bayesian/src/Axiotypic.Statistics.Bayesian.FSharp` | Bayesian, Modeling | F# computation expression and functions |
 
 Keep Regression and Bayesian independent. The common project has no reference to a fitted result, an expression
 graph or a sampler. Bayesian supplies expression overloads of `Evaluate`, `LinearPredictor`, `InverseLink` and
-`PredictMean` as extension methods. Numerics retains `LinearRegression.Fit(x, y)` and the
+`PredictMean` as extension methods. Statistics retains `LinearRegression.Fit(x, y)` and the
 [least-squares and multiple regression APIs](../numerics/Least-squares.md). Regression uses those
 results for Gaussian models and adds term metadata, contrast tests and schema-based predictions.
 
@@ -374,9 +378,9 @@ package for each kind of term, response or contrast would force consumers to coo
 
 ### F# assembly
 
-Publish `Axiotypic.Statistics.Bayesian.FSharp` as a separate assembly and optional NuGet package in the Bayesian family. F# callers
-can use the builder, formulas and direct graph API from the shared packages alone. Add the companion when an application
-wants the [Bayesian computation expression](statistical-modelling-fsharp.md#bayesian-model).
+Publish `Axiotypic.Statistics.Bayesian.FSharp` as a separate assembly and optional NuGet package in the Bayesian family.
+F# callers can use the builder, formulas and direct graph API from the shared packages alone. Add the companion when an
+application wants the [Bayesian computation expression](statistical-modelling-fsharp.md#bayesian-model).
 
 | Public surface | Where it belongs |
 | --- | --- |
@@ -432,14 +436,14 @@ The [implementation plan](statistical-modelling-plan.md#first-class-f-support) c
 For the example, both new ages are 12. They must both encode as 2. Recentering on the prediction rows would
 silently answer the question at age 10. Group C is absent but its columns must remain present.
 
-### How Numerics data becomes a model
+### How a data frame becomes a model
 
-Use the existing [Numerics](../numerics/src/Axiotypic.Numerics/README.md) types for input, including
+Use the existing [DataFrames](../numerics/src/Axiotypic.DataFrames/README.md) types for input, including
 `IReadOnlyDataFrame` for `schema.Transform(frame)`. This allows both mutable and read-only frames to supply
 training or prediction data. A frame already groups named series. A second table type for predictors would
 duplicate that work. Keep span overloads so a caller with arrays can still build the model directly.
 
-| Numerics data | Model interpretation | Example |
+| Data | Model interpretation | Example |
 | --- | --- | --- |
 | `IReadOnlyDataFrame` | Select predictors, response inputs and optional offsets | Four input series, nine rows |
 | `IReadOnlySeries<double>` | Continuous term with a learned center | Age gives column 1 |
@@ -454,7 +458,7 @@ A column of a row-major matrix is generally strided, whereas an
 [`IReadOnlySeries<T>`](../numerics/src/Axiotypic.DataFrames/IReadOnlySeries.T.cs) promises contiguous elements.
 Keep `DesignColumn` as metadata. Exporting an encoded column as a series for inspection would require a copy.
 
-The following Numerics code uses the four arrays from the example.
+The following code uses the four arrays from the example.
 
 ```csharp
 ReadOnlyDataFrame observations =
@@ -591,7 +595,7 @@ no chosen coding, unless one category uses full indicators. Check numerical rank
   the declared categories when both are supplied.
 - Retain declared but unobserved levels and report any resulting rank deficiency. Reject an unknown prediction level and
   identify the input and row. A previously unseen group in a hierarchical model needs its own probabilistic treatment.
-- **Numerics integration.** `IReadOnlySeries<T>.Categories` is exposed through the non-generic base interface.
+- **DataFrames integration.** `IReadOnlySeries<T>.Categories` is exposed through the non-generic base interface.
   Check for `IReadOnlyCategorySet<T>` before reading keys. The built-in sets keep their comparers
   [internal](../numerics/src/Axiotypic.DataFrames/CategorySet.cs). Use the public
   [CategoryLookup](../numerics/src/Axiotypic.DataFrames/CategoryLookup.cs) to
@@ -742,7 +746,7 @@ precision weights and posterior draw weights have distinct meanings and should h
 
 ### Missing and invalid input
 
-Follow [Numerics' missing-value rules](../numerics/src/Axiotypic.Numerics/README.md#mode-and-variance).
+Follow the [missing-value rules of Statistics](../numerics/src/Axiotypic.Statistics/README.md#mode-and-variance).
 A missing observation stays missing. Preserve row positions and record which inputs are affected. Learning a
 center or sample scale requires complete input and a finite result. Keep design, response and offset
 names distinct. A reduced specification retains the original missing coordinates for comparisons,
@@ -808,10 +812,10 @@ normalModel.Observe("value", gaussian, coefficients, standardDeviation: sigma);
 For a [hierarchical model](bayesian-fsharp-api.md#fit-a-hierarchical-model), `Observe` accepts an `additionalPredictor`
 with one value per row, as in `model.Observe(name, spec, beta, additionalPredictor: delta)`. It adds the row-wise
 expression to the fixed predictor and offset before applying the inverse link. For a formula with varying blocks,
-[`GroupEffects`](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models) builds that expression. The
-public Bayesian graph owns the group dimension, gather and observation operations so direct C# and F# consumers
-can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives reusable
-components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
+[`GroupEffects`](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models) builds that
+expression. The public Bayesian graph owns the group dimension, gather and observation operations so direct C# and F#
+consumers can construct the same graph. The [shared scope](bayesian-csharp-api.md#a-shared-scope-for-c-and-f) gives
+reusable components a name prefix within that graph. The C# example compares direct methods, delegates and query syntax.
 
 Use the [prediction methods](../bayesian/Predictions.md#predict-means-and-simulate-outcomes)
 on the model or compiled graph. `PredictExpectedResponse` returns conditional means of outcomes and named calculations.

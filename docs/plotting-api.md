@@ -367,7 +367,7 @@ Read the fitted values, residuals and input row indices from the point table, ke
 ### Sample and theoretical quantiles
 
 Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
-with a continuous distribution from Numerics. The [normal quantile example](../plot/samples/QqPlot/) keeps
+with a continuous distribution from Statistics. The [normal quantile example](../plot/samples/QqPlot/) keeps
 one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel.
 
 Read `probability` with `ExactValues` for the midpoint probability, `theoretical` with `Values<double>` for the

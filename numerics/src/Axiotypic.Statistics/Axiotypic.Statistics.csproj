@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Descriptive statistics, probability distributions, hypothesis tests, resampling and simple regression.</Description>
+    <!-- The kernels over several values at once use Unsafe and MemoryMarshal. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- RS0026 and RS0027 let released overloads keep their optional parameters. The ones here were released in Axiotypic.Numerics
+         0.24.0, and the rules see them as new because the package has a new name. Remove this after the first release
+         of this package, which records them in PublicAPI.Shipped.txt. -->
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Diagnostics" />
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
+    <PackageReference Include="System.Numerics.Tensors" />
+    <Using Include="CommunityToolkit.Diagnostics" />
+    <Using Include="System.Globalization" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <!-- MachineLearning, Forecasting and Regression share the regression solver and the t intervals. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

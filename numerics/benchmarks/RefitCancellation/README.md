@@ -16,7 +16,7 @@ tmp=$(mktemp -d)
 for variant in original probe; do
     mkdir -p "$tmp/$variant/$study"
     git archive e9f2a4123264 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive 77b98a1a "$study" | tar -xf - -C "$tmp/$variant"
 done
 (cd "$tmp/probe" && git apply -) < "$study/probe.patch"
 dotnet run --file "$tmp/original/$study/Run.cs" -c Release -- "$tmp/results"

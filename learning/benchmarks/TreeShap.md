@@ -1,8 +1,8 @@
 # When to use interventional TreeSHAP
 
-Use [`TreeShap.Exact`](../src/Axiotypic.MachineLearning.Trees/README.md#explain-a-prediction-with-treeshap) when you need exact
-contributions from a fitted regression tree or boosted ensemble and listing all subsets costs too much. Check the cost
-on your own trees. The number of inputs, tree shape and size of the reference population all matter.
+Use [`TreeShap.Exact`](../src/Axiotypic.MachineLearning.Trees/README.md#explain-a-prediction-with-treeshap) when you
+need exact contributions from a fitted regression tree or boosted ensemble and listing all subsets costs too much. Check
+the cost on your own trees. The number of inputs, tree shape and size of the reference population all matter.
 
 - For 16 complete trees of depth six, eight inputs and 16 reference rows, TreeSHAP visited 31,375 nodes. Enumeration
   visited 1,822,912. Median CPU time per repeated call was 4.52 ms for TreeSHAP, 30.76 ms for enumeration and 9.55 ms

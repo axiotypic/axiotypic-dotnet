@@ -1,12 +1,13 @@
 # Axiotypic.MachineLearning
 
 Fit and score regression models on the CPU with .NET 11, and [score yes-or-no predictions](#score-yes-or-no-predictions)
-from any model. The package uses `System.Numerics.Tensors`, Axiotypic Numerics, and `Meziantou.Framework.Unicode` for
-the rules of characters. Each feature matrix has shape `[observations, features]` and each observation has one target.
-The built-in regressors require finite values. Leave the intercept to the regressor. Most models take dense tensors.
-[One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for features such as the words in a
-document. [A word counter](#turn-documents-into-word-counts) makes that matrix from text. For an outcome with two
-labels, there are [classifiers](#predict-one-of-two-labels). They take dense or sparse features.
+from any model. The package uses `System.Numerics.Tensors`, Axiotypic Numerics, DataFrames and Statistics, and
+`Meziantou.Framework.Unicode` for the rules of characters. Each feature matrix has shape `[observations, features]` and
+each observation has one target. The built-in regressors require finite values. Leave the intercept to the regressor.
+Most models take dense tensors. [One ridge model](#fit-features-that-are-mostly-zero) takes a sparse matrix, for
+features such as the words in a document. [A word counter](#turn-documents-into-word-counts) makes that matrix from
+text. For an outcome with two labels, there are [classifiers](#predict-one-of-two-labels). They take dense or sparse
+features.
 
 It works in trimmed programs and with Native AOT.
 
@@ -64,7 +65,7 @@ standalone transform.
 | Estimator | Fit |
 | --- | --- |
 | `Regressors.Mean()` | Predict the training target mean as a baseline. |
-| `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using Numerics multiple regression. The predictor retains coefficients and scaling information proportional to the feature count. |
+| `Regressors.OrdinaryLeastSquares()` | Fit an intercept and slopes using multiple regression from Statistics. The predictor retains coefficients and scaling information proportional to the feature count. |
 | `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
 | `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. `SparsePipeline` can [scale its columns](#scale-sparse-columns). |
 

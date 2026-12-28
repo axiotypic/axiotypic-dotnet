@@ -1,8 +1,8 @@
 # Choose a likelihood
 
 A likelihood says how probable the data are for given values of the parameters. Choose a distribution that can give the
-values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` and `using Axiotypic.Statistics.Modeling;`. If none of these
-distributions fits, [write your own](Custom-models.md).
+values you observed. The examples need `using Axiotypic.Statistics.Bayesian;` and
+`using Axiotypic.Statistics.Modeling;`. If none of these distributions fits, [write your own](Custom-models.md).
 
 | Data | Section |
 | --- | --- |
@@ -22,11 +22,11 @@ A **sampling distribution** assigns probability mass or density to possible obse
 Fix the observations and the same formula gives the **likelihood** as a function of the parameters. At each posterior
 draw, `LogLikelihood` evaluates the log likelihood of one named response by observation unit, including constants.
 
-In the [globe example](src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses), the likelihood at p = 1/2 is
-84/512. The sampler works with log odds. A compiled model's `Evaluate` returns the log target in those coordinates,
-including priors, observation terms, any custom factors and the log Jacobians of parameter transformations. For a proper
-posterior this is its log density up to an additive constant. At log odds zero the uniform prior has density 1 and the
-Jacobian p(1 − p) is 1/4, so `Evaluate` returns log(84/2048).
+In the [globe example](src/Axiotypic.Statistics.Bayesian/README.md#predict-the-next-nine-tosses), the likelihood at p =
+1/2 is 84/512. The sampler works with log odds. A compiled model's `Evaluate` returns the log target in those
+coordinates, including priors, observation terms, any custom factors and the log Jacobians of parameter transformations.
+For a proper posterior this is its log density up to an additive constant. At log odds zero the uniform prior has
+density 1 and the Jacobian p(1 − p) is 1/4, so `Evaluate` returns log(84/2048).
 
 ```csharp
 var clicks = new Model();

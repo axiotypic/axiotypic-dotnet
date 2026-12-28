@@ -2,10 +2,14 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.24.0",
 
-  // Numerics.AutomaticDifferentiation is not published and has no contract yet.
+  // Each package uses only those before it, so Numerics does not bring in the frames, and the frames do not bring in
+  // Statistics. The libraries in development have no contract yet.
   "releaseOrder": [
     "Axiotypic.Numerics",
-    "Axiotypic.Numerics.FSharp",
+    "Axiotypic.DataFrames",
+    "Axiotypic.DataFrames.FSharp",
+    "Axiotypic.Statistics",
+    "Axiotypic.Statistics.FSharp",
     "Axiotypic.Statistics.GaussianProcesses",
     "Axiotypic.Statistics.Modeling",
     "Axiotypic.Statistics.Regression"
@@ -14,23 +18,34 @@
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Core", "System.Numerics.Tensors"],
-    "Axiotypic.Numerics.FSharp": ["Axiotypic.Numerics", "FSharp.Core", "System.Numerics.Tensors"],
+    "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames": ["Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Core", "Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.DataFrames.FSharp": ["Axiotypic.DataFrames", "FSharp.Core", "System.Numerics.Tensors"],
+    "Axiotypic.Statistics": [
+      "Axiotypic.Collections",
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "System.Numerics.Tensors"
+    ],
+    "Axiotypic.Statistics.FSharp": ["Axiotypic.Statistics", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.Statistics.GaussianProcesses": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
-    "Axiotypic.Statistics.Modeling": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
+    "Axiotypic.Statistics.Modeling": ["Axiotypic.DataFrames", "Axiotypic.Numerics", "Axiotypic.Statistics", "System.Numerics.Tensors"],
     "Axiotypic.Statistics.Regression": [
       "Axiotypic.Content",
-      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
       "System.Numerics.Tensors"
     ]
   },
   "files": {
     "Axiotypic.Numerics": [
-      "THIRD-PARTY-NOTICES.txt",
       "build/Axiotypic.Numerics.targets",
       "buildTransitive/Axiotypic.Numerics.targets"
-    ]
+    ],
+    "Axiotypic.Statistics": ["THIRD-PARTY-NOTICES.txt"]
   },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
@@ -42,24 +57,35 @@
   },
 
   // Every consumer must resolve exactly the common graph plus its own additions. So GaussianProcesses.Tests shows that
-  // the kernels do not bring in Modeling, and Modeling.Tests shows that Modeling does not bring in Regression.
-  "commonGraph": [
-    "Axiotypic.Numerics",
-    "Axiotypic.Collections",
-    "Axiotypic.Content",
-    "Axiotypic.Core",
-    "System.Numerics.Tensors"
-  ],
+  // the kernels bring in neither the frames nor Statistics, and Modeling.Tests shows that Modeling does not bring in
+  // Regression.
+  "commonGraph": ["Axiotypic.Numerics", "Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
   "consumers": {
     "GaussianProcesses.Tests": ["Axiotypic.Statistics.GaussianProcesses"],
     "GaussianProcesses.FSharp.Tests": ["Axiotypic.Statistics.GaussianProcesses", "FSharp.Core"],
-    "Modeling.Tests": ["Axiotypic.Statistics.Modeling"],
-    "Modeling.FSharp.Tests": ["Axiotypic.Statistics.Modeling", "FSharp.Core"],
-    "Regression.Tests": ["Axiotypic.Statistics.Modeling", "Axiotypic.Statistics.Regression"],
+    "Modeling.Tests": ["Axiotypic.Content", "Axiotypic.DataFrames", "Axiotypic.Statistics", "Axiotypic.Statistics.Modeling"],
+    "Modeling.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.DataFrames.FSharp",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "FSharp.Core"
+    ],
+    "Regression.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.Statistics.Regression"
+    ],
     "Regression.FSharp.Tests": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.FSharp",
       "Axiotypic.Statistics.Modeling",
       "Axiotypic.Statistics.Regression",
-      "Axiotypic.Numerics.FSharp",
       "FSharp.Core"
     ]
   },

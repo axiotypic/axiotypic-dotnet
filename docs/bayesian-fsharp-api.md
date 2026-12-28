@@ -1,7 +1,7 @@
 # Axiotypic.Statistics.Bayesian.FSharp
 
-The [optional F# companion](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md) uses the public graph. These examples
-use synthetic data.
+The [optional F# companion](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md) uses the public graph. These
+examples use synthetic data.
 
 A reusable component is an ordinary F# function returning `Step<'T>`. Its arguments describe what it needs.
 Its result tells the caller what it can use in the rest of the model. A component can declare a prior,
@@ -475,8 +475,8 @@ alone cannot reconstruct arbitrary F# computations.
 ## Known answers
 
 These values are for the school model above. The
-[F# tests](../bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs) build it by hand and with the diagonal formula,
-and check the log density of both.
+[F# tests](../bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs) build it by hand and with the
+diagonal formula, and check the log density of both.
 
 - The keys are `[A, B, C]` and the row codes are `[1, 0, 2, 1, 2, 0]`.
 - In order, the parameters are `beta` (2), `school.intercept.scale` (1), `school.intercept.z` (3),

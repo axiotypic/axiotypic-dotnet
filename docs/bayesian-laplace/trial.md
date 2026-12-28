@@ -40,11 +40,11 @@ approximation".
 The fit measures the curvature twice with different steps. That takes four gradients per coordinate, where the [earlier
 benchmark](README.md#checks-and-reproduction) took two. Nothing retries, adds jitter or switches to NUTS.
 
-**Units can prevent a fit.** Put the predictors on similar scales first. The first curvature step has a fixed size, which
-is too wide for a coefficient with a very small standard deviation. One of [the
-tests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LaplaceTrialTests.cs) uses the same ten rows in three sets of units
-and changes the prior to match, so the posterior is the same. The fit succeeded in the original units. It failed with the
-predictor multiplied by 10,000, and again with it divided by a million.
+**Units can prevent a fit.** Put the predictors on similar scales first. The first curvature step has a fixed size,
+which is too wide for a coefficient with a very small standard deviation. One of
+[the tests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LaplaceTrialTests.cs) uses the same ten rows in
+three sets of units and changes the prior to match, so the posterior is the same. The fit succeeded in the original
+units. It failed with the predictor multiplied by 10,000, and again with it divided by a million.
 
 ## What the warnings say
 
@@ -264,5 +264,5 @@ last command reads those files and prints the counts and medians behind this pag
 - **Agreement with earlier code.** On the 36 datasets shared with the [first diagnostic comparison](screen.csv), the
   skew values agreed within four parts in a million.
 
-[The tests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LaplaceTrialTests.cs) check the fit against the exact Gaussian
-posterior, the transforms, each failure report and the warnings. They sample nothing with NUTS.
+[The tests](../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LaplaceTrialTests.cs) check the fit against the
+exact Gaussian posterior, the transforms, each failure report and the warnings. They sample nothing with NUTS.

@@ -25,7 +25,7 @@ internal static class SavedPosteriorFiles
         ["kept"] = () => Fit(Mixed()).Keep("double", "rate", "beta"),
         ["named"] = () => Fit(Named()),
         ["scored"] = () => Scored(Mixed()),
-        ["regression"] = () => Fit(Regression()),
+        ["regression"] = () => Fit(RegressionModel()),
         ["columns"] = () => Fit(Columns()),
         ["hierarchical"] = () => Fit(Hierarchical().Model),
         ["marginalProcess"] = () => Fit(MarginalProcess()),
@@ -93,7 +93,7 @@ internal static class SavedPosteriorFiles
         return model;
     }
 
-    internal static Model Regression()
+    internal static Model RegressionModel()
     {
         var design = new DesignMatrixBuilder().Intercept().Continuous<double>("x", [-1, 0, 2, 4]).Build();
         var model = new Model();

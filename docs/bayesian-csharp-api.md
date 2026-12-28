@@ -12,7 +12,7 @@ posterior names as the F# model. It needs no additional C# assembly. All data ar
 A school has its own intercept and age slope. The formula defines the two population terms.
 The extra term in the log odds for observation *i* at school *j* is `a[j] + x[i] * b[j]`.
 The school deviations share a population scale for intercepts and a separate scale for slopes.
-The [hierarchical formula alternative](hierarchical-formulas.md#c-with-numerics-series) expresses
+The [hierarchical formula alternative](hierarchical-formulas.md#c-with-series) expresses
 this choice with `Covariance.Diagonal`. To estimate their correlation, see the
 [correlated formula](bayesian-correlated-effects.md#c-formula) and the equivalent
 [reusable component](bayesian-correlated-effects.md#c-component).

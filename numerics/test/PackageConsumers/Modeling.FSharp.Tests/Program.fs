@@ -10,6 +10,7 @@ open System
 open System.Globalization
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
 open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // Allow rounding in the linear predictors and the predicted means.
@@ -121,8 +122,8 @@ observations.Add trials
 Console.Write observations
 let groupColumn = Col.Named<string>("group")
 let ageColumn = Col.Named<float>("age")
-let inputs = FrameSchema.Create(groupColumn, ageColumn)
-let bound = observations.Bind(inputs)
+let inputs = Frame.schema [ groupColumn; ageColumn ]
+let bound = observations |> Frame.bind inputs
 require (obj.ReferenceEquals(bound.Column(ageColumn), age)) "The binding must retain the age series."
 require (obj.ReferenceEquals(bound.Column(groupColumn), group)) "The binding must retain the group series."
 require (observations.Check(inputs, exact = true).Issues.Count = 2) "Both response columns are extra."

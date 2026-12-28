@@ -5,14 +5,14 @@ difference goes to each input? In this example the first input adds 2.8 and the 
 account for the difference of 5.2.
 
 Use the `Axiotypic.MachineLearning.Explainability` package from C# or F#. It scores rows with the fitted model.
-It needs no Python runtime. You can explain a model that implements the Learning regression or binary classification
+It needs no Python runtime. You can explain a model that implements the MachineLearning regression or binary classification
 interface without adding any adapters.
 
 ```shell
 dotnet add package Axiotypic.MachineLearning.Explainability
 ```
 
-For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The Learning packages require CoreCLR
+For a .NET 11 browser app, [set `UseMonoRuntime` to `false`][browser]. The MachineLearning packages require CoreCLR
 in the browser.
 
 [browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app

@@ -7,7 +7,6 @@ using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning;
 using Axiotypic.MachineLearning.Modeling;
-using Axiotypic.Statistics;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var hours = Col.Named<double>("hours");

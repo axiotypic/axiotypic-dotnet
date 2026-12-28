@@ -153,7 +153,7 @@ public sealed class SavedStageTests
         var copy = context.Transforms.CopyColumns("Prediction", "Score");
         SaveWithMLNet("transforms", transforms);
 
-        var start = Pipeline.Start(Learning.Transforms.Standardize());
+        var start = Pipeline.Start(MachineLearning.Transforms.Standardize());
         var ridge = SaveTwoFiles("ridge", start.Then(Regressors.Ridge(penalty: 2)));
         SaveTwoFiles("leastSquares", start.Then(Regressors.OrdinaryLeastSquares()));
         SaveTwoFiles("mean", start.Then(Regressors.Mean()));

@@ -14,7 +14,7 @@ accounts for every one.
 - **Much of the calculation exists.** `Axiotypic.Statistics.Bayesian` has summary tables, sampler diagnostics, predictive
   checks, leave-one-out scores, model rankings and prior sensitivity. The figures show these results.
 - **The statistics need not wait for the figures.** Each picture shows numbers that a caller can also read. Those
-  numbers belong in Numerics and Bayesian. Figures need Plot.
+  numbers belong in Statistics and Bayesian. Figures need Plot.
 - **ArviZ stays available.** A program can already [open saved draws in ArviZ](../bayesian/arviz-export/README.md). So
   this work is for people who want no Python step. Start with what they need in every analysis.
 
@@ -371,8 +371,9 @@ for C# apps in one file. That is why the summary must print well as text, and wh
    can index it and it prints as a table. A second method with a similar name would leave the unreadable result as the
    obvious choice.
 
-3. **Is `Axiotypic.Statistics.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to
-   clash with a class named `Plot`, which is now [`Plots`](https://github.com/axiotypic/axiotypic-dotnet/issues/602).
+3. **Is `Axiotypic.Statistics.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It
+   used to clash with a class named `Plot`, which is now
+   [`Plots`](https://github.com/axiotypic/axiotypic-dotnet/issues/602).
 
 4. **Should we calculate a Bayes factor?** Not at first. A Bayes factor compares how well two models predicted the data
    before seeing them. The method in ArviZ divides the posterior density at one point by the prior density there. The

@@ -295,7 +295,7 @@ public sealed class MalformedPosteriorTests
             """
             [{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[],"terms":[],"columns":["Intercept"]}]
             """)));
-        AssertWord("UnknownVersion", Change(Save(Fit(Regression())), (manifest, _) =>
+        AssertWord("UnknownVersion", Change(Save(Fit(RegressionModel())), (manifest, _) =>
             manifest["content"]!["schemas"]![0]!["version"] = 2));
     }
 

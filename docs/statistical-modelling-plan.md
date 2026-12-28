@@ -8,7 +8,7 @@ what exists, what remains and the checks that each part must pass. Bayesian work
 ## Verify the starting point
 
 Run from the repository root with the SDK in [global.json](../global.json). The [LKJ reference](lkj-reference.fsx)
-uses Numerics alone and checks factors, densities and derivatives in the [full build](../.github/workflows/build.yml).
+uses Numerics and Statistics alone, and checks factors, densities and derivatives in the [full build](../.github/workflows/build.yml).
 
 ```sh
 dotnet build Axiotypic.slnx -c Release
@@ -28,7 +28,7 @@ builder, contrasts, the compiled density, NUTS, a named posterior, prediction an
 ## What exists and what remains
 
 Everything in the middle column runs from source. All four projects are packages. Version 0.22.0 and earlier do not
-include Bayesian or its F# companion.
+include Bayesian or its F# companion. Versions up to 0.24.0 use the [old names](../README.md#packages-with-new-names).
 
 | Project | Available | Remaining |
 | --- | --- | --- |
@@ -48,18 +48,20 @@ include Bayesian or its F# companion.
 The [categorical models proposal](../numerics/Categorical-models.md) describes a separate table fitter and its
 compatibility checks. It leaves the existing response families and saved formats unchanged.
 
-The table describes the intended dependencies. Bayesian references Modeling and Numerics.
+The table describes the intended dependencies. Bayesian references Modeling, Statistics, DataFrames and Numerics.
 
 | Source directory | Owns | Direct dependencies among these projects |
 | --- | --- | --- |
-| `numerics/src/Axiotypic.Numerics` | Series, tensors, random streams, distributions and solvers | None |
-| `numerics/src/Axiotypic.Statistics.Modeling` | Terms, schemas, responses, links and contrasts | Numerics |
-| `numerics/src/Axiotypic.Statistics.Regression` | Fits, covariance, tests and refits | Modeling, Numerics |
-| `bayesian/src/Axiotypic.Statistics.Bayesian` | Graph, inference, prediction, updates and persistence | Modeling, Numerics |
+| `numerics/src/Axiotypic.Numerics` | Tensors, random streams and solvers | None |
+| `numerics/src/Axiotypic.DataFrames` | Series and data frames | Numerics |
+| `numerics/src/Axiotypic.Statistics` | Statistics, tests and distributions | DataFrames, Numerics |
+| `numerics/src/Axiotypic.Statistics.Modeling` | Terms, schemas, responses, links and contrasts | DataFrames, Numerics, Statistics |
+| `numerics/src/Axiotypic.Statistics.Regression` | Fits, covariance, tests and refits | DataFrames, Modeling, Numerics, Statistics |
+| `bayesian/src/Axiotypic.Statistics.Bayesian` | Graph, inference, prediction, updates and persistence | DataFrames, Gaussian processes, Modeling, Numerics, Statistics |
 | `bayesian/src/Axiotypic.Statistics.Bayesian.FSharp` | Bayesian computation expression | Bayesian, Modeling |
 
-- Keep `LinearRegression.Fit`, `LeastSquares` and `MultipleLinearRegression.Fit` in Numerics. Regression adds
-  schema-aware predictions, joint term tests and model comparison. Bayesian differentiates the
+- Keep `LeastSquares` in Numerics, and `LinearRegression.Fit` and `MultipleLinearRegression.Fit` in Statistics.
+  Regression adds schema-aware predictions, joint term tests and model comparison. Bayesian differentiates the
   likelihood, specifies priors and represents joint draws.
 - Use the [family layout](development.md#layout-of-a-family). Add each project and its `*.Tests` project to
   [the solution](../Axiotypic.slnx) and the appropriate family filter. Include referenced projects in each
@@ -150,7 +152,7 @@ accompany the original-scale diagnostics.
    Include a [new group](../bayesian/Updates.md#add-a-new-group), a curve reconstructed from
    saved draws and the same examples after reloading a result. Keep each curve's interval and coefficient order with its
    draws, so that an update or a saved file can rebuild it.
-3. **Distributions.** Keep numeric distribution functions in Numerics separate from the differentiable
+3. **Distributions.** Keep numeric distribution functions in Statistics separate from the differentiable
    expressions in Bayesian. As in NetMC, a binomial likelihood accepts [any probability
    expression](../bayesian/Likelihoods.md#fit-counts-with-any-probability). A Poisson likelihood
    accepts [any rate](../bayesian/Likelihoods.md#fit-counts-with-any-rate).
@@ -180,13 +182,14 @@ accompany the original-scale diagnostics.
   [PCG64-DXSM and Philox](../numerics/src/Axiotypic.Numerics/README.md#random-numbers-and-sampling)
   with 32-bit child indices. NetMC puts the update number in the high 32 bits of its stream identifier.
   Narrowing that identifier would reuse the same stream on successive updates.
-- For new fits use a versioned `IRandomSource` scheme with [Philox](../numerics/src/Axiotypic.Numerics/RandomNumbers/Philox.cs).
-  Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and a
-  stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs to
-  fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping
-  version. [Version one](../bayesian/Sampling.md#random-streams) lists the operation IDs.
-  [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/InferenceStreamsTests.cs) check
-  the mapping. Expect matching distributions across generators. Require repeatability within the same recorded
+- For new fits use a versioned `IRandomSource` scheme with
+  [Philox](../numerics/src/Axiotypic.Numerics/RandomNumbers/Philox.cs). Keep the 64-bit user seed in the low word of the
+  128-bit seed, the update index in the next 32 bits and a stable operation ID in the high 32 bits. Use the chain number
+  as the child index. Assign different IDs to fitting, updating, moving, prior draws and prediction. Reject overflow.
+  Record the generator and mapping version. [Version one](../bayesian/Sampling.md#random-streams) lists the operation
+  IDs.
+  [Reference vectors and parallel replay](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/InferenceStreamsTests.cs)
+  check the mapping. Expect matching distributions across generators. Require repeatability within the same recorded
   scheme and numerical environment.
 - Import NetMC format 1 explicitly. Preserve draws, seed, update count, raw log weights, move count, sampler
   statistics and curve intervals. Mark absent schema and diagnostic history as unknown. Reject malformed
@@ -235,7 +238,7 @@ functions available for operations that rely on C# extension operators.
 4. **Multiple slopes.** [Graph checks](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CorrelationPriorTests.cs)
    cover orders 2, 3, 4 and 8, the factor density plus Jacobian and prior marginals. The three-column
    fixture checks the saved correlations and 18 derivatives at three positions. Keep the independent
-   [LKJ reference](multiple-varying-slopes.md#run-the-reference). Numerics has the standalone
+   [LKJ reference](multiple-varying-slopes.md#run-the-reference). Numerics and Statistics have the standalone
    [factor transform, inverse, density and sampler](multiple-varying-slopes.md#implement-the-lkj-prior).
 
 The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model)
@@ -262,10 +265,10 @@ bayesian/
     Axiotypic.Statistics.Bayesian.FSharp.Tests/Axiotypic.Statistics.Bayesian.FSharp.Tests.fsproj
 ```
 
-- The [F# test project](../bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs) checks reusable components,
-  scope, formula likelihoods, gradients and seeded draws. Keep the core-only script. Test shared formulas and regression
-  in the Numerics family. Use a module such as `Axiotypic.Statistics.Bayesian.FSharp.Tests.Composition` inside the test project.
-  The test platform already uses the project name as a generated namespace.
+- The [F# test project](../bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs) checks reusable
+  components, scope, formula likelihoods, gradients and seeded draws. Keep the core-only script. Test shared formulas
+  and regression in the Numerics family. Use a module such as `Axiotypic.Statistics.Bayesian.FSharp.Tests.Composition`
+  inside the test project. The test platform already uses the project name as a generated namespace.
 - Include both languages in `Axiotypic.slnx` and the applicable family filters. With
   [central package management](../Directory.Packages.props), use the existing central version of
   `FSharp.Core`. Keep F# types out of the core signatures.

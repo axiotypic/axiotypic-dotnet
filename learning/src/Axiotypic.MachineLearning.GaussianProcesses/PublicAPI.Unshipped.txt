@@ -1,8 +1,31 @@
 #nullable enable
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.Predict(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> double[]!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination, System.Threading.CancellationToken cancellationToken) -> void
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictJointLatent(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.GaussianProcesses.JointGaussianPrediction!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictLatent(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.GaussianProcesses.GaussianMarginals!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictLatentInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance, System.Threading.CancellationToken cancellationToken) -> int
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictObservations(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Learning.GaussianProcesses.GaussianMarginals!
-Axiotypic.Learning.GaussianProcesses.ExactGaussianProcessModel.PredictObservationsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance, System.Threading.CancellationToken cancellationToken) -> int
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.Kernel.get -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.LogMarginalLikelihood.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.NoiseVariance.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.Predict(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> double[]!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> destination, System.Threading.CancellationToken cancellationToken) -> void
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictJointLatent(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.GaussianProcesses.JointGaussianPrediction!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictJointLatent(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.MachineLearning.GaussianProcesses.JointGaussianPrediction!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictLatent(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictLatent(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictLatentInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance) -> int
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictLatentInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance, System.Threading.CancellationToken cancellationToken) -> int
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictObservations(System.Numerics.Tensors.Tensor<double>! features) -> Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictObservations(System.Numerics.Tensors.Tensor<double>! features, System.Threading.CancellationToken cancellationToken) -> Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictObservationsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance) -> int
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessModel.PredictObservationsInto(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.Span<double> mean, System.Span<double> variance, System.Threading.CancellationToken cancellationToken) -> int
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor.Kernel.get -> Axiotypic.Statistics.GaussianProcesses.Kernel!
+Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor.NoiseVariance.get -> double
+Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals
+Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals.ClampedVarianceCount.get -> int
+Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals.Mean.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.GaussianProcesses.GaussianMarginals.Variance.get -> System.ReadOnlySpan<double>
+Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors
+Axiotypic.MachineLearning.GaussianProcesses.JointGaussianPrediction
+Axiotypic.MachineLearning.GaussianProcesses.JointGaussianPrediction.ClampedVarianceCount.get -> int
+Axiotypic.MachineLearning.GaussianProcesses.JointGaussianPrediction.Covariance.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.MachineLearning.GaussianProcesses.JointGaussianPrediction.Mean.get -> System.ReadOnlySpan<double>
+static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.EstimateExactFitBytes(int observationCount, int featureCount) -> long
+static Axiotypic.MachineLearning.GaussianProcesses.GaussianProcessRegressors.Exact(Axiotypic.Statistics.GaussianProcesses.Kernel! kernel, double noiseVariance) -> Axiotypic.MachineLearning.GaussianProcesses.ExactGaussianProcessRegressor!

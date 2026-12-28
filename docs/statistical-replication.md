@@ -197,8 +197,8 @@ execution. A second formula language would create a second set of semantics to t
 | Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
 
-In Modeling, the types in the table are in the namespace `Axiotypic.Statistics.Modeling.Plans`, except `Profile`, which is in
-`Axiotypic.Statistics.Modeling`.
+In Modeling, the types in the table are in the namespace `Axiotypic.Statistics.Modeling.Plans`, except `Profile`, which
+is in `Axiotypic.Statistics.Modeling`.
 
 Both languages consume the same CLR types. Keep the F# computation expression as an optional way of building graphs. Use
 static factories and explicit overloads with unambiguous parameter types. Provide array overloads for descriptors where

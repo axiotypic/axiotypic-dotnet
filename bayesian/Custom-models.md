@@ -194,8 +194,8 @@ are equal for NUTS and can differ after reweighting. Normalize within each draw 
 
 In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
 independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
-[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Statistics.Bayesian.Functions` in scope,
-combine the two sources within each row.
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Statistics.Bayesian.Functions` in
+scope, combine the two sources within each row.
 
 ```csharp
 var precise = Log(p) + new Normal(0, 1).LogDensities(readings);

@@ -66,11 +66,11 @@ public sealed class ReplicationSimulationTests
     [Fact]
     public void TheSpreadOfOneEstimateDiffersFromTheErrorOfTheAverage()
     {
-        var (mean, spread, error) = Statistics([1, 2, 3, 4]);
+        var (mean, spread, error) = Moments([1, 2, 3, 4]);
         Assert.Equal(2.5, mean);
         Assert.Equal(Math.Sqrt(5d / 3), spread, 1e-14);
         Assert.Equal(Math.Sqrt(5d / 12), error, 1e-14);
-        Assert.Equal((0.9, 0d, 0d), Statistics([.. Enumerable.Repeat(0.9, Repeats)]));
+        Assert.Equal((0.9, 0d, 0d), Moments([.. Enumerable.Repeat(0.9, Repeats)]));
     }
 
     private static double[] Target(NormalDistribution normal) =>
@@ -115,7 +115,7 @@ public sealed class ReplicationSimulationTests
         {
             var p = i == 2 ? 0.025 : 0.975;
             var endpoint = Math.Exp(0.4 * NormalDistribution.Standard.Quantile(p)) - 1;
-            var (mean, _, error) = Statistics([.. skewed.Select(r => r[i])]);
+            var (mean, _, error) = Moments([.. skewed.Select(r => r[i])]);
             Assert.InRange(Math.Abs(mean - endpoint), 0, checks[i].BiasAllowance + Critical * error);
         }
     }

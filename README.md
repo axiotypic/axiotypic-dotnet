@@ -16,7 +16,7 @@ In your project's directory, create a `nuget.config`, add the feed to it and add
 ```shell
 dotnet new nugetconfig
 dotnet nuget add source https://f.feedz.io/axiotypic/axiotypic-dotnet/nuget/index.json --name axiotypic --configfile nuget.config
-dotnet add package Axiotypic.Numerics
+dotnet add package Axiotypic.Statistics
 ```
 
 If you already have a `nuget.config`, skip the first command and give the path of your file in the second.
@@ -24,7 +24,6 @@ If you already have a `nuget.config`, skip the first command and give the path o
 This program prints the mean and standard deviation of one sample, and its correlation with another:
 
 ```csharp
-using Axiotypic.DataFrames;
 using Axiotypic.Statistics;
 
 double[] before = [12.1, 11.4, 13.0, 12.6, 11.9];
@@ -41,6 +40,26 @@ All packages share one version. If you use several, give them all the same versi
 The [versioning policy](docs/versioning.md) says what a new version can change. It also shows a
 [`NuGet.config`](docs/versioning.md#use-the-feed) that takes only Axiotypic packages from this feed, so that no other
 package can come from it.
+
+### Packages with new names
+
+After version 0.24.0, series and data frames, statistics, and machine learning have packages and namespaces with names of
+their own. The guides here use the new names. If you use version 0.24.0 or earlier, read the names on the left instead.
+
+| Up to version 0.24.0 | Later versions |
+| --- | --- |
+| `Axiotypic.Numerics` | `Axiotypic.DataFrames` for series and data frames, `Axiotypic.Statistics` for statistics, tests and distributions, and `Axiotypic.Numerics` for the rest |
+| `Axiotypic.Numerics.FSharp` | `Axiotypic.DataFrames.FSharp` for data frames, and `Axiotypic.Statistics.FSharp` for units of measure |
+| `Axiotypic.Modeling` | `Axiotypic.Statistics.Modeling` |
+| `Axiotypic.Numerics.Regression` | `Axiotypic.Statistics.Regression` |
+| `Axiotypic.Numerics.GaussianProcesses` | `Axiotypic.Statistics.GaussianProcesses` |
+| `Axiotypic.Bayesian` | `Axiotypic.Statistics.Bayesian` |
+| `Axiotypic.Bayesian.FSharp` | `Axiotypic.Statistics.Bayesian.FSharp` |
+| `Axiotypic.Learning` | `Axiotypic.MachineLearning` |
+| `Axiotypic.Learning.GaussianProcesses` | `Axiotypic.MachineLearning.GaussianProcesses` |
+
+To move a project, replace each package on the left with those on the right that you use. Then change the namespaces in
+the same way. The formats of saved files did not change, so files from the old packages still load.
 
 ## Use a package in a browser app
 
@@ -64,9 +83,10 @@ values, with no error.
 The property selects the CoreCLR runtime, which gave the right answer each time. The packages are not supported on Mono.
 .NET 12 removes Mono for the browser, so an app that targets .NET 12 will not need the property.
 
-CI runs small programs on CoreCLR in Node.js. They use the Content, Learning, Learning.Explainability,
-Learning.GaussianProcesses, Measurements, Modeling, Numerics, Numerics.FSharp, Numerics.GaussianProcesses,
-Numerics.Regression and Observations packages. The other packages are not tested for the browser.
+CI runs small programs on CoreCLR in Node.js. They use the Content, DataFrames, DataFrames.FSharp, MachineLearning,
+MachineLearning.Explainability, MachineLearning.GaussianProcesses, Measurements, Numerics, Observations, Statistics,
+Statistics.FSharp, Statistics.GaussianProcesses, Statistics.Modeling and Statistics.Regression packages. The other
+packages are not tested for the browser.
 Microsoft [planned an early
 preview](https://github.com/dotnet/runtime/issues/121511) of CoreCLR in the browser for .NET 11, so test your app well
 before you release it.
@@ -90,8 +110,8 @@ package yet, but you can build it from source.
 | `language/` | [Linguistic annotations, Universal Dependencies, CoNLL-U and JSON](language/src/Axiotypic.Language.Annotations/README.md) and [EF Core value converters for them](language/src/Axiotypic.Language.Annotations.EntityFrameworkCore/README.md) |
 | `learning/` | [Regression, classification with two labels, word counts and cross-validation](learning/src/Axiotypic.MachineLearning/README.md), [exact Gaussian process regression](learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md) and [SHAP explanations](learning/src/Axiotypic.MachineLearning.Explainability/README.md) |
 | `localization/` | [Typed methods for .restext files](localization/src/Axiotypic.Localization.Generators/README.md) and [resource lookup by culture](localization/src/Axiotypic.Localization.Resources/README.md) |
-| [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to Numerics](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
-| `numerics/` | [Labeled series, data frames and statistics](numerics/src/Axiotypic.Numerics/README.md), [F# measured reductions](numerics/src/Axiotypic.DataFrames.FSharp/README.md), [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [sparse matrices](numerics/Sparse-matrices.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Design matrices and formulas](numerics/src/Axiotypic.Statistics.Modeling/README.md), [regression models](numerics/src/Axiotypic.Statistics.Regression/README.md) and [Gaussian process kernels](numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) and [simple forecasts and tests on past data](numerics/src/Axiotypic.Statistics.Forecasting/README.md) (in development, no packages yet) |
+| [`measurements/`](measurements/README.md) | [Variable definitions, measurement scales, domains and catalogs](measurements/src/Axiotypic.Measurements/README.md), [observations, missing results and batches](measurements/src/Axiotypic.Observations/README.md) and [projections to series and data frames](measurements/src/Axiotypic.Measurements.Numerics/README.md) |
+| `numerics/` | [Linear algebra, optimization, integration, signal processing and random numbers](numerics/src/Axiotypic.Numerics/README.md), [labeled series and data frames](numerics/src/Axiotypic.DataFrames/README.md) and [their F# functions](numerics/src/Axiotypic.DataFrames.FSharp/README.md), [statistics, tests and distributions](numerics/src/Axiotypic.Statistics/README.md) and [their F# functions](numerics/src/Axiotypic.Statistics.FSharp/README.md). Topic guides cover [tensor reductions](numerics/Tensor-reductions.md), [dense linear algebra](numerics/Linear-algebra.md), [sparse matrices](numerics/Sparse-matrices.md), [least squares](numerics/Least-squares.md), [interpolation](numerics/Interpolation.md), [integration](numerics/Integration.md), [differential equations](numerics/Differential-equations.md), [Fourier transforms and signal processing](numerics/Signal-processing.md), [resampling](numerics/Statistical-resampling.md) and [optimization](numerics/Optimization.md). [Design matrices and formulas](numerics/src/Axiotypic.Statistics.Modeling/README.md), [regression models](numerics/src/Axiotypic.Statistics.Regression/README.md) and [Gaussian process kernels](numerics/src/Axiotypic.Statistics.GaussianProcesses/README.md). [Reverse-mode differentiation](numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) and [simple forecasts and tests on past data](numerics/src/Axiotypic.Statistics.Forecasting/README.md) (in development, no packages yet) |
 | `openapi/` | [All three OpenAPI adapters for ASP.NET Core](openapi/src/Axiotypic.OpenApi/README.md) and the [shared schema transformer](openapi/src/Axiotypic.OpenApi.Core/README.md) |
 | `outcomes/` | [Operation outcomes as C# unions](outcomes/src/Axiotypic.Outcomes/README.md), [notifications and diagnostic codes](outcomes/src/Axiotypic.Notifications/README.md) and [OpenAPI schemas](outcomes/src/Axiotypic.Notifications.OpenApi/README.md) |
 | `plot/` | [Statistical figures](plot/src/Axiotypic.Plot/README.md), [PNG and bitmap export](plot/src/Axiotypic.Plot.Raster/README.md) and [F# functions for composing figures](plot/src/Axiotypic.Plot.FSharp/README.md) |

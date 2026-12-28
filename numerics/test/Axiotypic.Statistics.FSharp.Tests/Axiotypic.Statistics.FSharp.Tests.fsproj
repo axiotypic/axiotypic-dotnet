@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <GenerateProgramFile>false</GenerateProgramFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="MeasuredTests.fs" />
+    <Compile Include="DistributionTests.fs" />
+    <Compile Include="KernelDensityTests.fs" />
+    <Compile Include="ResamplingTests.fs" />
+    <Compile Include="SampleShapeTests.fs" />
+    <Compile Include="UniformityTests.fs" />
+    <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.FSharp/Axiotypic.Statistics.FSharp.fsproj" />
+    <!-- Plot must be able to draw the bins that Statistics chooses. -->
+    <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+  </ItemGroup>
+</Project>

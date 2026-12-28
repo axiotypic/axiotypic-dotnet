@@ -93,7 +93,9 @@ let ``the compiler rejects a variance assigned the input unit`` () : Task =
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardError = true)
         start.ArgumentList.Add "fsi"
         start.ArgumentList.Add "--nologo"
-        start.ArgumentList.Add("--reference:" + Path.Combine(AppContext.BaseDirectory, "Axiotypic.Statistics.FSharp.dll"))
+        start.ArgumentList.Add(
+            "--reference:" + Path.Combine(AppContext.BaseDirectory, "Axiotypic.Statistics.FSharp.dll")
+        )
         start.ArgumentList.Add "--exec"
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Invalid", "UnsquaredVariance.fsx"))
         use compiler = nonNull (Process.Start start)

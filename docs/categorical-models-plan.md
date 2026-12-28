@@ -73,11 +73,11 @@ graphs.
 
 | Scope | Location and responsibility | Dependencies and existing work |
 | --- | --- | --- |
-| NUM | `numerics/src/Axiotypic.Numerics`. Count laws, small rectangular tests and general numerical kernels | Reuse distributions, statistics, SVD and optimization. Leave table feasibility internal to CAT. |
-| MOD | `Axiotypic.Statistics.Modeling.Tables` in `numerics/src/Axiotypic.Statistics.Modeling`. Immutable cells, sampling, support, generators and symbolic expansion | Keep the Modeling reference to Numerics. Produce coding and column recipes. No reference to Regression. |
-| REG | `numerics/src/Axiotypic.Statistics.Regression`. Canonical fits, weighted projection, additional GLMs and binary tools | Consumes Modeling, Numerics and Content. Use shared generalized least squares (GLS) for known covariance. Leave `CountSolver` internal. |
+| NUM | `numerics/src/Axiotypic.Numerics` and `numerics/src/Axiotypic.Statistics`. Count laws, small rectangular tests and general numerical kernels | Reuse distributions, statistics, SVD and optimization. Leave table feasibility internal to CAT. |
+| MOD | `Axiotypic.Statistics.Modeling.Tables` in `numerics/src/Axiotypic.Statistics.Modeling`. Immutable cells, sampling, support, generators and symbolic expansion | Keep the Modeling references to DataFrames, Numerics and Statistics. Produce coding and column recipes. No reference to Regression. |
+| REG | `numerics/src/Axiotypic.Statistics.Regression`. Canonical fits, weighted projection, additional GLMs and binary tools | Consumes Modeling, Statistics, DataFrames, Numerics and Content. Use shared generalized least squares (GLS) for known covariance. Leave `CountSolver` internal. |
 | CAT | `numerics/src/Axiotypic.Statistics.Categorical`. Rank, numerical basis, table inference, support and joint category fits | Depend directly on Modeling, Numerics and Regression. Leave Plot and Bayesian in consumers. Keep the existing packages independent of CAT. |
-| BAY | `bayesian/src/Axiotypic.Statistics.Bayesian` and its F# companion. Priors, expressions, integration and diagnostics | Retain Modeling, Numerics and GaussianProcesses. No runtime reference to CAT or Regression. Use independent consumers for cross-engine checks. Share link definitions only where a neutral representation is useful. |
+| BAY | `bayesian/src/Axiotypic.Statistics.Bayesian` and its F# companion. Priors, expressions, integration and diagnostics | Retain Modeling, Statistics, DataFrames, Numerics and GaussianProcesses. No runtime reference to CAT or Regression. Use independent consumers for cross-engine checks. Share link definitions only where a neutral representation is useful. |
 | PLOT | `plot/src/Axiotypic.Plot` and consumer examples | Keep statistical fitting outside Plot. Pass coordinates, labels and reference lines. Reuse Axiotypic.Statistics.Bayesian.Plot in consumers and keep Raster optional. For directed examples only, Axiotypic.Causal.Plot can show standardized effects. |
 | VAL | Owning family’s `test/<Project>.Tests`, `.FSharp.Tests`, `ReferenceValues/`, samples and `test/PackageConsumers` | Place ordinary tests with the owning library. Add C# and F# CAT tests. Put cross-engine consumers in a separate test or sample project. Keep external reference generators outside the test runtime. |
 | INT | Integrator for shared build, filters, package checks, baselines and registration | Update `Axiotypic.slnx`, family filter, shared versions, streams and packaging as needed. Treat these changes as short, separate reviews. |
@@ -109,9 +109,9 @@ graph](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md), [linear algebra
 
 ## Proposed API contracts
 
-Use the accepted names below to avoid collisions with Plot, Learning, Bayesian, Causal and Modeling. The signatures are
-sketches for new members. Exercise stable named parameters and overload selection from both languages before fixing a
-baseline. The examples assume ordered `TableAxis` values, `long` counts and a caller token.
+Use the accepted names below to avoid collisions with Plot, MachineLearning, Bayesian, Causal and Modeling. The
+signatures are sketches for new members. Exercise stable named parameters and overload selection from both languages
+before fixing a baseline. The examples assume ordered `TableAxis` values, `long` counts and a caller token.
 
 `LogLinearOptions.Counts` carries the existing `CountFitOptions`. In Categorical, read
 `RecordedFit<PoissonFit>.Result.Value` and `Record`. Preserve missing data, rank deficiency, separation and
@@ -344,11 +344,11 @@ totals and rank before writing another solver.
 [S13-T1](https://github.com/axiotypic/axiotypic-dotnet/issues/1039) · TableAxis, CountTable.Create,
 CountTable.FromFrame, Margin, Project, Reorder, SamplingPlan
 
-Place immutable axes, sampling and support in Axiotypic.Statistics.Modeling.Tables in the existing Modeling assembly. Copy long
-counts in last-axis-fastest order, retain original indices and use checked 64-bit products and aggregation. Separate raw
-observations from keyed cells. Distinguish missing inputs, legal zeros, structural exclusions and empty fixed strata.
-Put offsets on LogLinearSpec. Set up Categorical as a separate unpublished project with direct references to Modeling,
-Numerics and Regression.
+Place immutable axes, sampling and support in Axiotypic.Statistics.Modeling.Tables in the existing Modeling assembly.
+Copy long counts in last-axis-fastest order, retain original indices and use checked 64-bit products and aggregation.
+Separate raw observations from keyed cells. Distinguish missing inputs, legal zeros, structural exclusions and empty
+fixed strata. Put offsets on LogLinearSpec. Set up Categorical as a separate unpublished project with direct references
+to Modeling, Numerics, Statistics and Regression.
 
 Round-trip dense and keyed data. Check both observation-level aggregation and rejection of duplicate already-aggregated
 cells. Test projection under permutations, unseen legal combinations, masks, empty strata, overflow and row provenance.

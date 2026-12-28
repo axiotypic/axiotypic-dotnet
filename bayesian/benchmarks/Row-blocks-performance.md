@@ -19,9 +19,9 @@ target hardware before you rely on a figure.
 
 ## One gradient on one thread
 
-[GradientBenchmarks](Axiotypic.Statistics.Bayesian.Benchmarks/GradientBenchmarks.cs) evaluates a density and its gradient with 11
-coefficients. Logistic has one observation per row. Groups adds a deviation for every ten rows. Counts uses the
-log gamma function, so most of its time goes on arithmetic. No case allocated memory.
+[GradientBenchmarks](Axiotypic.Statistics.Bayesian.Benchmarks/GradientBenchmarks.cs) evaluates a density and its
+gradient with 11 coefficients. Logistic has one observation per row. Groups adds a deviation for every ten rows. Counts
+uses the log gamma function, so most of its time goes on arithmetic. No case allocated memory.
 
 | Model | Rows | Whole vectors (µs) | StdDev (µs) | Blocks (µs) | StdDev (µs) | Blocks / whole |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -68,9 +68,10 @@ against 1.0 ms. At 8,000 groups the two took the same time. The cause is not kno
 
 ## A NUTS run
 
-[SamplingBenchmarks](Axiotypic.Statistics.Bayesian.Benchmarks/SamplingBenchmarks.cs) runs 100 warm-up transitions and 100 draws per
-chain for the logistic model. Each chain takes one worker, and blocks use the workers that are left. The figures without
-blocks come from the commit before [fe036bd](https://github.com/axiotypic/axiotypic-dotnet/commit/fe036bd5b4ba8069f6cbe6c88ee43d0776e2158d1821e55c7c65d969f9c515c7),
+[SamplingBenchmarks](Axiotypic.Statistics.Bayesian.Benchmarks/SamplingBenchmarks.cs) runs 100 warm-up transitions and
+100 draws per chain for the logistic model. Each chain takes one worker, and blocks use the workers that are left. The
+figures without blocks come from the commit before
+[fe036bd](https://github.com/axiotypic/axiotypic-dotnet/commit/fe036bd5b4ba8069f6cbe6c88ee43d0776e2158d1821e55c7c65d969f9c515c7),
 which added them.
 
 | Chains | Rows | Workers | Without blocks (ms) | StdDev (ms) | With blocks (ms) | StdDev (ms) |

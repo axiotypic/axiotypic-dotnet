@@ -37,8 +37,9 @@ fits keep their recorded target.
 
 ## Record starts and tuning
 
-Use `NutsSampler.SampleRecorded` in `Axiotypic.Statistics.Bayesian.Sampling` to keep initialization attempts and warm-up diagnostics.
-The record contains private unconstrained coordinates, including rejected points. Store it separately from the posterior.
+Use `NutsSampler.SampleRecorded` in `Axiotypic.Statistics.Bayesian.Sampling` to keep initialization attempts and warm-up
+diagnostics. The record contains private unconstrained coordinates, including rejected points. Store it separately from
+the posterior.
 
 ```csharp
 var run = NutsSampler.SampleRecorded(compiled, options);
@@ -117,14 +118,15 @@ readable in either case. Reusing the monitor throws `InvalidOperationException`.
 ## Take a leapfrog step
 
 This section and the next three use the parts of the sampler directly. They are in the namespace
-`Axiotypic.Statistics.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step. For a model,
-call [`Model.Sample`](Posterior-draws.md#inspect-named-posterior-draws). It and `NutsOptions` are in `Axiotypic.Statistics.Bayesian`.
+`Axiotypic.Statistics.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step.
+For a model, call [`Model.Sample`](Posterior-draws.md#inspect-named-posterior-draws). It and `NutsOptions` are in
+`Axiotypic.Statistics.Bayesian`.
 
 [LeapfrogIntegrator][leapfrog] advances a position and momentum for any [ILogDensity][log-density]. It uses the two half
 momentum updates and full position update in
 [Neal, MCMC Using Hamiltonian Dynamics, equations 2.28–2.30](https://arxiv.org/abs/1206.1901). The example uses the
-compiled [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), `target`, with a diagonal
-inverse mass. Omitting the second constructor argument gives unit mass.
+compiled [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), `target`, with
+a diagonal inverse mass. Omitting the second constructor argument gives unit mass.
 
 ```csharp
 using Axiotypic.Statistics.Bayesian.Sampling;

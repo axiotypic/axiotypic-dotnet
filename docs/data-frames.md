@@ -1,13 +1,13 @@
 # Load, prepare and model data frames
 
 [Implementation plan](data-frames-plan.md) · [Missing decimal values](data-frames-decimal.md) ·
-[Learning with named data](machine-learning-api.md#named-data)
+[MachineLearning with named data](machine-learning-api.md#named-data)
 
-**Proposal.** Keep the [Numerics frames and series](../numerics/src/Axiotypic.Numerics/README.md#data-frames).
+**Proposal.** Keep the [frames and series](../numerics/src/Axiotypic.DataFrames/README.md#data-frames) of DataFrames.
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The [Data project](../numerics/src/Axiotypic.DataFrames.Import/README.md) has a draft API for importing records
+The [Import project](../numerics/src/Axiotypic.DataFrames.Import/README.md) has a draft API for importing records
 and database results. The [CSV adapter](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same
-draft schema. The [Learning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports
+draft schema. The [MachineLearning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports
 feature preparation, ridge regression and prediction from a saved fit.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
@@ -29,7 +29,7 @@ give 4.00 and understate the mean of the known fees.
 
 ## Use the current libraries
 
-Use [Numerics](../numerics/src/Axiotypic.Numerics/README.md#bind-columns-by-name-and-type) to find one named
+Use [DataFrames](../numerics/src/Axiotypic.DataFrames/README.md#bind-columns-by-name-and-type) to find one named
 series of an exact type or to bind several columns in one pass.
 
 ```csharp
@@ -109,7 +109,7 @@ Here `NaValue` comes from `Axiotypic`. In F#, `float` is the same type as C# `do
 
 Bind all required names in one pass over the frame. On a duplicate, give both positions, even if only one has the
 requested type. On a type error, report actual and expected types. Keep existing indexers, which select the first
-match. Check column lengths when a frame shares its column list or implements `IReadOnlyDataFrame` outside Numerics.
+match. Check column lengths when a frame shares its column list or implements `IReadOnlyDataFrame` outside DataFrames.
 Keep a binding local to the operation because a mutable frame can replace a column.
 
 ## Read from .NET sources
@@ -237,7 +237,7 @@ CSV uses UTF-8, double quotes and ISO dates. Set the delimiter, numeric culture 
 and can read ahead. Rewind or reopen the input before importing. Skip this step for a one-use stream.
 Only the supplied schema determines the types in the frame.
 
-Use [tagged frame JSON](../numerics/src/Axiotypic.Numerics/README.md#json) for supported types, categories and
+Use [tagged frame JSON](../numerics/src/Axiotypic.DataFrames/README.md#json) for supported types, categories and
 value labels. It omits custom comparers and the order flag on an empty category set. It excludes 128-bit integers.
 Reject a request for an exact round trip if the format cannot preserve the input. A JSON array of row objects
 needs its own adapter. CSV output needs explicit missing tokens, escaping and collision checks. Keep types, labels
@@ -246,11 +246,11 @@ and category definitions in a companion schema.
 ## Work on the frame
 
 `DataFrame` and `ReadOnlyDataFrame` enumerate columns. LINQ's `Select` and `Where` already operate on those columns.
-Use `SelectColumns` for columns and `FilterRows` for rows. The [Numerics examples](../numerics/src/Axiotypic.Numerics/README.md#select-rows-and-columns)
+Use `SelectColumns` for columns and `FilterRows` for rows. The [DataFrames examples](../numerics/src/Axiotypic.DataFrames/README.md#select-rows-and-columns)
 show how to select, drop, rename and compute columns, and how to select, copy or slice rows in the current source.
 Calls that produce a frame run immediately and return a `ReadOnlyDataFrame`.
 
-Trim the site names before grouping. The [C#](../numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows)
+Trim the site names before grouping. The [C#](../numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows)
 and [F#](../numerics/src/Axiotypic.DataFrames.FSharp/README.md#clean-and-group-rows) examples build the input in memory.
 
 ```csharp
@@ -318,7 +318,7 @@ would otherwise turn three visits into six. Report the duplicate before calculat
 many-to-many join needs explicit permission to multiply rows and a bound on the output size.
 The [C# and F# examples](../numerics/samples/CombineVisits/README.md) combine two batches of scores, match
 visits to a site fee and recover the observations in visit order. See the
-[join and pivot rules](../numerics/src/Axiotypic.Numerics/README.md#combine-and-reshape-frames) for how to
+[join and pivot rules](../numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames) for how to
 resolve name collisions, handle gaps and interpret the source positions.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
@@ -368,8 +368,8 @@ merges incompatible labeled keys without a new definition. Numeric storage alone
 
 ## Fit a recipe on training rows
 
-The draft [Learning.Modeling adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
-supports [separate transformations for different columns][compose]. It uses [Learning's fitted transforms][learn]
+The draft [MachineLearning.Modeling adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
+supports [separate transformations for different columns][compose]. It uses [MachineLearning's fitted transforms][learn]
 and [Modeling's design schema][model]. Open `Axiotypic.MachineLearning.Modeling` and use the column references above.
 Only `Fit` reads training values. The resulting encoder can transform other rows without changing what it learned.
 
@@ -491,7 +491,7 @@ let predictions = fitted.Predict(newVisits)
 
 Read `report.Predictions[4]` for the held-out prediction for case 005. It is 6.25. The
 [runnable example](../learning/samples/Attendance/README.md) shows how to check that value in isolation.
-The adapter uses Learning's [population scale](machine-learning-api.md#named-data) once and leaves the site
+The adapter uses MachineLearning's [population scale](machine-learning-api.md#named-data) once and leaves the site
 indicator unscaled. Ridge supplies the intercept. A failure in any fold stops the run.
 
 `splitKey` checks that the identifier exists and has no other role. It does not choose a split. For repeated
@@ -530,7 +530,7 @@ The scores are about 6.18 for missing hours at A and 7.56 for two hours at B. Th
 and load in the other. A reader can make predictions without opening the original database or CSV file.
 
 [reader]: https://learn.microsoft.com/en-us/dotnet/api/system.data.common.dbdatareader
-[storage]: ../numerics/src/Axiotypic.Numerics/README.md#series-storage
+[storage]: ../numerics/src/Axiotypic.DataFrames/README.md#series-storage
 [compose]: https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html
 [leak]: https://scikit-learn.org/stable/common_pitfalls.html#data-leakage
 [learn]: ../learning/src/Axiotypic.MachineLearning/README.md

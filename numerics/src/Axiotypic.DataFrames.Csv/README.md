@@ -1,6 +1,6 @@
 # Axiotypic.DataFrames.Csv
 
-Read and write UTF-8 CSV with the [Data import schema](../Axiotypic.DataFrames.Import/README.md).
+Read and write UTF-8 CSV with the [import schema](../Axiotypic.DataFrames.Import/README.md).
 Add a project reference to [Axiotypic.DataFrames.Csv.csproj](Axiotypic.DataFrames.Csv.csproj)
 to try the draft API. This project does not publish a package.
 

@@ -1,4 +1,4 @@
-Third-party notices for Axiotypic.Numerics
+Third-party notices for Axiotypic.Statistics
 
 This package includes code adapted from the projects below. Each notice lists the files, relative to
 the project, that contain the code, and gives the license under which the code is used.
@@ -8,7 +8,7 @@ the project, that contain the code, and gives the license under which the code i
 https://github.com/dotnet/runtime
 
 Files:
-- ../Axiotypic.Statistics/NumericsEnumerableExtensions.cs
+- NumericsEnumerableExtensions.cs
 
 The MIT License (MIT)
 

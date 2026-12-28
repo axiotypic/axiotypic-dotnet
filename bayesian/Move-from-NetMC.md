@@ -1,8 +1,9 @@
 # Move from NetMC to Axiotypic.Statistics.Bayesian
 
 This guide gives the replacement for each call of [NetMC](https://github.com/frankbuckley/netmc). It is for people who
-have a program or saved draws from that library. The examples work with version 0.24.0 of `Axiotypic.Statistics.Bayesian`. The
-guide says where a later version differs.
+have a program or saved draws from that library. The examples work with version 0.24.0. The guide
+says where a later version differs. Versions 0.23.0 and 0.24.0 use the [old names](../README.md#packages-with-new-names)
+of the packages and namespaces, such as `Axiotypic.Bayesian`.
 
 Both libraries fit the same models and sample them with NUTS. [All the conditions for the move](#what-was-checked) pass
 from the published packages, so no kind of model has to stay on NetMC. Only an

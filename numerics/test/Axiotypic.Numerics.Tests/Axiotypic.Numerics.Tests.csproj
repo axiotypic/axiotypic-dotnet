@@ -2,20 +2,17 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <RootNamespace>Axiotypic.Numerics</RootNamespace>
-    <!-- Source-generated JSON emits unsafe setters. -->
+    <!-- Some tests place spans at chosen addresses. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
     <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Using Include="Axiotypic.Testing" />
-    <Content Include="../Axiotypic.DataFrames.Tests/Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../../core/test/Axiotypic.Core.Tests/NaScalarsMath.cs" Link="NaScalarsMath.cs" />
     <Compile Include="../../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/UnconvertibleNumber.cs" Link="UnconvertibleNumber.cs" />
-    <ProjectReference Include="../../src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
-    <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <!-- Some tests draw samples from a distribution, or put results in a series. -->
     <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <Using Include="System.Globalization" />
   </ItemGroup>

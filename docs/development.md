@@ -141,8 +141,9 @@ dotnet run --project eng/src/Axiotypic.Engineering -- check-packages measurement
 
 ## Update the Python reference values
 
-Numerics tests compare results with values recorded from NumPy, SciPy, pandas, mpmath, R and NIST. The tests read
-JSON files, so building and testing need no Python or R. To add a case or move to newer Python packages, follow the
+The tests of Numerics, DataFrames and Statistics compare results with values recorded from NumPy, SciPy, pandas, mpmath,
+R and NIST. The tests read JSON files, so building and testing need no Python or R. To add a case or move to newer
+Python packages, follow the
 [reference values guide](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md). It lists what each script
 writes and the uv commands to run.
 
@@ -164,7 +165,7 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [matrix products and batched solves](../numerics/benchmarks/Dense-operations-performance.md),
 [sparse matrix products](../numerics/Sparse-matrices.md#choose-between-sparse-and-dense),
 [least squares and regression](../numerics/benchmarks/Least-squares-performance.md),
-[Learning pipelines and Gaussian processes](../learning/benchmarks/Learning-performance.md),
+[MachineLearning pipelines and Gaussian processes](../learning/benchmarks/Learning-performance.md),
 [SVD, symmetric eigenproblems and minimum-norm solves](../numerics/benchmarks/Spectral-performance.md),
 [interpolation and smoothing](../numerics/benchmarks/Interpolation-performance.md),
 [statistical resampling](../numerics/benchmarks/Statistical-resampling-performance.md),

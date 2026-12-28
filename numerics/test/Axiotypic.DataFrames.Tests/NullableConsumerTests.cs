@@ -13,7 +13,7 @@ public sealed class NullableConsumerTests
     public void LookupsRequireAGuardAndTheFrameSetterRequiresAColumn()
     {
         const string Source = """
-            using Axiotypic.Numerics;
+            using Axiotypic.DataFrames;
             static class Consumer
             {
                 public static void Read(DataFrame frame, IReadOnlyValueLabelCollection<string> labels,

@@ -238,7 +238,7 @@ workspace. Only those two files vary between the four sampler builds.
 ```sh
 set -e
 study=notes/performance/nuts-memory
-src=bayesian/src/Axiotypic.Statistics.Bayesian/Sampling
+src=bayesian/src/Axiotypic.Bayesian/Sampling
 tmp=$(mktemp -d)
 mkdir -p "$tmp/main" "$tmp/old"
 git archive 7484994c | tar -xf - -C "$tmp/main"
@@ -257,7 +257,7 @@ for build in main before oneMiB beforeOneMiB; do
     dotnet run --file "$tmp/$build/$study/Compare.cs" -c Release -- path
     dotnet run --no-build --file "$tmp/$build/$study/Compare.cs" -c Release -- path > "$tmp/$build.path"
 done
-cp "$study/Ownership.cs" "$tmp/main/$study/"
+git archive ad934b54 "$study/Ownership.cs" | tar -xf - -C "$tmp/main"
 dotnet run --file "$tmp/main/$study/Ownership.cs" -c Release -- \
     "$(cat "$tmp/main.path")" "$(cat "$tmp/before.path")" \
     "$(cat "$tmp/oneMiB.path")" "$(cat "$tmp/beforeOneMiB.path")" "$tmp/ownership.csv"
@@ -270,15 +270,15 @@ The second build replaces only the workspace in the reference patch.
 
 ```sh
 study=notes/performance/nuts-memory
-src=bayesian/src/Axiotypic.Statistics.Bayesian/Sampling
+src=bayesian/src/Axiotypic.Bayesian/Sampling
 tmp=$(mktemp -d)
 for variant in reference candidate; do
     mkdir -p "$tmp/$variant/$study"
     git archive 63306245 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive ad934b54 "$study" | tar -xf - -C "$tmp/$variant"
     (cd "$tmp/$variant" && git apply -) < "$study/bounded.patch"
 done
-cp "$src/NutsWorkspace.cs" "$tmp/candidate/$src/"
+git archive ad934b54 "$src/NutsWorkspace.cs" | tar -xf - -C "$tmp/candidate"
 dotnet run --file "$tmp/reference/$study/Compare.cs" -c Release -- path
 baseline=$(dotnet run --no-build --file "$tmp/reference/$study/Compare.cs" -c Release -- path)
 dotnet run --file "$tmp/candidate/$study/Compare.cs" -c Release -- allowance "$baseline" "$tmp/allowance.csv"

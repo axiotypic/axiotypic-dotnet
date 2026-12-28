@@ -5,30 +5,30 @@
 ## Dependency direction
 
 Keep CPU training, scoring and model loading usable in a .NET process without a Python installation, native BLAS, a
-device runtime or an ML.NET context. Use the [pinned SDK](../global.json), [net11.0 and AOT
-checks](../Directory.Build.props) and [central tensor package](../Directory.Packages.props). Create an assembly when it
-has a tested consumer or isolates an optional dependency. `Axiotypic.MachineLearning.Neural`, `.FSharp` and `.OnnxRuntime` are
-proposals. The other components exist, though not with every feature named here.
+device runtime or an ML.NET context. Use the [pinned SDK](../global.json),
+[net11.0 and AOT checks](../Directory.Build.props) and [central tensor package](../Directory.Packages.props). Create an
+assembly when it has a tested consumer or isolates an optional dependency. `Axiotypic.MachineLearning.Neural`, `.FSharp`
+and `.OnnxRuntime` are proposals. The other components exist, though not with every feature named here.
 
 | Component | Direct dependencies and responsibility |
 | --- | --- |
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
-| `Axiotypic.Statistics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
+| `Axiotypic.Statistics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and MachineLearning. |
 | [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
-| `Axiotypic.MachineLearning` | Content, Numerics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
-| `Axiotypic.MachineLearning.Explainability` | Content and Learning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
-| `Axiotypic.MachineLearning.Explainability.Plot` | Learning.Explainability, Learning.Modeling and Plot. Charts of SHAP contributions. |
-| `Axiotypic.MachineLearning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
-| `Axiotypic.MachineLearning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
-| `Axiotypic.MachineLearning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
-| `Axiotypic.MachineLearning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Statistics.Regression`. |
-| `Axiotypic.MachineLearning.Bayesian` | Learning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
-| `Axiotypic.MachineLearning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
+| `Axiotypic.MachineLearning` | Content, DataFrames, Numerics, Statistics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
+| `Axiotypic.MachineLearning.Explainability` | Content and MachineLearning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
+| `Axiotypic.MachineLearning.Explainability.Plot` | MachineLearning.Explainability, MachineLearning.Modeling and Plot. Charts of SHAP contributions. |
+| `Axiotypic.MachineLearning.GaussianProcesses` | MachineLearning, Numerics and Statistics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
+| `Axiotypic.MachineLearning.Trees` | MachineLearning and MachineLearning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
+| `Axiotypic.MachineLearning.Neural` | MachineLearning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
+| `Axiotypic.MachineLearning.Modeling` | MachineLearning, MachineLearning.Explainability, Statistics.Modeling and Statistics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Statistics.Regression`. |
+| `Axiotypic.MachineLearning.Bayesian` | MachineLearning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
+| `Axiotypic.MachineLearning.FSharp` | MachineLearning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
 | `Axiotypic.MachineLearning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
 
 Place the two numerical extensions in `numerics/src/`. Each references the base library. Keep all Numerics projects free
-of Learning and Bayesian dependencies. Bayesian calls the numerical GP operations directly for curves and can use the
-optimizers for MAP estimation. Only the optional Learning bridge needs both model families.
+of MachineLearning and Bayesian dependencies. Bayesian calls the numerical GP operations directly for curves and can use
+the optimizers for MAP estimation. Only the optional MachineLearning bridge needs both model families.
 
 For mini-batches, pass the accumulated gradient to [`OptimizerState.Step`](../numerics/Optimization.md#stochastic-gradient-updates).
 The training loop owns batch order and the learning rate schedule. Copy the optimizer state
@@ -63,9 +63,10 @@ owns the likelihood, penalty, parameter transforms and sign of the objective.
   representative training layouts against the [dense benchmarks](../numerics/benchmarks/Dense-operations-performance.md)
   before adding specialized kernels. Retain a portable fallback.
 * Use [`SparseMatrix<T>`](../numerics/Sparse-matrices.md) for high-dimensional inputs that are mostly zero, such as
-  text. [`Regressors.SparseRidge`](../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero), both
-  classifiers and validation accept it. Centering can destroy sparsity, so `Transforms.ScaleSparse()` only scales. Do
-  not make a dense matrix unless the caller asks for one.
+  text.
+  [`Regressors.SparseRidge`](../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero),
+  both classifiers and validation accept it. Centering can destroy sparsity, so `Transforms.ScaleSparse()` only scales.
+  Do not make a dense matrix unless the caller asks for one.
 
 ## Parallel execution
 
@@ -86,10 +87,10 @@ splits do not guarantee bitwise floating-point agreement across hardware or runt
 
 ### Random streams
 
-Use `FitOptions.Seed` as the seed for a Learning run. When the caller omits it, generate it once and record it with the
-results. `CrossValidate` and `SelectBest` use it to split the rows and pass it to every fit. The worker limit applies to
-the folds, so each fold's fit gets a limit of one. The final fit of `SelectBest` runs alone and can use every worker. A
-standalone ridge fit can use several workers.
+Use `FitOptions.Seed` as the seed for a MachineLearning run. When the caller omits it, generate it once and record it
+with the results. `CrossValidate` and `SelectBest` use it to split the rows and pass it to every fit. The worker limit
+applies to the folds, so each fold's fit gets a limit of one. The final fit of `SelectBest` runs alone and can use every
+worker. A standalone ridge fit can use several workers.
 
 For a [search over settings](machine-learning-api.md#search-a-grid-or-sample-settings), draw the candidates once
 in order, before splitting rows. Use the run seed and operation 260 with job `i` for zero-based trial `i`. Run 0
@@ -133,18 +134,18 @@ their searches in repetition then split order.
 
 [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) lists the permanent
 operation IDs. [PhiloxStreams](../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreams.cs) validates each field.
-[Bayesian inference](../bayesian/src/Axiotypic.Statistics.Bayesian/InferenceStreams.cs) uses the same factory and keeps its
-original replay vectors. K-fold validation uses the split operation once per run and reports its seed. Assign each new
-operation a permanent ID.
+[Bayesian inference](../bayesian/src/Axiotypic.Statistics.Bayesian/InferenceStreams.cs) uses the same factory and keeps
+its original replay vectors. K-fold validation uses the split operation once per run and reports its seed. Assign each
+new operation a permanent ID.
 
-| Field | Bayesian | Learning |
+| Field | Bayesian | MachineLearning |
 | --- | --- | --- |
 | Seed bits 0–63 | User seed | `FitOptions.Seed` |
 | Bits 64–95 | Update number | Run index, zero for the initial run |
 | Bits 96–127 | Fit 1, update 2, move 3, prior 4, predict 5, resample 6, update prediction 7, new-group draws 8, new-group observation noise 9, Gaussian process predictions 10 | Split 256, boosted tree rows 257, boosted tree columns 258, SHAP permutations 259, candidate settings 260 |
 | Philox child index | Chain or prediction row | Stable logical job index within the operation |
 
-The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Numerics uses operation 512 for
+The [resampling](../numerics/Statistical-resampling.md#use-several-processor-cores) in Statistics uses operation 512 for
 a bootstrap and 513 for a permutation test. The child index is the replicate, and bits 64–95 are zero.
 
 Assign child indices by a checked enumeration of the relevant dimensions, such as fold,
@@ -428,10 +429,10 @@ Keep training graphs, posterior draws and arbitrary ONNX execution outside this 
 
 ### Export trial
 
-[`Axiotypic.MachineLearning.Onnx`](../learning/src/Axiotypic.MachineLearning.Onnx/OnnxExporter.cs) exports a standardizer and a ridge
-model as one graph, in double or single precision. It has no package. The
-[tests](../learning/test/Axiotypic.MachineLearning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that was saved
-and loaded, and the graph in ONNX Runtime.
+[`Axiotypic.MachineLearning.Onnx`](../learning/src/Axiotypic.MachineLearning.Onnx/OnnxExporter.cs) exports a
+standardizer and a ridge model as one graph, in double or single precision. It has no package. The
+[tests](../learning/test/Axiotypic.MachineLearning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that
+was saved and loaded, and the graph in ONNX Runtime.
 
 | Tried | Version or platform |
 | --- | --- |

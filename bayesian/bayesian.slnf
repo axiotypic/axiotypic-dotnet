@@ -8,6 +8,8 @@
       "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
+      "numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj",
+      "numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj",
       "numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj",
       "numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj",
       "numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj",

@@ -2,13 +2,24 @@
   // Compare each package's API with this release. Advance it once a release is on the feed.
   "baseline": "v0.24.0",
 
-  // Only the core Learning library and its two published extensions belong in this graph.
-  "releaseOrder": ["Axiotypic.MachineLearning", "Axiotypic.MachineLearning.Explainability", "Axiotypic.MachineLearning.GaussianProcesses"],
+  // Only the core MachineLearning library and its two published extensions belong in this graph.
+  "releaseOrder": [
+    "Axiotypic.MachineLearning",
+    "Axiotypic.MachineLearning.Explainability",
+    "Axiotypic.MachineLearning.GaussianProcesses"
+  ],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.MachineLearning": ["Axiotypic.Content", "Axiotypic.Numerics", "Meziantou.Framework.Unicode", "System.Numerics.Tensors"],
+    "Axiotypic.MachineLearning": [
+      "Axiotypic.Content",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
+      "Meziantou.Framework.Unicode",
+      "System.Numerics.Tensors"
+    ],
     "Axiotypic.MachineLearning.Explainability": [
       "Axiotypic.Content",
       "Axiotypic.MachineLearning",
@@ -30,13 +41,15 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.Statistics.GaussianProcesses"]
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.DataFrames", "Axiotypic.Statistics", "Axiotypic.Statistics.GaussianProcesses"]
   },
 
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
-  // shows that a C# program needs no FSharp.Core, and that Learning does not bring in the Gaussian process packages.
+  // shows that a C# program needs no FSharp.Core, and that MachineLearning does not bring in the Gaussian process packages.
   "commonGraph": [
     "Axiotypic.MachineLearning",
+    "Axiotypic.Statistics",
+    "Axiotypic.DataFrames",
     "Axiotypic.Numerics",
     "Axiotypic.Collections",
     "Axiotypic.Content",

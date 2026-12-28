@@ -1,7 +1,8 @@
 # Axiotypic.Statistics.Bayesian.FSharp
 
 Use `bayes` to compose reusable F# model fragments over the [Bayesian graph][core]. This package brings in the core
-package, `Axiotypic.Statistics.Bayesian`, which has no dependency on F#. Version 0.22.0 and earlier do not include either package.
+package, `Axiotypic.Statistics.Bayesian`, which has no dependency on F#. Versions 0.23.0 and 0.24.0 call the two
+packages `Axiotypic.Bayesian.FSharp` and `Axiotypic.Bayesian`. Earlier versions do not include them.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The

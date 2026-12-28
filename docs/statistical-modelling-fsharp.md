@@ -38,9 +38,9 @@ The [F# companion](statistical-modelling.md#f-assembly) brings in the core Bayes
 Use the same versions when referencing both directly. A C# library that accepts a `Model` only needs
 the core package, even if an F# caller created the model with `bayes`.
 
-## Start with Numerics series
+## Start with series
 
-These synthetic series use the existing Numerics API. The group keys are unordered. The
+These synthetic series use the existing DataFrames API. The group keys are unordered. The
 [default coding](statistical-modelling.md#coding-categorical-inputs) chooses A as the reference.
 Use age in years throughout this example.
 

@@ -1,6 +1,6 @@
 # Axiotypic.Statistics.Modeling
 
-Build an immutable design from spans or typed Numerics series. Keep the resulting schema to encode
+Build an immutable design from spans or typed series. Keep the resulting schema to encode
 prediction data with the original column order, centers, scales and category rules. Gaussian, binomial and
 Poisson responses, fixed offsets and contrasts are available.
 
@@ -80,7 +80,7 @@ let throughZero = Gaussian(y).On x
 
 **R and Patsy add an intercept that you do not write.** A formula copied from them without `Intercept` gives other
 estimates, and no error if its predictors are numeric. Adding an intercept to a model that you already use changes its
-estimates too, so first check which model you meant. `LinearRegression.Fit` in Numerics has an intercept unless you pass
+estimates too, so first check which model you meant. `LinearRegression.Fit` in Statistics has an intercept unless you pass
 `includeIntercept: false`.
 
 | R or Patsy | Here |
@@ -774,9 +774,9 @@ observations can outnumber cells. Grouped counts allow at most one row per cell.
 
 ## Compile a hierarchical count model
 
-Use `Axiotypic.Statistics.Modeling.Tables` with `Axiotypic.Statistics.Modeling`. Suppose that each site has a fixed number of
-observations for each group. The following model asks how both factors relate to the outcome. The sampling plan
-adds the site by group interaction, so the design contains the intercept, three main effects and all three pairs.
+Use `Axiotypic.Statistics.Modeling.Tables` with `Axiotypic.Statistics.Modeling`. Suppose that each site has a fixed
+number of observations for each group. The following model asks how both factors relate to the outcome. The sampling
+plan adds the site by group interaction, so the design contains the intercept, three main effects and all three pairs.
 
 ```csharp
 var site = TableAxis.Create("site", new[] { "west", "east" });

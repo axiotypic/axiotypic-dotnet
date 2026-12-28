@@ -1,4 +1,4 @@
-# Learning reference values
+# MachineLearning reference values
 
 Each script here writes the JSON file with the same name. The .NET build and tests only read the JSON, so they do not
 need Python.

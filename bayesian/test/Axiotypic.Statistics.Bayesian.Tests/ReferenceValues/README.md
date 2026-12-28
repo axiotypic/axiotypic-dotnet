@@ -388,8 +388,8 @@ records and saved draws in new processes and reproduce the reported values bit f
 - **Rank diagnostics** come from R's [posterior](https://mc-stan.org/posterior/) package. One case tests the cap
   that it puts on a sample size.
 - **Diagnostics on the original scale** come from R's `var` and `acf`. The script ends the sum of autocorrelations as
-  [`ChainDiagnostics`](../../../src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses another rule.
-  These values check the arithmetic, but not the choice of rule.
+  [`ChainDiagnostics`](../../../src/Axiotypic.Statistics.Bayesian/ChainDiagnostics.cs) does, because `posterior` uses
+  another rule. These values check the arithmetic, but not the choice of rule.
 
 The [Regression guide](../../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values)
 says how to install R and the locked packages. Its commands work in this directory too. To check the file, run:
@@ -411,8 +411,8 @@ what the fits should give. It uses no random numbers, and takes one to two minut
 separate rates have a formula, which the script evaluates with exact fractions. The varying rate needs an integral over
 the mean p and over z, the log of the concentration minus 1. The script uses 110 Gauss-Legendre points for p and 180
 midpoints for z from −9 to 9. The
-[sample tests](../../Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#independent-scores) give the formulas, and
-calculate the same scores in C# with other grids. The two agree within 1e-10.
+[sample tests](../../Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#independent-scores) give the
+formulas, and calculate the same scores in C# with other grids. The two agree within 1e-10.
 
 **Shares.** `shares` has the exact probabilities that the sample estimates by simulation, before and after the fit.
 `spread` is the chance that new counts vary at least as much as the data. `gapAtLeast` and `gapAtMost` are the chances

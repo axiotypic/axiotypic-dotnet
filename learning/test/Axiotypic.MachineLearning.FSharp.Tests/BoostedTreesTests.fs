@@ -117,7 +117,11 @@ let private run (project: string) (tests: string) (folder: string) =
         // Both projects have the same layout below their own folders.
         let assembly =
             Path.Combine(
-                AppContext.BaseDirectory.Replace("Axiotypic.MachineLearning.FSharp.Tests", project, StringComparison.Ordinal),
+                AppContext.BaseDirectory.Replace(
+                    "Axiotypic.MachineLearning.FSharp.Tests",
+                    project,
+                    StringComparison.Ordinal
+                ),
                 project + ".dll"
             )
 
@@ -149,7 +153,8 @@ let private run (project: string) (tests: string) (folder: string) =
 let ``boosted trees saved in one language predict the same in a new process of the other`` (fromCSharp: bool) =
     task {
         let folder = Directory.CreateTempSubdirectory "axiotypic-trees-"
-        let csharp test = run "Axiotypic.MachineLearning.Trees.Tests" $"*.BoostedTreesExchangeTests.{test}" folder.FullName
+        let csharp test =
+            run "Axiotypic.MachineLearning.Trees.Tests" $"*.BoostedTreesExchangeTests.{test}" folder.FullName
         let fsharp test = run "Axiotypic.MachineLearning.FSharp.Tests" $"*.BoostedTreesTests.{test}" folder.FullName
         let writer, reader = if fromCSharp then csharp, fsharp else fsharp, csharp
 

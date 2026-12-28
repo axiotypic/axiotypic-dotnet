@@ -169,8 +169,9 @@ have no mapping to its entries. The program prints how many planned trials depen
 ## Compose a varying intercept
 
 You can also write the group effects yourself. Use the design of the
-[Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression) with a new model. The first and last
-observations belong to group 1. The middle observation belongs to group 0. Both group effects share one positive scale.
+[Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression) with a new model. The
+first and last observations belong to group 1. The middle observation belongs to group 0. Both group effects share one
+positive scale.
 
 ```csharp
 var varying = new Model();

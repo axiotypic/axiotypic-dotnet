@@ -14,7 +14,7 @@ public sealed class FormulaTests
     public void RawSeriesOperatorsRequireTheFormulaImport()
     {
         const string Source = """
-            using Axiotypic.Numerics;
+            using Axiotypic.DataFrames;
             static class Consumer
             {
                 public static void Declare(Series<double> a, Series<double> b)

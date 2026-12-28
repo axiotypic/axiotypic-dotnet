@@ -1,4 +1,4 @@
-# Building data preparation for Numerics and Learning
+# Building data preparation for DataFrames and MachineLearning
 
 [Design and examples](data-frames.md) · [Decimal investigation](data-frames-decimal.md) ·
 [Machine learning plan](machine-learning-plan.md)
@@ -12,25 +12,25 @@ tasks and their status. The numbers here describe dependencies between changes.
 
 | Proposed home | Responsibility | Dependencies |
 | --- | --- | --- |
-| `Axiotypic.Numerics` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and Learning references out. |
-| `Axiotypic.Numerics.FSharp` | Functions that take the frame last and call the C# methods | Numerics. Put signatures and ownership rules in the `.fsi` file. |
-| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
-| [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Data and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.DataFrames.Csv/README.md#parser-choice). |
+| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and MachineLearning references out. |
+| `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
+| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
+| [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.DataFrames.Csv/README.md#parser-choice). |
 | `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
-| `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | Learning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
+| `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | MachineLearning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 
 These are proposed boundaries. Create a project when its first consumer or an optional dependency requires it.
-Numerics defines `IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and
-`ColumnRef<T>` derives from that class. Data accepts a reference as a field or supplies its own implementation
-with a source binding and conversion rule. Put `NullAs` in Data and `ImputeMean` in Learning.Modeling as extension
-methods. This keeps Numerics independent of both consumers and avoids implicit conversions in F#.
+DataFrames defines `IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and
+`ColumnRef<T>` derives from that class. Import accepts a reference as a field or supplies its own implementation
+with a source binding and conversion rule. Put `NullAs` in Import and `ImputeMean` in MachineLearning.Modeling as extension
+methods. This keeps DataFrames independent of both consumers and avoids implicit conversions in F#.
 
 ## Changes in order
 
 | Change | Needs | Deliverable | Decisive check |
 | --- | --- | --- | --- |
 | 1. Column binding | Existing frames | Typed lookup, names and positions, schema inspection | Reordered columns work. Two columns called `hours` fail even if their types differ. |
-| 2. Decimal storage | Existing Core and Numerics | `NaValue<decimal>` series, rows and JSON | Distinguish missing from zero. Preserve 12.50 and both limits. Reject inexact numbers. |
+| 2. Decimal storage | Existing Core and DataFrames | `NaValue<decimal>` series, rows and JSON | Distinguish missing from zero. Preserve 12.50 and both limits. Reject inexact numbers. |
 | 3. Row and column operations | 1 | Projection, rename, replacement, selection and snapshots | One selection aligns values, weights and source indices. A rename leaves the original name alone. |
 | 4. Read records and result sets | 1, 2 for fees | Schema, builder, import result, synchronous and asynchronous reads | A one-pass sequence and a `DataTableReader` produce identical columns. |
 | 5. Read and write CSV | 4 | Optional adapter, explicit missing tokens and parse errors | The same records give the same frame. A rejected row never shifts one column. |
@@ -58,7 +58,7 @@ columns to typed series before entering a row loop. Reject unknown types before 
 names, unnamed columns, case differences, empty frames and a changed column between calls.
 
 **2. Use decimal storage.** For a field that can be missing, use the [`NaValue<decimal>` series and JSON
-format](data-frames-decimal.md#changes-in-numerics) from [issue #742](https://github.com/axiotypic/axiotypic-dotnet/issues/742).
+format](data-frames-decimal.md#changes-in-dataframes) from [issue #742](https://github.com/axiotypic/axiotypic-dotnet/issues/742).
 Keep ordinary decimal conversions and files unchanged. A generic mean over the wrapper and a mask for every
 series are separate decisions.
 
@@ -133,7 +133,7 @@ the indicator values. Changing the source buffers after fitting must leave the f
 all-missing training column, a duplicate predictor name, a duplicate target role and two requests to scale the same
 input. Test a constant column and a single observed value separately.
 
-**8. Fit a predictor.** Use the same [split and evaluation rules][validation] as Learning. Keep a frame entry
+**8. Fit a predictor.** Use the same [split and evaluation rules][validation] as MachineLearning. Keep a frame entry
 point in the adapter. If reusing the split machinery requires making an internal helper available, extract the
 smallest shared operation and test that tensor and frame evaluation use identical row assignments with the same seed.
 An estimator receives the encoded feature order and a separate target. Ridge already fits the intercept.
@@ -198,8 +198,8 @@ Use the following questions to decide which further changes to make.
 | --- | --- | --- |
 | Read Arrow or Parquet | Compare a typed column reader with the row builder. Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
 | Read JSON records | Compare a streaming object reader with mapping typed records. Test missing properties, repeated names and explicit null. | A consumer needs record input that tagged frame JSON and record selectors do not cover. |
-| Use sparse categories or text | Compare encoded columns with a small dense reference and [Learning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |
-| Add robust scaling or median filling | Compare with the documented Numerics quantile method, including ties and all-missing folds. | A named consumer needs it and the fitted and saved rules agree across languages. |
+| Use sparse categories or text | Compare encoded columns with a small dense reference and [MachineLearning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |
+| Add robust scaling or median filling | Compare with the documented quantile method of Statistics, including ties and all-missing folds. | A named consumer needs it and the fitted and saved rules agree across languages. |
 
 Leave database migrations, a SQL translator, a general distributed query engine and training on unbounded streams
 outside this plan. A batch reader can bound import memory without making a whole-data operation incremental.

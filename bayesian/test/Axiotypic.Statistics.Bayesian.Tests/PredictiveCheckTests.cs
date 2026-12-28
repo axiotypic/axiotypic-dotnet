@@ -53,7 +53,7 @@ public sealed class PredictiveCheckTests
             var count = source.Draws * source.Chains;
             var corrected = raw.Select(x => (count * x + random.NextDouble()) / (count + 1)).ToArray();
             var report = check.CheckCalibration(29, cancellationToken: Token);
-            Assert.Equal(Numerics.Statistics.UniformityTest.PitValues(corrected).PValue, report.PValue);
+            Assert.Equal(UniformityTest.PitValues(corrected).PValue, report.PValue);
             Assert.Equal(source is not PriorDraws, report.ToString().Contains("reuses the training data", StringComparison.Ordinal));
 
             // Start with a statistic that closes over the aligned labels, with no group slicing helper.

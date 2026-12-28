@@ -6,10 +6,10 @@ are proposals. The two consumer tests use only existing public APIs.
 
 ## Recommendation
 
-Use a new `Axiotypic.Statistics.Categorical` library for table fitting and inference. Keep ordered cells and the symbolic
-model in `Axiotypic.Statistics.Modeling.Tables`, a namespace in the existing Modeling assembly. Compile the numerical basis in
-Categorical. A caller should be able to specify a table without loading a fitter, and to fit one without installing Plot
-or Bayesian.
+Use a new `Axiotypic.Statistics.Categorical` library for table fitting and inference. Keep ordered cells and the
+symbolic model in `Axiotypic.Statistics.Modeling.Tables`, a namespace in the existing Modeling assembly. Compile the
+numerical basis in Categorical. A caller should be able to specify a table without loading a fitter, and to fit one
+without installing Plot or Bayesian.
 
 Start with ordinary Poisson counts and one or more fixed totals. Delegate the regular fit to Regression. Preserve the
 existing closed response and result types, including their failure behavior. Return a separate table result that knows
@@ -63,7 +63,7 @@ Passing a synthetic test alone cannot qualify it.
 
 | Owner | Put here | Keep outside |
 | --- | --- | --- |
-| `Axiotypic.Numerics` | Finite count distributions, moments, small rectangular statistics and general-purpose numerical kernels. | References to Modeling, table specifications, graph rules and solver-specific outcomes. |
+| `Axiotypic.Numerics` and `Axiotypic.Statistics` | General-purpose numerical kernels in the first. Finite count distributions, moments and small rectangular statistics in the second. | References to Modeling, table specifications, graph rules and solver-specific outcomes. |
 | `Axiotypic.Statistics.Modeling.Tables` | Immutable axes, checked table shape, support, sampling, generators, protected terms, term expansion, cell and column identities. Reuse existing frame and coding types. | Numerical rank decisions, convergence controls, p-values and Regression references. |
 | `Axiotypic.Statistics.Regression` | Existing canonical fits and a separate extended GLM entry point. Put shared covariance regression and binary curve inversion here. | Knowledge of table generators, masks, IPF, response order or retrospective classification. |
 | `Axiotypic.Statistics.Categorical` | Numerical reduction, table and joint category likelihoods, adjusted covariance, IPF, support analysis, exact enumeration, graph search, association scores and correspondence analysis. | Presentation code, posterior samplers and a public general LP solver. |
@@ -72,9 +72,9 @@ Passing a synthetic test alone cannot qualify it.
 
 The [package contract](eng/PackageContract.jsonc) already separates Modeling and Regression. Make the proposed package
 depend directly on Modeling, Numerics and Regression. Preserve the existing direction from Regression to Modeling and
-from Modeling to Numerics. Regression already brings Content. A table fitter in Regression would expand every Regression
-consumer’s surface and release obligations. A second package for the table data alone would add a release boundary
-before a separate distribution requirement exists.
+from Modeling to Statistics, DataFrames and Numerics. Regression already brings Content. A table fitter in Regression
+would expand every Regression consumer’s surface and release obligations. A second package for the table data alone
+would add a release boundary before a separate distribution requirement exists.
 
 Keep the first assembly unpublished while testing the contract. Add the solution and filter entries, unshipped baseline
 and two test projects with the integrator at T1. Before publication, place it after Regression in the release order,
@@ -322,10 +322,10 @@ existing migration points. Keep them out of the compatibility claim for the tabl
 
 | Existing migration | Caller consequence |
 | --- | --- |
-| [Modeling](src/Axiotypic.Statistics.Modeling/CompatibilitySuppressions.xml) | Analysis plan types moved to `Axiotypic.Statistics.Modeling.Plans`. Update imports and fully qualified names and rebuild affected binaries. |
-| [Numerics](src/Axiotypic.Numerics/CompatibilitySuppressions.xml) | Use `Stats` for the moved span statistics and checked sums, `Axiotypic.Numerics.LinearAlgebra` for matrix types and `Axiotypic.Numerics.RandomNumbers` for random streams. |
-| [Regression](src/Axiotypic.Statistics.Regression/CompatibilitySuppressions.xml) | The `Streams` properties on pairs bootstrap, parametric bootstrap tests and permutation tests now reference the moved `PhiloxStreamRange` type. Recompile clients using those signatures. |
-| [Bayesian](../bayesian/src/Axiotypic.Statistics.Bayesian/CompatibilitySuppressions.xml) | Some summary return types and random source signatures changed. Use the current `SummaryTable` and random source types. Recompile consumers. |
+| [Modeling](src/Axiotypic.Statistics.Modeling/README.md) | The package was `Axiotypic.Modeling` in v0.24.0. Analysis plan types moved to `Axiotypic.Statistics.Modeling.Plans`. Update imports and fully qualified names and rebuild affected binaries. |
+| [Numerics](src/Axiotypic.Numerics/CompatibilitySuppressions.xml) | Series and data frames moved to `Axiotypic.DataFrames`, and statistics, tests and distributions to `Axiotypic.Statistics`. Use `Stats` for the moved span statistics and checked sums, `Axiotypic.Numerics.LinearAlgebra` for matrix types and `Axiotypic.Numerics.RandomNumbers` for random streams. |
+| [Regression](src/Axiotypic.Statistics.Regression/README.md) | The package was `Axiotypic.Numerics.Regression` in v0.24.0. The `Streams` properties on pairs bootstrap, parametric bootstrap tests and permutation tests now reference the moved `PhiloxStreamRange` type. Recompile clients using those signatures. |
+| [Bayesian](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) | The package was `Axiotypic.Bayesian` in v0.24.0. Some summary return types and random source signatures changed. Use the current `SummaryTable` and random source types. Recompile consumers. |
 | [Plot](../plot/src/Axiotypic.Plot/CompatibilitySuppressions.xml) | Figure consumers should use `Figure` or `PlotLayout` for `WriteSvg`. Update callers of `PlotSvg` before comparing graphics. |
 
 The two consumer tests establish current source behavior. They do not prove that previously compiled binaries bind to

@@ -1,5 +1,5 @@
 // Run with dotnet fsi --warnaserror+ --exec docs/machine-learning-reference.fsx after a Release build.
-#I "../numerics/test/Axiotypic.Numerics.Tests/bin/Release/net11.0"
+#I "../numerics/test/Axiotypic.Statistics.Tests/bin/Release/net11.0"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"

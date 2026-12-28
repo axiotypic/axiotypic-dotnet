@@ -335,8 +335,8 @@ not determine that coupling.
 
 [RegressionSpec](../numerics/src/Axiotypic.Statistics.Modeling/RegressionSpec.cs) is the common input to
 [Regression](../numerics/src/Axiotypic.Statistics.Regression/GeneralizedLinearModel.cs) and
-[Bayesian observation](../bayesian/src/Axiotypic.Statistics.Bayesian/Model.cs). Named formulas, series formulas and the design
-builder all reach this type. Inspect it after binding. Keep a report of the mapping so a user can review which
+[Bayesian observation](../bayesian/src/Axiotypic.Statistics.Bayesian/Model.cs). Named formulas, series formulas and the
+design builder all reach this type. Inspect it after binding. Keep a report of the mapping so a user can review which
 inputs the check counted.
 
 | Existing information | How the check uses it |
@@ -596,7 +596,7 @@ adapters to the existing libraries.
 | --- | --- |
 | `Axiotypic.Causal` | Content, which describes a graph or a report as text, Markdown or HTML. Variables, immutable graphs, queries, adjustment, mechanism declarations and typed reports. |
 | `Axiotypic.Causal.Modeling` | Causal and Modeling. Bind formulas, check specifications, track sources, prepare paired designs and weights. |
-| `Axiotypic.Causal.Regression` | Causal.Modeling and Numerics.Regression. Fit, propagate covariance and report failures. |
+| `Axiotypic.Causal.Regression` | Causal.Modeling and Statistics.Regression. Fit, propagate covariance and report failures. |
 | `Axiotypic.Causal.Bayesian` | Causal.Modeling and Bayesian. Register observations, paired deterministic quantities and draw summaries. |
 | `Axiotypic.Causal.Plot` | Causal, Plot, Drawing and Drawing.Text. Draw reports and consume a small common table of estimates, with no fitter dependency. |
 

@@ -1,7 +1,7 @@
-# Validate the Learning packages
+# Validate the MachineLearning packages
 
-Learning uses the [shared package checks](../../eng/packages/README.md), which explain what each check does and when it
-runs. From the root of a Git checkout with the release tags, run:
+MachineLearning uses the [shared package checks](../../eng/packages/README.md), which explain what each check does and
+when it runs. From the root of a Git checkout with the release tags, run:
 
 ```shell
 dotnet run --project eng/src/Axiotypic.Engineering -- check-packages learning
@@ -49,8 +49,8 @@ that a form uses.
 The third command publishes the same consumers for the browser and runs them in Node.js. They must print the same
 values there too.
 
-The contract leaves out Learning.Bayesian, Learning.Explainability.Plot, Learning.MLNet, Learning.Modeling,
-Learning.Onnx and Learning.Trees. These projects are unpublished, so the checks print a warning and skip them.
+The contract leaves out MachineLearning.Bayesian, MachineLearning.Explainability.Plot, MachineLearning.MLNet, MachineLearning.Modeling,
+MachineLearning.Onnx and MachineLearning.Trees. These projects are unpublished, so the checks print a warning and skip them.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 

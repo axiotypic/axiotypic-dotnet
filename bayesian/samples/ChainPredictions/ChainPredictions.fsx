@@ -35,7 +35,10 @@ let readFit () =
         if File.Exists staged then
             staged
         else
-            Path.Combine(__SOURCE_DIRECTORY__, "../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json")
+            Path.Combine(
+                __SOURCE_DIRECTORY__,
+                "../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json"
+            )
     use input = File.OpenRead path
     ImportedPosterior.FromNetMC(input, PhiloxStreams.Scheme)
 

@@ -40,8 +40,9 @@ Each rate has an independent exponential prior with mean one. NUTS samples the t
 4. At each draw, `Exp(joint - total)` gives the conditional probabilities of all years. The means from
    `fit["year"].Summaries()` use the draw weights. Compute the spread across years from these probabilities.
 
-The [model tests](../../test/Axiotypic.Statistics.Bayesian.Tests/MarginalizationTests.cs) integrate out both rates for an exact
-comparison. In [NormalMixture](../NormalMixture/), each reading makes its own choice, so the order of the sums changes.
+The [model tests](../../test/Axiotypic.Statistics.Bayesian.Tests/MarginalizationTests.cs) integrate out both rates for
+an exact comparison. In [NormalMixture](../NormalMixture/), each reading makes its own choice, so the order of the sums
+changes.
 
 ## Data
 

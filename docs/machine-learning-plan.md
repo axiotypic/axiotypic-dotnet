@@ -1,14 +1,14 @@
 # A plan for machine learning in Axiotypic
 
-The [Learning family](../learning/src/Axiotypic.MachineLearning/README.md) provides managed .NET training and prediction on
-CPUs. It covers standardization, mean and ordinary least squares regression, dense and sparse ridge and logistic
-regression, word counts from text, validation, model selection and exact Gaussian process (GP) regression. The
+The [MachineLearning family](../learning/src/Axiotypic.MachineLearning/README.md) provides managed .NET training and
+prediction on CPUs. It covers standardization, mean and ordinary least squares regression, dense and sparse ridge and
+logistic regression, word counts from text, validation, model selection and exact Gaussian process (GP) regression. The
 [C#](../learning/test/Axiotypic.MachineLearning.Tests) and
-[F#](../learning/test/Axiotypic.MachineLearning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted pipeline can
-be [saved and loaded](../learning/src/Axiotypic.MachineLearning/README.md#save-and-load-a-pipeline). GP regression and [SHAP
-explanations](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) have packages of their own. Trees, named
-features and the ML.NET, ONNX and Bayesian adapters are in the repository without a package. Fitting GP parameters is
-future work.
+[F#](../learning/test/Axiotypic.MachineLearning.FSharp.Tests/LearningTests.fs) tests exercise the APIs. A fitted
+pipeline can be [saved and loaded](../learning/src/Axiotypic.MachineLearning/README.md#save-and-load-a-pipeline). GP
+regression and [SHAP explanations](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) have packages of
+their own. Trees, named features and the ML.NET, ONNX and Bayesian adapters are in the repository without a package.
+Fitting GP parameters is future work.
 
 Build neural training on the [shared derivative checks](machine-learning-execution.md#sharing-derivatives).
 Reserve a separate milestone for a trainable multilayer network. Making a general graph compiler a
@@ -28,7 +28,7 @@ prerequisite for every estimator would delay the most useful early releases.
 
 Fit `x = [−1, 0, 1]`, `y = [1, 4, 4]` and predict at 2. The [F# reference](machine-learning-reference.fsx) uses
 the existing tensor reductions, pivoted QR, Cholesky and dot products. It checks the arithmetic
-independently of the Learning API.
+independently of the MachineLearning API.
 
 | Model | Expected result | What a discrepancy would reveal |
 | --- | --- | --- |
@@ -54,7 +54,7 @@ test output. A family build can omit Numerics, so the script runs only for the f
 
 Check the modeling APIs again before adding project references.
 
-| State | Available work | Consequence for Learning |
+| State | Available work | Consequence for MachineLearning |
 | --- | --- | --- |
 | In this tree | Series, frames, ordered categories, NA values, [tensor reductions](../numerics/Tensor-reductions.md), random streams, distributions, tests, simple regression, distances and hierarchical clustering | Use frames at the boundary, tensors for computation and Philox for repeatable work. Reuse clustering results without promising prediction for new rows. |
 | In this tree | [Double precision QR, LU, Cholesky, SVD, symmetric eigenproblems and triangular solves](../numerics/Linear-algebra.md) | Use augmented QR for ridge, Cholesky for GP regression and SVD for PCA. Add reusable numerical operations in Numerics. |
@@ -71,12 +71,12 @@ Check the modeling APIs again before adding project references.
 
 The [statistical modeling plan](statistical-modelling-plan.md#netmc-migration) owns the
 [NetMC](https://github.com/frankbuckley/netmc) compatibility cases, provenance checks, posterior formats and migration
-milestones. Learning uses independently derived reference calculations and has no dependency on NetMC.
+milestones. MachineLearning uses independently derived reference calculations and has no dependency on NetMC.
 
-Bayesian owns the curve model, priors, posterior files and updates. It uses the same Numerics
-kernel and basis functions as Learning. The optional Learning bridge exposes predictive
+Bayesian owns the curve model, priors, posterior files and updates. It uses the same Gaussian process
+kernel and basis functions as MachineLearning. The optional MachineLearning bridge exposes predictive
 distributions and keeps weights aligned with joint draws. Check [curve predictions](gaussian-processes.md#bayesian-curves)
-against the shared covariance functions without requiring a Learning package for migration.
+against the shared covariance functions without requiring a MachineLearning package for migration.
 
 ## What to take from other libraries
 
@@ -101,7 +101,7 @@ as a backlog. Read each row from left to right. The last column needs separate d
 | Supervised | Constant baselines, ridge, ordinary least squares and binary logistic regression | Multinomial logistic regression, elastic net, nearest neighbors, naive Bayes, kernel ridge and linear SVM | Nonlinear SVM, discriminant analysis, multilabel and multioutput models |
 | Trees and ensembles | [One regression tree](machine-learning-api.md#regression-trees) and [boosted regression trees](#boosted-trees), both with missing values | Single and boosted classification trees, bootstrap forests and out-of-bag estimates | Voting, stacking with out-of-fold features, ranking |
 | Unsupervised | Existing hierarchy and cuts, k-means++ using blocked distances | PCA, random projection, density clustering and Gaussian mixtures | Manifold methods, novelty detection, semi-supervised models |
-| [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds | Forward splits, grid and random search | Learning and validation curves, permutation tests |
+| [Model selection and evaluation](#model-selection-and-evaluation) | Grouped, stratified and repeated splits, held-out predictions, regression and binary scores, comparison of typed plans, nested validation, row weights, decision thresholds | Forward splits, grid and random search | MachineLearning and validation curves, permutation tests |
 | Model inspection | [SHAP values](shap-plan.md) and [tree importance](../learning/src/Axiotypic.MachineLearning.Trees/README.md#see-which-columns-matter) | Compare fitted models on the same rows | Feature selection, permutation importance, partial dependence, resource-bounded AutoML |
 | Probabilistic | Exact GP marginals and joint predictions, HSGP migration | Optimized kernels, posterior integration, inducing points, predictive log scores | Non-Gaussian and multi-output GPs, approximate inference |
 | Neural | Dense layers, activations, logits losses, gradients, SGD and Adam, training checkpoints | Dropout, normalization, embeddings, convolutions, pooling, residual connections | Recurrent networks, attention and transformers, pretrained weights, mixed precision |
@@ -143,8 +143,8 @@ If we already know the child and want to predict a later visit, train only on in
 The two questions call for different tests even if they use the same data and model.
 
 Use the [scikit-learn guide](https://scikit-learn.org/stable/model_selection.html) to compare the questions a caller
-can answer. Keep the [Learning contracts](machine-learning-api.md#evaluation-and-search) for C# and F#. The
-[Learning stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) holds the tasks and their order.
+can answer. Keep the [MachineLearning contracts](machine-learning-api.md#evaluation-and-search) for C# and F#. The
+[MachineLearning stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) holds the tasks and their order.
 
 ### Test the selection procedure
 
@@ -230,7 +230,7 @@ for the whole search. Reserve separate random streams for sampling settings and 
 | Would more training data help? | Training size on a learning curve | Settings and test rows in each fold |
 
 Return training and held-out scores, row counts and optional timings for each point. Plot can draw the curves without
-a dependency from Learning to Plot. A choice made from a curve also needs a separate test.
+a dependency from MachineLearning to Plot. A choice made from a curve also needs a separate test.
 
 ### Test whether a search can find a pattern by chance
 
@@ -251,7 +251,7 @@ example inputs and expected results are agreed.
 ```mermaid
 flowchart LR
     N["Numerics"] --> R["Ridge"]
-    N --> K["Numerics GP kernels and basis functions"]
+    N --> K["Statistics GP kernels and basis functions"]
     K --> GP["Fixed GP"]
     K --> C["Posterior curve checks"]
     N --> M["Matrix kernels"]
@@ -274,10 +274,10 @@ stream IDs and test vectors in [the API review](machine-learning-api.md) before 
 | A. Numerics and CPU | Keep the [benchmarks](../learning/benchmarks/Learning-performance.md) current. Measure the cost of numerical retries. | GP and neural matrix shapes, stream replay cases, stride and allocation budgets | Padded and contiguous results agree on x64 and Arm64. Bayesian replay vectors stay unchanged. |
 | B. Data and pipelines | Dense tensor plan, immutable transforms, row selection and conformance suite | Modeling only for the later named design adapter | Holding out an extreme row cannot alter a fitted scaler |
 | C. Estimators and evaluation | Fit and compare plans, score predictions and [test the selection procedure](#test-the-selection-procedure) | B for fitting transforms inside each fold | A manual nested search gives the same predictions and choices with one or several workers |
-| D. GP | Maintain exact conditioning in Learning. Extend the Numerics kernels with spectral densities and Hilbert space GP (HSGP) basis functions. | A for efficient batching, B for pipeline use, E for optimization | Linear GP agrees with ridge and the analytic posterior. G can evaluate a curve without Learning. |
+| D. GP | Maintain exact conditioning in MachineLearning. Extend the kernels of Statistics.GaussianProcesses with spectral densities and Hilbert space GP (HSGP) basis functions. | A for efficient batching, B for pipeline use, E for optimization | Linear GP agrees with ridge and the analytic posterior. G can evaluate a curve without MachineLearning. |
 | E. Differentiation and optimization | Compare scalar and batched gradients before adding automatic differentiation in the [Numerics projects](machine-learning-execution.md#dependency-direction). Supply those gradients to the existing optimizers. | Coordinate with G before extracting shared rules, A for faster products | Logistic and Gaussian gradients pass finite differences and shared-use tests |
 | F. Neural | Layer shapes, batching, hand-derived forward and backward fixtures | E for training and A for throughput | A tiny dense model learns, resumes and exports the same scores |
-| G. Bayesian | Continue the NetMC compatibility checks, HSGP curve model and sampler | D's Numerics basis and spectral functions for curves. E only after derivative parity. | Saved curve reconstruction and sequential updates work without Learning |
+| G. Bayesian | Continue the NetMC compatibility checks, HSGP curve model and sampler | D's basis and spectral functions for curves. E only after derivative parity. | Saved curve reconstruction and sequential updates work without MachineLearning |
 | H. Interoperability | Decide whether to publish the [ML.NET](machine-learning-execution.md#mlnet) and [ONNX](machine-learning-execution.md#onnx) trials | B and C for end-to-end fitted state | Dense and sparse cursor scores and independent ONNX execution agree |
 | I. C#, F# and packaging | Compile example consumers, build fixtures and test clean package restore | Every stream supplies examples alongside APIs | Both languages exchange a fitted model and produce identical outputs and errors |
 
@@ -305,11 +305,11 @@ Follow the [family layout](development.md#layout-of-a-family) with `learning/lea
 `test/*.Tests/` and `benchmarks/*.Benchmarks/`. Add projects and dependencies to the filter and
 [solution](../Axiotypic.slnx). Put versions in [Directory.Packages.props](../Directory.Packages.props).
 
-All Learning projects, including adapters, take the [shared version](versioning.md), and each release [publishes every
-packable project](../.github/workflows/publish.yml) in the repository. `Axiotypic.MachineLearning`,
-`Axiotypic.MachineLearning.GaussianProcesses` and `Axiotypic.MachineLearning.Explainability` are packable. Keep `IsPackable` set to
-`false` on unfinished projects. Enable each package once its prerequisites have shipped and its acceptance checks pass.
-Each release republishes every package at the new version, so an adapter fix also advances core.
+All MachineLearning projects, including adapters, take the [shared version](versioning.md), and each release
+[publishes every packable project](../.github/workflows/publish.yml) in the repository. `Axiotypic.MachineLearning`,
+`Axiotypic.MachineLearning.GaussianProcesses` and `Axiotypic.MachineLearning.Explainability` are packable. Keep
+`IsPackable` set to `false` on unfinished projects. Enable each package once its prerequisites have shipped and its
+acceptance checks pass. Each release republishes every package at the new version, so an adapter fix also advances core.
 
 A package can ship only when the Axiotypic packages it needs are packable too. The bridge needs Bayesian, which is.
 Include unfinished projects in build and test checks, but keep them out of the dependency graph of packable projects.

@@ -774,7 +774,7 @@ public sealed class SavedPosteriorTests
         {
             "counts" => Hierarchical().Model,
             "process" => MarginalProcess(),
-            _ => Regression(),
+            _ => RegressionModel(),
         };
         var name = kind == "counts" ? "successes" : "y";
         var fit = Fit(model);
@@ -846,7 +846,7 @@ public sealed class SavedPosteriorTests
     [Fact]
     public void ALogLikelihoodHasTheDocumentedFields()
     {
-        var model = Regression();
+        var model = RegressionModel();
         var fit = Fit(model);
         var rows = model.LogLikelihood(fit, "y", Token);
         var (manifest, arrays) = Parts(Save(fit.WithLogLikelihoods(rows.ByGroup([7, 3, 7, 3]))));

@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
 using Axiotypic.Plot.Raster;

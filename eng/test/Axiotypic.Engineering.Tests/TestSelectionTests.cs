@@ -167,7 +167,7 @@ public sealed class TestSelectionTests : IDisposable
             solution.GetProperty("projects").EnumerateArray().Select(project => project.GetString()));
     }
 
-    /// <summary>In this repository, tests of Numerics and Learning link a file of Bayesian's tests.</summary>
+    /// <summary>In this repository, tests of Numerics and MachineLearning link a file of Bayesian's tests.</summary>
     [Theory]
     [InlineData("numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj", true, true, true)]
     [InlineData("bayesian/test/Axiotypic.Statistics.Bayesian.Tests/UnconvertibleNumber.cs", true, true, true)]

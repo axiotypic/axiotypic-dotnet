@@ -4,7 +4,7 @@
 // This script favors readable calculations and independent checks over allocation efficiency.
 
 // The test output includes the transitive dependencies needed to resolve the tensor overloads.
-#I "../numerics/test/Axiotypic.Numerics.Tests/bin/Release/net11.0"
+#I "../numerics/test/Axiotypic.Statistics.Tests/bin/Release/net11.0"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.DataFrames.dll"

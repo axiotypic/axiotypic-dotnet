@@ -78,9 +78,10 @@ the behavior and should not become exact thresholds.
 
 ## Share the observation keys
 
-The first of 3.6 and 4.6 implements one internal check in `Axiotypic.Statistics.Bayesian`. The other reuses it. Keep the ordered
-row keys beside the observation factor. Store one key per observation row, even for a response with several columns.
-A group label, a fold number and a row key serve different purposes. None belongs in the predictor matrix by default.
+The first of 3.6 and 4.6 implements one internal check in `Axiotypic.Statistics.Bayesian`. The other reuses it. Keep the
+ordered row keys beside the observation factor. Store one key per observation row, even for a response with several
+columns. A group label, a fold number and a row key serve different purposes. None belongs in the predictor matrix by
+default.
 
 When consuming [a bound study][binding], take the key sequence from the same snapshot as its specification.
 For graph code, accept a key sequence with the observation declaration. A caller-supplied key can check alignment but
@@ -157,7 +158,7 @@ of a named calculation, such as expected B minus A. Report the full estimate, th
 latter minus the former. An unreliable score and a large change in that estimate answer different questions.
 
 - Separate the rows held out of training, the units scored together and the groups used to display a check. In
-  [Learning][learning] folds determine training sets. Pass assignments as data. Avoid a new dependency on Learning.
+  [MachineLearning][learning] folds determine training sets. Pass assignments as data. Avoid a new dependency on MachineLearning.
   For 4.3 a fold may contain several prediction units. For 4.4 record the origin, training cutoff and horizon as in
   [Forecasting][forecasting]. Overlapping forecasts need a separate uncertainty calculation.
 - Rebuild learned transformations and all affected likelihood factors on training rows only. Refuse automatic removal

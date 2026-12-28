@@ -254,7 +254,7 @@ Each figure is also a property. `report.Method`, `report.LastValue` and `report.
 
 - **Give every month a row.** The library counts rows and cannot see dates. Twelve rows back from next June is
   last June. If a month within the last year has no row, it is last May.
-  [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md)
+  [`Resampler`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md)
   leaves empty months out by default. Set `EmptyPeriods` in its options to `Missing` or `Zero`.
 - **Mark a missing month** with NaN, or NA in a type such as `NaInt<int>`. `LastValue` then uses the month before, and
   `LastSeason` the same month a year earlier: if last June is missing, next June gets the June before it. The range is

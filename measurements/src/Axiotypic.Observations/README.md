@@ -97,7 +97,7 @@ their values requires a rule from the recording protocol.
 With the optional `Axiotypic.Measurements.Numerics` package at the same version, pass a batch directly to
 `MeasuredColumn.Project(batch, "practice", MissingPolicy.Omit)`. Each output position maps back to the original
 observation through `SourceIndices`. Look up a missing reason or a target in the source batch. Decide which cases and
-attempts belong together before combining columns. The recording package itself has no Numerics dependency.
+attempts belong together before combining columns. The recording package itself has no DataFrames dependency.
 
 ## Exchange data
 

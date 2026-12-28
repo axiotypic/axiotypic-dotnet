@@ -6,10 +6,10 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Axiotypic.DataFrames;
 using Axiotypic.DataFrames.Serialization;
+using Axiotypic.Numerics;
 
-namespace Axiotypic.Numerics.Tests;
+namespace Axiotypic.DataFrames.Tests;
 
 /// <summary>
 /// Values chosen to share one public hash code must not share one in the sets and dictionaries that

@@ -1,8 +1,9 @@
 # Rules for saved files
 
 Four libraries save a model to a file: design schemas, analysis plans and run records in Modeling, fits in Regression,
-draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in Learning. They share these rules. A
-saved file outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
+draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in MachineLearning. They share these
+rules. A saved file outlives the program that wrote it, so each rule takes the simple choice that a later version can
+extend.
 
 Some words used below:
 
@@ -204,7 +205,7 @@ keys are JSON numbers with no fraction or exponent, and `bool` keys are `true` o
 round integers above 2^53, but the .NET reader does not.
 
 **Key types.** `string`, `bool`, and the signed and unsigned integers from 8 to 64 bits, with the names that
-[Numerics](../numerics/src/Axiotypic.DataFrames/SeriesDataTypeLabel.cs) uses, such as `int32`. A type that allows missing
+[DataFrames](../numerics/src/Axiotypic.DataFrames/SeriesDataTypeLabel.cs) uses, such as `int32`. A type that allows missing
 values has its own name, such as `na_int32`. The match is exact, including case. Saving fails for any other type, such
 as a date, a fraction or an application's own type. A later version can add one.
 
@@ -231,7 +232,7 @@ A numeric input uses the same names, plus `float16`, `float32`, `float64`, `deci
 - The reader checks that the keys are distinct under the saved comparer. `ordinalIgnoreCase` uses the runtime's own
   table of letters. If a later .NET changes that table, two keys could become equal. The load then fails and does not
   merge them.
-- Integer keys from a file go into a lookup with a random seed, as the Numerics JSON readers do now. Otherwise a file
+- Integer keys from a file go into a lookup with a random seed, as the JSON readers of DataFrames do now. Otherwise a file
   could list many keys that share one hash and make the load very slow. The row numbers, ancestors and groups of a
   posterior do the same.
 
@@ -347,7 +348,7 @@ to read it back, and one to check it before saving starts. This is how the catal
   differ between groups.
 - It can hold groups with no population columns, because a Bayesian model can use groups alone.
 - It saves the column names. The code that builds a name from a key can depend on the current culture.
-- Regression, Bayesian and the Learning frame adapter embed the same schema.
+- Regression, Bayesian and the MachineLearning frame adapter embed the same schema.
 
 **Fields of version 1.** `intercept`, `inputs`, `terms` and `columns` are always present. They describe the population
 columns, and all four are empty or `false` if there are none. Each term gives the position of one input, or of two for
@@ -547,8 +548,9 @@ the file must have the Kenward-Roger adjustment, because no .NET array can hold 
 
 ## The fields of a pipeline
 
-Learning owns `axiotypic.pipeline`. Version 2 adds the optional field `weighted` to the exact sums of ridge, and changes
-nothing else. The library writes version 2 and reads both. A pipeline has these fields, and all are always present:
+MachineLearning owns `axiotypic.pipeline`. Version 2 adds the optional field `weighted` to the exact sums of ridge, and
+changes nothing else. The library writes version 2 and reads both. A pipeline has these fields, and all are always
+present:
 
 | Field | Content |
 | --- | --- |
@@ -695,9 +697,9 @@ reports `derived`. Category keys and results from small groups can identify indi
 
 ## The fields of a sparse pipeline
 
-Learning also owns `axiotypic.sparse-pipeline`, for models whose features are a sparse matrix. Version 1 has the same
-three fields as a pipeline: `features`, `elementType` and `steps`. The steps are one `sparseRidge`, or one `sparseScaler`
-and then one `sparseRidge`. All their fields are always present.
+MachineLearning also owns `axiotypic.sparse-pipeline`, for models whose features are a sparse matrix. Version 1 has the
+same three fields as a pipeline: `features`, `elementType` and `steps`. The steps are one `sparseRidge`, or one
+`sparseScaler` and then one `sparseRidge`. All their fields are always present.
 
 ```json
 {
@@ -730,9 +732,9 @@ and then one `sparseRidge`. All their fields are always present.
 2^`slopeExponent`. Both exponents are zero, unless a coefficient is so small that a `float64` cannot hold all its
 digits. The model then predicts from these values and not from the rounded public ones.
 
-**Why a separate format.** Version 0.22.0 of Learning reads version 1 of `axiotypic.pipeline`. New steps in that format
-would have needed a new version. A writer writes only the newest version, so version 0.22.0 could then have read no new
-dense file, although nothing in those files had changed.
+**Why a separate format.** Version 0.22.0 of `Axiotypic.Learning`, the old name of MachineLearning, reads version 1 of
+`axiotypic.pipeline`. New steps in that format would have needed a new version. A writer writes only the newest version,
+so version 0.22.0 could then have read no new dense file, although nothing in those files had changed.
 
 **Checks.** Every number is finite. The penalty is positive, and `iterations` and `errorBound` are not negative. Each
 scale is positive and at least the smallest normal `float64`. The exponents are from -2048 to 2048, and no coefficient can
@@ -750,8 +752,8 @@ without. Each fails with `UnsupportedContent` for the other kind.
 
 ## The fields of a text pipeline
 
-Learning also owns `axiotypic.text-pipeline`, for models that take documents. Version 1 has the same three fields as a
-sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
+MachineLearning also owns `axiotypic.text-pipeline`, for models that take documents. Version 1 has the same three fields
+as a sparse pipeline, and `features` is the number of words. The steps are one `wordCounter`, then the steps of a
 [sparse pipeline](#the-fields-of-a-sparse-pipeline), with the same fields. All fields are always present.
 
 ```json
@@ -785,10 +787,11 @@ where one character exists for both (Unicode normalization form C). Everything e
 order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
 toward the [limit on the manifest](#limits). In 16 MiB there is room for about 1.5 million words of eight letters.
 
-**Unicode versions.** Learning gets its character rules from the package `Meziantou.Framework.Unicode`, so they do not
-depend on the machine. A later version of the package can use a later version of Unicode, which adds characters and can
-change the class of an old one. `unicodeVersion` is the version whose rules gave the words, always with three numbers. If
-a loaded model is saved again, the field stays the same. Two things can happen to a file from another version:
+**Unicode versions.** MachineLearning gets its character rules from the package `Meziantou.Framework.Unicode`, so they
+do not depend on the machine. A later version of the package can use a later version of Unicode, which adds characters
+and can change the class of an old one. `unicodeVersion` is the version whose rules gave the words, always with three
+numbers. If a loaded model is saved again, the field stays the same. Two things can happen to a file from another
+version:
 
 - **A saved word is no longer valid.** It is not one word any more, or has another lower case. The load fails, and the
   error names both versions.
@@ -799,8 +802,8 @@ a loaded model is saved again, the field stays the same. Two things can happen t
 A document without such a character keeps its words. That is why another version alone does not stop a load. A program can
 compare `FittedWordCounter.UnicodeVersion`, which comes from the file, with `WordCounter.CurrentUnicodeVersion`.
 
-**Why a separate format.** Version 0.23.0 of Learning reads version 1 of `axiotypic.sparse-pipeline`. A new step there
-would have needed a new version, and version 0.23.0 could then have read no new sparse file.
+**Why a separate format.** Version 0.23.0 of `Axiotypic.Learning` reads version 1 of `axiotypic.sparse-pipeline`. A new
+step there would have needed a new version, and version 0.23.0 could then have read no new sparse file.
 
 **Training data.** The file always says `none`, because it holds no document. It does hold the words, which come from the
 training documents and can include names.
@@ -812,7 +815,7 @@ training documents and can include names.
 
 ## The fields of a classifier
 
-Learning also owns `axiotypic.binary-classifier`, for a
+MachineLearning also owns `axiotypic.binary-classifier`, for a
 [classifier for two labels](machine-learning-api.md#classifiers-for-two-labels). Version 1 has the same three fields as
 a pipeline, `features`, `elementType` and `steps`, and a fourth, `labelRule`. All fields are always present, except the
 two optional ones of `standardizer`.
@@ -866,7 +869,8 @@ belongs to neither pipeline format. In a pipeline, the first step shows which ki
 `standardizer`, and sparse ones for a `sparseScaler`.
 
 **Why a separate format.** The reason is that of a text pipeline. New steps in `axiotypic.sparse-pipeline` would have
-needed a new version, and version 0.23.0 of Learning could then have read no new file of a sparse regression model.
+needed a new version, and version 0.23.0 of `Axiotypic.Learning` could then have read no new file of a sparse regression
+model.
 
 **Checks.** Every number is finite. The labels differ, and the threshold is from 0 to 1. The penalty is positive, and
 `iterations` and `errorBound` are not negative. The intercept cannot be too large for a `float64`. `positiveShare` lies
@@ -885,9 +889,9 @@ for the other two kinds, and the message names the right method.
 
 ## The fields of boosted trees
 
-Learning also owns `axiotypic.boosted-trees`, for a sequence of regression trees. `Axiotypic.MachineLearning.Trees` writes
-it. A prediction starts at `start` and adds the value of the leaf that a row reaches in each tree, in order. This
-model has two trees and six nodes:
+MachineLearning also owns `axiotypic.boosted-trees`, for a sequence of regression trees.
+`Axiotypic.MachineLearning.Trees` writes it. A prediction starts at `start` and adds the value of the leaf that a row
+reaches in each tree, in order. This model has two trees and six nodes:
 
 ```json
 {
@@ -1427,7 +1431,7 @@ A changed plan adds this to `parent`:
 
 ## The rules in each format
 
-| Rule | Design schema | Regression fit | Posterior draws | Learning |
+| Rule | Design schema | Regression fit | Posterior draws | MachineLearning |
 | --- | --- | --- | --- | --- |
 | Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
@@ -1454,5 +1458,5 @@ Every format can follow every rule. Three need care:
   values of latent curves, and the settings and coefficients of approximate ones. A Gaussian process also predicts from
   its training data, so Bayesian compares the total log density of the model with the saved `logDensity` of every
   original draw. Other predictions cannot show that the priors, data or formulas are the same.
-- **Gaussian processes in Learning.** They keep training rows. They are not in the first version of the pipeline
+- **Gaussian processes in MachineLearning.** They keep training rows. They are not in the first version of the pipeline
   format. When they are added, their files say `rows`.

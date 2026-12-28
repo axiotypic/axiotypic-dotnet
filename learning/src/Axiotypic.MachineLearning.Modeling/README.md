@@ -150,7 +150,7 @@ in F#. The resulting plan supports unweighted regression on dense columns.
 The target and optional `splitKey` must have distinct names and cannot be predictors. A split key only
 reserves a column. Use `Splits.GroupKFold` with participant labels to keep visits together. Check targets
 before validation, including rows omitted from every split. One failed fit or prediction stops the run.
-Use the same `FitOptions.Seed` to reproduce Learning's tensor splits. With multiple workers, any custom
+Use the same `FitOptions.Seed` to reproduce MachineLearning's tensor splits. With multiple workers, any custom
 metric or key comparer must support concurrent calls.
 
 For a large input, fit on the training rows once. Call `fitted.Predict(batch)` for each frame that the

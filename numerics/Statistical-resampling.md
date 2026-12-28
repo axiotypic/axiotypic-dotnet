@@ -2,7 +2,7 @@
 
 Use `Bootstrap` to estimate uncertainty by sampling with replacement, `Jackknife` to measure the
 effect of leaving each observation out and `PermutationTest` to test whether labels are exchangeable.
-For time buckets such as monthly means, see the [time-series resampler](src/Axiotypic.Numerics/README.md#resampling).
+For time buckets such as monthly means, see the [time-series resampler](src/Axiotypic.DataFrames/README.md#resampling).
 
 ## Bootstrap confidence intervals
 

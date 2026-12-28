@@ -158,7 +158,7 @@ tmp=$(mktemp -d)
 for variant in complete stop; do
     mkdir -p "$tmp/$variant/$study"
     git archive e9f2a4123264 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive cb1e47fa "$study" | tar -xf - -C "$tmp/$variant"
 done
 (cd "$tmp/stop" && git apply -) < "$study/stop.patch" || exit 1
 for variant in complete stop; do

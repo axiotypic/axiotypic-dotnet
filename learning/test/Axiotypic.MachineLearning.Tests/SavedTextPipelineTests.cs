@@ -149,7 +149,7 @@ public sealed class SavedTextPipelineTests
         var text = Save(Pipeline(null));
         AssertWord("UnknownFormat", () => SparsePipeline.Load<ISparseRegressionModel>(new MemoryStream(text)));
         AssertWord("UnknownFormat", () => SparseRidgeRegressionModel.Load(new MemoryStream(text)));
-        AssertWord("UnknownFormat", () => Learning.Pipeline.Load<IRegressionModel>(new MemoryStream(text)));
+        AssertWord("UnknownFormat", () => MachineLearning.Pipeline.Load<IRegressionModel>(new MemoryStream(text)));
 
         using var sparse = new MemoryStream();
         Pipeline(null).Model.Save(sparse);

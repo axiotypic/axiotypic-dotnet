@@ -183,7 +183,7 @@ var comparison = fit.CompareNested(reduced);
   rank difference and the squared norm of the residual difference. `OverallTest` tests all slopes against zero.
 - An exact fit with positive residual degrees of freedom has zero estimated error variance.
   `OverallTest` is absent and `WaldTest` and `CompareNested` throw `InvalidOperationException`,
-  including for one restriction. Marginal t statistics follow the Numerics convention for zero
+  including for one restriction. Marginal t statistics follow the Statistics convention for zero
   standard error. They are infinite for a nonzero difference and NaN for zero divided by zero.
 
 The solver retains residual and predictor scales through likelihoods, tests and intervals.
@@ -723,7 +723,7 @@ If a refit fails, the intervals have no limits. A sample can leave out the only 
 differs enough for its size. The refit is then `RankDeficient`, although the fit to all the rows is not.
 
 The default is a two-sided 95% percentile interval. Use `level`, `alternative` and `method` as in
-[Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#bootstrap-jackknife-and-permutation-tests).
+[Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#bootstrap-jackknife-and-permutation-tests).
 The basic interval reflects the quantiles about the estimate. BCa also needs n delete-one refits and may
 have undefined limits if the acceleration cannot be estimated.
 

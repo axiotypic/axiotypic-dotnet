@@ -115,8 +115,8 @@ this model. It does not implement arbitrary parameter transforms or named output
 
 ## What the prototype changes
 
-A [leapfrog state](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogState.cs) holds the current and trial
-position, momentum and gradient. The two buffers together hold six doubles per coordinate, or 48P bytes per state.
+A [leapfrog state](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogState.cs) holds the current and
+trial position, momentum and gradient. The two buffers together hold six doubles per coordinate, or 48P bytes per state.
 The sampler at `6774d256` recycled states inside a transition as it joined branches of the trajectory. It started a new
 stack on the next transition.
 
@@ -131,9 +131,9 @@ states and 16 MiB per chain limits that cost.
 ## How to repeat the comparison
 
 The run used the Bayesian sources at `6774d256`, .NET SDK 11.0.101, runtime 11.0.1, Release JIT with default runtime
-settings, macOS Arm64 and an Apple M3 Max with 48 GiB of memory. Run these commands from the repository root.
-They apply the patch to a separate copy. The commands use a POSIX shell and leave the copy and results in a new
-temporary directory.
+settings, macOS Arm64 and an Apple M3 Max with 48 GiB of memory. Run these commands from the repository root. They apply
+the patch to a separate copy. The files of the study come from `ad934b54`, because later revisions have other names for
+the libraries. The commands use a POSIX shell and leave the copy and results in a new temporary directory.
 
 ```sh
 study=notes/performance/nuts-memory
@@ -141,7 +141,7 @@ tmp=$(mktemp -d)
 for variant in baseline prototype; do
     mkdir -p "$tmp/$variant/$study"
     git archive 6774d256 | tar -xf - -C "$tmp/$variant"
-    cp "$study"/*.cs "$tmp/$variant/$study/"
+    git archive ad934b54 "$study" | tar -xf - -C "$tmp/$variant"
 done
 (cd "$tmp/prototype" && git apply -) < "$study/reuse.patch"
 dotnet run --file "$tmp/prototype/$study/Compare.cs" -c Release -- path

@@ -6,7 +6,6 @@
 using System.Globalization;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Distributions;
 using Axiotypic.Statistics.Modeling;

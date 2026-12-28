@@ -7,5 +7,6 @@
     <Compile Include="CsvTests.fs" />
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
   </ItemGroup>
 </Project>

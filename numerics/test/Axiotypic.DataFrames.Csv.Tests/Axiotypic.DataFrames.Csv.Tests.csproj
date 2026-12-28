@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
   </ItemGroup>
 </Project>

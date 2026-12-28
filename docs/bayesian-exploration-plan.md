@@ -24,8 +24,8 @@ and that is missing here belongs to finished work.
 
 ## Figures
 
-`Axiotypic.Statistics.Bayesian.Plot` draws ranks, forests, rankings, simulated data, PIT values, traces and score differences. The
-[review](bayesian-exploration-review.md#plots) counts the ArviZ plots that remain:
+`Axiotypic.Statistics.Bayesian.Plot` draws ranks, forests, rankings, simulated data, PIT values, traces and score
+differences. The [review](bayesian-exploration-review.md#plots) counts the ArviZ plots that remain:
 
 - 6.2: other figures of one panel
 - 6.3: calibration curves, regression lines, ridges and rootograms

@@ -5,7 +5,6 @@
 
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Forecasting;
 
 // Both the level and the error in each reading can change from month to month.

@@ -346,8 +346,14 @@ let Load () =
 
 [<Theory>]
 [<Trait("Tier", "Functional")>]
-[<InlineData("Axiotypic.Statistics.Modeling.Tests", "PlanExchangeTests", "Axiotypic.Statistics.Modeling.FSharp.Tests", "AnalysisPlanTests")>]
-[<InlineData("Axiotypic.Statistics.Modeling.FSharp.Tests", "AnalysisPlanTests", "Axiotypic.Statistics.Modeling.Tests", "PlanExchangeTests")>]
+[<InlineData("Axiotypic.Statistics.Modeling.Tests",
+             "PlanExchangeTests",
+             "Axiotypic.Statistics.Modeling.FSharp.Tests",
+             "AnalysisPlanTests")>]
+[<InlineData("Axiotypic.Statistics.Modeling.FSharp.Tests",
+             "AnalysisPlanTests",
+             "Axiotypic.Statistics.Modeling.Tests",
+             "PlanExchangeTests")>]
 let ``a plan saved in one language binds in a new process of the other`` writer writerClass reader readerClass =
     task {
         let folder = Directory.CreateTempSubdirectory "axiotypic-plan-"

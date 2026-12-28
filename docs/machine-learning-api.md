@@ -1,13 +1,13 @@
-# Learning from C# and F#
+# Machine learning from C# and F#
 
 [Plan and workstreams](machine-learning-plan.md) · [Execution](machine-learning-execution.md) · [Gaussian processes](gaussian-processes.md)
 
-The [core implementation](../learning/src/Axiotypic.MachineLearning/README.md) supports the dense regression and validation
-examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic independently.
-[`Axiotypic.MachineLearning.Modeling`](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) binds named columns and has no
-package. Keep the public vocabulary small. Configure an estimator, fit it, inspect the result and predict. A fitted
-transform can change the features. A fitted predictor answers a task-specific question. Training a neural network step
-by step and sampling a posterior need their own stateful APIs.
+The [core implementation](../learning/src/Axiotypic.MachineLearning/README.md) supports the dense regression and
+validation examples below. The [numerical reference](machine-learning-reference.fsx) checks their arithmetic
+independently. [`Axiotypic.MachineLearning.Modeling`](../learning/src/Axiotypic.MachineLearning.Modeling/README.md)
+binds named columns and has no package. Keep the public vocabulary small. Configure an estimator, fit it, inspect the
+result and predict. A fitted transform can change the features. A fitted predictor answers a task-specific question.
+Training a neural network step by step and sampling a posterior need their own stateful APIs.
 
 ## The same fit in both languages
 
@@ -318,13 +318,13 @@ registration time, so split first. Apply fitted preparation steps to each new fr
 `TransformInto`. Give the intercept to one component only. For example, ridge fits its own intercept, so leave
 it out of the design matrix. Keep offsets separate.
 
-Preserve the scaling policy of the step that owns the transformation. For a Learning scaler,
+Preserve the scaling policy of the step that owns the transformation. For a MachineLearning scaler,
 request unscaled continuous columns from Modeling. For a recipe that specifies Modeling's
 scaling, apply the fitted design schema directly. Reject two scaling requests for the same column.
 
 | Owner | Spread | Constant column |
 | --- | --- | --- |
-| Learning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
+| MachineLearning `Standardize` | Population standard deviation (divisor n) | Center and store scale one. New values are measured from the training constant. |
 | Modeling `Scale.SampleStandardDeviation` | Sample standard deviation (divisor n − 1) | Reject a zero or undefined divisor. Report the column and training fold. |
 
 Check both paths with `[0, 2]` (scales 1 and √2), `[3, 3]` and a single training row.
@@ -544,8 +544,8 @@ function accepts a holdout. A split keeps codes for each row and discards labels
 
 Number the labels in the order in which they first appear. Strings, integers and ordered categories that match in the
 same rows then give the same folds. All kinds draw from the one split stream of the run, in the order that
-[FoldAssignment](../learning/src/Axiotypic.MachineLearning/FoldAssignment.cs) gives. A change to that order would change the
-folds that a seed gives.
+[FoldAssignment](../learning/src/Axiotypic.MachineLearning/FoldAssignment.cs) gives. A change to that order would change
+the folds that a seed gives.
 
 ### Keep groups together while balancing classes
 
@@ -710,7 +710,7 @@ Plot the row count horizontally and error vertically, with a line each for train
 validation curve, use `validation.Points` and plot `point.Setting` horizontally. Settings follow the
 [search space](#search-a-grid-or-sample-settings) order. Use separate lines or panels for each split.
 Overlapping training sets make the scores dependent. Treat an undefined score as a gap and inspect
-`UndefinedReason`. Learning has no dependency on Plot.
+`UndefinedReason`. MachineLearning has no dependency on Plot.
 
 For a learning curve, `Setting` is the requested fraction. Supply strictly increasing fractions above 0 and at
 most 1. Round up within each split. Two fractions can give the same subset. The report keeps both points.
@@ -853,9 +853,9 @@ periods or prediction interval coverage.
 
 ### Score yes-or-no predictions
 
-[The metrics](../learning/src/Axiotypic.MachineLearning/README.md#score-yes-or-no-predictions) take spans of numbers and can score
-the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)` once and
-reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
+[The metrics](../learning/src/Axiotypic.MachineLearning/README.md#score-yes-or-no-predictions) take spans of numbers and
+can score the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)`
+once and reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |

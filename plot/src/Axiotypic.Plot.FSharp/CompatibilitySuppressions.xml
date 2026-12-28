@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- The series, frames, points and fitted lines that these functions take moved from Axiotypic.Numerics to
+     Axiotypic.DataFrames and Axiotypic.Statistics after v0.24.0. Delete this file when the Plot baseline advances. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.FSharp.Mark.fittedLine``1(Axiotypic.Numerics.Statistics.LinearRegressionResult,Axiotypic.Range{``0})</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.FSharp.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.FSharp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.FSharp.Plots.counts``1(Axiotypic.Numerics.IReadOnlySeries{``0})</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.FSharp.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.FSharp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.FSharp.Plots.lineSeries``2(Axiotypic.Numerics.IReadOnlySeries{``0},Axiotypic.Numerics.IReadOnlySeries{``1})</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.FSharp.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.FSharp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.FSharp.Plots.ofPoints``1(Axiotypic.Numerics.DataPoint{``0}[])</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.FSharp.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.FSharp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.FSharp.Plots.pointsSeries``2(Axiotypic.Numerics.IReadOnlySeries{``0},Axiotypic.Numerics.IReadOnlySeries{``1})</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.FSharp.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.FSharp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Plot.FSharp.Source.ofFrame(Axiotypic.Numerics.IReadOnlyDataFrame)</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.FSharp.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.FSharp.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 using Axiotypic.Numerics.Integration;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
-using static Axiotypic.Numerics.CorrelationCholeskyTests;
+using static Axiotypic.Numerics.CorrelationFactors;
 
 namespace Axiotypic.Statistics.Distributions;
 

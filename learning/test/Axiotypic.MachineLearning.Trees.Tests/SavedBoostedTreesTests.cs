@@ -7,7 +7,6 @@ using System.Text.Json.Nodes;
 using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
-using Axiotypic.Statistics;
 using static Axiotypic.MachineLearning.SavedFiles;
 using static Axiotypic.MachineLearning.Trees.BoostedTreesTests;
 

@@ -21,7 +21,8 @@ Func<SamplingSnapshot> read = monitor.Read;
 SamplingRun result = await completion;
 ```
 
-The [F# trial](../../test/Axiotypic.Statistics.Bayesian.FSharp.Tests/SamplingOperationTests.fs) does the same in a task expression.
+The [F# trial](../../test/Axiotypic.Statistics.Bayesian.FSharp.Tests/SamplingOperationTests.fs) does the same in a task
+expression.
 
 ```fsharp
 let monitor = SamplingProgress(options.Chains)

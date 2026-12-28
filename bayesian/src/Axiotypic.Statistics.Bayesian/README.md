@@ -2,7 +2,7 @@
 
 Build a Bayesian model from expressions and sample it with NUTS. Then check the fit, predict, compare models, update with
 new data and save the draws. See the [design builder][modeling] for the shared schema, observations and contrasts.
-Version 0.22.0 and earlier do not include this package.
+Versions 0.23.0 and 0.24.0 call this package `Axiotypic.Bayesian`. Earlier versions do not include it.
 
 F# callers can use the graph directly or compose models with the optional [computation expression][fsharp], which is in
 a package of its own.

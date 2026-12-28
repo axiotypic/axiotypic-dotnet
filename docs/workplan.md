@@ -70,11 +70,11 @@ have an exact check, and their issues say so. Keep people closest to the work th
 
 ### Rules for saved files
 
-Design schemas, regression fits, posterior draws and Learning pipelines each need a saved format. All but the last
+Design schemas, regression fits, posterior draws and MachineLearning pipelines each need a saved format. All but the last
 also describe the same design schema. [Rules for saved files](saved-files.md) settles the layout, versions, limits,
 category keys and training data for all four. It also shows how each format follows the rules.
 
-Modeling owns the schema format. Regression, Bayesian and the later Learning adapter embed it and do not define their
+Modeling owns the schema format. Regression, Bayesian and the later MachineLearning adapter embed it and do not define their
 own.
 
 ### Files that several streams change
@@ -100,7 +100,7 @@ Keep changes to them small and merge them quickly.
 | Checks, summaries and figures for Bayesian models | [Implementation plan](bayesian-exploration-plan.md), [proposal](bayesian-exploration.md) and [review of ArviZ](bayesian-exploration-review.md) |
 | Bayesian workflow across models | [Implementation plan](bayesian-workflow-plan.md) and [worked comparison](bayesian-workflow.md) |
 | Independent studies | [Replication plan](statistical-replication-plan.md) and [proposal](statistical-replication.md) |
-| Learning | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
+| MachineLearning | [Machine learning](machine-learning-plan.md), [execution](machine-learning-execution.md), [Gaussian processes](gaussian-processes.md) and [explaining predictions with SHAP](shap-plan.md) |
 | Forecasting and financial planning | [Forecasting](forecasting-plan.md) |
 | Gaussian conditioning and state-space models | [Bayesian Compendium plan and verification](bayesian-compendium-plan.md) |
 | Causal graphs and checks of models | [Implementation plan](causal-modeling-plan.md) and [proposal](causal-modeling.md) |

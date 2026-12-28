@@ -1,0 +1,870 @@
+# Axiotypic.DataFrames
+
+Labeled series and data frames, with categories, value labels, missing values and JSON. A series holds the values of one
+column, and a data frame holds columns of equal length. For the mean, quantiles and other statistics of a column, use
+[Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md).
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The [installation
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app) shows how.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var clinic = Series.Create(["A", "B", "A"], "clinic");
+var minutes = Series.Create([30.0, 45, 60], "minutes");
+DataFrame visits = [clinic, minutes];
+var hours = minutes / 60; // 0.5, 0.75, 1
+```
+
+```fsharp
+open Axiotypic.DataFrames
+
+let clinic = Series.Create([| "A"; "B"; "A" |], "clinic")
+let minutes = Series.Create([| 30.0; 45.0; 60.0 |], "minutes")
+let visits = DataFrame.Create(clinic, minutes)
+let hours = minutes / 60.0 // 0.5, 0.75, 1
+```
+
+`SeriesPrimitives` holds element-wise math on series. Its operations create a new series, keep the name and drop
+categories and value labels. To write into an existing buffer or to work in place, call `TensorPrimitives` with
+`AsSpan()` and `AsReadOnlySpan()`.
+
+The
+[F# module](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.FSharp/README.md)
+finds typed columns and works in pipelines.
+
+## Series storage
+
+A series holds one of the 40 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
+cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation path throws
+`ArgumentException` for any other type before it allocates or copies.
+
+A `decimal` series stores ordinary .NET decimals, including zero and both extrema. Use `NaValue<decimal>` when
+a value can be missing. Its default value is NA. Both forms store present decimals unboxed in arrays and spans.
+Reading a present decimal through `SeriesValue` or a frame row boxes it. Use the typed column for repeated calculations.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics; // for SumChecked and Mean
+
+var amounts = Series.Create([1m, 1.0000000000000001m]);
+decimal total = amounts.SumChecked();   // 2.0000000000000001
+decimal average = amounts.Mean();       // 1.00000000000000005
+```
+
+The default sum, mean, extrema and median use decimal arithmetic for decimal inputs. Ordinary decimal rounding applies,
+including division in a mean. Checked accumulation can overflow even if the final mean would fit. General quantiles
+require an explicit IEEE 754 result type as in `amounts.Quantile<decimal, double>(0.25)`. Conversion can round
+distinct decimals to the same value. The same rules apply to tensor reductions. For F# arrays with units of measure, use
+`Axiotypic.Statistics.FSharp` and `Measured.meanDecimal`.
+
+In this example, one participant paid nothing and the next has no recorded fee. The frame keeps that distinction
+and the two decimal places in `12.50` when it passes through JSON.
+
+```csharp
+using System.Text.Json;
+using Axiotypic;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Serialization;
+
+NaValue<decimal>[] fees = [0m, NaValue<decimal>.Na, 12.50m];
+DataFrame frame = [Series.Create(fees, name: "fee")];
+var options = DataFrameJsonSharedOptions.SourceGenerated;
+var json = JsonSerializer.Serialize(frame, options);
+var copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options)!;
+bool missing = copy.Rows[1][0].ToNaDecimal().IsNa;      // true
+byte scale = copy.Rows[2][0].ToNaDecimal().Value.Scale; // 2
+```
+
+```fsharp
+open System.Text.Json
+open Axiotypic
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.Serialization
+
+let present (value: decimal) = NaValue<decimal>.op_Implicit(value)
+let fees = [| present 0M; NaValue<decimal>.Na; present 12.50M |]
+let frame = DataFrame.Create(Series.Create(fees, name = "fee"))
+let options = DataFrameJsonSharedOptions.SourceGenerated
+let json = JsonSerializer.Serialize(frame, options)
+let copy = JsonSerializer.Deserialize<ReadOnlyDataFrame>(json, options) |> nonNull
+let missing = (copy.Rows[1][0]).ToNaDecimal().IsNa // true
+let scale = (copy.Rows[2][0]).ToNaDecimal().Value.Scale // 2
+```
+
+Use `ToDecimal()` for a plain decimal cell and `ToNaDecimal()` for a cell that allows NA. Each rejects the other
+tag. Check `HasValue` before reading `Value`. The series reports numeric data, but `NaValue<decimal>` does not
+implement generic arithmetic. Before calling `Mean` or `SumChecked`, decide how to handle missing values and
+extract the decimals. Here the two recorded fees have a mean of 6.25. Replacing the missing fee with zero
+would count a third fee and lower the mean.
+
+Choose what to share when creating a series or taking a slice. Both mutable and read-only series offer these slices.
+
+| Call | Elements | Categories and value labels |
+| --- | --- | --- |
+| `Series.Wrap(array)` or `Series.Wrap(memory)` | Shared | Shared if supplied with the array |
+| `Series.Copy(array)` or `Series.Copy(span)` | Copied | Copied if supplied with the array |
+| `x.Slice(start, length)` | Shared | Shared if already present |
+| `x.SliceWithCopiedMetadata(start, length)` or `x.Slice(start, length, copy: true)` | Shared | Copied |
+| `x.CopySlice(start, length)` | Copied | Copied |
+
+```csharp
+int[] values = [1, 2];
+var shared = Series.Wrap(values);
+var copy = Series.Copy(values);
+var view = shared.SliceWithCopiedMetadata(0, 1);
+var snapshot = shared.CopySlice(0, 1);
+values[0] = 3; // shared[0] and view[0] are 3. Both copies still hold 1.
+var colors = Series.Repeat("red", 2);
+```
+
+```fsharp
+let values = [| 1; 2 |]
+let shared = Series.Wrap values
+let copy = Series.Copy values
+let view = shared.SliceWithCopiedMetadata(0, 1)
+let snapshot = shared.CopySlice(0, 1)
+values[0] <- 3
+let colors = Series.Repeat("red", 2)
+```
+
+`Series.Repeat("red", 2)` fills both slots. `Series.Create<string>(2, name: "red")` names two empty slots. Fill null
+string slots before writing JSON.
+
+Constructors, `Create` and implicit conversions wrap an array or `Memory<T>`. A span, tensor, collection expression,
+length, scalar or JSON input gives a series its own array. `AsReadOnly` and the `With` methods share the elements.
+`AsReadOnly` shares the categories of a categorical series and takes a snapshot of its value labels.
+Writes through the array bypass the indexer's category check and remain visible to read-only views.
+
+Equality compares the name and the elements. The hash uses only the element type and the length, so a
+series used as a key stays findable after its name or elements change.
+
+## Data frames
+
+A data frame holds series of equal length as its columns. A `DataFrame` can gain, lose and replace columns. It names each
+unnamed column with its position, or with the next free number. A `ReadOnlyDataFrame` keeps the columns and names that
+it was given. On both frames, `RowCount` equals `Rows.Count` and `ColumnCount` equals `Count`.
+
+Assigning `frame["new"] = column` renames the series wherever it is used. Use `SetSharedColumn` to give the frame its
+own name for the same values. It replaces the first matching column or appends a new one. The name indexer returns
+null for a missing column and rejects null on assignment. Check `TryGetValue` before using a label lookup result.
+A failed lookup returns the type's default, which can be null or a valid value such as zero.
+
+```csharp
+var column = Series.Repeat("red", 2).WithName("color");
+column.ValueLabels.Add("red", "Red");
+var first = DataFrame.Create(column);
+var second = new DataFrame();
+second.SetSharedColumn("shade", column); // first still has "color"
+var size = (second.RowCount, second.ColumnCount); // (2, 1)
+if (column.ValueLabels.TryGetValue("Red", out var color))
+    Console.WriteLine(color.Length);
+```
+
+```fsharp
+let column = Series.Repeat("red", 2).WithName("color")
+column.ValueLabels.Add("red", "Red")
+let first = DataFrame.Create column
+let second = DataFrame()
+second.SetSharedColumn("shade", column)
+let size = second.RowCount, second.ColumnCount // (2, 1)
+match column.ValueLabels.TryGetValue "Red" with
+| true, color -> printfn "%s" color
+| _ -> ()
+```
+
+`Create` takes the columns in order. C# can also use a collection expression.
+
+```csharp
+var age = ReadOnlySeries.Create([34, 51], name: "age");
+var income = ReadOnlySeries.Create([31.5, 48.0], name: "income");
+
+var frame = ReadOnlyDataFrame.Create(age, income);
+ReadOnlyDataFrame same = [age, income];
+
+var row = frame.Rows[1];
+double second = row[1].ToFloat64(); // 48
+```
+
+```fsharp
+open Axiotypic.DataFrames
+
+let age = ReadOnlySeries.Create([| 34; 51 |], name = "age")
+let income = ReadOnlySeries.Create([| 31.5; 48.0 |], name = "income")
+
+let frame = ReadOnlyDataFrame.Create(age, income)
+let row = frame.Rows[1]
+let second = row[1].ToFloat64() // 48
+
+// An array of columns with different element types needs its type.
+let columns: ReadOnlySeries array = [| age; income |]
+let same = ReadOnlyDataFrame.Create columns
+```
+
+`Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
+you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
+
+### Print a frame
+
+`Console.WriteLine` shows a frame, a series or the result of `Describe` as a table:
+
+```csharp
+var dose = Series.Create<NaFloat<double>>([1234.5678, NaFloat<double>.Na, 0.5], name: "dose");
+var site = Series.Create(["north", "south", "south"], name: "site");
+var trial = new DataFrame("trial") { dose, site };
+Console.WriteLine(trial);
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.Numerics
+open Axiotypic.DataFrames
+
+let present (value: float) = NaFloat<float>.op_Implicit value
+let dose = Series.Create([| present 1234.5678; NaFloat<float>.Na; present 0.5 |], name = "dose")
+let site = Series.Create([| "north"; "south"; "south" |], name = "site")
+let trial = DataFrame.Create(dose, site)
+trial.Name <- "trial"
+Console.WriteLine trial
+```
+
+```text
+trial
+
+   dose  site
+-------  -----
+1234.57  north
+     NA  south
+    0.5  south
+
+3 rows and 2 columns.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+- **Rows.** At most 20 show, from the start and the end, and the table says how many are left out. It reads only the rows
+  that it shows, so a long frame costs no more to print than a short one.
+- **Columns.** At most 100 show, from the start and the end, and a note says how many are left out. Set `MaxColumns` to
+  change the limit, or to `null` to show them all.
+- **Numbers.** Only floating-point numbers are rounded. A `decimal` keeps all its digits.
+- **Words.** `NA` is a missing value, `NaN` is a number that is not one and `NULL` is a null string. A string that holds
+  one of these words looks the same.
+- **Value labels.** A column with value labels shows the stored values, which are what your code compares and
+  calculates with.
+- **Culture.** The text is the same on every machine. Dates look like `2026-12-08`.
+
+To choose the limits or the culture, or to fit the width of a terminal, use a writer from
+[Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md):
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { MaxRows = 50, MaxDigits = 4 });
+page.Write(trial);
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out, ContentOptions(MaxRows = 50, MaxDigits = 4))
+page.Write trial
+```
+
+At a terminal that is too narrow, the writer leaves out more columns from the middle and says how many.
+
+### Bind columns by name and type
+
+Use `frame.Column<double>("hours")` to require one column named `hours` that stores `double` values.
+To reuse that requirement, give it a name with `Col.Named<double>("hours")`. A reference holds no data.
+The examples ask for the site first even though it is the second column.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+var schema = FrameSchema.Create(site, hours);
+
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create([0d, 2d], name: "hours"),
+    ReadOnlySeries.Create(["A", "B"], name: "site")
+];
+var columns = visits.Bind(schema);
+var secondSite = columns.Column(site)[1]; // "B"
+var mean = columns.Column(hours).Mean();  // 1
+var first = visits.Column<double>(0);     // the same series as visits.Column(hours)
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let schema = FrameSchema.Create(site, hours)
+
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 0.; 2. |], name = "hours"),
+        ReadOnlySeries.Create([| "A"; "B" |], name = "site")
+    )
+
+let columns = visits.Bind(schema)
+let secondSite = columns.Column(site)[1] // "B"
+let mean = columns.Column(hours).Mean<float>() // 1
+let first = visits.Column<float>(0) // the same series as visits.Column(hours)
+```
+
+These calls work on any `IReadOnlyDataFrame`. Names must be nonblank and match by ordinal, case-sensitive
+comparison. If two columns are called `hours`, the exception gives both positions, even when only one column
+holds `double`. The name indexer still returns the first match. Use a zero-based position for an unnamed or
+repeated column. A lookup never converts values. For example, a `decimal` column cannot supply `NaValue<decimal>`.
+
+For a lookup by name, `Column` scans names without building an index. When you need many columns, `Bind`
+indexes the names in one pass. The binding shares the selected series, so later edits to their values are
+visible. Bind again after replacing a column or changing a name.
+
+A caller can replace a series through a shared `ListCollection<Series>` without going through the frame.
+For these frames and custom frames, even a lookup by position checks all column lengths. Unequal lengths
+cause an `ArgumentException`. A binding made before the replacement keeps the original series and row count.
+
+Call `DescribeColumns()` for the names, positions, types and category sets. It reads no cells.
+The category sets remain shared.
+
+`Check` reports all missing, ambiguous and mistyped fields in schema order. Extra columns are allowed.
+Set `exact` to reject extras, including unnamed columns. This still allows a different column order.
+
+```csharp
+var required = FrameSchema.Create(hours, Col.Named<int>("score"));
+var check = visits.Check(required, exact: true);
+// "score" is missing. "site" at index 1 is extra.
+foreach (var issue in check.Issues)
+    Console.WriteLine(issue.Code);
+```
+
+```fsharp
+let required = FrameSchema.Create(hours, Col.Named<int>("score"))
+let check = visits.Check(required, exact = true)
+// "score" is missing. "site" at index 1 is extra.
+for issue in check.Issues do
+    printfn "%A" issue.Code
+```
+
+### Select rows and columns
+
+Keep visits with a recorded duration and convert hours to minutes. A zero counts as recorded.
+Use the same selection for the frame and the weights so that each weight stays with its visit.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+ReadOnlyDataFrame visits =
+[
+    ReadOnlySeries.Create([0d, double.NaN, 2d], "hours"),
+    ReadOnlySeries.Create(["A", "A", "B"], "site")
+];
+double[] weights = [1, 3, 2];
+var kept = visits.SelectRows(hours.IsPresent()); // rows 0 and 2
+var knownWeights = kept.Apply(weights);          // [1, 2]
+var report = visits.SelectColumns(site, hours)
+    .TakeRows(kept)
+    .WithColumn(hours.Map("minutes", h => 60 * h))
+    .DropColumns(hours)
+    .RenameColumn(site, "clinic");
+// clinic = ["A", "B"], minutes = [0, 120]
+```
+
+The F# pipeline uses the `Axiotypic.DataFrames.FSharp` package.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 0.; nan; 2. |], "hours"),
+        ReadOnlySeries.Create([| "A"; "A"; "B" |], "site")
+    )
+
+let weights = [| 1.; 3.; 2. |]
+let kept = visits |> Frame.selectRows (hours.IsPresent()) // rows 0 and 2
+let knownWeights = kept.Apply(weights) // [| 1.; 2. |]
+let report =
+    visits
+    |> Frame.selectColumns [ site; hours ]
+    |> Frame.takeRows kept
+    |> Frame.withColumn (hours.Map("minutes", fun h -> 60. * h))
+    |> Frame.dropColumns [ hours ]
+    |> Frame.renameColumn site "clinic"
+// clinic = [| "A"; "B" |], minutes = [| 0.; 120. |]
+```
+
+`SelectColumns` follows your order. `DropColumns` keeps the original order. Each reference must match one column
+and appear only once. Use `RenameColumn(0, "clinic")` for an unnamed or repeated name. The result must have
+unique names. A frame with rows must keep at least one column.
+
+`WithColumn` replaces an existing name in place or adds a new column at the end. Pass a named series of
+matching length or a calculation such as `hours.Map(h => h * 2)`. The calculation reads the input once,
+including missing values, and produces a column without categories or labels. Chain calls to use a result
+in the next calculation. If your calculation or predicate throws, the operation stops and propagates
+the exception. The frame operations leave the input alone. Keep callbacks free of side effects.
+
+Use `visits.FilterRows(hours.Matches(h => h > 0))` when only the frame needs filtering. Both `FilterRows`
+and `SelectRows` also accept a Boolean array with one entry per row. `IsPresent()` excludes null, NA and NaN.
+It keeps both infinities. If a function passed to `MatchesNullable` returns null, the operation fails unless
+you choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard`.
+
+`TakeRows([2, 0, 2])` copies rows in that order, including the repeat. To reuse the positions, call
+`var first = RowSelection.Create(3, [2, 0, 2])`. If `next` selects rows from that result, `first.Then(next)` gives
+their positions in the original frame. A selection checks the input length. It cannot detect a different
+order in another array of the same length.
+
+`SelectRows` returns a `RowSelection`. Operations that produce a frame return a `ReadOnlyDataFrame`.
+Keep the source stable during the call.
+
+| Operation | What the result shares |
+| --- | --- |
+| Select, drop, rename or supply a series | Built-in series share values. Renaming leaves the source name alone. |
+| `SliceRows(start, length)` | A range of the built-in values, even when the input is mutable. |
+| `TakeRows`, `FilterRows` or `Snapshot()` | Each copies values, categories and labels. Unused levels and their order survive an empty selection. |
+
+Views share existing category membership. A view of a mutable series copies its value labels.
+For a custom series that only exposes a span, even a view copies the values and metadata. The span length
+must match `Length`. The copy rejects a series whose `IsCategorical` flag disagrees with its category set.
+
+### Clean and group rows
+
+Each row represents a participant. Trim the site names before grouping so that `" A "` and `"A"` count
+toward the same site. Omit missing hours only from the mean. See also the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.FSharp/README.md#clean-and-group-rows).
+
+```csharp
+using System.Collections.Generic;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
+    ReadOnlySeries.Create([0.0, 2, 0, 2, double.NaN], "hours"));
+
+var clean = visits.WithColumn(site.Trim());
+var profile = clean.Profile(); // profile[1].MissingCount is 1
+var groups = clean.GroupByColumns(site);
+var bySite = groups.Summarize(
+    Rows.Count().As("participants"),
+    hours.CountPresent().As("recorded"),
+    hours.Mean(Missing.Omit).As("mean_hours"));
+
+var firstSite = clean.TakeRows(groups.Members(0)); // rows 0, 3 and 4
+var repeated = clean.GroupByColumns(site, hours).DuplicateRows(); // no repeated pairs
+var latest = clean.DistinctRows(DuplicateRetention.Last, site); // rows 4 and 2
+```
+
+| site | participants | recorded | mean_hours |
+| --- | ---: | ---: | ---: |
+| A | 3 | 2 | 1 |
+| B | 2 | 2 | 1 |
+
+`Profile()` scans each column for missing, present and distinct present counts. It stores one key per distinct
+present value. Use `DescribeColumns()` for metadata alone.
+
+`Rows.Count()` includes everyone. `hours.CountPresent()` counts zero hours as recorded. If both B durations
+are missing, B still has two participants. Its recorded count is zero and its mean is missing. Calling
+`clean.DropMissing(hours)` before grouping would remove B and reduce the participant count at A.
+
+`Mean()` propagates missing entries. `Mean(Missing.Omit)` uses the present entries. Both reject category codes.
+The default names are `count`, `hours_present` and `hours_mean`. Use `As` to give each output a unique name.
+
+For `decimal` and `NaValue<decimal>` inputs, the result is `NaValue<decimal>`. The calculation uses the ordinary
+decimal mean's rounding and throws on overflow. Other numbers give a `double` with NaN for a missing mean.
+`Mean` and `ConvertChecked` require numeric types. A `char` column can serve as a group key. To work with
+its UTF-16 code units as numbers, use an explicit calculation such as `code.Map("unit", c => (int)c)`.
+
+`GroupByColumns` records membership once. Reuse it for more summaries or apply a group's `RowSelection` to
+another array in the same row order. Keep the original values and metadata stable while using the groups.
+Call `Snapshot()` before grouping if the source may change. Each key uses the column's equality rules.
+Missing keys match each other. The summary keeps the first spelling and order of observed keys. Unused
+categories remain in the metadata without adding rows. An empty input gives an empty summary.
+
+`HasDuplicates` tests whether any key repeats. `DuplicateRows()` selects all occurrences of repeated keys in
+input order. `DistinctRows` keeps the first or last row per key, in the order the keys first appeared.
+Here `Last` assumes that visits arrived in time order.
+
+For a separate report, suppose a scheduling rule assigns three hours to anyone without a recorded duration.
+Apply the rule to a new frame so that it cannot affect the means above.
+
+```csharp
+var whole = Col.Named<int>("whole_hours");
+var report = clean
+    .WithColumn(site.Recode(new Dictionary<string, string> { ["A"] = "Alpha" }))
+    .WithColumn(hours.FillMissing(3.0))
+    .WithColumn(hours.ConvertChecked(whole))
+    .SortRows(whole.Descending(MissingPlacement.Last));
+// whole_hours = 3, 2, 2, 0, 0
+```
+
+`Trim` and `Recode` leave missing values alone. They translate category keys and value labels, including unused
+levels. A merged level keeps its first position. Merging two labeled keys raises an error. A missing value
+keeps its own label even when a category comparer treats it as equal to a present value. `Recode` copies
+the mapping and applies each replacement once. `FillMissing` requires a present value and, for categories,
+a declared level. `ConvertChecked` can round or truncate. It rejects overflow and a missing value the target
+cannot store. The converted column has no categories or labels.
+
+Pass sort keys in priority order. Each key needs a direction and a missing placement. `SortRows` respects
+declared category order and keeps tied rows in their input order. Text uses ordinal order by default.
+For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
+and recoding can match the same values.
+
+### Combine and reshape frames
+
+Two score files list the same visits in different orders. A site table gives the fee for each visit.
+The [C# and F# programs](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/CombineVisits)
+show the inputs and output. All the operations below copy values and metadata. Each input needs unique,
+nonblank column names. Names are case-sensitive.
+
+```csharp
+var stage = Col.Named<string>("stage");
+var score = Col.Named<double>("score");
+var visits = before.AppendRows(after).PivotWider(stage, score, maxColumns: 4);
+var joined = visits.JoinWithPositions(fees, Col.Named<string>("site"), Col.Named<string>("code"),
+    JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
+var scores = joined.Frame.PivotLonger("stage", "score", Col.Named<double>("before"), Col.Named<double>("after"));
+```
+
+```fsharp
+let stage = Col.Named<string>("stage")
+let score = Col.Named<float>("score")
+let visits = before.AppendRows(after).PivotWider(stage, score, maxColumns = 4)
+let joined =
+    visits.JoinWithPositions(fees, Col.Named<string>("site"), Col.Named<string>("code"),
+                             JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
+let scores =
+    joined.Frame.PivotLonger("stage", "score", Col.Named<float>("before"), Col.Named<float>("after"))
+```
+
+`AppendRows` keeps the first frame's column order. The second frame can list those columns in any order.
+Their names, element types, value labels and category sets must agree, including unused levels, comparison
+rules and any declared order. Select the same subset on both frames to append just those columns.
+
+**Choose the relationship.** Each visit has a site, and several visits can share a site. A second fee row for
+site A would count both its visits twice. `ManyToOne` rejects that duplicate, even if the site has no visits.
+
+| Relationship | Which present keys must be unique? |
+| --- | --- |
+| `OneToOne` | Both sides |
+| `ManyToOne` | Right only |
+| `OneToMany` | Left only |
+| `ManyToMany` | Neither side. Each matching pair gets a row. |
+
+Keys must have the same type and comparison rules. Their sets of observed or allowed values can differ.
+Missing keys never match and do not count as duplicates. `JoinKind.Inner` keeps matching pairs.
+`JoinKind.Left` also keeps each unmatched left row once. The result follows left order, then right order
+within each match. The join counts rows against `maxRows` before allocating the result. It keeps all left
+columns and omits the right key. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
+
+`Join` returns the frame alone. `JoinWithPositions` also gives zero-based `LeftRows` and `RightRows`.
+In the example, the right positions are 0, -1 and 0. The middle visit had no fee row. A nonnegative
+position with a missing fee means that the site supplied a row but left the fee blank.
+
+**Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
+It gives one row per identifier combination and one value column per observed name, both in first appearance
+order. Name categories determine which spellings match. The first spelling supplies the heading. A blank
+heading or a collision with an identifier fails. With no identifiers, a nonempty input gives one row.
+Both `maxColumns` and the optional `maxCells` include identifiers. Set a cell limit for a sparse input.
+
+Two observations for the same identifier and name fail unless you specify how to combine them. For
+additive quantities, pass `combine: (a, b) => a + b` in C# or `combine = fun a b -> a + b` in F#.
+The function combines values in input order, including NA. For a group mean, use `GroupByColumns` and
+`Summarize` before widening. Averaging successive pairs would give later observations more weight.
+
+`PivotLonger` repeats identifiers for each selected column in turn, then moves to the next row. Selected columns
+must agree on type, categories and labels. The result includes missing observations.
+
+Gaps in a wide frame and unmatched right fields in a left join need a type that accepts NA or NaN, such as
+`NaValue<decimal>`, `NaInt<int>` or `double`. Keep a separate presence indicator if you need to distinguish
+an absent observation from a recorded NA.
+
+## Categories
+
+A series with a nonempty category set is categorical. Each element is one of the categories or is missing. A missing
+element is NA, or NaN in a floating-point series, and the set need not list it. Any other value throws
+`NumericsArgumentException`.
+
+A set made with `CategorySet.CreateOrdered`, `ReadOnlyCategorySet.CreateOrdered` or `ordered: true` keeps the
+order in which the categories were given, from lowest to highest. `IsOrdered` is then true. The series is
+ordinal (`IsOrdinal`) when the set is nonempty. For example, the order 50, 10, 90 puts 10 in the middle.
+
+```csharp
+var stages = CategorySet.CreateOrdered("not_yet", "emerging", "achieved");
+var series = Series.Create(["emerging", "achieved", "not_yet", "emerging"], "stage", stages);
+
+series.CategoryMedian();        // "emerging"
+series.CategoryMax();           // "achieved"
+series.CategoryCounts();        // [1, 2, 1]
+series.CategoryCodes();         // [1, 2, 0, 1]
+bool comesFirst = stages.Compare("not_yet", "achieved") < 0; // true
+```
+
+Only an ordered set has positions. `IndexOf`, the indexer and `Compare` throw `InvalidOperationException` for an
+unordered set. An ordered set refuses a category listed twice, null and a missing value. `Add` makes the new
+category the highest, and removing a category moves the higher ones down. A collection expression gives an
+unordered set, as does a constructor that takes only a plain sequence. A set or view made over an ordered category
+set, of this library or another, shares its order. To copy an ordered read-only set, call `ToCategorySet`, because
+the `CategorySet<T>` constructor reads it as a plain sequence.
+
+`CategoryMin`, `CategoryMax`, `CategoryMedian` and `CategoryQuantile` need ordered categories. A quantile is the
+lowest category whose cumulative share of the elements reaches the probability, which is `QuantileMethod.InvertedCdf`
+applied to the positions. The result is always a category: the median of an even-sized sample is the lower of its two
+middle categories, where the numeric `Median` of the codes 10 and 50 would be 30. Recoding the categories in the
+same order gives the same answers. One missing element makes each of these statistics missing, and an empty series
+throws `EmptySequenceException`.
+
+`CategoryCodes` gives the position of each element's category, and NA for a missing element. `CategoryCounts` counts
+the elements in the order the set lists its categories. It skips missing elements unless an unordered set
+explicitly lists the missing value. Even if a comparer treats NaN as equal to zero, NaN has no rank
+and does not count toward zero. Counts and copies preserve the comparers of the built-in hash,
+frozen and sorted sets, including immutable sets. A sorted set's iteration order does not make it ordinal.
+`Median`, `Quantile` and the other numeric statistics ignore categories. The one exception is `CorrelationRatio`. It
+uses the categories of the groups, and ignores those of the numbers.
+
+### Custom category equality
+
+If you own a custom set, implement `ICategorySetComparerProvider<T>` and expose its
+`IEqualityComparer<T>` through `Comparer`. Otherwise, pass the comparer when wrapping the set with
+`CategorySet.Create` or `ReadOnlyCategorySet.Create`.
+
+```csharp
+var source = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "low", "high" };
+var view = new System.Collections.ObjectModel.ReadOnlySet<string>(source);
+var levels = ReadOnlyCategorySet.Create(view, source.Comparer);
+var copy = levels.ToCategorySet();
+source.Clear();
+bool added = copy.Add("LOW"); // false, because the copy already contains "low"
+```
+
+The comparer must agree with the set and work independently of its contents. Copies share the comparer and store their
+own categories. Series views and copies retain ordering and comparer rules even when the category set is empty. Ordered
+copies keep their positions. Without a supplied or recognized comparer, a copy uses default equality. If the copy
+would merge distinct categories, it throws `InvalidOperationException`.
+
+### Stable category positions
+
+Use `CategoryLookup<T>` to snapshot a key order for later observations. The supplied order must include each category
+exactly once and preserve the declared order of an ordinal set. A lookup rejects missing keys. An unordered set can list
+a missing category for counting, but a lookup rejects such a set with an `ArgumentException` on `categories`, even if
+the supplied order omits that category. It uses the source equality or sorted comparer and rejects sets with unknown
+membership rules. For an opaque set supply its comparer when creating the category set. The keys and comparer must
+continue to behave consistently after the snapshot.
+
+```csharp
+var keys = CategorySet.Create(new HashSet<string>(["B", "A"], StringComparer.OrdinalIgnoreCase));
+var lookup = new CategoryLookup<string>(keys, ["A", "B"]);
+keys.Clear();
+int position = lookup.IndexOf("b"); // 1
+```
+
+`IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
+the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md)
+uses this distinction to preserve missing rows and reject previously unseen levels.
+
+## Tensor spans
+
+A series exposes its storage through `AsTensorSpan()` and `AsReadOnlyTensorSpan()`. Supply lengths and strides
+to select a view. Strides count elements. An empty series gives a rank-one view of length zero and can be
+shaped, for example, as `[0, 2]`. A null series gives the default tensor span (rank zero).
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
+
+var data = Series.Create([1d, 10d, 3d, 20d, 5d, 30d]);
+var x = data.AsReadOnlyTensorSpan([3], [2]);     // 1, 3, 5
+var table = data.AsReadOnlyTensorSpan([3, 2]);   // three rows and two columns
+```
+
+`Series.Create` and `ReadOnlySeries.Create` copy a rank-one tensor. The statistics in
+[Axiotypic.Statistics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics/README.md#tensor-spans)
+read a view without copying it, and `Fill` and distribution `Sample` write to one.
+
+## Lags, changes and rolling statistics
+
+`Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and
+`RollingCorrelation` cover each row and the ones just before it. The two rolling statistics come from
+`Axiotypic.Statistics`, and the rest from this package. All of them keep the length and name of the series and
+mark the first values, which are undefined, as missing. They drop categories and value labels. After a lag of category
+codes, attach them again with `WithCategories` and `WithValueLabels`.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics; // for RollingVariance
+
+var income = Series.Create([10.0, 11, 22, 22], "income");
+var last = income.Lag(1);                   // NaN, 10, 11, 22
+var change = income.Difference(1);          // NaN, 1, 11, 0
+var growth = income.RelativeChange(1);      // NaN, 0.1, 1, 0
+var variance = income.RollingVariance(2);   // NaN, 0.5, 60.5, 0
+
+var exact = Series.Create([10m, 11m]);
+var converted = exact.Difference<decimal, double>(1);   // NaN, 1
+
+double[] values = [10, 11, 22, 22];
+var results = new double[4];                            // yours to use again, so the call allocates nothing
+Stats.RollingVariance(values, 2, results);     // NaN, 0.5, 60.5, 0
+```
+
+```fsharp
+let income = Series.Create([| 10.0; 11.0; 22.0; 22.0 |], "income")
+let growth = income.RelativeChange<float> 1        // nan, 0.1, 1, 0
+let variance = income.RollingVariance<float> 2     // nan, 0.5, 60.5, 0
+
+let results = Array.zeroCreate<float> 4            // yours to use again, so the call allocates nothing
+Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results)
+```
+
+- **Rows, not dates.** A lag counts rows. Give every period a row first, as [Resampling](#resampling) shows, or a lag of
+  one row can skip a month.
+- **Percentage changes.** `RelativeChange` gives a fraction, so 0.1 is a rise of 10%. A change from zero is infinite, or
+  NaN if both values are zero. A change from an infinite value to a finite one is -1. A change to or from a missing
+  value is missing, and no gap is filled. The values can be outside the range of a `double`, as those of `Decimal128`
+  and `BigInteger` can. Your own number type must always convert to `double`. If it holds fractions, or does not convert
+  to `BigInteger` as well, its finite values and the differences between them must be zero or in the normal range of a
+  `double`.
+- **`decimal` and plain integers.** They cannot hold the missing first values, so a lag or a difference throws
+  `OverflowException`. Name a result type that can: `double` for `decimal`, and `double` or `NaInt<int>` for integers. An
+  integer result drops the fraction of each value first, so the change from 10.95 to 11.05 would be 1. A relative change
+  needs a floating-point result.
+- **`float` and `Half` results.** A difference or relative change is rounded once, from its exact value. The exception
+  is a number type of your own that holds fractions or does not convert to `BigInteger`. Its change can be rounded to
+  `double` first, so the result can be one unit in the last place away.
+- **F#.** Name the type of the values, as above, so that the compiler can choose between the two forms of a method.
+- **Rolling windows.** Only complete windows have a result. This matches pandas and differs from `MovingAverage.Simple`,
+  which leaves the incomplete windows out and so returns a shorter array. A missing value makes each window that
+  holds it NaN. Each window is computed afresh, so the time grows with the length times the window.
+- **Rolling windows of a span.** `Stats.RollingVariance` and `RollingCorrelation` write to a span of yours,
+  whose type sets that of the results. It needs one element for each value, and may be the input itself.
+
+## Resampling
+
+`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one timestamp per
+value in nondecreasing order. Equal times retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
+`DateTime` uses the supplied wall-clock times. Local times repeat an hour when daylight saving time ends, and are then
+out of order, so use `DateTimeOffset` for them. The result has `period` and `value` columns. By default it skips periods
+that contain no observations. Values keep their type, and the mean of a period is the one that `Stats.Mean`
+gives. An integer mean drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers
+of a period are added in order. A running total that does not fit throws `OverflowException`, even if the final one
+would fit, so widen narrow integers first.
+
+When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
+April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
+
+```csharp
+DateTime[] dates = [new(2024, 1, 10), new(2024, 2, 20), new(2024, 4, 3)];
+double[] income = [10, 20, 40];
+var options = new ResamplingOptions { EmptyPeriods = EmptyPeriods.Missing, DataThrough = new(2024, 4, 15) };
+var months = Resampler.Resample<double>(
+    dates, income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options);
+// value: 10, 20, NaN, 40
+// complete: true, true, true, false
+```
+
+```fsharp
+let dates = [| DateTime(2024, 1, 10); DateTime(2024, 2, 20); DateTime(2024, 4, 3) |]
+let income = [| 10.0; 20.0; 40.0 |]
+let options = ResamplingOptions(EmptyPeriods = EmptyPeriods.Missing, DataThrough = DateOnly(2024, 4, 15))
+let months =
+    Resampler.Resample<float>(
+        ReadOnlySpan dates, ReadOnlySpan income, ResamplingFrequency.Monthly, ResamplingMethod.Sum, options)
+```
+
+- **Empty periods.** `EmptyPeriods.Missing` gives a period without observations NaN or NA. `EmptyPeriods.Zero` gives it
+  zero, which suits a sum of payments and rarely suits a mean or a balance. A `decimal` or plain integer cannot be
+  missing, so `Missing` throws `OverflowException` for one if a period is empty. Use `double` or `NaInt<T>` instead.
+- **Start of the year.** `FirstMonthOfYear` moves the years and quarters. A period is known by its first day, so with 4,
+  March 2024 is in the year that starts on 1 April 2023.
+- **How far the data runs.** A half-finished month looks like a fall in income. `DataThrough` is the last day that the
+  data covers in full. It adds a `complete` column, which is false for each period that ends after that day. With
+  `Missing` or `Zero`, it also adds the empty periods up to that day. Without it, the result says nothing about
+  completeness, because a last entry on 3 April can belong to a complete month.
+
+## JSON
+
+A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an
+optional `name`. Mutable frames assign positional names to unnamed columns. Read-only frames
+preserve unnamed columns, including inside a collection.
+
+A series stores its values in `vec` and its categories, if any, in `cat`. Both objects have a data-type tag
+`d`, a length `l` and an array of values `v`. Readers require `d` before `v` and accept `l` before or after
+`v` or omitted. Only `cat` accepts `ord`.
+
+An ordered set has `"ord": true` and lists `v` from the lowest category to the highest. An unordered
+set omits `ord`, so its payload is unchanged, and a reader also accepts `"ord": false`. A payload that marks a set
+as ordered and lists a missing value fails with `JsonException`. Readers older than `ord` reject the property, so
+they refuse an ordinal series instead of reading it as unordered. A series omits `cat` if its set has no
+categories, so an ordered set that is empty reads back unordered. JSON does not store custom comparers.
+For a round trip, use categories and elements that also match under default equality.
+
+The type-erased mutable and read-only value-label converters read the embedded `d` data-type tag,
+`l` length and `v` label-to-value object. The tag and length precede values. Empty collections may omit
+`v`. Each metadata property may occur only once. Read-only label collections are snapshots.
+
+`DataFrameJsonSharedOptions.SourceGenerated`, which is also `Default`, knows only the types that
+`DataFrameJsonSerializationContext` lists. For another type, such as a `NaInt<int>` or a `CategorySet<int>` on
+its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of your own to a copy of the options.
+
+`JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain array when it
+stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
+be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
+
+The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
+decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying
+the exponent, so `12.50` and `1250e-2` both read as `12.50`. It drops trailing zeros only when needed to fit the
+28-place scale limit or the 96-bit coefficient. It accepts `10e-29` as `1e-28` and rejects `1e-29`. A number that
+would require rounding, a quoted number or `"NA"` raises `JsonException`. A `decimal` vector also rejects `null`.
+
+For a bare JSON array of numbers and nulls, call `SeriesValuesJsonReader.ReadNaDecimalValues` on the opening
+bracket. Pass the expected length or `-1` if it is unknown. This reader checks the same precision limits.
+
+Use a decimal-aware reader when exchanging these numbers with other systems. A standalone `NaValue<decimal>` uses
+the configured decimal converter. That converter and the reader for a `decimal` data point coordinate can round.
+
+Every reader rejects a number outside the declared type's range with `JsonException`. For a whole-number type it also
+rejects a number with a fractional part. A whole number written as `1.0` or `1e3` is accepted and is read from its
+digits, so none is rounded away. A floating-point type takes the nearest value it can hold, which must be finite. For
+example, `1e39` is out of range for `float32`, and an infinity is written as the string `"Infinity"`.
+
+A series element of a binary floating-point type can also be `"NaN"`, `"NA"`, `"Infinity"` or `"-Infinity"`, in any
+case. `"NA"` reads as NaN. In a series of `NaInt<T>` or `NaFloat<T>`, `null`, `"NaN"`, `"NA"` and `"NULL"` all read as
+NA, which is written as `null`. The data-type tags also match in any case.
+
+Writing throws `JsonException` for a null `string` element or category, where `NaValue<string>` is the type for missing
+text. It also throws for a lone surrogate, which JSON cannot carry, in any `char`, text, label or name.
+
+A data point writes a coordinate that is NaN or infinite as `"NaN"`, `"Infinity"` or `"-Infinity"`,
+and reads exactly those three back, when the serializer options allow named floating-point literals.
+Under strict number handling both directions fail with `JsonException`. `NaInt<T>` and `NaFloat<T>` follow
+the same rules, as a coordinate or as a property of another type: a value is a number and NA is `"NaN"`.
+
+`NaValue<T>` is written as the plain value and `Trilean` as `true` or `false`. NA is `null` in both, so a nullable
+`NaValue<T>?` or `Trilean?` that holds NA reads back as null. A `SeriesValue` carries its data-type tag, as in
+`{"d":"int32","v":5}`, and the tag comes first. It keeps the ticks of a `DateTime` but not its kind, and writes them as
+UTC, so convert a local time first. For a `DateTimeOffset` it keeps the instant and writes it with an offset of zero.
+
+A local `DateTime` in a series is written with its offset, and it reads back as local time in the zone of the reader. Two
+different times can then become equal, and the categories or value labels of a series cannot hold two equal values. Use
+UTC times or `DateTimeOffset` for data that you save.
+
+A series or a `SeriesValue` can hold `Int128`, `UInt128` and their `NaInt<T>` forms, but JSON excludes them. Writing one
+throws `NotSupportedException`, and a payload naming one of their tags fails with `JsonException`.
+
+Each series, category set and label collection can contain up to 1,048,576 entries. A declared length
+must match the number of entries. The readers reject duplicate metadata properties, duplicate categories,
+repeated label names or label values, and nested elements with `JsonException`. Series elements may repeat.
+Frame columns may share a name. Lookup by name returns the first match.

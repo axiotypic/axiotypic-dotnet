@@ -90,9 +90,9 @@ difference is √2 times as wide.
 
 There are eleven comparisons with sampled values, so a correct sampler fails with a nominal chance below 0.001.
 
-The files stay in [ReferenceValues/netmc](../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/README.md), beside the
-unit tests that read them, and not in `test/Fixtures`. They never change, so a run with the fixtures of a release would
-repeat the same check.
+The files stay in [ReferenceValues/netmc](../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/README.md),
+beside the unit tests that read them, and not in `test/Fixtures`. They never change, so a run with the fixtures of a
+release would repeat the same check.
 
 ## The school model
 

@@ -2,6 +2,10 @@
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
     <Description>Regression fits and inference for Axiotypic model specifications.</Description>
+    <!-- RS0026 and RS0027 let released overloads keep their optional parameters. The ones here were released in Axiotypic.Numerics.Regression
+         0.24.0, and the rules see them as new because the package has a new name. Remove this after the first release
+         of this package, which records them in PublicAPI.Shipped.txt. -->
+    <NoWarn>$(NoWarn);RS0026;RS0027</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />

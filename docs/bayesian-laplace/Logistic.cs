@@ -7,7 +7,6 @@ using Axiotypic.DataFrames;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Bayesian.Sampling;
 using Axiotypic.Statistics.Distributions;

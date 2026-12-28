@@ -9,9 +9,11 @@
   "packages": {
     "Axiotypic.Statistics.Bayesian": [
       "Axiotypic.Content",
-      "Axiotypic.Statistics.Modeling",
+      "Axiotypic.DataFrames",
       "Axiotypic.Numerics",
+      "Axiotypic.Statistics",
       "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling",
       "System.Numerics.Tensors"
     ],
     "Axiotypic.Statistics.Bayesian.FSharp": ["Axiotypic.Statistics.Bayesian", "FSharp.Core", "System.Numerics.Tensors"]
@@ -23,7 +25,13 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.Statistics.GaussianProcesses", "Axiotypic.Statistics.Modeling"]
+    "numerics": [
+      "Axiotypic.Numerics",
+      "Axiotypic.DataFrames",
+      "Axiotypic.Statistics",
+      "Axiotypic.Statistics.GaussianProcesses",
+      "Axiotypic.Statistics.Modeling"
+    ]
   },
 
   "fixtures": "test/Fixtures",
@@ -33,9 +41,11 @@
   // companion, so they show that it brings in the core.
   "commonGraph": [
     "Axiotypic.Statistics.Bayesian",
-    "Axiotypic.Statistics.Modeling",
-    "Axiotypic.Numerics",
+    "Axiotypic.Statistics",
     "Axiotypic.Statistics.GaussianProcesses",
+    "Axiotypic.Statistics.Modeling",
+    "Axiotypic.DataFrames",
+    "Axiotypic.Numerics",
     "Axiotypic.Collections",
     "Axiotypic.Content",
     "Axiotypic.Core",

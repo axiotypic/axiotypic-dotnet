@@ -160,7 +160,7 @@ Keep three safeguards.
    value, use [`ValidateForecasts`](../bayesian/samples/ForecastOrigins/README.md) to move the origin forward one
    period at a time as in [Forecasting][forecast]. Use [`ValidateForecastsAt`](../bayesian/samples/BatchForecasts/README.md)
    to replay recorded cutoffs. Score the next window jointly. Overlapping windows share outcomes, so the report
-   leaves the standard error unavailable. As in [Learning][learn], fit transformations inside each training split.
+   leaves the standard error unavailable. As in [MachineLearning][learn], fit transformations inside each training split.
    Also remove the held-out information from other responses and derived inputs.
 2. Use [`RefitFlagged`](../bayesian/samples/Refits/README.md) to check each training fit before replacing a warned
    score. Compare `Original` with `Score` and inspect each attempt's diagnostics. Rebuild learned transformations on

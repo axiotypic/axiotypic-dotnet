@@ -54,7 +54,7 @@ public sealed class PrecisionCalibrationTests
                     Assert.True(results[j].Failure is null, $"{label}, seed {seeds[j]} failed with {results[j].Failure}");
                 }
 
-                var (_, spread, averageError) = Statistics([.. results.Select(x => x.Estimate)]);
+                var (_, spread, averageError) = Moments([.. results.Select(x => x.Estimate)]);
                 var rms = Math.Sqrt(results.Average(x => x.MonteCarloStandardError * x.MonteCarloStandardError));
                 var message = $"{label}, seeds {seeds[0]} to {seeds[^1]}  RMS {rms}, spread {spread}, average error {averageError}";
                 TestContext.Current.TestOutputHelper?.WriteLine(message);

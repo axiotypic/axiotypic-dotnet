@@ -159,7 +159,7 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 * The number of stored entries must fit in one array, so there can be at most about 2.1 billion.
 * There are no products of two sparse matrices, sums, factorizations or solvers. There is no method that returns a dense
   copy, because one can need far more memory than the sparse matrix.
-* The regression models in Numerics take dense input. In Learning,
+* The regression models in Statistics take dense input. In MachineLearning,
   [sparse ridge regression](../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero) and
   [binary classifiers](../learning/src/Axiotypic.MachineLearning/README.md#predict-one-of-two-labels) accept a
   `SparseMatrix<double>`.

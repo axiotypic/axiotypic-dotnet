@@ -1,7 +1,7 @@
 # Correlated varying intercepts and slopes
 
-The [core graph and formula API](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models) work in C# and
-F#. F# also has a [computation expression](bayesian-fsharp-api.md). Draws can be
+The [core graph and formula API](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models) work
+in C# and F#. F# also has a [computation expression](bayesian-fsharp-api.md). Draws can be
 [saved and reloaded](../bayesian/Saved-draws.md).
 
 Use the [hierarchical formula](hierarchical-formulas.md#one-line-per-school) to declare a pair of coefficients that
@@ -255,8 +255,8 @@ The correlated model still has one more parameter and its prior.
 **Six observations.** Take β = `[0.25, 0.5]`, log scales `[log(0.5), log(0.25)]`, `t = log(4)`, `z₁ = [1, −1, 0]` and
 `z₂ = [−1, 0, 1]`. Then ρ = 0.6 and the covariance is 0.075. The joint log density, with all constants, binomial
 coefficients and Jacobians, is approximately `−23.741493988`. Its derivative with respect to *t* is approximately
-`−1.186602975`. The [C# tests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs) compare the density and all
-eleven derivatives with a separate scalar calculation.
+`−1.186602975`. The [C# tests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs) compare the
+density and all eleven derivatives with a separate scalar calculation.
 
 **Larger blocks.** The [extension to several slopes](multiple-varying-slopes.md) gives the general
 [LKJ Cholesky density](https://mc-stan.org/docs/functions-reference/correlation_matrix_distributions.html), its transform

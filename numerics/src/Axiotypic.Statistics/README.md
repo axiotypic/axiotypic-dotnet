@@ -1,0 +1,1366 @@
+# Axiotypic.Statistics
+
+Descriptive statistics, hypothesis tests, probability distributions, resampling and linear regression, for arrays,
+spans, tensor spans and series. `Stats` takes arrays, spans and tensor spans. `SeriesStatistics` takes series, and
+`Sequence` takes `IEnumerable<T>` inputs.
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error `AXNU0001`,
+because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The [installation
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app) shows how.
+
+`Stats` provides descriptive statistics, correlations and checked sums. Call them on the values or by name:
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+double[] before = [12.1, 11.4, 13.0, 12.6, 11.9];
+double[] after = [13.2, 12.0, 13.9, 13.1, 12.7];
+int[] counts = [1, 2];
+
+double mean = before.Mean();                              // 12.2
+double same = Stats.Mean(before);                         // 12.2
+double pearson = Stats.PearsonCorrelation(before, after); // 0.9410934867759008
+double kept = counts.Mean<int, double>();                 // 1.5
+int truncated = counts.Mean();                            // 1
+```
+
+```fsharp
+open System
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let before = [| 12.1; 11.4; 13.0; 12.6; 11.9 |]
+let mean = Stats.Mean<float>(ReadOnlySpan before) // 12.2
+```
+
+In C#, the first form works on an array, a `Span<T>`, a `ReadOnlySpan<T>` or a `ReadOnlyTensorSpan<T>`. For a `List<T>`,
+call `Sequence.Mean(list)`. In F#, call the methods by name and pass a `ReadOnlySpan`. The overloads of `Median` that take
+a comparer sort your values in place, so you can call them only by name.
+
+A method writes to a caller's span or returns a value. Median, quantiles, `Describe`, the correlation ratio and every
+correlation except Pearson's rent scratch buffers. Mode builds a frequency table, and the correlation ratio builds a
+table of groups. `SpanPrimitives` compares spans for element-wise equality by operator. For element-wise math over spans,
+call `TensorPrimitives` directly.
+
+`SeriesPrimitives` accepts series for those statistics. Its element-wise operations create a new series, keep the name
+and drop categories and value labels. To write into an existing buffer or to work in place, call `TensorPrimitives`
+with `AsSpan()` and `AsReadOnlySpan()`.
+
+## Statistics on integers
+
+Use `MeanAsDouble`, `VarianceAsDouble` and `PopulationVarianceAsDouble` to keep fractions. The same names work on
+series, on arrays and spans, and on sequences through `Sequence`.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+
+var x = Series.Wrap([1, 2]);
+double mean = x.MeanAsDouble();                     // 1.5
+double sample = x.VarianceAsDouble(mean);           // 0.5
+double population = x.PopulationVarianceAsDouble(); // 0.25
+double lower = x.Quantile<int, double>(0.25);       // 1.25
+double same = x.Variance<int, double>();            // 0.5
+int truncated = x.Mean();                           // 1
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let x = Series.Wrap [| 1; 2 |]
+let mean = x.MeanAsDouble()                           // 1.5
+let sample = x.VarianceAsDouble(System.Nullable mean) // 0.5
+let population = x.PopulationVarianceAsDouble()       // 0.25
+let lower = x.Quantile<int, float>(0.25)              // 1.25
+let same = x.Variance<int, float>()                   // 0.5
+let truncated = x.Mean<int>()                         // 1
+```
+
+| Statistic | Divisor or rule | NumPy | R |
+| --- | --- | --- | --- |
+| Sample variance | `n - 1` | `np.var(x, ddof=1)` | `var(x)` |
+| Population variance | `n` | `np.var(x, ddof=0)` | `mean((x - mean(x))^2)` |
+| Lower quartile | Linear interpolation | `np.quantile(x, 0.25, method="linear")` | `quantile(x, 0.25, type = 7)` |
+
+Omit the mean to have variance compute it. A supplied mean sets the center of the squared deviations. For these
+integers, `x.Mean()` truncates to 1, so passing it gives a sample variance of 1. The generic calls
+`x.Mean<int, double>()` and `x.Variance<int, double>()` also keep fractions, but the latter accepts only an integer
+center. For F# arrays with units, use `Measured.mean` and `Measured.variance` in `Axiotypic.Statistics.FSharp`.
+
+With LINQ in scope, `series.Sum()` still uses series arithmetic. For `[int.MaxValue, 1]` it wraps to `int.MinValue`.
+Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `OverflowException`. For
+`[1.0, double.NaN, 3.0]`, both series extrema return NaN. LINQ's `Max()` returns 3 and its `Min()` returns NaN.
+
+## Namespaces
+
+| Namespace | Contents |
+| --- | --- |
+| `Axiotypic.Statistics` | Summaries such as `Mean`, `Quantile` and `PearsonCorrelation`, [hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
+
+## Tensor spans
+
+A tensor span is a view of values that need not be next to each other, such as one column of a table. A series gives one
+with [`AsReadOnlyTensorSpan()`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#tensor-spans).
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
+
+var data = Series.Create([1d, 10d, 3d, 20d, 5d, 30d]);
+var x = data.AsReadOnlyTensorSpan([3], [2]); // 1, 3, 5
+var mean = x.Mean();                        // 3
+var fit = LinearRegression.Fit(data.AsReadOnlyTensorSpan([3, 2]));
+var output = new double[600];
+NormalDistribution.Standard.Sample(output.AsTensorSpan([100, 6]), new Philox(42));
+```
+
+- Statistics, correlations, t-tests, goodness of fit, Shapiro–Wilk, PIT values, statistical resampling and
+  `NaNumberPrimitives` take rank-one samples. Pass a `ReadOnlyTensorSpan<T>` for generic type inference. On a writable
+  view, call `view.AsReadOnlyTensorSpan()`. Contiguous samples use the span kernels directly. Strided samples
+  can use a pooled copy in logical order so that rounding, ties and missing-value rules stay the same.
+- `Quantiles` writes to a span or a rank-one tensor. A writable tensor passed to the in-place median
+  overload is sorted only at its logical positions. NA addition permits an exact input view as the destination.
+- `ChiSquaredTest.Independence` and `ContingencyTableStatistics` read a rank-two table. `LinearRegression.Fit` takes two
+  rank-one samples or a single tensor with one row per pair and columns X and Y, as returned by `points.ToTensorSpan()`.
+- `Fill` and distribution `Sample` write any rank in logical row-major order, with the last index changing
+  fastest. Skipped storage consumes no draws. Writable destinations must have distinct elements.
+
+## Mode and variance
+
+Mode requires at least one value. A missing value makes the mode missing too. For example, the mode of 1, 2, 2 and
+NaN is NaN. A missing value is one that the element type reports as `IsNaN`, which covers floating NaN and the NA of
+`NaInt<T>` and `NaFloat<T>`. `Mode` needs `INumberBase<T>`, which `NaValue<T>` lacks. Other values are compared with
+`EqualityComparer<T>.Default`. For tied final frequencies, the first value to reach that frequency wins. The result
+is converted only after the mode is chosen. The input is read at most once, stopping at the first missing value, and
+the count map uses memory proportional to its distinct values. Above 1,000 distinct values the map uses hash codes
+with random keys, so values chosen to share a hash code cannot make mode take quadratic time. That does not hold for
+`BigInteger` or a number type of your own, which keep their own hash codes.
+
+Sample variance requires at least two values and divides the sum of squared deviations by `n - 1`. Population variance
+requires at least one value and divides by `n`. Both use a supplied mean as the center, reuse available spans and
+materialize other input sequences once. Mean and variance use checked arithmetic, so choose an integer type wide enough
+for intermediate sums, differences and squares. IEEE NaN and infinity follow the arithmetic of the selected result type.
+
+A mean, variance or standard deviation with a `double`, `float`, `Half`, `BFloat16` or `Decimal32` result is computed in
+`double`. So is a mean or variance with the NA form of one. If every value is finite in `double`, so is the arithmetic
+mean, even when the sum overflows. A mean with a `Decimal32` result adds decimals, and integers of up to 64 bits, in
+`Decimal128` if a `double` would round them. For `double` values, with or without NA, the mean adds value i to running
+sum i mod 8. The eight sums combine in a fixed order. The values after the last whole block of eight are added from
+left to right in a sum of their own, which is added last. Variance and standard deviation add the squared deviations
+in the same way. The results have the same bits on every processor and for a span, series, tensor or sequence of the
+same values. Fewer than eight values, and other element types, add from left to right. Variance and standard deviation
+preserve differences between neighboring large integers, including when you supply the mean for variance. The variance
+itself can still overflow or round to zero. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or
+`Decimal32` result also accumulate in `double`.
+
+An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and checked sum then
+throw `OverflowException` with a message that says the input contains a missing value. A number outside the result
+type's range throws the same exception with its own overflow message. If an input has both faults, the message names the
+one reached first. Choose a result type such as `double` or `NaInt<T>` to get a missing result instead.
+
+## Floating-point summation
+
+The floating-point `SumChecked` overloads accept four `SummationCompensation` values.
+
+| Method | Evaluation |
+| --- | --- |
+| `None` | Tensor sum for a span of the result type. Otherwise left to right |
+| `Pairwise` | Adjacent equal-sized blocks merge into a binary tree. Remaining blocks combine largest first |
+| `KahanBabushka` | A running sum with Kahan's subtraction correction |
+| `KahanBabushkaNeumaier` | A running sum and Neumaier's correction for larger addends |
+
+The overloads without a method always add from left to right. For a span of the result type, `None` is faster but adds
+in another order, so its result can differ. The difference can be large if large values cancel.
+
+Compensated sums use the same order for span and sequence inputs. The streaming pairwise method retains at most
+64 partial sums. Empty inputs return zero. NaN propagates. A lone infinity keeps its sign, and opposite infinities
+produce NaN. An unknown method is rejected even for empty input.
+
+A subtotal can overflow even when the final sum fits. A sum from left to right then stays infinite, or becomes NaN if
+an infinity of the other sign follows. A tensor sum retries if it overflows. A pairwise sum keeps a second sum as it
+goes, so it can recover without reading the input twice. For `Decimal64` and `Decimal128`, the second sum counts whole
+multiples of the largest finite value separately. For the other built-in types it works at a smaller scale, which can
+round the smallest values to zero.
+
+## Quantiles
+
+`Quantile` takes one probability from 0 to 1. `Quantiles` takes several, or divides the data into equal
+intervals and returns the cut points. `QuantileMethod` names the nine methods of Hyndman and Fan as NumPy
+does. The default is `Linear`, which is also the default in NumPy and R.
+
+Positions outside the sample take its smallest or largest value. They are not extrapolated. A singleton
+repeats its value at each cut point. A missing value makes every quantile NaN. Name the result type for an
+integer or NA input, as in `series.Quantile<NaInt<int>, double>(0.9)`.
+
+`Stats.Quantiles` writes results in the order of the probabilities. The destination may overlap
+the sample or the probabilities. A shifted overlap with the probabilities needs a temporary copy.
+
+For a `double` midpoint between wide integers or decimals of opposite signs, `Median`, `Quantile` and `Describe`
+add the values before conversion. For example, `Stats.Median<long, double>([long.MinValue, long.MaxValue])` gives
+−0.5. Converting the two values first would give zero.
+
+## Skewness, kurtosis and Describe
+
+`Skewness` and `Kurtosis` are the sample forms, as `Variance` is. They need at least three and four values.
+`PopulationSkewness` and `PopulationKurtosis` are the uncorrected forms, which SciPy returns by default.
+Kurtosis is excess kurtosis, so a normal distribution has a kurtosis of zero. Data whose values are all the
+same has neither, and gives NaN.
+
+`Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A statistic
+that needs more values than the sample has is NaN. A missing value makes every statistic except the count NaN.
+`Console.WriteLine` shows the result as a table with a line for each statistic.
+
+## Shape of a sample
+
+These statistics are for figures and summaries. They are in `Axiotypic.Statistics`, and each accepts a span,
+a rank-one tensor or a series.
+
+| Call | Result |
+| --- | --- |
+| `EmpiricalDistribution.Create(sample)` | The share of the values at or below each point |
+| `SampleShape.QuantileDots(sample, count)` | Positions of dots that each stand for an equal share of the values |
+| `SampleShape.BinEdges(sample)` | Edges for the bins of a histogram |
+| `SampleShape.MedianAbsoluteDeviation(sample)` | The median distance of the values from their median |
+| `SampleShape.InterquartileRange(sample)` | The distance between the quantiles at 0.25 and 0.75 |
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] sample = [3, 1, 2, 3, 3];
+var distribution = EmpiricalDistribution.Create(sample);
+// Points: 1, 2, 3. Probabilities: 0.2, 0.4, 1.
+var share = distribution.CumulativeProbability(2.5);                       // 0.4
+var weighted = EmpiricalDistribution.Create([5, 1, 5], [1.0, 2.0, 1.0]);   // 0.5 at 1, and 1 at 5
+var dots = SampleShape.QuantileDots([4, 1, 3, 2], 4);                      // 1.375, 2.125, 2.875, 3.625
+var edges = SampleShape.BinEdges(sample);                                  // 0.5, 1.5, 2.5, 3.5
+
+double[] skewed = [1, 2, 3, 4, 100];
+var deviation = SampleShape.MedianAbsoluteDeviation(skewed);               // 1
+var likeSigma = SampleShape.MedianAbsoluteDeviation(skewed, matchNormal: true); // 1.4826
+var range = SampleShape.InterquartileRange(skewed);                        // 4 - 2 = 2
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let sample = [| 3.0; 1.0; 2.0; 3.0; 3.0 |]
+let distribution = EmpiricalDistribution.Create(ReadOnlySpan sample)
+let share = distribution.CumulativeProbability 2.5
+let dots = SampleShape.QuantileDots(ReadOnlySpan sample, 20)
+let edges = SampleShape.BinEdges(ReadOnlySpan sample)
+let likeSigma = SampleShape.MedianAbsoluteDeviation(ReadOnlySpan sample, matchNormal = true)
+let range = SampleShape.InterquartileRange(ReadOnlySpan sample, QuantileMethod.Weibull)
+```
+
+**Empirical distribution.** Equal values make one point with one larger step. Weights must be finite and nonnegative,
+with at least one positive weight. Only their ratios matter. A missing value throws an exception.
+
+**Quantile dots.** Dot `i` of `n`, counting from one, is the quantile at `(i - 1/2)/n`. With 20 dots, each stands for 5%
+of the values. To put each dot on a value of the sample, use `QuantileMethod.InvertedCdf`.
+
+**Bins.** The bins hold every value of the sample. In Plot, pass the edges to `Bins.Edges`. If all values are whole
+numbers with magnitude below 2⁵¹, the bins are one wide and centered on whole numbers. If this needs more than 1,000
+bins, the width increases to a larger whole number. Other samples get equally spaced edges following `bins="auto"` in
+NumPy 2.5, up to 1,000 bins. A missing or infinite value throws an exception.
+
+**Median absolute deviation.** It is not scaled unless you set `matchNormal`. The result then estimates the standard
+deviation of normal data. R's `mad` scales by default, by 1.4826. This uses the same factor with more digits.
+
+**Interquartile range.** The rule for the two quantiles is `Linear` unless you name another. R's `IQR` has the same
+default. A missing value makes this, the median absolute deviation and every dot NaN.
+
+## Density curves
+
+`KernelDensity.Estimate` turns a sample into a smooth curve that shows its shape. It replaces each value by a normal
+curve centered on it, and averages them. The area under the result is 1 to within 0.0001.
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] deviations = [0.2, 0.4, 0.5, 0.9, 1.1, 1.6, 2.5];
+var curve = KernelDensity.Estimate(deviations, new KernelDensityOptions { Lower = 0 });
+ReadOnlyMemory<double> x = curve.Points;   // 512 points from 0 to about 4.14
+ReadOnlyMemory<double> y = curve.Heights;
+var bandwidth = curve.Bandwidth;           // 0.4096
+var mode = curve.Mode;                     // 0.1975, the position of the highest peak
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let deviations = [| 0.2; 0.4; 0.5; 0.9; 1.1; 1.6; 2.5 |]
+let curve = KernelDensity.Estimate(ReadOnlySpan deviations, KernelDensityOptions(Lower = 0.0))
+let mode = curve.Mode // 0.1975
+```
+
+- **Limits.** Set `Lower` or `Upper` if the quantity has a limit, such as zero for a standard deviation. Without one, the
+  curve goes past the limit and shows values that cannot occur. With one, the part of each normal curve that would
+  fall outside is [reflected back inside](https://doi.org/10.1080/03610928508828965). The curve is then flat at the limit,
+  so it is less accurate there if the true density is steep.
+- **Bandwidth.** This is the standard deviation of each normal curve. A larger one gives a smoother result and hides
+  more detail. The default, `BandwidthRule.Silverman`, is equation 3.31 of
+  [Silverman (1986)](https://doi.org/10.1201/9781315140919), which R calls `nrd0`. `BandwidthRule.NormalReference` is best
+  for a normal population, and is wider.
+- **Separate peaks.** Those two rules choose a bandwidth that is too wide for them. `BandwidthRule.SheatherJones`, the
+  method of [Sheather and Jones (1991)](https://doi.org/10.1111/j.2517-6161.1991.tb01857.x), estimates how sharply the
+  density bends. For 1,000 values from two normal populations whose means are 8 standard deviations apart, the default
+  drew the highest peak 25% too low on average over 400 samples, and `SheatherJones` drew it less than 1% too low. For
+  a population with one peak the two were about as accurate, but the bandwidth of `SheatherJones` changed more from
+  sample to sample.
+- **Rounded values.** `SheatherJones` can follow the rounding if there are many values and few distinct ones. The curve
+  then has a peak at each of them. Use another rule for such a sample.
+- **Weights.** Pass them after the sample. A weight of 3 gives the same curve as three copies of the value. A rule
+  treats the total weight as the size of the sample, so it refuses weights that add up to less than 2. Multiply shares by
+  the number of independent values that the sample is worth.
+- **Cases without a curve.** A missing or infinite value gives a curve with no points, whose bandwidth and mode are NaN.
+  So do one value or equal values, unless you set `Bandwidth`. A value outside the limits throws.
+- **Points.** They are evenly spaced, unless a few extreme values make 512 points too few. The curve then leaves out the
+  long stretches without values, where its height is zero. Join the points with straight lines, and do not assume equal
+  steps.
+
+## Correlation
+
+Each of these methods measures how strongly two variables go together. Choose one by the question you have.
+
+| Question | Method | Range |
+| --- | --- | --- |
+| How close do the pairs lie to a straight line? | `PearsonCorrelation` | -1 to 1 |
+| How consistently does one number rise with the other? | `SpearmanCorrelation` or `KendallCorrelation` | -1 to 1 |
+| Are two numbers connected in any way, such as by a curve that falls and then rises? | `DistanceCorrelation` | 0 to 1 |
+| How strong is a connection of any kind, in samples of different sizes? | `BiasCorrectedSquaredDistanceCorrelation` | -1 to 1 |
+| How much does a number depend on the group it belongs to? | `CorrelationRatio` | 0 to 1 |
+| How much does a number depend on a yes or no answer? | `PearsonCorrelation`, with 1 for yes and 0 for no | -1 to 1 |
+| How does every column of a table vary with every other? | [`ColumnStatistics.CorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
+| How strong is the link between two columns after allowing for the others? | [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns) | -1 to 1 |
+| How close are two measurements of the same things to being equal? | [`ConcordanceCorrelation`](#agreement) | -1 to 1 |
+| How well do two or more raters agree? | [`ColumnStatistics.IntraclassCorrelation`](#agreement) | At most 1 |
+| How strongly do two sets of categories go together, from a table of counts? | [`ContingencyTableStatistics`](#tables-of-counts) | See its table |
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] hours = [1, 2, 2, 3];
+double[] scores = [1, 3, 2, 4];
+var kendall = Stats.KendallCorrelation(hours, scores); // 0.913
+
+// The curve y = x² falls and then rises.
+double[] x = [-1, 0, 1];
+double[] y = [1, 0, 1];
+var line = Stats.PearsonCorrelation(x, y);  // 0
+var any = Stats.DistanceCorrelation(x, y);  // 0.562
+
+string[] classes = ["a", "a", "b", "b"];
+double[] marks = [1, 2, 3, 4];
+var ratio = Stats.CorrelationRatio(classes, marks); // 0.894
+
+// Yes or no, as 1 or 0. Statistics books call this the point-biserial correlation.
+double[] passed = [0, 0, 1, 1];
+var pointBiserial = Stats.PearsonCorrelation(passed, marks); // 0.894
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let hours = Series.Create [| 1.0; 2.0; 2.0; 3.0 |]
+let scores = Series.Create [| 1.0; 3.0; 2.0; 4.0 |]
+let kendall = hours.KendallCorrelation<float> scores // 0.913
+
+let x = Series.Create [| -1.0; 0.0; 1.0 |]
+let y = Series.Create [| 1.0; 0.0; 1.0 |]
+let any = x.DistanceCorrelation<float> y // 0.562
+
+let classes = Series.Create [| "a"; "a"; "b"; "b" |]
+let marks = Series.Create [| 1.0; 2.0; 3.0; 4.0 |]
+let ratio = classes.CorrelationRatio<string, float> marks // 0.894
+```
+
+All need at least two pairs, and the bias-corrected one needs four. A missing value on either side gives NaN. So does
+a side whose numbers are all the same, except in the concordance correlation. That is then 0, or NaN if every number on
+both sides is the same. The bias-corrected one also gives NaN if all but the smallest and the largest are the same, as
+in `hours`. An infinite number gives NaN too, except in the Spearman and Kendall correlations, which use only the order.
+The groups of a correlation ratio are labels, even if they are written as numbers, so only a missing one gives NaN. To
+correlate two element types, name them and the result: `ages.PearsonCorrelation<int, double, double>(scores)`.
+
+**Spearman and Kendall.** Both use only the order of the values. Spearman is the Pearson correlation of the ranks,
+where equal values share the mean of their ranks. Kendall's tau-b counts pairs of observations that agree in order
+and subtracts the count that disagree. To account for ties, it divides by the geometric mean of two counts, the
+number of pairs with distinct x values and the number with distinct y values.
+
+**Distance correlation.** It asks whether pairs that are far apart in x are also far apart in y. It has no sign, so it
+does not say whether y rises or falls. In a small sample it is well above zero even for unrelated numbers. For 20
+pairs of unrelated normal numbers it averages about 0.37. The bias-corrected form estimates its square, and averages
+about zero for unrelated numbers in a sample of any size. That estimate can fall below zero by chance. Twice as many
+pairs take four times as long. `DistanceMetric.Correlation` is something else: one minus the Pearson correlation.
+
+**Correlation ratio.** This is η. Its square is the share of the variation in the numbers that lies between the means
+of the groups. The groups come first and the numbers second, and exchanging them gives a different answer. It has no
+sign, and with few numbers in each group it is well above zero even for unrelated ones. For two groups it is the size
+of the point-biserial correlation. If the series of groups has categories, their set decides which labels are one
+group. A set that ignores case makes one group of "A" and "a".
+
+**P-values.** None of these gives one. `PermutationTest.Pairings` does, for any of those that take two sequences of
+numbers. The default counts results that are extreme in either direction, which suits the Pearson, Spearman, Kendall
+and concordance correlations. For the distance correlations and the correlation ratio, only a large result shows a
+connection, so pass `AlternativeHypothesis.Greater`.
+
+If values repeat, rounding error can hide ties near zero, and the p-value is then too small. To prevent that, square a
+distance correlation or a correlation ratio and round the square to 13 decimal places. For the Pearson, concordance and
+bias-corrected correlations, round the result itself. Spearman and Kendall need neither. Results count as tied if
+they round to the same number. Rounding too coarsely can make the p-value too large, especially with outliers.
+If the means are far apart, all permutations can give concordance correlations that round to zero. Use Pearson
+correlation instead. It has the same unrounded permutation p-value because only the covariance changes.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Numerics.RandomNumbers;
+
+double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
+double[] effect = [1, 2, 2, 3, 5, 4, 6, 6];
+var test = PermutationTest.Pairings(dose, effect,
+    (a, b) => Math.Round(Math.Pow(Stats.DistanceCorrelation(a, b), 2), 13),
+    iterations: 50_000, rng: new Philox(1), alternative: AlternativeHypothesis.Greater);
+// The statistic is 0.916, the square of 0.957. The p-value is 0.0016, from all 40,320 orders of the effects.
+```
+
+### Every pair of columns
+
+`ColumnStatistics` measures every two columns of a table at once, and returns a `NumericMatrix<double>`. Each row is one
+observation, such as a person, and each column one thing you measured. Older children have larger feet and read better,
+so shoe size goes with reading. The partial correlation asks whether it still does among children of the same age.
+
+```csharp
+using Axiotypic.Statistics;
+using System.Numerics.Tensors;
+
+// One child in each row: age, shoe size and reading score.
+double[] children =
+[
+    6, 29, 10,
+    6, 31, 12,
+    7, 31, 17,
+    7, 32, 15,
+    8, 33, 19,
+    8, 32, 20,
+    9, 34, 26,
+    9, 35, 24,
+];
+var table = new ReadOnlyTensorSpan<double>(children, [8, 3]);
+
+var correlations = ColumnStatistics.CorrelationMatrix(table);
+var ranks = ColumnStatistics.CorrelationMatrix(table, CorrelationMethod.Spearman);
+var partial = ColumnStatistics.PartialCorrelationMatrix(table);
+var covariances = ColumnStatistics.CovarianceMatrix(table);
+
+// Columns count from zero, so shoe size is column 1 and reading is column 2.
+var together = correlations[1, 2]; // 0.904
+var allowingForAge = partial[1, 2]; // 0.027
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let columns: IReadOnlySeries<float>[] =
+    [| Series.Create [| 6.0; 6.0; 7.0; 7.0; 8.0; 8.0; 9.0; 9.0 |]
+       Series.Create [| 29.0; 31.0; 31.0; 32.0; 33.0; 32.0; 34.0; 35.0 |]
+       Series.Create [| 10.0; 12.0; 17.0; 15.0; 19.0; 20.0; 26.0; 24.0 |] |]
+
+let correlations = ColumnStatistics.CorrelationMatrix columns
+let partial = ColumnStatistics.PartialCorrelationMatrix columns
+
+let together = correlations[1, 2] // 0.904
+let allowingForAge = partial[1, 2] // 0.027
+```
+
+**Which one to use.** Use the Pearson form, the default, for links close to a straight line. Use the Spearman form for
+links that rise or fall in a curve, or if a few values lie far from the rest. A covariance is a correlation times the
+standard deviations of the two columns, so its size depends on their units. Other calculations need it, but a
+correlation is easier to read.
+
+**What a partial correlation allows for.** It allows for every other column, and only for a straight-line link with
+them. To allow for fewer, pass fewer columns. It cannot allow for something that the table leaves out, and it does not
+show that one column causes another. Do not include a column that the two you compare both affect, because that can
+create a link between unrelated columns.
+
+**Missing values and constant columns.** In a covariance or a correlation matrix, a missing value gives NaN only for
+its own column. Every partial correlation uses every column, so there one missing value makes them all NaN. Remove
+incomplete rows first. A column whose values are all the same has covariances of zero and correlations of NaN. In a
+partial correlation, this includes values that differ only by rounding, such as shares that add up to 1.
+
+**Columns that determine each other.** A total and its parts are an example, as are the same length in meters and in
+feet. If the others determine one of the two columns, nothing is left of it to compare, and the partial correlation is
+NaN. If the two still determine each other after allowing for the rest, it is -1 or 1. Repeating a column that you only
+allow for changes nothing. The table also needs more rows than columns. With only one or two more, partial correlations
+are often far from zero by chance.
+
+### Agreement
+
+A correlation of 1 does not mean that two measurements agree. A scale that always reads 1 kg too much has a Pearson
+correlation of 1 with a correct one. The measures of agreement ask whether the numbers themselves are the same.
+
+```csharp
+using Axiotypic.Statistics;
+using System.Numerics.Tensors;
+
+double[] scale = [1, 2, 3];
+double[] other = [2, 3, 4];
+var pearson = Stats.PearsonCorrelation(scale, other);         // 1
+var concordance = Stats.ConcordanceCorrelation(scale, other); // 0.571
+
+// Six people in the rows, each scored by the same four judges in the columns, from Shrout and Fleiss (1979).
+double[] scores =
+[
+    9, 2, 5, 8,
+    6, 1, 3, 2,
+    8, 4, 6, 8,
+    7, 1, 2, 6,
+    10, 5, 6, 9,
+    6, 2, 4, 7,
+];
+var table = new ReadOnlyTensorSpan<double>(scores, [6, 4]);
+var agreement = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.AgreementSingle);
+var consistency = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrelationForm.ConsistencySingle);
+// agreement.Value is 0.290 and consistency.Value is 0.715.
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+
+let scale = Series.Create [| 1.0; 2.0; 3.0 |]
+let other = Series.Create [| 2.0; 3.0; 4.0 |]
+let concordance = scale.ConcordanceCorrelation<float> other // 0.571
+
+let judges: IReadOnlySeries<float>[] =
+    [| Series.Create [| 9.0; 6.0; 8.0; 7.0; 10.0; 6.0 |]
+       Series.Create [| 2.0; 1.0; 4.0; 1.0; 5.0; 2.0 |]
+       Series.Create [| 5.0; 3.0; 6.0; 2.0; 6.0; 4.0 |]
+       Series.Create [| 8.0; 2.0; 8.0; 6.0; 9.0; 7.0 |] |]
+
+let agreement = ColumnStatistics.IntraclassCorrelation(judges, IntraclassCorrelationForm.AgreementSingle)
+// agreement.Value is 0.290.
+```
+
+**Concordance.** `ConcordanceCorrelation` is the measure of Lin (1989) for pairs of numbers. It is 1 only if the two
+numbers of every pair are equal. It is never further from zero than the Pearson correlation. The difference shows how
+much is lost because one reads higher than the other, or varies more. It divides by the number of pairs n, as Lin did. A
+program that divides by n - 1 gives 0.667 for this example.
+
+**Intraclass correlation.** `IntraclassCorrelation` takes any number of raters, or repeated measurements. It estimates
+the share of the variation in the scores that comes from the people scored, and not from the judges or from chance. You
+must choose one of six forms, because they answer different questions. For these scores they run from 0.17 to 0.91. The
+result names its form, so that you can report it.
+
+| Who scored? | Use the score of one rater | Use the mean of all the raters |
+| --- | --- | --- |
+| The same raters scored everyone, and a rater who scores higher throughout disagrees | `AgreementSingle`, or ICC(2,1): 0.29 | `AgreementAverage`, or ICC(2,k): 0.62 |
+| The same raters scored everyone, and a rater who scores higher throughout does not matter | `ConsistencySingle`, or ICC(3,1): 0.71 | `ConsistencyAverage`, or ICC(3,k): 0.91 |
+| Each person had different raters | `OneWaySingle`, or ICC(1,1): 0.17 | `OneWayAverage`, or ICC(1,k): 0.44 |
+
+Agreement matters if you compare a score with a fixed limit, such as a pass mark. Consistency is enough if you only rank
+people. `ConsistencyAverage` equals Cronbach's alpha, with one question of a test in each column.
+
+An intraclass correlation is low if the people are much alike, even if the raters differ little. It can fall below zero
+if the raters agree less than by chance. The average forms have no lower limit, and neither has `AgreementSingle` for
+only two people and two raters. `OneWayAverage` and `ConsistencyAverage` are negative infinity if every row has the same
+mean. A `double` does not hold fractions such as 0.1 exactly, so with those they can be a very large negative number
+instead.
+
+`AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive number there, even above
+1, and some programs report that. Every value counts, so one missing value gives NaN. Remove incomplete rows first.
+
+## Pairwise distances and hierarchical clustering
+
+Use a rank-two `ReadOnlyTensorSpan<T>` with one observation per row and one feature per column.
+The input can have padding or strided features. Distances and merge heights use double precision.
+
+```csharp
+using Axiotypic.Statistics;
+using System.Numerics.Tensors;
+
+double[] points = [0, 0,  0, 1,  8, 8,  8, 9];
+var rows = new ReadOnlyTensorSpan<double>(points, [4, 2]);
+double[] distances = Distances.Pairwise(rows);
+var tree = HierarchicalClustering.FromDistances(distances, LinkageMethod.Average);
+int[] labels = tree.CutByCount(2);    // [0, 0, 1, 1]
+int[] nearby = tree.CutByDistance(1); // [0, 0, 1, 1]
+var ward = HierarchicalClustering.Fit(rows, LinkageMethod.Ward);
+```
+
+`Distances.Between(x, y, metric)` takes two nonempty spans of equal length. Choose Euclidean (the default), squared
+Euclidean, Manhattan, Chebyshev, cosine or correlation distance. Cosine and correlation return one minus the cosine
+similarity or Pearson correlation respectively. A missing value makes the affected distances NaN. So does a zero vector
+for cosine or a constant vector for correlation.
+
+`Pairwise` returns the strict upper triangle in SciPy condensed order. For four rows the pairs are (0,1), (0,2), (0,3),
+(1,2), (1,3), (2,3). To reuse a buffer, pass a span of at least `Distances.CondensedLength(n)` doubles as the second
+argument. `Distances.Cross(x, y, destination)` writes an m-by-n row-major matrix for m rows of x and n rows of y.
+`ToSquare` expands condensed distances into a row-major matrix with a zero diagonal. `ToCondensed` checks symmetry and
+the diagonal before writing the upper triangle. The distance and matrix reduction APIs reject overlap between output and
+input elements before writing. Output can use padding between input rows.
+
+`Fit` takes at least two rows. `FromDistances` works on a copy of precomputed distances. All distances must be finite
+and nonnegative. Remove incomplete observations explicitly before clustering. Single and complete linkage use the
+minimum and maximum cross-cluster distance. Average gives equal weight to each observation, weighted gives equal
+weight to each child. Ward requires `Fit` with Euclidean distance, and its merge distance is the square root of twice
+the increase in the within-cluster sum of squares. The nearest-neighbor chain takes quadratic time and stores n(n
+− 1)/2 distances plus linear workspace.
+
+`tree.Merges[i]` records the two child IDs, distance and observation count for node n + i. IDs below n identify original
+rows. `tree.Leaves` lists row indices from left to right. When distances tie, the chain prefers the previous neighbor,
+then the first active slot. The higher slot holds the merged cluster. This gives repeatable results, though another
+implementation can resolve ties differently.
+
+Cuts return zero-based cluster labels in original row order, numbered from left to right.
+`CutByDistance` includes merges exactly at the threshold. `CutByCount(k)` keeps all ties at
+the cut height together and can return fewer than k clusters. For k ≥ n every row stays separate.
+
+## Tensor reductions
+
+`TensorStatistics` reduces one dimension of a tensor of any positive rank. It provides `SumChecked`,
+`Mean` and sample and population forms of variance, standard deviation, skewness and excess kurtosis.
+Each result follows the corresponding span kernel's missing-value and sample-size rules. The
+[guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Tensor-reductions.md) describes
+output shapes, precision and errors.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using System.Numerics.Tensors;
+
+int[] data = [1, 10, 2, 20, 3, 30, 4, 40, 5, 50, 6, 60];
+var samples = new ReadOnlyTensorSpan<int>(data, [2, 3, 2]);
+Span<double> means = stackalloc double[4];
+TensorStatistics.Mean(samples, 1, means); // [2, 20, 5, 50]
+```
+
+## Bootstrap, jackknife and permutation tests
+
+Supply a statistic that accepts read-only spans and returns a `double`. For randomized operations, pass a generator
+or a seed and worker count. To replay a run, use the same overload, seed and stream.
+
+```csharp
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Numerics.RandomNumbers;
+
+double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
+var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean,
+    iterations: 1_999, rng: new Pcg64Dxsm(811),
+    method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated);
+// The mean is 9. The 95% BCa interval is approximately [3.3333, 20.8044].
+var jackknife = Jackknife.Estimate(sample, Stats.Mean);
+```
+
+`Bootstrap.Replicates` draws with replacement. `ConfidenceInterval` returns the original estimate, standard
+error and limits. It defaults to a two-sided 95% percentile interval. Choose `Basic` for reflected quantiles or
+`BiasCorrectedAndAccelerated` (BCa) for a jackknife adjustment. Use `AlternativeHypothesis.Greater` for a lower bound
+and `Less` for an upper bound. BCa limits are NaN if the adjustment is undefined.
+
+With precomputed estimates, use `Bootstrap.ConfidenceIntervalFromReplicates(estimate, replicates)`.
+It keeps the input order intact and applies the same interval rules. For BCa also pass
+`jackknife` with one estimate per omitted observation. A nonfinite estimate or replicate makes
+the standard error and limits NaN. A nonfinite jackknife estimate invalidates the BCa limits.
+
+```csharp
+double[] before = [4, 9, 1, 5];
+double[] after = [2, 2, 1, 3];
+var change = PermutationTest.Paired(before, after,
+    (x, y) => Stats.Mean(x) - Stats.Mean(y),
+    iterations: 999, rng: new Philox(292)); // All 16 within-pair swaps.
+var association = PermutationTest.Pairings(before, after, Stats.PearsonCorrelation,
+    iterations: 999, rng: new Philox(292)); // All 24 matches with before held fixed.
+```
+
+Use `PermutationTest.TwoSample` for independent groups. Each permutation test enumerates all assignments when they fit
+the iteration budget and consumes no random words in that case. Otherwise it samples assignments with replacement and
+includes the observation in each tail count. Check `IsExact`, `Permutations` and `PValue` on the result.
+
+To use several processor cores, pass a seed and a number of workers in place of the generator. The result is the same
+for any number of workers if the statistic is deterministic. Calls can run concurrently, so the statistic must
+be safe to call from several threads.
+
+```csharp
+var median = Bootstrap.ConfidenceInterval(sample, x => x.Median(),
+    iterations: 1_999, seed: 811, maxDegreeOfParallelism: -1); // -1 means no limit.
+```
+
+```fsharp
+open System
+open Axiotypic.Statistics
+
+let sample = [| 3.; 1.; -5.; 3.; 12.; 2.; 9.; 17.; 39. |]
+let median =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> Stats.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1
+    )
+```
+
+See [when this helps and how to replay one replicate](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Statistical-resampling.md#use-several-processor-cores).
+
+## Distributions
+
+`NormalDistribution`, `StudentTDistribution`, `ChiSquaredDistribution` and `FDistribution` serve tests and confidence
+intervals. [More distributions](#uncertain-amounts) describe amounts, shares and spreads that are not known. All of them
+calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
+
+| Method | SciPy name | Result |
+| --- | --- | --- |
+| `Density(x)` | `pdf` | The probability density at `x` |
+| `CumulativeProbability(x)` | `cdf` | The probability of a value up to `x` |
+| `UpperProbability(x)` | `sf` | The probability of a value above `x` |
+| `Quantile(p)` | `ppf` | The value with probability `p` below it |
+| `UpperQuantile(p)` | `isf` | The value with probability `p` above it |
+| `LogDensity(x)` | `logpdf` | The natural logarithm of the density at `x` |
+| `ProbabilityBetween(a, b)` | | The probability of a value from `a` to `b` |
+| `GetInterval(level)` | `interval` | The range that holds a value with probability `level`, with the same probability on each side |
+| `Minimum`, `Maximum` | `support` | The limits of the values, which can be infinite |
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+
+var t = new StudentTDistribution(degreesOfFreedom: 24);
+var pValue = 2 * t.UpperProbability(Math.Abs(statistic)); // Two-sided.
+var critical = t.UpperQuantile(0.025);                    // 2.0639 for a 95% interval.
+```
+
+Use `UpperProbability` and `UpperQuantile` for small upper tails. Subtracting the cumulative probability from one
+loses digits and can give zero. A NaN value or quantile probability gives NaN. A probability outside [0, 1] throws
+`ArgumentOutOfRangeException`. A quantile can round to a support limit, to zero or to infinity, especially for an
+extreme scale or probability.
+
+`GetInterval` and `FromInterval` require a level strictly between 0 and 1. They throw `ArgumentOutOfRangeException`
+for any other level, including NaN.
+
+Compared with exact values, the largest relative error found for the normal distribution is about 1e-15. For the others
+it is about 2e-14 for probabilities from 1e-8 and at least one degree of freedom. It reaches 6e-13 for a probability of
+1e-300 or less than one degree of freedom. These checks go up to a million degrees of freedom, or 1e9 for t.
+
+`ProbabilityBetween` uses the smaller tails to avoid subtracting two numbers near one. Very close endpoints can still
+lose precision. For the exponential distribution it uses the interval width directly. In this normal example, subtracting
+the cumulative probabilities would give zero.
+
+```csharp
+var small = NormalDistribution.Standard.ProbabilityBetween(9, 10);  // 1.13e-19
+```
+
+```fsharp
+let small = NormalDistribution.Standard.ProbabilityBetween(9., 10.) // 1.13e-19
+```
+
+### Log densities
+
+The likelihood of independent values is the product of their densities. It says how well a distribution fits them. The
+product is often too small for a `double`, so add the logarithms instead:
+
+```csharp
+double[] changes = [0.1, -0.4, 0.7, 45];
+var normal = changes.Sum(NormalDistribution.Standard.LogDensity);                 // -1016.5
+var t = changes.Sum(new StudentTDistribution(degreesOfFreedom: 3).LogDensity);    // -17.4
+```
+
+```fsharp
+let changes = [| 0.1; -0.4; 0.7; 45. |]
+let normal = changes |> Array.sumBy NormalDistribution.Standard.LogDensity              // -1016.5
+let t = changes |> Array.sumBy (StudentTDistribution(degreesOfFreedom = 3.).LogDensity) // -17.4
+```
+
+The higher sum is the better fit. Here that is the t distribution, because it makes a value as far out as 45 much less
+unlikely. The sums can be compared because `LogDensity` includes every constant.
+
+Do not use `Math.Log(Density(x))`. The normal density at 45 is too small for a `double`, so `Density` gives zero, and the
+logarithm of zero makes the whole sum minus infinity. `LogDensity` is minus infinity only where the density is exactly
+zero, such as outside the limits of a triangular distribution, or where the logarithm itself is below the range of a
+`double`. It is infinite where the density is, such as at zero for a chi-squared distribution with one degree of freedom.
+
+Compared with exact values, the largest error found for the chi-squared, t, F and triangular distributions is 4e-15
+times one plus the size of the logarithm. The normal and log-normal distributions can lose more digits, because they add
+large logarithms that can nearly cancel. The largest error found for them is 2e-14 with a standard deviation and an
+amount from 1e-10 to 1e10. It is about 3e-13 near the smallest and the largest numbers that a `double` can hold. A
+log-normal `logStandardDeviation` below 1e-16 loses more digits. Below about 1e-40, the log density of an amount next to
+1 can be wrong.
+
+For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search of
+45,000 random cases found no error above 4e-15 times one plus the size of the logarithm, with a rate or a scale and a
+value from 1e-10 to 1e10. Outside that range the largest was 5e-14, because the logarithm of a very small or large scale
+can also nearly cancel the rest.
+
+### Uncertain amounts
+
+These distributions describe an amount that is not known yet, such as next year's cost, or what you believe about a
+number before you see the data.
+
+| Distribution | Use it for | Parameters |
+| --- | --- | --- |
+| `TriangularDistribution` | A low, a likely and a high estimate | `low`, `mode` and `high`, in rising order. The mode is the most likely value |
+| `NormalDistribution` | A value that is as likely to be above its mean as below it, and seldom far from it | `mean` and `standardDeviation` |
+| `StudentTDistribution` | The same, if values far from the center are more likely | `degreesOfFreedom`, and `location` and `scale`, which are 0 and 1 if you leave them out |
+| `LogNormalDistribution` | An amount that is always positive and can be far above its median | `logMean` and `logStandardDeviation`, the mean and standard deviation of the natural logarithm of the amount |
+| `GammaDistribution` | A positive amount that is less likely to be far above its median, such as a waiting time | `shape` and `rate`. The mean is the shape over the rate |
+| `ExponentialDistribution` | The wait for the next event when events occur independently at a constant average rate | `rate`, which is one over the mean |
+| `BetaDistribution` | A share or a probability, between 0 and 1 | `alpha` and `beta`. The mean is `alpha` over their sum |
+| `HalfNormalDistribution` | A spread or another size that is zero or more | `scale`. The size is below about twice the scale in 95% of cases |
+| `HalfStudentTDistribution` | The same, if large sizes are more likely. With one degree of freedom it is the half-Cauchy distribution | `degreesOfFreedom` and `scale` |
+
+The shapes of the gamma and beta distributions can be from 0.005 to 5e14. SciPy takes a scale for the gamma and
+exponential distributions, which is one over the rate. The scale of a t distribution is not its standard deviation.
+
+At a limit the density can be infinite. For a gamma distribution the density at 0 is infinite for a shape below 1, the
+rate for a shape of 1, and otherwise 0. For a beta distribution it is the same with `alpha`, and is `beta` for an `alpha`
+of 1. At 1 the two shapes swap.
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
+
+var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
+var expected = cost.Mean;                    // 110, which is above the most likely cost.
+var overBudget = cost.UpperProbability(120); // 0.257
+var ninetieth = cost.Quantile(0.9);          // 131.3
+double[] costs = cost.Sample(10_000, new Philox(seed: 42));
+```
+
+```fsharp
+open Axiotypic.Statistics.Distributions
+open Axiotypic.Numerics.RandomNumbers
+
+let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
+let expected = cost.Mean                    // 110, which is above the most likely cost.
+let overBudget = cost.UpperProbability 120. // 0.257
+let ninetieth = cost.Quantile 0.9           // 131.3
+let costs = cost.Sample(10_000, Philox(seed = 42))
+```
+
+You can look at a prior before you use it in a model. Here `Beta(2, 8)` is the prior for the rate of an event:
+
+```csharp
+var prior = new BetaDistribution(alpha: 2, beta: 8);
+var (low, high) = prior.GetInterval(0.9);     // 0.041 and 0.429
+var median = prior.Quantile(0.5);             // 0.180
+var overHalf = prior.UpperProbability(0.5);   // 0.020
+```
+
+```fsharp
+let prior = BetaDistribution(alpha = 2., beta = 8.)
+let struct (low, high) = prior.GetInterval 0.9 // 0.041 and 0.429
+let median = prior.Quantile 0.5                // 0.180
+let overHalf = prior.UpperProbability 0.5      // 0.020
+```
+
+The distributions in `Axiotypic.Statistics.Bayesian` can use different sampling methods, so the same seed can give
+different values there.
+
+No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
+pass, such as the limits of a 90% range, it understates the risk. The mode can equal either limit. The limits must be
+finite and differ, because an amount that is known has no density.
+
+The parameters of a log-normal distribution are not the mean and standard deviation of the amount.
+`FromMeanAndStandardDeviation` starts from those.
+
+```csharp
+var income = LogNormalDistribution.FromMeanAndStandardDeviation(mean: 200, standardDeviation: 50);
+var good = income.UpperProbability(250); // 0.152
+```
+
+```fsharp
+let income = LogNormalDistribution.FromMeanAndStandardDeviation(mean = 200., standardDeviation = 50.)
+let good = income.UpperProbability 250. // 0.152
+```
+
+#### From a range
+
+It is often easier to say that an amount is between two values in 90% of cases than to name its parameters.
+`FromInterval` finds the parameters. The normal, t, log-normal, gamma and beta distributions have it.
+
+```csharp
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+var demand = LogNormalDistribution.FromInterval(lower: 80, upper: 150, level: 0.9);
+var middle = demand.Quantile(0.5);                             // 109.5
+
+var wait = GammaDistribution.FromInterval(1, 8, 0.9);          // Shape 2.90 and rate 0.769.
+var share = BetaDistribution.FromInterval(0.1, 0.4, 0.9);      // Shapes 4.78 and 15.56.
+var change = StudentTDistribution.FromInterval(4, -5, 5, 0.9); // Four degrees of freedom.
+var (low, high) = wait.GetInterval(0.9);                       // 1 and 8.
+```
+
+```fsharp
+// The amount is between 80 and 150 in 90% of cases, with 5% below and 5% above.
+let demand = LogNormalDistribution.FromInterval(lower = 80., upper = 150., level = 0.9)
+let middle = demand.Quantile 0.5                                // 109.5
+
+let wait = GammaDistribution.FromInterval(1., 8., 0.9)          // Shape 2.90 and rate 0.769.
+let share = BetaDistribution.FromInterval(0.1, 0.4, 0.9)        // Shapes 4.78 and 15.56.
+let change = StudentTDistribution.FromInterval(4., -5., 5., 0.9) // Four degrees of freedom.
+let struct (low, high) = wait.GetInterval 0.9                   // 1 and 8.
+```
+
+- **The two sides are equal.** The probability that is left is always split in half. PreliZ's `maxent` splits it in
+  another way for a distribution that leans to one side, so its parameters differ.
+- **The range does not choose the distribution.** Between 1 and 8 in 90% of cases, a value above 15 has a probability of
+  0.4% for a log-normal distribution, 0.07% for a gamma and 0.00004% for a normal one. The normal distribution also gives
+  a value below zero 1.7%. Compare the parts that matter to you.
+- **A range can have no fit.** Ends that are very close together or far apart can need a gamma or beta shape out of
+  range. `FromInterval` then throws `ArgumentOutOfRangeException`.
+
+Of 9,000 random ranges for the log-normal, gamma and beta distributions, with levels from 0.01 to 0.999999, 318 had no
+fit. For the others, the largest relative difference between an end and what `GetInterval` gives back was 2e-13.
+
+#### Accuracy
+
+Triangular results are within about ten roundings of the exact value, a relative 1e-15, even in a small tail and for
+large values that are close together. The exception is a quantile close to zero when `low` is negative and `high` is
+positive. Its error can reach about 5e-16 of the larger limit.
+
+For the log-normal distribution these are measurements and not guarantees. A search of 50,000 random cases, half of them
+chosen to be hard, found no probability, density, mean, variance or standard deviation with a relative error above 1e-15
+for a `logStandardDeviation` of 1e-12 or more. Smaller spreads lose digits from about 1e-16. Below about 1e-40, an amount
+next to 1 can give a wrong probability, density or log density. The search covered probabilities down to 1e-300.
+
+A quantile gives back its probability, apart from the rounding of the quantile itself. In 16 million random cases the
+largest relative difference was 4e-13 for the log-normal distribution and 5e-16 for the triangular.
+
+For the gamma, exponential, beta, half-normal and half-t distributions, and t with a location and a scale, a search
+compared about 50,000 random cases with exact values. The shapes and degrees of freedom were up to 100,000. No
+probability or density had a relative error above 1e-12. None was above 2e-13 for probabilities from 1e-8 and at least one
+degree of freedom or a shape of a half. At large shapes even a small relative change in the rate or scale can cause a
+much larger relative change in a tail.
+
+### Counts
+
+`PoissonDistribution` describes a number of events in a fixed time, when they happen independently and at a constant
+average rate. Its mean can be any number from 0 to `int.MaxValue`. `BinomialDistribution` describes the number of
+successes in a fixed number of trials, when they are independent and each succeeds with the same probability. It takes
+what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A count is an `int`.
+
+| Method | SciPy name | Result |
+| --- | --- | --- |
+| `Probability(k)` | `pmf` | The probability of exactly `k` |
+| `LogProbability(k)` | `logpmf` | The natural logarithm of that probability |
+| `CumulativeProbability(k)` | `cdf` | The probability of `k` or less |
+| `UpperProbability(k)` | `sf` | The probability of more than `k` |
+| `Quantile(p)` | `ppf` | The smallest count whose `CumulativeProbability` is at least `p` |
+| `UpperQuantile(p)` | `isf` | The smallest count whose `UpperProbability` is at most `p` |
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
+
+var calls = new PoissonDistribution(mean: 6); // Calls in an hour.
+var ten = calls.Probability(10);              // 0.041
+var moreThanTen = calls.UpperProbability(10); // 0.043
+var tenOrMore = calls.UpperProbability(9);    // 0.084
+var enough = calls.UpperQuantile(0.01);       // 12, so more than 12 calls come in at most 1% of hours.
+int[] hours = calls.Sample(1000, new Philox(seed: 42));
+
+var faults = new BinomialDistribution(trials: 100, probability: 0.05); // Faulty parts in a box of 100.
+var tenOrMoreFaults = faults.UpperProbability(9);                      // 0.028
+var limit = faults.UpperQuantile(0.01);                                // 11, so at most 1% of boxes have more than 11.
+```
+
+```fsharp
+open Axiotypic.Statistics.Distributions
+open Axiotypic.Numerics.RandomNumbers
+
+let calls = PoissonDistribution(mean = 6.)  // Calls in an hour.
+let ten = calls.Probability 10              // 0.041
+let moreThanTen = calls.UpperProbability 10 // 0.043
+let tenOrMore = calls.UpperProbability 9    // 0.084
+let enough = calls.UpperQuantile 0.01       // 12, so more than 12 calls come in at most 1% of hours.
+let hours = calls.Sample(1000, Philox(seed = 42))
+
+let faults = BinomialDistribution(trials = 100, probability = 0.05) // Faulty parts in a box of 100.
+let tenOrMoreFaults = faults.UpperProbability 9                     // 0.028
+let limit = faults.UpperQuantile 0.01                               // 11, so at most 1% of boxes have more than 11.
+```
+
+For positive `k`, use `UpperProbability(k)` for more than `k` and `UpperProbability(k - 1)` for at least `k`.
+
+To compare how well distributions fit some counts, add up `LogProbability` for each, as with
+[log densities](#log-densities). It stays finite where the probability is too small for a `double`. It is minus infinity
+for a count that is not possible, such as one below zero.
+
+The quantile of 0 is 0, the smallest count. A Poisson count has no upper limit, so `Quantile(1)` and `UpperQuantile(0)`
+throw `OverflowException`, unless the mean is zero. So does a quantile above `int.MaxValue`, which only a mean near that
+limit has. For a binomial count, both are the number of trials, or 0 if no trial can succeed. A probability that is NaN
+or outside 0 to 1 throws `ArgumentOutOfRangeException`.
+
+`Sample` draws the same counts as `NextPoisson` or `NextBinomial` from the same source. It does not apply `Quantile` to
+a uniform draw.
+
+Compared with exact values, the largest relative error found is 2.5e-14 for probabilities from 1e-8, and 1.1e-12 for
+those down to 1e-300. The largest error found in a logarithm is 2e-15 times one plus its size.
+
+### Priors for correlation matrices
+
+`LkjCorrelationDistribution` is a prior for a correlation matrix, from Lewandowski, Kurowicka and Joe (2009). Its
+density is proportional to the determinant raised to the power η − 1. With η = 1 every correlation matrix is equally
+likely, and a larger η favors weaker correlations. It works with the lower Cholesky factor L of the matrix L Lᵀ.
+`CorrelationCholesky` converts between that factor and q(q − 1)/2 unconstrained numbers, where q is the order.
+
+```csharp
+using Axiotypic.Statistics.Distributions;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
+using System.Numerics.Tensors;
+
+var prior = new LkjCorrelationDistribution(order: 3, eta: 2);
+double[] t = [Math.Log(4), -Math.Log(9), Math.Log(4)];
+var factor = new TensorSpan<double>(new double[9], [3, 3]);
+CorrelationCholesky.Constrain(t, factor); // approximately [1, 0, 0], [0.6, 0.8, 0], [-0.8, 0.36, 0.48]
+double density = prior.LogDensityOfCoordinates(t); // approximately -7.2573
+prior.SampleFactor(new Pcg64Dxsm(seed: 12345), factor);
+CorrelationCholesky.Unconstrain(factor, t);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Statistics.Distributions
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Numerics.RandomNumbers
+
+let prior = LkjCorrelationDistribution(order = 3, eta = 2.)
+let t = [| log 4.; -(log 9.); log 4. |]
+let lower = Array.zeroCreate<float> 9
+let shape = [| 3n; 3n |]
+CorrelationCholesky.Constrain(t, TensorSpan<float>(lower, ReadOnlySpan shape))
+let density = prior.LogDensityOfCoordinates(t) // approximately -7.2573
+prior.SampleFactor(Pcg64Dxsm(12345UL), TensorSpan<float>(lower, ReadOnlySpan shape))
+CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan shape), t)
+```
+
+- **Coordinates.** Each is ln((1 + c) / (1 − c)) for a partial correlation c, one for each entry below the diagonal, row
+  by row. This is twice Stan's unconstrained coordinate. The partial correlation in row i and column j allows only for
+  the variables before j, unlike [`ColumnStatistics.PartialCorrelationMatrix`](#every-pair-of-columns), which allows for
+  all the others.
+- **Densities.** `LogDensityOfCoordinates` includes the whole change of variables, so use it alone when you sample the
+  unconstrained numbers. `LogDensityOfFactor` gives the log density of the entries below the diagonal. Both include the
+  normalization constant.
+- **Range.** A matrix can be too close to singular for a factor in double precision. `Constrain` and `SampleFactor` then
+  throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
+  below one.
+
+### Tables of counts
+
+If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
+measures how strongly the rows and the columns of that table go together.
+
+| What are the categories? | Method | Range |
+| --- | --- | --- |
+| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
+| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
+| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
+| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
+| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Statistics;
+
+// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
+var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
+var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
+var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
+
+// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
+var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
+var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
+var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics
+
+let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
+let phi = ContingencyTableStatistics.Phi returned // 0.333
+let information = ContingencyTableStatistics.MutualInformation returned // 0.057
+
+let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
+let strength = ContingencyTableStatistics.CramersV answers // 0.558
+let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
+```
+
+Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
+count gives NaN, and a negative one throws an exception.
+
+**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
+order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
+even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+
+**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
+Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
+of rows or columns, whichever is smaller. It is also above 0 in a small sample.
+
+**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
+they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
+for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
+likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
+a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
+exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
+zero first.
+
+## Hypothesis tests
+
+`TTest` and `ChiSquaredTest` accept spans, tensor spans and series of numbers and report results as `double`.
+`Independence` takes a `NumericMatrix<T>`, `ReadOnlyNumericMatrix<T>` or rank-two tensor span.
+
+| Method | SciPy name | Question |
+| --- | --- | --- |
+| `TTest.OneSample(sample, mean)` | `ttest_1samp` | Is the population's mean this value? |
+| `TTest.Paired(x, y)` | `ttest_rel` | Is the mean difference between pairs zero? |
+| `TTest.TwoSample(x, y)` | `ttest_ind` with `equal_var=False` | Do two populations have the same mean? |
+| `ChiSquaredTest.GoodnessOfFit(observed, expected)` | `chisquare` | Do counts fit a distribution? |
+| `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] treated = [10.2, 11.5, 9.8, 12.1, 10.9];
+double[] control = [8.9, 9.4, 10.1, 9.0];
+
+var result = TTest.TwoSample(treated, control);
+var p = result.PValue;                                // 0.0188
+var (lower, upper) = result.GetConfidenceInterval();  // 0.353 to 2.747, for the difference of 1.55.
+```
+
+`TwoSample` is Welch's test, which does not assume that the variances are equal. SciPy assumes it by default. For the
+same result, set `equalVariances: true`. Pass an `AlternativeHypothesis` for a one-sided test, and a `difference` to
+test for one other than zero.
+
+A missing or infinite value gives a p-value of NaN. With no sample spread, a nonzero difference from the
+tested value gives an infinite statistic. The p-value is zero, or one for a one-sided test in the opposite
+direction. If the difference is zero too, both the statistic and p-value are NaN.
+
+`Paired` and `TwoSample` keep the small differences between large integers and decimals, also if the two samples have
+different types. Their values can even be too large for a `double`, such as those of a `BigInteger`. The differences
+between them must fit in one. If only one sample has a number type of your own, convert it to the type of the other
+first, unless it is an integer type that converts to `BigInteger`.
+
+The chi-squared tests take counts. Without expected counts, `GoodnessOfFit` tests whether every category is equally
+likely. `Independence` applies Yates's correction to a table of two rows and two columns, as SciPy and R do, unless
+`continuityCorrection` is `false`. A row or column of zeros gives NaN, so leave it out. The p-values are
+approximations, so check `SmallestExpectedCount`. A common rule is that it should be at least five.
+When the total reaches 2⁵³ or a positive count is below 1e-145, `Independence` works in whole units to
+preserve differences that rounding the margins could erase. For `long` and `ulong` it stores only the row
+and column totals. Other types may need extra storage proportional to the number of cells.
+
+## Simple linear regression
+
+`LinearRegression.Fit(x, y)` fits a straight line by least squares, as SciPy's `linregress` does. Supply two spans
+or two series with one response in `y` for each predictor value in `x`. The element types can differ.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] x = [0, 1, 1, 3, 3, 4];
+double[] y = [1, 3, 5, 3, 4, 7];
+var fit = LinearRegression.Fit(x, y);
+var estimate = fit.Predict(3);                     // 4.75
+var (low, high) = fit.GetSlopeConfidenceInterval(); // −0.397 to 2.231
+var p = fit.PValue;                                // 0.125
+```
+
+The fit reports the slope and intercept, their standard errors, the residual standard deviation, Pearson's
+`Correlation` and `RSquared`. The t statistic and p-value test whether the slope is zero. Pass
+`AlternativeHypothesis.Greater` or `Less` for a one-sided test and slope interval. The intercept interval is
+always two-sided. Inference assumes independent normal errors of equal variance.
+
+The default fit needs at least two distinct predictor values. With only two pairs, the line is determined but
+there are no residual degrees of freedom, so the errors, test and intervals give NaN. A constant response gives
+a horizontal line and undefined correlation and slope test. Set `includeIntercept: false` to fit through zero.
+Then at least one predictor must be nonzero, the correlation and R² are uncentered, and the fixed intercept has
+no standard error or interval. Both fits require at least two pairs.
+
+For a nearly perfect fit, rounding the slope before computing the errors can turn a straight line into one
+with apparent scatter, or hide a small residual. These fits and those where scaling would lose a small value
+use exact integer sums and products before converting the results to `double`. This costs extra time and memory.
+The sums read integers, decimals and binary floating-point values exactly. They round a fractional number type of
+your own to `double` first, which can merge close values.
+
+Values such as those of a `BigInteger` or a `Decimal128` can be too large for a `double`. A fit with an intercept
+still works if the distances between them fit in one, and also uses exact sums. A line through zero needs the values
+themselves, so its slope and statistics are NaN.
+
+The exact sums of such values cannot read a number type of your own that holds fractions or does not convert to
+`BigInteger`. A straight line can then show a little scatter. The intercept is NaN if every value of a sample is too
+large for a `double`.
+
+If an estimate is itself too large for a `double`, it is infinite. The end of its confidence interval nearer zero is
+then NaN, because it may still fit, unless the standard error is too small to matter.
+
+## Multiple linear regression
+
+`MultipleLinearRegression.Fit` takes just the predictors and adds an intercept by default. Each row is one observation.
+A response can be a span or a rank-one tensor. Use `MultipleLinearRegression.FitPredictor` for prediction alone. It
+keeps the coefficients and scaling information and skips the per-observation diagnostics and coefficient covariance.
+
+```csharp
+using Axiotypic.Statistics;
+using System.Numerics.Tensors;
+
+double[] data = [0, 0, 1, 1, 2, 0, 3, 1, 4, 0, 5, 1];
+double[] response = [3, 4, 7, 9, 10, 12];
+var predictors = new ReadOnlyTensorSpan<double>(data, [6, 2]);
+var model = MultipleLinearRegression.Fit(predictors, response);
+double prediction = model.Predict([6, 1]);
+var firstSlope = model.GetCoefficientTest(1);
+var interval = firstSlope.GetConfidenceInterval();
+```
+
+An estimated intercept comes first in `Coefficients`, `StandardErrors` and the row-major `Covariance` matrix. `Slopes`
+follows the predictor order. With `includeIntercept: false`, index zero selects the first slope, and R² uses uncentered
+sums of squares. The model reports `RSquared`, `AdjustedRSquared`, `ResidualStandardDeviation`, `FStatistic` and
+`FProbability`. The F test considers all slopes jointly. Each two-sided t test considers one coefficient.
+
+If rounding could change the tests, `GetCoefficientTest` and `ApplyCovarianceFactor` throw `InvalidOperationException`,
+and the F statistic and its p-value are NaN. The columns of the design then nearly depend on each other, or the model fits
+the response exactly. A steep trend over a predictor far from zero, such as Unix time, keeps its tests, because the
+solver stores each coefficient as two numbers if one loses too many digits.
+[Least squares](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Least-squares.md) has the details.
+
+The QR solver and regression require a nonempty finite design with full numerical column rank and at least
+as many observations as coefficients. A saturated regression gives NaN for standard errors,
+tests and intervals. Inference assumes independent normal errors of equal variance.
+
+## Shapiro–Wilk test
+
+`ShapiroWilkTest.Normality(sample)` tests whether independent observations could come from a normal population.
+A small p-value is evidence against normality. The input span or series stays in its original order.
+
+```csharp
+using Axiotypic.Statistics;
+
+int[] sample = [0, 1, 1, 2, 0, 1, 2, 3, 1];
+var result = ShapiroWilkTest.Normality(sample);
+var w = result.Statistic; // 0.9035
+var p = result.PValue;    // 0.2729
+```
+
+At least three values are required. The p-value is exact for three values. Larger samples use Royston's
+approximation (AS R94). Above 5,000 observations the p-value can be unreliable. A constant sample gives NaN
+for both W and its probability because the sample has no spread.
+
+`LinearRegression.Fit` and `ShapiroWilkTest.Normality` calculate in `double`. A missing or infinite observation gives
+NaN for the estimated quantities. `LeastSquares` and `MultipleLinearRegression` throw `NumericsArgumentException` for
+one. Remove unwanted observations before calling any of them, keeping pairs together.
+
+## Tests of an even spread
+
+If a model predicts well, its probability integral transform (PIT) values spread evenly between 0 and 1. The PIT value of
+an observation is the probability that the model gave to a value at or below it. If the chains of a sampler agree, the
+ranks of each chain among all the draws spread evenly too. The two need different methods:
+
+| Values | Call | Allows for |
+| --- | --- | --- |
+| PIT values, including leave-one-out ones | `UniformityTest.PitValues` | Values where a high one makes others lower, but not values that rise and fall together |
+| Ranks of two or more chains or other samples | `RankBand` | Ranks that depend on each other between samples, but not draws that do within one |
+
+### PIT values
+
+```csharp
+using Axiotypic.Statistics;
+
+double[] pit = [0.42, 0.003, 0.88, 0.991, 0.17, 0.996, 0.65, 0.008];
+var test = UniformityTest.PitValues(pit);
+var p = test.PValue;                     // 0.0142
+var contributions = test.Contributions;  // -5.50, -3.04, -4.58, 21.44, -5.20, -3.66, -5.50, 28.46
+```
+
+```fsharp
+open Axiotypic.Statistics
+
+let test = UniformityTest.PitValues [| 0.42; 0.003; 0.88; 0.991; 0.17; 0.996; 0.65; 0.008 |]
+let p = test.PValue // 0.0142
+```
+
+A small p-value is evidence against an even spread. `Contributions` shows where the evidence comes from, and adds up to
+`Statistic`. Look first at the largest. A few large contributions can make the others negative, even for a value as
+unusual as 0.003 here.
+
+This is the POT-C test of [Tesso and Vehtari (2026)](https://arxiv.org/abs/2603.02928). Before you rely on it, know its
+limits:
+
+- **The p-value is approximate.** At a nominal 5%, the test rejected 6% to 7% of 10,000 good samples of each of the
+  sizes 20, 100 and 1,000.
+- **Some dependence makes it reject good models.** Leave-one-out values depend on each other. If a high value makes the
+  others lower, as when the rows of a group share an unknown mean, the test is cautious. It rejected less than 2% of such
+  samples. If the values rise and fall together, it rejects too often. With 100 values and a correlation of 0.05 between
+  every two, it rejected about 40% of good samples.
+- **The p-value is at most 0.5.** Compare it with a small level. A value near 0.5 is not strong support for the model.
+- **It finds predictions that are too narrow more easily than ones that are too wide.** With 20 values, it rejected 97%
+  of samples from a model with half the true spread, and 33% from one with twice the true spread.
+- **The values must be continuous.** For counts, choose a random point inside each step. A value of exactly 0 or 1 makes
+  the p-value almost 0.
+- **A share of simulated draws needs a correction.** Calculate PIT values from the distribution of the model where you
+  can. The share of S draws at or below an observation is 0 or 1 by chance about twice in S + 1 times. With 1,000
+  observations and 4,000 draws, the test then rejected about 40% of good samples. Pass a corrected share instead:
+
+```csharp
+// share holds the part of the 4,000 draws for each observation that is at or below it.
+var corrected = Array.ConvertAll(share, s => ((4_000 * s) + rng.NextDouble()) / 4_001);
+```
+
+### Ranks of several chains
+
+`RankBand.Create` simulates samples from a common distribution and estimates simultaneous limits for all their rank
+curves. The limits depend on the simulation settings and random draws. Reuse a band for quantities with the same
+number and size of samples. `Compare` ranks the draws and gives a curve for each sample.
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+
+var rng = new Philox(42);
+var band = RankBand.Create(sampleCount: 4, sampleSize: 250, rng); // targets 95% simultaneous coverage
+
+// 250 draws of the first chain, then 250 of the second, and so on. The third chain is out of place.
+var draws = new double[1_000];
+rng.Fill(draws.AsSpan());
+for (var i = 500; i < 750; i++)
+{
+    draws[i] += 0.3;
+}
+
+var curves = band.Compare(draws, rng);
+var agree = curves.AreInside;     // false
+var third = curves.GetCurve(2);   // its height at each of band.Points, between band.Lower and band.Upper if it agrees
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Statistics
+
+let rng = Philox 42
+let band = RankBand.Create(4, 250, rng)
+let draws = Array.init 1_000 (fun i -> rng.NextDouble() + (if i / 250 = 2 then 0.3 else 0.0))
+let curves = band.Compare(ReadOnlySpan draws, rng)
+let agree = curves.AreInside // false
+```
+
+- **The draws of a chain must be nearly independent.** Draws that resemble the ones before them make good chains leave the
+  band too often. Keep only every kth draw first.
+- **One chain that differs moves the ranks of the others.** In the example, all four curves leave the band. Compare the
+  curves to see which one goes the other way.
+- **Equal draws are put in a random order,** so that no chain is favored. This is what `Compare` needs the generator for.
+- **Do not use the band for leave-one-out PIT values.** It assumes that they are independent.
+
+This is the simulation method for several samples of
+[Säilynoja et al. (2022)](https://doi.org/10.1007/s11222-022-10090-6).

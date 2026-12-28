@@ -5,7 +5,6 @@
 
 using Axiotypic.Content;
 using Axiotypic.DataFrames;
-using Axiotypic.Statistics;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
 using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;

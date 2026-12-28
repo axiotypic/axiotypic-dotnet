@@ -183,7 +183,7 @@ for variant in original probe; do
   root="$tmp/$variant"
   mkdir -p "$root/$study"
   git archive e9f2a41232641aedc488768183704f39ed20f45b73831e151d6f1c45ef93c994 | tar -x -C "$root"
-  cp "$study"/*.cs "$root/$study/"
+  git archive b321a5d9 "$study" | tar -x -C "$root"
 done
 (cd "$tmp/probe" && git apply -) < "$study/probe.patch"
 for variant in original probe; do

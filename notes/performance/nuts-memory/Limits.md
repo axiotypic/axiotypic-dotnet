@@ -140,7 +140,7 @@ study=notes/performance/nuts-memory
 tmp=$(mktemp -d)
 git archive 6774d256 | tar -xf - -C "$tmp"
 mkdir -p "$tmp/$study"
-cp "$study"/*.cs "$tmp/$study/"
+git archive ad934b54 "$study" | tar -xf - -C "$tmp"
 (cd "$tmp" && git apply -) < "$study/bounded.patch"
 (cd "$tmp" && git apply -) < "$study/limits.patch"
 dotnet run --file "$tmp/$study/Compare.cs" -c Release -- limits "$tmp/limits.csv"

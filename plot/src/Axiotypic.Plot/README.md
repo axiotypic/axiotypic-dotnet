@@ -1,6 +1,6 @@
 # Axiotypic.Plot
 
-This library composes statistical figures from [Numerics][numerics] data. See the [paired
+This library composes statistical figures from [series and data frames][dataframes]. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
 Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Labels use one
@@ -1245,7 +1245,7 @@ Clipping rows to the axis limits during layout does not change `IsEmpty`.
 
 ## Take columns from a data frame
 
-A `Source` reads typed columns from a Numerics data frame. The axes take the names of the columns as their titles.
+A `Source` reads typed columns from a data frame. The axes take the names of the columns as their titles.
 
 ```csharp
 using Axiotypic.DataFrames;
@@ -1324,7 +1324,7 @@ let evenRows () =
 Plot draws with [Drawing][drawing] and measures labels with [Typography][typography]. F# callers can add
 [Axiotypic.Plot.FSharp][plot.fsharp]. C# callers need no F# runtime.
 
-[numerics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md
+[dataframes]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/BoxPlots
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
