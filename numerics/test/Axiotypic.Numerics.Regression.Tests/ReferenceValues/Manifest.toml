@@ -2,7 +2,7 @@
 
 julia_version = "1.13.5"
 manifest_format = "2.1"
-project_hash = "762d14fe27885298c08a837eea4e774629bd999b"
+project_hash = "11bff95ca126c019be716b753af843953858e0ce"
 
 [[deps.Accessors]]
 deps = ["CompositionsBase", "ConstructionBase", "Dates", "InverseFunctions", "MacroTools"]
@@ -559,6 +559,13 @@ git-tree-sha1 = "f03534c3eac104bfc51763c8712b60235f61ad0d"
 registries = "General"
 uuid = "7e9fb7ac-9f67-43bf-b2c8-96ba0796cbb6"
 version = "0.2.5"
+
+[[deps.MixedModelsSmallSample]]
+deps = ["Distributions", "LinearAlgebra", "Markdown", "MixedModels", "StatsAPI", "StatsBase"]
+git-tree-sha1 = "5cd526c2670f629eb1a100894e26727945b1d463"
+registries = "General"
+uuid = "fb531da0-582c-4a62-80cc-836e12ba9c31"
+version = "0.1.0"
 
 [[deps.Mmap]]
 uuid = "a63ad114-7e13-5084-954f-fe012c677804"

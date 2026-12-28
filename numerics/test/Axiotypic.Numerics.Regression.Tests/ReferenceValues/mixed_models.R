@@ -86,20 +86,24 @@ fits <- c(fits, list(
 suppressPackageStartupMessages(library(lmerTest))
 library(pbkrtest)
 
-# Test that the intercept plus 0.7 slopes is 3.
-single_test <- function(fit, ddf) {
-  test <- contest1D(fit, c(1, 0.7), rhs = 3, ddf = ddf, confint = TRUE)
+# Test one combination of the coefficients. The default is that the intercept plus 0.7 slopes is 3.
+single_test <- function(fit, ddf, weights = c(1, 0.7), value = 3) {
+  test <- contest1D(fit, weights, rhs = value, ddf = ddf, confint = TRUE)
   list(estimate = test[["Estimate"]], standardError = test[["Std. Error"]], degreesOfFreedom = test[["df"]],
        statistic = test[["t value"]], pValue = test[["Pr(>|t|)"]], lower = test[["lower"]], upper = test[["upper"]])
 }
 
+satterthwaite_joint <- function(fit, restrictions, values) {
+  test <- contestMD(fit, restrictions, rhs = values)
+  list(degreesOfFreedom = test[["DenDF"]], statistic = test[["F value"]], pValue = test[["Pr(>F)"]])
+}
+
 satterthwaite_case <- function(name, fit) {
-  # Test that the intercept is 3 and the slope is 0.3.
-  joint <- contestMD(fit, diag(2), rhs = c(3, 0.3))
   list(
     name = name,
     single = single_test(fit, "Satterthwaite"),
-    joint = list(degreesOfFreedom = joint[["DenDF"]], statistic = joint[["F value"]], pValue = joint[["Pr(>F)"]]),
+    # Test that the intercept is 3 and the slope is 0.3.
+    joint = satterthwaite_joint(fit, diag(2), c(3, 0.3)),
     slopeDegreesOfFreedom = coef(summary(fit))["x", "df"]
   )
 }
@@ -127,19 +131,47 @@ reader <- factor((3 * g + i + i %/% 4) %% 5)
 z <- sin(i * 0.83)
 score <- y + 0.6 * z + c(-1, 0.5, -0.2, 1.3, -0.6)[reader]
 crossed <- lmer(score ~ x + z + offset(shift) + (1 + x | school) + (1 | reader), control = linear)
+pair <- rbind(c(1, 0.5, 0), c(0, -1, 1))
+truth <- c(3, 0.3, 0.6)
 crossed_case <- list(
   name = "kenwardRogerCrossed",
   covariance = as.matrix(vcovAdj(crossed)),
-  partial = kenward_roger_joint(crossed, rbind(c(1, 0.5, 0), c(0, -1, 1)), c(3, 0.3, 0.6)),
-  full = kenward_roger_joint(crossed, diag(3), c(3, 0.3, 0.6))
+  partial = kenward_roger_joint(crossed, pair, truth),
+  full = kenward_roger_joint(crossed, diag(3), truth)
 )
+# KRmodcomp takes a value for each coefficient, and contestMD one for each restriction.
+crossed_satterthwaite <- list(
+  name = "satterthwaiteCrossed",
+  partial = satterthwaite_joint(crossed, pair, as.vector(pair %*% truth)),
+  full = satterthwaite_joint(crossed, diag(3), truth)
+)
+
+# Two sets of NIST measurements. Test the last coefficient against zero, and all of them together.
+nist_case <- function(name, dataset, model) {
+  case <- Find(function(case) case$name == dataset, nist)
+  fit <- lmer(model, data = as.data.frame(lapply(case$data, unlist)), control = linear)
+  size <- length(fixef(fit))
+  last <- as.numeric(seq_len(size) == size)
+  list(
+    name = name,
+    covariance = as.matrix(vcovAdj(fit)),
+    kenwardRoger = single_test(fit, "Kenward-Roger", last, 0),
+    kenwardRogerJoint = kenward_roger_joint(fit, diag(size), rep(0, size)),
+    satterthwaite = single_test(fit, "Satterthwaite", last, 0),
+    satterthwaiteJoint = satterthwaite_joint(fit, diag(size), rep(0, size))
+  )
+}
+nist <- jsonlite::read_json("gaussian_mixed.json")$cases
 
 inference <- list(
   satterthwaite_case("satterthwaiteCorrelatedReml", unbalanced),
   satterthwaite_case("satterthwaiteUncorrelatedMl", unbalanced_ml),
   kenward_roger_case("kenwardRogerCorrelated", unbalanced),
   kenward_roger_case("kenwardRogerUncorrelated", unbalanced_uncorrelated),
-  crossed_case
+  crossed_case,
+  crossed_satterthwaite,
+  nist_case("smallSampleCalibration", "calibration", value ~ 1 + (1 | year / half)),
+  nist_case("smallSampleProbes", "probes", value ~ run + (1 | wafer) + (1 | probe))
 )
 
 # Rounding moves the Satterthwaite degrees of freedom most. Every tolerance in the .NET tests is at least ten
