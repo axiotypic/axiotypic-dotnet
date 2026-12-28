@@ -92,10 +92,13 @@ internal static class ValueText
     /// The text of a value, which keeps its direction marks if .NET made it from a number or a date. The text of any other type
     /// can hold what somebody else wrote.
     /// </summary>
-    public static RichText Mark(object? value, string text) =>
+    public static RichText Mark(object? value, string text) => RichText.FromRuns(MarkRun(value, text));
+
+    /// <summary>The same as one run, which can be empty.</summary>
+    public static TextRun MarkRun(object? value, string text) =>
         value is { } && (IsNumber(value) || value is Complex or DateTime or DateOnly or TimeOnly or DateTimeOffset or TimeSpan)
-            ? RichText.FromRuns(TextRun.Formatted(text))
-            : text;
+            ? TextRun.Formatted(text)
+            : new(text);
 
     /// <summary>Whether dates have no form of their own here: in the invariant culture, or if the provider has only numbers.</summary>
     private static bool IsInvariant(IFormatProvider provider) =>

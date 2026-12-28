@@ -42,6 +42,6 @@ public sealed class LineWriter
             formatType == typeof(ICustomFormatter) ? this : CultureInfo.CurrentCulture.GetFormat(formatType);
 
         public string Format(string? format, object? arg, IFormatProvider? formatProvider) =>
-            DisplayText.In(encoding, DisplayText.Of(arg, format));
+            DisplayText.Of(ResultValue.Of(arg, format), encoding);
     }
 }

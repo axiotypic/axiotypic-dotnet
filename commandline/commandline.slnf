@@ -8,7 +8,8 @@
       "commandline/test/Axiotypic.CommandLine.TestProgram/Axiotypic.CommandLine.TestProgram.csproj",
       "commandline/test/Axiotypic.CommandLine.Tests/Axiotypic.CommandLine.Tests.csproj",
       "commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj",
-      "commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj"
+      "commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj",
+      "content/src/Axiotypic.Content/Axiotypic.Content.csproj"
     ]
   }
 }

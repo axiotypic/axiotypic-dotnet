@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'commandline/src/**'
+      - 'content/src/**'
       - 'sql/src/Axiotypic.Sql.Deployment*/**'
       - 'sql/test/Axiotypic.Sql.Deployment.Tests/**'
       - '.github/workflows/sql-server.yml'
