@@ -1300,9 +1300,9 @@ The calculation needs memory that grows with the square of the number of group e
 them. In each case the request throws `InvalidOperationException`.
 
 The implementation uses the linear covariance components of the Gaussian model and expected
-REML information. It projects the group design using the joint penalized system, avoiding an
-observation-by-observation covariance matrix. It supports diagonal and unstructured blocks
-and crossed groups. See [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
+REML information. It factors the penalized system of the group coordinates alone and then projects the population
+columns off the group effects. This avoids an observation-by-observation covariance matrix. It supports diagonal and
+unstructured blocks and crossed groups. See [Kenward and Roger (1997)](https://doi.org/10.2307/2533558) and
 [Halekoh and Højsgaard (2014)](https://doi.org/10.18637/jss.v059.i09).
 
 The [reference script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
@@ -1521,7 +1521,8 @@ which is more accurate.
 
 `GeneralizedLinearMixedModel.Fit` selects a sparse Cholesky factor when there are more observed group coordinates
 than population coefficients, and the dense factor otherwise. A group with an intercept and a slope contributes two
-coordinates. Override this choice to compare fits or account for the structure of a crossed design.
+coordinates. Override this choice to compare fits or account for the structure of a crossed design. With more than
+46,340 coordinates the dense matrix does not fit in an array, and the fit returns `NotConverged` with zero iterations.
 
 ```csharp
 var sparse = GeneralizedLinearMixedModel.Fit(spec, factorization: MixedModelFactorization.Sparse).GetFitOrThrow();
