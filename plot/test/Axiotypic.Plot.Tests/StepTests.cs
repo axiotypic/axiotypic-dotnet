@@ -62,14 +62,32 @@ public class StepTests
     [Fact]
     public void AFlatStepRemainsVisibleWhenItsPositionsCoincideOnThePage()
     {
-        var panel = Plots.Step([1, 2], [1, 1], StepPosition.End)
+        var panel = Plots.Step([0, 1, 2], [double.NaN, 1, 1], StepPosition.End)
             .WithX(Axis.Linear(new Range<double>(-1e30, 1e30)));
         var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1200, 800), new FixedTextMeasurer(),
             out var diagnostics, TestContext.Current.CancellationToken);
         Assert.NotNull(layout);
-        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, Assert.Single(diagnostics).Code);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("x", warning.Channel);
+        Assert.Equal(2, warning.Row);
         var line = Assert.Single(SvgFile.Read(layout.Picture).Lines);
         Assert.Equal(line[0], line[1]);
+    }
+
+    [Theory]
+    [InlineData(StepPosition.Start)]
+    [InlineData(StepPosition.End)]
+    public void PrecisionLossOnAJumpUsesTheOriginalRowAfterAGap(StepPosition position)
+    {
+        var panel = Plots.Step([0, 1, 2, 3], [1, double.NaN, 0, double.Epsilon], position);
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(1200, 800), new FixedTextMeasurer(),
+            out var diagnostics, TestContext.Current.CancellationToken);
+        Assert.NotNull(layout);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("y", warning.Channel);
+        Assert.Equal(3, warning.Row);
     }
 
     [Fact]
