@@ -34,6 +34,11 @@
     <Project Path="commandline/test/Axiotypic.Processes.TestProgram/Axiotypic.Processes.TestProgram.csproj" />
     <Project Path="commandline/test/Axiotypic.Processes.Tests/Axiotypic.Processes.Tests.csproj" />
   </Folder>
+  <Folder Name="/Content/">
+    <Project Path="content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <Project Path="content/test/Axiotypic.Content.FSharp.Tests/Axiotypic.Content.FSharp.Tests.fsproj" />
+    <Project Path="content/test/Axiotypic.Content.Tests/Axiotypic.Content.Tests.csproj" />
+  </Folder>
   <Folder Name="/Core/">
     <Project Path="core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <Project Path="core/test/Axiotypic.Core.Tests/Axiotypic.Core.Tests.csproj" />

@@ -1,0 +1,164 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+module Axiotypic.Content.FSharp.Tests.ContentTests
+
+open System
+open System.Collections.Immutable
+open System.Globalization
+open System.IO
+open Axiotypic.Content
+open Xunit
+
+/// The example in the design. It must compile as it is there.
+type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
+    interface IContentSource with
+        member _.ToContent options =
+            RichContent.Create(
+                HeadingBlock(1, drug),
+                ParagraphBlock(options.Format($"Mean {mean:F2}, 90%% interval {lower:F2} to {upper:F2}."))
+            )
+
+type Dose = { Drug: string; Mean: float }
+
+let private lines (text: string) = text.Split '\n'
+
+let private write (action: ContentWriter -> unit) =
+    use output = new StringWriter(NewLine = "\n")
+
+    do
+        use page = new TextContentWriter(output)
+        action page
+
+    lines (output.ToString())
+
+/// Runs a test as a machine set to German would.
+let private inGerman action =
+    let previous = CultureInfo.CurrentCulture
+    CultureInfo.CurrentCulture <- CultureInfo.GetCultureInfo "de-DE"
+
+    try
+        action ()
+    finally
+        CultureInfo.CurrentCulture <- previous
+
+[<Fact>]
+let ``The examples in the design give the same text in F# as in C#, on a machine set to German`` () =
+    inGerman (fun () ->
+        let mean, rows = 12.345, 1200
+
+        let written =
+            write (fun page ->
+                page.WriteHeading(1, "Dose study")
+                page.WriteFormat($"The mean response is {mean:F2} in {rows} rows.")
+                page.Write(DoseSummary("Aspirin", 12.345, 10.0, 14.5)))
+
+        Assert.Equal<string>(
+            [|
+                "Dose study"
+                "=========="
+                ""
+                "The mean response is 12.35 in 1200 rows."
+                ""
+                "Aspirin"
+                "-------"
+                ""
+                "Mean 12.35, 90% interval 10.00 to 14.50."
+                ""
+            |],
+            written
+        ))
+
+[<Fact>]
+let ``Each kind of value can be written without a cast`` () =
+    let code = RichText.Code "x"
+
+    let written =
+        write (fun page ->
+            page.WriteLine "text"
+            page.WriteLine 1.5
+            page.WriteLine(RichText.Strong "strong")
+            page.WriteLineFormat $"{code} is {DateOnly(2026, 12, 8)}"
+            page.WriteLine()
+            page.WriteBlock(ListBlock(ListKind.Numbered, "one", RichText.Emphasis "two")))
+
+    Assert.Equal<string>([| "text"; "1.5"; "strong"; "x is 2026-12-08"; ""; "1. one"; "2. two"; "" |], written)
+
+[<Fact>]
+let ``A table takes functions, and a copy adds a title and notes`` () =
+    let options = ContentOptions.Default
+
+    let table =
+        TableBlock.Create(
+            options,
+            [ struct ("a", 0.1 + 0.2); struct ("b", 1234567.8) ],
+            ContentColumn("Name", (fun (struct (name, _)) -> box name)),
+            ContentColumn("Value", (fun (struct (_, value)) -> box value))
+        )
+
+    let titled = TableBlock(table, Title = "Values", Notes = [| RichText.op_Implicit "Two rows." |].ToImmutableArray())
+
+    Assert.Equal<string>(
+        [|
+            "Values"
+            ""
+            "Name    Value"
+            "----  -------"
+            "a         0.3"
+            "b     1234568"
+            ""
+            "Two rows."
+            "Some numbers are rounded to 6 significant digits or to a whole number."
+            ""
+        |],
+        lines (TextContentWriter.Render titled)
+    )
+
+[<Fact>]
+let ``A formatter can add to the usual content of its value`` () =
+    let formatters =
+        ContentFormatters.Empty.With<DoseSummary>(fun summary options ->
+            RichContent.Create(HeadingBlock(1, "Study")).Add(options.GetContent(summary).Nest()))
+
+    let text = TextContentWriter.Render(DoseSummary("Aspirin", 1, 0, 2), ContentOptions(Formatters = formatters))
+
+    Assert.Equal<string>(
+        [| "Study"; "====="; ""; "Aspirin"; "-------"; ""; "Mean 1.00, 90% interval 0.00 to 2.00."; "" |],
+        lines text
+    )
+
+[<Fact>]
+let ``The output stays open unless the caller hands it over`` () =
+    let openStream = new MemoryStream()
+
+    do
+        use page = new TextContentWriter(new StreamWriter(openStream))
+        page.WriteLine "kept"
+
+    Assert.True openStream.CanWrite
+    Assert.True(openStream.Length > 0L)
+
+    let closedStream = new MemoryStream()
+
+    do
+        use page = new TextContentWriter(new StreamWriter(closedStream), CloseOutput = true)
+        page.WriteLine "closed"
+
+    Assert.False closedStream.CanWrite
+
+[<Fact>]
+let ``The table in the README compiles as it is there`` () =
+    let options = ContentOptions.Default
+    let doses = [ { Drug = "Aspirin"; Mean = 12.5 } ]
+
+    let table =
+        TableBlock.Create(
+            options,
+            doses,
+            ContentColumn("Drug", (fun dose -> box dose.Drug)),
+            ContentColumn("Mean", (fun dose -> box dose.Mean))
+        )
+
+    let written = write (fun page -> page.Write(TableBlock(table, Title = "Doses")))
+
+    Assert.Equal<string>([| "Doses"; ""; "Drug     Mean"; "-------  ----"; "Aspirin  12.5"; "" |], written)

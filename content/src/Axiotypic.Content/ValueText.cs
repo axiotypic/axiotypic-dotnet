@@ -1,0 +1,108 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Numerics;
+
+namespace Axiotypic.Content;
+
+/// <summary>Values as text, in the culture of the caller and never in the culture of the machine.</summary>
+internal static class ValueText
+{
+    /// <summary>From here up, a rounded number has an exponent, because so many digits are hard to read.</summary>
+    private const double FirstWithExponent = 1E15;
+
+    /// <summary>The text of a value that does not describe itself.</summary>
+    public static string Of(object? value, string? format, IFormatProvider provider) => value switch
+    {
+        null => "",
+        string text => text,
+        DateTime date when string.IsNullOrEmpty(format) => Date(date, provider, showsTime: date.TimeOfDay.Ticks > 0),
+        DateOnly date when string.IsNullOrEmpty(format) && IsInvariant(provider) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        TimeOnly time when string.IsNullOrEmpty(format) && IsInvariant(provider) => time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+        // The offset is part of the value, so the time stays even at midnight.
+        DateTimeOffset date when string.IsNullOrEmpty(format) && IsInvariant(provider) =>
+            date.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFF zzz", CultureInfo.InvariantCulture),
+        IFormattable formattable => formattable.ToString(format, Complete(provider)),
+        _ => value.ToString() ?? "",
+    };
+
+    /// <summary>
+    /// A date without a format. The invariant culture writes 8 December as 12/08/2026, which many readers take for 12 August, so
+    /// use the ISO form there.
+    /// </summary>
+    public static string Date(DateTime date, IFormatProvider provider, bool showsTime) =>
+        IsInvariant(provider)
+            ? date.ToString(showsTime ? "yyyy-MM-dd HH:mm:ss.FFFFFFF" : "yyyy-MM-dd", CultureInfo.InvariantCulture)
+            : date.ToString(showsTime ? "G" : "d", Complete(provider));
+
+    /// <summary>
+    /// A <see cref="double"/>, <see cref="float"/> or <see cref="Half"/> with a limited number of significant digits. No digit
+    /// before the decimal point is lost below 1E+15.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <param name="digits">The most significant digits, or <see langword="null"/> for all.</param>
+    /// <param name="provider">The culture.</param>
+    /// <param name="lostDigits">Whether the text stands for another number than the value.</param>
+    public static string Rounded(object value, int? digits, IFormatProvider provider, out bool lostDigits)
+    {
+        // The digits in the last place are the fewest that tell every number of the type from its neighbors.
+        var (exact, shortest, enough) = value switch
+        {
+            float number => (number, Read(number.ToString(CultureInfo.InvariantCulture)), 9),
+            Half number => ((double)number, Read(number.ToString(CultureInfo.InvariantCulture)), 5),
+            _ => ((double)value, (double)value, 17),
+        };
+
+        lostDigits = false;
+        var culture = Complete(provider);
+        if (digits < enough && double.IsFinite(exact))
+        {
+            // The format G would give 1E+06 for 999999.7. So write a whole number if it has this many digits already.
+            var size = Math.Abs(exact);
+            var format = size < FirstWithExponent && size >= Math.Pow(10, digits.Value - 1)
+                ? "F0" : string.Create(CultureInfo.InvariantCulture, $"E{digits - 1}");
+            var rounded = Read(exact.ToString(format, CultureInfo.InvariantCulture));
+            // Close to the largest number of all, rounding can give infinity. Such a number keeps its digits.
+            if (double.IsFinite(rounded))
+            {
+                lostDigits = value switch
+                {
+                    float number => (float)rounded != number,
+                    Half number => (Half)rounded != number,
+                    _ => rounded != exact,
+                };
+                var shown = lostDigits ? rounded : shortest;
+                // Without a format, .NET writes 1E+15 with all its zeros.
+                return Math.Abs(shown) >= FirstWithExponent ? shown.ToString(string.Create(CultureInfo.InvariantCulture, $"G{digits}"), culture) : shown.ToString(culture);
+            }
+        }
+
+        return shortest.ToString(culture);
+
+        static double Read(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Whether a value is a number, which goes to the end of its cell.</summary>
+    public static bool IsNumber(object value) => value
+        is sbyte or byte or short or ushort or int or uint or long or ulong or Int128 or UInt128 or nint or nuint
+        or Half or float or double or decimal or BigInteger or Decimal32 or Decimal64 or Decimal128;
+
+    /// <summary>Whether dates have no form of their own here: in the invariant culture, or if the provider has only numbers.</summary>
+    private static bool IsInvariant(IFormatProvider provider) =>
+        provider.GetFormat(typeof(DateTimeFormatInfo)) is not DateTimeFormatInfo dates
+        || (provider is CultureInfo { Name: "" } && dates.ShortDatePattern == DateTimeFormatInfo.InvariantInfo.ShortDatePattern)
+        || dates == DateTimeFormatInfo.InvariantInfo;
+
+    /// <summary>
+    /// .NET uses the culture of the machine for a kind of format that a provider lacks. Dates and numbers each need one, so fill
+    /// the gap with the invariant culture.
+    /// </summary>
+    private static IFormatProvider Complete(IFormatProvider provider) => provider is CultureInfo ? provider : new CompleteProvider(provider);
+
+    private sealed class CompleteProvider(IFormatProvider provider) : IFormatProvider
+    {
+        public object? GetFormat(Type? formatType) =>
+            provider.GetFormat(formatType) ?? CultureInfo.InvariantCulture.GetFormat(formatType);
+    }
+}

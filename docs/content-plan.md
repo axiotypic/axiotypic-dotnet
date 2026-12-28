@@ -3,8 +3,8 @@
 **Proposal.** Let a program write text, tables, figures and reports to a terminal, a Markdown file or an HTML page with
 the same calls. Each type describes its content once. Each writer turns that description into its own format.
 
-A new family, `content/`, holds one package, `Axiotypic.Content`. It needs no other package. The family table in the
-[README](../README.md#families) will list it when the first step lands.
+The family `content/` holds one package, [`Axiotypic.Content`](../content/src/Axiotypic.Content/README.md). It needs no
+other package.
 
 ## What a caller writes
 
@@ -181,9 +181,10 @@ public abstract class ContentWriter : IDisposable
 
 - **Text is escaped.** `Write("<b>")` shows `<b>` in every format. Only `RawBlock` writes markup.
 - **Line breaks are kept.** A single line break in Markdown or HTML joins two lines. So `WriteLine` ends a line with a
-  hard break, and `Write` does the same for each line break in its text. `WriteLine()` on an empty line starts a new
-  paragraph. A table or heading ends the open paragraph. A line break in a table cell, or in a value inside `$"..."`,
-  does not start a new line. A terminal shows it as `\n`, as CommandLine does today.
+  hard break, and `Write` does the same for each line break in a string. One inside a `RichText` is escaped, because the
+  text can hold values. `WriteLine()` on an empty line starts a new paragraph. A table or heading ends the open
+  paragraph. A line break in a table cell, or in a value inside `$"..."`, does not start a new line. A terminal shows it
+  as `\n`, as CommandLine does today.
 - **Values in `$"..."` use the culture of the options.** In C#, an [interpolated string handler][handler] receives each
   value. F# has none, and it rejects a method that has overloads for both `FormattableString` and a handler. So F# calls
   `WriteFormat`, and `Format` in place of `Text`. Give `Format` no overload that takes an `object`, because F# then
@@ -295,7 +296,8 @@ asks.
   every column.
 - **Digits.** Show at most six significant digits of a floating-point column, but never round away a digit before the
   decimal point. So 1234567.8 appears as `1234568`, not `1.23457E+06`. From 1E+15 up, use an exponent. Add a note if
-  rounding changed any value that is shown. `MaxDigits` changes the limit, and `null` removes it.
+  rounding changed any value that is shown. `MaxDigits` changes the limit, and `null` removes it. A number in a sentence
+  keeps all its digits unless the caller gives a format, because a sentence has no place for the note.
 - **Dates.** The invariant culture writes 8 December as `12/08/2026`, which many readers take for 12 August. With that
   culture and no format, write `2026-12-08`, and add the time as `09:00:00` if there is one. Any other culture uses its
   own form.
