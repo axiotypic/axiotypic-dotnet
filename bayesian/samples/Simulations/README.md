@@ -78,6 +78,40 @@ Rows keep the job, options, diagnostics and any failure reason. The report lists
 unavailable checks. They still contribute if their estimates are defined. An empty tutoring cell blocks both fits.
 A missing required result leaves the aggregate unresolved.
 
-Cancel with Ctrl+C to see which jobs stopped and which never started. To replay a failure, pass its original job
-alone to `Schedule.Run`. A retry gets its own attempt and denominator.
-See the [schedule tests](../../test/Axiotypic.Bayesian.Tests/Samples/SimulationScheduleTests.cs).
+Cancel with Ctrl+C to see which jobs stopped and which never started. A warning or incomplete row includes
+the arguments to replay that fit. Keep the original report alongside any follow-up.
+
+## Replay one fit or try a new stream
+
+Use the experiment size and **fit seed** together. Both plans start at seed 718000, but the full plan has
+more recovery datasets. Seed 718129 selects the first calibration dataset in the short plan and recovery
+dataset 32 in the full plan. Use the same version of the example for a replay.
+
+```shell
+dotnet run --file bayesian/samples/Simulations/Simulations.cs -c Release -- --replay short 718129
+dotnet fsi --exec bayesian/samples/Simulations/Simulations.fsx --replay short 718129
+```
+
+Each program rebuilds the schedule and fits only that candidate. Check the truth, counts, seeds, estimate and
+ranks. This case has two successes in four trials. One fit cannot establish coverage or calibration.
+
+For a warning from the full experiment, try `--replay full 728942`. This selects dataset 889 in the
+`IgnoreData` control. In the reference run, rank R-hat for the probability was about 1.011, just above
+the 1.01 limit. Compare the diagnostic with the original report before trying a new stream.
+
+Replace `--replay` with `--retry` to use the reserved second attempt on the **same data**. The example appends
+retry streams after all original jobs, so reserving a retry leaves earlier datasets, streams and slots unchanged.
+
+| Short plan | Data seed | Fit seed | Probability tie seed | Likelihood tie seed |
+| --- | ---: | ---: | ---: | ---: |
+| Original attempt | 718128 | 718129 | 718130 | 718131 |
+| Reserved retry | 718128 | 718536 | 718537 | 718538 |
+
+```shell
+dotnet run --file bayesian/samples/Simulations/Simulations.cs -c Release -- --retry short 718129
+dotnet fsi --exec bayesian/samples/Simulations/Simulations.fsx --replay short 718536
+```
+
+These two commands reproduce the same retry. The command line reserves one retry per original fit. Repeating
+the command selects that same attempt. A failed original stays in its own denominator, even when the retry
+succeeds. See the [schedule tests](../../test/Axiotypic.Bayesian.Tests/Samples/SimulationScheduleTests.cs).
