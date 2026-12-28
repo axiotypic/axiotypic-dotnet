@@ -15,7 +15,8 @@ public sealed class VaryingTests
         var gaussian = new RegressionSpec(design, Response.Gaussian([1d, 2, 3, 4]), Link.Identity).WithVarying(groups, design);
         var binomial = new RegressionSpec(design, Response.Bernoulli([0, 1, 1, 0]), Link.Logit).WithVarying(groups, design);
         var poisson = new RegressionSpec(design, Response.Poisson([2, 1, 1, 0]), Link.Log).WithVarying(groups, design);
-        Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.Fit(gaussian).GetFitOrThrow());
+        Assert.Throws<ArgumentException>(
+            () => GeneralizedLinearModel.Fit(gaussian, TestContext.Current.CancellationToken).GetFitOrThrow());
         Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitGaussian(gaussian).GetFitOrThrow());
         Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitBinomial(binomial).GetFitOrThrow());
         Assert.Throws<ArgumentException>(() => GeneralizedLinearModel.FitPoisson(poisson).GetFitOrThrow());

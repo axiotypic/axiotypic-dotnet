@@ -1251,6 +1251,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `study` | The name of the study and of its version of the data, the number of rows, and the fingerprints. `observedCellFingerprint` is present only if the plan has a grid. |
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
+| `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
 | `environment` | The program that made the record: the version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor, and the size in bits of the widest vector that .NET used, or 0 for none. |
 | `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked` or `streamOverlap`, because any other issue blocks the study. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
@@ -1288,6 +1289,8 @@ is what the check compares with a grid.
   environment. The reader accepts any text that is not blank and any number of bits from 0, because a later system can
   have a new name. It does not compare the environment with its own. A record that is loaded and saved again keeps it. No
   field has the name of a computer or a person, or a path.
+- **A replay does not name the run that it repeats.** That run had the same plan, study, version, rows, seed and grid, so
+  the file has what a new check needs. A replay of a replication keeps its `parent`.
 
 ### A run that replicates another
 

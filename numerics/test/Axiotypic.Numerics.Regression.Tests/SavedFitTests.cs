@@ -16,6 +16,8 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed class SavedFitTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private const string Schema =
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[""" +
         """{"name":"x","kind":"continuous","type":"float64","center":0,"divisor":1}],"terms":[[0]],"columns":["Intercept","x"]}""";
@@ -157,7 +159,8 @@ public sealed class SavedFitTests
     {
         // The slope is zero, and its standard error is about 6e319.
         var flat = GeneralizedLinearModel.Fit(new RegressionSpec(
-            new DesignMatrixBuilder().Continuous("x", [1e-320, -1e-320, 1e-320, -1e-320]).Build(), Response.Gaussian([1d, 1, -1, -1]), Link.Identity)).GetFitOrThrow();
+            new DesignMatrixBuilder().Continuous("x", [1e-320, -1e-320, 1e-320, -1e-320]).Build(),
+                Response.Gaussian([1d, 1, -1, -1]), Link.Identity), Token).GetFitOrThrow();
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var fit in FitExamples.All.Values.Select(create => create()).Append(flat))
         {
@@ -200,7 +203,7 @@ public sealed class SavedFitTests
     {
         var fit = FitExamples.All[example]();
         var spec = fit.Specification;
-        var reduced = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("x"))).GetFitOrThrow();
+        var reduced = GeneralizedLinearModel.Fit(spec.Without(spec.Design.Schema.Term("x")), Token).GetFitOrThrow();
         var loaded = Load<RegressionFit>(Save(fit));
         var small = Load<RegressionFit>(Save(reduced));
         Assert.Equal((true, true, false, false),
@@ -298,7 +301,8 @@ public sealed class SavedFitTests
         var k = Series.Create(["a", "b", "a", "b"], name: "k",
             categories: CategorySet.Create(new HashSet<string>(keys, StringComparer.InvariantCulture)));
         var fit = GeneralizedLinearModel.Fit(new RegressionSpec(
-            new DesignMatrixBuilder().Intercept().Categorical(k, Coding.Treatment("a")).Build(), Response.Gaussian([1d, 2, 4, 3]), Link.Identity)).GetFitOrThrow();
+            new DesignMatrixBuilder().Intercept().Categorical(k, Coding.Treatment("a")).Build(),
+                Response.Gaussian([1d, 2, 4, 3]), Link.Identity), Token).GetFitOrThrow();
         AssertRejected("UnsupportedComparer", fit, null);
         var gaussian = FitExamples.All["gaussian"]();
         AssertRejected("LimitExceeded", gaussian, new() { MaxColumns = 2 });
@@ -323,7 +327,7 @@ public sealed class SavedFitTests
         double[] x = [0.123456789, 1.987654321, -2.192837465, 3.564738291, 4.918273645, -5.283746519];
         double[] y = [1.314159265, 0.271828183, 2.141421356, -7.173205081, 5.223606798, -6.264575131];
         var spec = new RegressionSpec(new DesignMatrixBuilder().Intercept().Continuous("x", x).Build(), Response.Gaussian(y), Link.Identity);
-        var bytes = Save(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
+        var bytes = Save(GeneralizedLinearModel.Fit(spec, Token).GetFitOrThrow());
         foreach (var value in x.Concat(y))
         {
             Assert.Equal(-1, bytes.AsSpan().IndexOf(BitConverter.GetBytes(value)));
@@ -332,7 +336,8 @@ public sealed class SavedFitTests
 
         // Values that lie close together are measured from the one nearest zero, as the documentation says.
         var close = GeneralizedLinearModel.Fit(new RegressionSpec(
-            new DesignMatrixBuilder().Intercept().Continuous("x", [2001d, 2003, 2002, 2007]).Build(), Response.Gaussian([101d, 103, 102, 104]), Link.Identity)).GetFitOrThrow();
+            new DesignMatrixBuilder().Intercept().Continuous("x", [2001d, 2003, 2002, 2007]).Build(),
+                Response.Gaussian([101d, 103, 102, 104]), Link.Identity), Token).GetFitOrThrow();
         using var manifest = JsonDocument.Parse(Content(Save(close)));
         var solver = manifest.RootElement.GetProperty("solver");
         Assert.Equal(101, Math.ScaleB(solver.GetProperty("responseOrigin").GetDouble(), solver.GetProperty("responseExponent").GetInt32()));
@@ -465,7 +470,8 @@ public sealed class SavedFitTests
         int[] keys = [.. Enumerable.Range(0, Columns)];
         var design = new DesignMatrixBuilder().Categorical<int>("k", [.. keys, .. keys], keys, Coding.Indicators()).Build();
         double[] response = [.. keys.Select(_ => 1.5e154), .. keys.Select(_ => -1.5e154)];
-        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian(response), Link.Identity)).GetFitOrThrow();
+        var fit = GeneralizedLinearModel.Fit(
+            new RegressionSpec(design, Response.Gaussian(response), Link.Identity), Token).GetFitOrThrow();
         for (var i = 0; i < Columns; i++)
         {
             Assert.Equal(double.PositiveInfinity, fit.Covariance[i, i]);
@@ -542,7 +548,7 @@ public sealed class SavedFitTests
         int[] response = [.. Enumerable.Repeat(1, Columns), 2];
         var spec = new RegressionSpec(design, link == Link.Log ? Response.Poisson(response)
             : Response.Gaussian([.. response.Select(value => (double)value)]), link);
-        var bytes = Save(GeneralizedLinearModel.Fit(spec).GetFitOrThrow());
+        var bytes = Save(GeneralizedLinearModel.Fit(spec, Token).GetFitOrThrow());
 
         // The file holds the covariance and its factor, and the check of one against the other scales a copy of each.
         var allocated = AllocationCounter.Allocated(() => Load<RegressionFit>(bytes));

@@ -14,6 +14,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | [`EstimatesAndRanges`](samples/EstimatesAndRanges/) | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | [`BandWithAMissingBound`](samples/BandWithAMissingBound/) | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
 | [`IndependentPanels`](samples/IndependentPanels/) | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |
+| [`SharedPanels`](samples/SharedPanels/) | `sharedGrid` | Common axes and one legend for two sensors | [Text](test/Axiotypic.Plot.Tests/ExpectedText/shared-grid.txt) |
 | [`DecimalSecondsAndLargeIntegers`](samples/DecimalSecondsAndLargeIntegers/) | `precise`, `readPositions` | Map page positions back to neighbors at 2⁵³ on a reversed axis and to a decimal midpoint | [Text](test/Axiotypic.Plot.Tests/ExpectedText/precise.txt) |
 | [`MaskAndOption`](samples/MaskAndOption/) | `gap` | A missing row breaks a line in two | [Text](test/Axiotypic.Plot.Tests/ExpectedText/gap.txt) |
 | [`RecordSelectorsKeepOnlyCompletePairs`](samples/RecordSelectorsKeepOnlyCompletePairs/) | `records` | Missing coordinates in different rows leave only rows 0 and 3 | [Text](test/Axiotypic.Plot.Tests/ExpectedText/records.txt) |

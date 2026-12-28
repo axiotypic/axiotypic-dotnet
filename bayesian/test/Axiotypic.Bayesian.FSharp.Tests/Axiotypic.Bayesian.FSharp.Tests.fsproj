@@ -14,6 +14,7 @@
     <Compile Include="ReferencePopulationTests.fs" />
     <Compile Include="SensitivityTests.fs" />
     <Compile Include="QuantityTests.fs" />
+    <Compile Include="RefitTests.fs" />
     <Compile Include="ReplicationTests.fs" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/replication.csv"
              Link="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />

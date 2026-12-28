@@ -68,7 +68,8 @@ public sealed class RealDataTests
         var entry = ReferenceFile.Find(s_cases, name);
         Assert.Equal(terms, Strings(entry.GetProperty("terms")));
 
-        var fit = GeneralizedLinearModel.Fit(model(entry.GetProperty("data"))).GetFitOrThrow();
+        var fit = GeneralizedLinearModel.Fit(model(entry.GetProperty("data")),
+            TestContext.Current.CancellationToken).GetFitOrThrow();
         Assert.Equal(observations, fit.ObservationCount);
         Assert.Equal(terms.Length, fit.Rank);
 

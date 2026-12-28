@@ -65,7 +65,7 @@ public sealed partial class Model
             values[i] = supports[i].Values(coordinate);
             var (target, density) = ordered[i].PriorTerms(coordinate, values[i]);
             densities[i] = density;
-            AddFactor(target);
+            AddPrior(target);
         }
 
         // Score the whole named block on its declared scales, without the sampler Jacobians.

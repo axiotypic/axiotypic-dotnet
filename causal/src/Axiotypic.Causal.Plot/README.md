@@ -94,6 +94,57 @@ The summary includes IDs even when you use other labels. In summaries and layout
 `\\`. Control characters, line separators, direction controls and unpaired surrogates appear as Unicode escapes,
 such as `\u000A` for a line feed. The original IDs still key `view.Positions`.
 
+## Compare adjustment with intervention
+
+Prior knowledge affects both the choice of tutoring and the chance of passing. The unadjusted check finds the
+open path `tutoring <- prior -> passed`. Adjusting for prior knowledge blocks it. The second outline marks the
+variable we adjusted for. The labels inside the other nodes identify the treatment and outcome.
+
+### C\# example
+
+```csharp
+var exam = new DagBuilder();
+var prior = exam.Observed("prior");
+var tutoring = exam.Observed("tutoring");
+var passed = exam.Observed("passed");
+var dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
+var question = dag.TotalEffect(tutoring, passed);
+var original = CausalPlot.Diagram(dag);
+var problem = original.Highlight(question.CheckAdjustment());
+var adjusted = original.Highlight(question.CheckAdjustment(prior));
+var check = adjusted.AdjustmentView();
+var intervention = adjusted.Intervene(tutoring, value: 1);
+```
+
+### F\# example
+
+```fsharp
+let exam = DagBuilder()
+let prior = exam.Observed "prior"
+let tutoring = exam.Observed "tutoring"
+let passed = exam.Observed "passed"
+let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let question = dag.TotalEffect(tutoring, passed)
+let original = CausalPlot.Diagram dag
+let problem = original.Highlight(question.CheckAdjustment [||])
+let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
+let check = adjusted.AdjustmentView()
+let intervention = adjusted.Intervene(tutoring, value = 1.)
+```
+
+Call `Layout` with the same page size and text style on each diagram. The centers and arrow routes stay fixed.
+The adjustment check hides the first arrow of each causal path, here `tutoring -> passed`. The intervention
+sets tutoring to 1 and hides the arrows into tutoring, here `prior -> tutoring`. Each picture carries its own
+caption. The layout lists the visible `Arrows` and the omitted `HiddenArrows` separately. To see the adjustment
+view without a report, use `original.AdjustmentView(question)`.
+
+Pass the whole adjustment check to `Highlight` so it has the endpoints and candidate set, even when the check
+fails. You can also pass the result of [`CheckOutcome`](../Axiotypic.Causal.Modeling/README.md). The second
+outlines then mark the mapped adjustment predictors in the model. The summary gives the decision and findings.
+By default the diagram highlights the first reported open trail, or the first directed path if there is no open
+trail. Use `Highlight(report, diagnostic)` to select one finding from that report. The summary keeps the entire
+path even when a view hides one of its arrows.
+
 ## Place the nodes
 
 - Each variable starts with its ID as the label. Use `WithLabel` to supply a single line. The diagram measures the

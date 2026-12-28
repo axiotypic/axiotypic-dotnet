@@ -17,14 +17,44 @@ internal static class Preparation
     {
         var found = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         var panels = ImmutableArray.CreateBuilder<PreparedPanel>(figure.Panels.Length);
-        foreach (var panel in figure.Panels)
+        var shape = figure.Shape;
+        var shared = shape.Sharing.Legend ? new SeriesIndex(true, found) : null;
+        var inputs = new PanelPreparation[figure.Panels.Length];
+        for (var i = 0; i < inputs.Length; i++)
         {
-            var key = figure.PanelKeys[panels.Count];
-            panels.Add(new PanelPreparation(key, panel, found).Prepare());
+            inputs[i] = new(figure.PanelKeys[i], figure.Panels[i], found);
+            inputs[i].Prepare(shared ?? new SeriesIndex(false, found));
+        }
+
+        if (found.Count == 0)
+        {
+            Share(shape.Sharing.X, input => input.X);
+            Share(shape.Sharing.Y, input => input.Y);
+        }
+
+        void Share(AxisSharing scope, Func<PanelPreparation, ScalePreparation> axis)
+        {
+            if (scope != AxisSharing.Independent)
+            {
+                foreach (var group in shape.Groups(scope))
+                {
+                    ScalePreparation.Share([.. group.Select(i => axis(inputs[i]))]);
+                }
+            }
         }
 
         faults = found.DrainToImmutable();
-        return faults.IsEmpty ? new(figure.Title, panels.MoveToImmutable(), figure.Shape, figure.Description, figure.Theme) : null;
+        if (!faults.IsEmpty)
+        {
+            return null;
+        }
+
+        foreach (var input in inputs)
+        {
+            panels.Add(input.Finish());
+        }
+
+        return new(figure.Title, panels.MoveToImmutable(), shape, figure.Description, figure.Theme);
     }
 
     /// <summary>Shortens a long key or title for a message. A fault can repeat in every row, and each has its own message.</summary>
@@ -47,29 +77,22 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
     private readonly ScalePreparation _x = new("x", panel.X, key, faults);
     private readonly ScalePreparation _y = new("y", panel.Y, key, faults);
 
-    public PreparedPanel Prepare()
+    private ImmutableArray<PreparedLayer> _layers;
+
+    public ScalePreparation X => _x;
+
+    public ScalePreparation Y => _y;
+
+    public void Prepare(SeriesIndex series)
     {
         // The limits of an axis come before the layers, so that the faults follow the order of the figure.
         _x.CheckLimits();
         _y.CheckLimits();
-        // A title identifies a series across marks. Untitled layers keep their own paint but have no guide.
-        var series = new Dictionary<string, int>(StringComparer.Ordinal);
-        var next = 0;
-        var layers = ImmutableArray.CreateRange(panel.Layers, layer =>
-        {
-            if (string.IsNullOrWhiteSpace(layer.Title) || !series.TryGetValue(layer.Title, out var index))
-            {
-                index = next++;
-                if (!string.IsNullOrWhiteSpace(layer.Title))
-                {
-                    series.Add(layer.Title, index);
-                }
-            }
-
-            return layer.Data.Prepare(layer, this) with { Series = index, Style = layer.Style };
-        });
-        return new(key, _x.Finish(), _y.Finish(), layers);
+        _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
+            layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer), Style = layer.Style });
     }
+
+    public PreparedPanel Finish() => new(key, _x.Finish(), _y.Finish(), _layers);
 
     public PreparedLayer PreparePair<TX, TY>(Layer layer, PairData<TX, TY> data)
         where TX : notnull
@@ -275,7 +298,7 @@ internal sealed partial class ScalePreparation(
         return new(_kind, axis?.Title ?? columnTitle, domain)
         {
             HasColumnTitle = columnTitle is not null,
-            Reversed = axis?.Reversed ?? false,
+            Reversed = _reversed,
             Categories = _categories,
         };
     }

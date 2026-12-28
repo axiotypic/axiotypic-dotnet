@@ -42,6 +42,14 @@ public sealed class PlotSampleTests
         CheckBothAsync("IndependentPanels", Gallery.grid(), "Measurements", "panel-4 (row 2, column 2).");
 
     [Fact]
+    public Task SharedPanels() =>
+        CheckBothAsync(
+            "SharedPanels",
+            Gallery.sharedGrid(),
+            "Plot",
+            "X shared across the grid. Y shared by row. Shared legend.");
+
+    [Fact]
     public Task DecimalSecondsAndLargeIntegers() =>
         CheckBothAsync(
             "DecimalSecondsAndLargeIntegers",

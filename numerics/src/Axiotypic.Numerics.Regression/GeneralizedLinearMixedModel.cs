@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Serialization;
 
@@ -27,16 +28,34 @@ public static class GeneralizedLinearMixedModel
     public static FitResult<MixedModelFit> Fit(RegressionSpec spec, MixedModelMethod method = MixedModelMethod.Automatic,
         int maxIterations = 300, double tolerance = 1e-6,
         MixedModelFactorization factorization = MixedModelFactorization.Automatic, int quadratureOrder = 25) =>
-        FitCore(spec, method, maxIterations, tolerance, factorization, quadratureOrder, null);
+        FitCore(spec, method, maxIterations, tolerance, factorization, quadratureOrder, null, default);
+
+    /// <inheritdoc cref="Fit(RegressionSpec,MixedModelMethod,int,double,MixedModelFactorization,int)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation.</exception>
+    // Prefer the original overload when the caller passes the default literal for the method.
+    [OverloadResolutionPriority(-1)]
+#pragma warning disable RS0026 // A call must supply the token to select this set of optional settings.
+    public static FitResult<MixedModelFit> Fit(RegressionSpec spec, CancellationToken cancellationToken,
+        MixedModelMethod method = MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1e-6,
+        MixedModelFactorization factorization = MixedModelFactorization.Automatic, int quadratureOrder = 25) =>
+        FitCore(spec, method, maxIterations, tolerance, factorization, quadratureOrder, null, new(cancellationToken));
+#pragma warning restore RS0026
 
     /// <summary>Fits and records both the population solve and the outer optimization, including failures.</summary>
-    public static RecordedFit<MixedModelFit> Fit(RegressionSpec spec, MixedFitOptions options)
+    public static RecordedFit<MixedModelFit> Fit(RegressionSpec spec, MixedFitOptions options) =>
+        Fit(spec, options, CancellationToken.None);
+
+    /// <inheritdoc cref="Fit(RegressionSpec,MixedFitOptions)"/>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No record is returned.</exception>
+    public static RecordedFit<MixedModelFit> Fit(RegressionSpec spec, MixedFitOptions options,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(spec);
         ArgumentNullException.ThrowIfNull(options);
+        cancellationToken.ThrowIfCancellationRequested();
         var record = new FitRecord(spec, mixed: options);
         return new(FitCore(spec, options.Method, options.MaxIterations, options.Tolerance, options.Factorization,
-            options.QuadratureOrder, record), record);
+            options.QuadratureOrder, record, new(cancellationToken)), record);
     }
 
     internal static MixedModelMethod ResolveMethod(bool gaussian, MixedModelMethod method)
@@ -63,10 +82,12 @@ public static class GeneralizedLinearMixedModel
         _ => 0,
     };
 
-    private static FitResult<MixedModelFit> FitCore(RegressionSpec spec, MixedModelMethod method, int maxIterations,
-        double tolerance, MixedModelFactorization factorization, int quadratureOrder, FitRecord? record)
+    internal static FitResult<MixedModelFit> FitCore(RegressionSpec spec, MixedModelMethod method, int maxIterations,
+        double tolerance, MixedModelFactorization factorization, int quadratureOrder, FitRecord? record,
+        FitCancellation cancellation)
     {
         ArgumentNullException.ThrowIfNull(spec);
+        cancellation.Check();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxIterations);
         ArgumentOutOfRangeException.ThrowIfLessThan(quadratureOrder, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(quadratureOrder, 256);
@@ -118,9 +139,14 @@ public static class GeneralizedLinearMixedModel
             record.Preliminary = new FitRecord(spec, gaussian ? null : record.Mixed?.Preliminary ?? new CountFitOptions());
         }
 
-        var initial = GeneralizedLinearModel.FitCore(fixedSpec, correct: true, record: record?.Preliminary);
+        var initial = GeneralizedLinearModel.FitCore(fixedSpec, correct: true, record: record?.Preliminary,
+            cancellation: cancellation);
+        cancellation.Check();
         record?.Preliminary?.Complete(initial);
-        return initial.Then(population => Fit(spec, population, method, order, maxIterations, tolerance, factorization, record));
+        var result = initial.Then(population =>
+            Fit(spec, population, method, order, maxIterations, tolerance, factorization, record, cancellation));
+        cancellation.Check();
+        return result;
     }
 
     /// <summary>Reads one saved mixed-effects fit to the end of a stream, and leaves the stream open.</summary>
@@ -138,10 +164,12 @@ public static class GeneralizedLinearMixedModel
         MixedFitFormat.Load(source, limits ?? SavedFileLimits.Default);
 
     private static FitResult<MixedModelFit> Fit(RegressionSpec spec, RegressionFit population, MixedModelMethod method,
-        int order, int maxIterations, double tolerance, MixedModelFactorization factorization, FitRecord? record)
+        int order, int maxIterations, double tolerance, MixedModelFactorization factorization, FitRecord? record,
+        FitCancellation cancellation)
     {
         foreach (var block in spec.Varying)
         {
+            cancellation.Check();
             try
             {
                 LeastSquares.Create(block.Design.AsTensorSpan());
@@ -157,6 +185,8 @@ public static class GeneralizedLinearMixedModel
             return new NotConverged(0);
         }
 
-        return new MixedModelSolver(spec, method, order, factorization).Fit(population.Coefficients, maxIterations, tolerance, record);
+        cancellation.Check();
+        var solver = new MixedModelSolver(spec, method, order, factorization, cancellation);
+        return solver.Fit(population.Coefficients, maxIterations, tolerance, record);
     }
 }

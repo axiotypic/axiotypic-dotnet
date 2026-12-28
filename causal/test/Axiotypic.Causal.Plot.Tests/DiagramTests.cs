@@ -26,7 +26,22 @@ public sealed class DiagramTests
         var layout = DagLayout.Layered(graph).Pin(interest, x: 160, y: 40);
         var diagram = CausalPlot.Diagram(graph).WithLayout(layout).WithLabel(study, "Study time");
         Assert.False(graph.IsDSeparated(study, result, [], out var trail));
-        var view = diagram.Highlight(trail).Layout(Page, Style);
+
+        var exam = new DagBuilder();
+        var prior = exam.Observed("prior");
+        var tutoring = exam.Observed("tutoring");
+        var passed = exam.Observed("passed");
+        var dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
+        var question = dag.TotalEffect(tutoring, passed);
+        var original = CausalPlot.Diagram(dag);
+        var adjusted = original.Highlight(question.CheckAdjustment(prior));
+        DagDiagram[] diagrams =
+        [
+            diagram.Highlight(trail),
+            original.Highlight(question.CheckAdjustment()),
+            adjusted.AdjustmentView(),
+            adjusted.Intervene(tutoring, value: 1),
+        ];
 
         var script = Path.Combine(AppContext.BaseDirectory, "Diagram.fsx");
         var command = new ProcessCommand("dotnet", ["fsi", "--warnaserror+", "--exec", script])
@@ -35,7 +50,8 @@ public sealed class DiagramTests
         };
         var output = await new ProcessRunner().RunAsync(command, TestContext.Current.CancellationToken).ConfigureAwait(true);
         output.EnsureSuccess();
-        Assert.Equal(Convert.ToBase64String(Svg(view)), output.StandardOutput);
+        var expected = diagrams.Select(spec => Convert.ToBase64String(Svg(spec.Layout(Page, Style))));
+        Assert.Equal(expected, output.StandardOutput.ReplaceLineEndings("\n").Split('\n'));
     }
 
     [Fact]

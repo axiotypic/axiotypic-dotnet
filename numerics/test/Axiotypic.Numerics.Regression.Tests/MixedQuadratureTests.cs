@@ -212,8 +212,10 @@ public sealed class MixedQuadratureTests
         var spec = Schools(Family.Binomial);
         var smaller = spec.Without(spec.Design.Schema.Term("x"));
         var options = new MixedFitOptions { Method = MixedModelMethod.AdaptiveQuadrature, QuadratureOrder = 9 };
-        var reduced = GeneralizedLinearMixedModel.Fit(smaller, options).GetFitOrThrow();
-        var full = GeneralizedLinearMixedModel.Fit(spec, options).GetFitOrThrow();
+        var reduced = GeneralizedLinearMixedModel.Fit(smaller, options,
+            TestContext.Current.CancellationToken).GetFitOrThrow();
+        var full = GeneralizedLinearMixedModel.Fit(spec, options,
+            TestContext.Current.CancellationToken).GetFitOrThrow();
         using var file = new MemoryStream();
         full.Record!.Save(file);
         file.Position = 0;
