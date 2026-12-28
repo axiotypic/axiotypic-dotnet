@@ -217,7 +217,7 @@ public static partial class Validation
             var model = NameFailure(index, "when refitting on all rows", () => refit(index, run), cancellationToken);
             progress?.CompleteRefit(0);
             cancellationToken.ThrowIfCancellationRequested();
-            return new RepeatedPlanSelection<TModel>(model, index, best, scores);
+            return new RepeatedPlanSelection<TModel>(model, index, best!, scores);
         }
 
         internal RepeatedNestedValidationResult<TModel> Evaluate(SplitSequence outerSplit,

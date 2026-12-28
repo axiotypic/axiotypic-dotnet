@@ -6,11 +6,11 @@ namespace Axiotypic.Learning;
 /// <summary>The scores of one candidate across repetitions. Each repetition has equal weight.</summary>
 public sealed class RepeatedPlanScores
 {
-    internal RepeatedPlanScores(PlanScores[] repetitions, double meanPooledScore, double meanFoldScore)
+    internal RepeatedPlanScores(PlanScores[] repetitions, double? meanPooledScore, double? meanFoldScore)
     {
         Repetitions = Array.AsReadOnly(repetitions);
-        MeanPooledScore = meanPooledScore;
-        MeanFoldScore = meanFoldScore;
+        MeanPooledScore = meanPooledScore ?? CrossValidationResult.Mean(Array.ConvertAll(repetitions, r => r.PooledScore));
+        MeanFoldScore = meanFoldScore ?? CrossValidationResult.Mean(Array.ConvertAll(repetitions, r => r.MeanFoldScore));
     }
 
     /// <summary>Gets all measures and any requested training scores and timings in repetition order.</summary>

@@ -342,6 +342,30 @@ public sealed class RepeatedSelectionTests
             Validation.SelectBestRepeated(plans, Dense, s_y, outer, scores, s_options, Token));
     }
 
+    [Fact]
+    public void InnerCandidatesDoNotAllocateTheReturnedPredictionHistory()
+    {
+        const int Rows = 2048;
+        const int Draws = 4;
+        var y = new double[Rows + 1];
+        var x = Column(y);
+        var inner = Splits.Repeat(Splits.KFold(2), Draws);
+        var outer = Splits.FromRows([new RowSplit(Rows + 1, [.. Enumerable.Range(0, Rows)], [Rows])]);
+        var settings = new FitOptions { Seed = 42 };
+        MeanRegressor[] plans = [Regressors.Mean(), Regressors.Mean()];
+        var nested = AllocationCounter.Allocated(() => Validation.EvaluateSelectionRepeated(plans, x, y, outer,
+            _ => inner, options: settings, cancellationToken: Token));
+        var targets = y[..Rows];
+        var features = Column(targets);
+        var standalone = AllocationCounter.Allocated(() => Validation.SelectBestRepeated(plans, features, targets,
+            inner, options: settings, cancellationToken: Token));
+
+        // Both searches fit and score the same number of rows. Only the standalone call needs a history.
+        // Allow for the outer refit and the inner mapping from local to source indices.
+        Assert.True(standalone - nested >= (long)Rows * Draws * sizeof(double),
+            $"Standalone allocated {standalone} bytes and nested allocated {nested}.");
+    }
+
     private sealed class Constant(double value) : IRegressor<MeanRegressionModel>
     {
         private int _fits;

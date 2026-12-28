@@ -111,6 +111,19 @@ public static partial class Validation
         return validation.Run(fit);
     }
 
+    // Inner searches need the predictions of the current draw for scoring, but never return a row history.
+    private sealed class PredictionHistory(int rows)
+    {
+        internal List<TestPrediction> Predictions { get; } = [];
+        internal int[] Counts { get; } = new int[rows];
+
+        internal void Add(int repetition, int split, int row, double value)
+        {
+            Predictions.Add(new TestPrediction(repetition, split, row, value));
+            Counts[row]++;
+        }
+    }
+
     // A search draws and checks each repetition once. Later candidates read the same rows, even for grouped holdouts.
     private sealed class RepeatedRun(Scoring scoring, double[] targets, SplitSequence split, FitOptions run,
         LabelRule? rule, string parameter, CancellationToken cancellationToken)
@@ -127,7 +140,7 @@ public static partial class Validation
             scoring.Scores!.Progress?.Begin(FoldCount, candidates, nested);
         }
 
-        private (ulong Seed, IReadOnlyList<RowSplit> Rows) Draw(int repetition)
+        private (ulong Seed, IReadOnlyList<RowSplit> Rows) Draw(int repetition, bool keepPredictions = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (repetition < _draws.Count)
@@ -138,7 +151,7 @@ public static partial class Validation
             var seed = split.SeedFor(run.Seed!.Value, repetition);
             var rows = split.DrawForSeed(targets.Length, seed, parameter);
             var variable = split.Rule?.VariableTestCount == true;
-            if (repetition == 0 || variable)
+            if (keepPredictions && (repetition == 0 || variable))
             {
                 var tests = rows is SplitSequence.AssignedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
                 var limit = variable ? Array.MaxLength - _tests : Array.MaxLength / split.Repetitions;
@@ -156,23 +169,26 @@ public static partial class Validation
         }
 
         internal RepeatedValidationResult<TModel> Run<TModel>(FoldFit<TModel> fit, int? plan = null,
-            int? search = null, RepeatedFoldSelection[]? selections = null)
+            RepeatedFoldSelection[]? selections = null)
         {
-            var predictions = new List<TestPrediction>();
-            var counts = new int[targets.Length];
-            var repetitions = new List<ValidationRepetition<TModel>>();
-            for (var r = 0; r < split.Repetitions; r++)
-            {
-                var (seed, rows) = Draw(r);
-                var settings = run with { Seed = seed };
-                repetitions.Add(RunRepetition(r, rows, targets, scoring, settings, fit, predictions, counts,
-                    plan, search, selections, cancellationToken));
-            }
-
-            return new RepeatedValidationResult<TModel>(run.Seed!.Value, [.. repetitions], predictions, counts);
+            var history = new PredictionHistory(targets.Length);
+            ValidationRepetition<TModel>[] repetitions = [.. RunDraws(fit, plan, null, history, selections)];
+            return new RepeatedValidationResult<TModel>(run.Seed!.Value, repetitions, history.Predictions, history.Counts);
         }
 
-        internal (int Index, RepeatedValidationResult<TModel> Best, RepeatedPlanScores[] Scores) Compare<TModel>(
+        private IEnumerable<ValidationRepetition<TModel>> RunDraws<TModel>(FoldFit<TModel> fit, int? plan,
+            int? search, PredictionHistory? history, RepeatedFoldSelection[]? selections)
+        {
+            for (var r = 0; r < split.Repetitions; r++)
+            {
+                var (seed, rows) = Draw(r, history is not null);
+                var settings = run with { Seed = seed };
+                yield return RunRepetition(r, rows, targets, scoring, settings, fit, history,
+                    plan, search, selections, cancellationToken);
+            }
+        }
+
+        internal (int Index, RepeatedValidationResult<TModel>? Best, RepeatedPlanScores[] Scores) Compare<TModel>(
             FoldFit<TModel>[] fits, int? search = null)
         {
             var scores = new RepeatedPlanScores[fits.Length];
@@ -182,12 +198,12 @@ public static partial class Validation
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 scoring.Scores!.Progress?.StartCandidate(search ?? 0, i, FoldCount);
-                var report = Run(fits[i], i, search);
-                scores[i] = new RepeatedPlanScores(
-                    [.. report.Repetitions.Select(r => new PlanScores(r.Metrics, r.Timings))],
-                    report.MeanPooledScore, report.MeanFoldScore);
+                var report = search.HasValue ? null : Run(fits[i], i);
+                var draws = report?.Repetitions ?? RunDraws(fits[i], i, search, null, null);
+                scores[i] = new RepeatedPlanScores([.. draws.Select(r => new PlanScores(r.Metrics, r.Timings))],
+                    report?.MeanPooledScore, report?.MeanFoldScore);
                 var score = CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
-                if (best is null || (scoring.Best == BestScore.Smallest ? score < scores[bestIndex].ComparedValue
+                if (i == 0 || (scoring.Best == BestScore.Smallest ? score < scores[bestIndex].ComparedValue
                     : score > scores[bestIndex].ComparedValue))
                 {
                     bestIndex = i;
@@ -195,7 +211,7 @@ public static partial class Validation
                 }
             }
 
-            return (bestIndex, best!, scores);
+            return (bestIndex, best, scores);
         }
     }
 
@@ -259,8 +275,8 @@ public static partial class Validation
     }
 
     private static ValidationRepetition<TModel> RunRepetition<TModel>(int repetition, IReadOnlyList<RowSplit> rows,
-        double[] targets, Scoring scoring, FitOptions run, FoldFit<TModel> fit, List<TestPrediction> predictions,
-        int[] counts, int? plan, int? search, RepeatedFoldSelection[]? selections, CancellationToken cancellationToken)
+        double[] targets, Scoring scoring, FitOptions run, FoldFit<TModel> fit, PredictionHistory? history,
+        int? plan, int? search, RepeatedFoldSelection[]? selections, CancellationToken cancellationToken)
     {
         var details = new ScoreRun(scoring.Scores!, rows.Count, comparing: plan.HasValue);
         var models = scoring.KeepModels && search is null ? new TModel[rows.Count] : null;
@@ -280,8 +296,7 @@ public static partial class Validation
             {
                 var row = tests[i][j];
                 var value = estimates[i][j];
-                predictions.Add(new TestPrediction(repetition, i, row, value));
-                counts[row]++;
+                history?.Add(repetition, i, row, value);
                 if (!seen[row])
                 {
                     seen[row] = true;
