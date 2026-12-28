@@ -90,6 +90,29 @@ public sealed class HypothesisTestTests
     }
 
     [Fact]
+    public void OneSidedInterval_OfAConstantSample_KeepsTheEstimateAtTinyLevels()
+    {
+        // With one degree of freedom the critical value exceeds the range of a double.
+        double[] sample = [3, 3];
+        var greater = TTest.OneSample(sample, 1, AlternativeHypothesis.Greater);
+        var less = TTest.OneSample(sample, 1, AlternativeHypothesis.Less);
+        Assert.Equal((3.0, double.PositiveInfinity), greater.GetConfidenceInterval(double.Epsilon));
+        Assert.Equal((double.NegativeInfinity, 3.0), less.GetConfidenceInterval(double.Epsilon));
+    }
+
+    [Fact]
+    public void TwoSample_EqualMeansKeepASmallTestedDifference()
+    {
+        // Each mean has a standard error of 2^971. Scaling the tested difference
+        // by the largest observation would erase it before dividing by the error.
+        var center = Math.ScaleB(1.0, 1023);
+        var step = Math.ScaleB(1.0, 971);
+        double[] sample = [center - step, center + step];
+        var result = TTest.TwoSample(sample, sample, Math.ScaleB(1.0, -56));
+        Assert.Equal(Math.ScaleB(-1.0 / Math.Sqrt(2.0), -1027), result.Statistic, 2 * double.Epsilon);
+    }
+
+    [Fact]
     public void StandardError_DoesNotDependOnTheValueTested()
     {
         double[] small = [1e-200, 2e-200, 4e-200];
@@ -734,6 +757,21 @@ public sealed class HypothesisTestTests
             () => TTest.TwoSample<double, double>([], s_sample, equalVariances: true));
         Assert.Throws<NumericsArgumentException>(
             () => TTest.TwoSample<double, double>(s_sample, [], equalVariances: true));
+    }
+
+    [Fact]
+    public void TensorTests_CheckArgumentsBeforeCopyingTheSamples()
+    {
+        // One stored value represents more observations than any array can hold.
+        static ReadOnlyTensorSpan<double> Sample() => new((double[])[1], [int.MaxValue], [0]);
+        static ReadOnlyTensorSpan<double> Single() => new((double[])[1], [1]);
+        const AlternativeHypothesis Unknown = (AlternativeHypothesis)99;
+
+        Assert.Throws<ArgumentOutOfRangeException>("alternative", () => TTest.OneSample(Sample(), 0, Unknown));
+        Assert.Throws<ArgumentOutOfRangeException>("alternative", () => TTest.Paired(Sample(), Sample(), 0, Unknown));
+        Assert.Throws<ArgumentOutOfRangeException>("alternative", () => TTest.TwoSample(Sample(), Sample(), 0, Unknown));
+        Assert.Throws<NumericsArgumentException>(() => TTest.TwoSample(Sample(), Single()));
+        Assert.Throws<ArgumentOutOfRangeException>("alternative", () => LinearRegression.Fit(Sample(), Sample(), Unknown));
     }
 
     [Fact]
