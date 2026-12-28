@@ -181,6 +181,42 @@ public sealed class RandomSourceTests
     }
 
     [Fact]
+    public void BetaLogOdds_SubtractBeforeOverflowForTinyShapes()
+    {
+        // Each pair of halves gives an accepted standard normal of zero. Only the third
+        // uniform in each triple contributes to log(U) / alpha - log(V) / beta.
+        const ulong half = 1UL << 63;
+        const ulong seventeenOver32 = 17UL << 59;
+        var rng = new Words(half, half, half, half, half, half, 42);
+        Assert.Equal(0.0, rng.NextBetaLogit(double.Epsilon, double.Epsilon));
+        Assert.Equal(42UL, rng.NextUInt64());
+
+        // Allow a few roundings in the logarithm and division at a magnitude of 1e308.
+        rng = new Words(half, half, half, half, half, seventeenOver32);
+        Assert.Equal(Math.Log(16.0 / 17) / 1e-309, rng.NextBetaLogit(1e-309, 1e-309), 2e293);
+
+        // Only the first division overflows. Swapping the shapes reverses the sign.
+        rng = new Words(half, half, half, half, half, half);
+        Assert.Equal(Math.Log(0.5) / 6e-309, rng.NextBetaLogit(3e-309, 6e-309), 2e293);
+        rng = new Words(half, half, half, half, half, half);
+        Assert.Equal(Math.Log(2.0) / 6e-309, rng.NextBetaLogit(6e-309, 3e-309), 2e293);
+
+        rng = new Words(half, half, half, half, half, seventeenOver32);
+        Assert.Equal(double.NegativeInfinity, rng.NextBetaLogit(double.Epsilon, double.Epsilon));
+    }
+
+    [Fact]
+    public void BetaLogOdds_PreserveSmallDifferencesBetweenTinyShapes()
+    {
+        // Adjacent shapes at 2^-54 have reciprocals that differ by 4 / (1 + 2^-52).
+        const double shape = 1.0 / (1L << 54);
+        const ulong half = 1UL << 63;
+        var rng = new Words(half, half, half, half, half, half);
+        var expected = 4 * Math.Log(0.5) / Math.BitIncrement(1.0);
+        Assert.Equal(expected, rng.NextBetaLogit(shape, Math.BitIncrement(shape)), 2e-15);
+    }
+
+    [Fact]
     public void BoundedDraws_RejectIncompleteIntervalsAndSupportExtremeBounds()
     {
         // Draws of zero fall in the rejection region for these non-power-of-two bounds.
