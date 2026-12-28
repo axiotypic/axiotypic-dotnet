@@ -157,10 +157,11 @@ or an exact text projection for a source with wider precision.
 does not, and it also lacks the `INumberBase<T>` required by [continuous predictors][builder]. Never dispatch
 an operation on the flag alone. Use the existing decimal reductions after checking or removing missing entries.
 
-For a future grouped decimal mean, return NA if any value is missing by default. An explicit omission rule counts
-only present values. Return NA for zero present entries. Never turn overflow into NA. Keep the checked arithmetic
-and rounding of the existing decimal mean. Test `[decimal.MaxValue, 1m]` separately from empty and all-missing
-inputs. Define the same cases for each additional reduction before exposing it.
+The [grouped mean](../numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows) returns a
+`NaValue<decimal>` column for both `decimal` and `NaValue<decimal>` inputs. `fee.Mean()` returns NA if any
+fee in the group is missing. `fee.Mean(Missing.Omit)` uses the recorded fees and returns NA when there are
+none. Both use the checked arithmetic and rounding of the existing decimal mean. For example, adding
+`[decimal.MaxValue, 1m]` throws `OverflowException`. An empty frame gives zero groups.
 
 A model can use a complete decimal column after explicit omission or filling. Let the user decide whether the
 conversion to double is acceptable. Plot needs a [number reader][plot] that checks presence before reading
