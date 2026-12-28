@@ -381,6 +381,7 @@ Axiotypic.Modeling.Tables.LogLinearSpec.Compile(Axiotypic.Modeling.Tables.Coding
 Axiotypic.Modeling.Tables.LogLinearSpec.MaxColumns.get -> int
 Axiotypic.Modeling.Tables.LogLinearSpec.MaxTerms.get -> int
 Axiotypic.Modeling.Tables.LogLinearSpec.Offset.get -> Axiotypic.Modeling.Offset?
+Axiotypic.Modeling.Tables.LogLinearSpec.Reduce(Axiotypic.Modeling.Tables.Generator! term) -> Axiotypic.Modeling.Tables.LogLinearSpec!
 Axiotypic.Modeling.Tables.LogLinearSpec.Sample.get -> Axiotypic.Modeling.Tables.TableSample!
 Axiotypic.Modeling.Tables.LogLinearSpec.Table.get -> Axiotypic.Modeling.Tables.CountTable!
 Axiotypic.Modeling.Tables.LogLinearSpec.Terms.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableTerm!>!
