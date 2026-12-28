@@ -44,6 +44,35 @@ public class SharedGridTests
     }
 
     [Fact]
+    public void SharedXReservesTheLargestCombinedMarginOfAnyOnePanel()
+    {
+        var left = Plots.Points(["A", "B"], ["x", "y"]).WithX(Axis.Category()).WithY(Axis.Category().WithTitle("Group"));
+        var right = Plots.Points(["A", "B"], ["First item", "Last item"]).WithX(Axis.Category()).WithY(Axis.Category());
+        var grid = Figure.Grid(1, 2, left, right).WithSharedX().Prepare();
+
+        // The ten-character label is wider than the other panel's title and short ticks together.
+        var layout = FigureLayout.Create(grid, new(232, 160), new FixedTextMeasurer(), out var faults);
+        Assert.Empty(faults);
+        Assert.NotNull(layout);
+        Assert.All(layout.Panels, panel => Assert.Equal(8 + 60 + 9, panel.PlotArea.X - panel.Bounds.X));
+    }
+
+    [Fact]
+    public void SharedYReservesRoomForAnAxisTitleAndTicksInDifferentCells()
+    {
+        var limits = Axis.Linear(new Range<int>(0, 1));
+        var left = Panel.Create().WithX(Axis.Linear().WithTitle("Day")).WithY(limits);
+        var right = Plots.Points([0, 1], [0, 1]);
+        var grid = Figure.Grid(1, 2, left, right).WithSharedY().Prepare();
+
+        var layout = FigureLayout.Create(grid, new(328, 52), new FixedTextMeasurer(), out var faults);
+        Assert.Empty(faults);
+        Assert.NotNull(layout);
+        Assert.Equal(layout.Panels[0].PlotArea.Bottom, layout.Panels[1].PlotArea.Bottom);
+        Assert.All(layout.Labels, label => Assert.InRange(label.Box.Bottom, 8, 44));
+    }
+
+    [Fact]
     public void GroupsFollowCellCoordinatesAndCombineSingletonsBeforePadding()
     {
         var first = Plots.Points([1], [4]);

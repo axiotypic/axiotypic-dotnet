@@ -86,9 +86,9 @@ internal sealed partial class FigureLayout
         return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics) : null;
     }
 
-    private readonly record struct SharedSpace(bool HasX, double Below, double YTitle, double YLabels, bool Narrow);
+    private readonly record struct SharedSpace(double Bottom, double Below, double YTitle, bool Narrow, double? Left = null);
 
-    /// <summary>Reserve the deepest bottom strip of each y group, then the widest vertical labels in each x group.</summary>
+    /// <summary>Reserve the deepest bottom margin of each y group, then the widest left margin of each x group.</summary>
     private static (FigureLayout Layout, Margins Margins)[] Align(PreparedFigure figure, SizeD size, TextMeasurer text)
     {
         var shape = figure.Shape;
@@ -114,21 +114,23 @@ internal sealed partial class FigureLayout
             var layouts = figure.Panels.Select((panel, i) => new FigureLayout(null, panel, size, text, legends[i])).ToArray();
             foreach (var group in shape.Groups(shape.Sharing.Y))
             {
-                var hasX = group.Any(i => layouts[i]._panel.X.Domain is not null);
-                var below = group.Max(i => layouts[i]._legendStrip + layouts[i]._xTitleStrip);
+                // Tick labels can extend beyond the end of the axis. Combine the two constraints separately.
+                // A title in one cell and tick labels in another never need to fit in the same cell.
+                var bottom = group.Max(i => layouts[i].BottomStrip);
+                var below = group.Max(i => layouts[i].BottomStrip + layouts[i].BelowAxis) - bottom;
                 foreach (var i in group)
                 {
-                    spaces[i] = new(hasX, below, layouts[i]._yTitleStrip, 0, narrow);
+                    spaces[i] = new(bottom, below, layouts[i]._yTitleStrip, narrow);
                 }
             }
 
             foreach (var group in shape.Groups(shape.Sharing.X))
             {
                 var title = group.Max(i => spaces[i].YTitle);
-                var labels = group.Max(i => layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i]).Y));
+                var left = group.Max(i => spaces[i].YTitle + layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i]).Y));
                 foreach (var i in group)
                 {
-                    spaces[i] = spaces[i] with { YTitle = title, YLabels = labels };
+                    spaces[i] = spaces[i] with { YTitle = title, Left = left };
                     placements[i] = (layouts[i], layouts[i].ChooseMargins(spaces[i]));
                 }
             }
