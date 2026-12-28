@@ -94,7 +94,7 @@ hundreds of thousands of columns can fit in memory. To make the counts from text
 
 ```csharp
 using Axiotypic.Learning;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 // Three documents and four words. Each entry is a row, a column and a count.
 var counts = SparseMatrix.FromCoordinates<double>(3, 4, [0, 0, 1, 2], [0, 2, 1, 2], [2, 1, 1, 3]);
@@ -108,7 +108,7 @@ Console.WriteLine($"{sparse.Iterations} iterations, error bound {sparse.ErrorBou
 ```fsharp
 open System
 open Axiotypic.Learning
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 
 let counts =
     SparseMatrix.FromCoordinates(
@@ -467,6 +467,8 @@ For standard errors and tests of a fit without a penalty, use
 makes a dense matrix.
 
 ```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
 // Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
 var words = SparseMatrix.FromCoordinates<double>(6, 4,
     [0, 0, 1, 2, 3, 4, 5, 5], [0, 1, 0, 1, 2, 2, 0, 2], [2, 1, 1, 1, 1, 2, 1, 1]);
@@ -482,6 +484,8 @@ double scaledError = Validation.CrossValidate(scaledFilter, words, spam, Splits.
 ```
 
 ```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
 // Six messages and four words. Each entry is a message, a word and a count. No message has word 3.
 let words =
     SparseMatrix.FromCoordinates(

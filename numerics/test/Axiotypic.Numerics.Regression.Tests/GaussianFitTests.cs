@@ -4,6 +4,7 @@
 using System.Text.Json;
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Reference;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Statistics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 

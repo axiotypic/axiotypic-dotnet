@@ -108,7 +108,7 @@ public sealed class AdjustmentCancellationTests
         // The path T <- A -> B -> Y first yields A, then B. Each branch starts from T.
         using var source = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var branches = 0;
-        void Expanding(Variable current)
+        void Expanding(DagVariable current)
         {
             Assert.False(source.IsCancellationRequested);
             if (current == t)

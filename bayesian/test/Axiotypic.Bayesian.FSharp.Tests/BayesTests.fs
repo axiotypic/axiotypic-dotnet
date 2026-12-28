@@ -8,6 +8,7 @@ open System.IO
 open System.Numerics.Tensors
 open Xunit
 open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp

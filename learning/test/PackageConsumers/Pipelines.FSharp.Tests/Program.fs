@@ -13,7 +13,7 @@ open System.Globalization
 open System.IO
 open System.Numerics.Tensors
 open Axiotypic.Learning
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.Serialization
 
 let tolerance = 1e-12

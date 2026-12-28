@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Numerics;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 using Axiotypic.Numerics.Statistics;
 

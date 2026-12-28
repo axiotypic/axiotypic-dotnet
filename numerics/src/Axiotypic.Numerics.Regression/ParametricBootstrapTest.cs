@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.Regression;
 

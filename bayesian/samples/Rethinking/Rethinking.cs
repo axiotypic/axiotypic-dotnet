@@ -8,6 +8,7 @@ using Axiotypic.Bayesian;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Bayesian.Functions;
 
 // Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.

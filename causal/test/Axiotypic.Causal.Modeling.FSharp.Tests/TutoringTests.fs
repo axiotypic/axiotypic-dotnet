@@ -70,7 +70,7 @@ let ``Adjustment and parent coverage answer different questions for each tutorin
     let mapped = VariableMap.Create().Map(prior, "prior")
     let result = question.AdjustFor([| prior |]).CheckOutcome(spec, mapped)
     Assert.True result.Passed
-    Assert.Equal<Variable>([| prior |], (nonNull result.Formula).Variables)
+    Assert.Equal<DagVariable>([| prior |], (nonNull result.Formula).Variables)
     Assert.True(graph.CheckMechanism(passed, spec, mapped, MechanismMode.Review).Passed)
     Assert.Equal<ModelCode>(
         [| ModelCode.TreatmentInteraction; ModelCode.ConditionalOddsRatio |],

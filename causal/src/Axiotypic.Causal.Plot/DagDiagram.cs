@@ -12,14 +12,14 @@ namespace Axiotypic.Causal.Plot;
 public sealed class DagDiagram
 {
     private readonly DagLayout _layout;
-    private readonly ImmutableDictionary<Variable, string> _labels;
+    private readonly ImmutableDictionary<DagVariable, string> _labels;
     private readonly DiagramView _view;
 
-    internal DagDiagram(DagLayout layout) : this(layout, ImmutableDictionary<Variable, string>.Empty, new())
+    internal DagDiagram(DagLayout layout) : this(layout, ImmutableDictionary<DagVariable, string>.Empty, new())
     {
     }
 
-    private DagDiagram(DagLayout layout, ImmutableDictionary<Variable, string> labels, DiagramView view)
+    private DagDiagram(DagLayout layout, ImmutableDictionary<DagVariable, string> labels, DiagramView view)
     {
         _layout = layout;
         _labels = labels;
@@ -41,7 +41,7 @@ public sealed class DagDiagram
 
     /// <summary>Returns a diagram with a new label. <see cref="Layout"/> checks that it can be set on one line.</summary>
     /// <exception cref="ArgumentException">The variable is foreign or the label is blank.</exception>
-    public DagDiagram WithLabel(Variable variable, string label)
+    public DagDiagram WithLabel(DagVariable variable, string label)
     {
         _layout.Graph.Parents(variable);
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
@@ -165,7 +165,7 @@ public sealed class DagDiagram
 
     /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
-    public DagDiagram Intervene(Variable treatment, double value)
+    public DagDiagram Intervene(DagVariable treatment, double value)
     {
         var parents = _layout.Graph.Parents(treatment);
         if (!double.IsFinite(value))

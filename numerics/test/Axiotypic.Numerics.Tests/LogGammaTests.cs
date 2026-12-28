@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>The log gamma and digamma functions against closed forms, and the gamma draws against their moments.</summary>

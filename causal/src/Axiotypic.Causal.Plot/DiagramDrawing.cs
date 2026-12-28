@@ -10,7 +10,7 @@ namespace Axiotypic.Causal.Plot;
 
 internal static class DiagramDrawing
 {
-    internal static Picture Draw(SizeD size, ImmutableArray<DiagramNode> nodes, Dictionary<Variable, TextLine> lines,
+    internal static Picture Draw(SizeD size, ImmutableArray<DiagramNode> nodes, Dictionary<DagVariable, TextLine> lines,
         ImmutableArray<DiagramArrow> arrows, TextStyle style, string? caption)
     {
         double em = style.Size;

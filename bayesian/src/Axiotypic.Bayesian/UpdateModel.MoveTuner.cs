@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
 

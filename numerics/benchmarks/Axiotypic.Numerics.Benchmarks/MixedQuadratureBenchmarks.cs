@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Regression;
 using BenchmarkDotNet.Attributes;
 

@@ -23,7 +23,7 @@ public sealed class DagBuilderTests
         Check(faults);
         Check(Assert.Throws<DagBuildException>(builder.Build).Faults);
 
-        static void Fault(DagFault fault, DagFaultCode code, params Variable[] variables)
+        static void Fault(DagFault fault, DagFaultCode code, params DagVariable[] variables)
         {
             Assert.Equal(code, fault.Code);
             Assert.Equal(variables, fault.Variables);

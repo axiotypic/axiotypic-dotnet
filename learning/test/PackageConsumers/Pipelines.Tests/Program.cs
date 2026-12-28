@@ -8,6 +8,7 @@ using System.Linq;
 using System.Numerics.Tensors;
 using Axiotypic.Learning;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
 
 // Trains each model, saves it, loads it and predicts. The package checks also publish this program trimmed, with Native

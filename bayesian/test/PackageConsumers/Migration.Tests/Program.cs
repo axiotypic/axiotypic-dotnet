@@ -11,6 +11,7 @@ using Axiotypic.Bayesian;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
 
 // The conditions in docs/statistical-modelling-plan.md for leaving NetMC, and the two functions for curves in
 // bayesian/Move-from-NetMC.md. Two batches of counts update a beta prior, and arithmetic by hand gives the exact answers.

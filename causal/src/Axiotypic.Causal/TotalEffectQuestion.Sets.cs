@@ -45,7 +45,7 @@ public sealed partial class TotalEffectQuestion
     public AdjustmentSets MinimalAdjustmentSets(int maxResults, CancellationToken cancellationToken) =>
         MinimalAdjustmentSets(maxResults, null, cancellationToken);
 
-    internal AdjustmentSets MinimalAdjustmentSets(int maxResults, Action<Variable>? expanding,
+    internal AdjustmentSets MinimalAdjustmentSets(int maxResults, Action<DagVariable>? expanding,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResults);
@@ -100,7 +100,8 @@ public sealed partial class TotalEffectQuestion
             .SelectMany(Graph.Parents).Where(v => v != Treatment && !Forbidden(v)));
     }
 
-    private AdjustmentSearch Search(Action<Variable>? expanding = null, CancellationToken cancellationToken = default) =>
+    private AdjustmentSearch Search(
+        Action<DagVariable>? expanding = null, CancellationToken cancellationToken = default) =>
         new(_backDoor, Treatment, Outcome, Forbidden, expanding, cancellationToken);
 
     private AdjustmentReport NoSet() => new([.. Report.Diagnostics, new(Graph, AdjustmentCode.NoAdjustmentSet,

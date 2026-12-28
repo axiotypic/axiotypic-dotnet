@@ -10,14 +10,14 @@ namespace Axiotypic.Causal.Modeling;
 internal sealed partial class SpecificationInputs
 {
     private readonly Dag _graph;
-    private readonly Variable _response;
+    private readonly DagVariable _response;
     private readonly RegressionSpec _spec;
-    private readonly Dictionary<string, Variable> _matches;
-    private readonly Dictionary<Variable, string> _names = [];
+    private readonly Dictionary<string, DagVariable> _matches;
+    private readonly Dictionary<DagVariable, string> _names = [];
     private readonly List<ModelSource> _sources = [];
     private readonly List<ModelDiagnostic> _diagnostics = [];
 
-    public SpecificationInputs(Dag graph, Variable response, RegressionSpec spec, VariableMap? map)
+    public SpecificationInputs(Dag graph, DagVariable response, RegressionSpec spec, VariableMap? map)
     {
         _graph = graph;
         _response = response;
@@ -43,7 +43,7 @@ internal sealed partial class SpecificationInputs
                 mapped is null ? [response] : [response, mapped], sourceName: name));
         }
 
-        HashSet<Variable> predictors = [];
+        HashSet<DagVariable> predictors = [];
         AddDesign(spec.Design.Schema, null);
         foreach (var block in spec.Varying)
         {
@@ -123,13 +123,13 @@ internal sealed partial class SpecificationInputs
             Add(new(ModelCode.UnsupportedTerm, message, VariablesFor(source), ModelSeverity.Unverified, source));
     }
 
-    public IReadOnlyList<Variable> Inputs { get; }
+    public IReadOnlyList<DagVariable> Inputs { get; }
 
-    public IReadOnlyList<Variable> Predictors { get; }
+    public IReadOnlyList<DagVariable> Predictors { get; }
 
-    public string NameOf(Variable variable) => _names[variable];
+    public string NameOf(DagVariable variable) => _names[variable];
 
-    public void CheckDeclaredInputs(IReadOnlyList<Variable> declared)
+    public void CheckDeclaredInputs(IReadOnlyList<DagVariable> declared)
     {
         foreach (var variable in declared)
         {
@@ -153,10 +153,10 @@ internal sealed partial class SpecificationInputs
     }
 
     public ModelCheck Report(TotalEffectQuestion? question = null, MechanismMode? mode = null,
-        IReadOnlyList<Variable>? declared = null, AdjustmentFormula? formula = null) =>
+        IReadOnlyList<DagVariable>? declared = null, AdjustmentFormula? formula = null) =>
         new(_graph, _response, _spec, question, mode, declared, [.. _sources], Inputs, [.. _diagnostics], formula);
 
-    private IReadOnlyList<Variable> VariablesFor(string name) =>
+    private IReadOnlyList<DagVariable> VariablesFor(string name) =>
         _matches.TryGetValue(name, out var variable) ? [variable] : [];
 
     private static bool HasNonUnitTrials(BinomialResponse response)

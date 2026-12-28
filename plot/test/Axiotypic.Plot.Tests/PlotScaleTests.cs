@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Testing;
 
 namespace Axiotypic.Plot.Tests;

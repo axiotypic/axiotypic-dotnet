@@ -13,17 +13,17 @@ namespace Axiotypic.Causal;
 internal sealed class AdjustmentSearch
 {
     private readonly Dag _graph;
-    private readonly Variable _treatment;
-    private readonly Variable _outcome;
-    private readonly Action<Variable>? _expanding;
+    private readonly DagVariable _treatment;
+    private readonly DagVariable _outcome;
+    private readonly Action<DagVariable>? _expanding;
     private readonly CancellationToken _cancellationToken;
     private readonly bool[] _ancestors;
     private readonly bool[] _eligible;
     private readonly bool[] _joined;
-    private readonly Queue<Variable> _queue = new();
+    private readonly Queue<DagVariable> _queue = new();
 
-    public AdjustmentSearch(Dag backDoor, Variable treatment, Variable outcome, Func<Variable, bool> forbidden,
-        Action<Variable>? expanding, CancellationToken cancellationToken)
+    public AdjustmentSearch(Dag backDoor, DagVariable treatment, DagVariable outcome, Func<DagVariable, bool> forbidden,
+        Action<DagVariable>? expanding, CancellationToken cancellationToken)
     {
         _graph = backDoor;
         _treatment = treatment;
@@ -63,7 +63,7 @@ internal sealed class AdjustmentSearch
         return !reached[_outcome.Index];
     }
 
-    public IEnumerable<IReadOnlyList<Variable>> Enumerate()
+    public IEnumerable<IReadOnlyList<DagVariable>> Enumerate()
     {
         // Split on the boundary of the component reachable from T. In every other solution at least
         // one boundary member must be absent. Branch on the first absent one, requiring all earlier ones.
@@ -73,13 +73,13 @@ internal sealed class AdjustmentSearch
         var required = new bool[allowed.Length];
         var cut = new bool[allowed.Length];
         var fromOutcome = new bool[allowed.Length];
-        Stack<Variable> decisions = new();
+        Stack<DagVariable> decisions = new();
         while (true)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             if (ClosestCut(allowed, required, cut, fromOutcome))
             {
-                List<Variable> members = [];
+                List<DagVariable> members = [];
                 foreach (var variable in _graph.Variables)
                 {
                     CheckScan(variable.Index);
@@ -150,7 +150,7 @@ internal sealed class AdjustmentSearch
     }
 
     // Each query owns its search. Reuse the queue and marks across the two searches and every branch.
-    private void Reach(Variable start, bool[] stop, bool[] reached)
+    private void Reach(DagVariable start, bool[] stop, bool[] reached)
     {
         Array.Clear(reached);
         Array.Clear(_joined);
@@ -170,7 +170,7 @@ internal sealed class AdjustmentSearch
 
         // In the moral graph a child and all its parents are pairwise adjacent, even when the
         // child is conditioned on. Visit each family once instead of materializing a dense clique.
-        void JoinFamily(Variable child)
+        void JoinFamily(DagVariable child)
         {
             if (_ancestors[child.Index] && !_joined[child.Index])
             {
@@ -185,7 +185,7 @@ internal sealed class AdjustmentSearch
             }
         }
 
-        void Visit(Variable variable)
+        void Visit(DagVariable variable)
         {
             if (!reached[variable.Index])
             {

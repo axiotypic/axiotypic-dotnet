@@ -317,7 +317,7 @@ comparing. A list of keys supplied after a reload cannot recover the original co
 [save]: ../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
 [streams]: ../bayesian/src/Axiotypic.Bayesian/README.md#random-streams
 [replay]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
-[bound]: ../numerics/src/Axiotypic.Modeling/BoundAnalysis.cs
+[bound]: ../numerics/src/Axiotypic.Modeling/Plans/BoundAnalysis.cs
 [groups]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups
 [heldout]: ../bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
 [forecast]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
