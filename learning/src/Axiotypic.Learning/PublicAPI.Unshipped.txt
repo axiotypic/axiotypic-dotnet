@@ -173,6 +173,20 @@ Axiotypic.Learning.SparseRidgeRegressionModel.Predict(Axiotypic.Numerics.LinearA
 Axiotypic.Learning.SparseRidgeRegressionModel.PredictInto(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, System.Span<double> destination) -> void
 Axiotypic.Learning.SparseRidgeRegressor.Fit(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features, System.ReadOnlySpan<double> targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.SparseRidgeRegressionModel!
 Axiotypic.Learning.SparseScaler.Fit(Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> Axiotypic.Learning.FittedSparseScaler!
+Axiotypic.Learning.StratifiedGroupAssignment
+Axiotypic.Learning.StratifiedGroupAssignment.FoldAssignments.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Learning.StratifiedGroupAssignment.Folds.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.StratifiedGroupCounts!>!
+Axiotypic.Learning.StratifiedGroupCounts
+Axiotypic.Learning.StratifiedGroupCounts.TestClassCounts.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Learning.StratifiedGroupCounts.TestGroups.get -> int
+Axiotypic.Learning.StratifiedGroupCounts.TestRows.get -> int
+Axiotypic.Learning.StratifiedGroupCounts.TrainingClassCounts.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Learning.StratifiedGroupCounts.TrainingGroups.get -> int
+Axiotypic.Learning.StratifiedGroupCounts.TrainingRows.get -> int
+Axiotypic.Learning.StratifiedGroupSplit
+Axiotypic.Learning.StratifiedGroupSplit.Draw(ulong seed) -> Axiotypic.Learning.StratifiedGroupAssignment!
+Axiotypic.Learning.StratifiedGroupSplit.ForRows(System.Collections.Generic.IReadOnlyList<int>! rows) -> Axiotypic.Learning.StratifiedGroupSplit!
+Axiotypic.Learning.StratifiedGroupSplit.Shuffle.get -> bool
 Axiotypic.Learning.ThresholdCurve
 Axiotypic.Learning.ThresholdCurve.BestIndex.get -> int
 Axiotypic.Learning.ThresholdCurve.BestScore.get -> double
@@ -250,6 +264,8 @@ static Axiotypic.Learning.Metrics.DecisionsFromProbabilities(System.ReadOnlySpan
 static Axiotypic.Learning.Metrics.DecisionsFromProbabilities(System.ReadOnlySpan<double> labels, System.ReadOnlySpan<double> probabilities, Axiotypic.Learning.LabelRule! rule, System.ReadOnlySpan<double> weights) -> Axiotypic.Learning.ConfusionMatrix!
 static Axiotypic.Learning.Pipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedClassificationPipeline<TModel>!
 static Axiotypic.Learning.SparsePipeline.LoadClassifier<TModel>(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.FittedSparseClassificationPipeline<TModel>!
+static Axiotypic.Learning.Splits.StratifiedGroupHoldout<TGroup, TClass>(double share, System.Collections.Generic.IReadOnlyList<TGroup>! groups, System.Collections.Generic.IReadOnlyList<TClass>! classes, bool shuffle = true) -> Axiotypic.Learning.StratifiedGroupSplit!
+static Axiotypic.Learning.Splits.StratifiedGroupKFold<TGroup, TClass>(int folds, System.Collections.Generic.IReadOnlyList<TGroup>! groups, System.Collections.Generic.IReadOnlyList<TClass>! classes, bool shuffle = true) -> Axiotypic.Learning.StratifiedGroupSplit!
 static Axiotypic.Learning.ThresholdPoint.operator !=(Axiotypic.Learning.ThresholdPoint left, Axiotypic.Learning.ThresholdPoint right) -> bool
 static Axiotypic.Learning.ThresholdPoint.operator ==(Axiotypic.Learning.ThresholdPoint left, Axiotypic.Learning.ThresholdPoint right) -> bool
 static Axiotypic.Learning.ThresholdSelectionExtensions.PredictLabels<TModel>(this Axiotypic.Learning.ThresholdSelection<TModel>! selection, Axiotypic.Numerics.LinearAlgebra.SparseMatrix<double>! features) -> double[]!

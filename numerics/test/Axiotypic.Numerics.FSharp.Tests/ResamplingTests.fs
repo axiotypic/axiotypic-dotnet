@@ -67,3 +67,48 @@ let ``a helper need not state the type of its generator`` () =
     Assert.Equal(AlternativeHypothesis.Less, (oneSided (Philox 5) AlternativeHypothesis.Less).Alternative)
     Assert.Equal(20, (paired (Philox 5)).Permutations)
     Assert.Equal(20, (pairings (Philox 5)).Permutations)
+
+[<Fact>]
+let ``a helper can still infer the level of a seeded interval`` () =
+    let interval level =
+        Bootstrap.ConfidenceInterval(ReadOnlySpan x, (fun sample -> Stats.Mean<float> sample), 20, 42UL, 1, level)
+
+    Assert.Equal(0.8, (interval 0.8).Level)
+
+[<Fact>]
+let ``progress counts draws and exact assignments separately from interval work`` () =
+    let draws = ResamplingProgress()
+    let assignments = ResamplingProgress()
+    let token = TestContext.Current.CancellationToken
+    Assert.False(draws.Read().TotalReplicates.HasValue)
+
+    let interval =
+        Bootstrap.ConfidenceInterval(
+            ReadOnlySpan x,
+            (fun sample -> Stats.Median<float> sample),
+            iterations = 99,
+            seed = 811UL,
+            maxDegreeOfParallelism = 2,
+            progress = draws,
+            cancellationToken = token
+        )
+
+    Assert.Equal(interval.Iterations, draws.Read().CompletedReplicates)
+    Assert.True(draws.Read().IntervalStarted)
+
+    let result =
+        PermutationTest.Paired(
+            ReadOnlySpan x,
+            ReadOnlySpan y,
+            difference,
+            iterations = 999,
+            seed = 292UL,
+            maxDegreeOfParallelism = 2,
+            progress = assignments,
+            cancellationToken = token
+        )
+
+    Assert.True(result.IsExact)
+    Assert.Equal(256, assignments.Read().TotalReplicates.Value)
+    Assert.Equal(result.Permutations, assignments.Read().CompletedReplicates)
+    Assert.False(assignments.Read().IntervalStarted)

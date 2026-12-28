@@ -47,6 +47,9 @@ let ``two bad fields reject one observation without shifting later rows`` () =
         Assert.Equal(1, result.RejectedCount)
         Assert.Equal(2L, result.CountsByReason[FrameImportReason.InvalidFormat])
         Assert.Equal<int>([| 0; 1; 3; 4; 5 |], result.SourceIndices)
+        let missingFee = result.Frame.SelectRows(fee.Matches(fun value -> not value.HasValue))
+        Assert.Equal<int>([| 3 |], missingFee.Apply(result.SourceIndices |> Seq.toArray))
+        Assert.Equal("003", result.Frame.TakeRows(missingFee).Column(caseId)[0])
         use output = new MemoryStream()
         do! Csv.WriteAsync(output, result.Frame, schema, options, ct)
         output.Position <- 0L
@@ -66,6 +69,29 @@ let ``two bad fields reject one observation without shifting later rows`` () =
             Assert.False(fees[2].HasValue)
             Assert.True(Double.IsNaN(copy.Column(hours)[4]))
             Assert.Equal(7., copy.Column(score)[3])
+
+            let clean = copy.WithColumn(site.Trim())
+            let groups = clean.GroupByColumns(site)
+            let summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+            Assert.Equal<string>([| "A"; "B" |], summary.Column(site))
+            Assert.Equal<int>([| 3; 2 |], summary.Column<int>("count"))
+            Assert.Equal<int>([| 2; 2 |], summary.Column<int>("hours_present"))
+            Assert.Equal<float>([| 1.; 1. |], summary.Column<float>("hours_mean"))
+            let recorded = clean.DropMissing(fee).Column(fee) |> Seq.map (fun value -> value.Value) |> Seq.toArray
+            Assert.Equal(5M, Series.Create(recorded).Mean<decimal>())
+
+            let durations = clean.Column(hours) |> Seq.toArray
+            for row in groups.Members(1).Indices do
+                durations[row] <- nan
+
+            let changed = clean.WithColumn(ReadOnlySeries.Create<float>(durations, "hours"))
+            let emptyB =
+                changed.GroupByColumns(site).Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+            Assert.Equal<string>([| "A"; "B" |], emptyB.Column(site))
+            Assert.Equal<int>([| 3; 2 |], emptyB.Column<int>("count"))
+            Assert.Equal<int>([| 2; 0 |], emptyB.Column<int>("hours_present"))
+            Assert.Equal(1., emptyB.Column<float>("hours_mean")[0])
+            Assert.True(System.Double.IsNaN(emptyB.Column<float>("hours_mean")[1]))
     }
 
 [<Fact>]

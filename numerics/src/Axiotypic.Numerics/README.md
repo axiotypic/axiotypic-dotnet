@@ -2261,6 +2261,89 @@ Views share existing category membership. A view of a mutable series copies its 
 For a custom series that only exposes a span, even a view copies the values and metadata. The span length
 must match `Length`. The copy rejects a series whose `IsCategorical` flag disagrees with its category set.
 
+### Clean and group rows
+
+Each row represents a participant. Trim the site names before grouping so that `" A "` and `"A"` count
+toward the same site. Omit missing hours only from the mean. See also the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.FSharp/README.md#clean-and-group-rows).
+
+```csharp
+using System.Collections.Generic;
+using Axiotypic.Numerics;
+
+var site = Col.Named<string>("site");
+var hours = Col.Named<double>("hours");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([" A ", " B ", "B", "A", "A"], "site"),
+    ReadOnlySeries.Create([0.0, 2, 0, 2, double.NaN], "hours"));
+
+var clean = visits.WithColumn(site.Trim());
+var profile = clean.Profile(); // profile[1].MissingCount is 1
+var groups = clean.GroupByColumns(site);
+var bySite = groups.Summarize(
+    Rows.Count().As("participants"),
+    hours.CountPresent().As("recorded"),
+    hours.Mean(Missing.Omit).As("mean_hours"));
+
+var firstSite = clean.TakeRows(groups.Members(0)); // rows 0, 3 and 4
+var repeated = clean.GroupByColumns(site, hours).DuplicateRows(); // no repeated pairs
+var latest = clean.DistinctRows(DuplicateRetention.Last, site); // rows 4 and 2
+```
+
+| site | participants | recorded | mean_hours |
+| --- | ---: | ---: | ---: |
+| A | 3 | 2 | 1 |
+| B | 2 | 2 | 1 |
+
+`Profile()` scans each column for missing, present and distinct present counts. It stores one key per distinct
+present value. Use `DescribeColumns()` for metadata alone.
+
+`Rows.Count()` includes everyone. `hours.CountPresent()` counts zero hours as recorded. If both B durations
+are missing, B still has two participants. Its recorded count is zero and its mean is missing. Calling
+`clean.DropMissing(hours)` before grouping would remove B and reduce the participant count at A.
+
+`Mean()` propagates missing entries. `Mean(Missing.Omit)` uses the present entries. Both reject category codes.
+The default names are `count`, `hours_present` and `hours_mean`. Use `As` to give each output a unique name.
+
+For `decimal` and `NaValue<decimal>` inputs, the result is `NaValue<decimal>`. The calculation uses the ordinary
+decimal mean's rounding and throws on overflow. Other numbers give a `double` with NaN for a missing mean.
+`Mean` and `ConvertChecked` require numeric types. A `char` column can serve as a group key. To work with
+its UTF-16 code units as numbers, use an explicit calculation such as `code.Map("unit", c => (int)c)`.
+
+`GroupByColumns` records membership once. Reuse it for more summaries or apply a group's `RowSelection` to
+another array in the same row order. Keep the original values and metadata stable while using the groups.
+Call `Snapshot()` before grouping if the source may change. Each key uses the column's equality rules.
+Missing keys match each other. The summary keeps the first spelling and order of observed keys. Unused
+categories remain in the metadata without adding rows. An empty input gives an empty summary.
+
+`HasDuplicates` tests whether any key repeats. `DuplicateRows()` selects all occurrences of repeated keys in
+input order. `DistinctRows` keeps the first or last row per key, in the order the keys first appeared.
+Here `Last` assumes that visits arrived in time order.
+
+For a separate report, suppose a scheduling rule assigns three hours to anyone without a recorded duration.
+Apply the rule to a new frame so that it cannot affect the means above.
+
+```csharp
+var whole = Col.Named<int>("whole_hours");
+var report = clean
+    .WithColumn(site.Recode(new Dictionary<string, string> { ["A"] = "Alpha" }))
+    .WithColumn(hours.FillMissing(3.0))
+    .WithColumn(hours.ConvertChecked(whole))
+    .SortRows(whole.Descending(MissingPlacement.Last));
+// whole_hours = 3, 2, 2, 0, 0
+```
+
+`Trim` and `Recode` leave missing values alone. They translate category keys and value labels, including unused
+levels. A merged level keeps its first position. Merging two labeled keys raises an error. A missing value
+keeps its own label even when a category comparer treats it as equal to a present value. `Recode` copies
+the mapping and applies each replacement once. `FillMissing` requires a present value and, for categories,
+a declared level. `ConvertChecked` can round or truncate. It rejects overflow and a missing value the target
+cannot store. The converted column has no categories or labels.
+
+Pass sort keys in priority order. Each key needs a direction and a missing placement. `SortRows` respects
+declared category order and keeps tied rows in their input order. Text uses ordinal order by default.
+For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
+and recoding can match the same values.
+
 ## JSON
 
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an

@@ -10,7 +10,8 @@ namespace Axiotypic.Numerics.Statistics;
 public static partial class PermutationTest
 {
     // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
-    // Here the seed separates these overloads from the ones that take a generator.
+    // Here the seed separates these overloads from the ones that take a generator. The lower priority
+    // on the progress overloads keeps a positional default bound to the original parameter.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Tests exchangeability between two independent samples from a seed, on one or more workers.</summary>
@@ -46,6 +47,23 @@ public static partial class PermutationTest
         ulong seed,
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            TwoSample(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int,
+    ///     ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    /// <exception cref="InvalidOperationException"><paramref name="progress"/> already belongs to a call.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static PermutationTestResult TwoSample<T>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         Validate(x, y, statistic, iterations, alternative, paired: false);
@@ -57,6 +75,7 @@ public static partial class PermutationTest
         x.CopyTo(pooled);
         y.CopyTo(pooled.AsSpan(size));
         var partitions = PartitionCount(pooled.Length, Math.Min(x.Length, y.Length), iterations);
+        progress?.Begin(partitions ?? iterations);
         return Evaluate<T>(statistic(x, y), partitions, iterations, (pooled.Length, 0),
             (i, values, _) =>
             {
@@ -73,7 +92,7 @@ public static partial class PermutationTest
                 }
 
                 return statistic(first, second);
-            }, alternative, maxDegreeOfParallelism, cancellationToken);
+            }, alternative, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
     /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int,
@@ -87,13 +106,29 @@ public static partial class PermutationTest
         ulong seed,
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            TwoSample(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-3)]
+    public static PermutationTestResult TwoSample<T>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: false);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
-        return TwoSample(first.Values, second.Values, statistic, iterations, seed,
+        return TwoSample(first.Values, second.Values, statistic, progress, iterations, seed,
             maxDegreeOfParallelism, alternative, cancellationToken);
     }
 
@@ -108,11 +143,28 @@ public static partial class PermutationTest
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
+        where T : IEquatable<T> =>
+            TwoSample(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="TwoSample{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-2)]
+    public static PermutationTestResult TwoSample<T>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, seed,
+        return TwoSample(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, progress, iterations, seed,
             maxDegreeOfParallelism, alternative, cancellationToken);
     }
 
@@ -146,6 +198,23 @@ public static partial class PermutationTest
         ulong seed,
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            Paired(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="Paired{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int,
+    ///     ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    /// <exception cref="InvalidOperationException"><paramref name="progress"/> already belongs to a call.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static PermutationTestResult Paired<T>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         Validate(x, y, statistic, iterations, alternative, paired: true);
@@ -156,6 +225,7 @@ public static partial class PermutationTest
         var b = y.ToArray();
         // At 31 pairs even the largest int budget cannot cover all assignments.
         int? assignments = a.Length < 31 && (1 << a.Length) <= iterations ? 1 << a.Length : null;
+        progress?.Begin(assignments ?? iterations);
         return Evaluate<T>(statistic(a, b), assignments, iterations, (a.Length, a.Length),
             (i, first, second) =>
             {
@@ -168,7 +238,7 @@ public static partial class PermutationTest
                 }
 
                 return statistic(first, second);
-            }, alternative, maxDegreeOfParallelism, cancellationToken);
+            }, alternative, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
     /// <inheritdoc cref="Paired{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int,
@@ -182,13 +252,29 @@ public static partial class PermutationTest
         ulong seed,
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            Paired(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="Paired{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-3)]
+    public static PermutationTestResult Paired<T>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
-        return Paired(first.Values, second.Values, statistic, iterations, seed,
+        return Paired(first.Values, second.Values, statistic, progress, iterations, seed,
             maxDegreeOfParallelism, alternative, cancellationToken);
     }
 
@@ -203,11 +289,28 @@ public static partial class PermutationTest
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
+        where T : IEquatable<T> =>
+            Paired(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="Paired{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-2)]
+    public static PermutationTestResult Paired<T>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Paired(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, seed,
+        return Paired(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, progress, iterations, seed,
             maxDegreeOfParallelism, alternative, cancellationToken);
     }
 
@@ -241,6 +344,23 @@ public static partial class PermutationTest
         ulong seed,
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            Pairings(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="Pairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int,
+    ///     ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    /// <exception cref="InvalidOperationException"><paramref name="progress"/> already belongs to a call.</exception>
+    [OverloadResolutionPriority(-2)]
+    public static PermutationTestResult Pairings<T>(
+        ReadOnlySpan<T> x,
+        ReadOnlySpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         Validate(x, y, statistic, iterations, alternative, paired: true);
@@ -250,6 +370,7 @@ public static partial class PermutationTest
         var a = x.ToArray();
         var b = y.ToArray();
         var pairings = PairingCount(b.Length, iterations);
+        progress?.Begin(pairings ?? iterations);
         return Evaluate<T>(statistic(a, b), pairings, iterations, (b.Length, 0),
             (i, shuffled, _) =>
             {
@@ -264,7 +385,7 @@ public static partial class PermutationTest
                 }
 
                 return statistic(a, shuffled);
-            }, alternative, maxDegreeOfParallelism, cancellationToken);
+            }, alternative, maxDegreeOfParallelism, progress, cancellationToken);
     }
 
     /// <inheritdoc cref="Pairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double}, int,
@@ -278,13 +399,29 @@ public static partial class PermutationTest
         ulong seed,
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default) =>
+            Pairings(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="Pairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-3)]
+    public static PermutationTestResult Pairings<T>(
+        ReadOnlyTensorSpan<T> x,
+        ReadOnlyTensorSpan<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ValidateSizes(TensorViews.VectorLength(x), TensorViews.VectorLength(y), paired: true);
         using var first = new TensorSample<T>(x);
         using var second = new TensorSample<T>(y);
-        return Pairings(first.Values, second.Values, statistic, iterations, seed,
+        return Pairings(first.Values, second.Values, statistic, progress, iterations, seed,
             maxDegreeOfParallelism, alternative, cancellationToken);
     }
 
@@ -299,11 +436,28 @@ public static partial class PermutationTest
         int maxDegreeOfParallelism,
         AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
         CancellationToken cancellationToken = default)
+        where T : IEquatable<T> =>
+            Pairings(x, y, statistic, null, iterations, seed, maxDegreeOfParallelism,
+                alternative, cancellationToken);
+
+    /// <inheritdoc cref="Pairings{T}(ReadOnlySpan{T}, ReadOnlySpan{T}, Func{ReadOnlySpan{T}, ReadOnlySpan{T}, double},
+    ///     ResamplingProgress, int, ulong, int, AlternativeHypothesis, CancellationToken)"/>
+    [OverloadResolutionPriority(-2)]
+    public static PermutationTestResult Pairings<T>(
+        IReadOnlySeries<T> x,
+        IReadOnlySeries<T> y,
+        Func<ReadOnlySpan<T>, ReadOnlySpan<T>, double> statistic,
+        ResamplingProgress? progress,
+        int iterations,
+        ulong seed,
+        int maxDegreeOfParallelism,
+        AlternativeHypothesis alternative = AlternativeHypothesis.TwoSided,
+        CancellationToken cancellationToken = default)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(y);
-        return Pairings(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, iterations, seed,
+        return Pairings(x.AsReadOnlySpan(), y.AsReadOnlySpan(), statistic, progress, iterations, seed,
             maxDegreeOfParallelism, alternative, cancellationToken);
     }
 
@@ -312,7 +466,7 @@ public static partial class PermutationTest
     // Counts the statistic of each assignment. A worker reuses two arrays of the given lengths.
     private static PermutationTestResult Evaluate<T>(double observed, int? assignments, int iterations,
         (int First, int Second) lengths, Func<int, T[], T[], double> evaluate, AlternativeHypothesis alternative,
-        int maxDegreeOfParallelism, CancellationToken cancellationToken)
+        int maxDegreeOfParallelism, ResamplingProgress? progress, CancellationToken cancellationToken)
     {
         var counts = new TailCounts(observed);
         var gate = new Lock();
@@ -324,7 +478,7 @@ public static partial class PermutationTest
                 {
                     counts.Add(worker.Counts);
                 }
-            }, cancellationToken);
+            }, progress, cancellationToken);
         return counts.Result(assignments.HasValue, alternative);
     }
 

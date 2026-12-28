@@ -46,6 +46,8 @@ public class ValidationSplit
     }
 
     // A new array with the fold that holds out each row, or NotHeldOut.
-    internal int[] Assign(int rows, ulong seed) =>
-        _assign(rows, UsesSeed ? PhiloxStreams.Create(seed, RandomStreamOperation.LearningSplit) : null);
+    internal int[] Assign(int rows, ulong seed) => _assign(rows, RandomFor(seed));
+
+    internal Philox? RandomFor(ulong seed) =>
+        UsesSeed ? PhiloxStreams.Create(seed, RandomStreamOperation.LearningSplit) : null;
 }

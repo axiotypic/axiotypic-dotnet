@@ -79,6 +79,44 @@ public static class Splits
             (_, random) => FoldAssignment.StratifiedKFold(folds, labels, random));
     }
 
+    /// <summary>Holds out each group once and tries to spread each class evenly across the folds.</summary>
+    /// <remarks>
+    /// Supply a group and a class per row. Only their equality matters. The split copies their codes and discards
+    /// the labels. A rare class can be absent from a fold. Inspect the counts with <see cref="StratifiedGroupSplit.Draw"/>.
+    /// </remarks>
+    /// <param name="folds">At least two and at most the number of groups.</param>
+    /// <param name="groups">The person, clinic or other group of each row.</param>
+    /// <param name="classes">The outcome class of each row.</param>
+    /// <param name="shuffle">Whether the run seed breaks ties in the order of groups.</param>
+    /// <exception cref="ArgumentException">The counts differ, a label is missing or there are too few groups.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">There are fewer than two folds.</exception>
+    public static StratifiedGroupSplit StratifiedGroupKFold<TGroup, TClass>(int folds, IReadOnlyList<TGroup> groups,
+        IReadOnlyList<TClass> classes, bool shuffle = true)
+        where TGroup : notnull, IEquatable<TGroup>
+        where TClass : notnull, IEquatable<TClass>
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(folds, 2);
+        return new(folds, null, shuffle, RowLabels.Create(groups, nameof(groups)), RowLabels.Create(classes, nameof(classes)));
+    }
+
+    /// <summary>Holds out whole groups with about the requested share of each class.</summary>
+    /// <remarks>The split copies the group and class codes. Both sides have at least one group.
+    /// Use <see cref="StratifiedGroupSplit.Draw"/> to see the actual counts before fitting.</remarks>
+    /// <param name="share">The target fraction of each class to hold out, between zero and one.</param>
+    /// <param name="groups">The person, clinic or other group of each row.</param>
+    /// <param name="classes">The outcome class of each row.</param>
+    /// <param name="shuffle">Whether the run seed breaks ties in the order of groups.</param>
+    /// <exception cref="ArgumentException">The counts differ, a label is missing or there are fewer than two groups.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The share is outside the open interval (0, 1).</exception>
+    public static StratifiedGroupSplit StratifiedGroupHoldout<TGroup, TClass>(double share, IReadOnlyList<TGroup> groups,
+        IReadOnlyList<TClass> classes, bool shuffle = true)
+        where TGroup : notnull, IEquatable<TGroup>
+        where TClass : notnull, IEquatable<TClass>
+    {
+        CheckShare(share);
+        return new(1, share, shuffle, RowLabels.Create(groups, nameof(groups)), RowLabels.Create(classes, nameof(classes)));
+    }
+
     /// <summary>Holds out one share of the rows, chosen at random, and trains once on the rest.</summary>
     /// <remarks>
     /// The number of rows is rounded to the nearest, with halves rounded up. At least one row is held out, and at least one

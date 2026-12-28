@@ -623,7 +623,8 @@ public sealed class SeededResamplingTests
     {
         var finished = 0;
         Assert.Throws<InsufficientMemoryException>(() => ReplicateLoop.Run<double[]>(200, workers,
-            () => throw new InsufficientMemoryException(), (_, _) => { }, _ => Interlocked.Increment(ref finished), Token));
+            () => throw new InsufficientMemoryException(), (_, _) => { }, _ => Interlocked.Increment(ref finished),
+            null, Token));
         Assert.Equal(0, finished);
     }
 

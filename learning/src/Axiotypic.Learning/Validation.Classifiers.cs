@@ -210,6 +210,16 @@ public static partial class Validation
 
             if (rule.FindOnlyLabel(rows - heldOut[fold], positive - heldOutPositive[fold]) is { } label)
             {
+                if (split is StratifiedGroupSplit)
+                {
+                    var missing = positive == heldOutPositive[fold] ? rule.PositiveLabel : rule.NegativeLabel;
+                    var which = missing.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    var weight = weights is null ? "" : " with positive weight";
+                    throw new ArgumentException($"The training rows of fold {fold} have no examples of class {which}"
+                        + $"{weight}. A classifier needs both labels. Keeping groups together can leave a class "
+                        + "entirely in the test fold.", weights is null ? parameter : nameof(weights));
+                }
+
                 if (weights is not null)
                 {
                     throw new ArgumentException($"Every training row with positive weight in fold {fold} has the label "
