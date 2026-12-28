@@ -854,6 +854,38 @@ public sealed partial class MixedModelTests
         }
     }
 
+    [Theory]
+    [InlineData(new[] { 5, 7, 9, 6, 10, 8, -3, -4, -6, -3, -6, -6, 0, 2, 4, 5, 4, 7, 9, 8, 5, 4, 3, 2 })]
+    [InlineData(new[] { 7, 5, 8, 8, 9, 11, -4, -4, -6, -6, -6, -3, 0, 0, 3, 3, 5, 9, 10, 8, 4, 7, 5, 0 })]
+    [InlineData(new[] { 7, 8, 7, 7, 8, 10, -5, -6, -6, -4, -4, -3, -1, 1, 3, 3, 7, 9, 10, 8, 4, 6, 5, 0 })]
+    public void PopulationColumnsThatFitAnInterceptOrSlopeInEveryGroupLeaveNoSmallSampleInference(int[] scores)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        // The population columns fit the slope in each of the first two groups and the intercept in each of the last two. The first
+        // two groups then give information about the variance of the intercepts, and the last two about that of the slopes. No
+        // group gives any about the covariance. Only rounding is left of its information, about 1e-16. Without a check for that,
+        // some adjusted variances for these scores are more than 1e15 times the usual ones.
+        var keys = Enumerable.Range(0, 24).Select(i => i / 6).ToArray();
+        double[] pattern = [-2, -1, 0, 0, 1, 2];
+        double[] times = [.. keys.Select((_, i) => pattern[i % 6])];
+        double[] Intercept(params int[] groups) => [.. keys.Select(g => groups.Contains(g) ? 1.0 : 0.0)];
+        double[] Slope(params int[] groups) => [.. keys.Select((g, i) => groups.Contains(g) ? times[i] : 0.0)];
+        var design = new DesignMatrixBuilder()
+            .Continuous("intercept01", Intercept(0, 1)).Continuous("intercept2", Intercept(2)).Continuous("intercept3", Intercept(3))
+            .Continuous("slope0", Slope(0)).Continuous("slope1", Slope(1)).Continuous("slope23", Slope(2, 3)).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(scores.Select(y => (double)y).ToArray()), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder().Intercept().Continuous("time", times).Build(), Covariance.Unstructured);
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
+            var error = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger);
+            Assert.Equal("The REML variance components are not identifiable.", error.Message);
+        }
+    }
+
     [Fact]
     public void AContrastWithAlmostNoDegreesOfFreedomHasNoSmallSampleTest()
     {

@@ -169,19 +169,30 @@ public sealed partial class KenwardRogerInference
     // The entries of A come from a subtraction from 1, so each has an absolute error of about 1e-16. If the data say nothing about a
     // variance, only that error is left in its trace. InvertInformation cannot tell, because it scales the diagonal to 1. The limit
     // is 1e-10 for each group. Fits of ordinary designs with a variance close to zero left 3e-8 or more for each group.
+    //
+    // The information of a covariance is zero if its two columns are free in different groups, although each variance then has
+    // information. The error in an entry of one column is multiplied by an entry of the other, so the limit is for their sum.
     private static bool HasOnlyRounding((int Row, int Column)[][] components, double[] information, int s)
     {
         for (var i = 0; i < components.Length; i++)
         {
-            // The last column has half the trace of A for each component.
             var (row, column) = components[i][0];
-            if (row == column && !(2 * information[i * s + s - 1] > 1e-10 * components[i].Length))
+            var left = row == column ? Trace(row) : information[i * s + i];
+            var whole = row == column ? components[i].Length : Trace(row) + Trace(column);
+            if (!(left > 1e-10 * whole))
             {
                 return true;
             }
         }
 
         return false;
+
+        // The trace of A over the groups for the variance of a column. The last column of the information has half of it.
+        double Trace(int column)
+        {
+            var i = Array.FindIndex(components, component => component[0] == (column, column));
+            return 2 * information[i * s + s - 1];
+        }
     }
 
     private static void AddOuterProduct(Span<double> matrix, double[] h, int p, int r, int c)
