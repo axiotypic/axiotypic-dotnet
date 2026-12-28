@@ -1,0 +1,68 @@
+---
+filters:
+  - at: pre-quarto
+    path: ../filters/image-alt.lua
+---
+
+# Bicycle trip times
+
+How much longer does a bicycle trip take for each extra kilometer? These eight fictional trips give us a small example.
+Each point represents one trip. The line shows the mean time that a linear regression predicts for each distance.
+
+{{< include _trip-times.md >}}
+
+## Read the estimates
+
+The `Kilometers` row gives the slope. The fitted time increases by 3 minutes per kilometer. The intercept is 5 minutes,
+the fitted time at zero distance. That lies outside the distances we observed.
+
+For a 5 km trip, the line predicts $5 + 3 \times 5 = 20$ minutes. The trip took 22 minutes, so the point sits 2 minutes
+above the line. The 6 km trip took only 21 minutes. The line describes an average trend and cannot tell us which of two
+individual trips will take longer.
+
+## How the route could affect the comparison
+
+A longer route might avoid busy intersections. In this diagram, each arrow stands for a possible cause. The route
+affects the distance and can also affect the time through delays at intersections.
+
+{{< include _route.md >}}
+
+The table gives no information about the route. The slope alone cannot tell us how much time an extra kilometer would
+add if we held the other conditions fixed.
+
+## Run the example
+
+The [C# program](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/samples/TripTimes/TripTimes.cs) and
+[F# script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/samples/TripTimes/TripTimes.fsx) fit the same
+model. Each passes the data frame, figure and fit to `MarkdownContentWriter`. The figure uses the fitted values from the
+model that produced the coefficient table.
+
+Run either command from the root of the repository.
+
+```shell
+dotnet run --file content/samples/TripTimes/TripTimes.cs -c Release
+dotnet fsi content/samples/TripTimes/TripTimes.fsx
+```
+
+Both commands write two Markdown files and an SVG image to `artifacts/trip-times`. The site includes saved copies of
+these files. A .NET test runs each program and compares its output with the copies on this page.
+
+The graph uses Mermaid, a text format for diagrams. GitHub expects a code block marked `mermaid`. Quarto expects
+`{mermaid}`. The programs register a formatter for `Dag` that changes the opening line and keeps the labels and arrows
+that the graph wrote.
+
+::: {.panel-tabset}
+
+### C# program
+
+```csharp
+{{< include ../../content/samples/TripTimes/TripTimes.cs >}}
+```
+
+### F# script
+
+```fsharp
+{{< include ../../content/samples/TripTimes/TripTimes.fsx >}}
+```
+
+:::

@@ -100,6 +100,19 @@ public static partial class Validation
     }
 #pragma warning restore RS0026
 
+    internal static RepeatedValidationResult<TModel> RunUnweightedRegression<TModel>(double[] targets,
+        SplitSequence split, ValidationScores? scores, FitOptions? options, FoldFit<TModel> fit,
+        CancellationToken cancellationToken)
+    {
+        var scoring = new Scoring(scores ?? s_defaultScores, classifier: false);
+        if (scoring.FitWeights is not null || scoring.ScoreWeights is not null)
+        {
+            throw new NotSupportedException("This plan does not support fitting or scoring with weights.");
+        }
+
+        return RunRepeated(scoring, targets, split, options, fit, cancellationToken);
+    }
+
     private static RepeatedValidationResult<TModel> RunRepeated<TModel>(Scoring scoring, double[] targets,
         SplitSequence split, FitOptions? options, FoldFit<TModel> fit, CancellationToken cancellationToken,
         LabelRule? rule = null)

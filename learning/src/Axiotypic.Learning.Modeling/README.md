@@ -1,6 +1,7 @@
 # Axiotypic.Learning.Modeling
 
-Reference this draft project to prepare named data for a model or explain a fitted regression formula.
+Reference this draft project to prepare named data, fit and validate ridge regression or explain a fitted
+regression formula.
 
 ## Fit a feature plan
 
@@ -118,6 +119,37 @@ Use `encoder.Features` to inspect each branch. `FittedNumericFeature` exposes th
 standardizer. `FittedTreatmentFeature` exposes the keys and any reserved key. A column's `TermId` indexes
 the branch. The corresponding `CategoricalInput<string>` in `encoder.Schema.Inputs` gives the reference
 index. Use the encoder on raw rows. Calling the design schema directly skips all preparation.
+
+## Fit and validate ridge regression
+
+Run the [attendance sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/Attendance)
+as a C# file-based app or an F# script. Both hold out case 005, whose hours are missing. The first four visits
+give a mean of 1 hour and a population scale of 1 hour. After filling and scaling, case 005 has a value of
+zero for hours. It belongs to the reference site, so the prediction equals the intercept, 6.25.
+
+Call `features.Then(Regressors.Ridge(penalty: 1))` in C# or `features.Then(Regressors.Ridge(penalty = 1.))`
+in F#. The resulting plan supports unweighted regression on dense columns.
+
+- `plan.Fit(train, score)` learns the encoder and fits the coefficients. The frame must include the finite
+  double response `score`. Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`.
+  Ridge fits its own intercept. The default penalty applies to the slopes alone.
+- `fitted.Predict(visits)` returns one prediction per row. Only the predictors are required. An empty frame
+  with the right columns gives an empty result. Each prediction is independent of the other rows in the batch.
+- `PredictInto` takes a destination with one element per row. Keep it separate from the predictor columns.
+  The method leaves the destination unchanged if a check or prediction fails.
+- `FrameValidation.CrossValidate` learns a fresh encoder and fits a fresh model per fold. It returns held-out
+  predictions in source order. Rows used only for training have a prediction of NaN and do not enter the score.
+  `CrossValidateWithModels` also keeps the fitted plans. For a tested row, use its `FoldAssignments` entry to
+  index `FoldModels`.
+- `FrameValidation.CrossValidateRepeated` accepts `Splits.Repeat` and `Splits.FromRows`. For a forward split, give
+  `RowSplit` earlier training rows and later test rows. Omit rows from both lists to leave a gap. Each prediction
+  records the repetition, split and source row. Set `ValidationScores.KeepModels` to inspect each fit.
+
+The target and optional `splitKey` must have distinct names and cannot be predictors. A split key only
+reserves a column. Use `Splits.GroupKFold` with participant labels to keep visits together. Check targets
+before validation, including rows omitted from every split. One failed fit or prediction stops the run.
+Use the same `FitOptions.Seed` to reproduce Learning's tensor splits. With multiple workers, any custom
+metric or key comparer must support concurrent calls.
 
 ## Explain a fitted formula with Shapley values
 

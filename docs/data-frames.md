@@ -7,7 +7,8 @@
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
 The [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) has a draft API for importing records
 and database results. The [CSV adapter](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) uses the same
-draft schema. The transformation and learning examples include proposed calls.
+draft schema. The [Learning adapter](../learning/src/Axiotypic.Learning.Modeling/README.md) supports
+feature preparation and ridge regression in memory.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
 score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
@@ -440,15 +441,16 @@ immutable object with the learned values and output fields. That object exposes 
 Expose a user-defined fitted step first through a typed adapter once two built-in steps share this contract.
 Keep the initial interface independent of estimators, file formats and data providers.
 
-### Fit, save and reuse
+### Fit and validate ridge regression
 
-The draft adapter passes standardized values to Modeling with centering and scaling disabled. It supplies the
-category keys and coding explicitly. The following estimator and cross-validation calls are proposals.
+Open `Axiotypic.Learning` as well as the adapter. Use the five visits in `train` and the feature plan above.
+Each of the five folds tests one visit. The encoder and ridge coefficients use the four other visits.
+Then fit the plan on all five rows for future predictions.
 
 ```csharp
 var plan = features.Then(Regressors.Ridge(penalty: 1));
 var report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5),
-    Metrics.RootMeanSquaredError);
+    Metrics.RootMeanSquaredError, splitKey: caseId);
 var fitted = plan.Fit(train, target: score);
 var predictions = fitted.Predict(newVisits);
 ```
@@ -456,18 +458,24 @@ var predictions = fitted.Predict(newVisits);
 ```fsharp
 let plan = features.Then(Regressors.Ridge(penalty = 1.))
 let rmse = RegressionMetric(fun y p -> Metrics.RootMeanSquaredError(y, p))
-let report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5), rmse)
+let report = FrameValidation.CrossValidate(plan, train, score, Splits.KFold(5), rmse, splitKey = caseId)
 let fitted = plan.Fit(train, target = score)
 let predictions = fitted.Predict(newVisits)
 ```
 
-Respect the [different scale conventions](machine-learning-api.md#named-data). For 0 and 2, Learning uses 1 and
-Modeling's sample standard deviation is √2. A recipe that requests both must fail before fitting.
+Read `report.Predictions[4]` for the held-out prediction for case 005. It is 6.25. The
+[runnable example](../learning/samples/Attendance/README.md) shows how to check that value in isolation.
+The adapter uses Learning's [population scale](machine-learning-api.md#named-data) once and leaves the site
+indicator unscaled. Ridge supplies the intercept. A failure in any fold stops the run.
 
-The first recipe supports unweighted regression. Reject weights until every learned step defines its weighted
-behavior, including the treatment of zero weights. Reject an all-missing training column for mean filling.
-Keep the scaler's rule for a constant column. Use the existing split and metric types. Give an error the fold,
-step, column and source position when available. One failed fold fails the evaluation.
+`splitKey` checks that the identifier exists and has no other role. It does not choose a split. For repeated
+visits per participant, pass the participant labels to `Splits.GroupKFold`. To replay a fixed split after
+sorting, look up the fold number by identifier for each row in the new order and pass those numbers to
+`Splits.FromAssignments`. Match each prediction to the identifier at its source position.
+
+### Save and reuse a fitted rule
+
+Saving the whole fitted rule is a proposal.
 
 Save supported fixed steps, learned state, input requirements, output order, the embedded design schema and estimator
 as one prediction file under the [saved file rules](saved-files.md). Preserve the scaler's full state, including
