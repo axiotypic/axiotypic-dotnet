@@ -81,7 +81,7 @@ public abstract class GroupIndex
         var expected = new double[shared.ColumnCount];
         for (var row = 0; row < RowCount; row++)
         {
-            if (!shared.TryEncode(shared.ReadGroupKey(this, row), expected) ||
+            if (!shared.TryEncode(shared.ReadGroupKey(this, row, nameof(design)), expected) ||
                 !design.RowSpan(row).Slice(first, expected.Length).SequenceEqual(expected))
             {
                 throw new ArgumentException($"Conflicting values of '{Name}' at row {row}.", nameof(design));
@@ -89,9 +89,9 @@ public abstract class GroupIndex
         }
     }
 
-    internal T KeyAt<T>(int row) where T : notnull, IEquatable<T> =>
+    internal T KeyAt<T>(int row, string parameter) where T : notnull, IEquatable<T> =>
         this is GroupIndex<T> typed ? typed.Keys[_codes[row]]
-            : throw new ArgumentException($"Conflicting input types for '{Name}'.");
+            : throw new ArgumentException($"Conflicting input types for '{Name}'.", parameter);
 
     /// <summary>Writes one key as text that does not depend on the current culture.</summary>
     /// <remarks>Only keys of an application's own type can differ and still give the same text.</remarks>

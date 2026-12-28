@@ -14,9 +14,6 @@ namespace Axiotypic.Modeling.Plans;
 /// </remarks>
 public sealed class PlanDifference
 {
-    // A plan can come from someone else, so its names and values can be long.
-    private const int MostShown = 60;
-
     // How much equal text to show before the first difference, if that is too far along to show the start.
     private const int MostContext = 20;
 
@@ -94,29 +91,16 @@ public sealed class PlanDifference
     /// <remarks>It shortens long text, and keeps the first place where the two values differ.</remarks>
     public override string ToString()
     {
-        var place = Part.ToString().ToLowerInvariant() + (Name is null ? "" : $" '{Shorten(Name)}'") + (Field is null ? "" : $", {Shorten(Field)}");
+        var place = Part.ToString().ToLowerInvariant() + (Name is null ? "" : $" '{PlanText.Shorten(Name)}'") + (Field is null ? "" : $", {PlanText.Shorten(Field)}");
         if (Earlier is null || Later is null)
         {
-            return PlanText.Escape(Earlier is null ? $"{place}: added {Shorten(Later!)}" : $"{place}: removed {Shorten(Earlier)}");
+            return PlanText.Escape(Earlier is null ? $"{place}: added {PlanText.Shorten(Later!)}" : $"{place}: removed {PlanText.Shorten(Earlier)}");
         }
 
         // Two long lists can differ only near the end, and their starts would then look the same.
         var same = Earlier.AsSpan().CommonPrefixLength(Later);
-        var start = same < MostShown - 1 ? 0 : same - MostContext;
-        return PlanText.Escape($"{place}: changed from {Shorten(Earlier, start)} to {Shorten(Later, start)}");
-    }
-
-    /// <summary>Gets a part of the text that is not too long, with dots for what it leaves out.</summary>
-    private static string Shorten(string text, int start = 0)
-    {
-        // A name can have a surrogate pair at the end of the part. JSON has none, because its writer escapes them.
-        var end = Math.Min(text.Length, start + MostShown);
-        if (end < text.Length && char.IsHighSurrogate(text[end - 1]))
-        {
-            end--;
-        }
-
-        return $"{(start > 0 ? "..." : "")}{text.AsSpan(start, end - start)}{(end < text.Length ? "..." : "")}";
+        var start = same < PlanText.MostShown - 1 ? 0 : same - MostContext;
+        return PlanText.Escape($"{place}: changed from {PlanText.Shorten(Earlier, start)} to {PlanText.Shorten(Later, start)}");
     }
 
     private static List<Item> ReadItems(PlanPart part, JsonElement list)

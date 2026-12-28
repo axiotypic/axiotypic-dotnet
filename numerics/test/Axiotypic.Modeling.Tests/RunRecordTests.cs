@@ -152,6 +152,30 @@ public sealed class RunRecordTests
     }
 
     [Fact]
+    public void AnExceptionHasNoControlCharacters()
+    {
+        // Someone else can write the plan. A program can print the message of an exception to a terminal.
+        const string Name = "wald\u001b[2J";
+        var plan = PlanDifferenceTests.Change(("\"id\": \"wald\"", "\"id\": \"wald\\u001b[2J\""));
+        var bound = plan.Bind(Data(Original), OriginalRequest);
+        Check(() => MethodOutcome.Succeeded(bound, Name, []));
+        Check(() => plan.WithMethod(plan.Methods[0]));
+        var run = bound.StartRun();
+        run.Record(MethodOutcome.Failed(bound, Name, "r"));
+        Check(() => run.Record(MethodOutcome.Failed(bound, Name, "r")));
+        var record = run.Finish();
+        Check(() => record.Effect(Name, "other"));
+        Check(() => record.Effect(Name, Effect));
+
+        static void Check(Action call)
+        {
+            var message = Assert.ThrowsAny<Exception>(call).Message;
+            Assert.Contains("'wald\\u001B[2J'", message, StringComparison.Ordinal);
+            Assert.DoesNotContain(message, char.IsControl);
+        }
+    }
+
+    [Fact]
     public void AReasonHasNoControlCharacters()
     {
         var bound = Bind(Original);

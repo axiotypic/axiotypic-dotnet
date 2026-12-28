@@ -2,7 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
@@ -147,6 +149,48 @@ public sealed class SavedPlanTests
             (first, second) == (0.1m, -2.7m));
         AssertInvalid("InvalidValue", text.Replace("0.1\n", "1e300\n", StringComparison.Ordinal));
         AssertInvalid("InvalidValue", text.Replace("0.1\n", "1e-300\n", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("9007199254740992", true)]
+    [InlineData("9007199254740993", false)]
+    [InlineData("12.0", true)]
+    [InlineData("1.2e1", true)]
+    [InlineData("12.5", false)]
+    [InlineData("12.00000000000000000001", false)]
+    [InlineData("1152921504606846976", true)]
+    [InlineData("1.152921504606847E+18", true)]
+    [InlineData("1152921504606846977", false)]
+    [InlineData("0e99999999999", true)]
+    public void AWholeNumberInAProfileMustBeExact(string number, bool isExact) => AssertExact<long>(number, isExact);
+
+    [Theory]
+    [InlineData("0.12345678901234568", true)]
+    [InlineData("0.12345678901234567890123", false)]
+    [InlineData("0.10", true)]
+    [InlineData("0.1000000000000000000001", false)]
+    [InlineData("1e-1", true)]
+    public void ADecimalInAProfileMustBeExact(string number, bool isExact) => AssertExact<decimal>(number, isExact);
+
+    [Fact]
+    public void EveryWholeNumberThatADoubleHoldsCanBeSaved()
+    {
+        // The file has the shortest text of the double, which is often another whole number. For the smallest Int64 it is one
+        // that an Int64 cannot hold.
+        Check(long.MinValue, 1L << 60, (1L << 53) + 2, -(1L << 53));
+        Check<ulong>(1UL << 63, ulong.MaxValue - 2047, 3);
+        Check<NaInt<long>>(long.MinValue, 1L << 60, 7);
+        Check<decimal>(1152921504606847000m, 79228162514264300000000000000m, 0.1m, -2.5m);
+
+        static void Check<T>(params T[] values) where T : struct, INumberBase<T>
+        {
+            foreach (var value in values)
+            {
+                var plan = PlanAt(value);
+                Assert.True(Load(Text(plan)).Estimands[0].First.TryGetValue<T>("dose", out var loaded));
+                Assert.Equal(value, loaded);
+            }
+        }
     }
 
     [Fact]
@@ -351,6 +395,16 @@ public sealed class SavedPlanTests
     }
 
     [Fact]
+    public void AWidthThatALongCannotHoldIsOverEveryLimit()
+    {
+        // The width is known before a repeated term is refused. Three of these terms pass 2^63 columns.
+        var columns = new BinomialColumns(new CountColumn<int>("y", "successes"), new CountColumn<int>("n", "trials"));
+        var formula = new PlanFormula(columns, true, [new WidestInput("a"), new WidestInput("b")],
+            [new PlanTerm("a", "b"), new PlanTerm("a", "b"), new PlanTerm("a", "b")]);
+        Assert.True(formula.IsWiderThan(int.MaxValue));
+    }
+
+    [Fact]
     public void TheMemoryToLoadAnEstimandDoesNotDependOnTheirNumber()
     {
         // A copy of the list for each item makes the time and the memory grow with the square of their number, so that a
@@ -403,6 +457,25 @@ public sealed class SavedPlanTests
             $$$"""{"id":"{{{id}}}","kind":"logOddsRatio","first":{"age":1,"group":"B"},"second":{"age":1,"group":"A"},"allowExtrapolation":false}""")) + "],\"methods\":[]}";
     }
 
+    private static AnalysisPlan PlanAt<T>(T dose) where T : struct, INumberBase<T> =>
+        AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept + Formula.Continuous<T>("dose")))
+            .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With("dose", dose), Profile.Empty.With("dose", T.One)));
+
+    private static void AssertExact<T>(string number, bool isExact) where T : struct, INumberBase<T>
+    {
+        var text = Text(PlanAt(T.CreateChecked(77))).Replace("\"dose\": 77\n", $"\"dose\": {number}\n", StringComparison.Ordinal);
+        Assert.Contains(number, text, StringComparison.Ordinal);
+        if (isExact)
+        {
+            Assert.Equal(double.Parse(number, CultureInfo.InvariantCulture),
+                Load(text).Estimands[0].First.TryGetValue<T>("dose", out var value) ? double.CreateChecked(value) : double.NaN);
+        }
+        else
+        {
+            AssertInvalid("InvalidValue", text);
+        }
+    }
+
     private static void AssertInvalid(string word, string text) =>
         Assert.StartsWith(word + ".", Assert.Throws<FormatException>(() => Load(text)).Message, StringComparison.Ordinal);
 
@@ -417,6 +490,25 @@ public sealed class SavedPlanTests
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
         return AnalysisPlan.Load(stream, limits);
+    }
+
+    private sealed class WidestInput(string name) : PlanInput(name)
+    {
+        public override int ColumnCount => int.MaxValue;
+
+        public override string TypeName => throw new NotSupportedException();
+
+        public override MainEffect Declare() => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer) => throw new NotSupportedException();
+
+        public override string? FindProblem(ProfileValue value) => throw new NotSupportedException();
+
+        public override void WriteValue(Utf8JsonWriter writer, ProfileValue value) => throw new NotSupportedException();
+
+        public override ProfileValue ReadValue(SavedField field) => throw new NotSupportedException();
+
+        public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) => throw new NotSupportedException();
     }
 
     // Gives one byte for each read, and cannot seek.

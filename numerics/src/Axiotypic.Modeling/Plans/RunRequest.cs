@@ -81,8 +81,8 @@ public sealed class RunRequest
 
     /// <summary>Copies the request and says why the new study has another plan than the run that it replicates.</summary>
     /// <remarks>
-    /// Without this, a changed plan stops the study from being bound. With it, every method can run, and the check gives the
-    /// issue <see cref="RunIssueCode.PlanChanged"/>, because the two studies no longer answer one unchanged question.
+    /// Without this, a changed plan stops the study from being bound. With it, the change blocks no method, and the check gives
+    /// the issue <see cref="RunIssueCode.PlanChanged"/>, because the two studies no longer answer one unchanged question.
     /// </remarks>
     /// <param name="kind">When the plan was changed.</param>
     /// <param name="reason">Why it was changed.</param>

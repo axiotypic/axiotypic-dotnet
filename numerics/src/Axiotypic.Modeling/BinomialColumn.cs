@@ -17,6 +17,11 @@ public sealed class BinomialColumn
 
     internal BinomialColumn(CountColumn successes, CountColumn trials)
     {
+        if (trials.Name == successes.Name)
+        {
+            throw new ArgumentException($"Duplicate input '{trials.Name}'.", nameof(trials));
+        }
+
         _successes = successes.Name;
         _columns = new BinomialColumns(successes, trials);
         _read = _columns.Read;

@@ -9,6 +9,10 @@ namespace Axiotypic.Modeling;
 /// <summary>Checks the names in a plan, and writes the values in its messages the same way in every culture.</summary>
 internal static class PlanText
 {
+    /// <summary>The length of the longest part of a text that <see cref="Shorten"/> shows.</summary>
+    /// <remarks>A plan can come from someone else, so its names and values can be long.</remarks>
+    public const int MostShown = 60;
+
     /// <summary>Requires a name that is not blank and that a file can hold exactly.</summary>
     public static string Require(string name, string parameter)
     {
@@ -36,6 +40,19 @@ internal static class PlanText
         bool truth => truth ? "true" : "false",
         _ => $"'{Escape(value.ToString() ?? "")}'",
     };
+
+    /// <summary>Gets a part of the text that is not too long, with dots for what it leaves out.</summary>
+    public static string Shorten(string text, int start = 0)
+    {
+        // A name can have a surrogate pair at the end of the part.
+        var end = Math.Min(text.Length, start + MostShown);
+        if (end < text.Length && char.IsHighSurrogate(text[end - 1]))
+        {
+            end--;
+        }
+
+        return $"{(start > 0 ? "..." : "")}{text.AsSpan(start, end - start)}{(end < text.Length ? "..." : "")}";
+    }
 
     /// <summary>Writes each control character as an escape, and leaves the other text as it is.</summary>
     public static string Escape(string text)
