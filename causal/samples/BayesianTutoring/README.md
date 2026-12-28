@@ -26,8 +26,8 @@ Expect pass rates near 47% without tutoring and 60% with tutoring. The
 of 12.8 percentage points. The sample uses random draws, so its estimate can vary. The central 95% credible interval
 includes zero. Under this model and prior, the data leave room for a small decrease as well as an increase.
 
-The posterior standard deviation (SD) measures how much the difference varies across draws. The Monte Carlo
-standard error measures how precisely the draws estimate its mean. More draws can reduce that error even
+The posterior standard deviation (`sd`) measures how much the difference varies across draws. The Monte Carlo
+standard error (`mcse`) measures how precisely the draws estimate its mean. More draws can reduce that error even
 when the uncertainty about the effect stays the same.
 
 ## Check the draws
@@ -36,11 +36,10 @@ Each of four chains takes 500 warmup steps and keeps 1,000 draws. The seed is 81
 the draws across processors. Check the following before you interpret the estimates.
 
 - Rank R-hat compares variation within and between chains. Look for a value close to 1 and at most 1.01.
-- Effective sample size (ESS) accounts for dependence between draws. Divide the posterior SD by the square root of
-  the mean ESS to get the Monte Carlo standard error. The sampling checks require at least 400 effective draws
-  for the center of the distribution (bulk) and 400 for the tails.
+- Effective sample size (ESS) accounts for dependence between draws. The sampling checks require at least 400
+  effective draws for the center of the distribution (`ess bulk`) and 400 for the tails (`ess tail`).
 - A divergence or a hit on the depth limit can signal problems with sampling. Look for zero of each.
 
-The program reports R-hat and ESS for the difference. It also reports whether the whole fit passed the
+The program reports R-hat and ESS for both averages and the difference. It also reports whether the whole fit passed the
 [sampling checks](../../../bayesian/src/Axiotypic.Bayesian/SamplingCheckOptions.cs).
 The [Effects sample](../Effects/README.md) plots this estimate alongside the regression estimate.

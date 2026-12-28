@@ -2,7 +2,8 @@
 
 ## Run a sample
 
-Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`.
+Each folder has a C# app, an F# script and instructions. Both programs write the same SVG in `artifacts/plots`
+and print the same description of it.
 On macOS and Linux you can also run either file directly, for example `./plot/samples/Histogram/Histogram.fsx`.
 
 | Topic | Samples |

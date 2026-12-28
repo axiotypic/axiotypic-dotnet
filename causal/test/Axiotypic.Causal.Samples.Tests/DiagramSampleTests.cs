@@ -30,6 +30,9 @@ public sealed class DiagramSampleTests
             var intervention = await Check("intervention.svg", "Give everyone tutoring",
                 "Hidden arrows\nprior -> tutoring", "Intervention at 1 hides arrows into the treatment.");
 
+            Assert.Contains("Failed. The report has 1 failure.", csharp, StringComparison.Ordinal);
+            Assert.Contains("Variable: prior. Path: tutoring <- prior -> passed.", csharp, StringComparison.Ordinal);
+
             // In declaration order the arrows are prior -> tutoring, prior -> passed and tutoring -> passed.
             // Compare the visible routes as well as the descriptions. Only the hidden arrow should disappear.
             var routes = Arrows(original);
@@ -64,7 +67,8 @@ public sealed class DiagramSampleTests
                 Assert.Equal(title, diagram.Element(svg + "title")!.Value);
                 Assert.Contains(detail, diagram.Element(svg + "desc")!.Value, StringComparison.Ordinal);
                 Assert.Contains(label, diagram.Descendants(svg + "title").Select(node => node.Value));
-                Assert.Contains(detail, csharp, StringComparison.Ordinal);
+                var description = diagram.Element(svg + "desc")!.Value.TrimEnd();
+                Assert.Contains($"\n{name}\n\n{description}\n", csharp + "\n", StringComparison.Ordinal);
                 return diagram;
             }
         }

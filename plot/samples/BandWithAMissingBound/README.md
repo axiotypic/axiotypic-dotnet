@@ -15,5 +15,5 @@ dotnet run --file plot/samples/BandWithAMissingBound/BandWithAMissingBound.cs -c
 dotnet fsi plot/samples/BandWithAMissingBound/BandWithAMissingBound.fsx
 ```
 
-Both commands write `artifacts/plots/BandWithAMissingBound.svg` and print its path. Open the file in a browser.
-To choose another directory, pass its path after `--` in C# or after the script name in F#.
+Both commands write `artifacts/plots/BandWithAMissingBound.svg` and print its description and path. Open the file in a
+browser. To choose another directory, pass its path after `--` in C# or after the script name in F#.

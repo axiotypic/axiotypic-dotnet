@@ -16,10 +16,17 @@ dotnet fsi causal/samples/Graph/Graph.fsx
 
 On macOS and Linux, you can also run `./causal/samples/Graph/Graph.cs` or `./causal/samples/Graph/Graph.fsx` directly.
 
-Both programs print the same three lines. The second lists the variables in traversal order. The third follows the
-arrow from the reply to the follow-up.
+Both programs print the arrows of the graph, then three lines. The second of these lists the variables in traversal order.
+The third follows the arrow from the reply to the follow-up.
 
 ```text
+- invitation -> reply
+- interest (latent) -> reply
+- reply -> follow-up
+
+Are the invitation and interest related?
+========================================
+
 Separated before conditioning? True
 Open trail given follow-up through invitation, reply, interest
 Opened by reply -> follow-up

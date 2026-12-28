@@ -7,6 +7,7 @@
 
 open System
 open Axiotypic.Causal
+open Axiotypic.Content
 
 let builder = DagBuilder()
 let invitation = builder.Observed "invitation"
@@ -17,11 +18,20 @@ let dag = builder.Arrow(invitation, reply).Arrow(interest, reply).Arrow(reply, f
 
 // The arrows meet at reply. Conditioning on its descendant opens the trail.
 let separated = dag.IsDSeparated(invitation, interest, [||])
-printfn "Separated before conditioning? %O" separated
 let mutable trail: OpenTrail | null = null
 
-if not (dag.IsDSeparated(invitation, interest, [| followUp |], &trail)) then
-    let witness = nonNull trail
-    let collider = Seq.exactlyOne witness.Colliders
-    printfn "Open trail given follow-up through %s" (String.Join(", ", witness.Variables))
-    printfn "Opened by %s" (String.Join(" -> ", witness.OpeningRoute collider))
+let stillSeparated = dag.IsDSeparated(invitation, interest, [| followUp |], &trail)
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.Write dag
+    page.WriteHeading(1, "Are the invitation and interest related?")
+    page.WriteLineFormat $"Separated before conditioning? {separated}"
+
+    if not stillSeparated then
+        let witness = nonNull trail
+        let collider = Seq.exactlyOne witness.Colliders
+        let variables = String.Join(", ", witness.Variables)
+        let route = String.Join(" -> ", witness.OpeningRoute collider)
+        page.WriteLineFormat $"Open trail given follow-up through {variables}"
+        page.WriteLineFormat $"Opened by {route}"

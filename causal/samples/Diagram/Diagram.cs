@@ -5,11 +5,13 @@
 
 using Axiotypic.Causal;
 using Axiotypic.Causal.Plot;
+using Axiotypic.Content;
 using Axiotypic.Drawing;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/causal");
+using var page = new ConsoleContentWriter(Console.Out);
 
 // An unmeasured interest in the subject can affect both study time and the exam result.
 var builder = new DagBuilder();
@@ -34,8 +36,10 @@ var passed = exam.Observed("passed");
 var dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build();
 var question = dag.TotalEffect(tutoring, passed);
 var original = CausalPlot.Diagram(dag);
+var open = question.CheckAdjustment();
 var adjusted = original.Highlight(question.CheckAdjustment(prior));
-Save("unadjusted.svg", "Tutoring without adjustment", original.Highlight(question.CheckAdjustment()));
+Save("unadjusted.svg", "Tutoring without adjustment", original.Highlight(open));
+page.Write(open.Report);
 Save("adjustment.svg", "Adjust for prior attainment", adjusted.AdjustmentView());
 Save("intervention.svg", "Give everyone tutoring", adjusted.Intervene(tutoring, value: 1));
 
@@ -44,6 +48,9 @@ void Save(string name, string title, DagDiagram picture)
     var view = picture.Layout(new SizeD(320, 180), new TextStyle(DejaVuSans.Regular, 14));
     using var file = File.Create(Path.Combine(directory.FullName, name));
     SvgWriter.Write(view.Picture, file, new SvgOptions { Title = title, Description = view.Summary });
-    Console.WriteLine(name);
-    Console.WriteLine(view.Summary);
+
+    page.WriteHeading(1, title);
+    page.WriteLine(name);
+    page.WriteLine();
+    page.WriteLine(view.Summary);
 }

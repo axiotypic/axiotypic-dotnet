@@ -150,7 +150,6 @@ public sealed class PlotSampleTests
                 var result = await SampleProgram.RunSampleAsync($"{name}.{extension}", TimeSpan.FromMinutes(2), folder);
                 result.EnsureSuccess();
                 var path = Path.Combine(folder, $"{name}.svg");
-                Assert.Equal(path, result.StandardOutput);
 
                 var bytes = await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken);
                 using var stream = new MemoryStream(bytes);
@@ -159,7 +158,12 @@ public sealed class PlotSampleTests
                 Assert.Equal(svg + "svg", root.Name);
                 Assert.Equal("0 0 640 480", (string?)root.Attribute("viewBox"));
                 Assert.Equal(title, root.Element(svg + "title")!.Value);
-                Assert.Contains(detail, root.Element(svg + "desc")!.Value, StringComparison.Ordinal);
+                var text = root.Element(svg + "desc")!.Value;
+                Assert.Contains(detail, text, StringComparison.Ordinal);
+
+                // The file adds the labels in the drawing below the description. "Plot" stands for a figure with no title.
+                string[] description = [text.Split('\n')[0], "", path];
+                Assert.Equal(title == "Plot" ? description : [title, .. description], result.StandardOutput.Split('\n'));
                 Assert.Equal(expected, bytes);
             }
         }

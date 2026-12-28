@@ -16,5 +16,5 @@ dotnet run --file plot/samples/BoxPlots/BoxPlots.cs -c Release --
 dotnet fsi plot/samples/BoxPlots/BoxPlots.fsx
 ```
 
-Both commands write `artifacts/plots/BoxPlots.svg` and print its path. To choose another directory, pass its path
-after `--` in C# or after the script name in F#.
+Both commands write `artifacts/plots/BoxPlots.svg` and print its description and path. To choose another directory, pass
+its path after `--` in C# or after the script name in F#.

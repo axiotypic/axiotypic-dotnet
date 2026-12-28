@@ -2,7 +2,8 @@
 
 How well does a straight line describe 50 daily readings? The [C# program](Gallery.cs) uses
 [GalleryFigures.cs](GalleryFigures.cs) to fit the line and draw the figures. The [F# script](Gallery.fsx)
-fits the same models with the same seeds. Both write SVG files with titles and text descriptions.
+fits the same models with the same seeds. Both write SVG files with titles and text descriptions, and print the path, title
+and description of each.
 
 Run these commands from this directory with the .NET SDK named in the repository's `global.json`.
 

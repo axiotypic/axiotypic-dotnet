@@ -99,8 +99,11 @@ public sealed class GalleryTests
             Directory.CreateDirectory(Path.Combine(samples, "bin"));
             var csharp = Path.Combine(root.FullName, "csharp");
             var fsharp = Path.Combine(root.FullName, "fsharp");
-            GalleryFigures.Write(csharp, TestContext.Current.CancellationToken);
-            await RunScript(Path.Combine(samples, "Gallery", "Gallery.fsx"), fsharp).ConfigureAwait(true);
+            using var output = new StringWriter { NewLine = "\n" };
+            GalleryFigures.Write(csharp, output, TestContext.Current.CancellationToken);
+            var printed = output.ToString().TrimEnd();
+            var script = await RunScript(Path.Combine(samples, "Gallery", "Gallery.fsx"), fsharp).ConfigureAwait(true);
+            Assert.Equal(printed.Replace(csharp, fsharp, StringComparison.Ordinal), script.ReplaceLineEndings("\n").TrimEnd());
             Check("rank", "Chain ranks", "4 chains of 250 draws");
             Check("forest", "Means and credible intervals", "50 rows");
             Check("compare", "Model ranking by WAIC", "3 models, best first");
@@ -116,6 +119,8 @@ public sealed class GalleryTests
                 Assert.Equal(title, root.Element(ns + "title")!.Value);
                 var text = root.Element(ns + "desc")!.Value;
                 Assert.Contains(description, text, StringComparison.Ordinal);
+                // The file adds the labels in the drawing below the description.
+                Assert.Contains($"{name}.svg\n{title}\n{text.Split('\n')[0]}\n", printed, StringComparison.Ordinal);
                 if (name == "forest")
                 {
                     for (var i = 0; i < 50; i++)
