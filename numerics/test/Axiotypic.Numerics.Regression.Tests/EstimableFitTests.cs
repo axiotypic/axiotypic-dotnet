@@ -86,7 +86,7 @@ public sealed class EstimableFitTests
 
         // An ordinary fit of the same design still fails.
         Assert.IsType<RankDeficient>(GeneralizedLinearModel.FitGaussian(spec).Value);
-        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(spec).Value);
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(spec, TestContext.Current.CancellationToken).Value);
     }
 
     [Fact]
@@ -209,7 +209,8 @@ public sealed class EstimableFitTests
         var offset = binomial ? null : Offset.LogExposure([1d, 2, 1, 1, 2, 1, 1, 3]);
         var design = EveryGroup();
         var treatment = new DesignMatrixBuilder().Intercept().Categorical<string>("group", s_groups, ["A", "B", "C"]).Build();
-        var full = GeneralizedLinearModel.Fit(new(treatment, response, link, offset)).GetFitOrThrow();
+        var full = GeneralizedLinearModel.Fit(new(treatment, response, link, offset),
+            TestContext.Current.CancellationToken).GetFitOrThrow();
         var fit = GeneralizedLinearModel.FitEstimable(new(design, response, link, offset)).GetFitOrThrow();
         var expected = full.Estimate(Contrast.ForTerm(treatment.Schema.Term("group")));
         var actual = fit.Estimate(Contrast.Stack(Contrast.Linear(design.Schema, [0, -1, 1, 0]),

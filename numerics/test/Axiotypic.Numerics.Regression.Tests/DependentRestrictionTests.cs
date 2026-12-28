@@ -201,7 +201,8 @@ public sealed class DependentRestrictionTests
         int[] counts = [8, 4, 3, 5, 3];
         var fit = family == "poisson" ? Fit(family, design, counts)
             : GeneralizedLinearModel.Fit(new RegressionSpec(design,
-                Response.Gaussian(Array.ConvertAll(counts, count => count * scale)), Link.Identity)).GetFitOrThrow();
+                Response.Gaussian(Array.ConvertAll(counts, count => count * scale)), Link.Identity),
+                    TestContext.Current.CancellationToken).GetFitOrThrow();
         var robust = fit.WithErrors(ErrorMethod.UnequalVariance());
         foreach (var multiple in (double[])[2, .. s_multiples])
         {
@@ -221,7 +222,8 @@ public sealed class DependentRestrictionTests
     {
         // The residual standard deviation is the smallest positive double, and the estimates are zero.
         var design = new DesignMatrixBuilder().Continuous<double>("a", [1, 0, 0]).Continuous<double>("b", [2, 1, 0]).Build();
-        var fit = GeneralizedLinearModel.Fit(new RegressionSpec(design, Response.Gaussian([0, 0, double.Epsilon]), Link.Identity)).GetFitOrThrow();
+        var spec = new RegressionSpec(design, Response.Gaussian([0, 0, double.Epsilon]), Link.Identity);
+        var fit = GeneralizedLinearModel.Fit(spec, TestContext.Current.CancellationToken).GetFitOrThrow();
         Assert.Equal(0, fit.WaldTest(Stack(fit.Schema, [-0.18, 0.4], [1, 2]).EqualTo()).Statistic);
     }
 

@@ -7,6 +7,8 @@ namespace Axiotypic.Numerics.Regression;
 
 public sealed class FitResultTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void GetFitOrThrowReturnsTheFitOrGivesTheReason()
     {
@@ -43,18 +45,22 @@ public sealed class FitResultTests
     public void FitReturnsTheTypeForItsResponse()
     {
         var design = Gaussian([1, 4, 4]).Design;
-        Assert.IsType<GaussianFit>(GeneralizedLinearModel.Fit(Gaussian([1, 4, 4])).Value);
-        Assert.IsType<BinomialFit>(GeneralizedLinearModel.Fit(new(design, Response.Binomial([1, 2, 3], 4), Link.Logit)).Value);
-        Assert.IsType<PoissonFit>(GeneralizedLinearModel.Fit(new(design, Response.Poisson([1, 2, 3]), Link.Log)).Value);
+        Assert.IsType<GaussianFit>(GeneralizedLinearModel.Fit(Gaussian([1, 4, 4]), Token).Value);
+        Assert.IsType<BinomialFit>(
+            GeneralizedLinearModel.Fit(new(design, Response.Binomial([1, 2, 3], 4), Link.Logit), Token).Value);
+        Assert.IsType<PoissonFit>(
+            GeneralizedLinearModel.Fit(new(design, Response.Poisson([1, 2, 3]), Link.Log), Token).Value);
     }
 
     [Fact]
     public void ASwitchOverEachKindOfFitNeedsNoOtherArm()
     {
         var design = Gaussian([1, 4, 4]).Design;
-        Assert.Equal("Gaussian", Describe(GeneralizedLinearModel.Fit(Gaussian([1, 4, 4]))));
-        Assert.Equal("binomial", Describe(GeneralizedLinearModel.Fit(new(design, Response.Binomial([1, 2, 3], 4), Link.Logit))));
-        Assert.Equal("Poisson", Describe(GeneralizedLinearModel.Fit(new(design, Response.Poisson([1, 2, 3]), Link.Log))));
+        Assert.Equal("Gaussian", Describe(GeneralizedLinearModel.Fit(Gaussian([1, 4, 4]), Token)));
+        Assert.Equal("binomial", Describe(
+            GeneralizedLinearModel.Fit(new(design, Response.Binomial([1, 2, 3], 4), Link.Logit), Token)));
+        Assert.Equal("Poisson", Describe(
+            GeneralizedLinearModel.Fit(new(design, Response.Poisson([1, 2, 3]), Link.Log), Token)));
         Assert.Equal("separated", Describe(new Separated(3)));
 
         // The build fails if the compiler finds one of these switches incomplete.
@@ -80,7 +86,7 @@ public sealed class FitResultTests
         var design = new DesignMatrixBuilder(4).Intercept().Build();
         var spec = new RegressionSpec(design, Response.Bernoulli([1, 1, 1, 1]), Link.Logit);
         var groups = GroupIndex.Create(Series.Create([1, 1, 2, 2], name: "school"), [1, 2]);
-        var start = Assert.IsType<Separated>(GeneralizedLinearModel.Fit(spec).Value);
+        var start = Assert.IsType<Separated>(GeneralizedLinearModel.Fit(spec, Token).Value);
         Assert.True(start.Iterations > 0);
         Assert.Equal(start, GeneralizedLinearMixedModel.Fit(spec.WithVarying(groups, design)).Value);
     }

@@ -285,7 +285,7 @@ public sealed class RobustErrorTests
         double[] y = [1, 3, 4, 6, 8, 10, 11, 15];
         double[][] indicators = [[1, 1, 0, 0, 0, 0, 0, 0], [0, 0, 1, 1, 1, 0, 0, 0], [0, 0, 0, 0, 0, 1, 1, 1]];
         var aliased = Specify([0, 1, 2]);
-        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(aliased).Value);
+        Assert.IsType<RankDeficient>(GeneralizedLinearModel.Fit(aliased, TestContext.Current.CancellationToken).Value);
         var estimable = GeneralizedLinearModel.FitEstimable(aliased).GetFitOrThrow();
         var schema = aliased.Design.Schema;
         Assert.Throws<ArgumentException>(() => estimable.Estimate(Contrast.ForColumn(schema.Columns[2])));
