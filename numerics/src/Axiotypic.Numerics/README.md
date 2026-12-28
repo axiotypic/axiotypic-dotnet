@@ -194,7 +194,8 @@ left to right in a sum of their own, which is added last. Variance and standard 
 in the same way. The results have the same bits on every processor and for a span, series, tensor or sequence of the
 same values. Fewer than eight values, and other element types, add from left to right. Variance and standard deviation
 preserve differences between neighboring large integers, including when you supply the mean for variance. The variance
-itself can still overflow or round to zero. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or
+itself can still overflow or round to zero. In `decimal`, `Decimal64` and `Decimal128`, a variance or standard deviation
+is corrected for the rounding of its mean. Geometric and harmonic means with a `Half`, `BFloat16`, `float` or
 `Decimal32` result also accumulate in `double`.
 
 An integer or `decimal` result cannot hold NaN or NA. Mode, mean, median, variance, harmonic mean and checked sum then
