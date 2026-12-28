@@ -66,7 +66,7 @@ internal static class MarkdownReader
                     case LinkInline { IsImage: false, IsAutoLink: false, Title: null or "" } link when target is null && style is RunStyle.Plain:
                         Read(link, style, new Uri(link.Url!));
                         break;
-                    case HtmlInline { Tag: "<!-- -->" }:
+                    case HtmlInline { Tag: "<!-- -->" or "<span>" or "</span>" }:
                         break;
                     case HtmlInline { Tag: "<strong>" or "<em>" or "<code>" } tag when style is RunStyle.Plain:
                         style = tag.Tag switch { "<strong>" => RunStyle.Strong, "<em>" => RunStyle.Emphasis, _ => RunStyle.Code };

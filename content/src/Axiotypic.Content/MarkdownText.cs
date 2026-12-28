@@ -15,8 +15,9 @@ namespace Axiotypic.Content;
 internal static partial class MarkdownText
 {
     // GitHub looks for names, addresses and emoji after it has removed the backslashes, and Pandoc looks for tasks then. A
-    // comment keeps the parts of one apart.
+    // comment keeps the parts of one apart. In a table, GitHub removes comments before it looks for emoji, but not a tag.
     private const string Nothing = "<!-- -->";
+    private const string EmptyTag = "<span></span>";
 
     // No name of a character in HTML is longer. See https://html.spec.whatwg.org/multipage/named-characters.html.
     private const int LongestReference = 32;
@@ -176,6 +177,13 @@ internal static partial class MarkdownText
                 continue;
             }
 
+            // GitHub would make a link of "www." alone, so the comment goes before the dot.
+            var canSplit = place is not MarkdownPlace.Description;
+            if (canSplit && character is '.' && EndsWith(text, index, "www"))
+            {
+                _ = written.Append(Nothing);
+            }
+
             if (index == listMark || index >= headingEnd || HasMeaning(text, index, edges))
             {
                 _ = written.Append('\\');
@@ -183,9 +191,12 @@ internal static partial class MarkdownText
 
             _ = written.Append(character);
 
-            // A comment would show in the description of an image.
-            if ((place is not MarkdownPlace.Description && IsFoundWithoutBackslash(text, index))
-                || (index is 0 && edges.HasFlag(Edges.Line) && IsTask(text)))
+            // A comment or a tag would show in the description of an image.
+            if (canSplit && character is ':' && IsEmoji(text, index))
+            {
+                _ = written.Append(EmptyTag);
+            }
+            else if ((canSplit && IsLinkedByGitHub(text, index)) || (index is 0 && edges.HasFlag(Edges.Line) && IsTask(text)))
             {
                 _ = written.Append(Nothing);
             }
@@ -217,14 +228,10 @@ internal static partial class MarkdownText
         };
     }
 
-    /// <summary>Whether GitHub makes a link or a picture from the text around this character even if it has a backslash.</summary>
-    private static bool IsFoundWithoutBackslash(string text, int index) => text[index] switch
-    {
-        '@' => char.IsAsciiLetterOrDigit(At(text, index + 1)),
-        ':' => (At(text, index + 1) is '/' && At(text, index + 2) is '/') || IsEmoji(text, index),
-        '.' => EndsWith(text, index, "www"),
-        _ => false,
-    };
+    /// <summary>Whether GitHub makes a link from the text around this character even if it has a backslash.</summary>
+    private static bool IsLinkedByGitHub(string text, int index) =>
+        (text[index] is '@' && char.IsAsciiLetterOrDigit(At(text, index + 1)))
+        || (text[index] is ':' && At(text, index + 1) is '/' && At(text, index + 2) is '/');
 
     /// <summary>The character there, or a null character beyond the ends. The text has none, because each shows as an escape.</summary>
     private static char At(string text, int index) => (uint)index < (uint)text.Length ? text[index] : '\0';
