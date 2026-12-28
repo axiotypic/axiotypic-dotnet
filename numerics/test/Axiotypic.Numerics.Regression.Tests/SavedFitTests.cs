@@ -140,13 +140,13 @@ public sealed class SavedFitTests
     [Fact]
     public void TheExamplesReachEveryBranchOfTheFormat()
     {
-        Assert.Contains("smallWeights", ReadContent(Save(FitExamples.All["split response"]())), StringComparison.Ordinal);
-        Assert.DoesNotContain("solver", ReadContent(Save(FitExamples.All["intercept"]())), StringComparison.Ordinal);
-        Assert.DoesNotContain("covarianceFactor", ReadContent(Save(FitExamples.All["saturated"]())), StringComparison.Ordinal);
-        Assert.Contains("\"residualVariance\":\"NaN\"", ReadContent(Save(FitExamples.All["saturated"]())), StringComparison.Ordinal);
-        Assert.Contains("\"logLikelihood\":\"Infinity\"", ReadContent(Save(FitExamples.All["perfect"]())), StringComparison.Ordinal);
-        Assert.Contains("\"offset\":\"logExposure\"", ReadContent(Save(FitExamples.All["poisson"]())), StringComparison.Ordinal);
-        Assert.Contains("\"offset\":\"fixed\"", ReadContent(Save(FitExamples.All["gaussian"]())), StringComparison.Ordinal);
+        Assert.Contains("smallWeights", ContentText(Save(FitExamples.All["split response"]())), StringComparison.Ordinal);
+        Assert.DoesNotContain("solver", ContentText(Save(FitExamples.All["intercept"]())), StringComparison.Ordinal);
+        Assert.DoesNotContain("covarianceFactor", ContentText(Save(FitExamples.All["saturated"]())), StringComparison.Ordinal);
+        Assert.Contains("\"residualVariance\":\"NaN\"", ContentText(Save(FitExamples.All["saturated"]())), StringComparison.Ordinal);
+        Assert.Contains("\"logLikelihood\":\"Infinity\"", ContentText(Save(FitExamples.All["perfect"]())), StringComparison.Ordinal);
+        Assert.Contains("\"offset\":\"logExposure\"", ContentText(Save(FitExamples.All["poisson"]())), StringComparison.Ordinal);
+        Assert.Contains("\"offset\":\"fixed\"", ContentText(Save(FitExamples.All["gaussian"]())), StringComparison.Ordinal);
         Assert.True(double.IsInfinity(FitExamples.All["covariance out of range"]().Covariance[1, 1]));
 
         // The solver's statistic is more accurate than the ratio of the two rounded numbers beside it.
@@ -166,7 +166,7 @@ public sealed class SavedFitTests
         {
             var bytes = Save(fit);
             Assert.Equal(bytes, Save(Load<RegressionFit>(bytes)));
-            foreach (Match match in Regex.Matches(ReadContent(bytes), "\"([A-Za-z]+)\":\"(NaN|-?Infinity)\""))
+            foreach (Match match in Regex.Matches(ContentText(bytes), "\"([A-Za-z]+)\":\"(NaN|-?Infinity)\""))
             {
                 found.Add(match.Groups[1].Value + " " + match.Groups[2].Value);
             }
@@ -331,14 +331,14 @@ public sealed class SavedFitTests
         foreach (var value in x.Concat(y))
         {
             Assert.Equal(-1, bytes.AsSpan().IndexOf(BitConverter.GetBytes(value)));
-            Assert.DoesNotContain(JsonSerializer.Serialize(value), ReadContent(bytes), StringComparison.Ordinal);
+            Assert.DoesNotContain(JsonSerializer.Serialize(value), ContentText(bytes), StringComparison.Ordinal);
         }
 
         // Values that lie close together are measured from the one nearest zero, as the documentation says.
         var close = GeneralizedLinearModel.Fit(new RegressionSpec(
             new DesignMatrixBuilder().Intercept().Continuous("x", [2001d, 2003, 2002, 2007]).Build(),
                 Response.Gaussian([101d, 103, 102, 104]), Link.Identity), Token).GetFitOrThrow();
-        using var manifest = JsonDocument.Parse(ReadContent(Save(close)));
+        using var manifest = JsonDocument.Parse(ContentText(Save(close)));
         var solver = manifest.RootElement.GetProperty("solver");
         Assert.Equal(101, Math.ScaleB(solver.GetProperty("responseOrigin").GetDouble(), solver.GetProperty("responseExponent").GetInt32()));
     }
@@ -619,7 +619,7 @@ public sealed class SavedFitTests
             ["coefficients"] = (intercept.Coefficients.AsReadOnlySpan().ToArray(), [1]),
             ["covariance"] = (new[] { intercept.Covariance[0, 0] }, [1, 1]),
         };
-        var content = ReadContent(Save(intercept));
+        var content = ContentText(Save(intercept));
         Assert.Equal(1, Load<GaussianFit>(Wrap(content, arrays)).Rank);
         AssertWord("UnknownField", Wrap(Replace(content, "\"schema\":", "\"solver\":{},\"schema\":"), arrays));
 

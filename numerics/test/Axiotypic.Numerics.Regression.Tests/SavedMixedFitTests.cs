@@ -172,7 +172,7 @@ public sealed class SavedMixedFitTests
         Assert.InRange(MixedFitExamples.All["small response"]().Dispersion, 1e-303, 1e-298);
         Assert.InRange(MixedFitExamples.All["large response"]().Dispersion, 1e298, 1e303);
 
-        static string Text(string example) => ReadContent(Save(MixedFitExamples.All[example]()));
+        static string Text(string example) => ContentText(Save(MixedFitExamples.All[example]()));
     }
 
     [Fact]
@@ -329,7 +329,7 @@ public sealed class SavedMixedFitTests
             ["varying.0.covariance"] = (new[] { effects.Covariance[0, 0] }, [1, 1]),
             ["varying.0.modes"] = (new[] { effects.Modes[0, 0], effects.Modes[1, 0], effects.Modes[2, 0] }, [3, 1]),
         };
-        var content = ReadContent(Save(fit));
+        var content = ContentText(Save(fit));
         Assert.True(Load(Wrap(content, arrays, "derived")).IsSingular);
         AssertWord("InvalidValue", Wrap(Replace(content, "{\"unavailable\":\"singular\"}", "{\"unavailable\":\"unidentified\"}"), arrays, "derived"));
         AssertWord("UnknownType", Wrap(Replace(content, "{\"unavailable\":\"singular\"}", "{\"unavailable\":\"other\"}"), arrays, "derived"));

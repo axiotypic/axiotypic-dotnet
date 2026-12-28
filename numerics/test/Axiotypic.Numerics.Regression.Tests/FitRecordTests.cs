@@ -19,7 +19,7 @@ public sealed class FitRecordTests
         var record = GeneralizedLinearModel.FitPoisson(spec, new CountFitOptions(), Token).Record;
         using var original = new MemoryStream();
         record.Save(original);
-        var content = SavedFitFile.ReadContent(original.ToArray());
+        var content = SavedFitFile.ContentText(original.ToArray());
         using var changed = new MemoryStream(SavedFitFile.Wrap(content, [], trainingData));
 
         Assert.Throws<FormatException>(() => FitRecord.Load(changed));
