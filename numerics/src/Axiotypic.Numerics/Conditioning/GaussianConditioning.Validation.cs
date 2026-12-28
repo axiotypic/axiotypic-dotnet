@@ -73,6 +73,35 @@ internal static partial class GaussianConditioning
         return true;
     }
 
+    private static Status CheckJoint(in MatrixView prior, in MatrixView relation, in MatrixView variance)
+    {
+        var n = (int)prior.Lengths[0];
+        var d = (int)variance.Lengths[0];
+        var joint = new NumericMatrix<double>(n + d, n + d);
+        for (var i = 0; i < n; i++)
+        {
+            for (var j = 0; j < n; j++)
+            {
+                joint[i, j] = prior[i, j];
+            }
+
+            for (var j = 0; j < d; j++)
+            {
+                joint[i, n + j] = joint[n + j, i] = relation[i, j];
+            }
+        }
+
+        for (var i = 0; i < d; i++)
+        {
+            for (var j = 0; j < d; j++)
+            {
+                joint[n + i, n + j] = variance[i, j];
+            }
+        }
+
+        return CheckCovariance(joint.AsTensorSpan());
+    }
+
     // Divide by the smaller standard deviation first. The product of the two variances can overflow or underflow.
     private static double Scale(double value, double left, double right) => left == right
         ? value / left
@@ -151,56 +180,6 @@ internal static partial class GaussianConditioning
             return Status.InvalidCovariance;
         }
 
-        if (requirePositive && minimum <= tolerance)
-        {
-            // A rounded square root can hide a positive determinant or make an exact
-            // dependence appear positive. Test the two-by-two minor in the input units.
-            if (n == 2)
-            {
-                var determinant = new ExactProductSum();
-                determinant.AddProduct(matrix[0, 0], matrix[1, 1]);
-                determinant.AddProduct(-matrix[0, 1], matrix[1, 0]);
-                return determinant.Sign == 0 ? Status.SingularInnovation : Status.LossOfPrecision;
-            }
-
-            // No solve follows this check, so the innovation is still factored at most once.
-            return !CholeskyFactorization.TryCreate<double>(matrix, out _)
-                ? Status.SingularInnovation
-                : Status.LossOfPrecision;
-        }
-
-        return Status.Success;
-    }
-
-    // Inputs must be exactly symmetric. Only reconcile triangles computed independently by matrix products.
-    private static bool Symmetrize(NumericMatrix<double> matrix)
-    {
-        if (!Finite(matrix))
-        {
-            return false;
-        }
-
-        for (var i = 0; i < matrix.RowCount; i++)
-        {
-            for (var j = 0; j < i; j++)
-            {
-                var left = matrix[i, j];
-                var right = matrix[j, i];
-                if (left == right)
-                {
-                    continue;
-                }
-
-                if (matrix[i, i] <= 0 || matrix[j, j] <= 0
-                    || Math.Abs(Scale(left - right, matrix[i, i], matrix[j, j])) > s_roundoff * matrix.RowCount)
-                {
-                    return false;
-                }
-
-                matrix[i, j] = matrix[j, i] = left + (right - left) / 2;
-            }
-        }
-
-        return true;
+        return requirePositive && minimum <= tolerance ? Status.LossOfPrecision : Status.Success;
     }
 }

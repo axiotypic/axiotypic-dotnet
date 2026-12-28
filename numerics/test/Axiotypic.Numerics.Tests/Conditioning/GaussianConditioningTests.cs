@@ -310,4 +310,114 @@ public sealed class GaussianConditioningTests
             Assert.Null(repeated.Update);
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnIndependentRowPreservesAnExactJointConstraint(bool reverse)
+    {
+        // C² = P S for the informative row. Its gain 10⁸/3 is not a binary fraction.
+        var prior = View([1e16]);
+        var cross = reverse ? View([0, 3e8]) : View([3e8, 0]);
+        var innovation = reverse ? View([1, 0, 0, 9], 2) : View([9, 0, 0, 1], 2);
+        double[] location = reverse ? [0, 3e8] : [3e8, 0];
+        var result = Success(Joint([1e16], prior, cross, location, innovation, [0, 0]));
+        var scalar = Success(Joint([1e16], prior, View([3e8]), [3e8], View([9]), [0]));
+        Assert.Equal(0, result.Mean[0]);
+        Assert.Equal(scalar.Mean[0], result.Mean[0]);
+        Assert.Equal(0, result.Covariance[0, 0]);
+        var only = JointCovariance(prior, cross, innovation);
+        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(0, only.Covariance[0, 0]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AnIndependentRowPreservesTheJosephUpdateAtLargeVariance(double error)
+    {
+        var p = Math.ScaleB(1, 108);
+        var prior = View([p]);
+        var design = View([49, 0], 2);
+        var noise = View([error, 0, 0, 1], 2);
+        var result = Success(Linear([1e16], prior, design, [0, 0], noise, [49, 0]));
+        var only = LinearCovariance(prior, design, noise);
+        Assert.Equal(ConditioningStatus.Success, only.Status);
+        CheckCovariance(result.Covariance, error / (error / p + 49 * 49));
+        Assert.Equal(result.Covariance[0, 0], only.Covariance[0, 0]);
+        Assert.Equal(1, result.Mean[0], Tolerance);
+        if (error == 0)
+        {
+            Assert.Equal(0, result.Covariance[0, 0]);
+            var repeated = Linear(result.Mean, result.Covariance.AsTensorSpan(), design, [0, 0], noise, [49, 0]);
+            Assert.Equal(ConditioningStatus.SingularInnovation, repeated.Status);
+            Assert.Null(repeated.Update);
+        }
+    }
+
+    [Fact]
+    public void EquivalentDesignsOnARankOnePriorPreserveTheMeasurement()
+    {
+        // All three states are the same random variable. The design coefficients sum to one.
+        var prior = View([1, 1, 1, 1, 1, 1, 1, 1, 1], 3);
+        var design = View([1e16, 1, -1e16]);
+        var result = Success(Linear([0, 0, 0], prior, design, [0], View([1]), [2]));
+        var direct = Success(Linear([0, 0, 0], prior, View([0, 1, 0]), [0], View([1]), [2]));
+        Assert.Equal(new double[] { 1, 1, 1 }, result.Mean);
+        Assert.Equal(direct.Mean, result.Mean);
+        Assert.Equal(-0.5 * (Math.Log(4 * Math.PI) + 2), result.LogDensity, Tolerance);
+        CheckCovariance(result.Covariance, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5);
+        var only = LinearCovariance(prior, design, View([1]));
+        Assert.Equal(ConditioningStatus.Success, only.Status);
+        Assert.Equal(0.5, only.Covariance[0, 1]);
+    }
+
+    [Fact]
+    public void AZeroVarianceContrastCannotHideASubnormalInnovation()
+    {
+        // x₁ = x₂ exactly, so only x₃ contributes. S = 1.25 × 2⁻¹⁰⁷⁴.
+        var scale = Math.ScaleB(1, -537);
+        var prior = View([1, 1, 0, 1, 1, 0, 0, 0, 1], 3);
+        var design = View([1, -1, 0.5 * scale]);
+        var result = Success(Linear([0, 0, 0], prior, design, [0], View([double.Epsilon]), [0.5 * scale]));
+        Assert.Equal(0.5 * scale, result.Residual[0]);
+        Assert.Equal(0.2, result.Mean[2], Tolerance);
+        CheckCovariance(result.Covariance, 1, 1, 0, 1, 1, 0, 0, 0, 0.8);
+        Assert.Equal(-0.5 * (Math.Log(2.5 * Math.PI) + 0.2) - Math.Log(scale), result.LogDensity, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(-400)]
+    [InlineData(0)]
+    [InlineData(400)]
+    public void FourCorrelatedObservationsShareOneSolveAcrossBothStateCoordinates(int exponent)
+    {
+        // Before rescaling, S = I + 2uuᵀ for u = (1,1,1,1). Its determinant is 9,
+        // S⁻¹ = I − 2uuᵀ/9 and yᵀS⁻¹y = 7 − 2 × 3²/9 = 5.
+        var scale = Math.ScaleB(1, exponent);
+        var variance = scale * scale;
+        var prior = View([1, 0.5, 0.5, 1], 2);
+        var design = View([scale, 0, scale, 0, scale, 0, scale, 0], 4);
+        var cross = View([scale, scale, scale, scale, scale / 2, scale / 2, scale / 2, scale / 2], 2);
+        var noise = new double[16];
+        var innovation = new double[16];
+        for (var i = 0; i < 16; i++)
+        {
+            noise[i] = i % 5 == 0 ? 2 * variance : variance;
+            innovation[i] = noise[i] + variance;
+        }
+
+        double[] readings = [scale, 2 * scale, -scale, scale];
+        var linear = Success(Linear([0, 0], prior, design, new double[4], View(noise, 4), readings));
+        var joint = Success(Joint([0, 0], prior, cross, new double[4], View(innovation, 4), readings));
+        foreach (var result in new[] { linear, joint })
+        {
+            Assert.Equal(readings, result.Residual);
+            Assert.Equal(1.0 / 3, result.Mean[0], Tolerance);
+            Assert.Equal(1.0 / 6, result.Mean[1], Tolerance);
+            CheckCovariance(result.Covariance, 5.0 / 9, 5.0 / 18, 5.0 / 18, 8.0 / 9);
+            var expected = -0.5 * (4 * Math.Log(2 * Math.PI) + Math.Log(9) + 5) - 4 * Math.Log(scale);
+            Assert.Equal(expected, result.LogDensity, Tolerance);
+        }
+    }
 }

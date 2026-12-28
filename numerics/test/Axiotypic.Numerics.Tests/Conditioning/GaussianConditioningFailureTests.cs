@@ -200,4 +200,41 @@ public sealed class GaussianConditioningFailureTests
         Assert.Equal(1, noise[0]);
         Assert.Equal(8, observation[0]);
     }
+
+    [Fact]
+    public void NoiseSmallerThanOneUlpStillBreaksAnExactDependence()
+    {
+        // det(S) = 2⁻⁵⁴ even though 1 + 2⁻⁵⁴ rounds to one.
+        var prior = View([1]);
+        var design = View([1, 1], 2);
+        var noise = View([0, 0, 0, Math.ScaleB(1, -54)], 2);
+        Fails(ConditioningStatus.LossOfPrecision, Linear([0], prior, design, [0, 0], noise, [0, 0]));
+        var only = LinearCovariance(prior, design, noise);
+        Assert.Equal(ConditioningStatus.LossOfPrecision, only.Status);
+        Assert.Equal(0, only.Covariance.RowCount);
+        Fails(ConditioningStatus.SingularInnovation, Linear([0], prior, design, [0, 0], View(new double[4], 2), [0, 0]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AThirdIndependentObservationPreservesTheRankDiagnosis(bool singular)
+    {
+        // One block is exactly singular. The other has determinant 2⁻⁵² and a positive unresolved pivot.
+        var covariance = singular
+            ? View([2, 2, 0, 2, 2, 0, 0, 0, 1], 3)
+            : View([Math.BitIncrement(1), 1, 0, 1, 1, 0, 0, 0, 1], 3);
+        var expected = singular ? ConditioningStatus.SingularInnovation : ConditioningStatus.LossOfPrecision;
+        var prior = View([1]);
+        var design = View([0, 0, 0], 3);
+        var cross = View([0, 0, 0]);
+        Fails(expected, Linear([0], prior, design, [0, 0, 0], covariance, [0, 0, 0]));
+        Fails(expected, Joint([0], prior, cross, [0, 0, 0], covariance, [0, 0, 0]));
+        var linear = LinearCovariance(prior, design, covariance);
+        var joint = JointCovariance(prior, cross, covariance);
+        Assert.Equal(expected, linear.Status);
+        Assert.Equal(expected, joint.Status);
+        Assert.Equal(0, linear.Covariance.RowCount);
+        Assert.Equal(0, joint.Covariance.RowCount);
+    }
 }
