@@ -51,6 +51,7 @@ internal sealed class PlanBinder
     {
         CheckPlan();
         CheckRequest();
+        CheckReplay();
         CheckParent();
         ReadColumns();
         CheckUnits();
@@ -58,6 +59,11 @@ internal sealed class PlanBinder
         CheckCounts();
         CheckInputs();
         CheckGrid();
+        if (!IsBlocked)
+        {
+            CheckReplayedRows();
+        }
+
         if (IsBlocked || BindFormula() is not { } specification)
         {
             return null;
@@ -125,9 +131,7 @@ internal sealed class PlanBinder
         }
         else if (_planDifferences.Count > 0)
         {
-            var shown = string.Join("; ", _planDifferences.Take(MostListedDifferences));
-            var more = _planDifferences.Count - MostListedDifferences;
-            var list = more > 0 ? Invariant($"{shown}; and {more} more") : shown;
+            var list = List(_planDifferences);
             Add(parent.PlanChange is null
                 ? new RunIssue(RunIssueCode.PlanChangeUnexplained,
                     $"The study '{parent.StudyId}' that this one replicates had another plan. Use the plan in its record, or say why it was " +
@@ -149,6 +153,46 @@ internal sealed class PlanBinder
             Add(new RunIssue(RunIssueCode.StreamOverlap, Invariant(
                 $"The method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for '{parent.StudyId}', because both have the seed {parent.Seed}. Use another seed."))
             { MethodId = method.Id });
+        }
+    }
+
+    private static string List(IReadOnlyList<PlanDifference> differences)
+    {
+        var shown = string.Join("; ", differences.Take(MostListedDifferences));
+        var more = differences.Count - MostListedDifferences;
+        return more > 0 ? Invariant($"{shown}; and {more} more") : shown;
+    }
+
+    /// <summary>Compares the plan and the names of the study with those of the run that a replay repeats.</summary>
+    private void CheckReplay()
+    {
+        if (_request.Replayed is not { } replayed)
+        {
+            return;
+        }
+
+        if (PlanDifference.Find(replayed.Plan, _plan) is { Count: > 0 } differences)
+        {
+            Add(new RunIssue(RunIssueCode.ReplayPlanChanged,
+                $"A replay needs the plan in the record, and this one differs. The differences: {List(differences)}."));
+        }
+
+        if (_data.StudyId != replayed.StudyId || _data.Revision != replayed.Revision)
+        {
+            Add(new RunIssue(RunIssueCode.ReplayStudyChanged,
+                $"A replay needs version '{replayed.Revision}' of the study '{replayed.StudyId}', and this is version '{_data.Revision}' of '{_data.StudyId}'."));
+        }
+    }
+
+    /// <summary>Compares the rows with those of the run that a replay repeats. Each column has passed its checks.</summary>
+    private void CheckReplayedRows()
+    {
+        if (_request.Replayed is { } replayed && StudyFingerprint.OfRows(_plan, _data) != replayed.RowFingerprint)
+        {
+            var hasSameCells = replayed.ObservedCellFingerprint is { } cells && StudyFingerprint.OfObservedCells(_plan, _data) == cells;
+            Add(new RunIssue(RunIssueCode.ReplayRowsChanged, hasSameCells
+                ? "The study has the counts in the record, with other row keys or in another order. A replay needs the same keys in the same order."
+                : "The rows are not those in the record. A replay needs the same values and row keys in the same order."));
         }
     }
 

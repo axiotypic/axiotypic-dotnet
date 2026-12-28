@@ -234,6 +234,7 @@ static BinomialGrid Create(string[] groups, double[] values, int trialsPerCell);
 static RunRequest Original(ulong seed);
 static RunRequest Replicate(RunRecord original, ulong seed, string evidence);
 static RunRequest Replay(RunRecord record);
+bool IsReplay { get; }
 RunRequest WithExpectedGrid(BinomialGrid grid);
 RunRequest WithPlanChange(PlanChangeKind kind, string reason);   // Only for a replication
 ParentRun? Parent { get; }
@@ -425,9 +426,10 @@ transformation, its version and its parameters. Do not infer units from a column
 original plan identity, private observed-cell fingerprint, recorded streams and investigator’s independence statement.
 It supplies no coefficients or posterior draws. A plan other than that of the original run gives the blocking issue
 `PlanChangeUnexplained`. `WithPlanChange(kind, reason)` accepts it. Every method can then run, the record holds both
-plans, and `PlanChanged` holds back the comparison. `PlanDifference.Find` lists what changed. `RunRequest.Replay(record)`
-restores the original grid, seeds and resolved choices. Prespecify the seed schedule or its derivation before examining
-outcomes.
+plans, and `PlanChanged` holds back the comparison. `PlanDifference.Find` lists what changed.
+`RunRequest.Replay(record)` restores the original grid and seed. Binding then stops if the plan, the study, its version
+or its ordered rows differ from those of the record. `ReplayComparison.Compare(original, replay, tolerance)` compares
+the new estimates. Prespecify the seed schedule or its derivation before examining outcomes.
 
 **Separate completeness from coverage.** `RequireComplete("cell")` checks required values and unique, nonmissing row
 IDs. `RequireBinomialGrid("group", "age", "trials")` adds a portable requirement for a cohort-specific grid. Its second
@@ -945,11 +947,11 @@ rule that uses it.
   supplied implementation with its own identity. Never resolve executable types or fetch external artifacts merely by
   loading a manifest.
 
-`Replay.Verify` should distinguish verified, mismatch and insufficient evidence for each component. Exact comparisons
-apply only under a supported execution environment and replay contract. Across platforms, specify numerical tolerances
-for deterministic calculations and distributional checks with diagnostics for stochastic estimates. Comparing
-independent posterior means can use their combined MCSE when they estimate the same target on the same data.
-Between-study comparisons use scientific uncertainty instead.
+`ReplayComparison.Compare` gives a match, a mismatch or an inconclusive result for each method. In the same recorded
+environment it accepts no difference. Between two environments the caller gives one tolerance for all methods. Across
+platforms, specify numerical tolerances for deterministic calculations and distributional checks with diagnostics for
+stochastic estimates. Comparing independent posterior means can use their combined MCSE when they estimate the same
+target on the same data. Between-study comparisons use scientific uncertainty instead.
 
 ## 8. Open science guidance and prior work
 

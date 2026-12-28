@@ -38,6 +38,21 @@ public sealed class AnalysisPlanFitTests
     }
 
     [Fact]
+    public void AReplayFromAFileGivesTheSameNumbers()
+    {
+        var original = Run(ReplicationStudy.Original, ReplicationStudy.OriginalRequest);
+        var replay = Run(ReplicationStudy.Original, RunRequest.Replay(original));
+        Assert.True(replay.Request.IsReplay);
+        var comparison = ReplayComparison.Compare(original, replay);
+        Assert.True(comparison.IsSameEnvironment);
+
+        // Only the first method runs here, so the second leaves the whole open.
+        Assert.Equal((ReplayResult.Match, ReplayResult.Inconclusive, ReplayResult.Inconclusive),
+            (comparison.Methods[0].Result, comparison.Methods[1].Result, comparison.Result));
+        Assert.Equal(0, comparison.Methods[0].Effects[0].LargestDifference);
+    }
+
+    [Fact]
     public void TwoSavedRecordsGiveTheChangeWithoutTheRows()
     {
         // The settings come from the plan, and the numbers from the files alone. The standard errors are in the test above.
@@ -55,25 +70,6 @@ public sealed class AnalysisPlanFitTests
         Assert.Equal((-0.103, -1.970, 1.764), (Math.Round(change, 3), Math.Round(change - margin, 3), Math.Round(change + margin, 3)));
 
         static double StandardError(ReportedEffect effect) => effect.Details.TryGetNumber("standardError", out var error) ? error : double.NaN;
-
-        static RunRecord Run(ReplicationStudy.Cell[] cells, RunRequest request)
-        {
-            var bound = ReplicationStudy.Plan().Bind(ReplicationStudy.Data(cells), request);
-            var method = bound.Plan.Methods[0];
-            Assert.True(method.Settings.TryGetNumber("maxIterations", out var limit) & method.Settings.TryGetNumber("tolerance", out var tolerance) &
-                method.Settings.TryGetNumber("level", out var level));
-            var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, (int)limit, tolerance).GetFitOrThrow();
-            var estimate = fit.Estimate(bound.Resolve(ReplicationStudy.Effect).Contrast)[0];
-            var interval = estimate.GetConfidenceInterval(level);
-            var run = bound.StartRun();
-            run.Record(MethodOutcome.Succeeded(bound, method.Id, [ReportedEffect.Create(ReplicationStudy.Effect, EstimateKind.MaximumLikelihood,
-                estimate.Estimate, level, interval.Lower, interval.Upper, MethodValues.Empty.With("standardError", estimate.StandardError))]));
-
-            using var stream = new MemoryStream();
-            run.Finish().Save(stream);
-            stream.Position = 0;
-            return RunRecord.Load(stream);
-        }
     }
 
     [Fact]
@@ -278,5 +274,24 @@ public sealed class AnalysisPlanFitTests
         }
 
         return rank;
+    }
+
+    private static RunRecord Run(ReplicationStudy.Cell[] cells, RunRequest request)
+    {
+        var bound = ReplicationStudy.Plan().Bind(ReplicationStudy.Data(cells), request);
+        var method = bound.Plan.Methods[0];
+        Assert.True(method.Settings.TryGetNumber("maxIterations", out var limit) & method.Settings.TryGetNumber("tolerance", out var tolerance) &
+            method.Settings.TryGetNumber("level", out var level));
+        var fit = GeneralizedLinearModel.FitBinomial(bound.Specification, (int)limit, tolerance).GetFitOrThrow();
+        var estimate = fit.Estimate(bound.Resolve(ReplicationStudy.Effect).Contrast)[0];
+        var interval = estimate.GetConfidenceInterval(level);
+        var run = bound.StartRun();
+        run.Record(MethodOutcome.Succeeded(bound, method.Id, [ReportedEffect.Create(ReplicationStudy.Effect, EstimateKind.MaximumLikelihood,
+            estimate.Estimate, level, interval.Lower, interval.Upper, MethodValues.Empty.With("standardError", estimate.StandardError))]));
+
+        using var stream = new MemoryStream();
+        run.Finish().Save(stream);
+        stream.Position = 0;
+        return RunRecord.Load(stream);
     }
 }

@@ -89,4 +89,13 @@ public enum RunIssueCode
 
     /// <summary>A method would draw some of the same random numbers as a method of the run that the study replicates.</summary>
     StreamOverlap,
+
+    /// <summary>The request repeats a run of another plan.</summary>
+    ReplayPlanChanged,
+
+    /// <summary>The request repeats a run of a study with another name, or of another version of its data.</summary>
+    ReplayStudyChanged,
+
+    /// <summary>The request repeats a run on other rows. A value, a key or the order of the rows differs.</summary>
+    ReplayRowsChanged,
 }
