@@ -93,8 +93,10 @@ public sealed class LkjCorrelationDistribution
                 ? 0.5 * GammaFunctions.LogOnePlus(-squares)
                 : Math.Log(lower[i, i]);
 
-            // The power is q - 3 - i + 2 η. Twice a huge shape would overflow before the product.
-            sum.Add(((Order - 3 - i) * logDiagonal) + (2.0 * (Eta * logDiagonal)));
+            // Combine the terms of the power before multiplying to avoid cancellation near η = 1 or 1/2.
+            // Double the product last because twice a large η can overflow.
+            var halfPower = Eta + (0.5 * (Order - 3 - i));
+            sum.Add(2.0 * (halfPower * logDiagonal));
         }
 
         return sum.GetSum() + _factorConstant;
@@ -144,6 +146,7 @@ public sealed class LkjCorrelationDistribution
     /// <param name="rng">The random source, which belongs to the caller.</param>
     /// <param name="destination">A destination of this order, which can have padding or be transposed. Its elements must
     /// be distinct.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="NumericsArgumentException">The destination has another shape, or its elements are not distinct.
     /// </exception>
     /// <exception cref="ArithmeticException">A diagonal entry is too close to zero for double precision.</exception>

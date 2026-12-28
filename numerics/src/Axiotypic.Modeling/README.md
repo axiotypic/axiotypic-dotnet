@@ -190,7 +190,7 @@ same source series for both roles. The builder checks the predictor's encoding a
 group key. [Named formulas and the builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/hierarchical-formulas.md#bind-by-name-or-build-at-runtime)
 bind the same `VaryingBlock` objects. Use `GroupIndex<T>.Map` to look up reordered prediction rows
 using the fitted equality rules. Unseen and missing keys fail. For
-[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups),
+[Bayesian simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#predict-for-previously-unseen-groups),
 `GroupIndex<T>.MapIncludingNew` preserves the fitted positions and appends distinct new keys in
 first occurrence order. It uses `CategoryLookup<T>.Extend` and leaves the training lookup unchanged.
 Missing keys still fail.
@@ -335,7 +335,7 @@ Fit `bound.Specification` with a method for counts, then evaluate `effect.Contra
 [record what each method did](#record-what-each-method-did).
 
 **What the check finds.** Each issue has a code, a message and, where it applies, a column, a row, an estimand or a
-method.
+method. Messages can shorten long names. Use the issue's properties for the full names.
 
 | Question | Codes that block the study |
 | --- | --- |
@@ -369,6 +369,12 @@ levels for each category. It can have numeric inputs, categories and interaction
 `NotSupportedException` for an offset, for effects that vary by group, for one common number of trials and for another
 family. It throws `ArgumentException` for a category with no levels.
 
+**Predict for a reference population.** Add a [population target](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/statistical-replication.md#predict-for-one-reference-population)
+with `WithPopulation` to predict for the same mix of trials in each study. A plan needs at least one estimand or a
+population to bind. Use `bound.Population` for the population and `bound.Resolve` for a log odds ratio. The check
+requires the study to determine each cell's logit. A cell outside the observed ranges needs
+`target.AllowExtrapolation()` and leaves a note with the target's ID.
+
 **What a check cannot show.** It cannot show that two studies are independent, that a unit is true, or that someone wrote
 the plan before they saw the data. It compares one number at a time with its range. With two numeric inputs, each can lie
 in its range even if no row has both values together. A method can also refuse a study that passes. For example, a study
@@ -388,8 +394,9 @@ exchange a plan and a record with a C# program.
 
 ### Record what each method did
 
-A plan can also name its methods. A `MethodSpec` holds the settings as data, so that every study uses the same ones. A
-method that draws random numbers also states how many streams it needs. The seed in each request then gives those streams.
+A plan can also name its methods. A `MethodSpec` holds the settings and names one or more log odds ratios to report.
+Population predictions are separate. A method that draws random numbers also states how many streams it needs. The
+seed in each request then gives those streams.
 
 ```csharp
 using Axiotypic.Numerics.RandomNumbers;
@@ -469,9 +476,9 @@ for outcome in original.Outcomes do
 - **A record shows every method of the plan.** A method with no outcome gets the status `NotAttempted`. The status of the
   record is `Succeeded` only if every method succeeded, and `Partial` if some did.
 - **A method that did not succeed has no estimate.** `Effect` then throws. Use `MethodSucceeded` to ask first.
-- **Two fingerprints say which rows a study had.** `RowFingerprint` changes with any key, value or order of rows.
-  `ObservedCellFingerprint` leaves out the keys and the order. If two studies have the same one, look for a copy. Two
-  independent studies can also have equal counts by chance.
+- **Two fingerprints describe the rows.** `RowFingerprint` covers the keys, the values in the columns the plan uses
+  and the order of the rows. With a grid, `ObservedCellFingerprint` covers the group, grid value, trials and successes
+  regardless of row order. If two studies have the same one, look for a copy. Counts can also agree by chance.
 - **`Environment` says what made the record.** It has the version of the library, the version of .NET, the operating
   system, the kind of processor and the width of its vectors. The same calculation can give other last digits if one of
   these differs. If your own numbers differ from a record, compare its `Environment` with `RunEnvironment.Current` first.
@@ -621,7 +628,7 @@ for m in comparison.Methods do
 | --- | --- |
 | `ReplayPlanChanged` | The plan is not the one in the record. The message lists the first five differences. |
 | `ReplayStudyChanged` | The study has another name, or it is another version of the data. |
-| `ReplayRowsChanged` | A value, a row key or the order of the rows differs. If the plan has a grid, the message says when only the keys or the order do. |
+| `ReplayRowsChanged` | The row count or a fingerprint differs. Even if grid counts match, check the keys, row order and other inputs. |
 
 The comparison has a `Result` for each estimate, for each method and for the whole run.
 
@@ -716,7 +723,7 @@ count for expected successes. For a probability difference, apply the inverse li
 `Response.Multinomial([[3, 4, 3], [0, 0, 0]])` copies two observations of three categories each. The resulting
 `MultinomialResponse` stores the six `Counts` in row order and gives `Trials` of 10 and 0. Use the same two or more
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
-[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
+[Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories).
 A `RegressionSpec` takes one response value per row and cannot take the table.
 
 ## Labeled count tables

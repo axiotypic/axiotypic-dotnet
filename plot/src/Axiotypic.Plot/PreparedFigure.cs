@@ -110,6 +110,12 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.IsStacked)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (stacked bars), {Count(count, "segment")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Group is { } group)
             {
                 return string.Create(CultureInfo.InvariantCulture,

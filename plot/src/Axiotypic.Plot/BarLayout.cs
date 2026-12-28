@@ -11,4 +11,7 @@ public enum BarLayout
 
     /// <summary>Give each bar layer a place beside the others, in paint order along the category axis.</summary>
     Grouped,
+
+    /// <summary>Add positive and negative contributions separately, starting at zero in each category.</summary>
+    Stacked,
 }

@@ -8,7 +8,7 @@ To compare it with [scikit-learn's GP regressor](https://scikit-learn.org/stable
 turn off hyperparameter optimization and target normalization, match the kernel and set its training
 diagonal adjustment to the observation variance. Compare latent variances before adding query noise.
 
-The [Bayesian implementation](../bayesian/src/Axiotypic.Bayesian/README.md#fit-exact-gaussian-processes)
+The [Bayesian implementation](../bayesian/Curves.md#fit-exact-gaussian-processes)
 supports exact one-dimensional conditioning, differentiable marginal likelihoods, latent
 curves and predictions over posterior draws. Its squared exponential and Matérn kernels live in
 [Numerics.GaussianProcesses](../numerics/src/Axiotypic.Numerics.GaussianProcesses/StationaryCovariance.cs). The Learning
@@ -238,7 +238,7 @@ Retain the one-dimensional squared-exponential [NetMC curve behavior](https://gi
 A [Hilbert space approximation](https://arxiv.org/abs/2004.11408) represents a latent curve with
 fixed basis functions and parameter-dependent spectral weights. It can supply a latent predictor
 for a non-Gaussian likelihood. `Model.ApproximateGaussianProcess` in Bayesian adds
-[such a curve](../bayesian/src/Axiotypic.Bayesian/README.md#fit-an-approximate-curve) to a model.
+[such a curve](../bayesian/Curves.md#fit-an-approximate-curve) to a model.
 
 * Record center, half-width, basis count, kernel, length-scale range and coefficient order. Evaluate each unique age
   once, gather back to rows and sum adjoints for repeated ages. Keep one likelihood contribution per observation. Check

@@ -24,7 +24,7 @@ fresh group effect. The means are close, but uncertainty about that one group wi
 describe an expected count. Predicting the observed count would also require simulating the trials.
 
 The [C#](ReferencePopulation.cs) and [F#](ReferencePopulation.fs) calculations first weight cells by trial count.
-In the [two-draw example](../../src/Axiotypic.Bayesian/README.md#average-over-a-reference-population), the two
+In the [two-draw example](../../Groups.md#average-over-a-reference-population), the two
 results are 0.65 and 0.35. Equal draw weights give 0.5. Posterior weights of 3 and 1 give 0.575.
 
 The first table uses four decimal places to compare the rates and their averages. To see the fit directly, use

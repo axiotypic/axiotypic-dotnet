@@ -7,7 +7,7 @@ namespace Axiotypic.Plot;
 
 public static partial class Mark
 {
-    /// <summary>Copies categories and heights for bars that start at zero. A category with two heights fails preparation.</summary>
+    /// <summary>Copies categories and heights. Bars start at zero unless stacked. A category with two heights fails preparation.</summary>
     /// <exception cref="ArgumentNullException">An array is null.</exception>
     /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
     public static Layer Bars<T, THeight>(T[] categories, THeight[] heights)
@@ -20,7 +20,7 @@ public static partial class Mark
         return new(new PairData<T, THeight>(MarkKind.Bars, Column.Copy(categories), Column.Copy(heights)));
     }
 
-    /// <summary>Draws a bar from zero for each complete row. A category with two heights fails preparation.</summary>
+    /// <summary>Draws a bar for each complete row. A category with two heights fails preparation.</summary>
     /// <exception cref="ArgumentNullException">A column is null.</exception>
     /// <exception cref="ArgumentException">The columns have different lengths.</exception>
     public static Layer Bars<T, THeight>(Column<T> categories, Column<THeight> heights)

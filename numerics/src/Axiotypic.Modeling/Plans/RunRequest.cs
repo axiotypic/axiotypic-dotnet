@@ -60,7 +60,7 @@ public sealed class RunRequest
     public static RunRequest Replay(RunRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
-        return record.Request.AsReplay(new ReplayedRun(record.Plan, record.StudyId, record.Revision, record.RowFingerprint, record.ObservedCellFingerprint));
+        return record.Request.AsReplay(new ReplayedRun(record.Plan, record.StudyId, record.Revision, record.Fingerprint));
     }
 
     /// <summary>Copies the request as one that repeats a run.</summary>

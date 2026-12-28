@@ -1,0 +1,28 @@
+figure "Change in stock"
+panel panel-1
+  x: category [Mon, Tue, Wed]
+  y: linear from -6 to 5
+  layer layer-1: stacked bars, "North"
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 0, 1, 2
+    y (exact): 0, 0, 0
+    y (exact): 3, -2, 4
+    table
+      category (String): Mon, Tue, Wed
+      height (Int32): 3, -2, 4
+      start (exact): 0, 0, 0
+      end (exact): 3, -2, 4
+      source rows [0, 1, 2]
+  layer layer-2: stacked bars, "South"
+    source: the caller's rows
+    rows 0 to 2
+    x (Int32): 0, 1, 2
+    y (exact): 3, -2, 0
+    y (exact): 5, -6, -1
+    table
+      category (String): Mon, Tue, Wed
+      height (Int32): 2, -4, -1
+      start (exact): 3, -2, 0
+      end (exact): 5, -6, -1
+      source rows [0, 1, 2]

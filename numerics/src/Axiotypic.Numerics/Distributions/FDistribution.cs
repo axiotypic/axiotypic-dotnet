@@ -135,7 +135,7 @@ public sealed class FDistribution : ContinuousDistribution
 
     private protected override double GetQuantile(double probability, bool upper)
     {
-        // Half the logarithm is close to normal, with a spread that depends on both degrees of freedom.
+        // With many degrees of freedom, ln(F) is approximately normal with mean q - p and variance 2(p + q).
         var p = 1.0 / NumeratorDegreesOfFreedom;
         var q = 1.0 / DenominatorDegreesOfFreedom;
         var z = NormalFunctions.UpperQuantile(probability);

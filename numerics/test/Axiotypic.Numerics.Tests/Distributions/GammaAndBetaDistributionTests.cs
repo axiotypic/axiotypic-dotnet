@@ -101,6 +101,15 @@ public sealed class GammaAndBetaDistributionTests
     }
 
     [Fact]
+    public void Gamma_WithAShapeOfOne_HasAFiniteDensityEvenAtTheLargestRate()
+    {
+        // At this scale exp(-rate × x) rounds to 1 - rate × x.
+        const double Rate = double.MaxValue;
+        var gamma = new GammaDistribution(1, Rate);
+        AssertRelative(Rate * (1 - (Rate * double.Epsilon)), gamma.Density(double.Epsilon), 1e-15);
+    }
+
+    [Fact]
     public void Gamma_WithARateOrAValueAtTheEndsOfADouble_IsInRange()
     {
         // The product of the rate and the value can be out of range on the way. The references are mpmath's.
@@ -257,6 +266,23 @@ public sealed class GammaAndBetaDistributionTests
         Assert.Equal(0.5, new BetaDistribution(1, 1).Mean);
         AssertRelative(1.0 / 12, new BetaDistribution(1, 1).Variance);
         AssertRelative(1 / (4 * 1e15), new BetaDistribution(5e14, 5e14).Variance);
+    }
+
+    [Fact]
+    public void Gamma_WithALargeShape_KeepsTheRoundingOfTheProductInBothTails()
+    {
+        // At one standard deviation on either side of the mean, rounding the rate times x moves the probability
+        // by about 2e-10. mpmath integrated the density in standard deviations out to ±20 at 65 digits, using
+        // the exact value of the double nearest 2/3.
+        const double Shape = 1L << 48;
+        var gamma = new GammaDistribution(Shape, 2.0 / 3.0);
+        var lower = 1.5 * (Shape - Math.Sqrt(Shape));
+        var upper = 1.5 * (Shape + Math.Sqrt(Shape));
+
+        AssertRelative(0.15865525370610411, gamma.CumulativeProbability(lower), 4e-15);
+        AssertRelative(0.15865525415680971, gamma.UpperProbability(upper), 4e-15);
+        AssertRelative(9.615053093784793e-9, gamma.Density(lower), 4e-15);
+        AssertRelative(9.615052347558489e-9, gamma.Density(upper), 4e-15);
     }
 
     [Fact]

@@ -5,6 +5,28 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class DenseOutputTests
 {
+    [Fact]
+    public void AFiniteCubicValueCanHaveAnOverflowingWeightedSlope()
+    {
+        // In units of MaxValue the stages are 1, 1, 1, -1. The cubic at t = 1/2 is 7/12,
+        // even though its average slope from zero is 7/6.
+        var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = 1 };
+        var solution = Ode.Solve(Rate, 0, 0, 1, options);
+        Assert.Equal(OdeStatus.Converged, solution.Status);
+        Assert.Equal(7.0 / 12, solution.Evaluate(0.5) / double.MaxValue, 1e-14);
+
+        var stopped = Ode.Solve(Rate, 0, 0, 1, options with
+        {
+            DenseOutput = false,
+            Events = [new((t, _) => t - 0.5, IsTerminal: true)],
+        });
+        Assert.Equal(OdeStatus.TerminalEvent, stopped.Status);
+        Assert.Equal(0.5, stopped.FinalTime);
+        Assert.Equal(solution.Evaluate(0.5), stopped.FinalValue);
+
+        static double Rate(double t, double y) => Math.Min(1, 3 - 4 * t) * double.MaxValue;
+    }
+
     [Theory]
     [InlineData(OdeMethod.Euler, 1)]
     [InlineData(OdeMethod.Midpoint, 2)]

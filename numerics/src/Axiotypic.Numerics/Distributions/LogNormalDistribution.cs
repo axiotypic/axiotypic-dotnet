@@ -5,7 +5,7 @@ namespace Axiotypic.Numerics.Distributions;
 
 /// <summary>
 /// The log-normal distribution, for an amount that is always positive and whose natural logarithm follows a normal
-/// distribution. It leans to the right: a value far above the median is more likely than one as far below it.
+/// distribution. Its right tail extends farther from the median than its left.
 /// </summary>
 /// <remarks>
 /// Both parameters describe the logarithm of the amount and not the amount itself. With <see cref="LogMean"/> μ and
@@ -27,14 +27,8 @@ public sealed class LogNormalDistribution : ContinuousDistribution
             throw new ArgumentOutOfRangeException(nameof(logMean), logMean, "The value must be finite.");
         }
 
-        if (!(logStandardDeviation > 0.0 && double.IsFinite(logStandardDeviation)))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(logStandardDeviation), logStandardDeviation, "The value must be positive and finite.");
-        }
-
         LogMean = logMean;
-        LogStandardDeviation = logStandardDeviation;
+        LogStandardDeviation = ValidatePositive(logStandardDeviation, nameof(logStandardDeviation));
     }
 
     /// <summary>Gets the mean of the natural logarithm of the amount.</summary>
@@ -112,16 +106,8 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     /// much smaller than the mean that their ratio is zero in a <see cref="double"/>.</exception>
     public static LogNormalDistribution FromMeanAndStandardDeviation(double mean, double standardDeviation)
     {
-        if (!(mean > 0.0 && double.IsFinite(mean)))
-        {
-            throw new ArgumentOutOfRangeException(nameof(mean), mean, "The value must be positive and finite.");
-        }
-
-        if (!(standardDeviation > 0.0 && double.IsFinite(standardDeviation)))
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(standardDeviation), standardDeviation, "The value must be positive and finite.");
-        }
+        _ = ValidatePositive(mean, nameof(mean));
+        _ = ValidatePositive(standardDeviation, nameof(standardDeviation));
 
         var ratio = standardDeviation / mean;
 
@@ -162,10 +148,10 @@ public sealed class LogNormalDistribution : ContinuousDistribution
     {
         IntervalFit.Validate(lower, upper, level, 0.0, double.PositiveInfinity);
 
-        var halfWidth = 0.5 * BetaDensity.LogRatio(lower, upper - lower, upper);
+        var width = BetaDensity.LogRatio(lower, upper - lower, upper);
         return new LogNormalDistribution(
             (0.5 * Math.Log(lower)) + (0.5 * Math.Log(upper)),
-            IntervalFit.GetScale(halfWidth, unit => new HalfNormalDistribution(unit).Quantile(level), level));
+            IntervalFit.GetScale(0.0, width, level));
     }
 
     private protected override double GetDensity(double x)
@@ -241,9 +227,7 @@ public sealed class LogNormalDistribution : ContinuousDistribution
 
     private protected override (double Lower, double Upper) GetCentralRange(double level)
     {
-        // A distance too small for a normal number keeps its digits in smaller units.
-        var units = level < 1e-300 ? 1L << 60 : 1.0;
-        var distance = new HalfNormalDistribution(units).Quantile(level);
+        var (distance, units) = IntervalFit.GetDistance(level);
         var deviation = LogStandardDeviation / units;
         return (ExpOfSum(LogMean, -distance, deviation), ExpOfSum(LogMean, distance, deviation));
     }

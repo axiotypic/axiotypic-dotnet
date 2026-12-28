@@ -6,7 +6,7 @@ namespace Axiotypic.Modeling.Plans;
 /// <summary>What a check of a study against a plan found.</summary>
 public enum RunIssueCode
 {
-    /// <summary>The plan has no estimand, no sample rule, or no unit for a numeric input.</summary>
+    /// <summary>The plan lacks a sample rule, a unit for a numeric input, or both an estimand and a population.</summary>
     PlanIncomplete,
 
     /// <summary>The plan needs a grid, and the request has none.</summary>
@@ -57,7 +57,7 @@ public enum RunIssueCode
     /// <summary>No row with trials has a category that an estimand needs.</summary>
     RequiredGroupMissing,
 
-    /// <summary>The rows do not determine an estimand. Permission to extrapolate does not change this.</summary>
+    /// <summary>The rows do not determine a contrast or a population cell's logit, even with permission to extrapolate.</summary>
     EstimandUnsupported,
 
     /// <summary>A profile lies outside the values that the study observed.</summary>
@@ -96,7 +96,7 @@ public enum RunIssueCode
     /// <summary>The request repeats a run of a study with another name, or of another version of its data.</summary>
     ReplayStudyChanged,
 
-    /// <summary>The request repeats a run on other rows. A value, a key or the order of the rows differs.</summary>
+    /// <summary>The row count or a fingerprint differs from the record that the request replays.</summary>
     ReplayRowsChanged,
 
     /// <summary>
