@@ -7,7 +7,7 @@ The 50% prediction interval describes the range for a single new score.
 The sample tests whether the slope is zero. With one slope, squaring the t statistic gives the same value as the
 Wald and nested F tests. The sample also shuffles the residuals of the model without the slope.
 
-The last line uses a separate experiment with a binary outcome. Of the 720 possible orders of the six observations,
+The last section uses a separate experiment with a binary outcome. Of the 720 possible orders of the six observations,
 72 give a result at least as extreme as the one observed. The exact p-value is 0.1.
 
 ## Run the sample

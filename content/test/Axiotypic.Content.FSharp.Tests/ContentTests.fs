@@ -151,17 +151,14 @@ let ``The table in the README compiles as it is there`` () =
     let options = ContentOptions.Default
     let doses = [ { Drug = "Aspirin"; Mean = 12.5 } ]
 
-    let table =
-        TableBlock.Create(
-            options,
-            doses,
-            ContentColumn("Drug", (fun dose -> box dose.Drug)),
-            ContentColumn("Mean", (fun dose -> box dose.Mean))
-        )
+    let table = TableBlock.Create(options, doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean))
 
     let written = write (fun page -> page.Write(TableBlock(table, Title = "Doses")))
-
     Assert.Equal<string>([| "Doses"; ""; "Drug     Mean"; "-------  ----"; "Aspirin  12.5"; "" |], written)
+
+    let short = write (fun page -> page.WriteTable(doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean)))
+
+    Assert.Equal<string>([| "Drug     Mean"; "-------  ----"; "Aspirin  12.5"; "" |], short)
 
 [<Fact>]
 let ``The settings of a terminal give styles and a width`` () =

@@ -95,11 +95,48 @@ public sealed class BinomialFitTests
         var change = Contrast.Difference(spec.Design, 5, 2);
         Assert.Throws<ArgumentException>(() => fit.WaldTest(Contrast.Stack(change, change).EqualTo()));
         var estimateChange = fit.Estimate(change)[0];
+        // Group B less group A at age 12, which is two years above the mean.
+        Assert.Equal(reference.Number("coefficients.2") + 2 * reference.Number("coefficients.4"), estimateChange.Estimate, 1e-9);
         Assert.Equal(estimateChange.PValue, fit.WaldTest(change.EqualTo()).PValue, 12);
         Assert.Equal(1, fit.WaldTest(change.EqualTo([estimateChange.Estimate])).PValue, 12);
         Assert.Throws<ArgumentException>(() => LikelihoodRatioTest.Compare(fit, reduced));
         Assert.Throws<ArgumentException>(
             () => LikelihoodRatioTest.Compare(reduced, GeneralizedLinearModel.Fit(Example(), Token).GetFitOrThrow()));
+    }
+
+    [Fact]
+    public void TheBuilderAndBothFormulasGiveTheSameFit()
+    {
+        // The LogisticRegression sample shows these three ways to write one model.
+        var age = Series.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age");
+        var group = Series.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"],
+            name: "group", categories: new CategorySet<string>(["A", "B", "C"]));
+        var hits = Series.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits");
+        var trials = Series.Create(Enumerable.Repeat(10, 9).ToArray(), name: "trials");
+        var design = new DesignMatrixBuilder().Intercept().Continuous(age, center: Center.Mean).Categorical(group)
+            .Interaction(age, group).Build();
+        DataFrame frame = [age, group, hits, trials];
+        var named = Formula.Binomial("hits", "trials").On(Formula.Intercept +
+            (Formula.Continuous<double>("age", center: Center.Mean) * Formula.Categorical<string>("group")), Link.Logit);
+        var expected = Results(Example());
+        Close(expected, Results(new RegressionSpec(design, Response.Binomial(hits, trials), Link.Logit)));
+        Close(expected, Results(named.Bind(frame)));
+
+        static double[] Results(RegressionSpec spec)
+        {
+            var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+            var interaction = fit.Schema.Interaction("age", "group");
+            var reduced = GeneralizedLinearModel.FitBinomial(spec.Without(interaction)).GetFitOrThrow();
+            return
+            [
+                fit.Rank, reduced.Rank, fit.Deviance, fit.WaldTest(Contrast.ForTerm(interaction).EqualTo()).Statistic,
+                LikelihoodRatioTest.Compare(reduced, fit).PValue, fit.PredictMean(spec.Design)[5],
+                fit.Estimate(Contrast.Difference(spec.Design, 5, 2))[0].Estimate,
+            ];
+        }
+
+        static void Close(double[] expected, double[] actual) =>
+            Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second, 1e-12));
     }
 
     [Fact]

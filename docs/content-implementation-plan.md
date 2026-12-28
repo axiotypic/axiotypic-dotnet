@@ -192,6 +192,9 @@ writer takes a `TextWriter` and optional `ContentOptions`. Each has a static
 `Render(object? value, ContentOptions? options = null)`, apart from `ConsoleContentWriter`. For a string, that would give
 the same text as `TextContentWriter`.
 
+Stage 3 added `WriteTable`. Without it, each table in a sample needed `WriteBlock`, `TableBlock.Create` and the options
+of the writer. It takes no title, because a heading can do that job.
+
 ```csharp
 public sealed class TextContentWriter : ContentWriter;
 

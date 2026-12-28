@@ -171,6 +171,7 @@ public abstract class ContentWriter : IDisposable
     public void WriteHeading(int level, RichText text);
     public void WriteHeading(int level, [InterpolatedStringHandlerArgument("")] ContentWriterHandler text);
     public void WriteBlock(Block block);
+    public void WriteTable<TRow>(IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns);
 
     protected abstract void WriteCore(Block block);
     public void Dispose();
