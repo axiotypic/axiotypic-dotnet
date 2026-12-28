@@ -416,14 +416,15 @@ public sealed partial class VariableDraws
     public SummaryTable Summaries(SummaryOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return new SummaryTable(Summaries(options, CreateRankCache()), options);
+        return new SummaryTable(Summaries(options, CreateRankWorkspace()), options);
     }
 
-    internal double[]? CreateRankCache() => _weights is null && _order == RowOrder.Steps && DrawsPerChain >= 4
-        ? new double[checked(Chains * DrawsPerChain)] : null;
+    // Only the draws of whole chains have rank diagnostics. The variables of one source can share the result.
+    internal RankWorkspace? CreateRankWorkspace() => _weights is null && _order == RowOrder.Steps
+        ? new RankWorkspace(Chains, DrawsPerChain) : null;
 
-    internal IEnumerable<ElementSummary> Summaries(SummaryOptions options, double[]? knownScores) =>
-        Enumerable.Range(0, Length).Select(i => Summary(i, options.Level, knownScores, options.Interval));
+    internal IEnumerable<ElementSummary> Summaries(SummaryOptions options, RankWorkspace? workspace) =>
+        Enumerable.Range(0, Length).Select(i => Summary(i, options.Level, workspace, options.Interval));
 
     /// <summary>Summarizes one element with a central interval, retaining chain boundaries for R-hat and ESS.</summary>
     /// <remarks>
@@ -435,7 +436,7 @@ public sealed partial class VariableDraws
     /// there are several chains and each one selected from its own draws.
     /// </remarks>
     public ElementSummary Summary(int element = 0, double level = 0.9) =>
-        Summary(element, level, null, SummaryInterval.Central);
+        Summary(element, level, CreateRankWorkspace(), SummaryInterval.Central);
 
     internal string? ElementLabel(int element) => Schema is not null ? Schema.Columns[element].DisplayName
         : Length == 1 && Dimension is null ? null
@@ -443,14 +444,15 @@ public sealed partial class VariableDraws
 
     internal string ElementName(int element) => ElementLabel(element) is { } label ? $"{Name}[{label}]" : Name;
 
-    internal ElementSummary Summary(int element, double level, double[]? knownScores, SummaryInterval interval)
+    internal ElementSummary Summary(int element, double level, RankWorkspace? workspace, SummaryInterval interval)
     {
         if (level is not (> 0 and < 1))
         {
             throw new ArgumentOutOfRangeException(nameof(level));
         }
 
-        var values = Draws(element);
+        var values = workspace?.Values ?? new double[checked(Chains * DrawsPerChain)];
+        CopyDrawsTo(element, new TensorSpan<double>(values, [Chains, DrawsPerChain]));
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);
         var label = ElementLabel(element);
         var tail = (1 - level) / 2;
@@ -469,7 +471,7 @@ public sealed partial class VariableDraws
         // sample size. R-hat compares whole chains, and needs only that they share no ancestor.
         var (diagnostics, ranks) = _order switch
         {
-            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix), ChainDiagnostics.EvaluateRanks(matrix, knownScores)),
+            RowOrder.Steps => (ChainDiagnostics.Evaluate(matrix, workspace), ChainDiagnostics.EvaluateRanks(matrix, workspace)),
             RowOrder.SelectedWithinChains when Chains > 1 => (
                 (RHat: ChainDiagnostics.SplitRHat(matrix), EffectiveSampleSize: double.NaN),
                 RankDiagnostics.Undefined with { RankNormalizedRHat = ChainDiagnostics.RankNormalizedRHat(matrix) }),
@@ -477,8 +479,8 @@ public sealed partial class VariableDraws
         };
         var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
         var average = CorrectedMean(values, spread);
-        var limits = Limits(null);
-        return new ElementSummary(Name, average, spread, limits.Lower, limits.Upper,
+        var (start, end) = Limits(null);
+        return new ElementSummary(Name, average, spread, start, end,
             diagnostics.EffectiveSampleSize, diagnostics.RHat)
         {
             Element = label,
@@ -487,12 +489,13 @@ public sealed partial class VariableDraws
             TailEffectiveSampleSize = ranks.TailEffectiveSampleSize,
         };
 
-        // The interval may reorder the draws, so compute it after the chain diagnostics.
+        // The interval may reorder the draws, so compute it after the chain diagnostics. Those can leave a sorted copy.
         (double Lower, double Upper) Limits(double[]? scratch)
         {
+            var sorted = workspace is { IsSorted: true } ? workspace.Sorted : null;
             if (interval == SummaryInterval.Shortest)
             {
-                var shortest = FindShortestInterval(values, level, scratch);
+                var shortest = sorted is null ? FindShortestInterval(values, level, scratch) : ShortestWindow(sorted, null, level);
                 return (shortest.Lower, shortest.Upper);
             }
 
@@ -502,7 +505,9 @@ public sealed partial class VariableDraws
                 return ImportanceWeights.Quantiles(values, scratch, tail, 1 - tail);
             }
 
-            return (Stats.Quantile<double>(values, tail), Stats.Quantile<double>(values, 1 - tail));
+            Span<double> limits = stackalloc double[2];
+            Stats.Quantiles(sorted ?? values, [tail, 1 - tail], limits);
+            return (limits[0], limits[1]);
         }
     }
 

@@ -32,7 +32,7 @@ public static class SummaryExtensions
         IEnumerable<ElementSummary> Rows()
         {
             DrawSet? source = null;
-            double[]? knownScores = null;
+            RankWorkspace? workspace = null;
             foreach (var quantity in quantities)
             {
                 if (quantity is null)
@@ -44,10 +44,10 @@ public static class SummaryExtensions
                 if (source != quantity.Source)
                 {
                     source = quantity.Source;
-                    knownScores = quantity.Variable.CreateRankCache();
+                    workspace = quantity.Variable.CreateRankWorkspace();
                 }
 
-                yield return quantity.Variable.Summary(quantity.Element, options.Level, knownScores, options.Interval);
+                yield return quantity.Variable.Summary(quantity.Element, options.Level, workspace, options.Interval);
             }
         }
     }

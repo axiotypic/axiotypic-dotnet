@@ -4,6 +4,7 @@
 using System.Globalization;
 using Axiotypic.Content;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
 
@@ -184,6 +185,39 @@ public sealed class SummaryTableTests
         {
             CultureInfo.CurrentCulture = saved;
         }
+    }
+
+    // All rows share one set of buffers of about 200 KB. Buffers of its own would take each row 270 KB.
+    [Theory]
+    [InlineData(SummaryInterval.Central)]
+    [InlineData(SummaryInterval.Shortest)]
+    public void TheRowsOfATableShareTheirBuffersButNotTheirValues(SummaryInterval interval)
+    {
+        const int rows = 40;
+        var random = new Philox(17);
+        var variable = new VariableDraws(4, 1000, "x", rows, null, null, derived: false);
+        var values = new double[rows];
+        for (var i = 0; i < 4000; i++)
+        {
+            foreach (ref var value in values.AsSpan())
+            {
+                value = random.NextDouble();
+            }
+
+            // The undefined diagnostics of a constant must leave no trace in the next row.
+            values[3] = 1;
+            variable.Store(i / 1000, i % 1000, values, ParameterTransform.Identity);
+        }
+
+        var options = new SummaryOptions(0.9, interval);
+        var table = variable.Summaries(options);
+        for (var i = 0; i < rows; i++)
+        {
+            var alone = variable.Summary(i, options.Level, variable.CreateRankWorkspace(), interval);
+            Assert.Equal(alone, table[i]);
+        }
+
+        Assert.InRange(AllocationCounter.Allocated(() => variable.Summaries(options)), 0, 1_000_000);
     }
 
     // Four digits would print both limits of the first row as 8849, and leave its mean outside them.

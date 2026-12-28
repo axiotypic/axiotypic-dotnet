@@ -36,6 +36,9 @@ public static partial class ChainDiagnostics
     public static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains)
         => Calculate(chains, true);
 
+    internal static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace)
+        => Calculate(chains, true, centered: workspace?.Centered);
+
     /// <summary>Computes raw split R-hat for equally long chains.</summary>
     public static double SplitRHat(IReadOnlyList<double[]> chains) => SplitRHat(Pack(chains));
 
@@ -73,8 +76,9 @@ public static partial class ChainDiagnostics
 
     private enum Truncation { Classic, Posterior, ArviZ }
 
+    // Writes the centered halves of the chains to the buffer, or to a new one.
     private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize,
-        Truncation truncation = Truncation.Classic)
+        Truncation truncation = Truncation.Classic, double[]? centered = null)
     {
         var (count, draws) = Shape(chains);
         var n = draws / 2;
@@ -106,7 +110,7 @@ public static partial class ChainDiagnostics
         // A double cannot hold a factor above 2^1023. That is enough for the smallest subnormal draws too.
         var shift = Math.Min(1023, -Math.ILogB(maximum));
         var origin = Math.ScaleB(values[0], shift);
-        var data = new double[checked(n * halves)];
+        var data = centered ?? new double[checked(n * halves)];
         var means = new double[halves];
         var sumSquares = 0.0;
         for (var h = 0; h < halves; h++)
