@@ -21,6 +21,66 @@ public sealed class PlotSampleTests
     public Task OrderedCounts() =>
         CheckBothAsync("OrderedCounts", Gallery.stages(), "Responses by stage", "stage categories include 40, 10, 70.");
 
+    [Fact]
+    public Task RulesAndRectangles() =>
+        CheckBothAsync("RulesAndRectangles", Gallery.intervals(), "Plot", "(Rectangles), 2 rows.");
+
+    [Fact]
+    public Task EstimatesAndRanges() =>
+        CheckBothAsync(
+            "EstimatesAndRanges",
+            Gallery.ranges(),
+            "Estimates by stage",
+            "limits (horizontal error bars), 3 intervals.");
+
+    [Fact]
+    public Task BandWithAMissingBound() =>
+        CheckBothAsync("BandWithAMissingBound", Gallery.band(), "Range over time", "limits (band), 4 intervals.");
+
+    [Fact]
+    public Task IndependentPanels() =>
+        CheckBothAsync("IndependentPanels", Gallery.grid(), "Measurements", "panel-4 (row 2, column 2).");
+
+    [Fact]
+    public Task DecimalSecondsAndLargeIntegers() =>
+        CheckBothAsync(
+            "DecimalSecondsAndLargeIntegers",
+            Gallery.precise(),
+            "Plot",
+            "X from 9007199254740992 to 9007199254740993.");
+
+    [Fact]
+    public Task MaskAndOption() =>
+        CheckBothAsync("MaskAndOption", Gallery.gap(), "Plot", "(Line), 2 rows.");
+
+    [Fact]
+    public Task RecordSelectorsKeepOnlyCompletePairs() =>
+        CheckBothAsync(
+            "RecordSelectorsKeepOnlyCompletePairs",
+            Gallery.records(),
+            "Plot",
+            "X from 1 to 4. Y from 3 to 6.");
+
+    [Fact]
+    public Task NoCompleteRows() =>
+        CheckBothAsync("NoCompleteRows", Gallery.empty(), "Plot", "No usable rows. X has no limits. Y has no limits.");
+
+    [Fact]
+    public Task MeasuredLimits() =>
+        CheckBothAsync("MeasuredLimits", Gallery.measured(false), "Plot", "Distance (m) from 0 to 4.");
+
+    [Fact]
+    public Task FrameAndTensor() =>
+        CheckBothAsync("FrameAndTensor", Gallery.frame(), "Plot", "dose from 2 to 4. Y from 3 to 5.");
+
+    [Fact]
+    public Task StyledLines() =>
+        CheckBothAsync("StyledLines", Gallery.styled(), "Plot", "Simulated (Line), 3 rows. Observed (Line), 3 rows.");
+
+    [Fact]
+    public Task SharedLegend() =>
+        CheckBothAsync("SharedLegend", Gallery.shared(), "Plot", "Sales by region");
+
     private static async Task CheckBothAsync(string name, Figure figure, string title, string detail)
     {
         var expected = Gallery.write(figure);
