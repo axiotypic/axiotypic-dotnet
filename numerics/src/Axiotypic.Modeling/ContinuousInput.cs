@@ -25,7 +25,7 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
         }
 
         Divisor = scale.Learn ? Stats.StandardDeviation<double>(values)
-            : scale.Value == 0 ? 1 : scale.Value;
+            : scale.Divisor;
         if (!double.IsFinite(Divisor) || Divisor <= 0)
         {
             throw new ArgumentException($"The divisor for '{name}' must be finite and positive.", nameof(scale));

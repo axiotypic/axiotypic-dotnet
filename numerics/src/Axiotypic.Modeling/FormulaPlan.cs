@@ -75,8 +75,7 @@ internal sealed class Predictor
         _type == other._type && ReferenceEquals(_source, other._source)
         && _center == other._center && _scale == other._scale
         && _coding?.Kind == other._coding?.Kind && Equals(_coding?.Reference, other._coding?.Reference)
-        && (_levels is null ? other._levels is null
-            : other._levels is not null && _levels.Cast<object>().SequenceEqual(other._levels.Cast<object>()));
+        && Grouping.SameLevels(_levels, other._levels);
 }
 
 internal sealed record VaryingTerm(FormulaPlan Plan, Grouping Group, Covariance Covariance);

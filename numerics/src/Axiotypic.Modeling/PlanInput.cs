@@ -117,7 +117,7 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
         }
         else
         {
-            SavedJson.WriteFiniteNumber(writer, "divisor", Scale.Value == 0 ? 1 : Scale.Value);
+            SavedJson.WriteFiniteNumber(writer, "divisor", Scale.Divisor);
         }
 
         writer.WriteEndObject();

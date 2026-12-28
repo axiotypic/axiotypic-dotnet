@@ -33,7 +33,9 @@ public sealed class Grouping
     internal bool Uses(Type type, IReadOnlySeries? series) => _type == type && ReferenceEquals(_series, series);
 
     internal bool Matches(Grouping other) =>
-        Uses(other._type, other._series) &&
-        (_levels is null ? other._levels is null :
-            other._levels is not null && _levels.Cast<object>().SequenceEqual(other._levels.Cast<object>()));
+        Uses(other._type, other._series) && SameLevels(_levels, other._levels);
+
+    /// <summary>Whether two declarations have equal levels in the same order, or both have none of their own.</summary>
+    internal static bool SameLevels(Array? first, Array? second) =>
+        first is null || second is null ? first == second : first.Cast<object>().SequenceEqual(second.Cast<object>());
 }

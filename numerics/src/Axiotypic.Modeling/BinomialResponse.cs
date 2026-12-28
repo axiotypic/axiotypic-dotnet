@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Modeling;
 
 /// <summary>Owned counts. One row is one observation regardless of its denominator.</summary>
@@ -79,18 +81,13 @@ public sealed class BinomialResponse : Response
             return sum;
         }
 
-        // Stirling's series for log(n!) with all three arguments at least 32.
+        // Stirling's formula for log(n!) in all three factorials. Their large terms cancel.
         var m = n - k;
         var ratio = (double)k / m;
         var sumRatio = 1 + ratio;
         // Compensate for rounding in 1 + ratio before multiplying by a large m.
         return k * Math.Log((double)n / k) + k * (Math.Log(sumRatio) / (sumRatio - 1))
-            + 0.5 * Math.Log(n / (2 * Math.PI * k * m)) + Correction(n) - Correction(k) - Correction(m);
-
-        static double Correction(double x)
-        {
-            var q = 1 / (x * x);
-            return (1.0 / 12 - q * (1.0 / 360 - q * (1.0 / 1260 - q / 1680))) / x;
-        }
+            + 0.5 * Math.Log(n / (2 * Math.PI * k * m)) + GammaFunctions.StirlingError(n) - GammaFunctions.StirlingError(k)
+            - GammaFunctions.StirlingError(m);
     }
 }
