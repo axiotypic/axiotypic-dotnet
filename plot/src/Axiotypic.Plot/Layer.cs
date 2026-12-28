@@ -70,7 +70,7 @@ public sealed class Layer
         return WithStyle(Style with { Opacity = opacity });
     }
 
-    /// <summary>Sets the stroke width of a line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
+    /// <summary>Sets the stroke width of a line, fitted line, sampled function, empirical distribution, range, box plot or rule.</summary>
     /// <param name="width">The width in logical units, greater than 0 and at most 8. The default is 2.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is outside this range or not finite.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>

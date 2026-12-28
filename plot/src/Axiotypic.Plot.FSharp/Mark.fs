@@ -22,10 +22,6 @@ module Mark =
 
     let areaColumns (baseline: 'Y) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Area(x, y, baseline)
 
-    let step (position: StepPosition) (x: 'X array) (y: 'Y array) : Layer = Mark.Step(x, y, position)
-
-    let stepColumns (position: StepPosition) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Step(x, y, position)
-
     let residuals (fitted: float array) (residuals: float array) : Layer =
         System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
         System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)

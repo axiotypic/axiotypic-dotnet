@@ -59,7 +59,6 @@ internal static class TableEmitter
         var kind = layer.Kind switch
         {
             MarkKind.Points => "points",
-            MarkKind.Line when layer.Source is StepSource => "step line",
             MarkKind.Line => "line",
             MarkKind.Ecdf => "empirical cumulative distribution",
             MarkKind.Bars => "bars",
@@ -167,7 +166,6 @@ internal static class TableEmitter
             ResidualSource => "residuals against fitted values",
             QuantileSource => "ordered observations at midpoint probabilities",
             GroupSource => "groups",
-            StepSource step => $"steps at interval {step.Position}",
             FunctionSource => "sampled function",
             FitSource { Fit: var fit } =>
                 $"a fit with intercept {Round(fit.Intercept)} and slope {Round(fit.Slope)}, input rows unknown",

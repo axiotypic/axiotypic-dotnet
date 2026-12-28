@@ -26,9 +26,6 @@ The [empirical distribution table][ecdf] gives the count, probability and source
 Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with normal quantiles. The
 [Q–Q plot table][quantiles] keeps each observation and source index, including ties.
 
-Use `Plots.step StepPosition.End x y` to [hold each value until the next change][step].
-For a layer over columns, use `Mark.stepColumns`. Choose `StepPosition.Start` to change at the earlier x.
-
 Use `Plots.boxPlot values` for one sample or `Plots.boxPlotBy categories values` to compare groups.
 The [box plot table][box-plots] gives exact quartiles, whiskers and the source rows of outliers.
 
@@ -38,7 +35,7 @@ The curve can cross the baseline. A missing observation breaks the fill.
 Use `Mark.uncertaintyBand interval x lower upper` or `Mark.uncertaintyBandColumns` to describe the
 [level and coverage of supplied bounds][uncertainty]. The prepared table retains the interval.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, step lines, fitted lines, sampled functions, ECDFs, ranges,
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, sampled functions, ECDFs, ranges,
 box plots and rules also take `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults
 and a complete example.
 
@@ -94,7 +91,6 @@ See the [API design][plotting-api] for the reasons behind the calls and for thos
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
-[step]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-a-step-line
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [residuals]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#plot-residuals-against-fitted-values

@@ -26,13 +26,6 @@ module Mark =
     /// Fills between the curve and a horizontal baseline. Values can cross the baseline.
     val areaColumns: baseline: 'Y -> x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
 
-    /// Joins successive observations with a step that changes at the chosen end of each interval.
-    val step: position: StepPosition -> x: 'X array -> y: 'Y array -> Layer when 'X: not null and 'Y: not null
-
-    /// Joins successive observations with a step that changes at the chosen end of each interval.
-    val stepColumns:
-        position: StepPosition -> x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
-
     /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
     val residuals: fitted: float array -> residuals: float array -> Layer
 
@@ -75,7 +68,7 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, step line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
+    /// A line, fitted line, sampled function, empirical distribution, range, box plot or rule with the given stroke width.
     /// Use a width greater than 0 and at most 8 logical units. The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 

@@ -237,9 +237,6 @@ internal static partial class PanelPainter
                 }
 
                 break;
-            case MarkKind.Line when layer.Source is StepSource step:
-                builder.DrawPath(MakeStep(layer, step.Position, x, y, cancellationToken), Stroke(layer, color));
-                break;
             case MarkKind.Line:
                 // Round ends show a row that has a gap on each side as a dot. A pen with square ends would leave it out.
                 builder.DrawPath(MakeLine(layer, x, y, cancellationToken), Stroke(layer, color));
