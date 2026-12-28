@@ -25,9 +25,11 @@ internal static class ReplicateLoop
     /// <param name="start">Creates the buffers of a worker.</param>
     /// <param name="replicate">Runs one replicate with the buffers of its worker.</param>
     /// <param name="finish">Collects what a worker counted. Workers can call it at the same time.</param>
+    /// <param name="progress">Counts replicates that return, or null for an unobserved loop.</param>
     /// <param name="cancellationToken">Stops the loop before the next replicate.</param>
     internal static void Run<TWorker>(int count, int maxDegreeOfParallelism, Func<TWorker> start,
-        Action<int, TWorker> replicate, Action<TWorker>? finish, CancellationToken cancellationToken)
+        Action<int, TWorker> replicate, Action<TWorker>? finish, ResamplingProgress? progress,
+        CancellationToken cancellationToken)
         where TWorker : class
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -38,6 +40,7 @@ internal static class ReplicateLoop
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 replicate(i, worker);
+                progress?.CompleteReplicate();
             }
 
             // The last replicate can cancel the token.
@@ -86,6 +89,13 @@ internal static class ReplicateLoop
                 // Parallel.For would wrap an exception, such as a lack of memory, if it created the buffers.
                 worker ??= start();
                 replicate(i, worker);
+                progress?.CompleteReplicate();
+            }
+            catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested
+                && error.CancellationToken == cancellationToken)
+            {
+                // A statistic that checks the caller's token must not hide a failure on another worker.
+                state.Break();
             }
 #pragma warning disable CA1031 // The exception is rethrown after the loop.
             catch (Exception error)
