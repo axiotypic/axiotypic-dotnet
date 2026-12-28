@@ -40,7 +40,7 @@ printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average ex
 ```
 
 `SamplePrior` ignores the observed count. In `before`, all ten counts are equally likely. The fit uses the observation.
-The [target acceptance][core-target] defaults to 0.9. To try smaller steps, set `TargetAcceptance = 0.95` in `NutsOptions`.
+The [target acceptance](#choose-a-target-acceptance) defaults to 0.9.
 Check [sampling diagnostics][core-convergence] before using the draws. The posterior mean probability is 7/11. The
 expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
 observation noise. Run the [Globe sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe)
@@ -421,6 +421,35 @@ and `observeWithEffects` or `observeGaussianWithEffects`. The core adds any fixe
 
 See the [full school example][schools], [public signatures][signatures] and [executable checks][tests]. Use
 `Step.ofFunc` and `Step.toFunc` to share components with C# as `Func<ModelScope, 'T>`.
+
+## Choose a target acceptance
+
+Start at 0.9. If retained transitions diverge, try 0.95. A higher target usually gives smaller steps, which can
+take longer and hit the depth limit more often. If fits are consistently reliable, compare 0.8 for speed.
+With the model from the globe example, keep the seed and run lengths fixed while changing the target.
+
+```fsharp
+let compareTarget seed target =
+    let settings = NutsOptions(seed, Chains = 4, Warmup = 500, Draws = 1000, TargetAcceptance = target)
+    let draws = model.Sample(settings)
+    let check = draws.CheckSampling()
+    check.Findings |> Seq.iter (printfn "%O")
+    check.Unavailable |> Seq.iter (printfn "%O")
+    draws
+
+let original = compareTarget 412UL 0.9
+let trial = compareTarget 412UL 0.95
+```
+
+Repeat with several matched seeds and starts. Check that divergences fall without new depth, energy, R-hat or ESS
+warnings. Compare means and tail probabilities with a reference when possible, allowing for Monte Carlo error.
+For reliable fits, compare bulk and tail ESS per second for the quantities you need. The observed acceptance can
+differ from the target.
+
+If warnings persist or estimates shift, rescale predictors with very different units. For weakly informed groups,
+try noncentered effects, multiplying standard normal deviations by the group scale. The [C# guide][core-target]
+links to the experiments. Pin the target for an existing analysis, for example `TargetAcceptance = 0.8` for the
+former default. Changing the target can change the draws even with the same seed. Saved fits record the setting.
 
 ## Check the sampler
 

@@ -414,6 +414,7 @@ words:
   - nologo
   - nonblank
   - noncentered
+  - noncentering
   - noncolor
   - nonconstant
   - nonconvergence
