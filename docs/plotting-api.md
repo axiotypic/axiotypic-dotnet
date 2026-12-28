@@ -291,6 +291,25 @@ graphic. Bars of one color are [filled as one path](drawing.md#a-small-recording
 where two of them meet. To overlay a distribution later, add `Mark.Function(distribution.Density, domain)` to this
 panel. A count histogram needs an explicit conversion to expected bin counts before comparison.
 
+### An empirical cumulative distribution
+
+```csharp
+var curve = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings");
+var table = Figure.Single(Panel.Create(curve)).Prepare().GetTable("readings");
+var shares = table.ExactValues("probability");
+```
+
+```fsharp
+let curve = Mark.ecdf [| 4; 1; 2; 2; 4; 4 |] |> Mark.withKey "readings"
+let result = curve |> Panel.single |> Figure.single |> Figure.prepare
+let shares = result.GetTable("readings").ExactValues("probability")
+```
+
+The [empirical distribution](../plot/samples/Ecdf/) gives the fraction of observations at or below each value.
+The three jumps are at 1, 2 and 4. The counts are 1, 2 and 3, so the cumulative shares are 1/6, 1/2 and 1.
+The `value` column keeps the type of the readings. The `count` column and `SourceRows` give the size and
+membership of each group of ties. Use `Plots.Ecdf` or `Plots.ecdf` to make the panel in one call.
+
 ### Ranges and error bars
 
 Pass the position, lower bound and upper bound together to [draw intervals](../plot/src/Axiotypic.Plot/README.md#draw-ranges-and-error-bars).
@@ -342,7 +361,7 @@ Boolean arguments in C# and an enumeration in F# would be two vocabularies for o
 
 Grouping partitions paths. Style mapping chooses colors. A constant `WithColor` sets paint and
 adds no category to the legend. The [layer settings](../plot/src/Axiotypic.Plot/README.md#style-a-layer)
-also include `WithOpacity` for all marks and `WithLineWidth` for lines, ranges and rules. Their F# counterparts are
+also include `WithOpacity` for all marks and `WithLineWidth` for lines, ECDFs, ranges and rules. Their F# counterparts are
 `Mark.withColor`, `Mark.withOpacity` and `Mark.withLineWidth`. Each setting leaves the source columns, exact
 tables and description unchanged. Reject a varying line color within one path until segment styles
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks

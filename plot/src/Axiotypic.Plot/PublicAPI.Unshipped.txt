@@ -43,7 +43,11 @@ static Axiotypic.Plot.Axis.Utc<TStart, TEnd>(TStart start, TEnd end) -> Axiotypi
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Panel!

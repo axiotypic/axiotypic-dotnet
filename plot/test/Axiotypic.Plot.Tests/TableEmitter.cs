@@ -56,6 +56,7 @@ internal static class TableEmitter
         {
             MarkKind.Points => "points",
             MarkKind.Line => "line",
+            MarkKind.Ecdf => "empirical cumulative distribution",
             MarkKind.Bars => "bars",
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",

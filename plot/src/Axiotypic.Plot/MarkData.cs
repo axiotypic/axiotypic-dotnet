@@ -19,6 +19,7 @@ internal enum MarkKind
 {
     Points,
     Line,
+    Ecdf,
     Bars,
     Rectangles,
     RuleX,

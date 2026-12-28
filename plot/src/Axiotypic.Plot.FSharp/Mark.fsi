@@ -19,6 +19,12 @@ module Bins =
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
+    /// Copies the observations for a right-continuous empirical cumulative distribution.
+    val ecdf: values: 'T array -> Layer when 'T: not null
+
+    /// The share of the sample at or below each distinct value, with an explicit missing value policy.
+    val ecdfColumn: missing: MissingValues -> values: Column<'T> -> Layer when 'T: not null
+
     /// A point for each row of two columns. Raises ArgumentException for different lengths.
     val pointsColumns: x: Column<'X> -> y: Column<'Y> -> Layer when 'X: not null and 'Y: not null
 
@@ -39,7 +45,8 @@ module Mark =
     /// The layer with its color's alpha multiplied by a factor from 0 to 1 inclusive. The default is 1.
     val withOpacity: opacity: float -> layer: Layer -> Layer
 
-    /// A line, fitted line, range or rule with a width greater than 0 and at most 8 logical units. The default is 2.
+    /// A line, fitted line, empirical distribution, range or rule with a width greater than 0 and at most 8 logical units.
+    /// The default is 2.
     val withLineWidth: width: float -> layer: Layer -> Layer
 
     /// The layer with a key to find it by. Raises ArgumentException for a key with no text.

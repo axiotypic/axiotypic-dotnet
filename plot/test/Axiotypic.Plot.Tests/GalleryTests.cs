@@ -56,6 +56,20 @@ public class GalleryTests
     }
 
     [Fact]
+    public void Ecdf()
+    {
+        var layer = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings").WithTitle("Readings");
+        var panel = Panel.Create(layer)
+            .WithX(Axis.Linear(new Range<int>(0, 5)).WithTitle("Value"))
+            .WithY(Axis.Linear().WithTitle("Cumulative probability"));
+        var figure = Figure.Single(panel).WithTitle("Observed values");
+
+        Compare("ecdf", figure, Gallery.ecdf());
+        Assert.Contains("Readings (empirical cumulative distribution), 6 observations, 3 jumps.",
+            figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NonlinearAxes()
     {
         var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");

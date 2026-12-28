@@ -560,6 +560,42 @@ Use `Mark.Bars` for one numeric height per category. Heights start at zero on a 
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
+## Read an empirical cumulative distribution
+
+How many readings are at or below 2? In this sample, three out of six. The two readings of 2 make one jump
+from 1/6 to 1/2. The curve stays at 1/2 until it reaches 4. To see the tails at zero and one, extend the
+horizontal limits past the smallest and largest readings.
+
+```csharp
+using Axiotypic.Plot;
+
+var curve = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings");
+var figure = Figure.Single(Panel.Create(curve));
+var table = figure.Prepare().GetTable("readings");
+var probabilities = table.ExactValues("probability");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let curve = Mark.ecdf [| 4; 1; 2; 2; 4; 4 |] |> Mark.withKey "readings"
+let figure = curve |> Panel.single |> Figure.single
+let table = (Figure.prepare figure).GetTable("readings")
+let probabilities = table.ExactValues("probability")
+```
+
+Use `Plots.Ecdf` or `Plots.ecdf` for a single layer. The table has a row for each distinct `value` in increasing
+order. The `count` and `SourceRows` describe just that jump. Here `SourceRows[1]` holds rows 2 and 3.
+The `probability` includes all the rows up to and including the jump. Read it as an exact fraction or decimal
+with `ExactValues`, or as an approximation with `Values<double>`.
+
+An empty sample has no jumps or limits. A constant sample jumps to one. A logarithmic probability axis cannot
+show zero. Preparation rejects that axis and infinite readings.
+
+To omit missing readings, pass a column and `MissingValues.Omit` to `Mark.Ecdf` or use
+`Mark.ecdfColumn MissingValues.Omit`. The table lists their indices in `OmittedRows`.
+
 ## Style a layer
 
 Use thin, translucent strokes for simulated curves and draw the observations last. Each call returns a new layer with
@@ -603,7 +639,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, fitted lines, ranges and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, fitted lines, ECDFs, ranges and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and

@@ -91,6 +91,15 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Kind == MarkKind.Ecdf)
+            {
+                var size = layer.Table!.SourceRows.Sum(rows => rows.Length);
+                var observations = size == 1 ? "observation" : "observations";
+                var jumps = count == 1 ? "jump" : "jumps";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (empirical cumulative distribution), {size} {observations}, {count} {jumps}.");
+            }
+
             if (layer.IsRange || layer.Kind == MarkKind.Band)
             {
                 var kind = layer.Kind switch

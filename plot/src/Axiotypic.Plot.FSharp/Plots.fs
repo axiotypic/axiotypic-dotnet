@@ -9,6 +9,10 @@ open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]
 module Plots =
+    let ecdf (values: 'T array) : Panel = Plots.Ecdf<'T>(values)
+
+    let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Panel = Plots.Ecdf(values, missing)
+
     let points (x: 'X array) (y: 'Y array) : Panel = Plots.Points(x, y)
 
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Panel = Plots.Points(x, y)

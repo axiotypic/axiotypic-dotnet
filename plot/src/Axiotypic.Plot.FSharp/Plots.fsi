@@ -11,6 +11,12 @@ open Axiotypic.Plot
 /// Makes a panel with one layer in a single call. Each function raises ArgumentException for different lengths.
 [<RequireQualifiedAccess>]
 module Plots =
+    /// Copies the observations for a right-continuous empirical cumulative distribution.
+    val ecdf: values: 'T array -> Panel when 'T: not null
+
+    /// The share of the sample at or below each distinct value, with an explicit missing value policy.
+    val ecdfColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+
     /// A point for each pair of values. Copies both arrays.
     val points: x: 'X array -> y: 'Y array -> Panel when 'X: not null and 'Y: not null
 
