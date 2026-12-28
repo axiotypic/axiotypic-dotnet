@@ -46,7 +46,7 @@ public static class FormulaShap
             throw new NotSupportedException("Exact enumeration supports at most 30 original inputs.");
         }
 
-        var data = new FormulaRows(fit.Schema, reference, rows);
+        var data = new FormulaRows(fit.Schema, reference, rows, cancellationToken);
         var n = data.QueryCount;
         CheckScale(fit, output, n, offsets, exposure, trials);
         var sharedBase = offsets is null && exposure is null && trials is null;

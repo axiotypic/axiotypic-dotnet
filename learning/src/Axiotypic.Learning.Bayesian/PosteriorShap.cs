@@ -86,7 +86,7 @@ public static class PosteriorShap
             throw new NotSupportedException("Exact enumeration supports at most 30 original inputs.");
         }
 
-        var data = new FormulaRows(schema, reference, rows);
+        var data = new FormulaRows(schema, reference, rows, token);
         var scale = new PredictionScale(spec, output, data.QueryCount, offsets, exposure, trials);
         var batch = PosteriorBatch.Create(draws, data, scale, schema, limits ?? new ShapLimits());
         var weights = draws.Weights(token);
