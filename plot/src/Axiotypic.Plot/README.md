@@ -632,6 +632,34 @@ Use `Mark.Bars` for one numeric height per category. Heights start at zero on a 
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
+## Draw a step line
+
+Use `StepPosition.End` when each observation applies until the next change. Stock stays at eight
+units until hour 2, drops to three, then jumps to twelve at hour 5. The line ends at hour 6.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Step([0, 2, 5, 6], [8, 3, 12, 7], StepPosition.End);
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |]
+let figure = Figure.single panel
+```
+
+Use `StepPosition.Start` when the later reading describes the interval just completed. The line changes
+at the earlier x position. Reversing the axis leaves this choice in data order.
+
+Use `Mark.Step` or `Mark.step` for a layer. For columns in F# use `Plots.stepColumns` or `Mark.stepColumns`.
+Complete x positions must increase in numeric or UTC order, even across gaps. A missing x or y breaks the line.
+An isolated pair draws a dot. The table keeps the original x and y values, their source indices and the indices
+of omitted pairs. The corners of a step add no observations.
+
 ## Sample a function
 
 Give a function, a finite increasing domain and a sample count of at least two. The count includes the endpoints.
@@ -837,7 +865,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, step lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and

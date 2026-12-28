@@ -225,6 +225,11 @@ uses exact data coordinates, and on a nonlinear axis exact shares of the axis. R
 projection. Fill all contours in one operation so adjacent intervals share a seamless translucent fill. SVG and raster
 output replay the same path with the layer's opacity.
 
+**Step lines.** Require strictly increasing numeric or UTC positions, even across gaps. For a change at the
+start of an interval, draw the vertical segment first. For a change at the end, draw the horizontal segment
+first. Use data order on reversed axes. Clip the two segments independently. After leaving the panel, start a
+new path at the next visible point. Break at missing pairs and draw each isolated observation as a dot.
+
 **Guides.** Separate tick location, label formatting and drawing. Start with decimal steps of 1, 2, 2.5, 5 or 10 times
 a power of ten. Compute ticks from integer indices to avoid accumulated drift. Write each label exactly, so that two
 ticks never share one. Make culture, number format and theme explicit inputs. Use invariant
