@@ -14,6 +14,7 @@ See the [C# and F# gallery](../../samples/Gallery/README.md) for the five figure
 | `Rank` | Selected quantities in chain order | Each chain's fraction of draws at or below each pooled rank and the limits from `RankBand` |
 | `Forest` | Selected quantities and optional `SummaryOptions` | A mean and a credible interval per row from `Summary` |
 | `Compare` | A `ModelRanking` | Each model's predictive score relative to the best, with one paired standard error each way |
+| `Trace` | A `SamplingTrace` from the original fit | [One panel per chain](../../samples/Workflow/README.md#trace-an-expected-response), with points at divergent transitions |
 | `Densities` | A `PredictiveCheck` with simulations | A kernel density estimate for the observations and one per simulated data set |
 | `Pit` | A `PredictiveCheck` or leave-one-out PIT values | The empirical distribution against the uniform diagonal, with points from `CheckCalibration` |
 

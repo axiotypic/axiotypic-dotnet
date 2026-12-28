@@ -214,11 +214,15 @@ processes. This gives a reason to change the model.
 **The sampler struggles.** In the [planetary motion example](https://arxiv.org/pdf/2011.01808#page=56), a chain can
 explain some observations by completing extra orbits. Pair a trace of an intermediate `Deterministic` quantity with
 `PredictExpectedResponse` by chain and mark divergent transitions. Show the [recorded starts and tuning][record]
-separately. This is a useful addition to the first figures even before Plot has a grid. For draws selected by
-importance sampling, respect the [restrictions on time order][order]. Use
+separately. For draws selected by importance sampling, respect the [restrictions on time order][order]. Use
 [`fit.Trace`](../bayesian/src/Axiotypic.Bayesian/README.md#match-a-prediction-to-its-transition) on the
 original fit. For a reported effect choose a scalar from `fit.Quantities`. For an expected response choose
 one from the predictions made with that same fit.
+
+The [chain example](../bayesian/samples/Workflow/README.md#trace-an-expected-response) passes that table to
+`BayesPlots.Trace`. The panels share both scales so a shift between chains stays visible. Read a marker at its
+zero-based chain and retained draw in `trace.Rows`. The marker follows `Diverged` even if the record omits
+the termination reason. Read `trace.Check.Unavailable` before interpreting a chain with no marked points.
 
 Try simpler components on simulated data and vary the starts. Compare centered and noncentered forms of a hierarchy
 on the same reported effects, or compare a latent curve with the [integrated Gaussian process][gp]. If prior knowledge
