@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
 

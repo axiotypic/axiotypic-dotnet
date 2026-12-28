@@ -1,6 +1,12 @@
 #nullable enable
+*REMOVED*Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+*REMOVED*Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+*REMOVED*Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange?
 Axiotypic.Numerics.Regression.MixedModelFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 Axiotypic.Numerics.Regression.RegressionFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?
 Axiotypic.Numerics.Regression.RobustInference.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 override Axiotypic.Numerics.Regression.MixedModelFit.ToString() -> string!
 override Axiotypic.Numerics.Regression.RobustInference.ToString() -> string!

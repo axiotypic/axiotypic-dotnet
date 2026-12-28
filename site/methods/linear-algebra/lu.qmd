@@ -2,9 +2,9 @@
 title: LU factorization
 description: Solve a square system of linear equations by Gaussian elimination.
 apis:
-  - Axiotypic.Numerics.LuFactorization
-  - Axiotypic.Numerics.Triangular
-  - Axiotypic.Numerics.Triangle
+  - Axiotypic.Numerics.LinearAlgebra.LuFactorization
+  - Axiotypic.Numerics.LinearAlgebra.Triangular
+  - Axiotypic.Numerics.LinearAlgebra.Triangle
 ---
 
 ## Definition

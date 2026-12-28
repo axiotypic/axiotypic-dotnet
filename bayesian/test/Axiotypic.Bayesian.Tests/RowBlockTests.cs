@@ -4,7 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Bayesian.Functions;
 
 namespace Axiotypic.Bayesian;

@@ -5,6 +5,9 @@ after the [integrator ownership fix](Allowance.md#integrator-ownership). Earlier
 [varied the limit](Limits.md) and [compared 1 MiB with the original sampler](Bounded.md). The experiment below
 compares the sampler at `6774d256` (labeled "current" in the tables) with an earlier prototype.
 
+To [repeat the comparison on a second machine](Allowance.md#replicate-on-another-machine), use
+[`Replicate.cs`](Replicate.cs). It builds the four variants, runs the trials and compares them with the original data.
+
 **Run independent chains in parallel if cores are available.** For a large prediction grid, decide which results you
 need before sampling. Computing one mean curve directly from two coefficients per draw avoided 125 MiB of stored
 probabilities. Saving them could pay off if later questions each require another pass over the predictions.

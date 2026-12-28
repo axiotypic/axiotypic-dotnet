@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using static Axiotypic.Bayesian.CalibrationFixture;
 
 namespace Axiotypic.Bayesian.Comparison;

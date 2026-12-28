@@ -213,7 +213,8 @@ public sealed class LayeredLayoutTests
         for (int mask = 0; mask < 64; mask++)
         {
             var builder = new DagBuilder();
-            Variable[] variables = [builder.Observed("A"), builder.Observed("B"), builder.Observed("C"), builder.Observed("D")];
+            DagVariable[] variables =
+                [builder.Observed("A"), builder.Observed("B"), builder.Observed("C"), builder.Observed("D")];
             int bit = 1;
             for (int i = 0; i < variables.Length; i++)
             {

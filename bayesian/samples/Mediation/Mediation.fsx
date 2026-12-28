@@ -9,7 +9,7 @@
 open System
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
-open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Numerics.Distributions
 
 let sigmaM = 1.

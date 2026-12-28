@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using static Axiotypic.Numerics.DecimalNumbers;
 
 namespace Axiotypic.Numerics.Statistics;

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics.Regression;

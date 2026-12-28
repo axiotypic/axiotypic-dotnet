@@ -5,6 +5,8 @@ using System.Diagnostics;
 using System.Globalization;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace LogisticComparison;
 

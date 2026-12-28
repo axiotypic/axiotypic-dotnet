@@ -3,7 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
 

@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.Optimization;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.AutomaticDifferentiation;
 

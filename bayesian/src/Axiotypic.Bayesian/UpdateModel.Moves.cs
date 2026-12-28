@@ -3,6 +3,7 @@
 
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
 

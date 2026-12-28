@@ -64,12 +64,15 @@ With the original labels, batch 09 belongs to A. Removing it lowers A's posterio
 A at 30/104. Both deletions increase the difference by about 0.225. With balanced labels each process starts
 at 52/104. Dropping either batch leaves the affected process at 47/94, so the exact change is zero.
 
+These estimates come from Linux x64. The Arm64 runtime under emulation on Linux gives the same digits. On another
+system the [last digits can differ](../BatchPlots/README.md#read-the-table-first).
+
 | Labels | Batch | Original Pareto k | Full mean | Omitted mean | Change |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Original | 09 | 0.1655 | 4.22517 | 4.45316 | +0.22799 |
-| Original | 11 | 0.2432 | 4.22517 | 4.45874 | +0.23357 |
-| Balanced | 09 | 0.1076 | −0.00434 | −0.00287 | +0.00147 |
-| Balanced | 11 | 0.0688 | −0.00434 | 0.00294 | +0.00729 |
+| Original | 09 | 0.1667 | 4.22801 | 4.45762 | +0.22961 |
+| Original | 11 | 0.2455 | 4.22801 | 4.45366 | +0.22565 |
+| Balanced | 09 | 0.1341 | 0.00896 | −0.01013 | −0.01909 |
+| Balanced | 11 | −0.0191 | 0.00896 | 0.00047 | −0.00849 |
 
 Both programs add the original row position to 7150, giving seeds 7158 and 7160. They reuse those seeds
 across assignments to isolate the label change. No selected row has a warning. Pareto k assesses the accuracy

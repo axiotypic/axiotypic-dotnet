@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Numerics;
 
 /// <summary>Tests the shapes of the matrices that the factorizations return, and that they multiply as documented.</summary>

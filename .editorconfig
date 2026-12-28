@@ -331,6 +331,15 @@ resharper_wrap_object_and_collection_initializer_style = chop_always
 # End these section globs in `/**.cs`, not `/**/*.cs`. Roslyn compiles `**` to `.*`, so
 # `project/**/*.cs` needs at least one folder below `project/` and misses files at the project root.
 
+# The namespace of a library type is its project's root namespace and its folder (IDE0130). Tests are free to use the
+# namespace of the code that they test.
+[*/src/**.cs]
+dotnet_diagnostic.IDE0130.severity = warning
+
+# This copy of another project keeps that project's folders.
+[typography/src/Axiotypic.Typography/Internal/SharpAstro/**.cs]
+dotnet_diagnostic.IDE0130.severity = none
+
 # BenchmarkDotNet needs public benchmark classes for its separate runner assembly.
 [**/benchmarks/**.cs]
 dotnet_diagnostic.CA1515.severity = none

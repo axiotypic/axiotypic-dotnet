@@ -301,7 +301,7 @@ public sealed class AdjustmentTests
 
         Assert.Throws<ArgumentNullException>("adjustment", () => question.CheckAdjustment(null!));
         Assert.Throws<ArgumentNullException>("adjustment", () => question.CheckAdjustment(a, null!));
-        Variable[] inputs = [b, a, b];
+        DagVariable[] inputs = [b, a, b];
         var check = question.CheckAdjustment(inputs);
         inputs[1] = t;
         Assert.Equal([a, b], check.Variables);

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Meziantou.Framework;
 
 namespace Axiotypic.Learning;
