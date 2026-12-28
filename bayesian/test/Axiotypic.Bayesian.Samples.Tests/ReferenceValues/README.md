@@ -211,15 +211,19 @@ integrals separately against adaptive quadrature.
 ### Averages over a population of trials
 
 Two draws of the rates in two groups are (0.2, 0.8) and (0.8, 0.2). The groups have 1 trial and 3 trials. By hand, the
-average in the first draw is (1 × 0.2 + 3 × 0.8) / 4 = 0.65, and in the second (1 × 0.8 + 3 × 0.2) / 4 = 0.35. With
-weights 3 and 1 on the draws, the mean is (3 × 0.65 + 1 × 0.35) / 4 = 0.575. Both samples must print these numbers to
-four decimal places.
+average in the first draw is (1 × 0.2 + 3 × 0.8) / 4 = 0.65, and in the second (1 × 0.8 + 3 × 0.2) / 4 = 0.35.
+Equal draw weights give 0.5. With weights 3 and 1 on the draws, the mean is (3 × 0.65 + 1 × 0.35) / 4 = 0.575.
+Both samples must print these numbers to four decimal places.
 
 For the fitted model, the mean of a weighted average equals the weighted average of the means, because all the rows use
 the same draws. So `studyRate` must equal the sum of the printed means of the eight rates, each multiplied by its share
 of the 296 trials. `planRate` must equal 0.3 `rate[2]` + 0.2 `rate[4]` + 0.5 `populationRate`. Allow 0.0001: up to
 0.00005 for rounding the average, and as much for rounding the means. The checks above compare those means with NetMC
-and with quadrature. `planCount` must be 200 times `planRate` in each column. Allow 200 × 0.00005 + 0.00005 for rounding.
+and with quadrature.
+
+For `oneGroupRate`, replace `populationRate` with `newRate` at the same weight of 0.5. A fresh effect shared by
+100 trials widens the interval in this example. The mean, standard deviation and both quantiles of `planCount`
+and `oneGroupCount` must be 200 times those of their respective rates. Allow 200 × 0.00005 + 0.00005 for rounding.
 
 ### The program
 

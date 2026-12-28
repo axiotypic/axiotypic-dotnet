@@ -12,6 +12,10 @@ open Axiotypic.Bayesian
 // The draws hold no rate for a group that the model did not fit. Such a cell is refused unless newGroupRate says
 // which rate to use for every group of that kind.
 let ratePerTrial (fittedRates: Expr) (newGroupRate: Expr option) (population: (int * int) array) =
+    // Every unfitted cell points to the same appended entry. A vector would silently lose all but its first rate.
+    if newGroupRate |> Option.exists (fun rate -> rate.Length <> 1) then
+        invalidArg (nameof newGroupRate) "Supply one rate per draw for the unfitted cells."
+
     for group, trials in population do
         if group < 0 || trials < 0 then
             let message = $"Group {group} has {trials} trials. Neither number can be negative."
