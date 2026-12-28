@@ -3,6 +3,7 @@
 
 using System.CommandLine;
 using Axiotypic.CommandLine;
+using Axiotypic.Content;
 
 namespace Axiotypic.Sql.Deployment.Tool;
 
@@ -16,9 +17,20 @@ namespace Axiotypic.Sql.Deployment.Tool;
 /// </remarks>
 internal static class Summary
 {
-    private static readonly ResultWriter<DeploymentVerdict> s_verdict = new() { Text = WriteVerdict };
-    private static readonly ResultWriter<string> s_failure = new() { Text = WriteFailure };
-    private static readonly ResultWriter<string> s_path = new() { Text = (path, text) => text.WriteLine($"Verdict: {path}") };
+    private static readonly ResultWriter<DeploymentVerdict> s_verdict = new()
+    {
+        Content = (verdict, options) => ResultContent.Lines(Verdict(verdict, options)),
+    };
+
+    private static readonly ResultWriter<string> s_failure = new()
+    {
+        Content = (failure, options) => ResultContent.Lines(Failure(failure, options)),
+    };
+
+    private static readonly ResultWriter<string> s_path = new()
+    {
+        Content = (path, options) => options.GetContent(options.Text($"Verdict: {path}")),
+    };
 
     public static async Task<int> WriteAsync(DeploymentVerdict verdict, string directory, InvocationConfiguration console)
     {
@@ -40,40 +52,40 @@ internal static class Summary
         return ExitCodes.For(verdict.Outcome);
     }
 
-    private static void WriteVerdict(DeploymentVerdict verdict, LineWriter text)
+    private static IEnumerable<RichText> Verdict(DeploymentVerdict verdict, ContentOptions options)
     {
-        text.WriteLine($"{verdict.Database} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}");
+        yield return options.Text($"{verdict.Database} ({verdict.Environment}): {verdict.Command} {Name(verdict.Outcome)}");
         foreach (var gate in verdict.Gates)
         {
-            WriteCheck(text, gate.Name, gate.Outcome is GateOutcome.Passed ? "passed" : "refused", gate.Message);
+            yield return Check(gate.Name, gate.Outcome is GateOutcome.Passed ? "passed" : "refused", gate.Message);
         }
 
         foreach (var stage in verdict.UpgradeCheck?.Stages ?? [])
         {
-            WriteCheck(text, stage.Name, stage.Outcome is DeploymentOutcome.Permitted ? "passed" : Name(stage.Outcome), stage.Message);
+            yield return Check(stage.Name, stage.Outcome is DeploymentOutcome.Permitted ? "passed" : Name(stage.Outcome), stage.Message);
         }
 
         foreach (var note in verdict.UpgradeCheck?.Notes ?? [])
         {
-            text.WriteLine($"  Note: {note}");
+            yield return options.Text($"  Note: {note}");
         }
-    }
 
-    private static void WriteCheck(LineWriter text, string name, string outcome, string message) =>
-        text.WriteLine($"  {name}: {outcome}{(message.Length > 0 ? $". {message}" : "")}");
+        RichText Check(string name, string outcome, string message) =>
+            options.Text($"  {name}: {outcome}{(message.Length > 0 ? $". {message}" : "")}");
+    }
 
     /// <summary>
     /// Some failures list what is wrong on lines of their own. A failure can start with the name of a file, and any of its
     /// lines can come from a name. So the first line has a prefix, and each other has a deeper indent than a line of the
     /// summary.
     /// </summary>
-    private static void WriteFailure(string failure, LineWriter text)
+    private static IEnumerable<RichText> Failure(string failure, ContentOptions options)
     {
         var lines = failure.Split(["\r\n", "\n"], StringSplitOptions.None);
-        text.WriteLine($"Failure: {lines[0]}");
+        yield return options.Text($"Failure: {lines[0]}");
         foreach (var line in lines.Skip(1))
         {
-            text.WriteLine($"    {line}");
+            yield return options.Text($"    {line}");
         }
     }
 
