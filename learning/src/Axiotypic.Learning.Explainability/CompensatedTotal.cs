@@ -20,7 +20,7 @@ internal struct CompensatedTotal
         var next = _sum + value;
         if (!double.IsFinite(next))
         {
-            // There are at most int.MaxValue finite terms. Scaling once leaves room for all of them.
+            // Leave room for two terms per observation even at int.MaxValue observations.
             _scaled = true;
             _sum = Math.ScaleB(_sum, -32);
             _correction = Math.ScaleB(_correction, -32);
@@ -32,9 +32,20 @@ internal struct CompensatedTotal
         _sum = next;
     }
 
+    internal void Add((double Center, double Remainder) mean)
+    {
+        Add(mean.Center);
+        if (mean.Remainder != 0)
+        {
+            Add(mean.Remainder);
+        }
+    }
+
+    internal void Subtract((double Center, double Remainder) mean) => Add((-mean.Center, -mean.Remainder));
+
     internal readonly double DivideBy(int count) => Mean(count).Center;
 
-    // Retain the rounding error for callers that subtract a nearby query from the mean.
+    // Retain the rounding error when differencing nearby means.
     internal readonly (double Center, double Remainder) Mean(int count)
     {
         // Divide before adding the correction so a finite mean can survive overflow of the corrected sum.

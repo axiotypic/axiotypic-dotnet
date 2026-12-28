@@ -97,7 +97,22 @@ public static partial class Shap
         var predictions = new double[n];
         var errors = sampling.Pairs > 1 ? new double[values.Length] : null;
         double baseline;
-        if (method == ShapMethod.Permutation)
+        if (inputs == 1 && method != ShapMethod.Linear)
+        {
+            // The only order goes straight from the reference mean to the prediction.
+            var mean = predictor.Baseline(background, new double[batch], cancellationToken);
+            baseline = mean.Center;
+            for (var row = 0; row < n; row++)
+            {
+                var prediction = predictor.Query(queries, row, predictions, cancellationToken);
+                var change = new CompensatedTotal();
+                change.Add(prediction);
+                change.Subtract(mean);
+                values[row] = CheckFinite(change.DivideBy(1), row, 0);
+                predictor.Progress?.CompletePairs(sampling.Pairs);
+            }
+        }
+        else if (method == ShapMethod.Permutation)
         {
             baseline = sampling.Calculate(predictor, reference, rows, columns, offsets, batch,
                 predictions, values, errors, cancellationToken);
@@ -130,26 +145,27 @@ public static partial class Shap
             owners[column] = 1 << (owners[column] - 1);
         }
 
-        var means = new double[1 << inputs];
-        var scores = new DenseSubsets(predictor, owners, batch, means.Length - 1);
-        var weights = ExactContributions.Weights(inputs);
-
-        // The empty subset is common to all queries. With every input present all reference rows give the same score.
-        means[0] = scores.Mean(background, queries, 0, 0, cancellationToken);
+        var fullMask = (1 << inputs) - 1;
+        var buffer = new double[batch];
+        var baseline = predictor.Baseline(background, buffer, cancellationToken);
+        var scores = new DenseSubsets(predictor, owners, buffer);
+        var effects = new ExactContributions(inputs);
         for (var row = 0; row < predictions.Length; row++)
         {
-            for (var mask = 1; mask < means.Length - 1; mask++)
+            for (var mask = 1; mask < fullMask; mask++)
             {
-                means[mask] = scores.Mean(background, queries, row, mask, cancellationToken);
+                effects.Add(mask, scores.Mean(background, queries, row, mask, cancellationToken));
             }
 
-            means[^1] = scores.Mean(background, queries, row, means.Length - 1, cancellationToken);
-            predictions[row] = means[^1];
-            ExactContributions.Calculate(means, weights, values.AsSpan(row * inputs, inputs), row, cancellationToken);
+            var prediction = predictor.Query(queries, row, predictions, cancellationToken);
+            effects.Finish(baseline, prediction, values.AsSpan(row * inputs, inputs), row);
         }
 
-        return means[0];
+        return baseline.Center;
     }
+
+    internal static double CheckFinite(double value, int row, int input) => double.IsFinite(value)
+        ? value : throw new OverflowException($"Nonfinite SHAP result for query row {row}, input {input}.");
 
     internal static int RowCount(ReadOnlySpan<nint> lengths, int width, string name)
     {
@@ -166,11 +182,11 @@ public static partial class Shap
     {
         limits.CheckPositive(nameof(limits));
 
-        // The subset table needs one slot per bit pattern. Check before shifting, even for an unlimited budget.
+        // Enumeration uses a positive int for the subset count. Check before shifting.
         var enumerate = method == ShapMethod.Exact;
         if (enumerate && inputs > 30)
         {
-            throw new NotSupportedException($"Exact enumeration needs 2^{inputs} entries. At most 30 inputs fit.");
+            throw new NotSupportedException($"Exact enumeration needs 2^{inputs} subsets. At most 30 inputs fit.");
         }
 
         var subsets = enumerate ? 1 << inputs : 0;
@@ -191,7 +207,8 @@ public static partial class Shap
 
         var linear = method == ShapMethod.Linear;
         var batch = Math.Min(limits.MaxBatchRows, linear ? Math.Max(b, n) : b);
-        var cells = !linear || standardize ? (long)batch * width : 0;
+        var needsFeatures = linear ? standardize : inputs > 1;
+        var cells = needsFeatures ? (long)batch * width : 0;
         var values = (long)n * inputs;
         if (cells > Array.MaxLength || values > Array.MaxLength || width > Array.MaxLength ||
             inputs >= Array.MaxLength || n > Array.MaxLength)
@@ -204,7 +221,7 @@ public static partial class Shap
         var buffers = sizeof(double) * (cells + Math.Min(b, batch));
         bytes += method switch
         {
-            ShapMethod.Exact => buffers + sizeof(double) * ((long)subsets + inputs),
+            ShapMethod.Exact => buffers + (inputs == 1 ? 0 : ExactContributions.Bytes(inputs)),
             ShapMethod.Linear => buffers + (long)width * (Unsafe.SizeOf<CompensatedTotal>() + 2 * sizeof(double)),
             _ => sampling.Bytes(buffers, inputs, values),
         };
@@ -240,6 +257,11 @@ public static partial class Shap
 
                 foreach (var column in group)
                 {
+                    if ((next & 1023) == 0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                    }
+
                     if ((uint)column >= (uint)owners.Length || owners[column] != 0)
                     {
                         throw new ArgumentException($"Column {column} is out of range or repeated.", nameof(groups));

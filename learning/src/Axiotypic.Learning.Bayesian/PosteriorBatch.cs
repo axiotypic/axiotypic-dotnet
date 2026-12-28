@@ -58,7 +58,8 @@ internal sealed class PosteriorBatch
         // Reserve the result and the larger of the scoring workspace and one summary's two sorted arrays.
         var result = sizeof(double) * (cells * (inputs + 2) + count) + IntPtr.Size * inputs;
         var rowBytes = data.BytesPerRow + sizeof(double) * (inputs + (long)schema.ColumnCount + 3);
-        var fixedBytes = (Int128)rows * rowBytes + sizeof(double) * (inputs + (long)schema.ColumnCount) + 3L * IntPtr.Size * inputs;
+        var fixedBytes = (Int128)rows * rowBytes + sizeof(double) * (long)schema.ColumnCount +
+            ExactContributions.Bytes(inputs) + 3L * IntPtr.Size * inputs;
         var drawBytes = sizeof(double) * (subsets + (long)schema.ColumnCount) + Unsafe.SizeOf<CompensatedTotal>() + IntPtr.Size;
         var required = result + Int128.Max(fixedBytes + drawBytes, 2L * sizeof(double) * count);
         if (required > limits.MaxBytes)

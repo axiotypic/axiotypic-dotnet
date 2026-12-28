@@ -44,6 +44,35 @@ internal sealed class ShapPredictor
     internal long EvaluationCount => _evaluations;
     internal long BatchCount => _batches;
 
+    internal (double Center, double Remainder) Baseline(in ReadOnlyTensorSpan<double> reference,
+        Span<double> buffer, CancellationToken token)
+    {
+        var total = new CompensatedTotal();
+        var count = (int)reference.Lengths[0];
+        var first = 0;
+        while (first < count)
+        {
+            token.ThrowIfCancellationRequested();
+            var length = Math.Min(count - first, buffer.Length);
+            var scores = buffer[..length];
+            Score(reference.Slice([first..(first + length), 0..]), scores, first, null, null, token);
+            foreach (var score in scores)
+            {
+                total.Add(score);
+            }
+
+            first += length;
+        }
+
+        return total.Mean(count);
+    }
+
+    internal double Query(in ReadOnlyTensorSpan<double> rows, int row, Span<double> predictions, CancellationToken token)
+    {
+        Score(rows.Slice([row..(row + 1), 0..]), predictions.Slice(row, 1), null, row, null, token);
+        return predictions[row];
+    }
+
     // A batch contains reference rows, queries, or reference rows mixed with one fixed query.
     internal void Score(in ReadOnlyTensorSpan<double> features, Span<double> destination,
         int? reference, int? query, int? subset, CancellationToken token, PermutationStep? step = null)
