@@ -78,12 +78,12 @@ internal sealed partial class FigureLayout
         PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
     {
         return figure.Shape == GridShape.Single
-            ? CreatePanel(figure.Title, figure.Panels[0], size, text, figure.Theme, out faults)
+            ? CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults)
             : CreateGrid(figure, size, text, out faults);
     }
 
     private static PlotLayout? CreatePanel(
-        string? title, PreparedPanel panel, SizeD size, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults)
+        string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults)
     {
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         var valid = Check(title, null);
@@ -96,6 +96,7 @@ internal sealed partial class FigureLayout
         }
 
         // The first pass measures the tick labels. A font can put ink outside its usual line height.
+        var size = new SizeD(bounds.Width, bounds.Height);
         var layout = new FigureLayout(title, panel, size, text, legend);
         var margins = layout.ChooseMargins();
         if (layout._lineHeight != text.Ascent + text.Descent)
@@ -122,7 +123,7 @@ internal sealed partial class FigureLayout
             return null;
         }
 
-        var result = layout.Draw(margins, theme, problems);
+        var result = layout.Draw(margins, bounds, theme, problems);
         faults = result.Diagnostics;
         return result;
 
@@ -408,12 +409,17 @@ internal sealed partial class FigureLayout
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
 
-    private PlotLayout Draw(Margins margins, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    private PlotLayout Draw(Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
     {
         var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
         var x = Scale(_panel.X, area.X, area.Right);
         var y = Scale(_panel.Y, area.Bottom, area.Y);
-        CheckPositions(_panel, x, y, diagnostics);
+
+        // The picture uses local coordinates. An offset can make distinct positions round together on the page.
+        var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
+        var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
+        var pageY = bounds.Y == 0 ? y : Scale(_panel.Y, placed.Bottom, placed.Y);
+        CheckPositions(_panel, pageX, pageY, diagnostics);
         CheckStyles(diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme);
@@ -428,7 +434,7 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, SampleWidth, box.Height));
         }
 
-        return new(builder.Build(), [new(_panel.Key, new(0, 0, _size.Width, _size.Height), area, x, y)], labels, diagnostics.DrainToImmutable());
+        return new(builder.Build(), [new(_panel.Key, bounds, placed, pageX, pageY)], labels, diagnostics.DrainToImmutable());
 
         static PlotScale? Scale(PreparedScale scale, double start, double end)
         {

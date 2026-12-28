@@ -15,7 +15,11 @@ module Figure =
 
     let grid (rows: int) (columns: int) (cells: Panel option seq) : Figure =
         ArgumentNullException.ThrowIfNull(cells, nameof cells)
-        let panels = cells |> Seq.map Option.toObj |> Seq.toArray
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1, nameof rows)
+        ArgumentOutOfRangeException.ThrowIfLessThan(columns, 1, nameof columns)
+        // One excess cell lets Figure.Grid report the error without exhausting a lazy sequence.
+        let limit = int (min (int64 Int32.MaxValue) (int64 rows * int64 columns + 1L))
+        let panels = cells |> Seq.truncate limit |> Seq.map Option.toObj |> Seq.toArray
         Figure.Grid(rows, columns, ReadOnlySpan<Panel | null>(panels))
 
     let withTitle (title: string) (figure: Figure) : Figure = figure.WithTitle title

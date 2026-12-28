@@ -141,6 +141,23 @@ public class GridTests
     }
 
     [Fact]
+    public void PrecisionWarningsUseTheFinalPositionsOnThePage()
+    {
+        // These positions are distinct near the left edge, but round together farther from the page origin.
+        const double next = 5e-17;
+        var points = Plots.Points([0.0, next, 1.0], [1, 2, 3]);
+        var layout = Figure.Grid(1, 2, points, points).Prepare().Layout(_page, _style, CultureInfo.InvariantCulture);
+        var left = layout.Panels[0].X!;
+        var right = layout.Panels[1].X!;
+        Assert.NotEqual(left.ToPosition(0.0), left.ToPosition(next));
+        Assert.Equal(right.ToPosition(0.0), right.ToPosition(next));
+        var warning = Assert.Single(layout.Diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("panel-2", warning.Panel);
+        Assert.Equal("x", warning.Channel);
+    }
+
+    [Fact]
     public void TheDescriptionAndClipsFollowTheOccupiedCells()
     {
         var grid = Measurements();

@@ -16,6 +16,7 @@ module Figure =
 
     /// Equal cells in row order with eight units between cells. None and omitted trailing cells leave blanks.
     /// Both dimensions must be positive and at least one panel must be present.
+    /// An oversized sequence is rejected as soon as the first excess cell is read.
     val grid: rows: int -> columns: int -> cells: Panel option seq -> Figure
 
     /// The figure with a title.
