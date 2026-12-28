@@ -10,8 +10,7 @@ namespace Axiotypic.Modeling.Plans;
 
 /// <summary>Writes and reads the <c>axiotypic.analysis-plan</c> format, which is one JSON object in UTF-8.</summary>
 /// <remarks>
-/// The other formats go inside a container for arrays of numbers. A plan has no arrays, and people read, review and compare
-/// it, so the file is the text alone. The rules for fields, types and versions are the same.
+/// A standalone plan needs no binary arrays. Its file is plain JSON so that people can read and compare it.
 /// </remarks>
 internal static class PlanFormat
 {
@@ -44,19 +43,23 @@ internal static class PlanFormat
     public static void Save(Stream destination, AnalysisPlan plan, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(destination);
+        destination.Write(Encode(plan, limits).Span);
+    }
+
+    /// <summary>Gets the same checked bytes for standalone plans and plans embedded in run records.</summary>
+    public static ReadOnlyMemory<byte> Encode(AnalysisPlan plan, SavedFileLimits limits)
+    {
         var text = WriteText(plan, s_options);
         try
         {
             // Read it back with the reader's own checks, so that a file that saves also loads.
-            CheckLength(text.WrittenCount, limits);
-            _ = Read(text.WrittenSpan, limits);
+            _ = Load(text.WrittenSpan, limits);
+            return text.WrittenMemory;
         }
         catch (FormatException exception)
         {
             throw new NotSupportedException(exception.Message, exception);
         }
-
-        destination.Write(text.WrittenSpan);
     }
 
     /// <summary>Gets the content of the plan's file with no space between its parts, for a comparison.</summary>
@@ -77,10 +80,16 @@ internal static class PlanFormat
     public static AnalysisPlan Load(Stream source, SavedFileLimits limits)
     {
         ArgumentNullException.ThrowIfNull(source);
-        var buffer = new byte[4096];
+        var limit = (int)Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes);
+        var buffer = new byte[Math.Min(4096, limit)];
         var length = 0;
-        while (true)
+        while (length < limit)
         {
+            if (length == buffer.Length)
+            {
+                Array.Resize(ref buffer, (int)Math.Min(limit, 2L * length));
+            }
+
             var count = source.Read(buffer, length, buffer.Length - length);
             if (count == 0)
             {
@@ -88,29 +97,21 @@ internal static class PlanFormat
             }
 
             length += count;
-            CheckLength(length, limits);
-            if (length == buffer.Length)
-            {
-                Array.Resize(ref buffer, (int)Math.Min(Array.MaxLength, 2L * length));
-            }
         }
+
+        // A read into an empty span cannot distinguish an exact fit from a longer stream.
+        return source.ReadByte() < 0 ? Read(buffer, limits) : throw TooLong();
     }
 
     /// <summary>Reads a plan that is in memory already, and checks its length first.</summary>
     /// <exception cref="FormatException">The text is not a valid plan, or exceeds a limit.</exception>
     public static AnalysisPlan Load(ReadOnlySpan<byte> text, SavedFileLimits limits)
     {
-        CheckLength(text.Length, limits);
-        return Read(text, limits);
+        return text.Length > limits.MaxManifestBytes || text.Length > limits.MaxFileBytes
+            ? throw TooLong() : Read(text, limits);
     }
 
-    private static void CheckLength(int length, SavedFileLimits limits)
-    {
-        if (length > limits.MaxManifestBytes || length > limits.MaxFileBytes)
-        {
-            throw SavedFileError.Load(SavedFileError.LimitExceeded, "The plan is too long.");
-        }
-    }
+    private static FormatException TooLong() => SavedFileError.Load(SavedFileError.LimitExceeded, "The plan is too long.");
 
     private static void Write(Utf8JsonWriter writer, AnalysisPlan plan)
     {
@@ -323,8 +324,7 @@ internal static class PlanFormat
 
         var id = root.Required("id");
         var name = id.NonblankText();
-        var formula = ReadFormula(root, limits.MaxColumns);
-        var plan = Valid(root, () => AnalysisPlan.Create(name, formula));
+        var plan = ReadFormula(root, name, limits.MaxColumns);
         foreach (var unit in root.Required("units").Items(item => item))
         {
             unit.CheckObject("column", "unit");
@@ -386,7 +386,7 @@ internal static class PlanFormat
         return allow ? population.AllowExtrapolation() : population;
     }
 
-    private static RegressionFormula ReadFormula(SavedField root, int maxColumns)
+    private static AnalysisPlan ReadFormula(SavedField root, string id, int maxColumns)
     {
         var response = root.Required("response");
         response.CheckObject("family", "link", "successes", "trials");
@@ -406,12 +406,12 @@ internal static class PlanFormat
                 _ => throw SavedFileError.Load(SavedFileError.UnknownType, $"The kind of input at {kind.Path} is unknown."),
             };
         });
-        if (inputs.DistinctBy(input => input.Name, StringComparer.Ordinal).Count() != inputs.Length)
+        var names = inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
+        if (names.Count != inputs.Length)
         {
             throw inputsField.Invalid("a different name for each input");
         }
 
-        var names = inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
         var termsField = root.Required("terms");
         var terms = termsField.Items(item => item.Count() switch
         {
@@ -430,9 +430,10 @@ internal static class PlanFormat
         // The rules for formulas order the inputs by their main effects and drop a repeated term. A file must already have
         // that form, so that one plan has one file.
         var formula = Valid(termsField, description.Declare);
-        var again = Valid(termsField, formula.Describe);
+        var plan = Valid(termsField, () => AnalysisPlan.Create(id, formula));
+        var again = plan.Description;
         return again.Terms.SequenceEqual(terms) && again.Inputs.Select(input => input.Name).SequenceEqual(inputs.Select(input => input.Name))
-            ? formula
+            ? plan
             : throw termsField.Invalid("every input once as a main effect, in the order of the inputs, and no repeated interaction");
 
         CountColumn ReadCounts(string role)

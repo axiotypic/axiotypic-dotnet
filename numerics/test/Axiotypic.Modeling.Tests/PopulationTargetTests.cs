@@ -59,6 +59,27 @@ public sealed class PopulationTargetTests
     }
 
     [Fact]
+    public void CellMessagesShortenThePopulationNameAndKeepItsId()
+    {
+        var id = "rate-" + new string('p', 10_000);
+        var cells = Enumerable.Range(10, 20).Select(age => new PopulationCell(At(age, "C"), 1)).ToArray();
+        var target = PopulationTarget.Create(id, "source", "visit", PopulationPrediction.ProbabilityPerTrial, cells);
+        var rows = Original.Where(cell => cell.Group != "C").ToArray();
+        var request = RunRequest.Original(1).WithExpectedGrid(BinomialGrid.Create(["A", "B"], [8, 10, 12], 10));
+        var issues = Plan().WithPopulation(target).Check(Data(rows), request).Issues;
+
+        // Group C has neither observed ranges nor an estimable logit.
+        Assert.Equal(cells.Length, issues.Count(issue => issue.Code == RunIssueCode.OutsideObservedRange));
+        Assert.Equal(cells.Length, issues.Count(issue => issue.Code == RunIssueCode.EstimandUnsupported));
+        Assert.All(issues, issue =>
+        {
+            Assert.Equal(id, issue.EstimandId);
+            Assert.Contains("rate-", issue.Message, StringComparison.Ordinal);
+        });
+        Assert.InRange(issues.Sum(issue => issue.Message.Length), 1, 500 * issues.Count);
+    }
+
+    [Fact]
     public void TheGridStaysInOriginalUnitsWhenTheStudyLearnsItsOwnCenter()
     {
         var plan = Plan(Center.Mean).WithPopulation(Target());

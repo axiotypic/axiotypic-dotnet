@@ -106,6 +106,23 @@ public sealed class FrequentistComparisonTests
     }
 
     [Fact]
+    public void TheFirstRecordMustHaveStartedTheMethodsNamedByTheReplication()
+    {
+        var original = First();
+        var silent = Record(Plan(), Original, OriginalRequest, "original");
+        var other = Record(Plan(), Original, OriginalRequest, "original", bound => MethodOutcome.Canceled(bound, Nuts));
+        foreach (var parent in new[] { silent, other })
+        {
+            var second = Second(parent);
+            foreach (var comparison in new[] { Compare(original, second), Compare(Reload(original), Reload(second)) })
+            {
+                AssertHeldBack(comparison, RunIssueCode.NotAReplication);
+                Assert.Null(comparison.Evidence);
+            }
+        }
+    }
+
+    [Fact]
     public void AChangeInAnotherPartOfThePlanIsANote()
     {
         var other = Estimand.LogOddsRatio("C-A-at-12", At(12, "C"), At(12, "A"));

@@ -80,7 +80,7 @@ public sealed class ReplayComparison
         var problem = PlanDifference.Find(original.Plan, replay.Plan).Count > 0 ? "plan"
             : original.StudyId != replay.StudyId ? "study"
             : original.Revision != replay.Revision ? "version of the data"
-            : original.RowFingerprint != replay.RowFingerprint ? "rows"
+            : original.Fingerprint != replay.Fingerprint ? "rows"
             : original.Request.Seed != replay.Request.Seed ? "seed" : null;
         return problem is null ? new ReplayComparison(original, replay, tolerance)
             : throw new ArgumentException($"The two records do not have the same {problem}. Start a replay with RunRequest.Replay.", nameof(replay));

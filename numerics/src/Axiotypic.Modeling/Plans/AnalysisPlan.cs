@@ -206,7 +206,8 @@ public sealed class AnalysisPlan
     }
 
     /// <summary>Copies the plan with one more method.</summary>
-    /// <param name="method">A method whose estimands the plan has already.</param>
+    /// <param name="method">A method that reports estimands added with <see cref="WithEstimand"/>. A population
+    /// prediction is separate.</param>
     /// <exception cref="ArgumentException">The plan has a method with this name, or lacks an estimand that the method
     /// reports.</exception>
     public AnalysisPlan WithMethod(MethodSpec method)
@@ -235,8 +236,8 @@ public sealed class AnalysisPlan
     /// <remarks>
     /// The check compares the study with its planned grid before it looks at the design. If it finds a blocking issue by then, it
     /// stops, because the later answers would depend on rows that need correction. Otherwise it also decides whether the rows
-    /// determine each estimand and whether each profile lies within the values observed. A method can need more than this, such
-    /// as a design of full rank.
+    /// determine each contrast and the logit of each population cell, and whether each profile lies within the observed
+    /// ranges. A method can need more than this, such as a design of full rank.
     /// <para>
     /// For a request from <see cref="RunRequest.Replicate"/>, the check also compares the study with the earlier run. For one from
     /// <see cref="RunRequest.Replay"/>, it requires the plan, the study and the rows of the record.

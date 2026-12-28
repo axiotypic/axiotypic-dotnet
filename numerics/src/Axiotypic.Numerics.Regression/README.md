@@ -603,7 +603,7 @@ If `Change` is null, an item of `Issues` with `IsBlocking` says why. The two est
 
 | Code | What it means |
 | --- | --- |
-| `NotAReplication` | The second record does not name the first as the run that it replicates. |
+| `NotAReplication` | The second record names no earlier run, or the first record differs from it in study, revision, rows, plan, seed or which methods started. |
 | `SuspectedReuse` | The two studies have the same counts. One can be a copy of the other. |
 | `PlanChanged` | The two plans differ in something that can change this estimate or its meaning. |
 | `EstimateUnavailable` | The method gave no estimate for one of the studies. |
