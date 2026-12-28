@@ -183,6 +183,8 @@ squared standard error [@sas2015b, p. 54].
   errors](robust-standard-errors.qmd) are one remedy.
 - **The t and F tests are exact only for normal errors with one variance.** Robust standard errors allow other
   variances. [Permutation tests](permutation-tests.qmd) allow other distributions.
+- **Mixed models have other tests.** For a Gaussian response, if groups of rows have their own deviations from the
+  coefficients, use the [Satterthwaite](satterthwaite.qmd) or the [Kenward-Roger](kenward-roger.qmd) test.
 - **An exact Gaussian fit has no F test.** Its residuals are all zero, so there is no variance to compare with.
 - **The code refuses a Gaussian test that rounding could change.** This happens if rounding could move the fitted values
   by more than 0.01 of the residual standard deviation, or change a standard error by more than 1%. `OverallTest` has
