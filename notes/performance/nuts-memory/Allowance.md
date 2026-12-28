@@ -1,10 +1,98 @@
 # Keeping 16 NUTS states per chain
 
-**The 16-state allowance reduced allocations by 79% to 96% on models with at least 2,048 coordinates.** It used less
-CPU time in 19 of those 20 paired comparisons and finished sooner in 12. Through 1,024 coordinates, median paired
-CPU time stayed within 1.4% of the reference.
+**With at least 2,048 coordinates, the 16-state allowance cut managed allocations by 79% to 96% per fit.** After the
+integrator ownership fix, it used less CPU time than the 1 MiB limit in all 20 comparisons at these sizes. It
+finished sooner in 11. The fix itself showed no consistent slowdown.
 
-## Results
+## Integrator ownership
+
+A cached state holds a model's log density and gradient. Reusing it with another integrator can give the wrong
+first step, even when the models have the same number of coordinates. The
+[fix](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs) moved the check from the NUTS transition
+to the shared momentum refresh method. NUTS still checks once per transition. WALNUTS now checks before drawing
+momentum too. We measured valid NUTS fits only.
+
+We built four variants of `main` at `7484994c`. We ran each buffer policy with and without the fix so we could
+measure each change separately. The names below match the [raw measurements](ownership.csv).
+
+| Buffer allowance per chain | Before the fix | After the fix |
+| --- | --- | --- |
+| Up to 16 states within 16 MiB | `before` | `main` |
+| Up to 1 MiB | `beforeOneMiB` | `oneMiB` |
+
+The [runner](Ownership.cs) used the same machine, runtime settings, ten model sizes and sampling budgets as the
+[original experiment](#method). For each size, each build ran once in each position over the four seeds and
+followed each other build once. Each of the 160 processes timed three fits, for 480 fits in total.
+
+We compared builds on the same model and seed. We took the median of the paired percentage changes across four
+seeds per size or across all 40 pairs. These changes can differ from the ratios of the displayed medians. Negative
+values mean less time or memory. The [summary](ownership-summary.csv) includes the change for each seed.
+
+### Effect of moving the check
+
+At 16 states, CPU time fell in 24 pairs and rose in 16. The median paired change was −0.77%, compared with +0.36%
+at 1 MiB. The median change in managed allocations was under 0.01% in magnitude for both policies. Four seeds per
+size on a busy machine leave room for a small effect in either direction.
+
+The table holds the 16-state allowance fixed. Before and after show median CPU milliseconds per fit. The CPU range
+spans the four observed changes. At nine sizes, the direction varied by seed. Only the 4,096-coordinate model
+used less CPU time on every seed.
+
+| Coordinates | Before | After | CPU change | CPU range | Elapsed change | Allocated change | Peak change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 29 | 467.8 | 454.9 | +0.1% | −4.4% to +1.4% | −3.6% | ≈0% | −2.7% |
+| 128 | 287.1 | 281.2 | +0.6% | −5.8% to +8.9% | −6.1% | ≈0% | −1.6% |
+| 256 | 562.3 | 552.0 | −0.8% | −5.7% to +1.6% | −4.0% | −0.02% | +1.2% |
+| 512 | 1,124.1 | 1,137.6 | −0.7% | −4.0% to +2.9% | −9.6% | −0.01% | −3.3% |
+| 1,024 | 526.9 | 526.2 | −2.8% | −4.0% to +4.3% | −6.0% | +0.01% | −4.5% |
+| 2,048 | 1,145.2 | 1,174.3 | +1.7% | −1.7% to +2.9% | +33.0% | ≈0% | +1.9% |
+| 4,096 | 2,732.6 | 2,707.8 | −1.2% | −2.1% to −0.8% | −12.9% | −0.06% | −2.0% |
+| 8,192 | 1,069.3 | 1,065.1 | +1.1% | −3.3% to +2.5% | +0.9% | +0.32% | −9.0% |
+| 21,846 | 3,233.1 | 3,214.1 | −1.1% | −1.8% to +3.0% | +6.8% | −0.39% | −5.7% |
+| 32,768 | 5,079.1 | 4,918.5 | −2.3% | −6.9% to +4.3% | −23.8% | −0.02% | +8.6% |
+
+Elapsed time fell by a median of 5.2% across all 40 pairs, but changes ranged from a 69% fall to a 126% rise.
+For example, at 4,096 coordinates on seed 2, the fixed build used 1% less CPU time yet took more than twice as long
+to finish. The load on the shared machine varied too much to attribute a change in elapsed time to the fix.
+
+### Buffer limits after the fix
+
+Each pair gives **1 MiB / 16 states** with the fix in both builds. Allocated MiB count all managed allocations per
+fit. Peak MiB measure the largest resident set we observed for the whole process during sampling.
+
+| Coordinates | Allocated MiB | Peak MiB | CPU ms | Elapsed ms | Allocated change | CPU change | Elapsed change |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 29 | 2.17 / 2.26 | 67.3 / 67.7 | 464.7 / 454.9 | 425.6 / 325.2 | +4.0% | ≈0% | +3.7% |
+| 128 | 6.75 / 6.75 | 72.5 / 71.8 | 272.1 / 281.2 | 208.1 / 240.7 | ≈0% | +0.9% | +19.7% |
+| 256 | 13.02 / 13.02 | 89.0 / 90.9 | 565.4 / 552.0 | 527.5 / 495.0 | −0.1% | −1.9% | −6.6% |
+| 512 | 25.60 / 25.57 | 124.3 / 116.8 | 1,170.7 / 1,137.6 | 1,151.7 / 671.5 | ≈0% | −1.3% | −5.3% |
+| 1,024 | 13.25 / 13.21 | 83.7 / 84.1 | 543.5 / 526.2 | 239.4 / 307.2 | −0.4% | −2.8% | +7.2% |
+| 2,048 | 199.98 / 27.45 | 104.7 / 109.2 | 1,255.2 / 1,174.3 | 743.5 / 972.9 | −86.3% | −3.8% | +13.6% |
+| 4,096 | 1,402.70 / 56.17 | 170.5 / 156.5 | 3,089.1 / 2,707.8 | 3,707.8 / 3,113.6 | −96.0% | −13.5% | −20.9% |
+| 8,192 | 813.50 / 76.42 | 200.8 / 189.1 | 1,255.8 / 1,065.1 | 1,331.3 / 1,010.5 | −90.7% | −14.7% | −13.6% |
+| 21,846 | 2,756.94 / 212.14 | 536.3 / 421.5 | 3,445.0 / 3,214.1 | 3,745.4 / 4,070.7 | −92.2% | −6.9% | +12.6% |
+| 32,768 | 4,140.66 / 870.71 | 764.9 / 683.3 | 5,442.0 / 4,918.5 | 5,743.8 / 4,321.9 | −79.0% | −9.0% | −32.7% |
+
+At 2,048 coordinates and above, the median reductions across 20 pairs were 8.3% in CPU time and 90.7% in managed
+allocations. The same comparison without the fix saved 8.6% in CPU time and 90.7% in allocations. Across all ten
+sizes, the 16-state build with the fix used less CPU time in 34 of 40 pairs and finished sooner in 20.
+
+Fewer allocations did not guarantee a smaller process peak. At 2,048 coordinates, median peak memory rose from
+104.7 to 109.2 MiB even as allocations fell by 86%. At 29 coordinates the schools model allocated about 0.09 MiB
+more per fit with the 16-state cap.
+
+For every model and seed, the last timed fit in each process matched the other three builds and the
+[original checksums](allowance.csv). These cover retained positions, draw diagnostics, step sizes, inverse masses
+and warm-up summaries. All four builds reproduced the schools divergence on seed 3 and had no depth limit hits
+during retained sampling. The [limits on interpreting the short runs](#checks-on-the-draws) still apply.
+
+## Original buffer comparison
+
+We first compared the two buffer limits before the ownership fix. At 2,048 coordinates and above, the 16-state
+allowance reduced allocations by 79% to 96%. It used less CPU time in 19 of those 20 paired comparisons and
+finished sooner in 12. Through 1,024 coordinates, median paired CPU time stayed within 1.4% of the reference.
+
+### Results
 
 Each pair gives **1 MiB / 16 states with a 16 MiB ceiling**. Slots are the maximum number of reusable states per
 chain. Allocated MiB count all managed allocations per fit. Peak MiB measure the whole process. The last two
@@ -38,7 +126,7 @@ on every seed. The 16-state limit allows fewer states on small models than the 1
 The shared machine was busy. At 8,192 coordinates the new sampler used less CPU time on all four seeds but finished
 sooner on only one. Elapsed time on another machine may differ.
 
-## Checks on the draws
+### Checks on the draws
 
 We timed 240 fits. For all 40 model and seed pairs, the last timed fit in each process gave identical checksums
 for retained positions, diagnostics, warm-up summaries, step sizes and inverse masses. All 36 pairs shared with
@@ -49,7 +137,7 @@ seed 3. Through 512 coordinates the largest rank-normalized split R-hat was 1.00
 effective sample sizes were 735 and 526. The shorter runs at 1,024 coordinates and above test performance only.
 R-hat reached 4.76 at 21,846 coordinates, so the matching draws do not establish convergence.
 
-## What changed
+### What changed
 
 The [workspace](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs) keeps up to 16 states per
 active chain. The numeric arrays must also fit in 16 MiB. The sampler creates a state only when a trajectory needs
@@ -65,7 +153,7 @@ at 1,366 coordinates. The new limit does so at 21,846 coordinates, where 16 stat
 At 32,768 coordinates each state needs 1.5 MiB and ten fit. From 349,526 coordinates the sampler can run without
 keeping any states for reuse.
 
-## Method
+### Method
 
 Both builds start with revision `63306245` and the same bounded sampler changes. Only `NutsWorkspace.cs` differs
 between the two sampling implementations. The [reference patch](bounded.patch) keeps as many states as fit within
@@ -88,6 +176,41 @@ can miss short peaks. We report medians over seeds. For changes we calculated ea
 the same seed before taking the median. These percentages can differ from ratios of the displayed medians.
 
 ## Reproduce
+
+### Integrator ownership comparison
+
+Run from the repository root in a POSIX shell. The earlier patch supplies the pre-fix trajectory and the 1 MiB
+workspace. Only those two files vary between the four sampler builds.
+
+```sh
+set -e
+study=notes/performance/nuts-memory
+src=bayesian/src/Axiotypic.Bayesian/Sampling
+tmp=$(mktemp -d)
+mkdir -p "$tmp/main" "$tmp/old"
+git archive 7484994c | tar -xf - -C "$tmp/main"
+git archive 63306245 "$src" | tar -xf - -C "$tmp/old"
+(cd "$tmp/old" && git apply -) < "$study/bounded.patch"
+for build in before oneMiB beforeOneMiB; do
+    cp -R "$tmp/main" "$tmp/$build"
+done
+for build in before beforeOneMiB; do
+    cp "$tmp/old/$src/NutsTrajectory.cs" "$tmp/$build/$src/"
+done
+for build in oneMiB beforeOneMiB; do
+    cp "$tmp/old/$src/NutsWorkspace.cs" "$tmp/$build/$src/"
+done
+for build in main before oneMiB beforeOneMiB; do
+    dotnet run --file "$tmp/$build/$study/Compare.cs" -c Release -- path
+    dotnet run --no-build --file "$tmp/$build/$study/Compare.cs" -c Release -- path > "$tmp/$build.path"
+done
+cp "$study/Ownership.cs" "$tmp/main/$study/"
+dotnet run --file "$tmp/main/$study/Ownership.cs" -c Release -- \
+    "$(cat "$tmp/main.path")" "$(cat "$tmp/before.path")" \
+    "$(cat "$tmp/oneMiB.path")" "$(cat "$tmp/beforeOneMiB.path")" "$tmp/ownership.csv"
+```
+
+### Original comparison
 
 Run from the repository root in a POSIX shell at this change. Both builds use the same base revision and driver.
 The second build replaces only the workspace in the reference patch.
