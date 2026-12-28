@@ -17,7 +17,7 @@ public sealed class ShapResult
 
     internal ShapResult(double baseValue, double[] predictions, double[] values, int[] columns, int[] offsets,
         ShapOutput output, double? positiveLabel, int referenceCount, long evaluationCount, long batchCount,
-        ShapMethod method, int pairs, ulong? seed, double[]? standardErrors)
+        ShapMethod method, int pairs, ulong? seed, double[]? standardErrors, long nodeVisits = 0)
     {
         BaseValue = baseValue;
         _predictions = predictions;
@@ -30,6 +30,7 @@ public sealed class ShapResult
         EvaluationCount = evaluationCount;
         BatchCount = batchCount;
         Method = method;
+        NodeVisits = nodeVisits;
         PairCount = pairs;
         Seed = seed;
         _standardErrors = standardErrors;
@@ -104,6 +105,9 @@ public sealed class ShapResult
     /// <summary>Total number of rows scored, including the reference and the query rows.</summary>
     public long EvaluationCount { get; }
 
-    /// <summary>Number of calls to the predictor.</summary>
+    /// <summary>Nodes read while scoring rows and calculating tree contributions, or zero for other methods.</summary>
+    public long NodeVisits { get; }
+
+    /// <summary>Number of calls to the model's batch predictor. A direct tree traversal makes none.</summary>
     public long BatchCount { get; }
 }

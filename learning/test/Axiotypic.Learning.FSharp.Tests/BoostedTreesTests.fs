@@ -10,6 +10,7 @@ open System.Diagnostics
 open System.IO
 open System.Numerics.Tensors
 open Axiotypic.Learning
+open Axiotypic.Learning.Explainability
 open Axiotypic.Learning.Trees
 open Axiotypic.Numerics
 open Xunit
@@ -21,6 +22,24 @@ let private names = [ "squared"; "huber"; "absolute" ]
 
 let private matrix columns (values: double[]) =
     Tensor.Create(values, ReadOnlySpan [| nativeint (values.Length / columns); nativeint columns |])
+
+[<Fact>]
+let TreeShapUsesTheSameReferenceForBothModels () =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let y = [| 0.; 0.; 10.; 10. |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+    let model = TreeRegressors.BoostedTrees(trees = 2, learningRate = 0.5, tree = tree).Fit(x, y)
+    let rows = matrix 1 [| 1.; 4. |]
+    let result = TreeShap.Exact(model, x, rows)
+    Assert.Equal(ShapMethod.Tree, result.Method)
+    Assert.Equal(5., result.BaseValue)
+    Assert.Equal(6L, result.EvaluationCount)
+    Assert.Equal(64L, result.NodeVisits)
+    Assert.Equal(-3.75, result.GetValues(0)[0])
+    Assert.Equal(3.75, result.GetValues(1)[0])
+    let single = TreeShap.Exact(tree.Fit(x, y), x, rows)
+    Assert.Equal(5., single.BaseValue)
+    Assert.Equal(-5., single.GetValues(0)[0])
 
 /// The C# half makes the same 1,000 rows. Every seventh value is missing.
 let private newRows () =

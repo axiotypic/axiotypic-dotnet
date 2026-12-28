@@ -1,0 +1,300 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Runtime.CompilerServices;
+using Axiotypic.Learning.Explainability;
+
+namespace Axiotypic.Learning.Trees;
+
+// Interventional TreeSHAP (Laberge and Pequignot, https://arxiv.org/abs/2209.15123).
+// Keep conditional means instead of propagating weighted leaf values. This lets a very small
+// probability on a deep path affect only that split's contribution, not the means at its ancestors.
+internal ref struct TreeShapWalk
+{
+    private readonly ReadOnlySpan<TreeNode> _tree;
+    private readonly ReadOnlySpan<BoostedNode> _forest;
+    private readonly ReadOnlySpan<int> _roots;
+    private readonly double _start;
+    private readonly ReadOnlyTensorSpan<double> _reference;
+    private readonly ReadOnlyTensorSpan<double> _rows;
+    private readonly int _limit;
+    private readonly CancellationToken _token;
+    private readonly Frame[] _stack;
+    private readonly sbyte[] _source;
+    private readonly CompensatedTotal[] _totals;
+
+    internal TreeShapWalk(IRegressionModel model, ReadOnlyTensorSpan<double> reference, ReadOnlyTensorSpan<double> rows,
+        int depth, int limit, CancellationToken token)
+    {
+        if (model is RegressionTreeModel tree)
+        {
+            _tree = tree.Nodes;
+        }
+        else
+        {
+            var forest = (BoostedTreesRegressionModel)model;
+            _forest = forest.Nodes;
+            _roots = forest.Roots;
+            _start = forest.StartingValue;
+        }
+
+        _reference = reference;
+        _rows = rows;
+        _limit = limit;
+        _token = token;
+        _stack = new Frame[depth];
+        _source = new sbyte[model.FeatureCount];
+        _totals = new CompensatedTotal[model.FeatureCount];
+    }
+
+    internal static long WorkspaceBytes(int width, int depth) =>
+        (sizeof(sbyte) + Unsafe.SizeOf<CompensatedTotal>()) * (long)width + Unsafe.SizeOf<Frame>() * (long)depth;
+
+    internal int Visits { get; private set; }
+
+    internal double Predict(in ReadOnlyTensorSpan<double> matrix, int row)
+    {
+        _token.ThrowIfCancellationRequested();
+        var prediction = _start;
+        if (!_tree.IsEmpty)
+        {
+            prediction = Score(matrix, row, 0);
+        }
+
+        // Match the fitted model's order of addition, including the initial value exactly once.
+        foreach (var root in _roots)
+        {
+            prediction += Score(matrix, row, root);
+        }
+
+        if (!double.IsFinite(prediction))
+        {
+            throw new OverflowException($"Nonfinite prediction at row {row}.");
+        }
+
+        return prediction;
+    }
+
+    internal void Explain(int row, int count, Span<double> destination)
+    {
+        if (_tree.IsEmpty && _roots.IsEmpty)
+        {
+            return;
+        }
+
+        for (var other = 0; other < count; other++)
+        {
+            if (!_tree.IsEmpty)
+            {
+                AddTree(0, row, other);
+            }
+
+            foreach (var root in _roots)
+            {
+                AddTree(root, row, other);
+            }
+        }
+
+        for (var column = 0; column < destination.Length; column++)
+        {
+            if ((column & 1023) == 0)
+            {
+                _token.ThrowIfCancellationRequested();
+            }
+
+            var change = _totals[column].DivideBy(count);
+            if (!double.IsFinite(change))
+            {
+                throw new OverflowException($"Contribution outside the double range for query row {row}, input {column}.");
+            }
+
+            destination[column] = change;
+            _totals[column] = default;
+        }
+    }
+
+    private double Score(in ReadOnlyTensorSpan<double> matrix, int row, int index)
+    {
+        var node = Visit(index);
+        while (node.Left != 0)
+        {
+            node = Visit(Child(node, matrix[row, node.Column]));
+        }
+
+        return node.Number;
+    }
+
+    private void AddTree(int index, int row, int other)
+    {
+        var depth = 0;
+        var queries = 0;
+        var probability = 1d;
+        var exponent = 0;
+        while (true)
+        {
+            var node = Visit(index);
+            if (node.Left != 0)
+            {
+                var column = node.Column;
+                var query = Child(node, _rows[row, column]);
+                var reference = Child(node, _reference[other, column]);
+                if (query == reference || _source[column] != 0)
+                {
+                    // Repeated cuts must use the same row. Neither case adds a constraint.
+                    index = _source[column] < 0 ? reference : query;
+                    continue;
+                }
+
+                // Of the d columns already fixed, q must precede this one and d-q must follow it.
+                // Its weight is 1 / ((d + 1) * choose(d, q)). Keep a separate exponent on deep paths.
+                if (probability < 1e-150)
+                {
+                    probability = Math.ScaleB(probability, 512);
+                    exponent -= 512;
+                }
+
+                var weight = probability / (depth + 1);
+                _stack[depth++] = new Frame(column, reference, weight, exponent);
+                _source[column] = 1;
+                queries++;
+                probability = weight * queries;
+                index = query;
+                continue;
+            }
+
+            var included = new Mean(node.Number, 0);
+            var excluded = included;
+            while (true)
+            {
+                if (depth == 0)
+                {
+                    return;
+                }
+
+                // A final leaf can leave a long path to unwind without another node visit.
+                if ((depth & 1023) == 0)
+                {
+                    _token.ThrowIfCancellationRequested();
+                }
+
+                ref var frame = ref _stack[depth - 1];
+                if (_source[frame.Column] > 0)
+                {
+                    frame.Included = included;
+                    frame.Excluded = excluded;
+                    _source[frame.Column] = -1;
+                    queries--;
+                    probability = frame.Weight * (depth - queries);
+                    exponent = frame.Exponent;
+                    index = frame.Reference;
+                    break;
+                }
+
+                _source[frame.Column] = 0;
+                frame.Accumulate(ref _totals[frame.Column], excluded);
+
+                // For a query ancestor, q of the d possible positions for this column place it
+                // before that ancestor. For a reference ancestor there is one more such position.
+                included = Mean.Combine(frame.Included, included, queries, depth);
+                excluded = Mean.Combine(frame.Excluded, excluded, queries + 1, depth);
+                depth--;
+            }
+        }
+    }
+
+    private BoostedNode Visit(int index)
+    {
+        if ((Visits & 1023) == 0)
+        {
+            _token.ThrowIfCancellationRequested();
+        }
+
+        if (Visits == _limit)
+        {
+            throw new NotSupportedException($"The explanation exceeds the limit of {_limit} node visits.");
+        }
+
+        Visits++;
+        if (_tree.IsEmpty)
+        {
+            return _forest[index];
+        }
+
+        ref readonly var node = ref _tree[index];
+        return new BoostedNode(node.Left == 0 ? node.Value : node.Threshold, node.Left, node.Column, node.MissingLeft);
+    }
+
+    private static int Child(BoostedNode node, double value) =>
+        (double.IsNaN(value) ? node.MissingLeft : value <= node.Number) ? node.Left : node.Left + 1;
+
+    // Retain the rounding error when a branch mean lies between adjacent representable levels.
+    // Centering the whole tree on a single leaf could erase differences on a distant branch.
+    private readonly record struct Mean(double Value, double Remainder)
+    {
+        internal static Mean Combine(Mean left, Mean right, int countLeft, int count)
+        {
+            if (countLeft == 0)
+            {
+                return right;
+            }
+
+            if (countLeft == count || left == right)
+            {
+                return left;
+            }
+
+            // Leave headroom for multiplication by a positive int, even at double.MaxValue.
+            const double Headroom = 4294967296d;
+            var scale = Math.Max(Math.Abs(left.Value), Math.Abs(right.Value)) > double.MaxValue / Headroom
+                ? Headroom : 1;
+            var sum = new CompensatedTotal();
+            left.AddProduct(ref sum, countLeft, scale);
+            right.AddProduct(ref sum, count - countLeft, scale);
+            var (center, tail) = sum.Mean(count);
+            return new Mean(center * scale, tail * scale);
+        }
+
+        private void AddProduct(ref CompensatedTotal sum, int count, double scale)
+        {
+            var value = Value / scale;
+            var product = value * count;
+            sum.Add(product);
+            sum.Add(Math.FusedMultiplyAdd(value, count, -product) + Remainder / scale * count);
+        }
+    }
+
+    // Only a split where two sources disagree for the first time needs a stack entry.
+    private struct Frame(int column, int reference, double weight, int exponent)
+    {
+        internal readonly int Column = column;
+        internal readonly int Reference = reference;
+        internal readonly double Weight = weight;
+        internal readonly int Exponent = exponent;
+        internal Mean Included;
+        internal Mean Excluded;
+
+        internal readonly void Accumulate(ref CompensatedTotal total, Mean other)
+        {
+            var difference = Included.Value - other.Value;
+            if (double.IsFinite(difference))
+            {
+                total.Add(Weighted(difference));
+            }
+            else
+            {
+                // Opposite extremes can still have a finite weighted or averaged difference.
+                total.Add(Weighted(Included.Value));
+                total.Add(Weighted(-other.Value));
+            }
+
+            if (Included.Remainder != other.Remainder)
+            {
+                total.Add(Weighted(Included.Remainder - other.Remainder));
+            }
+        }
+
+        private readonly double Weighted(double value) =>
+            Exponent == 0 ? value * Weight : Math.ScaleB(value * Weight, Exponent);
+    }
+}

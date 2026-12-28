@@ -14,6 +14,7 @@ Axiotypic.Learning.Explainability.ShapMethod
 Axiotypic.Learning.Explainability.ShapMethod.Exact = 0 -> Axiotypic.Learning.Explainability.ShapMethod
 Axiotypic.Learning.Explainability.ShapMethod.Linear = 1 -> Axiotypic.Learning.Explainability.ShapMethod
 Axiotypic.Learning.Explainability.ShapMethod.Permutation = 2 -> Axiotypic.Learning.Explainability.ShapMethod
+Axiotypic.Learning.Explainability.ShapMethod.Tree = 3 -> Axiotypic.Learning.Explainability.ShapMethod
 Axiotypic.Learning.Explainability.ShapOutput
 Axiotypic.Learning.Explainability.ShapOutput.LogOdds = 2 -> Axiotypic.Learning.Explainability.ShapOutput
 Axiotypic.Learning.Explainability.ShapOutput.Prediction = 0 -> Axiotypic.Learning.Explainability.ShapOutput
@@ -27,6 +28,7 @@ Axiotypic.Learning.Explainability.ShapResult.GetStandardErrors(int row) -> Syste
 Axiotypic.Learning.Explainability.ShapResult.GetValues(int row) -> System.ReadOnlySpan<double>
 Axiotypic.Learning.Explainability.ShapResult.InputCount.get -> int
 Axiotypic.Learning.Explainability.ShapResult.Method.get -> Axiotypic.Learning.Explainability.ShapMethod
+Axiotypic.Learning.Explainability.ShapResult.NodeVisits.get -> long
 Axiotypic.Learning.Explainability.ShapResult.Output.get -> Axiotypic.Learning.Explainability.ShapOutput
 Axiotypic.Learning.Explainability.ShapResult.PairCount.get -> int
 Axiotypic.Learning.Explainability.ShapResult.PositiveLabel.get -> double?
