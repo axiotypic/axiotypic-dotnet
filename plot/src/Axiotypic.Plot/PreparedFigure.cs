@@ -52,7 +52,21 @@ public sealed class PreparedFigure
             }
 
             var size = string.Create(CultureInfo.InvariantCulture, $"Grid of {Shape.Rows} by {Shape.Columns}.");
+            size += Sharing("X", Shape.Sharing.X) + Sharing("Y", Shape.Sharing.Y);
+            if (Shape.Sharing.Legend)
+            {
+                size += " Shared legend.";
+            }
+
             return $"{size} {string.Join(" ", Panels.Select((panel, index) => DescribeCell(panel, Shape.Cells[index])))}";
+
+            static string Sharing(string axis, AxisSharing scope) => scope switch
+            {
+                AxisSharing.Row => $" {axis} shared by row.",
+                AxisSharing.Column => $" {axis} shared by column.",
+                AxisSharing.Grid => $" {axis} shared across the grid.",
+                _ => "",
+            };
 
             string DescribeCell(PreparedPanel panel, int cell)
             {

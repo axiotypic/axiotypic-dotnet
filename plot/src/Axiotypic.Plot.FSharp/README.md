@@ -19,7 +19,9 @@ Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, r
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
-several panels use that layer key.
+several panels use that layer key. Use `Figure.withSharedX AxisSharing.Column` to align horizontal axes down
+each column, `Figure.withSharedY AxisSharing.Row` to align vertical axes across each row and
+`Figure.withSharedLegend true` to show each titled series once below the grid.
 
 `Figure.prepare` checks a figure and raises `PlotException` if it has a problem. `Figure.tryPrepare` returns a
 `Result`, whose error lists every problem. The Plot README has [an example in both
