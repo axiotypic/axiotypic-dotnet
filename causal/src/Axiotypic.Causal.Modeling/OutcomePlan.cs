@@ -1,0 +1,70 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Causal.Modeling;
+
+/// <summary>A checked binary comparison over the original training rows, with equal weight per row.</summary>
+public sealed class OutcomePlan
+{
+    private readonly DesignMatrix _first;
+    private readonly DesignMatrix _second;
+    private readonly IReadOnlyDictionary<SeriesValue, int>? _aliases;
+
+    internal OutcomePlan(ModelCheck report, SeriesValue first, SeriesValue second, DesignMatrix firstRows, DesignMatrix secondRows,
+        IReadOnlyDictionary<SeriesValue, int>? aliases)
+    {
+        Report = report;
+        TreatmentLevels = [first, second];
+        _first = firstRows;
+        _second = secondRows;
+        _aliases = aliases;
+        Target = FormattableString.Invariant($"All {firstRows.RowCount} training rows, equally weighted");
+    }
+
+    /// <summary>Gets the passing outcome check with its adjustment formula.</summary>
+    public ModelCheck Report { get; }
+
+    /// <summary>Gets the training specification used to encode both interventions.</summary>
+    public RegressionSpec Specification => Report.Specification;
+
+    /// <summary>Gets the first observed value of each treatment level in order of appearance.</summary>
+    public IReadOnlyList<SeriesValue> TreatmentLevels { get; }
+
+    /// <summary>Gets the fixed target population and weighting rule.</summary>
+    public string Target { get; }
+
+    /// <summary>Chooses the direction of subtraction. Supply the two observed levels in their original column type.</summary>
+    /// <exception cref="ArgumentException">A value is absent from the data or the two values are equal.</exception>
+    public OutcomeComparison Compare(SeriesValue treated, SeriesValue control)
+    {
+        int index = Index(treated, nameof(treated));
+        if (index == Index(control, nameof(control)))
+        {
+            throw new ArgumentException("Choose two different treatment levels.", nameof(control));
+        }
+
+        return index == 0
+            ? new(this, TreatmentLevels[0], TreatmentLevels[1], _first, _second)
+            : new(this, TreatmentLevels[1], TreatmentLevels[0], _second, _first);
+    }
+
+    private int Index(SeriesValue value, string parameter)
+    {
+        value = InterventionRows.Key(value);
+        if (value == TreatmentLevels[0])
+        {
+            return 0;
+        }
+
+        if (value == TreatmentLevels[1])
+        {
+            return 1;
+        }
+
+        return _aliases is not null && _aliases.TryGetValue(value, out int index) ? index
+            : throw new ArgumentException("Choose an observed treatment level of the original type.", parameter);
+    }
+}
