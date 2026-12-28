@@ -10,6 +10,8 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 public static partial class Matrix
 {
     /// <summary>Copies a rank-two tensor into a new matrix, preserving row and column order.</summary>
+    /// <exception cref="NumericsArgumentException">The tensor does not have rank two.</exception>
+    /// <exception cref="OverflowException">A dimension or the number of cells exceeds <see cref="int.MaxValue"/>.</exception>
     [OverloadResolutionPriority(-1)]
     public static NumericMatrix<T> Create<T>(ReadOnlyTensorSpan<T> source)
         where T : struct, INumber<T>
@@ -33,10 +35,7 @@ public static partial class Matrix
         return Create(source.AsReadOnlyTensorSpan());
     }
 
-    /// <summary>
-    /// Creates a new matrix from a sequence of values, copying them into the specified number of
-    /// rows and columns.
-    /// </summary>
+    /// <inheritdoc cref="Create{T}(ReadOnlySpan{T}, int, int)"/>
     public static NumericMatrix<T> Create<T>(Span<T> source, int rows, int columns)
         where T : struct, INumber<T>
     {

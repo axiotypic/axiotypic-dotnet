@@ -44,7 +44,8 @@ public static partial class NumericMatrixPrimitives
     public static void Add<T>(ReadOnlySpan2D<T> x, ReadOnlySpan2D<T> y, Span2D<T> destination)
         where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
-        GuardMatrix.EnsureSameDimensions(x, y, destination);
+        GuardMatrix.EnsureSameDimensions(x, y);
+        GuardMatrix.EnsureSameDimensions(x, destination);
 
         if (x.TryGetSpan(out var thisSpan)
             && y.TryGetSpan(out var otherSpan)

@@ -132,8 +132,17 @@ public class CoverageDataNumericMatrixTests
     [Fact]
     public void Constructor_WithAFlatArrayThatIsTooShort_ThrowsArgumentException()
     {
-        _ = Assert.Throws<ArgumentException>(() => new NumericMatrix<int>(new int[5], 2, 3));
-        _ = Assert.Throws<ArgumentException>(() => new ReadOnlyNumericMatrix<int>(new int[5], 2, 3));
+        Assert.Throws<ArgumentException>("data", () => new NumericMatrix<int>(new int[5], 2, 3));
+        Assert.Throws<ArgumentException>("data", () => new ReadOnlyNumericMatrix<int>(new int[5], 2, 3));
+    }
+
+    [Theory]
+    [InlineData(-1, 2, "rows")]
+    [InlineData(2, -1, "columns")]
+    public void Constructor_WithAFlatArray_NamesTheInvalidDimension(int rows, int columns, string parameter)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(parameter, () => new NumericMatrix<int>([], rows, columns));
+        Assert.Throws<ArgumentOutOfRangeException>(parameter, () => new ReadOnlyNumericMatrix<int>([], rows, columns));
     }
 
     [Fact]
@@ -226,8 +235,7 @@ public class CoverageDataNumericMatrixTests
         var y = new NumericMatrix<int>(rows, columns);
         ReadOnlyNumericMatrix<int> readOnly = x;
 
-        var ex = Assert.Throws<ArgumentException>(() => x.Add(y));
-        Assert.Equal("Span2Ds must have the same dimensions.", ex.Message);
-        _ = Assert.Throws<ArgumentException>(() => readOnly.Add(y));
+        Assert.Throws<ArgumentException>("other", () => x.Add(y));
+        Assert.Throws<ArgumentException>("other", () => readOnly.Add(y));
     }
 }
