@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Data.Csv" />
   </ItemGroup>
 </Project>

@@ -3,6 +3,7 @@
 Read application records or the current result of a database query into a `ReadOnlyDataFrame`. Add a project
 reference to [Axiotypic.Numerics.Data.csproj](Axiotypic.Numerics.Data.csproj) to try the draft API. It uses
 the database driver the application already has. This project does not publish a package.
+The [CSV adapter](../Axiotypic.Numerics.Data.Csv/README.md) uses the same schema and reports for files and streams.
 
 ## Read records once
 

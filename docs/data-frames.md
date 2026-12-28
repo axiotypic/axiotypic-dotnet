@@ -6,7 +6,8 @@
 **Proposal.** Keep the [Numerics frames and series](../numerics/src/Axiotypic.Numerics/README.md#data-frames).
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
 The [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) has a draft API for importing records
-and database results. The CSV, transformation and learning examples include proposed calls.
+and database results. The [CSV adapter](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) uses the same
+draft schema. The transformation and learning examples include proposed calls.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
 score. The examples use the same five observations from a database and a [CSV file](data-frames-plan.md#stage-2-import-without-losing-information).
@@ -129,22 +130,26 @@ let readVisits (command: System.Data.Common.DbCommand) (ct: System.Threading.Can
     }
 ```
 
-### Proposed CSV adapter
+### Read and write CSV
 
-The same schema could also describe the CSV file.
+Reference the [CSV project](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) and import
+`Axiotypic.Numerics.Data.Csv`. The same schema describes the input and output files.
+Here `stream` and `output` are separate streams owned by the caller.
 
 ```csharp
 var csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA");
 var import = await Csv.ReadWithReportAsync(stream, schema, csv, ct);
 var accepted = import.Frame;
 var rejected = import.RejectedCount;
+await Csv.WriteAsync(output, accepted, schema, csv, ct);
 ```
 
 ```fsharp
-let readCsv (stream: System.IO.Stream) (ct: System.Threading.CancellationToken) =
+let copyCsv (stream: System.IO.Stream) (output: System.IO.Stream) (ct: System.Threading.CancellationToken) =
     task {
         let csv = CsvOptions.Invariant.WithMissingTokens(hours, "").WithMissingTokens(fee, "", "NA")
         let! result = Csv.ReadWithReportAsync(stream, schema, csv, ct)
+        do! Csv.WriteAsync(output, result.Frame, schema, csv, ct)
         return result.Frame, result.RejectedCount
     }
 ```
@@ -205,10 +210,10 @@ index, input column when known, expected type and reason. In CSV, index the firs
 the header. Also report the starting line, counted from one including the header. A quoted newline does not start
 another record. Do not include raw values or connection strings by default.
 
-CSV owns delimiter, quoting, encoding, culture and date formats. Require explicit time zone rules for conversion.
-Make schema inference an opt-in preview. Return the sampled record count and fields with conflicting types. Retain
-the sampled prefix for a non-seekable source or state that the preview consumes it. Never change an agreed type after
-yielding a batch. Bound rows, columns, field length, bytes and error samples before allocating buffers.
+CSV uses UTF-8, double quotes and ISO dates. Set the delimiter, numeric culture and limits in `CsvOptions`.
+`Csv.Preview(stream, 100, csv)` samples up to 100 records and reports conflicting types. It consumes the stream
+and can read ahead. Rewind or reopen the input before importing. Skip this step for a one-use stream.
+Only the supplied schema determines the types in the frame.
 
 Use [tagged frame JSON](../numerics/src/Axiotypic.Numerics/README.md#json) for supported types, categories and
 value labels. It omits custom comparers and the order flag on an empty category set. It excludes 128-bit integers.

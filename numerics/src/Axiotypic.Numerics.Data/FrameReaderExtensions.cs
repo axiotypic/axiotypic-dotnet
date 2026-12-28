@@ -83,34 +83,13 @@ public static class FrameReaderExtensions
         options.Validate(schema.Fields.Count);
         int width = reader.FieldCount;
         options.Validate(width);
-        var positions = new Dictionary<string, (int First, int? Second)>(width, StringComparer.Ordinal);
-        for (int i = 0; i < width; i++)
-        {
-            string name = reader.GetName(i);
-            if (name is not null && !positions.TryAdd(name, (i, null)) && positions[name] is { Second: null } match)
-            {
-                positions[name] = (match.First, i);
-            }
-        }
-
-        var used = new HashSet<int>();
-        var buffers = new ColumnBuffer[schema.Fields.Count];
+        var bindings = InputColumns.Bind(schema, width, reader.GetName);
+        var buffers = new ColumnBuffer[bindings.Length];
         var columns = new ReaderColumn[buffers.Length];
         for (int i = 0; i < columns.Length; i++)
         {
+            var (field, ordinal) = bindings[i];
             var column = schema.Fields[i];
-            var field = FieldTypes.Resolve(column);
-            int ordinal = field.Ordinal ?? ResolveName(field.SourceName ?? column.Name, column.Name);
-            if (ordinal >= width)
-            {
-                throw new ArgumentException($"Input ordinal {ordinal} for '{column.Name}' is outside the reader's {width} columns.", nameof(schema));
-            }
-
-            if (!used.Add(ordinal))
-            {
-                throw new ArgumentException($"More than one field requests input column {ordinal}.", nameof(schema));
-            }
-
             var type = reader.GetFieldType(ordinal)
                 ?? throw new ArgumentException($"The reader reported no type for input column {ordinal} ('{column.Name}').", nameof(schema));
             columns[i] = field.TryBind(ordinal, type, options.MaxFieldLength)
@@ -121,20 +100,5 @@ public static class FrameReaderExtensions
         // SequentialAccess requires increasing input ordinals. Keep the buffers in schema order.
         Array.Sort(columns, static (left, right) => left.Ordinal.CompareTo(right.Ordinal));
         return (new(buffers, options, "reader", report), columns);
-
-        int ResolveName(string source, string destination)
-        {
-            if (!positions.TryGetValue(source, out var match))
-            {
-                throw new ArgumentException($"The reader has no column '{source}' for field '{destination}'.", nameof(schema));
-            }
-
-            if (match.Second is { } second)
-            {
-                throw new ArgumentException($"Input columns {match.First} and {second} both have the name '{source}'. Specify an ordinal for '{destination}'.", nameof(schema));
-            }
-
-            return match.First;
-        }
     }
 }
