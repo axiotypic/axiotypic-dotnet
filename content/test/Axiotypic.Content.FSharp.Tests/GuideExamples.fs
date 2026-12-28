@@ -1,0 +1,154 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+/// The F# examples of content/Guide.md, in its order. The C# tests of the guide fail if an example there is not here, word
+/// for word. GuideTests.fs compares what each one writes with the guide.
+module Axiotypic.Content.FSharp.Tests.GuideExamples
+
+open System
+open System.IO
+open System.Net
+open Axiotypic.Content
+open Axiotypic.Numerics
+
+/// Takes the place of the console, so that no test depends on the one that runs it.
+type GuideConsole = { Out: TextWriter }
+
+// The later examples of the guide use the frame of the first one, and the figure of the one that saves images.
+let trial =
+    DataFrame.Create(
+        Series.Create([| 5; 10; 20 |], name = "Dose"),
+        Series.Create([| 9.5; 23.7; 41.25 |], name = "Response")
+    )
+
+let printAFrame (Console: GuideConsole) =
+    let trial =
+        DataFrame.Create(
+            Series.Create([| 5; 10; 20 |], name = "Dose"),
+            Series.Create([| 9.5; 23.7; 41.25 |], name = "Response")
+        )
+
+    do
+        use page = new ConsoleContentWriter(Console.Out)
+        page.Write trial
+
+let writeAReport (Console: GuideConsole) =
+    let responses = [ 9.5; 23.7; 41.25 ]
+    let mean = RichText.Strong $"{List.average responses:F1}"
+
+    do
+        use page = new MarkdownContentWriter(Console.Out)
+        page.WriteHeading(1, "Dose study")
+        page.WriteLineFormat $"The mean of {responses.Length} responses is {mean}."
+        page.WriteLine "Each dose is in milligrams."
+        page.Write trial
+
+let saveAPage () =
+    do
+        use page =
+            new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
+
+        page.WriteHeading(1, "Dose study")
+        page.Write trial
+
+let figure =
+    ImageBlock(
+        "The response rises with the dose.",
+        ImageSource.Svg(fun image -> image.Write "<svg/>"B),
+        Title = "Response by dose"
+    )
+
+let saveImages () =
+    let drawResponse (image: Stream) =
+        image.Write
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><path d="M5 45 95 5" stroke="black"/></svg>"""B
+
+    let figure =
+        ImageBlock("The response rises with the dose.", ImageSource.Svg drawResponse, Title = "Response by dose")
+
+    do
+        use page =
+            new MarkdownContentWriter(
+                new StreamWriter("docs/report.md"),
+                CloseOutput = true,
+                Images = ImageFolder("docs/images", "images")
+            )
+
+        page.WriteHeading(1, "Dose study")
+        page.Write figure
+
+let showAFigure (Console: GuideConsole) =
+    do
+        use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Always, FileDirectory = "figures")
+        page.Write figure
+
+let saveNoFigure (Console: GuideConsole) =
+    do
+        use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Never)
+        page.Write figure
+
+type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
+    interface IContentSource with
+        member _.ToContent options =
+            RichContent.Create(
+                HeadingBlock(1, drug),
+                ParagraphBlock(options.Format $"Mean {mean:F2}, 90%% interval {lower:F2} to {upper:F2}.")
+            )
+
+let describeAType (Console: GuideConsole) =
+    do
+        use page = new ConsoleContentWriter(Console.Out)
+        page.WriteHeading(1, "Results")
+        page.Write(DoseSummary("Aspirin", 12.345, 10, 14.5))
+
+let makeATable (Console: GuideConsole) =
+    let sites =
+        [ {| Name = "North"; Patients = 12; Mean = 24.816667 |}; {| Name = "South"; Patients = 9; Mean = 19.5 |} ]
+
+    do
+        use page = new ConsoleContentWriter(Console.Out)
+
+        let table =
+            TableBlock.Create(
+                page.Options,
+                sites,
+                ContentColumn("Site", (fun site -> box site.Name)),
+                ContentColumn("Patients", (fun site -> box site.Patients)),
+                ContentColumn("Mean", (fun site -> box site.Mean))
+            )
+
+        page.Write(TableBlock(table, Title = "Response by site"))
+
+let formatAType (Console: GuideConsole) =
+    let formatters =
+        ContentFormatters.Empty.With<TimeSpan>(fun time inner ->
+            RichContent.Create(ParagraphBlock(inner.Format $"{time.TotalMinutes:F1} min")))
+
+    do
+        use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
+        page.WriteLineFormat $"The longest visit took {TimeSpan.FromSeconds 750L}."
+
+let addToAType (Console: GuideConsole) =
+    let formatters =
+        ContentFormatters.Empty.With<DataFrame>(fun frame inner ->
+            inner.GetContent(frame).Add(ParagraphBlock "Source: the 2026 trial."))
+
+    do
+        use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
+        page.Write trial
+
+let writeMarkup (Console: GuideConsole) =
+    let name = "Smith & Sons"
+    let markup = $"<p><mark>{WebUtility.HtmlEncode name}</mark></p>"
+
+    do
+        use page = new HtmlContentWriter(Console.Out)
+        page.WriteBlock(RawBlock("text/html", markup, RichContent.Create(ParagraphBlock name)))
+
+/// The example in the README of the package.
+let writeTheReadme (Console: GuideConsole) =
+    do
+        use page = new MarkdownContentWriter(Console.Out)
+        page.WriteHeading(1, "Dose study")
+        page.WriteLineFormat $"The mean response is {24.8167:F1}."
+        page.WriteBlock(ListBlock(ListKind.Bulleted, "North: 12 patients", "South: 9 patients"))

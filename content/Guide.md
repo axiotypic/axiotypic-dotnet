@@ -1,0 +1,606 @@
+# Write results as text, Markdown and HTML
+
+This guide shows how to print a result, write a report to a file and describe a type of your own with
+`Axiotypic.Content`. Each example is in C# and in F#.
+
+The package has three ideas:
+
+- **Content** says what a value looks like, such as a heading, a table and a sentence. It does not say how to show it.
+- **A writer** turns content into one format. There is one for plain text, a terminal, Markdown and HTML.
+- **A value that describes itself** gives its own content, so you can pass it to any writer. A data frame does this, and
+  so do the regression fits and other results of the Axiotypic packages. You can add it to
+  [a type of your own](#describe-your-own-type).
+
+In this guide:
+
+- [Print a data frame](#print-a-data-frame)
+- [Write a report](#write-a-report)
+- [Save a page to a file](#save-a-page-to-a-file)
+- [Save images beside a Markdown file](#save-images-beside-a-markdown-file)
+- [Open a figure from a terminal](#open-a-figure-from-a-terminal)
+- [Describe your own type](#describe-your-own-type)
+- [Make a table from your own rows](#make-a-table-from-your-own-rows)
+- [Describe a type that you do not own](#describe-a-type-that-you-do-not-own)
+- [Show content in F# Interactive](#show-content-in-f-interactive)
+- [Choose the culture and the limits](#choose-the-culture-and-the-limits)
+- [Write values that somebody else gave you](#write-values-that-somebody-else-gave-you)
+
+## Print a data frame
+
+A data frame is a table in memory. Each column has a name, and all its values have one type. Data frames are in
+`Axiotypic.Numerics`, which brings `Axiotypic.Content` with it in each version after 0.24.0. To add it to a project, see
+[Install a package](../README.md#install-a-package).
+
+One call to `Write` prints the frame:
+
+```csharp
+using Axiotypic.Content;
+using Axiotypic.Numerics;
+
+DataFrame trial =
+[
+    Series.Create([5, 10, 20], name: "Dose"),
+    Series.Create([9.5, 23.7, 41.25], name: "Response"),
+];
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.Write(trial);
+```
+
+```fsharp
+open System
+open Axiotypic.Content
+open Axiotypic.Numerics
+
+let trial =
+    DataFrame.Create(
+        Series.Create([| 5; 10; 20 |], name = "Dose"),
+        Series.Create([| 9.5; 23.7; 41.25 |], name = "Response")
+    )
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.Write trial
+```
+
+```text
+Dose  Response
+----  --------
+   5       9.5
+  10      23.7
+  20     41.25
+
+3 rows and 2 columns.
+```
+
+- **Dispose of the writer.** It keeps a line until the line ends, and the end of a page until you dispose of it. `using`
+  in C# and `use` in F# do that for you.
+- **In an F# script, put `use` inside `do` or a function.** At the top level of a script, F# treats `use` as `let`. The
+  end of your text is then missing.
+- **A long frame shows its first and last rows,** 20 in all. The table says how many it leaves out.
+
+`ConsoleContentWriter` fits the text to the terminal:
+
+- **Styles.** Headings, titles and strong text are bold. Stressed text is underlined, and so is a heading of level 1. There
+  is no color.
+- **Width.** Long text wraps, and so do the widest columns of a table. No column gets narrower than 10 characters, and a
+  number never breaks across lines, so a table with many columns can still be too wide. The table of a data frame then
+  leaves out columns from the middle and says how many.
+- **Other output.** If the output is redirected, or is not `Console.Out`, there are no styles and nothing wraps. If a
+  console on Windows refuses escape sequences, which are the codes for styles, the lines still wrap but have no styles.
+- **A browser** has no terminal. The compiler reports a call to this writer from code for the browser.
+
+The writer asks the console what it can show. To choose for yourself, for example in a test, set `Terminal`:
+`new() { Width = 80, UsesEscapes = true }` in C#, or `TerminalSettings(Width = 80, UsesEscapes = true)` in F#. If your
+program puts the text in memory first, use `TerminalSettings.For(Console.Out)`.
+
+The examples below leave out the lines that import `Axiotypic.Content` and `Axiotypic.Numerics`, and use the same `trial`.
+
+## Write a report
+
+Every writer has the same calls. This report is in Markdown:
+
+```csharp
+double[] responses = [9.5, 23.7, 41.25];
+
+using var page = new MarkdownContentWriter(Console.Out);
+page.WriteHeading(1, "Dose study");
+page.WriteLine($"The mean of {responses.Length} responses is {RichText.Strong($"{responses.Average():F1}")}.");
+page.WriteLine("Each dose is in milligrams.");
+page.Write(trial);
+```
+
+```fsharp
+let responses = [ 9.5; 23.7; 41.25 ]
+let mean = RichText.Strong $"{List.average responses:F1}"
+
+do
+    use page = new MarkdownContentWriter(Console.Out)
+    page.WriteHeading(1, "Dose study")
+    page.WriteLineFormat $"The mean of {responses.Length} responses is {mean}."
+    page.WriteLine "Each dose is in milligrams."
+    page.Write trial
+```
+
+```markdown
+# Dose study
+
+The mean of 3 responses is **24.8**.\
+Each dose is in milligrams.
+
+| Dose | Response |
+| ---: | ---: |
+| 5 | 9.5 |
+| 10 | 23.7 |
+| 20 | 41.25 |
+
+3 rows and 2 columns.
+```
+
+To change the format, change the class:
+
+| Writer | Output |
+| --- | --- |
+| `TextContentWriter` | Plain text, for a log or a test |
+| `ConsoleContentWriter` | Text for a terminal |
+| `MarkdownContentWriter` | Markdown that GitHub and Quarto both read |
+| `HtmlContentWriter` | Part of a web page, or [a complete one](#save-a-page-to-a-file) |
+
+- **F# uses `WriteFormat`, `WriteLineFormat` and `options.Format`** where C# uses `Write`, `WriteLine` and `options.Text`
+  with `$"..."`. With the C# names, F# makes the text before the writer sees it, so bold text inside it loses its style.
+- **`RichText` is text with a style or a link.** Make it with `RichText.Strong`, `Emphasis`, `Code` or `Link`.
+- **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
+  heading, a table or any other block also ends the paragraph.
+- **A table cannot go inside a line.** `$"The data: {trial}"` throws an exception that says to call `Write`.
+- **To get a string,** call `Render` with one value, such as `MarkdownContentWriter.Render(trial)`. Every writer has it
+  except `ConsoleContentWriter`, because a string has no terminal.
+
+The [EveryBlock sample](samples/EveryBlock/README.md) writes each kind of block, such as a list, code and a warning.
+
+## Save a page to a file
+
+This program saves a complete web page:
+
+```csharp
+using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+{
+    CloseOutput = true,
+    Page = new HtmlPage("Dose study"),
+};
+page.WriteHeading(1, "Dose study");
+page.Write(trial);
+```
+
+```fsharp
+open System.IO
+
+do
+    use page =
+        new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
+
+    page.WriteHeading(1, "Dose study")
+    page.Write trial
+```
+
+**Whoever creates an output closes it.** So by default a writer leaves its output open, and you can go on using
+`Console.Out` or a stream of your own. Here nothing else holds the `StreamWriter`, so nothing else could close it.
+`CloseOutput = true` hands that job to the writer. When you dispose of the writer, it writes the end of the page and
+closes the file. Another program can then open the file at once. Without `CloseOutput`, the file stays open, and on
+Windows another program may not be able to open, change or delete it.
+
+- **`Page` makes a complete page.** It has its own styles, and a rule for the browser (a content security policy) that
+  stops scripts and loads nothing from another address. Set `Language` on the `HtmlPage` if the content is not in English.
+- **Without `Page`,** the writer gives part of a page, with no stylesheet. Numbers still go to the right. Your stylesheet
+  can use the classes `content-note`, `content-warning` and `content-table-notes`.
+- **Images are inside the page,** so it is one file.
+- **Keep the default encoding of `StreamWriter`,** UTF-8, because the page says that it is in UTF-8.
+
+## Save images beside a Markdown file
+
+An `ImageBlock` holds an image, a description for a reader who cannot see it, and a function that writes the image. Here
+the function writes a small SVG drawing. For a figure from `Axiotypic.Plot`, pass `ImageSource.Svg(figure.WriteSvg)`.
+
+Markdown cannot hold the image itself, so the writer saves it as a file and links to it. `ImageFolder` takes the directory
+for the files and then the path from the document to that directory:
+
+```csharp
+var figure = new ImageBlock("The response rises with the dose.", ImageSource.Svg(DrawResponse))
+{
+    Title = "Response by dose",
+};
+
+using var page = new MarkdownContentWriter(new StreamWriter("docs/report.md"))
+{
+    CloseOutput = true,
+    Images = new ImageFolder("docs/images", "images"),
+};
+page.WriteHeading(1, "Dose study");
+page.Write(figure);
+
+static void DrawResponse(Stream image) => image.Write(
+    """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50">
+      <path d="M5 45 95 5" stroke="black"/>
+    </svg>
+    """u8);
+```
+
+```fsharp
+let drawResponse (image: Stream) =
+    image.Write
+        """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><path d="M5 45 95 5" stroke="black"/></svg>"""B
+
+let figure =
+    ImageBlock("The response rises with the dose.", ImageSource.Svg drawResponse, Title = "Response by dose")
+
+do
+    use page =
+        new MarkdownContentWriter(
+            new StreamWriter("docs/report.md"),
+            CloseOutput = true,
+            Images = ImageFolder("docs/images", "images")
+        )
+
+    page.WriteHeading(1, "Dose study")
+    page.Write figure
+```
+
+The file `docs/report.md` then has this text, and the drawing is in `docs/images/response-by-dose.svg`:
+
+```markdown
+# Dose study
+
+**Response by dose**
+
+![The response rises with the dose.](images/response-by-dose.svg)
+```
+
+- **The directories.** The writer makes `docs/images` if it does not exist. `StreamWriter` does not make `docs`.
+- **Use the image directory for these files alone.** The name of a file comes from the title of its image, and the writer
+  replaces a file that has that name. Two images with one title get two files.
+- **Without `Images`,** the document has only the title and the description of each image.
+- **In a GitHub comment,** text such as `#12` can still become a link to an issue.
+
+## Open a figure from a terminal
+
+A terminal cannot show a figure. So at a terminal `ConsoleContentWriter` saves a web page with the figure, its title, its
+description and the tables behind it. Then it writes the path of the page. With no settings, the page goes in a new
+temporary directory. This example chooses the directory, and saves the page even if the output is redirected:
+
+```csharp
+using var page = new ConsoleContentWriter(Console.Out)
+{
+    Files = SavedFiles.Always,
+    FileDirectory = "figures",
+};
+page.Write(figure);
+```
+
+```fsharp
+do
+    use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Always, FileDirectory = "figures")
+    page.Write figure
+```
+
+```text
+Response by dose
+The response rises with the dose.
+/home/ann/figures/response-by-dose.html
+```
+
+Open the page in a browser. The path is also a link, if the terminal supports links. Over SSH or from a container, copy
+the file to your own computer first. The path stays on one line, even on a narrow terminal, so that you can copy it. The
+writer never opens the page.
+
+**The file stays.** It must still open after your program ends, so the writer does not delete it. A figure can hold
+private data, so delete the file when you no longer need it.
+
+To save no files, set `Files` to `Never`. The text then has only the title and the description:
+
+```csharp
+using var page = new ConsoleContentWriter(Console.Out) { Files = SavedFiles.Never };
+page.Write(figure);
+```
+
+```fsharp
+do
+    use page = new ConsoleContentWriter(Console.Out, Files = SavedFiles.Never)
+    page.Write figure
+```
+
+| `Files` | When the writer saves a figure |
+| --- | --- |
+| `AtTerminal`, the default | Only if the text goes to a terminal. `FileDirectory` does not change this |
+| `Always` | Also if the output is redirected or in memory |
+| `Never` | Not at all |
+
+- **The temporary directory.** Each writer makes one, when it saves its first figure. On Linux and macOS only you can
+  read it. If it cannot hold the file, the text gives the reason in place of the path, and your program carries on.
+- **A directory of your own.** Use it for these files alone, because the writer replaces a file from an earlier run that
+  has the same name. If the writer cannot save a file there, it throws the error.
+- **An error while the figure is made** always reaches your program.
+- **If you set `Terminal`,** settings with a width or escape sequences count as a terminal. In a test, also set `Files`
+  to `SavedFiles.Never`.
+
+## Describe your own type
+
+Implement `IContentSource`. Its one method returns the content as a list of blocks, such as a heading and a paragraph:
+
+```csharp
+internal sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource
+{
+    public RichContent ToContent(ContentOptions options) => RichContent.Create(
+        new HeadingBlock(1, drug),
+        new ParagraphBlock(options.Text($"Mean {mean:F2}, 90% interval {lower:F2} to {upper:F2}.")));
+}
+```
+
+```fsharp
+type DoseSummary(drug: string, mean: float, lower: float, upper: float) =
+    interface IContentSource with
+        member _.ToContent options =
+            RichContent.Create(
+                HeadingBlock(1, drug),
+                ParagraphBlock(options.Format $"Mean {mean:F2}, 90%% interval {lower:F2} to {upper:F2}.")
+            )
+```
+
+Every writer can now write it:
+
+```csharp
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteHeading(1, "Results");
+page.Write(new DoseSummary("Aspirin", 12.345, 10, 14.5));
+```
+
+```fsharp
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteHeading(1, "Results")
+    page.Write(DoseSummary("Aspirin", 12.345, 10, 14.5))
+```
+
+```text
+Results
+=======
+
+Aspirin
+-------
+
+Mean 12.35, 90% interval 10.00 to 14.50.
+```
+
+- **Number the headings from 1.** The writer puts them below the last heading that the caller wrote. Here `Aspirin` gets
+  level 2, so its line is `-` and not `=`.
+- **Use `options.Text` in C# and `options.Format` in F# for text with values in it.** The options hold the culture, and a
+  block does not know it. In C#, `new ParagraphBlock($"Rows {count}")` with a number does not compile, and the error says
+  to use `options.Text`.
+
+## Make a table from your own rows
+
+`TableBlock.Create` makes a table from any list. Each column has a heading and a function that gives its value:
+
+```csharp
+(string Name, int Patients, double Mean)[] sites = [("North", 12, 24.816667), ("South", 9, 19.5)];
+
+using var page = new ConsoleContentWriter(Console.Out);
+var table = TableBlock.Create(
+    page.Options,
+    sites,
+    new("Site", site => site.Name),
+    new("Patients", site => site.Patients),
+    new("Mean", site => site.Mean));
+page.Write(new TableBlock(table) { Title = "Response by site" });
+```
+
+```fsharp
+let sites =
+    [ {| Name = "North"; Patients = 12; Mean = 24.816667 |}; {| Name = "South"; Patients = 9; Mean = 19.5 |} ]
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+
+    let table =
+        TableBlock.Create(
+            page.Options,
+            sites,
+            ContentColumn("Site", (fun site -> box site.Name)),
+            ContentColumn("Patients", (fun site -> box site.Patients)),
+            ContentColumn("Mean", (fun site -> box site.Mean))
+        )
+
+    page.Write(TableBlock(table, Title = "Response by site"))
+```
+
+```text
+Response by site
+
+Site   Patients     Mean
+-----  --------  -------
+North        12  24.8167
+South         9     19.5
+
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+- **Alignment.** A column in which every value is a number goes to the right. Set `Alignment` on the column to choose.
+- **Digits.** A floating-point number shows six significant digits, and never loses one before the decimal point. If that
+  changed a number, the table says so. Set `Format` on the column to choose. A number in a sentence keeps all its digits
+  unless you give a format, because a sentence has no place for the note.
+- **Empty cells.** A `null` leaves the cell empty.
+- **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to let a narrow terminal leave
+  some out, as it does for a data frame.
+
+## Describe a type that you do not own
+
+You cannot add `IContentSource` to a type from .NET or from another package. Give the writer a formatter instead. A
+formatter is a function that returns the content of a value of one type. This one shows a `TimeSpan` in minutes:
+
+```csharp
+var formatters = ContentFormatters.Empty.With<TimeSpan>((time, inner) =>
+    RichContent.Create(new ParagraphBlock(inner.Text($"{time.TotalMinutes:F1} min"))));
+
+using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
+page.WriteLine($"The longest visit took {TimeSpan.FromSeconds(750)}.");
+```
+
+```fsharp
+let formatters =
+    ContentFormatters.Empty.With<TimeSpan>(fun time inner ->
+        RichContent.Create(ParagraphBlock(inner.Format $"{time.TotalMinutes:F1} min")))
+
+do
+    use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
+    page.WriteLineFormat $"The longest visit took {TimeSpan.FromSeconds 750L}."
+```
+
+```text
+The longest visit took 12.5 min.
+```
+
+Without the formatter, the line has `00:12:30`. A value can go inside a line or a table cell if its content is one
+paragraph of one line.
+
+A formatter comes before the content that the value gives itself. So it can also change a type that already describes
+itself. Call `GetContent` to get the usual content, and add to it:
+
+```csharp
+var formatters = ContentFormatters.Empty.With<DataFrame>((frame, inner) =>
+    inner.GetContent(frame).Add(new ParagraphBlock("Source: the 2026 trial.")));
+
+using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { Formatters = formatters });
+page.Write(trial);
+```
+
+```fsharp
+let formatters =
+    ContentFormatters.Empty.With<DataFrame>(fun frame inner ->
+        inner.GetContent(frame).Add(ParagraphBlock "Source: the 2026 trial."))
+
+do
+    use page = new ConsoleContentWriter(Console.Out, ContentOptions(Formatters = formatters))
+    page.Write trial
+```
+
+```text
+Dose  Response
+----  --------
+   5       9.5
+  10      23.7
+  20     41.25
+
+3 rows and 2 columns.
+
+Source: the 2026 trial.
+```
+
+- **Only this writer uses the formatter.** Another writer can have other options.
+- **Several formatters.** `With` returns a larger set and leaves the first one as it was. If two formatters fit a value,
+  the last one that you added wins.
+- **Headings.** If you put a heading above the usual content, call `Nest()` on that content to lower its own headings.
+
+## Show content in F# Interactive
+
+F# Interactive runs F# code as you type it, and prints each value. By default it shows a data frame as
+`seq [seq [5; 10; 20]; seq [9.5; 23.7; 41.25]]`, or as only the name of its type. The last line here makes it print the
+table. Start `dotnet fsi`, then enter this:
+
+```fsharp
+#i "nuget: https://f.feedz.io/axiotypic/axiotypic-dotnet/nuget/index.json"
+#r "nuget: Axiotypic.Numerics"
+
+open Axiotypic.Content
+open Axiotypic.Numerics
+
+fsi.AddPrinter(fun (value: IContentSource) -> "\n" + TextContentWriter.Render value);;
+```
+
+The function applies to every value that has content. Other values, such as a list of numbers, look as they always do:
+
+```fsharp
+let trial =
+    DataFrame.Create(
+        Series.Create([| 5; 10; 20 |], name = "Dose"),
+        Series.Create([| 9.5; 23.7; 41.25 |], name = "Response")
+    );;
+
+[ 1; 2; 3 ];;
+```
+
+```text
+val trial: DataFrame =
+
+Dose  Response
+----  --------
+   5       9.5
+  10      23.7
+  20     41.25
+
+3 rows and 2 columns.
+
+
+val it: int list = [1; 2; 3]
+```
+
+- **Keep the `"\n"`.** F# Interactive puts spaces before the first line only, so without it the headings of the table do
+  not line up with the columns.
+- **To run this for each session,** save the first block as a file, such as `content.fsx`, and start
+  `dotnet fsi --use:content.fsx`.
+- **A script that you run with `dotnet fsi script.fsx`** prints no values by itself. Use a writer there.
+
+## Choose the culture and the limits
+
+Every writer takes a `ContentOptions` after its output. `Render` takes one after the value.
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `FormatProvider` | The invariant culture | Chooses the form of numbers and dates. The culture of the machine never matters |
+| `MaxRows` | 20 | The most rows to show of a data frame. It does not limit a table that you make yourself |
+| `MaxDigits` | 6 | The most significant digits of a floating-point number in a table |
+| `Formatters` | None | [Describes types that you do not own](#describe-a-type-that-you-do-not-own) |
+
+Set either limit to `null` to remove it.
+
+**Give the writer the number, and not text from `ToString`.** `ToString` uses the culture of the machine, so your report
+could differ on another computer. Some cultures also put an invisible direction mark in a number or a date, such as
+before the minus sign in Hebrew. The mark stays there if the writer formats the number. In text from `ToString` it shows
+as `\u200E`, because the writer cannot tell who put it there. `options.Text($"{value:F2}")` keeps it too.
+
+## Write values that somebody else gave you
+
+A name or a comment can hold characters that act on a terminal or a web page. The writers make them safe:
+
+- **Text shows as it is.** It cannot add markup in Markdown or HTML. A control character, or one that changes the
+  direction of text, shows as an escape such as `\u001B`.
+- **A link** must be an `http`, `https` or `mailto` address. Any other fails where you make it.
+- **An image** shows in its own frame, where a script inside it does not run.
+- **Quarto** replaces a shortcode such as `{{< env HOME >}}` even inside code, so the Markdown writer uses HTML for code
+  that holds one. If Quarto makes a PDF or a Word file, a code block like that is missing from it.
+
+**A `RawBlock` is the exception.** It holds markup for one format, and other content for the rest. **No writer escapes the
+markup,** so escape each value in it for its format first. This example escapes a name for HTML:
+
+```csharp
+using System.Net;
+
+var name = "Smith & Sons";
+var markup = $"<p><mark>{WebUtility.HtmlEncode(name)}</mark></p>";
+
+using var page = new HtmlContentWriter(Console.Out);
+page.WriteBlock(new RawBlock("text/html", markup, RichContent.Create(new ParagraphBlock(name))));
+```
+
+```fsharp
+open System.Net
+
+let name = "Smith & Sons"
+let markup = $"<p><mark>{WebUtility.HtmlEncode name}</mark></p>"
+
+do
+    use page = new HtmlContentWriter(Console.Out)
+    page.WriteBlock(RawBlock("text/html", markup, RichContent.Create(ParagraphBlock name)))
+```
+
+```html
+<p><mark>Smith &amp; Sons</mark></p>
+```
