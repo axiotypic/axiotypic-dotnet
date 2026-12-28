@@ -196,8 +196,9 @@ public sealed class MarkdownContentWriter : ContentWriter
         return longest;
     }
 
-    private void WriteTable(TableBlock table)
+    private void WriteTable(TableBlock whole)
     {
+        var (table, notes) = TableLimit.Apply(whole, Options);
         if (table.Title is { } title)
         {
             WriteParagraphs([title.ToStrong()]);
@@ -226,7 +227,7 @@ public sealed class MarkdownContentWriter : ContentWriter
             }
         }
 
-        WriteParagraphs(table.RoundedDigits is { } digits ? table.Notes.Add(TableNotes.Rounded(digits, Options)) : table.Notes);
+        WriteParagraphs(notes);
     }
 
     private void WriteRow(IEnumerable<RichText> cells) =>

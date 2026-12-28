@@ -11,9 +11,6 @@ internal static class TableText
     // A column that is narrower than this is hard to read. The terminal then breaks the lines itself.
     private const int Narrowest = 10;
 
-    // What stands in place of the columns that are left out. ASCII shows in every encoding.
-    private const string Gone = "...";
-
     public static void Write(TextTable table, TextWriter output, int? width)
     {
         if (table.Title is { } title)
@@ -77,7 +74,7 @@ internal static class TableText
         // Keep as many as fit beside the mark, and take them from the two ends in turn.
         var (first, last) = (1, 0);
         var most = Math.Min(widths.Length - 1, table.MostColumns);
-        for (var used = Least(widths[0]) + Gone.Length; first + last < most;)
+        for (var used = Least(widths[0]) + TableLimit.Mark.Length; first + last < most;)
         {
             var isLast = first > last;
             used += Least(widths[isLast ? widths.Length - 1 - last : first]);
@@ -92,12 +89,12 @@ internal static class TableText
         return (
             table with
             {
-                Headings = Keep<StyledText>(table.Headings, Gone),
+                Headings = Keep<StyledText>(table.Headings, TableLimit.Mark),
                 AlignsEnd = Keep(table.AlignsEnd, false),
-                Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, Gone))],
+                Rows = [.. table.Rows.Select(row => Keep<StyledText>(row, TableLimit.Mark))],
                 Notes = [.. table.Notes, describe(widths.Length - first - last, widths.Length, first + last < table.MostColumns)],
             },
-            Keep(widths, Gone.Length));
+            Keep(widths, TableLimit.Mark.Length));
 
         // The space that a column needs when it wraps, with the gap beside it.
         static int Least(int width) => Math.Min(width, Narrowest) + Gap;
