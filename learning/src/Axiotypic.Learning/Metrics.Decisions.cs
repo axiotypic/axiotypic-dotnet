@@ -10,7 +10,7 @@ public static partial class Metrics
     /// <exception cref="ArgumentException">The rule is null, the inputs are empty or differ in length,
     /// or a label is outside the pair.</exception>
     public static ConfusionMatrix DecisionsFromLabels(ReadOnlySpan<double> labels, ReadOnlySpan<double> predictedLabels,
-        LabelRule rule) => CountDecisions(labels, predictedLabels, [], rule, null);
+        LabelRule rule) => new(CountDecisions(labels, predictedLabels, [], rule, null));
 
     /// <summary>Counts decisions from original labels and sums the row weights for each outcome.</summary>
     /// <remarks>Every weight must be finite and nonnegative, with at least one positive weight.
@@ -21,7 +21,7 @@ public static partial class Metrics
         LabelRule rule, ReadOnlySpan<double> weights)
     {
         RowWeights.Check(weights, labels.Length);
-        return CountDecisions(labels, predictedLabels, weights, rule, null);
+        return new ConfusionMatrix(CountDecisions(labels, predictedLabels, weights, rule, null));
     }
 
     /// <summary>Applies the rule to probabilities of its positive label and counts the decisions.</summary>
@@ -29,7 +29,7 @@ public static partial class Metrics
     /// <exception cref="ArgumentException">The rule is null, the inputs are empty or differ in length,
     /// a label is outside the pair or a probability is outside [0, 1].</exception>
     public static ConfusionMatrix DecisionsFromProbabilities(ReadOnlySpan<double> labels,
-        ReadOnlySpan<double> probabilities, LabelRule rule) => CountDecisions(labels, probabilities, [], rule, rule);
+        ReadOnlySpan<double> probabilities, LabelRule rule) => new(CountDecisions(labels, probabilities, [], rule, rule));
 
     /// <summary>Counts decisions from probabilities and sums the row weights for each outcome.</summary>
     /// <remarks>Supply the original observed labels and probabilities of the positive label.
@@ -41,12 +41,12 @@ public static partial class Metrics
         ReadOnlySpan<double> probabilities, LabelRule rule, ReadOnlySpan<double> weights)
     {
         RowWeights.Check(weights, labels.Length);
-        return CountDecisions(labels, probabilities, weights, rule, rule);
+        return new ConfusionMatrix(CountDecisions(labels, probabilities, weights, rule, rule));
     }
 
     // Validation has already encoded the observed labels as 0 and 1. The probability threshold and tie
     // rule still apply unchanged. Direct calls use the original label pair for both inputs.
-    internal static ConfusionMatrix CountDecisions(ReadOnlySpan<double> labels, ReadOnlySpan<double> predictions,
+    internal static ConfusionMatrix.Counts CountDecisions(ReadOnlySpan<double> labels, ReadOnlySpan<double> predictions,
         ReadOnlySpan<double> weights, LabelRule rule, LabelRule? probabilityRule)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -91,7 +91,7 @@ public static partial class Metrics
             }
         }
 
-        return new ConfusionMatrix(hits, alarms, correctNegatives, misses);
+        return new ConfusionMatrix.Counts(hits, alarms, correctNegatives, misses);
 
         bool Positive(double label, int row, string parameter)
         {

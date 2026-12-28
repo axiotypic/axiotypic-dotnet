@@ -189,7 +189,10 @@ public static partial class Validation
         FoldSelection[]? selections = null, int? search = null)
     {
         var progress = scoring.Scores?.Progress;
-        var details = scoring.Scores is { } measures ? new ScoreRun(measures, folds, planIndex.HasValue) : null;
+        // A threshold is common to all folds. Defer their scores until the pooled probabilities are available.
+        var deferred = scoring.Search is null ? null : new int[folds][];
+        var details = deferred is null && scoring.Scores is { } measures
+            ? new ScoreRun(measures, folds, planIndex.HasValue) : null;
         var rows = assignments.Length;
         var heldOutCounts = FoldAssignment.CountHeldOut(assignments, folds);
         var predictions = new double[rows];
@@ -240,6 +243,13 @@ public static partial class Validation
         // Reduce in source order after all disjoint writes have completed.
         cancellationToken.ThrowIfCancellationRequested();
         int[] heldOut = [.. Enumerable.Range(0, rows).Where(row => assignments[row] != FoldAssignment.NotHeldOut)];
+        if (scoring.Search is { } thresholdSearch)
+        {
+            return NameFailure(planIndex!.Value, "when choosing the threshold", () =>
+                ScoreThresholds(thresholdSearch, targets, predictions, scoring.ScoreWeights, assignments, heldOut,
+                    deferred!, run.Seed!.Value, cancellationToken), cancellationToken);
+        }
+
         var pooled = Score(planIndex, "on the held-out rows of all folds together", () => heldOut.Length == rows
             ? Measure(targets, predictions, heldOut, null)
             : Measure(RowWeights.Select(targets, heldOut), RowWeights.Select(predictions, heldOut), heldOut, null),
@@ -274,7 +284,10 @@ public static partial class Validation
 
         void RunFold(int fold)
         {
-            scores[fold] = Score(planIndex, $"on fold {fold}", () => EvaluateFold(fold), cancellationToken);
+            var place = $"on fold {fold}";
+            scores[fold] = deferred is null
+                ? Score(planIndex, place, () => EvaluateFold(fold), cancellationToken)
+                : NameFailure(planIndex!.Value, place, () => EvaluateFold(fold), cancellationToken);
             progress?.CompleteFold(search);
         }
 
@@ -313,6 +326,12 @@ public static partial class Validation
             for (var i = 0; i < testCount; i++)
             {
                 predictions[testRows[i]] = estimates[i];
+            }
+
+            if (deferred is not null)
+            {
+                deferred[fold] = testRows;
+                return double.NaN;
             }
 
             var result = Measure(testTargets, estimates, testRows, fold);

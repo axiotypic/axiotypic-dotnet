@@ -29,18 +29,19 @@ internal static class BinaryClassifierFormat
 
     /// <summary>Writes a pipeline for dense features.</summary>
     public static void Save(Stream destination, FittedStandardizer standardizer, IBinaryClassificationModel model,
-        SavedFileLimits limits) =>
-        Save(destination, Supported(model), limits, standardizer.FeatureCount,
+        SavedFileLimits limits, LabelRule? rule = null) =>
+        Save(destination, Supported(model), limits, rule, standardizer.FeatureCount,
             writer => PipelineFormat.Write(writer, standardizer));
 
     /// <summary>Writes a pipeline for sparse features.</summary>
     public static void Save(Stream destination, FittedSparseScaler scaler, ISparseBinaryClassificationModel model,
-        SavedFileLimits limits) =>
-        Save(destination, Supported(model), limits, scaler.FeatureCount, writer => SparsePipelineFormat.Write(writer, scaler));
+        SavedFileLimits limits, LabelRule? rule = null) =>
+        Save(destination, Supported(model), limits, rule, scaler.FeatureCount,
+            writer => SparsePipelineFormat.Write(writer, scaler));
 
     /// <summary>Writes a model alone.</summary>
-    public static void Save(Stream destination, LogisticClassificationModel model, SavedFileLimits limits) =>
-        Save(destination, model, limits, model.FeatureCount, null);
+    public static void Save(Stream destination, LogisticClassificationModel model, SavedFileLimits limits,
+        LabelRule? rule = null) => Save(destination, model, limits, rule, model.FeatureCount, null);
 
     public static FittedClassificationPipeline<TModel> LoadPipeline<TModel>(Stream source, SavedFileLimits limits)
         where TModel : IBinaryClassificationModel
@@ -73,8 +74,8 @@ internal static class BinaryClassifierFormat
         _ => throw SavedFileError.Save(SavedFileError.UnknownStep, $"The model '{model.GetType().Name}' has no saved form."),
     };
 
-    private static void Save(Stream destination, BinaryClassificationModel model, SavedFileLimits limits, int features,
-        Action<StepWriter>? writeTransform)
+    private static void Save(Stream destination, BinaryClassificationModel model, SavedFileLimits limits,
+        LabelRule? rule, int features, Action<StepWriter>? writeTransform)
     {
         ArgumentNullException.ThrowIfNull(destination);
         if (model.FeatureCount != features)
@@ -90,7 +91,7 @@ internal static class BinaryClassifierFormat
             var writer = new StepWriter(json, arrays);
             json.WriteStartObject();
             PipelineFormat.WriteStart(json, s_format, features);
-            Write(json, model.LabelRule);
+            Write(json, rule ?? model.LabelRule);
             json.WriteStartArray("steps");
             if (writeTransform is not null)
             {

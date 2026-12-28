@@ -12,6 +12,12 @@ public static partial class Validation
     {
         internal Scoring(RowMetric metric) => Single = metric;
 
+        internal Scoring(ThresholdSearch search)
+            : this((search ?? throw new ArgumentNullException(nameof(search))).Scores, classifier: true) =>
+            Search = search;
+
+        internal ThresholdSearch? Search { get; }
+
         internal Scoring(RegressionMetric metric, BestScore best, ComparedScore compared)
         {
             ArgumentNullException.ThrowIfNull(metric);
@@ -70,13 +76,13 @@ public static partial class Validation
         {
             if (Scores is { } scores)
             {
-                CheckDecisionLabels(scores, rule);
+                CheckDecisionLabels(scores, rule, Search is null ? nameof(scores) : "search");
             }
 
             return BinaryTargets.EncodeTraining(rule, targets);
         }
 
-        private static void CheckDecisionLabels(ValidationScores scores, LabelRule rule)
+        private static void CheckDecisionLabels(ValidationScores scores, LabelRule rule, string parameter)
         {
             foreach (var score in scores.All)
             {
@@ -84,7 +90,7 @@ public static partial class Validation
                     (rule.PositiveLabel != decision.PositiveLabel || rule.NegativeLabel != decision.NegativeLabel))
                 {
                     throw new ArgumentException($"The labels for '{score.Name}' must match the classifier's labels.",
-                        nameof(scores));
+                        parameter);
                 }
             }
         }
@@ -119,7 +125,7 @@ public static partial class Validation
         {
             var noWeight = weights is not null && !weights.AsSpan().ContainsAnyExcept(0);
             ScoreRanking? ranking = null;
-            Dictionary<LabelRule, ConfusionMatrix>? decisions = null;
+            Dictionary<LabelRule, ConfusionMatrix.Counts>? decisions = null;
             var values = new ScoreValue[scores.All.Count];
             for (var i = 0; i < values.Length; i++)
             {

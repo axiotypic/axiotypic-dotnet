@@ -510,6 +510,63 @@ decision score compares pooled predictions and follows the usual rules for undef
 `double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
 digit, so the log loss uses the function in Numerics instead.
 
+### Choose and test a decision threshold
+
+Suppose a miss costs four units and a false alarm costs one. For labels `[0, 0, 1, 1]` and held-out probabilities
+`[0.1, 0.4, 0.35, 0.8]`, a threshold of 0.5 misses one event. Counting ties as positive at 0.35 catches both events
+and raises one false alarm. The cost falls from four to one.
+
+Use `ThresholdSearch.Find` if you already have held-out probabilities. Give it the original labels, including when
+zero means the event. To fit a classifier, pass a plan or a typed list of plans to `Validation.SelectThreshold`.
+Each plan uses the same split. The search pools its held-out probabilities, sorts them once and moves all rows
+with the same probability together. Trying another cutoff needs no new fit.
+
+The objective supplies the labels and `TieIsPositive`. The search replaces its threshold. It tries the following
+rules in order, skipping an exact duplicate at either endpoint.
+
+| Threshold | Decision |
+| --- | --- |
+| 1 with ties negative | Flag nobody, even at probability 1. |
+| Each distinct probability of positive scoring weight, highest first | Flag rows above the threshold. Include equal probabilities if `TieIsPositive` is true. |
+| 0 with ties positive | Flag everybody, even at probability 0. |
+
+The first best score wins within a plan, then the first plan with the best score wins. An undefined score appears
+as `NaN` and cannot win. The search fails if a plan has no defined score. A score can be defined on the pooled
+rows even if it is undefined in one fold. Use `search.WithWeights(weights, WeightUse.ScoreOnly)` to weight the
+decisions without changing any fit. `FitOnly` and `FitAndScore` also weight the refit.
+
+For example, given dense features `x` and labels `y` of 0 and 1, use an outer split to estimate the cost on new
+rows. Each outer fold chooses its plan and threshold using only its training rows. Then it refits that plan on
+those rows and applies the chosen rule to the outer test rows.
+
+In C#,
+
+```csharp
+var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(), 1, 4));
+var plan = Classifiers.Logistic(0.3);
+var report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold(5), _ => Splits.KFold(3), search);
+var selected = Validation.SelectThreshold(plan, x, y, Splits.KFold(3), search);
+```
+
+In F#,
+
+```fsharp
+let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(), 1., 4.))
+let plan = Classifiers.Logistic 0.3
+let inner _ = Splits.KFold 3 :> ValidationSplit
+let report = Validation.EvaluateThreshold(plan, x, y, Splits.KFold 5, inner, search)
+let selected = Validation.SelectThreshold(plan, x, y, Splits.KFold 3, search)
+```
+
+`report.Outer.Predictions` gives the probabilities and `report.Decisions` the labels in source order. Both give
+`NaN` for rows used only for training. `report.Selections[i].LabelRule` gives the rule for outer fold `i`.
+`report.Outer.PooledScore` scores all the outer decisions together, even when folds chose different thresholds.
+
+The separate call to `SelectThreshold` refits the winner on all development rows. Inspect each plan's cutoffs
+and scores in `selected.Scores[i].Thresholds.Points`. Use `selected.ProbabilityModel` for probabilities. Call
+`selected.PredictLabels` and [`selected.Save`](saved-files.md#the-fields-of-a-classifier) on the selection to
+use the chosen rule. The probability model itself keeps the plan's original rule.
+
 ## Extending the first pipeline
 
 Use these cases to test how much of the first design generalizes before freezing the interfaces.

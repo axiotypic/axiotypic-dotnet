@@ -13,7 +13,13 @@ public sealed class PlanScores
         PooledScore = report.PooledScore;
         Metrics = report.Metrics;
         Timings = report.Timings;
+        Thresholds = report.Thresholds;
     }
+
+    /// <summary>Gets the pooled cutoff search for this plan, or null for a fixed score.</summary>
+    /// <remarks>When a cutoff was chosen, each fold score uses that same cutoff. It can be undefined
+    /// on one fold even if the pooled score is defined.</remarks>
+    public ThresholdCurve? Thresholds { get; }
 
     /// <summary>Gets the named measures, primary first, or an empty list for a single-metric delegate call.</summary>
     public IReadOnlyList<MetricScores> Metrics { get; }
