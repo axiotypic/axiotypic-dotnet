@@ -528,6 +528,68 @@ others are not. In three folds, fold 0 holds out all five events. A binary class
 missing class before fitting. A half holdout takes the three visits from the second person. Both classes remain in
 training, but the test rows have no events. Neither rule splits a person's visits to improve the balance.
 
+### Repeat validation or choose both sides of a split
+
+Use `Validation.CrossValidateRepeated` when a row can have several predictions, or when some rows must stay
+out of both training and testing. It accepts dense and sparse plans for regression or binary classification
+and regression pipelines for documents. Ordinary `CrossValidate` still returns at most one prediction per row.
+
+For two draws of three folds on 12 rows, each row has two predictions from six fits. Replacing `Splits.KFold(3)`
+with `Splits.Holdout(0.25)` tests three rows per draw. Some rows may have no prediction and others may have two.
+
+```csharp
+var runs = Splits.Repeat(Splits.KFold(3), 2);
+var options = new FitOptions { Seed = 42, MaxDegreeOfParallelism = 3 };
+var report = Validation.CrossValidateRepeated(plan, x, y, runs, options: options);
+var second = report.Repetitions[1];
+var firstTest = second.Splits[0].TestRows;
+var score = second.Metrics[0].FoldScores[0];
+```
+
+```fsharp
+let runs = Splits.Repeat(Splits.KFold(3), 2)
+let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 3)
+let report = Validation.CrossValidateRepeated(plan, x, y, runs, options = options)
+let second = report.Repetitions[1]
+let firstTest = second.Splits[0].TestRows
+let score = second.Metrics[0].FoldScores[0]
+```
+
+To specify both sides, give the source row count and the indices to use on each side. Here a mean regressor
+trains on rows 0 and 1 and predicts row 3. Rows 2 and 4 contribute to neither the fit nor the score.
+
+```csharp
+var rows = Splits.FromRows([new RowSplit(5, [0, 1], [3])]);
+var scores = new ValidationScores(ValidationScore.MeanAbsoluteError);
+var result = Validation.CrossValidateRepeated(Regressors.Mean(), x, y, rows, scores);
+```
+
+```fsharp
+let rows = Splits.FromRows [ RowSplit(5, [ 0; 1 ], [ 3 ]) ]
+let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+let result = Validation.CrossValidateRepeated(Regressors.Mean(), x, y, rows, scores)
+```
+
+`RowSplit` copies the indices in the supplied order. Each side must have at least one row. An index must be in
+range and can occur only once within a split. `FromRows` copies the list of splits. The usual data checks apply
+to the whole source. Each fit selects only its training rows, including their targets and fitting weights.
+Each score uses the scoring weights for the rows it measures.
+
+* `Predictions` lists every value in repetition, split and test row order. The zero-based keys are `Repetition`,
+  `Split` and `Row`. For a classifier, `Value` is the probability of the positive label. `TestCounts` gives the
+  number of predictions per source row, including zero for untested rows.
+* Each repetition records the seed shared by its splits. Use `TrainingRows.Count` and `TestRows.Count` on
+  a split for the two sample sizes. Its index also selects its scores, optional model and timings. The default
+  measure is root mean squared error. Pass [named scores](#score-the-same-predictions-several-ways) for other measures.
+* Within a repetition, the pooled score uses one prediction per tested row in source order. If several explicit
+  splits test the same row, the pooled score uses their mean prediction and counts the row's weight once.
+  Each split's own score uses its original predictions.
+* `MeanPooledScore` averages the primary pooled scores across repetitions. `MeanFoldScore` averages the primary
+  split scores within each repetition, then averages those means. Each mean gives its inputs equal weight.
+  An undefined score makes its mean undefined. Reusing a row does not add an independent observation.
+
+See [random streams](machine-learning-execution.md#random-streams) for the seeds and worker limit.
+
 ### Score yes-or-no predictions
 
 [The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers and can score

@@ -4,6 +4,7 @@
     "projects": [
       "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
+      "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
       "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",

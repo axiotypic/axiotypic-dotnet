@@ -165,7 +165,7 @@ public static partial class Validation
             cancellationToken);
     }
 
-    private static int[] AssignFolds(ValidationSplit split, int rows, ulong seed,
+    internal static int[] AssignFolds(ValidationSplit split, int rows, ulong seed,
         [CallerArgumentExpression(nameof(split))] string? parameter = null)
     {
         if (split.RowCount is { } expected && expected != rows)
@@ -200,48 +200,9 @@ public static partial class Validation
         var scores = new double[folds];
         var models = keepModels ? new TModel[folds] : null;
         var fitOptions = run with { MaxDegreeOfParallelism = 1 };
-        if (run.MaxDegreeOfParallelism == 1)
-        {
-            for (var fold = 0; fold < folds; fold++)
-            {
-                RunFold(fold);
-            }
-        }
-        else
-        {
-            var workers = new ParallelOptions
-            {
-                // Each fold checks the token. The loop's own exception would replace that of a failed fold.
-                MaxDegreeOfParallelism = Math.Min(run.MaxDegreeOfParallelism, folds),
-            };
-            var failures = new ExceptionDispatchInfo?[folds];
-            var loop = Parallel.For(0, folds, workers, (fold, state) =>
-            {
-                try
-                {
-                    RunFold(fold);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    // Not a failure of this fold. The check after the loop reports it, unless a fold failed.
-                }
-#pragma warning disable CA1031 // The exception is rethrown after the loop.
-                catch (Exception error)
-#pragma warning restore CA1031
-                {
-                    // Break still runs every earlier fold, so timing cannot change which failure is reported.
-                    failures[fold] = ExceptionDispatchInfo.Capture(error);
-                    state.Break();
-                }
-            });
-            if (loop.LowestBreakIteration is { } first)
-            {
-                failures[first]!.Throw();
-            }
-        }
+        RunFoldJobs(folds, run.MaxDegreeOfParallelism, RunFold, cancellationToken);
 
         // Reduce in source order after all disjoint writes have completed.
-        cancellationToken.ThrowIfCancellationRequested();
         int[] heldOut = [.. Enumerable.Range(0, rows).Where(row => assignments[row] != FoldAssignment.NotHeldOut)];
         if (scoring.Search is { } thresholdSearch)
         {
@@ -342,6 +303,51 @@ public static partial class Validation
 
             return result;
         }
+    }
+
+    // Break on the first failure in fold order, independent of how the workers were scheduled.
+    private static void RunFoldJobs(int folds, int workerLimit, Action<int> evaluate, CancellationToken cancellationToken)
+    {
+        if (workerLimit == 1)
+        {
+            for (var fold = 0; fold < folds; fold++)
+            {
+                evaluate(fold);
+            }
+        }
+        else
+        {
+            var workers = new ParallelOptions
+            {
+                // Each fold checks the token. The loop's own exception would replace that of a failed fold.
+                MaxDegreeOfParallelism = Math.Min(workerLimit, folds),
+            };
+            var failures = new ExceptionDispatchInfo?[folds];
+            var loop = Parallel.For(0, folds, workers, (fold, state) =>
+            {
+                try
+                {
+                    evaluate(fold);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    // Not a failure of this fold. The check after the loop reports it, unless a fold failed.
+                }
+#pragma warning disable CA1031 // The exception is rethrown after the loop.
+                catch (Exception error)
+#pragma warning restore CA1031
+                {
+                    // Break still runs every earlier fold, so timing cannot change which failure is reported.
+                    failures[fold] = ExceptionDispatchInfo.Capture(error);
+                    state.Break();
+                }
+            });
+            if (loop.LowestBreakIteration is { } first)
+            {
+                failures[first]!.Throw();
+            }
+        }
+        cancellationToken.ThrowIfCancellationRequested();
     }
 
     // Keep the five signatures used by compiled callers. Give them lower priority so F# infers ValidationSplit

@@ -13,9 +13,9 @@ namespace Axiotypic.Content;
 /// <see cref="Terminal"/> to choose.
 /// </para>
 /// <para>
-/// <b>Width.</b> Long lines wrap, and so do the widest columns of a table. No column gets narrower than 10 characters, so a table
-/// with many columns can still be wider than the terminal. If the table has <see cref="TableBlock.CanDropColumns"/>, the writer
-/// then leaves out columns from the middle and says how many.
+/// <b>Width.</b> Long lines wrap, and so do the widest columns of a table. No column gets narrower than 10 characters, and a
+/// number never breaks across lines, so a table with many columns can still be wider than the terminal. If the table has
+/// <see cref="TableBlock.CanDropColumns"/>, the writer then leaves out columns from the middle and says how many.
 /// </para>
 /// <para>
 /// <b>Values.</b> A character that could act on the terminal shows as an escape such as <c>\u001B</c>, and one that the encoding

@@ -17,6 +17,10 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let ecdf (values: 'T array) : Layer = Mark.Ecdf<'T>(values)
+
+    let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)
+
     let pointsColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Points(x, y)
 
     let lineColumns (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Line(x, y)

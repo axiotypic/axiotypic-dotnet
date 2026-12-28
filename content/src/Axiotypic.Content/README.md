@@ -58,7 +58,7 @@ page.Write summary
 - **Styles.** Headings, titles and strong text are bold. Stressed text is underlined, and so is a heading of level 1. There
   is no color.
 - **Width.** Each line fits the terminal. Long text wraps, and so do the widest columns of a table. No column gets
-  narrower than 10 characters, so a table with many columns can still be too wide.
+  narrower than 10 characters, and a number never breaks across lines, so a table with many columns can still be too wide.
 - **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out columns from the middle and
   says how many.
 - **Other output.** If the output is redirected, or is not `Console.Out`, the text is the same as from

@@ -56,6 +56,16 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let ecdf () =
+    Mark.ecdf [| 4; 1; 2; 2; 4; 4 |]
+    |> Mark.withKey "readings"
+    |> Mark.withTitle "Readings"
+    |> Panel.single
+    |> Panel.withX (Axis.linearBetween (Range<int>(0, 5)) |> Axis.withTitle "Value")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Cumulative probability")
+    |> Figure.single
+    |> Figure.withTitle "Observed values"
+
 let nonlinear () =
     Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
     |> Mark.withKey "limits"

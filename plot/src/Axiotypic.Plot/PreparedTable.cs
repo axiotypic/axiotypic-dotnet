@@ -9,7 +9,7 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// A fitted line has one row with the intercept and slope. Counts have one row per category. A histogram has one row
 /// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
-/// a position and two bounds per complete row.
+/// a position and two bounds per complete row. An empirical distribution has one row per distinct observation.
 /// </remarks>
 public sealed class PreparedTable
 {
@@ -21,7 +21,7 @@ public sealed class PreparedTable
     /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
-    /// <summary>Gets the original zero-based row indices contributing to each category, bin or interval.</summary>
+    /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval or jump.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
 
     /// <summary>Gets the indices of missing observations deliberately left out.</summary>
@@ -33,7 +33,7 @@ public sealed class PreparedTable
     /// <summary>Gets the indices of observations above the last edge.</summary>
     public ImmutableArray<int> OverflowRows { get; internal init; } = [];
 
-    /// <summary>Gets the values of a column by name. Ask for density as double, or use ExactValues for its exact ratio.</summary>
+    /// <summary>Gets the values of a column by name. Read density and probability as double or use ExactValues for exact ratios.</summary>
     /// <exception cref="ArgumentException">The table has no such column of this type.</exception>
     public ImmutableArray<T> Values<T>(string name)
         where T : notnull

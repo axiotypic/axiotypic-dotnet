@@ -21,6 +21,7 @@ public partial class SeriesStyleTests
     [Theory]
     [InlineData("points")]
     [InlineData("line")]
+    [InlineData("ecdf")]
     [InlineData("rectangles")]
     [InlineData("bars")]
     [InlineData("histogram")]
@@ -127,6 +128,7 @@ public partial class SeriesStyleTests
         {
             "points" => Mark.Points(Column.Copy([0, 1]), Column.Copy([1, 2])),
             "line" => Mark.Line(Column.Copy([0, 1]), Column.Copy([1, 2])),
+            "ecdf" => Mark.Ecdf([1, 2, 2, 3]),
             "rectangles" => Mark.Rectangles([0], [1], [1], [2]),
             "bars" => Mark.Bars(["a", "b"], [1, 2]),
             "histogram" => Mark.Histogram<int>([0, 1], Bins.Edges<int>([0, 1, 2]), HistogramScale.Count),

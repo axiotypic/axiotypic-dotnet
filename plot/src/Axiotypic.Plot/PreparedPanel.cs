@@ -108,7 +108,7 @@ internal sealed record PreparedLayer(
 
     public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band;
 
-    public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY;
+    public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.Ecdf or MarkKind.RuleX or MarkKind.RuleY;
 }
 
 /// <summary>Neighboring rows of a layer.</summary>

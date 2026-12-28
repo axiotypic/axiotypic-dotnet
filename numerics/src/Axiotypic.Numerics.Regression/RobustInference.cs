@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Statistics;
@@ -15,7 +16,7 @@ namespace Axiotypic.Numerics.Regression;
 /// <see cref="RegressionFit.WithErrors"/> creates it. The covariance, the degrees of freedom and the name always belong to
 /// the same method. The object holds no training rows, apart from those that the fit itself holds.
 /// </remarks>
-public sealed class RobustInference
+public sealed class RobustInference : IContentSource
 {
     private readonly RegressionFit _fit;
     private readonly double[] _parts;
@@ -225,6 +226,18 @@ public sealed class RobustInference
         ReadOnlySeries Number(string name, Converter<RobustTest, double> value) =>
             ReadOnlySeries.Create(Array.ConvertAll(tests, value), name: name);
     }
+
+    /// <summary>Describes the coefficients as a table, with the standard errors, tests and 95% intervals of this method.</summary>
+    /// <remarks>
+    /// The notes give the number of rows, the residual degrees of freedom of the fit and the name of the method. If the method
+    /// refuses a test, its row has only the estimate and a warning gives the reason.
+    /// </remarks>
+    /// <param name="options">The culture and the number of digits. The table shows every coefficient, whatever
+    /// <see cref="ContentOptions.MaxRows"/> says.</param>
+    public RichContent ToContent(ContentOptions options) => FitContent.Describe(this, _fit, options);
+
+    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     private RobustTest Test(Contrast contrast, int row, double target)
     {
