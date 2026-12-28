@@ -209,6 +209,40 @@ let ``explicit training rows exclude visits on neither side`` () =
     Assert.Equal(6., result.MeanPooledScore)
 
 [<Fact>]
+let ``a single draw matches ordinary selection and repeated outer draws replay with one worker`` () =
+    let y = [| 1.; 4.; 2.; 1.; 3.; 5.; 2.; 3.; 6.; 1.; 3.; 7. |]
+    let x = column (Array.init y.Length float)
+    let plans: IRegressor<RidgeRegressionModel>[] = [| Regressors.Ridge 1.; Regressors.Ridge 50. |]
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 3)
+    let bits (value: float) = BitConverter.DoubleToInt64Bits value
+    for rule in [ Splits.KFold(3) :> ValidationSplit; Splits.Holdout 0.25 ] do
+        let expected = Validation.SelectBest(scores, plans, x, y, rule, options)
+        let chosen = Validation.SelectBestRepeated(plans, x, y, Splits.Repeat(rule, 1), scores, options)
+        Assert.Equal(expected.BestIndex, chosen.BestIndex)
+        Assert.Equal(bits expected.Model.Intercept, bits chosen.Model.Intercept)
+        for prediction in chosen.Best.Predictions do
+            Assert.Equal(bits expected.Predictions[prediction.Row], bits prediction.Value)
+        for i in 0 .. plans.Length - 1 do
+            Assert.Equal(bits expected.Scores[i].PooledScore, bits chosen.Scores[i].ComparedValue)
+
+    let outer = Splits.Repeat(Splits.KFold(3), 2)
+    let inner = Splits.Repeat(Splits.KFold(2), 2)
+    let evaluate (settings: FitOptions) =
+        Validation.EvaluateSelectionRepeated(plans, x, y, outer, (fun _ -> inner), scores, settings)
+    let result = evaluate options
+    let serial = evaluate (FitOptions(Seed = result.Outer.Seed))
+    Assert.Equal<TestPrediction>(serial.Outer.Predictions, result.Outer.Predictions)
+    Assert.Equal(6, result.Selections.Count)
+    for i in 0..5 do
+        let choice = result.Selections[i]
+        Assert.Equal(i / 3, choice.Repetition)
+        Assert.Equal(i % 3, choice.Split)
+        Assert.Equal(serial.Selections[i].Seed, choice.Seed)
+        Assert.Equal(serial.Selections[i].BestIndex, choice.BestIndex)
+        Assert.Equal(2, choice.Scores[0].Repetitions.Count)
+
+[<Fact>]
 let ``grouped class balance repeats the C# assignments and restricts both labels to the training rows`` () =
     let people = [ "F"; "E"; "D"; "C"; "B"; "A"; "F"; "E"; "D"; "C"; "B"; "A" ]
     let classes = Array.init 12 (fun i -> i >= 6)
