@@ -38,6 +38,17 @@ public sealed class WorkflowTests
         Assert.Equal(s_failed, pilot[6..]);
 
         CheckFit(common, "10", WorkflowReferenceTests.Common, 0.30);
+        var precision = Row(table, "Common rate");
+        Assert.Equal("sampling passed", precision[1]);
+        Assert.InRange(SampleEstimate.Number(precision[2].Split(' ')[^1]), 0.000001, 0.002);
+        Assert.Equal("tolerance 0.002 met", precision[3]);
+        if (!balanced)
+        {
+            // The sampler and the mean pass their checks. Neither posterior tail reaches one percent.
+            Assert.True(Numbers(common[6])[0] < 0.01);
+            Assert.True(Numbers(common[6])[1] < 0.01);
+        }
+
         CheckFit(varying, "20", WorkflowReferenceTests.Varying, 0.20);
         CheckFit(separate, "30", balanced ? WorkflowReferenceTests.Balanced : WorkflowReferenceTests.Separate,
             balanced ? 0.50 : 0.30);

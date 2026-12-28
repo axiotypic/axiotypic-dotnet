@@ -115,6 +115,31 @@ Axiotypic.Bayesian.UnavailableSamplingCheck.Diagnostic.get -> Axiotypic.Bayesian
 Axiotypic.Bayesian.UnavailableSamplingCheck.Reason.get -> string!
 override Axiotypic.Bayesian.SamplingFinding.ToString() -> string!
 override Axiotypic.Bayesian.UnavailableSamplingCheck.ToString() -> string!
+Axiotypic.Bayesian.ElementSummary.MeetsMeanTolerance(double tolerance) -> bool
+Axiotypic.Bayesian.ParameterDraws.Trace(Axiotypic.Bayesian.ElementDraws! quantity, Axiotypic.Bayesian.SamplingCheckOptions? options = null) -> Axiotypic.Bayesian.SamplingTrace!
+Axiotypic.Bayesian.SamplingTrace
+Axiotypic.Bayesian.SamplingTrace.Check.get -> Axiotypic.Bayesian.SamplingCheck!
+Axiotypic.Bayesian.SamplingTrace.Quantity.get -> Axiotypic.Bayesian.ElementDraws!
+Axiotypic.Bayesian.SamplingTrace.Rows.get -> System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.SamplingTraceRow>!
+Axiotypic.Bayesian.SamplingTrace.Source.get -> Axiotypic.Bayesian.ParameterDraws!
+Axiotypic.Bayesian.SamplingTrace.this[int chain, int draw].get -> Axiotypic.Bayesian.SamplingTraceRow
+Axiotypic.Bayesian.SamplingTraceRow
+Axiotypic.Bayesian.SamplingTraceRow.Chain.get -> int
+Axiotypic.Bayesian.SamplingTraceRow.Diverged.get -> bool
+Axiotypic.Bayesian.SamplingTraceRow.Draw.get -> int
+Axiotypic.Bayesian.SamplingTraceRow.Energy.get -> double?
+Axiotypic.Bayesian.SamplingTraceRow.LeapfrogSteps.get -> int
+Axiotypic.Bayesian.SamplingTraceRow.LogDensity.get -> double
+Axiotypic.Bayesian.SamplingTraceRow.Termination.get -> Axiotypic.Bayesian.Sampling.NutsTermination?
+Axiotypic.Bayesian.SamplingTraceRow.Depth.get -> int
+Axiotypic.Bayesian.SamplingTraceRow.Value.get -> double
+Axiotypic.Bayesian.SamplingTraceRow.Equals(Axiotypic.Bayesian.SamplingTraceRow other) -> bool
+Axiotypic.Bayesian.SamplingTraceRow.SamplingTraceRow() -> void
+override Axiotypic.Bayesian.SamplingTraceRow.GetHashCode() -> int
+static Axiotypic.Bayesian.SamplingTraceRow.operator !=(Axiotypic.Bayesian.SamplingTraceRow left, Axiotypic.Bayesian.SamplingTraceRow right) -> bool
+static Axiotypic.Bayesian.SamplingTraceRow.operator ==(Axiotypic.Bayesian.SamplingTraceRow left, Axiotypic.Bayesian.SamplingTraceRow right) -> bool
+~override Axiotypic.Bayesian.SamplingTraceRow.Equals(object obj) -> bool
+~override Axiotypic.Bayesian.SamplingTraceRow.ToString() -> string
 Axiotypic.Bayesian.SummaryInterval
 Axiotypic.Bayesian.SummaryInterval.Central = 0 -> Axiotypic.Bayesian.SummaryInterval
 Axiotypic.Bayesian.SummaryInterval.Shortest = 1 -> Axiotypic.Bayesian.SummaryInterval

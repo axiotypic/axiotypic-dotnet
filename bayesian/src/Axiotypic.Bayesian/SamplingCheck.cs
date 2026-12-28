@@ -13,7 +13,7 @@ public sealed class SamplingCheck
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
 
-    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options)
+    internal SamplingCheck(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction = null)
     {
         Findings = _findings.AsReadOnly();
         Unavailable = _unavailable.AsReadOnly();
@@ -44,7 +44,7 @@ public sealed class SamplingCheck
             CheckImport(fit.Import!, options);
         }
 
-        CheckQuantities(fit, options);
+        CheckQuantities(fit, options, prediction);
     }
 
     /// <summary>Gets whether every check ran and found no problem. A pass cannot establish that every region was reached.</summary>
@@ -124,7 +124,7 @@ public sealed class SamplingCheck
         }
     }
 
-    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options)
+    private void CheckQuantities(ParameterDraws fit, SamplingCheckOptions options, ElementDraws? prediction)
     {
         if (fit.Draws < 4)
         {
@@ -146,7 +146,8 @@ public sealed class SamplingCheck
         var scores = fit.Variables[0].CreateRankCache();
         var buffer = new double[checked(fit.Chains * fit.Draws)];
         var values = new TensorSpan<double>(buffer, [fit.Chains, fit.Draws]);
-        foreach (var quantity in fit.Quantities)
+        var quantities = prediction is null ? fit.Quantities : fit.Quantities.Append(prediction);
+        foreach (var quantity in quantities)
         {
             quantity.Variable.CopyDrawsTo(quantity.Element, values);
             var ranks = ChainDiagnostics.EvaluateRanks(values, scores);

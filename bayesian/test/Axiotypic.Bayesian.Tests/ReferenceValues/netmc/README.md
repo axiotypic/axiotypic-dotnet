@@ -12,9 +12,13 @@ them in its format 1. All the data are made up. The .NET build and tests only re
 | `moved-256.json` | The same with 256 moves | `872c48578dc24cf700dce6aa398ff9bfd22775ee01162c7a50a947762607ccd1` |
 | `curve.json` | A curve with 4 basis functions, and its values at 1, 5 and 9. 2 chains of 5 draws, seed 4. | `d9cbb63bad6b519c50709d78076713f2cb55ec68a97ee84e3b3038503d5b8e81` |
 
+The additional file `shifted.json` is a hand-written example in the same format. The second chain adds ten to
+every value in the first. Its fourth transition diverges at a retained value of 14, so the expected response
+2 × 14 + 1 is 29. Both languages use these known indices and values to test the join to an imported record.
+
 ## Origin
 
-All but `curve.json` are exact copies from the NetMC commit `c73a1b9884f2`, where they are in
+All files in the table except `curve.json` are exact copies from the NetMC commit `c73a1b9884f2`, where they are in
 [`test/NetMC.Tests/Migration`](https://github.com/frankbuckley/netmc/tree/c73a1b9884f2/test/NetMC.Tests/Migration). NetMC
 has another license. Its author [agreed](https://github.com/axiotypic/axiotypic-dotnet/issues/52) that this repository
 can use the files under the MIT license.

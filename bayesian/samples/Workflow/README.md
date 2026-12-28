@@ -18,6 +18,11 @@ for the same calculation with more batches.
 
 ## Read the two tables
 
+For the common rate, set a tolerance of 0.002 in probability units for the Monte Carlo standard error of the
+mean. The sampling check passes and the mean meets that tolerance. With the original labels, fewer than 1% of
+posterior replications reach the observed spread or the observed gap in each separate check. Estimating a mean
+precisely cannot fix a missing difference between processes.
+
 1. **Check the fit.** The separate-rate pilot limits each trajectory to one step. See how often it reaches
    that limit. The program keeps the failed attempt visible and withholds its predictions and score. The next
    fit uses a fresh model, a larger depth limit and a different seed.

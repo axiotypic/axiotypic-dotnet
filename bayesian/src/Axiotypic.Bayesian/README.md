@@ -2140,6 +2140,48 @@ Run the simulation from the repository root.
 dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release --
 ```
 
+### Match a prediction to its transition
+
+Choose one scalar from `fit.Quantities` or the expected responses computed from that exact fit. Here `y` is
+the response in the [four-site example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Troubleshooting).
+Inspect all divergent transitions, then look up a draw by its zero-based chain and draw indices.
+
+```csharp
+var predictions = model.PredictExpectedResponse(fit);
+var first = predictions.Quantities.First(q => q.Variable.Name == "y");
+var trace = fit.Trace(first);
+foreach (var row in trace.Rows.Where(r => r.Diverged))
+{
+    Console.WriteLine($"{row.Chain} {row.Draw} {row.Value} {row.LogDensity} {row.LeapfrogSteps}");
+}
+var initial = trace[0, 0];
+var precise = first.Variable.Summary(first.Element).MeetsMeanTolerance(0.03);
+```
+
+```fsharp
+let predictions = model.PredictExpectedResponse fit
+let first = predictions.Quantities |> Seq.find (fun q -> q.Variable.Name = "y")
+let trace = fit.Trace first
+for row in trace.Rows |> Seq.filter _.Diverged do
+    printfn "%d %d %g %g %d" row.Chain row.Draw row.Value row.LogDensity row.LeapfrogSteps
+let initial = trace[0, 0]
+let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
+```
+
+`trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](#record-starts-and-tuning)
+separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
+The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
+
+`trace.Check` checks the whole fit and the chosen prediction. Its findings identify a chain or a quantity.
+Use the row's `Diverged` flag to locate a particular transition. Equal seeds, names and dimensions cannot
+establish identity. Select from the same fit object, even after `Keep` or a reload. Use the original fit
+before reweighting or importance selection. Simulated observations add noise to the expected response and
+are excluded. Expected responses for new groups still depend on their group seed.
+
+Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
+error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
+
 ### Inspect one quantity
 
 ```csharp

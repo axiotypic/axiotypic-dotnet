@@ -146,7 +146,7 @@ void Run(string assignment, Func<Batch, string> label)
         Console.Write($"{name} | {purpose} | {priors} | {seed} | {prior} | " +
             $"{fit.Divergences} {fit.MaximumDepthHits} {energy:F3} {rHat:F4} {bulk:F0} {tail:F0} | ");
 
-        if (fit.Divergences != 0 || fit.MaximumDepthHits != 0 || !(energy >= 0.3 && rHat <= 1.01 && bulk >= 400 && tail >= 400))
+        if (!fit.CheckSampling().Passed)
         {
             Console.WriteLine("unavailable | unavailable | unavailable | failed sampling check");
             return null;
@@ -158,6 +158,14 @@ void Run(string assignment, Func<Batch, string> label)
         var expected = name == "separate" ? $"{fit["difference"].Summary().Mean:F5}" : "0 structural";
         var score = model.LogLikelihood(fit, "y").Loo();
         Console.WriteLine($"{posterior} | {expected} | {score.Elpd:F5} | {score.WarningCount}");
+        if (name == "common")
+        {
+            // A precise mean for p can coexist with poor predictions of both spread and gap.
+            var rate = fit["p"].Summary();
+            var precision = rate.MeetsMeanTolerance(0.002) ? "met" : "unmet";
+            Console.WriteLine($"Common rate | sampling passed | mean MCSE {rate.MonteCarloStandardError:F6} | tolerance 0.002 {precision}");
+        }
+
         var first = predictions.Intervals()[0];
         var pit = predictions.Pit(seed + 4);
         Console.WriteLine($"Batch {batches[0].Key} | {name} | observed {predictions.Observed[0]:F0} | " +
