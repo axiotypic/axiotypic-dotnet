@@ -203,12 +203,12 @@ public sealed class FeaturePlanTests
         var encoder = plan.Fit(Sites("A"));
         Assert.Equal(2, encoder.Schema.ColumnCount);
         Assert.Equal(1, encoder.Transform(Sites(" C "))[0, 1]);
-        Assert.Throws<ArgumentException>(() => encoder.Transform(Sites("A", null!)));
-        Assert.Throws<ArgumentException>(() => plan.Fit(Sites("A", null!)));
-        Assert.Throws<ArgumentException>(() => plan.Fit(Sites("A", "other")));
-        Assert.Throws<ArgumentException>(() => plan.Fit(Sites("A", "C")));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(Sites("A", null!)));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(Sites("A", null!)));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(Sites("A", "other")));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(Sites("A", "C")));
         Assert.Throws<ArgumentException>(() => Features.Combine(Site.Trim().Treatment("A", ["A", " A "])).Fit(Sites("A")));
-        Assert.Throws<ArgumentException>(() => Features.Combine(Site.Trim().Treatment("Z")).Fit(Sites("A", "B")));
+        Assert.Throws<ArgumentException>("train", () => Features.Combine(Site.Trim().Treatment("Z")).Fit(Sites("A", "B")));
         Assert.Throws<ArgumentException>(() => Site.FillMissing("A").Treatment("A"));
     }
 
@@ -345,20 +345,24 @@ public sealed class FeaturePlanTests
     {
         var plan = Features.Combine(Hours.ImputeMean());
         Assert.ThrowsAny<ArgumentException>(() => plan.Fit(Durations()));
-        Assert.Throws<ArgumentException>(() => plan.Fit(Durations(double.NaN, double.NaN)));
-        Assert.Throws<ArgumentException>(() => plan.Fit(Durations(1, double.PositiveInfinity)));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(Durations(double.NaN, double.NaN)));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(Durations(1, double.PositiveInfinity)));
         var encoder = plan.Fit(Durations(1, 2));
         Assert.ThrowsAny<ArgumentException>(() => encoder.Transform(Durations()));
         ReadOnlyDataFrame ambiguous = [ReadOnlySeries.Create([1d], "hours"), ReadOnlySeries.Create(["A"], "hours")];
-        Assert.Throws<ArgumentException>(() => encoder.Transform(ambiguous));
-        Assert.Throws<ArgumentException>(() => plan.Fit(ambiguous));
-        Assert.Throws<ArgumentException>(() => encoder.Transform(Durations(double.NegativeInfinity)));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(ambiguous));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(ambiguous));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(Durations(double.NegativeInfinity)));
         Assert.Throws<ArgumentException>(() => encoder.Transform(Sites("A")));
         ReadOnlyDataFrame integers = [ReadOnlySeries.Create([1], "hours")];
-        Assert.Throws<ArgumentException>(() => encoder.Transform(integers));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(integers));
         ReadOnlyDataFrame codes = [ReadOnlySeries.Create([1d], "hours", categories: [1d, 2])];
-        Assert.Throws<ArgumentException>(() => plan.Fit(codes));
-        Assert.Throws<ArgumentException>(() => encoder.Transform(codes));
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(codes));
+        // The target must be there too, and hold doubles.
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(Durations(1, 2), target: Score));
+        ReadOnlyDataFrame counts = [ReadOnlySeries.Create([1d, 2], "hours"), ReadOnlySeries.Create([3, 4], "score")];
+        Assert.Throws<ArgumentException>("train", () => plan.Fit(counts, target: Score));
+        Assert.Throws<ArgumentException>("data", () => encoder.Transform(codes));
     }
 
     [Fact]

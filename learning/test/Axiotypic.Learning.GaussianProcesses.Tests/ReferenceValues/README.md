@@ -61,6 +61,6 @@ variance of the curve from the variance of a new observation.
 
 ## What this does not cover
 
-For a covariance close to singular, our library switches to higher-precision arithmetic. scikit-learn has no such
-step, so its own rounding error would hide any fault in ours. These cases stay clear of that range, and
-`ExactGaussianProcessTests` checks it against exact results.
+For a covariance close to singular, our library switches to higher-precision arithmetic. scikit-learn has no such step,
+so its own rounding error would hide any fault in ours. Some cases with the smallest noise use this step for a variance,
+but they cannot test it closely. `ExactGaussianProcessTests` checks it against exact results.

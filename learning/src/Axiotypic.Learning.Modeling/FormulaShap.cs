@@ -118,20 +118,12 @@ public static class FormulaShap
 
     private static int CheckSize(FormulaRows data, DesignSchema schema, int subsets, bool sharedBase, ShapLimits limits)
     {
-        if (limits.MaxBatchRows < 1 || limits.MaxEvaluations < 1 || limits.MaxBytes < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limits), "All limits must be positive.");
-        }
+        limits.CheckPositive(nameof(limits));
 
         var n = data.QueryCount;
         var b = data.ReferenceCount;
         var inputs = schema.Inputs.Count;
-        Int128 evaluations = n;
-        if (inputs > 0)
-        {
-            evaluations += (Int128)b * ((long)n * (subsets - 2) + (sharedBase ? 1 : n));
-        }
-
+        var evaluations = data.Evaluations(sharedBase);
         if (evaluations > limits.MaxEvaluations)
         {
             throw new NotSupportedException($"Need {evaluations} scores. The limit is {limits.MaxEvaluations}.");

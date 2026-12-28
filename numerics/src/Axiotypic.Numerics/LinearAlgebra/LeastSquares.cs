@@ -116,8 +116,10 @@ public sealed class LeastSquares
         }
     }
 
-    // The two triangular solves in refinement can each lose half the significand.
-    internal bool NeedsRidgeRefinement() => _qr.EstimateRCondition() >= (1 << 26);
+    // The two triangular solves in refinement can each lose half the significand. If the caller rounded the rows, that
+    // error grows with the square of the condition number, and no solve of the rounded rows can remove it.
+    internal bool NeedsRidgeRefinement(bool roundedRows = false) =>
+        _qr.EstimateRCondition() >= (1 << (roundedRows ? 10 : 26));
 
     /// <summary>Number of observations in the design.</summary>
     public int RowCount => _qr.RowCount;
@@ -272,17 +274,25 @@ public sealed class LeastSquares
         where TX : struct, INumberBase<TX> where TY : struct, INumberBase<TY>
     {
         SvdFactorization.ValidateTolerance(relativeTolerance);
-        var (m, n) = DenseMatrix.Shape(design);
-        CheckResponseLength(response.Length, m, nameof(response));
+        CheckResponseLength(response.Length, DenseMatrix.Shape(design).Rows, nameof(response));
 
-        var fitted = new double[m];
-        for (var i = 0; i < m; i++)
+        var values = new double[response.Length];
+        for (var i = 0; i < values.Length; i++)
         {
-            fitted[i] = DenseMatrix.Read(response[i], nameof(response));
+            values[i] = DenseMatrix.Read(response[i], nameof(response));
         }
 
         var svd = SvdFactorization.Create(design, nameof(design));
-        var rank = svd.GetRank(relativeTolerance);
+        return SolveMinimumNorm(design, svd, svd.GetRank(relativeTolerance), values);
+    }
+
+    // Solves with factors of the design that the caller can use for more than one response. The result takes ownership of the
+    // finite response and replaces it with the fitted values.
+    internal static LeastSquaresResult SolveMinimumNorm<TX>(in ReadOnlyTensorSpan<TX> design, SvdFactorization svd, int rank,
+        double[] response) where TX : struct, INumberBase<TX>
+    {
+        var (m, n) = (svd.RowCount, svd.ColumnCount);
+        var fitted = response;
         var coefficients = new double[n];
         svd.SolveWithRank(fitted, coefficients, rank);
         var residuals = new double[m];

@@ -74,7 +74,8 @@ public sealed class ThresholdSearch
         while (i > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var threshold = sorted[i - 1];
+            // Adding 0 turns -0 into 0, so the order of equal rows cannot change the sign.
+            var threshold = sorted[i - 1] + 0.0;
             if (!labels.TieIsPositive && threshold != 1)
             {
                 Record(threshold, false);

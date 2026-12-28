@@ -45,29 +45,29 @@ internal sealed class FeatureReader
     }
 
     /// <summary>Checks that a column holds vectors of numbers with a known length, and returns the length.</summary>
-    public static int CheckWidth(DataViewSchema.Column column)
+    public static int CheckWidth(DataViewSchema.Column column, string parameterName = "features")
     {
         if (column.Type is not VectorDataViewType vector)
         {
-            throw new ArgumentException($"Column '{column.Name}' has type {column.Type}. Expected a vector.", nameof(column));
+            throw new ArgumentException($"Column '{column.Name}' has type {column.Type}. Expected a vector.", parameterName);
         }
 
         if (vector.ItemType is KeyDataViewType)
         {
             throw new ArgumentException(
                 $"Column '{column.Name}' holds keys, which are categories and not quantities. Use MapKeyToVector first.",
-                nameof(column));
+                parameterName);
         }
 
         if (vector.ItemType != NumberDataViewType.Single && vector.ItemType != NumberDataViewType.Double)
         {
             throw new ArgumentException($"Column '{column.Name}' has type {column.Type}. Convert it to Single or Double first.",
-                nameof(column));
+                parameterName);
         }
 
         return vector.IsKnownSize
             ? vector.Size
-            : throw new ArgumentException($"The vectors of column '{column.Name}' have no fixed length.", nameof(column));
+            : throw new ArgumentException($"The vectors of column '{column.Name}' have no fixed length.", parameterName);
     }
 
     private Fill Vector<T>(DataViewSchema.Column column) where T : struct, INumberBase<T>

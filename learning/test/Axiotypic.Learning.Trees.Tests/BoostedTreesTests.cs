@@ -104,6 +104,14 @@ public sealed class BoostedTreesTests
         Assert.Equal(2, RegressionLoss.Huber(2).Threshold);
         Assert.Null(RegressionLoss.Squared.Threshold);
         Assert.Null(RegressionLoss.Absolute.Threshold);
+
+        // Each loss is 1.4e154² / 2. The sum of four is outside the range of a double, but their mean is not.
+        Assert.Equal(9.8e307, RegressionLoss.Huber(1.4e154).Score([1.4e154, 1.4e154, 1.4e154, 1.4e154], [0, 0, 0, 0],
+            [1, 1, 1, 1]), 1e295);
+
+        // The loss of each row is near the smallest double. A mean of equal losses is that loss.
+        double[] tiny = [.. Enumerable.Repeat(1e-161, 1000)];
+        Assert.Equal(0.5 * 1e-161 * 1e-161, RegressionLoss.Huber(1).Score(tiny, new double[1000], [.. Enumerable.Repeat(1.0, 1000)]));
         Assert.Throws<ArgumentException>(() => RegressionLoss.Huber(2).Score(y, [1, 2], weights));
         Assert.Throws<ArgumentException>(() => RegressionLoss.Huber(2).Score(y, [1, 2, double.NaN], weights));
         Assert.Throws<ArgumentException>(() => RegressionLoss.Huber(2).Score(y, predictions, [0, 0, 0]));
@@ -270,6 +278,41 @@ public sealed class BoostedTreesTests
     }
 
     [Fact]
+    public void ARowThatATreeDidNotDrawDoesNotSetTheScaleOfItsTargets()
+    {
+        // Beside the target of row 5, the squares of the others are 0 in a double. Its weight is too small to move the
+        // starting value far. A tree that did not draw it must still separate the targets of 0 from those of 1.
+        const int Rows = 40;
+        double[] y = [.. Enumerable.Range(0, Rows).Select(row => row < Rows / 2 ? 0.0 : 1)];
+        double[] weights = [.. Enumerable.Repeat(1.0, Rows)];
+        (y[5], weights[5]) = (1e200, 1e-200);
+        var plan = TreeRegressors.BoostedTrees(1, 1, tree: TreeRegressors.RegressionTree(maxLeaves: 2), rowShare: 0.5);
+        var x = Column([.. Enumerable.Range(0, Rows).Select(row => (double)row)]);
+        var without = 0;
+        for (var seed = 0UL; seed < 20; seed++)
+        {
+            var random = PhiloxStreams.Create(seed, (RandomStreamOperation)257, job: 0);
+            var (drawn, hasFar) = (0, false);
+            for (var row = 0; row < Rows; row++)
+            {
+                if (random.NextDouble() * (Rows - row) < (Rows / 2) - drawn)
+                {
+                    drawn++;
+                    hasFar |= row == 5;
+                }
+            }
+
+            if (!hasFar)
+            {
+                without++;
+                Assert.Equal(3, plan.FitWeighted(x, y, weights, new FitOptions { Seed = seed }, Token).Nodes.Length);
+            }
+        }
+
+        Assert.InRange(without, 1, 19);
+    }
+
+    [Fact]
     public void EachTreeSplitsOnlyOnItsShareOfTheColumns()
     {
         var (x, y) = MakeData(200, 6);
@@ -304,8 +347,7 @@ public sealed class BoostedTreesTests
     [Fact]
     public void ARowThatATreeDidNotDrawStillMovesWithThatTree()
     {
-        // If its prediction did not move, the next tree would correct the same error again. With all the data in
-        // one leaf the predictions of all rows must stay equal.
+        // If its prediction did not move, the next tree would correct the same error again.
         var (x, y) = MakeData(100, 2);
         var plan = TreeRegressors.BoostedTrees(200, 0.3, tree: TreeRegressors.RegressionTree(maxLeaves: 4), rowShare: 0.3);
         var model = plan.Fit(x, y, new FitOptions { Seed = 1 }, Token);

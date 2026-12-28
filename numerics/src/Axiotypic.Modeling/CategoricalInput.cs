@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Axiotypic.Numerics;
 
@@ -43,18 +44,18 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
     internal override bool UsesDefaultCoding { get; }
 
     internal override double[] Read(IReadOnlySeries data) =>
-        Snapshot(data.RequireType<T>(Name, nameof(data)).AsReadOnlySpan());
+        Snapshot(data.RequireType<T>(Name, nameof(data)).AsReadOnlySpan(), nameof(data));
 
-    internal override double ReadGroupKey(GroupIndex groups, int row)
+    internal override double ReadGroupKey(GroupIndex groups, int row, string parameter)
     {
-        var index = Levels.IndexOf(groups.KeyAt<T>(row));
-        return index >= 0 ? index : throw new ArgumentException($"Unknown level of '{Name}' at row {row}.");
+        var index = Levels.IndexOf(groups.KeyAt<T>(row, parameter));
+        return index >= 0 ? index : throw new ArgumentException($"Unknown level of '{Name}' at row {row}.", parameter);
     }
 
     internal override void CheckSaved() => SavedKeyType.Check(Name, Levels);
     internal override void Write(Utf8JsonWriter writer) => SavedKeyType.Of<T>(Name).Write(writer, this);
 
-    internal double[] Snapshot(ReadOnlySpan<T> values)
+    internal double[] Snapshot(ReadOnlySpan<T> values, [CallerArgumentExpression(nameof(values))] string? parameter = null)
     {
         var result = new double[values.Length];
         for (var i = 0; i < values.Length; i++)
@@ -68,7 +69,7 @@ public sealed class CategoricalInput<T> : DesignInput where T : notnull, IEquata
             var position = Levels.IndexOf(values[i]);
             if (position < 0)
             {
-                throw new ArgumentException($"Unknown level of '{Name}' at row {i}.", nameof(values));
+                throw new ArgumentException($"Unknown level of '{Name}' at row {i}.", parameter);
             }
 
             result[i] = position;

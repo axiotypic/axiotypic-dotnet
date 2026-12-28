@@ -11,7 +11,7 @@ internal readonly struct RidgeNormalEquations
     private const int ResidualBits = 3200;
 
     // An exact factorization takes about as long as iterative refinement at 20 groups, and three times as long at 40.
-    private const int WideBlock = 32;
+    internal const int WideBlock = 32;
 
     // Allow two factors of double.MaxValue (shifted features, then scoring
     // constants) and four factors of the input width p < 2^16.

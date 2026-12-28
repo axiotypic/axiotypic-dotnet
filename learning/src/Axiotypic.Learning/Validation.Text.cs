@@ -77,7 +77,8 @@ public static partial class Validation
         ValidationSplit split, RegressionMetric metric, BestScore best, ComparedScore compared = ComparedScore.Pooled,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => SelectBest(plans, documents, targets, split, new Scoring(metric, best, compared), options, cancellationToken);
+        => Candidates(plans, documents, targets, new Scoring(metric, best, compared), cancellationToken)
+            .Select(split, options);
 
     /// <summary>Chooses a text pipeline by the primary score, then learns its words and model on all documents.</summary>
     /// <remarks>Each fold learns its own vocabulary. The first plan wins a tie. The search requires defined
@@ -87,7 +88,8 @@ public static partial class Validation
         IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => SelectBest(plans, documents, targets, split, new Scoring(scores, classifier: false), options, cancellationToken);
+        => Candidates(plans, documents, targets, new Scoring(scores, classifier: false), cancellationToken)
+            .Select(split, options);
 
     /// <summary>Tests the choice of text pipeline on documents excluded from each search and refit.</summary>
     /// <remarks>The inner split builder receives source indices of the outer training documents in order.
@@ -100,8 +102,8 @@ public static partial class Validation
         ComparedScore compared = ComparedScore.Pooled, FitOptions? options = null,
         CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => EvaluateSelection(plans, documents, targets, outerSplit, innerSplit, new Scoring(metric, best, compared),
-            options, cancellationToken);
+        => Candidates(plans, documents, targets, new Scoring(metric, best, compared), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options);
 
     /// <summary>Tests text pipeline selection and reports every measure at both levels.</summary>
     /// <remarks>The inner split indexes the list of outer training documents. Each retained outer pipeline
@@ -112,41 +114,9 @@ public static partial class Validation
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
-        => new(EvaluateSelection(plans, documents, targets, outerSplit, innerSplit,
-            new Scoring(scores, classifier: false), options, cancellationToken));
+        => new(Candidates(plans, documents, targets, new Scoring(scores, classifier: false), cancellationToken)
+            .Evaluate(outerSplit, innerSplit, options));
 #pragma warning restore RS0026, RS0027
-
-    private static PlanSelection<FittedTextPipeline<TModel>> SelectBest<TModel>(
-        IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
-        ValidationSplit split, Scoring scoring, FitOptions? options, CancellationToken cancellationToken)
-        where TModel : ISparseRegressionModel
-    {
-        ArgumentNullException.ThrowIfNull(documents);
-        ArgumentNullException.ThrowIfNull(targets);
-        ArgumentNullException.ThrowIfNull(split);
-        var candidates = CheckSelection(plans, scoring, targets.Length, RejectTextFitWeights, cancellationToken);
-        var run = FitOptions.Resolve(options);
-        var all = CheckDocuments<TModel>(documents, targets, cancellationToken);
-        var assignments = AssignFolds(split, all.Length, run.Seed!.Value);
-        return Select(candidates, assignments, split.Folds, targets, scoring, run,
-            plan => FoldFitOf(plan, all, cancellationToken),
-            plan => plan.Fit(all, targets, run, cancellationToken), cancellationToken);
-    }
-
-    private static NestedValidationResult EvaluateSelection<TModel>(IReadOnlyList<TextRegressionPipeline<TModel>> plans,
-        IReadOnlyList<string> documents, double[] targets, ValidationSplit outerSplit,
-        Func<IReadOnlyList<int>, ValidationSplit> innerSplit, Scoring scoring, FitOptions? options,
-        CancellationToken cancellationToken)
-        where TModel : ISparseRegressionModel
-    {
-        ArgumentNullException.ThrowIfNull(outerSplit);
-        ArgumentNullException.ThrowIfNull(documents);
-        ArgumentNullException.ThrowIfNull(targets);
-        var candidates = CheckSelection(plans, scoring, targets.Length, RejectTextFitWeights, cancellationToken);
-        var all = CheckDocuments<TModel>(documents, targets, cancellationToken);
-        return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
-            plan => FoldFitOf(plan, all, cancellationToken), cancellationToken);
-    }
 
     private static void RejectTextFitWeights(object _) =>
         throw new NotSupportedException("The WordCounter step cannot fit with row weights. Use WeightUse.ScoreOnly.");
@@ -171,23 +141,7 @@ public static partial class Validation
     private static FoldFit<FittedTextPipeline<TModel>> FoldFitOf<TModel>(TextRegressionPipeline<TModel> plan,
         string[] documents, CancellationToken cancellationToken)
         where TModel : ISparseRegressionModel
-        => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
-        {
-            var training = Array.ConvertAll(trainRows, row => documents[row]);
-            measurements?.StartFit();
-            var model = plan.Fit(training, trainTargets, fitOptions, cancellationToken);
-            measurements?.StartPrediction();
-            cancellationToken.ThrowIfCancellationRequested();
-            var estimates = new double[testRows.Length];
-            model.PredictInto(Array.ConvertAll(testRows, row => documents[row]), estimates);
-            measurements?.EndPrediction();
-            if (measurements is { IncludeTraining: true })
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                measurements.TrainingPredictions = new double[training.Length];
-                model.PredictInto(training, measurements.TrainingPredictions);
-            }
-
-            return (model, estimates);
-        };
+        => FoldFitOf(rows => Array.ConvertAll(rows, row => documents[row]),
+            (_, training, targets, _, options) => plan.Fit(training, targets, options, cancellationToken),
+            (model, rows, estimates) => model.PredictInto(rows, estimates), cancellationToken);
 }

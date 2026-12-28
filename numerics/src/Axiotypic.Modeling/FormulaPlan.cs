@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using Axiotypic.Modeling.Formulas;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
@@ -74,8 +75,7 @@ internal sealed class Predictor
         _type == other._type && ReferenceEquals(_source, other._source)
         && _center == other._center && _scale == other._scale
         && _coding?.Kind == other._coding?.Kind && Equals(_coding?.Reference, other._coding?.Reference)
-        && (_levels is null ? other._levels is null
-            : other._levels is not null && _levels.Cast<object>().SequenceEqual(other._levels.Cast<object>()));
+        && Grouping.SameLevels(_levels, other._levels);
 }
 
 internal sealed record VaryingTerm(FormulaPlan Plan, Grouping Group, Covariance Covariance);
@@ -109,12 +109,7 @@ internal sealed class FormulaPlan
 
     internal FormulaPlan(FormulaTerm[] terms, string? response = null, string? offset = null, string? trials = null)
     {
-        if (trials is not null && (trials == response || trials == offset))
-        {
-            throw new ArgumentException($"Duplicate input '{trials}'.", nameof(trials));
-        }
-
-        if (offset is not null && offset == response)
+        if (offset is not null && (offset == response || offset == trials))
         {
             throw new ArgumentException($"Duplicate input '{offset}'.", nameof(offset));
         }
@@ -132,7 +127,7 @@ internal sealed class FormulaPlan
                     Check(input);
                 }
 
-                AddBlock(block, response, offset, trials);
+                AddBlock(block);
                 continue;
             }
 
@@ -227,39 +222,46 @@ internal sealed class FormulaPlan
                 throw new ArgumentException($"Conflicting declarations for '{input.Name}'.", nameof(terms));
             }
         }
+
+        void AddBlock(VaryingTerm block)
+        {
+            var name = block.Group.Name;
+            if (name == response || name == offset || name == trials)
+            {
+                throw new ArgumentException($"Duplicate input '{name}'.", nameof(terms));
+            }
+
+            var local = block.Plan;
+            foreach (var existing in _blocks.Where(b => b.Group.Name == name))
+            {
+                if (!existing.Group.Matches(block.Group))
+                {
+                    throw new ArgumentException($"Conflicting groups for '{name}'.", nameof(terms));
+                }
+
+                var other = existing.Plan;
+                if (other._intercept == local._intercept && existing.Covariance == block.Covariance &&
+                    other._inputs.Select(x => x.Name).SequenceEqual(local._inputs.Select(x => x.Name)))
+                {
+                    return;
+                }
+
+                if ((other._intercept && local._intercept) ||
+                    other._inputs.Any(input => local._inputs.Any(x => x.Name == input.Name)))
+                {
+                    throw new ArgumentException($"Overlapping varying terms for '{name}'.", nameof(terms));
+                }
+            }
+
+            _blocks.Add(block);
+        }
     }
 
-    private void AddBlock(VaryingTerm block, string? response, string? offset, string? trials)
+    /// <summary>Binds terms that hold their own series.</summary>
+    internal static RegressionSpec Bind(SeriesTerms terms, Response response, Link link, Offset? offset)
     {
-        var name = block.Group.Name;
-        if (name == response || name == offset || name == trials)
-        {
-            throw new ArgumentException($"Duplicate input '{name}'.", nameof(block));
-        }
-
-        var local = block.Plan;
-        foreach (var existing in _blocks.Where(b => b.Group.Name == name))
-        {
-            if (!existing.Group.Matches(block.Group))
-            {
-                throw new ArgumentException($"Conflicting groups for '{name}'.", nameof(block));
-            }
-
-            var other = existing.Plan;
-            if (other._intercept == local._intercept && existing.Covariance == block.Covariance &&
-                other._inputs.Select(x => x.Name).SequenceEqual(local._inputs.Select(x => x.Name)))
-            {
-                return;
-            }
-
-            if ((other._intercept && local._intercept) ||
-                other._inputs.Any(input => local._inputs.Any(x => x.Name == input.Name)))
-            {
-                throw new ArgumentException($"Overlapping varying terms for '{name}'.", nameof(block));
-            }
-        }
-
-        _blocks.Add(block);
+        var plan = new FormulaPlan(terms.Terms, response.Name, offset?.Name, (response as BinomialResponse)?.TrialsName);
+        return plan.Bind(null, response, link, offset);
     }
 
     internal RegressionSpec Bind(IReadOnlyDataFrame? frame, Response response, Link link, Offset? offset)

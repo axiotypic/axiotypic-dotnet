@@ -58,12 +58,12 @@ public sealed class FittedFeaturePlan
         return frame;
     }
 
-    private double[][] Prepare(FrameColumnIndex frame, int[]? sourceRows, ReadOnlySpan<double> destination)
+    private double[][] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
     {
         var values = new double[Features.Count][];
         for (var i = 0; i < values.Length; i++)
         {
-            values[i] = Features[i].Prepare(frame, sourceRows, destination);
+            values[i] = Features[i].Prepare(data, sourceRows, destination);
         }
 
         return values;

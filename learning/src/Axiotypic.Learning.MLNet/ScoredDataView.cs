@@ -30,6 +30,7 @@ public sealed class ScoredDataView : IDataView, IRowToRowMapper
 
     internal ScoredDataView(DataViewSchema inputSchema, IRegressionModel model, string features)
     {
+        ArgumentNullException.ThrowIfNull(inputSchema);
         ArgumentNullException.ThrowIfNull(model);
         InputSchema = inputSchema;
         _model = model;

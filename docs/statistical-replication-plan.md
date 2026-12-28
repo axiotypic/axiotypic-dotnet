@@ -1,6 +1,6 @@
 # Implementing statistical replication in Axiotypic
 
-The [API proposal](statistical-replication.md) defines the scientific question, the two synthetic cohorts and the public
+The [design](statistical-replication.md) defines the scientific question, the two synthetic cohorts and the public
 contracts. The first release lets a second analyst load one plan, check the original calculation and independently fit a
 new cohort in the other .NET language. Its result is a comparison with uncertainty, regardless of whether the two
 estimates agree.

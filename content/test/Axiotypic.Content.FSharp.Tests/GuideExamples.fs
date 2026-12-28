@@ -14,7 +14,7 @@ open Axiotypic.Numerics
 /// Takes the place of the console, so that no test depends on the one that runs it.
 type GuideConsole = { Out: TextWriter }
 
-// The later examples of the guide use the frame of the first one, and the figure of the one that saves images.
+// A later example of the guide can use the frame, the figure or the rows of an earlier one, so those are here too.
 let trial =
     DataFrame.Create(
         Series.Create([| 5; 10; 20 |], name = "Dose"),
@@ -102,23 +102,27 @@ let describeAType (Console: GuideConsole) =
         page.WriteHeading(1, "Results")
         page.Write(DoseSummary("Aspirin", 12.345, 10, 14.5))
 
-let makeATable (Console: GuideConsole) =
+let sites = [ {| Name = "North"; Patients = 12; Mean = 24.816667 |}; {| Name = "South"; Patients = 9; Mean = 19.5 |} ]
+
+let writeATable (Console: GuideConsole) =
     let sites =
         [ {| Name = "North"; Patients = 12; Mean = 24.816667 |}; {| Name = "South"; Patients = 9; Mean = 19.5 |} ]
 
     do
         use page = new ConsoleContentWriter(Console.Out)
 
-        let table =
-            TableBlock.Create(
-                page.Options,
-                sites,
-                ContentColumn("Site", _.Name),
-                ContentColumn("Patients", _.Patients),
-                ContentColumn("Mean", _.Mean)
-            )
+        page.WriteTable(
+            sites,
+            ContentColumn("Site", _.Name),
+            ContentColumn("Patients", _.Patients),
+            ContentColumn("Mean", _.Mean)
+        )
 
-        page.Write(TableBlock(table, Title = "Response by site"))
+let titleATable (Console: GuideConsole) =
+    do
+        use page = new ConsoleContentWriter(Console.Out)
+        let table = TableBlock.Create(page.Options, sites, ContentColumn("Site", _.Name), ContentColumn("Mean", _.Mean))
+        page.WriteBlock(TableBlock(table, Title = "Response by site"))
 
 let formatAType (Console: GuideConsole) =
     let formatters =

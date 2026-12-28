@@ -7,10 +7,10 @@ namespace Axiotypic.Learning;
 
 /// <summary>Learns a list of words from training documents, to give each word a column of counts.</summary>
 /// <remarks>
-/// A word is a run of letters, the accents and other marks that follow them, and decimal digits, in lower case. Anything
-/// else ends a word, so <c>don't</c> gives <c>don</c> and <c>t</c>. This does not suit languages that are written without
-/// spaces, such as Chinese and Japanese. The two ways to encode a letter such as <c>é</c> give the same word. The rule
-/// depends on neither the current culture nor the globalization mode.
+/// A word is a run of letters and decimal digits, with the accents and other marks that follow them, in lower case.
+/// Anything else ends a word, so <c>don't</c> gives <c>don</c> and <c>t</c>. This does not suit languages that are
+/// written without spaces, such as Chinese and Japanese. The two ways to encode a letter such as <c>é</c> give the same
+/// word. The rule depends on neither the current culture nor the globalization mode.
 /// </remarks>
 public sealed class WordCounter
 {

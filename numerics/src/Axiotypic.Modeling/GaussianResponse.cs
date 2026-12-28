@@ -8,9 +8,9 @@ public sealed class GaussianResponse : Response
 {
     private readonly double[] _values;
 
-    internal GaussianResponse(string name, double[] values) : base(Family.Gaussian, values.Length, name)
+    internal GaussianResponse(string name, double[] values, string parameter) : base(Family.Gaussian, values.Length, name)
     {
-        ArgumentOutOfRangeException.ThrowIfZero(values.Length, nameof(values));
+        ArgumentOutOfRangeException.ThrowIfZero(values.Length, parameter);
         _values = values;
     }
 

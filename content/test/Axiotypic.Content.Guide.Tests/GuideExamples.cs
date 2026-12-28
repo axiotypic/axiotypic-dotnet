@@ -97,18 +97,23 @@ internal sealed class GuideExamples(TextWriter output)
         page.Write(new DoseSummary("Aspirin", 12.345, 10, 14.5));
     }
 
-    public void MakeATable()
+    public void WriteATable()
     {
         (string Name, int Patients, double Mean)[] sites = [("North", 12, 24.816667), ("South", 9, 19.5)];
 
         using var page = new ConsoleContentWriter(Console.Out);
-        var table = TableBlock.Create(
-            page.Options,
+        page.WriteTable(
             sites,
             new("Site", site => site.Name),
             new("Patients", site => site.Patients),
             new("Mean", site => site.Mean));
-        page.Write(new TableBlock(table) { Title = "Response by site" });
+    }
+
+    public void TitleATable((string Name, int Patients, double Mean)[] sites)
+    {
+        using var page = new ConsoleContentWriter(Console.Out);
+        var table = TableBlock.Create(page.Options, sites, new("Site", site => site.Name), new("Mean", site => site.Mean));
+        page.WriteBlock(new TableBlock(table) { Title = "Response by site" });
     }
 
     public void FormatAType()

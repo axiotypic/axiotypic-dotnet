@@ -8,6 +8,10 @@ public readonly record struct Scale
 {
     private Scale(double divisor, bool learn) => (Value, Learn) = (divisor, learn);
     internal double Value { get; }
+
+    /// <summary>Gets the fixed divisor, which is 1 for the default. It has no meaning if the divisor is learned.</summary>
+    internal double Divisor => Value == 0 ? 1 : Value;
+
     internal bool Learn { get; }
 
     /// <summary>Divide by the training sample standard deviation.</summary>

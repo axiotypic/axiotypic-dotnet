@@ -68,7 +68,8 @@ public sealed class GuideTests
             Written(examples => examples.ShowAFigure(figure)).Replace(
                 Path.GetFullPath("figures/response-by-dose.html"), "/home/ann/figures/response-by-dose.html", StringComparison.Ordinal),
             Written(examples => examples.DescribeAType()),
-            Written(examples => examples.MakeATable()),
+            Written(examples => examples.WriteATable()),
+            Written(examples => examples.TitleATable([("North", 12, 24.816667), ("South", 9, 19.5)])),
             Written(examples => examples.FormatAType()),
             Written(examples => examples.AddToAType(trial)),
             Written(examples => examples.WriteMarkup()),

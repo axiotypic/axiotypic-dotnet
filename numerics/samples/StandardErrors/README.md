@@ -22,10 +22,13 @@ Each program fits the line once. `WithErrors` changes how the program estimates 
 The standard error estimates how much the fitted slope would vary across repeated samples.
 
 ```text
-Method       Slope   Std error  df   Lower 95%   Upper 95%
-Usual     2.260606    0.217761   8    1.758449    2.762763
-HC3       2.260606    0.279899   8    1.615158    2.906055
-Groups    2.260606    0.273099   4    1.502361    3.018851
+Method    Slope  Std. error  df  Lower 95%  Upper 95%
+------  -------  ----------  --  ---------  ---------
+Usual   2.26061    0.217761   8    1.75845    2.76276
+HC3     2.26061    0.279899   8    1.61516    2.90605
+Groups  2.26061    0.273099   4    1.50236    3.01885
+
+Some numbers are rounded to 6 significant digits or to a whole number.
 ```
 
 - **Usual** assumes independent errors with the same variance for every student.

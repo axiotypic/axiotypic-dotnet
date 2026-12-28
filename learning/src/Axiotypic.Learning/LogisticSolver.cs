@@ -102,6 +102,14 @@ internal sealed class LogisticSolver
         var bound = SolveIntercept(point);
         while (!(bound <= settings.Tolerance))
         {
+            if (!double.IsFinite(gradientTolerance))
+            {
+                // Weights that differ by hundreds of orders of magnitude can leave a column with no scale.
+                throw new InvalidOperationException(
+                    "The logistic fit cannot scale a feature. Put the features and the weights on closer scales, or try a larger " +
+                    "penalty.");
+            }
+
             var previous = bound;
             var converged = false;
             if (iterations < settings.MaxIterations)
@@ -145,7 +153,19 @@ internal sealed class LogisticSolver
         }
 
         var slopes = new double[_columns];
-        TensorPrimitives.Multiply(point.AsSpan(0, _columns), _design.Factors, slopes);
+        for (var j = 0; j < _columns; j++)
+        {
+            // The factor of a column can overflow if the penalty and the values are tiny. A slope of zero stays zero.
+            slopes[j] = point[j] == 0 ? 0 : point[j] * _design.Factors[j];
+        }
+
+        if (!TensorPrimitives.IsFiniteAll<double>(slopes))
+        {
+            throw new InvalidOperationException(
+                "A slope of the logistic fit is too large for a double. Put the features on one scale, or try a larger " +
+                "penalty.");
+        }
+
         return new LogisticClassificationModel(point[^1] * _interceptFactor, _design.Centers, slopes, settings.LabelRule,
             settings.Penalty, iterations, bound);
     }

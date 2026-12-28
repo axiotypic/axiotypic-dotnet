@@ -13,31 +13,15 @@ public sealed class PoissonSeries
     internal PoissonSeries(Func<PoissonResponse> read) => _read = read;
 
     /// <summary>Snapshots the counts, design and optional log offsets.</summary>
-    /// <remarks>
-    /// The model has an intercept only if the terms include <see cref="SeriesFormula.Intercept"/>. R and Patsy add one to
-    /// <c>y ~ x</c>, so write that model as <c>Intercept + x</c>.
-    /// Without an intercept, each category needs a chosen <see cref="Coding"/>, unless one category uses
-    /// <see cref="Coding.Indicators"/> to estimate every level. Treatment coding then fixes the reference level at zero,
-    /// and sum coding makes the level effects add to zero.
-    /// </remarks>
-    /// <exception cref="ArgumentException">
-    /// The terms are not valid together, or there is no intercept and a category has no chosen coding.
-    /// </exception>
+    /// <inheritdoc cref="GaussianSeries.On(SeriesTerms, Link, Offset?)" path="/remarks|/exception"/>
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Log, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
-        return new FormulaPlan(terms.Terms).Bind(null, _read(), link, offset);
+        return FormulaPlan.Bind(terms, _read(), link, offset);
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>
-    /// <remarks>
-    /// This is <c>y ~ 0 + x</c> in R and Patsy. For their <c>y ~ x</c>, add <see cref="SeriesFormula.Intercept"/>.
-    /// Use this for a numeric series. A categorical series is an error here, because it has no intercept and no chosen
-    /// coding. Add <see cref="SeriesFormula.Intercept"/>, or choose a coding with
-    /// <see cref="SeriesFormula.Categorical{T}"/>. To add an offset, wrap the series in
-    /// <see cref="SeriesFormula.Effect{T}"/>.
-    /// </remarks>
-    /// <exception cref="ArgumentException">The series is categorical, or it is not numeric.</exception>
+    /// <inheritdoc cref="GaussianSeries.On{T}(IReadOnlySeries{T})" path="/remarks|/exception"/>
     public RegressionSpec On<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T> =>
         On(SeriesFormula.Effect(series));
 }

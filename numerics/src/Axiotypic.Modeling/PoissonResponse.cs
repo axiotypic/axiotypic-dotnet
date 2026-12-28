@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics;
+
 namespace Axiotypic.Modeling;
 
 /// <summary>Owned non-negative event counts with an independent missing-value mask.</summary>
@@ -27,7 +29,7 @@ public sealed class PoissonResponse : Response
         }
 
         var y = Counts[row];
-        return y < 32 ? SmallLogFactorial(y) : y * (Math.Log(y) - 1) - LargeSaturated(y);
+        return y < 2 ? 0 : (y * (Math.Log(y) - 1)) - Saturated(y);
     }
 
     /// <summary>Returns the row log likelihood at the observed count, including the limit at zero.</summary>
@@ -35,32 +37,10 @@ public sealed class PoissonResponse : Response
     {
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, Count);
-        var y = (double)Counts[row];
-        if (Missing[row])
-        {
-            return double.NaN;
-        }
-
-        return y >= 32 ? LargeSaturated(y)
-            : y == 0 ? 0 : y * (Math.Log(y) - 1) - SmallLogFactorial((int)y);
+        return Missing[row] ? double.NaN : Saturated(Counts[row]);
     }
 
-    private static double SmallLogFactorial(int count)
-    {
-        var value = 0.0;
-        for (var j = 2; j <= count; j++)
-        {
-            value += Math.Log(j);
-        }
-
-        return value;
-    }
-
-    private static double LargeSaturated(double y)
-    {
-        // Cancel the leading terms of Stirling's expansion algebraically for large y.
-        var q = 1 / (y * y);
-        var correction = (1.0 / 12 - q * (1.0 / 360 - q * (1.0 / 1260 - q / 1680))) / y;
-        return -0.5 * Math.Log(2 * Math.PI * y) - correction;
-    }
+    // This is y log(y) - y - log(y!). Its large terms cancel, so use the small terms that Stirling's formula leaves.
+    private static double Saturated(double y) =>
+        y == 0 ? 0 : (-0.5 * Math.Log(2 * Math.PI * y)) - GammaFunctions.StirlingError(y);
 }

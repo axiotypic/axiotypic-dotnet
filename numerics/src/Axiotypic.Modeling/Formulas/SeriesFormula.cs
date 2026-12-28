@@ -17,7 +17,7 @@ public static class SeriesFormula
         Covariance covariance = Covariance.Unstructured, T[]? levels = null) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(terms);
-        var grouping = Grouping.Create(Name(group), group, levels);
+        var grouping = Grouping.Create(DesignMatrixBuilder.SeriesName(group), group, levels);
         return new SeriesTerms([FormulaTerm.Varying(terms.Terms, grouping, covariance)]);
     }
 
@@ -58,11 +58,11 @@ public static class SeriesFormula
 
     /// <summary>Declares a numeric predictor, optionally centering and scaling it at binding time.</summary>
     public static SeriesEffect Continuous<T>(IReadOnlySeries<T> series, Center center = default, Scale scale = default)
-        where T : struct, INumberBase<T> => new(Predictor.Continuous(Name(series), series, center, scale));
+        where T : struct, INumberBase<T> => new(Predictor.Continuous(DesignMatrixBuilder.SeriesName(series), series, center, scale));
 
     /// <summary>Uses the original category metadata or a copy of the supplied levels.</summary>
     public static SeriesEffect Categorical<T>(IReadOnlySeries<T> series, Coding? coding = null, T[]? levels = null)
-        where T : notnull, IEquatable<T> => new(Predictor.Categorical(Name(series), series, coding, levels));
+        where T : notnull, IEquatable<T> => new(Predictor.Categorical(DesignMatrixBuilder.SeriesName(series), series, coding, levels));
 
     /// <summary>Infers a factor from category metadata, otherwise a continuous effect from numeric values.</summary>
     public static SeriesEffect Effect<T>(IReadOnlySeries<T> series) where T : notnull, IEquatable<T>
@@ -106,7 +106,7 @@ public static class SeriesFormula
             IReadOnlySeries<NaFloat<Half>> values => Continuous(values),
             IReadOnlySeries<NaFloat<float>> values => Continuous(values),
             IReadOnlySeries<NaFloat<double>> values => Continuous(values),
-            _ => throw new ArgumentException($"Specify levels for '{Name(series)}' or declare a numeric effect.", nameof(series)),
+            _ => throw new ArgumentException($"Specify levels for '{DesignMatrixBuilder.SeriesName(series)}' or declare a numeric effect.", nameof(series)),
         };
     }
 
@@ -185,11 +185,5 @@ public static class SeriesFormula
 
         /// <summary>Includes a predictor before the supplied terms.</summary>
         public static SeriesTerms operator +(IReadOnlySeries<T> left, SeriesTerms right) => Effect(left) + right;
-    }
-
-    private static string Name(IReadOnlySeries series)
-    {
-        ArgumentNullException.ThrowIfNull(series);
-        return series.Name ?? throw new ArgumentException("Supply a named predictor series.", nameof(series));
     }
 }

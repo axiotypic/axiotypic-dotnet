@@ -384,19 +384,17 @@ Mean 12.35, 90% interval 10.00 to 14.50.
 
 ## Make a table from your own rows
 
-`TableBlock.Create` makes a table from any list. Each column has a heading and a function that gives its value:
+`WriteTable` writes a table from any list. Each column has a heading and a function that gives its value:
 
 ```csharp
 (string Name, int Patients, double Mean)[] sites = [("North", 12, 24.816667), ("South", 9, 19.5)];
 
 using var page = new ConsoleContentWriter(Console.Out);
-var table = TableBlock.Create(
-    page.Options,
+page.WriteTable(
     sites,
     new("Site", site => site.Name),
     new("Patients", site => site.Patients),
     new("Mean", site => site.Mean));
-page.Write(new TableBlock(table) { Title = "Response by site" });
 ```
 
 ```fsharp
@@ -406,25 +404,46 @@ let sites =
 do
     use page = new ConsoleContentWriter(Console.Out)
 
-    let table =
-        TableBlock.Create(
-            page.Options,
-            sites,
-            ContentColumn("Site", _.Name),
-            ContentColumn("Patients", _.Patients),
-            ContentColumn("Mean", _.Mean)
-        )
+    page.WriteTable(
+        sites,
+        ContentColumn("Site", _.Name),
+        ContentColumn("Patients", _.Patients),
+        ContentColumn("Mean", _.Mean)
+    )
+```
 
-    page.Write(TableBlock(table, Title = "Response by site"))
+```text
+Site   Patients     Mean
+-----  --------  -------
+North        12  24.8167
+South         9     19.5
+
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+For a title or notes, or to put a table in the content of [your own type](#describe-your-own-type), make the block first.
+`TableBlock.Create` takes the options, because the table shows its numbers in their culture:
+
+```csharp
+using var page = new ConsoleContentWriter(Console.Out);
+var table = TableBlock.Create(page.Options, sites, new("Site", site => site.Name), new("Mean", site => site.Mean));
+page.WriteBlock(new TableBlock(table) { Title = "Response by site" });
+```
+
+```fsharp
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    let table = TableBlock.Create(page.Options, sites, ContentColumn("Site", _.Name), ContentColumn("Mean", _.Mean))
+    page.WriteBlock(TableBlock(table, Title = "Response by site"))
 ```
 
 ```text
 Response by site
 
-Site   Patients     Mean
------  --------  -------
-North        12  24.8167
-South         9     19.5
+Site      Mean
+-----  -------
+North  24.8167
+South     19.5
 
 Some numbers are rounded to 6 significant digits or to a whole number.
 ```

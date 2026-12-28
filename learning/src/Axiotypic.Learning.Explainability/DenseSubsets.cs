@@ -21,14 +21,14 @@ internal sealed class DenseSubsets(ShapPredictor predictor, int[] bits, int batc
         {
             token.ThrowIfCancellationRequested();
             var length = Math.Min(count - first, _scores.Length);
-            for (var row = 0; row < length; row++)
+            // All omitted columns come from the same reference row, including any actual missing values.
+            var mixed = _features.AsSpan(0, length * bits.Length);
+            MixedRows.Copy(reference, first, length, bits.Length, mixed);
+            for (var column = 0; column < bits.Length; column++)
             {
-                for (var column = 0; column < bits.Length; column++)
+                if ((mask & bits[column]) != 0)
                 {
-                    // All omitted columns come from the same reference row, including any actual missing values.
-                    _features[row * bits.Length + column] = (mask & bits[column]) == 0
-                        ? reference[first + row, column]
-                        : rows[query, column];
+                    MixedRows.SetColumn(mixed, bits.Length, column, rows[query, column]);
                 }
             }
 
