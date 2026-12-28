@@ -110,6 +110,12 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Group is { } group)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (grouped bars, series {group.Index + 1} of {group.Count}), {Count(count, "bar")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Source is ResidualSource)
             {
                 return string.Create(CultureInfo.InvariantCulture,

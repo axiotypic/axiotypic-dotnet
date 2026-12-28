@@ -110,6 +110,9 @@ module Mark =
     /// A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Layer when 'T: not null and 'Y: not null
 
+    /// Draws a bar for each complete category and height pair, retaining declared levels across gaps.
+    val barsColumns: categories: Column<'T> -> heights: Column<'Y> -> Layer when 'T: not null and 'Y: not null
+
     /// Draws a vertical rule.
     val ruleX: value: 'T -> Layer when 'T: not null
 

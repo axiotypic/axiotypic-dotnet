@@ -38,6 +38,14 @@ public sealed class PlotSampleTests
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
 
     [Fact]
+    public Task GroupedBars() =>
+        CheckBothAsync(
+            "GroupedBars",
+            Gallery.groupedBars(),
+            "Orders by shift",
+            "Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.");
+
+    [Fact]
     public Task StepLine() =>
         CheckBothAsync(
             "StepLine",
