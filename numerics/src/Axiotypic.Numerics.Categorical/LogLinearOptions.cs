@@ -27,7 +27,7 @@ public sealed record LogLinearOptions
         ArgumentNullException.ThrowIfNull(Counts);
         ArgumentNullException.ThrowIfNull(Coding);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxWorkspaceBytes);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Counts.MaxIterations);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(Counts.MaxIterations, nameof(Counts.MaxIterations));
         if (Counts.Tolerance is not (> 0 and < 1))
             throw new ArgumentOutOfRangeException(nameof(Counts.Tolerance));
         if (Counts.RankTolerance is not (null or (> 0 and < 1)))
