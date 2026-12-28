@@ -42,24 +42,22 @@ Each case below expands into one or more test methods. For example, `C09_Fit_Pre
 Attach test IDs to each assertion, failure case and worked display. In the issue, set tolerances before testing the
 implementation.
 
-```json
-{
-  "caseId": "C09",
-  "source": "Christensen 3e, Example 3.2.4",
-  "inputStatus": "requires review",
-  "profile": "rollover, ejection, severity, last axis fastest",
-  "checks": { "cells": 8, "total": 820, "rank": 7, "residualDf": 1 },
-  "sampling": "independent Poisson, then fixed AB",
-  "reference": "margin equations and an independent grouped-logit fit",
-  "provenance": { "license": null, "inputSha256": null, "reviewer": null },
-  "tolerancePolicy": "reference precision plus prespecified solver budget",
-  "tier": "fast"
-}
-```
+Use the test-only `CaseManifest` and `ReferenceResult` in the owning Regression suite for the first synthetic table.
+Keep dense input, a second keyed reading and exact reference quantities independently checkable. Compare the axes,
+ordered levels, support, cell keys, counts, fixed denominators and event before fitting. A changed reading must fail
+before any floating-point comparison.
 
-This incomplete example illustrates the proposed format. Fail the fixture check if the required provenance is missing.
-Add software version, run command, seeds, reference precision and uncertainty, stable input locator, event definition,
-expected failure and the actual comparison result when recording evidence.
+For C09 record only the source and verification protocol until the data decision permits a fixture. Use Christensen,
+third edition, Example 3.2.4, with rollover, ejection and severity in that order. Severity varies fastest, with severe
+last. Review all eight measurements and the four AB totals independently, including the source labels and units. Verify
+the total of 820, rank seven, one residual degree of freedom and all pair margins. Use separate independent Poisson and
+fixed-AB checks. Compare the fitted counts, probabilities, likelihood constants and deviance with an independent margin
+solve and grouped fit. The [first milestone](categorical-models-plan.md#first-milestone) gives the rounded comparisons.
+
+Require a source version, rights decision, retrieval date, transformations, checksum for any copied file, a separate
+reviewer for typed data and an independently derived result. Record the deterministic procedure or random seed,
+reference precision, uncertainty, tolerances and expected failure behavior. Reject incomplete provenance. Never
+substitute a synthetic result for C09.
 
 | Output | Proposed check before merge |
 | --- | --- |

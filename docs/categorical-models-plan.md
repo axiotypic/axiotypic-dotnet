@@ -47,13 +47,13 @@ and two to four for a medium task.
 2. **T1.** Accept a complete indexed table. Let A denote rollover, B ejection, C severity, with C varying fastest and
    severe last. Check N = 820 and AB totals 500, 49, 172, 99. Use opaque axis identities internally so multicharacter
    labels cannot be parsed as products.
-3. **T2.** Expand `[AB][AC][BC]` into an intercept, three main effects and three pairs. Verify eight active cells, seven
-   independent columns, estimable effects and a reversible map to original cell order. For fixed AB totals require [AB].
-   A request to remove the required margin fails.
-4. **T3.** Use the existing Poisson fit and verify fitted counts (350.488829, 149.511171, 25.511171, 23.488829,
-   59.511171, 112.488829, 19.488829, 79.511171). Compare all three pair margins, G² .04332602889 and X² .04322558220 on
-   one residual df. Independently solve the scalar no-three-way-interaction equation over the feasible interval, fixing
-   all pair margins.
+3. **T2.** Expand `[AB][AC][BC]` symbolically into an intercept, three main effects and three pairs. Return coding,
+   ordering and column recipes. Protect the full AB margin when fixing its totals.
+4. **T3.** Check eight active cells, rank seven, estimability and reversible aliases using `DesignRank.Find`. Use the
+   recorded Poisson fit. Compare the means (350.488829, 149.511171, 25.511171, 23.488829, 59.511171, 112.488829,
+   19.488829, 79.511171), all three pair margins, G² .04332602889 and X² .04322558220 on one residual df. Solve the
+   scalar no-three-way-interaction equation independently.
+
 5. **Independent consumer.** Fit a grouped binomial with intercept, A and B to the four profiles. Compare each severe
    probability to the normalized pair of Poisson fitted counts and check equal G². Change the coding, reorder axes,
    inject an impossible positive cell and try a separated table. A successful first preview exposes no routine
@@ -65,17 +65,18 @@ binary limit of the nominal model.
 
 ## Packages and dependencies
 
-Propose **one new package**, `Axiotypic.Numerics.Categorical`, in the Numerics family. It holds table-specific
-inference, graph, exact and correspondence operations. A dedicated package limits the effect on existing consumers.
-Review this boundary before adding the project. A smaller initial packaging option is a subnamespace of Regression with
-the same dependency direction and a single implementation. Decide the assembly before publishing any type.
+The [contract decision](https://github.com/axiotypic/axiotypic-dotnet/issues/1037) defines one new library,
+`Axiotypic.Numerics.Categorical`. Keep it unpublished until the package review. The [decision
+record](https://github.com/axiotypic/axiotypic-dotnet/pull/1097) explains the package graph, binary compatibility,
+support certificates and two language consumers. Existing Modeling and Regression consumers must retain their dependency
+graphs.
 
 | Scope | Location and responsibility | Dependencies and existing work |
 | --- | --- | --- |
-| NUM | `numerics/src/Axiotypic.Numerics`. Count laws, small rectangular tests, linear algebra and internal feasibility kernels | Use distributions, log gamma, statistics, SVD and existing optimization. No Modeling reference. Share a kernel across assemblies only through a reviewed contract. Keep an internal solver in CAT if it has one consumer. |
-| MOD | `numerics/src/Axiotypic.Modeling`. Immutable axes, sampling and support, generator hierarchy, reusable designs and neutral specifications | Already consumes Numerics. Reuse Response, Offset, design schema and contrast semantics. Place solver options and outcomes in their fitting library. |
+| NUM | `numerics/src/Axiotypic.Numerics`. Count laws, small rectangular tests and general numerical kernels | Reuse distributions, statistics, SVD and optimization. Leave table feasibility internal to CAT. |
+| MOD | `Axiotypic.Modeling.Tables` in `numerics/src/Axiotypic.Modeling`. Immutable cells, sampling, support, generators and symbolic expansion | Keep the Modeling reference to Numerics. Produce coding and column recipes. No reference to Regression. |
 | REG | `numerics/src/Axiotypic.Numerics.Regression`. Canonical fits, weighted projection, additional GLMs and binary tools | Consumes Modeling, Numerics and Content. Use shared generalized least squares (GLS) for known covariance. Leave `CountSolver` internal. |
-| CAT | Proposed `numerics/src/Axiotypic.Numerics.Categorical`. All operations needing table structure, plus nominal, ordinal and retrospective fitting | Direct references to Modeling, Numerics and Regression. Use public APIs. Keep the three existing packages independent of CAT. A consumer can reference CAT and Plot.  |
+| CAT | `numerics/src/Axiotypic.Numerics.Categorical`. Rank, numerical basis, table inference, support and joint category fits | Depend directly on Modeling, Numerics and Regression. Leave Plot and Bayesian in consumers. Keep the existing packages independent of CAT. |
 | BAY | `bayesian/src/Axiotypic.Bayesian` and its F# companion. Priors, expressions, integration and diagnostics | Retain Modeling, Numerics and GaussianProcesses. No runtime reference to CAT or Regression. Use independent consumers for cross-engine checks. Share link definitions only where a neutral representation is useful. |
 | PLOT | `plot/src/Axiotypic.Plot` and consumer examples | Keep statistical fitting outside Plot. Pass coordinates, labels and reference lines. Reuse Axiotypic.Bayesian.Plot in consumers and keep Raster optional. For directed examples only, Axiotypic.Causal.Plot can show standardized effects. |
 | VAL | Owning family’s `test/<Project>.Tests`, `.FSharp.Tests`, `ReferenceValues/`, samples and `test/PackageConsumers` | Place ordinary tests with the owning library. Add C# and F# CAT tests. Put cross-engine consumers in a separate test or sample project. Keep external reference generators outside the test runtime. |
@@ -84,18 +85,20 @@ the same dependency direction and a single implementation. Decide the assembly b
 **Compatibility decisions.** Follow [the Family decision](https://github.com/axiotypic/axiotypic-dotnet/issues/49) and
 the [statistical modeling plan](statistical-modelling-plan.md). Preserve `Family`, `Link`, `RegressionSpec`, existing
 `FitResult<T>` behavior and the pairwise semantics of `SeriesFormula.Interaction` and `DesignMatrixBuilder.Interaction`.
-Do not reuse a saved tag or silently change its meaning. New objects can initially be in-memory only. Add serialization
+Do not reuse a saved tag or silently change its meaning. New table objects stay in memory. Add serialization
 only under a separate versioned design with old-file readers, unsupported-tag tests, explicit training-row availability
 and cross-language round trips. Use the current plan namespace `Axiotypic.Modeling.Plans`. Keep [the existing
 replication example](https://github.com/axiotypic/axiotypic-dotnet/issues/491) stable.
 
-**Third-party decisions.** No new runtime dependency is assumed. Use public dense factorization and L-BFGS or bounded
-L-BFGS where appropriate. Validate gradients by independent differences. Support analysis needs linear programming (LP).
-At A0 compare a small managed feasibility implementation against a separately reviewed library for numerical
-certificates, license, deployment, deterministic behavior, trimming, native dependencies and maintenance. Require an
-explicit decision before introducing a package. Keep any version in `Directory.Packages.props`. No dependency on
-unpublished automatic differentiation, the Causal adapters in the numerical core, a classifier, R, Python or a server.
-Learning’s penalized classifier can acquire a prediction adapter later. It has a different objective.
+**Solver and resource decisions.** Begin with bounded managed feasibility in Categorical. Use HiGHS only as an optional
+independent reference. A native adapter, new runtime package or saved table format requires a separate decision. Test
+primal witnesses and dual exclusions independently. An uncertain sign yields `Indeterminate`. Neither an integer search
+nor a very small fitted value proves a forced zero.
+
+Use checked arithmetic and explicit per-operation budgets. Default to 1,048,576 dense cells, 4,096 terms, 1,024
+candidate columns and 256 MiB of estimated simultaneous buffers. Check these before expansion and allocation. Include
+rank work and the unreduced design. Test each limit at and around its boundary. Treat the limits as starting values for
+measurement. Do not claim a supported capacity from them.
 
 **Current implementation anchors.** Read [design and coding](../numerics/src/Axiotypic.Modeling/README.md), [model
 reduction](../numerics/src/Axiotypic.Modeling/RegressionSpec.cs), [count
@@ -106,29 +109,38 @@ graph](../bayesian/src/Axiotypic.Bayesian/README.md), [linear algebra](../numeri
 
 ## Proposed API contracts
 
-Names below are design sketches. Public members need review against existing spelling, error conventions, API baselines
-and the F# call sites. A single fit has one declared experiment, one active support and one reference frame for
-predictions. Keep the familiar static-entry style for C# and expose the same operations directly to F#.
+Use the accepted names below to avoid collisions with Plot, Learning, Bayesian, Causal and Modeling. The signatures are
+sketches for new members. Exercise stable named parameters and overload selection from both languages before fixing a
+baseline. The examples assume ordered `TableAxis` values, `long` counts and a caller token.
+
+`LogLinearOptions.Counts` carries the existing `CountFitOptions`. In Categorical, read
+`RecordedFit<PoissonFit>.Result.Value` and `Record`. Preserve missing data, rank deficiency, separation and
+nonconvergence. Treat an empty union as a contract error. Expose `Regular`, `Extended` and `Failure` through a separate
+`TableFitResult`. Only an explicit policy may request extension. Keep margins-only results separate.
 
 ### Regular table fit in C#
 
 ```csharp
 // Counts are ordered by rollover, ejection, severity. Severity varies fastest.
 var table = CountTable.Create(new[] { rollover, ejection, severity }, counts);
-var model = Generators.Maximal(
-    Term.Of(rollover, ejection),
-    Term.Of(rollover, severity),
-    Term.Of(ejection, severity));
+var model = GeneratorSet.Maximal(
+    Generator.Of(rollover, ejection),
+    Generator.Of(rollover, severity),
+    Generator.Of(ejection, severity));
 var plan = SamplingPlan.FixedBy(rollover, ejection);
 var spec = LogLinearSpec.Create(table, model, plan);
-TableFitResult result = LogLinear.Fit(spec, FitOptions.Irls);
+var options = new LogLinearOptions { Counts = new CountFitOptions { RankTolerance = 1e-13 } };
+TableFitResult result = LogLinear.Fit(spec, options, cancellationToken);
 if (result is TableFitResult.Regular ok)
 {
     TableFit fit = ok.Fit;
     var severe = fit.ConditionalProbabilities(severity);
     var inference = SamplingInference.From(fit);
-    var smaller = spec.Reduce(Term.Of(ejection, severity));
-    var test = ModelComparison.Nested(smaller, fit, NestedStatistic.Pearson);
+    var smaller = spec.Reduce(Generator.Of(ejection, severity));
+    if (LogLinear.Fit(smaller, options, cancellationToken) is TableFitResult.Regular reduced)
+    {
+        var test = TableComparison.Nested(reduced.Fit, fit, NestedStatistic.Pearson);
+    }
 }
 ```
 
@@ -137,13 +149,14 @@ if (result is TableFitResult.Regular ok)
 ```fsharp
 let table = CountTable.Create([| rollover; ejection; severity |], counts)
 let terms =
-    Generators.Maximal(
-        Term.Of(rollover, ejection),
-        Term.Of(rollover, severity),
-        Term.Of(ejection, severity))
+    GeneratorSet.Maximal(
+        Generator.Of(rollover, ejection),
+        Generator.Of(rollover, severity),
+        Generator.Of(ejection, severity))
 let plan = SamplingPlan.FixedBy(rollover, ejection)
 let spec = LogLinearSpec.Create(table, terms, plan)
-let result = LogLinear.Fit(spec, FitOptions.Irls)
+let options = LogLinearOptions(Counts = CountFitOptions(RankTolerance = Nullable 1e-13))
+let result = LogLinear.Fit(spec, options, cancellationToken)
 match result with
 | :? TableFitResult.Regular as ok ->
     Ok (ok.Fit.ConditionalProbabilities(severity))
@@ -158,21 +171,22 @@ improves ergonomics, especially Bayesian expressions. Keep one numerical impleme
 
 ```csharp
 // In Modeling. Factories validate dimensions, levels, support and sampling.
-CountTable CountTable.Create(Axis[] axes, int[] counts, CellMask? support = null)
-CountTable CountTable.Project(params Axis[] kept)
-SamplingPlan SamplingPlan.FixedBy(params Axis[] axes)
-LogLinearSpec LogLinearSpec.Create(CountTable table, Generators terms,
+CountTable CountTable.Create(TableAxis[] axes, long[] counts, CellMask? support = null)
+CountTable CountTable.Project(params TableAxis[] kept)
+SamplingPlan SamplingPlan.FixedBy(params TableAxis[] axes)
+LogLinearSpec LogLinearSpec.Create(CountTable table, GeneratorSet terms,
     SamplingPlan sampling, Offset? offset = null)
 LogLinearSpec LogLinearSpec.Reduce(Term term)
-CompiledTable LogLinearSpec.Compile(CodingOptions coding)
+// Returns column recipes and cell mappings. Numerical rank belongs to the fitter.
+TableDesign LogLinearSpec.Compile(CodingOptions coding)
 
 // In Categorical. Margins and observations have distinct result contracts.
-TableFitResult LogLinear.Fit(LogLinearSpec spec, FitOptions options)
+TableFitResult LogLinear.Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken)
 MarginFitResult Ipf.Fit(MarginProblem margins, IpfOptions options)
 SupportResult SupportAnalysis.Find(SufficientStatistics input, SolveBudget budget)
-TestResult ModelComparison.Nested(LogLinearSpec reduced, TableFit full,
+TestResult TableComparison.Nested(TableFit reduced, TableFit full,
     NestedStatistic statistic)
-CategoryResult MultinomialLogit.Fit(CategoricalResponseSpec spec, FitOptions options)
+CategoryResult MultinomialLogit.Fit(CategoricalResponseSpec spec, CategoryFitOptions options)
 CategoryResult CumulativeLogit.Fit(CategoricalResponseSpec spec, OrdinalConstraints rules)
 SearchResult Selection.Stepwise(LogLinearSpec start, SelectionRules rules)
 ExactResult ExactConditional.Compare(ConditionalProblem reduced,
@@ -180,13 +194,13 @@ ExactResult ExactConditional.Compare(ConditionalProblem reduced,
 MapResult CorrespondenceAnalysis.Fit(CountTable table, MapOptions options)
 
 // In Regression. The extended spec carries link, offset, weights and variance law.
-GlmResult Glm.Fit(GlmSpec spec, Dispersion dispersion)
+ExtendedGlmResult Glm.Fit(GlmSpec spec, Dispersion dispersion)
 ConfidenceSet InverseResponse.Fieller(LinearEstimatePair estimates,
     double targetOnLinkScale, double criticalValue, DoseTransform transform)
 
 // In Bayesian. Probability anchors and observations are separate inputs.
 ProfileProbabilityPrior ProfileProbabilityPrior.Create(DesignMatrix anchors,
-    Beta[] probabilities)
+    BetaDistribution[] probabilities)
 // Link evidence uses the shared contract proposed in issue 822.
 // Its public signature is deliberately left to that task.
 ```
@@ -273,9 +287,9 @@ issue numbers identify shared inputs.
 
 ## Phase 0
 
-**[Agree on contracts and reference data](https://github.com/axiotypic/axiotypic-dotnet/issues/1025)**
+**[Apply the contracts and establish reference data](https://github.com/axiotypic/axiotypic-dotnet/issues/1025)**
 
-Approve the additive design and establish test ownership before exposing types. Keep access to a particular dataset off
+Apply the contract decision and establish test ownership before exposing types. Keep access to a particular dataset off
 the critical path for numerical development.
 
 | Task | Scope and size | Needs | Worked checks |
@@ -287,22 +301,26 @@ the critical path for numerical development.
 
 [S13-A0](https://github.com/axiotypic/axiotypic-dotnet/issues/1037) · Decision record and two consumer sketches
 
-Agree where cells, distributions, new fit results and errors live. Review additive public names, LP options, binary
-compatibility, memory ceilings and supported sampling plans. Treat extending persistence as a separate decision.
-
-Compile C# and F# consumers against current namespaces. Preserve working callers and verify saved files and unknown-tag
-failure. Record any existing incompatibility separately.
+Use Modeling for symbolic table definitions and Categorical for rank and inference. Preserve response and fit
+hierarchies, schema identity, named parameters and saved tags. Compile immediate predecessor consumers in C# and F#,
+test the unchanged binaries against the replacement package graph, then rebuild. Record pre-existing migration
+exceptions separately.
 
 ### A1 Establish categorical reference cases
 
 [S13-A1](https://github.com/axiotypic/axiotypic-dotnet/issues/1038) · CaseManifest and ReferenceResult in tests
 
-Specify source coordinates, permissions, transformations, cell order, totals, algorithms, seeds, reference uncertainty
-and per-output tolerances. Assemble one independent synthetic example and a restricted list for book verification. Add
-each subsequent dataset with its owning task.
+Keep CaseManifest and ReferenceResult in the owning Regression tests. Use an original eight-cell table with unequal
+profile totals, a separately keyed reading and independently derived fitted means. Pin axis and event order, support,
+sampling, transformations, provenance, deterministic algorithm or seed, uncertainty and per-output tolerances. Keep C09
+in a separate source checklist until source and measurement review permit a fixture.
 
 A second reading detects a swapped level, transcription error and a changed denominator. The public suite runs offline
 and contains no dependency on the book.
+
+Check all cells, exact margins, denominators, ranks, residual degrees of freedom and rational identities. Require
+absolute error at most 10⁻¹⁰ + 10⁻⁸ times the reference magnitude plus documented rounding error and maximum scaled
+margin error at most 10⁻⁹. Reject incomplete provenance and interchange of synthetic and book evidence.
 
 **Phase 0 acceptance.** A reviewed example manifest, a synthetic fixture, a baseline consumer and an explicit decision
 on packages, solver and persistence scope.
@@ -323,45 +341,57 @@ totals and rank before writing another solver.
 
 ### T1 Represent a labeled count table
 
-[S13-T1](https://github.com/axiotypic/axiotypic-dotnet/issues/1039) · Axis, CountTable.Create, CountTable.FromFrame,
-Margin, Project, Reorder, SamplingPlan
+[S13-T1](https://github.com/axiotypic/axiotypic-dotnet/issues/1039) · TableAxis, CountTable.Create,
+CountTable.FromFrame, Margin, Project, Reorder, SamplingPlan
 
-Keep ordered axes and levels, checked shape, counts, offsets, support bitmap and original indices. Use checked 64-bit
-aggregation and checked conversion to existing count APIs. Distinguish omitted data, possible zeros, impossible cells
-and empty fixed strata.
+Place immutable axes, sampling and support in Axiotypic.Modeling.Tables in the existing Modeling assembly. Copy long
+counts in last-axis-fastest order, retain original indices and use checked 64-bit products and aggregation. Separate raw
+observations from keyed cells. Distinguish missing inputs, legal zeros, structural exclusions and empty fixed strata.
+Put offsets on LogLinearSpec. Set up Categorical as a separate unpublished project with direct references to Modeling,
+Numerics and Regression.
 
 Round-trip dense and keyed data. Check both observation-level aggregation and rejection of duplicate already-aggregated
 cells. Test projection under permutations, unseen legal combinations, masks, empty strata, overflow and row provenance.
 
+Check the 1,048,576-cell default before dense allocation. Verify that existing consumers acquire no Categorical
+dependency and that no publication or saved tag is introduced.
+
 ### T2 Compile generators and sampling terms
 
-[S13-T2](https://github.com/axiotypic/axiotypic-dotnet/issues/1040) · Generators.Maximal, LogLinearSpec.Create, Compile,
-Reduce
+[S13-T2](https://github.com/axiotypic/axiotypic-dotnet/issues/1040) · Generator.Of, GeneratorSet.Maximal,
+LogLinearSpec.Create, Compile, Reduce
 
-Canonicalize arbitrary-order axis sets and compute hierarchical closure. Require the intercept or all stratum indicators
-as appropriate. Show required and user-specified terms. Return exact cell-to-row, term-to-column and alias maps with
-rank tolerance.
+Compile symbolic terms in Axiotypic.Modeling.Tables. Canonicalize axis sets, take hierarchical closure and retain
+required conditioning margins. Return cell-to-row maps, coding and column recipes for arbitrary-order products. Preserve
+the schema ownership of Modeling.Term and pairwise Interaction. Leave numerical rank, basis selection and aliases to T3.
 
-Reference and sum coding agree on fitted space, including triples. Enforce rank and allocation limits before expansion.
-Reject unknown axes, dropped conditioning terms and invalid reductions.
+Reference and sum coding span the same model, including triples. Test protected terms, unknown axes and invalid
+reductions. Enforce limits of 4,096 distinct terms and 1,024 candidate columns before expansion. Verify that Modeling
+has no dependency on Regression.
 
 ### T3 Expose a regular Poisson route
 
-[S13-T3](https://github.com/axiotypic/axiotypic-dotnet/issues/1041) · LogLinear.Fit, TableFitResult, TableFit,
-FitOptions.Irls
+[S13-T3](https://github.com/axiotypic/axiotypic-dotnet/issues/1041) · LogLinear.Fit, LogLinearOptions.Counts,
+TableFitResult, TableFit
 
-Compile to independent columns. Delegate to GeneralizedLinearModel.FitPoisson with explicit offset, options and caller
-token. Reconstruct cell ordering and report rank, df, deviance, Pearson, convergence, margin errors and source controls.
-Forward separation and cancellation distinctly.
+In Categorical use DesignRank.Find to select an independent numerical basis, recording alias maps and the effective rank
+tolerance. Build higher-order products through public design APIs. Call GeneralizedLinearModel.FitPoisson with the
+explicit offset on RegressionSpec, CountFitOptions and the caller token. Read RecordedFit.Result.Value and Record.
+Restore cell order and report rank, df, deviance, Pearson, convergence, margin errors and controls. Preserve each
+failure and cancellation distinctly.
 
 Check every cell of the injury example, both coding schemes and grouped-logit identity. Exclude unsupported boundary
 inference. Verify failures for iteration and memory caps. Verify pre-cancellation, cancellation within an active fit and
 no partially successful result.
 
+Verify the 256 MiB default against simultaneous workspace, including the unreduced design. Exercise the regular,
+separated, rank-deficient and iteration-limit paths. Keep ordinary and extended outcomes distinct and reject a default
+or empty result.
+
 ### T4 Complete finite count laws
 
-[S13-T4](https://github.com/axiotypic/axiotypic-dotnet/issues/1042) · MultinomialLaw, ProductMultinomialLaw,
-CountMoments, ProportionInterval
+[S13-T4](https://github.com/axiotypic/axiotypic-dotnet/issues/1042) · MultinomialDistribution,
+ProductMultinomialDistribution, CountMoments, ProportionInterval
 
 Use existing binomial and Poisson distributions. Add stable log mass, sampling, normalization, marginal and conditional
 moments and Wald, Wilson and transformed-logit intervals. Treat zero probability times positive count as impossible. Use
@@ -400,6 +430,9 @@ Mantel–Haenszel. Name corrections and tail rules.
 Compare survey and paired results to hand formulas. Reproduce both one- and multi-df stratified hypotheses. Preserve
 zero/infinite odds and undefined variance explicitly. Exact Fisher generalizes in X1.
 
+Exercise ContingencyTableStatistics and pass continuityCorrection explicitly to ChiSquaredTest.Independence. Check
+corrected and uncorrected values separately.
+
 ### I2 Make inference conditional on sampling
 
 [S13-I2](https://github.com/axiotypic/axiotypic-dotnet/issues/1044) · SamplingInference.From, Estimate,
@@ -412,9 +445,13 @@ scales. Keep full and estimable coordinates distinct.
 Conditioned grand and stratum totals have zero variance. Within-stratum log contrasts retain Poisson variance. Verify
 derivative covariance, rank invariance, zero-total behavior and only estimable contrasts on aliases.
 
+Cover independent Poisson, one multinomial total and disjoint fixed strata. For m active cells, design rank r and
+fixed-total rank q require m − r residual degrees of freedom and r − q parameters. Test likelihood constants and
+covariance null directions. Route overlapping constraints to a distinct conditional problem.
+
 ### I3 Test restrictions and rank candidates
 
-[S13-I3](https://github.com/axiotypic/axiotypic-dotnet/issues/1048) · ModelComparison.Nested, LinearHypothesis,
+[S13-I3](https://github.com/axiotypic/axiotypic-dotnet/issues/1048) · TableComparison.Nested, Modeling.LinearHypothesis,
 ModelCriteria.From
 
 For a common experiment support LR, joint Wald, efficient score and nested Pearson tests. Use a null-space basis for
@@ -424,6 +461,10 @@ restriction.
 
 Prove numerical invariance to equivalent coordinates, intercept choice and column permutations. Refuse changed data,
 offsets, masks, conditioning, weights, grouping, nonnested spaces and nonregular reference laws.
+
+Accept two fitted models without implicit refitting. Reuse Modeling.Contrast and LinearHypothesis on their bound basis
+and Regression comparisons only where identity checks hold. Check actual nesting after mapping both designs to the same
+cells.
 
 ### I4a Fit diagonal GSK and one-step estimates
 
@@ -462,7 +503,7 @@ once each passes small independent examples.
 | --- | --- | --- | --- |
 | Z1 · Fit from generating margins | CAT · M | T3 | C09, C11, C12, C15 |
 | Z2 · Support the matrix form | CAT · M | Z1 | C09, C12, C35 |
-| Z3 · Identify the support of the MLE | NUM, CAT · M | T2 | C12, C31, C32 |
+| Z3 · Identify the support of the MLE | CAT · M | T2 | C12, C31, C32 |
 | Z4 · Refit and report a boundary model | CAT · M | Z2, Z3, I3 | C29, C30, C31, C32 |
 
 ### Z1 Fit from generating margins
@@ -475,6 +516,9 @@ incompatible, unresolved and empty slices.
 
 Match IRLS on all supported positive examples. Reproduce a manual first sweep. Return means but suppress unsupported
 goodness of fit for margins alone. A forced stop returns last errors and no successful fit.
+
+Use a proposed default of 10,000 complete sweeps. Check all target margins after each sweep and preserve errors on a
+capped stop.
 
 ### Z2 Support the matrix form
 
@@ -491,12 +535,16 @@ inconsistent targets, nonpositive ratios and infeasible starts.
 
 [S13-Z3](https://github.com/axiotypic/axiotypic-dotnet/issues/1046) · internal IFeasibilitySolver, SupportAnalysis.Find
 
-Screen zero generating margins. On remaining cells solve nonnegative feasibility and per-cell positivity under Xᵀm = t.
-Verify primal witnesses and dual exclusions independently. Bound arithmetic, size and iterations. Start with exact
-rational fixtures and small systems. Require review before adding an external LP dependency.
+Keep IFeasibilitySolver internal to Categorical. Screen zero margins, then use a bounded managed feasibility solver to
+find primal witnesses and dual exclusions under Xᵀm = t on legal cells. Verify certificates independently in original
+units, including a separate infeasibility certificate. Use small rational references. HiGHS is an optional independent
+check. A runtime LP dependency requires a separate decision.
 
 Match exhaustive tiny examples plus known continuous witnesses. Never infer an exclusion from slow convergence, a small
 estimate or integer enumeration alone. Return Indeterminate if either certificate cannot be checked.
+
+Test initial ceilings of 256 legal cells, 128 independent constraints and 100,000 pivots for the entire request. Check
+the positive-margin opposite-corner example and require Indeterminate for unverifiable signs or certificates.
 
 ### Z4 Refit and report a boundary model
 
@@ -509,8 +557,11 @@ with distinct metadata. Keep nominal and face df. Add nested-category recoding a
 Handle structural, sampling and extended zeros in the same input. Compare chapter 8 ranks and likelihood partitions.
 Block ordinary χ² and finite coefficients for divergent directions. No automatic half-counts or penalization.
 
+Only an explicit boundary policy may use a certified face. Preserve the separate Regular, Extended and Failure cases and
+leave the margin-only result separate. Keep structural and forced zeros distinct in memory without adding file tags.
+
 **Phase 3 acceptance.** Both solvers agree in the interior. Infeasible, boundary and unresolved inputs have different
-results. The fitted face and structural mask round-trip separately.
+results. The fitted face and structural mask remain distinct.
 
 ## Phase 4
 
@@ -530,7 +581,7 @@ alongside table inference.
 ### L1 Introduce extended GLM contracts
 
 [S13-L1](https://github.com/axiotypic/axiotypic-dotnet/issues/1053) · GlmSpec, MeanLink, VarianceLaw,
-ObservationWeights, GlmResult, Glm.Fit
+ObservationWeights, ExtendedGlmResult, Glm.Fit
 
 Use a separate specification over the existing design, response adapters and offsets. Separate trials, frequency and
 precision weights. Use a common internal working-response calculation and rank-aware factorization. Delegate unchanged
@@ -538,6 +589,9 @@ canonical cases.
 
 Pin legacy likelihoods, predictions, diagnostics, failures, saved round trips and centered/scaled fits. Verify integer
 frequency weights against replication and analytic precision weights against whitening.
+
+Keep the closed Response and RegressionFit hierarchies, Family, Link and FitResult unchanged. Compile existing named
+calls in both languages. Test consumers that import the Causal regression namespace.
 
 ### L2 Add links and positive continuous responses
 
@@ -616,6 +670,9 @@ comparison route, including continuous predictors.
 
 Check all Table 4.7 rows, all 24 profile totals and changing the reference. Verify K = 2 against grouped logistic,
 missing classes, zero trials, separation, sparse profiles and large logits.
+
+Wrap the existing MultinomialResponse with ordered labels and profile rows. Do not add a Response subtype. Check every
+category count and row total before conversion to int.
 
 ### M2 Make each response comparison explicit
 
@@ -706,6 +763,9 @@ canonical term set.
 
 Compare paths with hand-enumerated small hierarchies and chapter 6. Record candidate df, statistic, reason, tie break,
 exclusion and stopping reason. Detect cycles, aliases, ineligible tests and budget exhaustion.
+
+Charge rejected candidates and cache storage against the search budget. Test a default of 10,000 candidate models and
+overrides on small examples.
 
 ### G4 Search sets of adequate models
 
@@ -810,7 +870,8 @@ Two independent workstreams can start early. Neither needs a model selector, non
 
 ### X1 Compute simple exact tests
 
-[S13-X1](https://github.com/axiotypic/axiotypic-dotnet/issues/1056) · HypergeometricLaw, FisherExact.Test, McNemar.Exact
+[S13-X1](https://github.com/axiotypic/axiotypic-dotnet/issues/1056) · HypergeometricDistribution, FisherExact.Test,
+McNemar.Exact
 
 Implement fixed 2 × 2 margins by recurrence and a paired discordant binomial tail. Name one-sided, doubled-tail and
 probability-order tests. Include ties and report both support and observed mass.
@@ -829,6 +890,9 @@ statistic tails online.
 
 Verify 12, 9 and 28 tables. Compare frequencies with a separate brute-force loop and X1. Require a finite support proof.
 Honor state, byte and cancellation budgets and return no exact p-value on truncation.
+
+Use a default of 1,000,000 visited states, including rejected or pruned nodes. Check the byte budget separately and
+distinguish cancellation from an incomplete search.
 
 ### X3 Compare nested models exactly
 
@@ -895,6 +959,9 @@ as a log kernel. Keep observations integral.
 
 Check profile rank, elicited probabilities, transformed log density and gradients. Cross-check the augmented logit mode
 and Hessian against direct optimization. Refuse invalid parameters or silent loss of rank.
+
+Use numerical shape pairs or BetaDistribution for fixed elicitation. Construct Bayesian expressions in the Bayesian
+adapter. Require no dependency on Categorical or Regression.
 
 ### B2 Support three links and posterior functionals
 
@@ -990,8 +1057,9 @@ interpreting row-to-column distances in correspondence analysis.
 
 [S13-Q1b](https://github.com/axiotypic/axiotypic-dotnet/issues/1083) · Q–Q and fixed-grid function examples
 
-Pass labeled standardized residuals to the one-sample layer in issue 1015. Use issue 1016 for the logistic and probit
-curves on a common fixed grid. Keep the plotting infrastructure in those issues.
+Use the existing one-sample quantile layer from #1015 for standardized residuals with original cell labels. Use
+Mark.Function or Plots.Function from #1016 with the same explicit domain and sample count for both dose curves. Leave
+generic rendering to Plot.
 
 Compare C25 midpoint ranks and tied cell identities to independent quantiles. Check the C19 grid, endpoints,
 probabilities and labels before rendering both curves.
@@ -1018,6 +1086,10 @@ package consumers and saved formats. Hand release scope and outstanding evidence
 
 Require a green method gate for each advertised capability. List unverified examples individually. Claim full
 worked-example replication only if all named reference gates are green.
+
+Compare the released baseline and the immediate predecessor. Run unchanged C# and F# consumer binaries against the new
+graph, then rebuild and rerun. Check manifests, trimming, browser consumers, current migration exceptions and absence of
+new persistence tags. Require separate publication approval.
 
 **Phase 10 acceptance.** No unowned method, unexplained discrepancy, untested public path or silent fallback. Publish a
 scoped capability statement wherever an example still lacks admissible data.
