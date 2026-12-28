@@ -20,4 +20,8 @@
              Link="ReferenceValues/batch_comparison.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />
+  <!-- Stage the C#-only sample without copying its source as an F# script. -->
+  <ItemGroup>
+    <Sample Include="../../samples/SamplingWarnings.cs" />
+  </ItemGroup>
 </Project>

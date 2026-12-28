@@ -6,9 +6,9 @@
 // Can a model predict the spread of batch counts and still miss the difference between processes?
 using System.Globalization;
 using Axiotypic.Bayesian;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 
-CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 // The tests stage the fixture beside the published program. In a checkout it is beside this source file.
 var path = Path.Combine(AppContext.BaseDirectory, "Batches.csv");
 if (!File.Exists(path))
@@ -28,15 +28,14 @@ const int Warmup = 500;
 const int Draws = 2000;
 const double TargetAcceptance = 0.8;
 
-Console.WriteLine($"""
-    Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails).
-    Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions.
-    Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time.
-    {Chains} chains, {Warmup} warm-up steps, {Draws} draws per chain, target acceptance {TargetAcceptance}.
-    R-hat is the maximum. E-BFMI and effective sample sizes are minima.
-    Expected B-A is signed. The observed gap is absolute. Structural means zero by construction.
-    ELPD changes are candidate minus reference with paired standard errors.
-    """);
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine("Each batch has ten trials. Shares include ties for spread (upper tail) and gap (upper and lower tails).");
+page.WriteLine("Seeds use offsets 0, 1, 2 and 3 for prior draws, prior predictions, fitting and posterior predictions.");
+page.WriteLine("Offset 4 randomizes the posterior PIT within tied counts. Each interval covers one batch at a time.");
+page.WriteLine($"{Chains} chains, {Warmup} warm-up steps, {Draws} draws per chain, target acceptance {TargetAcceptance}.");
+page.WriteLine("R-hat is the maximum. E-BFMI and effective sample sizes are minima.");
+page.WriteLine("Expected B-A is signed. The observed gap is absolute. Structural means zero by construction.");
+page.WriteLine("ELPD changes are candidate minus reference with paired standard errors.");
 Run("original", row => row.Original);
 Run("balanced", row => row.Balanced);
 
@@ -49,11 +48,9 @@ void Run(string assignment, Func<Batch, string> label)
     var target = new ObservationTarget("y", rowKeys,
         "successes per batch", $"known process with {assignment} labels");
     var observedGap = Math.Abs(batches.Sum(row => label(row) == "B" ? row.Successes : -row.Successes));
-    Console.WriteLine();
-    Console.WriteLine($"{assignment} | observed gap {observedGap / 10.0:F1} | A batches " +
-        string.Join(" ", batches.Where(row => label(row) == "A").Select(row => row.Key)));
-    Console.WriteLine("Model | Purpose | Priors | Seed | Prior spread gap-high gap-low | Divergences Depth E-BFMI R-hat Bulk Tail " +
-        "| Posterior spread gap-high gap-low | Expected B-A | LOO ELPD | Warnings");
+    page.WriteHeading(1, assignment);
+    page.WriteLine($"Observed gap: {observedGap / 10.0:F1}");
+    page.WriteLine($"A batches: {string.Join(" ", batches.Where(row => label(row) == "A").Select(row => row.Key))}");
 
     // Reuse seeds across assignments to isolate the change of labels. Fit fresh models each time.
     var common = new Model();
@@ -80,7 +77,7 @@ void Run(string assignment, Func<Batch, string> label)
         .Where(item => item.Score is { WarningCount: 0 })
         .OrderByDescending(item => item.Score!.Elpd)
         .Select(item => item.Name);
-    Console.WriteLine("Candidates for averaging in ELPD order | " + string.Join(" ", eligible));
+    page.WriteLine($"Candidates for averaging in ELPD order: {string.Join(" ", eligible)}");
 
     static (Model Model, Expr Rates) SeparatePrior()
     {
@@ -110,15 +107,17 @@ void Run(string assignment, Func<Batch, string> label)
         // Batches 09 and 11 each have five successes. Delete one batch per fit, keeping both processes.
         var quantity = new InfluenceTarget(target, "difference", "expected B-A per ten trials", groups);
         var report = score.Influence(fit, quantity, ["09", "11"], fit.Options with { Seed = 7150 }, Rebuild, workers: 2);
-        Console.WriteLine($"Influence | {quantity.Scale} | seed | status | original k | warning | full | omitted | change");
-        foreach (var row in report.Rows)
-        {
-            var attempt = row.Attempt;
-            var original = attempt.Original;
-            var result = row.Omitted is { } estimate ? $"{estimate.Mean:F5} | {row.Change:F5}" : "unavailable | unavailable";
-            Console.WriteLine($"Omit {row.RowKey} | {label(batches[original.Unit])} | {attempt.Options.Seed} | {attempt.Status} | " +
-                $"{original.ParetoK:F4} | {original.HasWarning} | {report.Full.Mean:F5} | {result}");
-        }
+        page.WriteHeading(2, $"Influence on {quantity.Scale}");
+        page.WriteTable(report.Rows,
+            new("Omit", row => row.RowKey),
+            new("Process", row => label(batches[row.Attempt.Original.Unit])),
+            new("Seed", row => row.Attempt.Options.Seed),
+            new("Status", row => row.Attempt.Status),
+            new("Original k", row => row.Attempt.Original.ParetoK) { Format = "F4" },
+            new("Warning", row => row.Attempt.Original.HasWarning),
+            new("Full", _ => report.Full.Mean) { Format = "F5" },
+            new("Omitted", row => row.Omitted?.Mean) { Format = "F5" },
+            new("Change", row => row.Change) { Format = "F5" });
     }
 
     // Integer multiples of variance and gap keep ties exact.
@@ -145,12 +144,18 @@ void Run(string assignment, Func<Batch, string> label)
         return total;
     }
 
-    static string Check(PredictiveStatistic spread, GroupedStatistics totals)
+    static Shares Check(string stage, PredictiveStatistic spread, GroupedStatistics totals)
     {
         // Equal group sizes let us compare totals within each draw.
         var gap = totals.Contrast("B", "A", (b, a) => Math.Abs(b - a));
-        return $"{spread.AtLeastObserved:F5} {gap.AtLeastObserved:F5} {gap.AtMostObserved:F5}";
+        return new Shares(stage, spread.AtLeastObserved, gap.AtLeastObserved, gap.AtMostObserved);
     }
+
+    void WriteShares(params Shares[] shares) => page.WriteTable(shares,
+        new("Stage", row => row.Stage),
+        new("Spread", row => row.Spread) { Format = "F5" },
+        new("Gap high", row => row.High) { Format = "F5" },
+        new("Gap low", row => row.Low) { Format = "F5" });
 
     PredictiveScore? Examine(string name, string purpose, string priors, ulong seed, Model builder, int maxDepth = 10)
     {
@@ -158,7 +163,7 @@ void Run(string assignment, Func<Batch, string> label)
         var model = builder.Compile();
         var draws = model.SamplePrior(Chains * Draws, seed);
         var statistics = model.CheckStatistics(draws, "y", seed + 1, Spread, groups, Total);
-        var prior = Check(statistics.Pooled, statistics.Grouped);
+        var prior = Check("Prior", statistics.Pooled, statistics.Grouped);
         var fit = model.Sample(new NutsOptions(seed + 2)
         {
             Chains = Chains,
@@ -172,33 +177,54 @@ void Run(string assignment, Func<Batch, string> label)
         var rHat = rows.Max(row => row.RankNormalizedRHat);
         var bulk = rows.Min(row => row.BulkEffectiveSampleSize);
         var tail = rows.Min(row => row.TailEffectiveSampleSize);
-        Console.Write($"{name} | {purpose} | {priors} | {seed} | {prior} | " +
-            $"{fit.Divergences} {fit.MaximumDepthHits} {energy:F3} {rHat:F4} {bulk:F0} {tail:F0} | ");
-
-        if (!fit.CheckSampling().Passed)
+        page.WriteHeading(2, $"{name} ({purpose})");
+        page.WriteLine($"Priors: {priors}");
+        page.WriteTable(new[] { fit },
+            new("Model", _ => name),
+            new("Seed", _ => seed),
+            new("Divergences", draw => draw.Divergences),
+            new("Depth hits", draw => draw.MaximumDepthHits),
+            new("E-BFMI", _ => energy) { Format = "F3" },
+            new("R-hat", _ => rHat) { Format = "F4" },
+            new("Bulk ESS", _ => bulk) { Format = "F0" },
+            new("Tail ESS", _ => tail) { Format = "F0" });
+        var check = fit.CheckSampling();
+        page.Write(check);
+        if (!check.Passed)
         {
-            Console.WriteLine("unavailable | unavailable | unavailable | failed sampling check");
+            WriteShares(prior);
+            page.WriteLine("Posterior predictions and scores are unavailable.");
             return null;
         }
 
         // The posterior interval and PIT below need the replicated counts.
         var predictions = model.CheckPredictions(fit, "y", seed + 3, groups);
-        var posterior = Check(predictions.Statistic(Spread), predictions.ByGroup(Total));
-        var expected = name == "separate" ? $"{fit["difference"].Summary().Mean:F5}" : "0 structural";
+        var posterior = Check("Posterior", predictions.Statistic(Spread), predictions.ByGroup(Total));
+        WriteShares(prior, posterior);
+        if (name == "separate")
+        {
+            page.WriteLine($"Expected B-A: {fit["difference"].Summary().Mean:F5}");
+        }
+        else
+        {
+            page.WriteLine("Expected B-A: 0 structural");
+        }
+
         var score = model.LogLikelihood(fit, "y").Loo();
-        Console.WriteLine($"{posterior} | {expected} | {score.Elpd:F5} | {score.WarningCount}");
+        page.WriteLine($"LOO ELPD: {score.Elpd:F5}");
+        page.WriteLine($"Warnings: {score.WarningCount}");
         if (name == "common")
         {
             // A precise mean for p can coexist with poor predictions of both spread and gap.
             var rate = fit["p"].Summary();
             var precision = rate.MeetsMeanTolerance(0.002) ? "met" : "unmet";
-            Console.WriteLine($"Common rate | sampling passed | mean MCSE {rate.MonteCarloStandardError:F6} | tolerance 0.002 {precision}");
+            page.WriteLine($"Common rate mean MCSE: {rate.MonteCarloStandardError:F6}");
+            page.WriteLine($"Tolerance 0.002 {precision}.");
         }
 
         var first = predictions.Intervals()[0];
         var pit = predictions.Pit(seed + 4);
-        Console.WriteLine($"Batch {batches[0].Key} | {name} | observed {predictions.Observed[0]:F0} | " +
-            $"90% interval [{first.Lower:F0}, {first.Upper:F0}] | PIT {pit[0]:F5}");
+        page.WriteLine($"Batch {batches[0].Key} observed {predictions.Observed[0]:F0}, 90% interval [{first.Lower:F0}, {first.Upper:F0}], PIT {pit[0]:F5}.");
         if (name == "separate" && purpose == "candidate")
         {
             ShowInfluence(fit, score);
@@ -208,29 +234,34 @@ void Run(string assignment, Func<Batch, string> label)
     }
 }
 
-static void Compare(string pair, PredictiveScore? reference, PredictiveScore? candidate,
+void Compare(string pair, PredictiveScore? reference, PredictiveScore? candidate,
     IReadOnlyDictionary<string, (string Process, int Successes)> predictors)
 {
+    page.WriteHeading(2, pair);
     if (reference is null || candidate is null)
     {
-        Console.WriteLine($"{pair} | unavailable");
+        page.WriteLine("Comparison unavailable.");
         return;
     }
 
     var comparison = ModelComparison.Compare(reference, candidate);
-    Console.WriteLine($"{pair} | {comparison.ElpdDifference:F5} | {comparison.StandardError:F5}");
+    page.WriteLine($"ELPD change: {comparison.ElpdDifference:F5}");
+    page.WriteLine($"Standard error: {comparison.StandardError:F5}");
     if (comparison.HasWarnings)
     {
-        Console.WriteLine("Inspect the flagged units before interpreting this comparison.");
+        page.WriteLine("Inspect the flagged units before interpreting this comparison.");
     }
 
-    Console.WriteLine("Batch | Process | Count | Reference ELPD | Candidate ELPD | Change | Reference k | Candidate k");
-    foreach (var (row, predictor) in comparison.ByUnit(predictors))
-    {
-        Console.WriteLine($"{row.RowKeys[0]} | {predictor.Process} | {predictor.Successes} | " +
-            $"{row.Reference.Elpd:F5} | {row.Candidate.Elpd:F5} | {row.ElpdDifference:F5} | " +
-            $"{row.Reference.ParetoK:F4} | {row.Candidate.ParetoK:F4}");
-    }
+    page.WriteTable(comparison.ByUnit(predictors),
+        new("Batch", row => row.Pair.RowKeys[0]),
+        new("Process", row => row.Predictor.Process),
+        new("Count", row => row.Predictor.Successes),
+        new("Reference ELPD", row => row.Pair.Reference.Elpd) { Format = "F5" },
+        new("Candidate ELPD", row => row.Pair.Candidate.Elpd) { Format = "F5" },
+        new("Change", row => row.Pair.ElpdDifference) { Format = "F5" },
+        new("Reference k", row => row.Pair.Reference.ParetoK) { Format = "F4" },
+        new("Candidate k", row => row.Pair.Candidate.ParetoK) { Format = "F4" });
 }
 
 internal sealed record Batch(string Key, int Successes, int Trials, string Original, string Balanced);
+internal sealed record Shares(string Stage, double Spread, double High, double Low);

@@ -4,8 +4,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 // A new child joins a study. What do the first three tests tell us about their expected score at 60 months?
-using System.Globalization;
 using Axiotypic.Bayesian;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 
 const int Questions = 40;
@@ -35,10 +35,7 @@ var loaded = ParameterDraws.Load<Posterior>(file);
 
 int[] ages = [30, 42, 54];
 Test[] visits = [.. ages.Select(age => Simulate(Children, age, 1.2))];
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"New scores: {visits[0].Score} {visits[1].Score} {visits[2].Score}. True mean at 60 months: {Questions * Share(60, 1.2):F1}"));
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{"tests",-7} {"mean",9} {"sd",9} {"5%",9} {"95%",9} {"ESS",9} {"Pareto k",10}"));
+var estimates = new List<(string Tests, ElementSummary Score, double ParetoK)>();
 
 var same = population.Summary().SequenceEqual(loaded.Summary());
 for (var count = 0; count <= visits.Length; count++)
@@ -50,13 +47,25 @@ for (var count = 0; count <= visits.Length; count++)
     same &= original.Summary().SequenceEqual(updated.Summary())
         && original.UpdateDiagnostics == updated.UpdateDiagnostics;
     var check = updated.UpdateDiagnostics.WeightCheck;
-    Print(count.ToString(CultureInfo.InvariantCulture), updated["at60"].Summary(), count == 0 ? double.NaN : check.ParetoK);
+    estimates.Add(($"{count}", updated["at60"].Summary(), count == 0 ? double.NaN : check.ParetoK));
 }
 
 var refit = Study([.. study, .. visits], Children + 1).Sample(options with { Seed = 2 });
-Print("refit", refit["at60"].Summary(Children), double.NaN);
-Console.WriteLine($"Divergences in study and refit: {fit.Divergences} {refit.Divergences}");
-Console.WriteLine($"Same answers from the saved file: {same}");
+estimates.Add(("refit", refit["at60"].Summary(Children), double.NaN));
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteLine($"New scores: {visits[0].Score} {visits[1].Score} {visits[2].Score}. True mean at 60 months: {Questions * Share(60, 1.2):F1}");
+// Large Pareto k warns that too few proposals carry the weight. Compare with a joint fit using all the data.
+page.WriteTable(estimates,
+    new("Tests", row => row.Tests),
+    new("Mean", row => row.Score.Mean) { Format = "F4" },
+    new("SD", row => row.Score.StandardDeviation) { Format = "F4" },
+    new("5%", row => row.Score.Lower) { Format = "F4" },
+    new("95%", row => row.Score.Upper) { Format = "F4" },
+    new("ESS", row => row.Score.EffectiveSampleSize) { Format = "F0" },
+    new("Pareto k", row => row.ParetoK) { Format = "F2" });
+page.WriteLine($"Divergences in study and refit: {fit.Divergences} {refit.Divergences}");
+page.WriteLine($"Same answers from the saved file: {same}");
 
 static Model Study(Test[] tests, int children)
 {
@@ -108,10 +117,5 @@ Test Simulate(int child, int age, double standing)
 #pragma warning restore CA5394
     return new Test(child, age, score);
 }
-
-// Large Pareto k warns that too few proposals carry the weight. Compare with a joint fit using all the data.
-static void Print(string label, ElementSummary row, double paretoK) =>
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{label,-7} {row.Mean,9:F4} {row.StandardDeviation,9:F4} {row.Lower,9:F4} {row.Upper,9:F4} {row.EffectiveSampleSize,9:F0} {paretoK,10:F2}"));
 
 internal readonly record struct Test(int Child, int Age, int Score);

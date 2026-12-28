@@ -10,6 +10,7 @@ open System
 open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Modeling
 
 type Test = { Child: int; Age: int; Score: int }
@@ -76,18 +77,6 @@ let predict (population: Posterior) (tests: Test array) =
     next.Deterministic("at60", at60) |> ignore
     next.Update(drawsEach = 10, seed = Nullable 1UL)
 
-// Large Pareto k warns that too few proposals carry the weight. Compare with a joint fit using all the data.
-let print label (row: ElementSummary) paretoK =
-    printfn
-        "%-7s %9.4f %9.4f %9.4f %9.4f %9.0f %10.2f"
-        label
-        row.Mean
-        row.StandardDeviation
-        row.Lower
-        row.Upper
-        row.EffectiveSampleSize
-        paretoK
-
 // A later analysis needs the joint population draws, without the 60 individual standings.
 let original = fit study children 1UL
 let population = original.Keep("start", "growth", "spread")
@@ -100,8 +89,7 @@ let loaded =
 
 let visits = [| 30; 42; 54 |] |> Array.map (fun age -> simulate children age 1.2)
 let truth = float questions * share 60 1.2
-printfn "New scores: %d %d %d. True mean at 60 months: %.1f" visits[0].Score visits[1].Score visits[2].Score truth
-printfn "tests        mean        sd        5%%       95%%       ESS   Pareto k"
+let estimates = ResizeArray<string * ElementSummary * float>()
 
 let rows (draws: DrawSet) = List.ofSeq (draws.Summary())
 let mutable same = rows population = rows loaded
@@ -113,9 +101,25 @@ for count in 0..3 do
     let updated = predict loaded observed
     same <- same && rows before = rows updated && before.UpdateDiagnostics = updated.UpdateDiagnostics
     let k = if count = 0 then nan else updated.UpdateDiagnostics.WeightCheck.ParetoK
-    print (string count) (updated["at60"].Summary()) k
+    estimates.Add(string count, updated["at60"].Summary(), k)
 
 let refit = fit (Array.append study visits) (children + 1) 2UL
-print "refit" (refit["at60"].Summary children) nan
-printfn "Divergences in study and refit: %d %d" original.Divergences refit.Divergences
-printfn $"Same answers from the saved file: {same}"
+estimates.Add("refit", refit["at60"].Summary children, nan)
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat
+        $"New scores: {visits[0].Score} {visits[1].Score} {visits[2].Score}. True mean at 60 months: {truth:F1}"
+    // Large Pareto k warns that too few proposals carry the weight. Compare with a joint fit using all the data.
+    page.WriteTable(
+        estimates,
+        ContentColumn("Tests", fun (label, _, _) -> label),
+        ContentColumn("Mean", (fun (_, row, _) -> row.Mean), Format = "F4"),
+        ContentColumn("SD", (fun (_, row, _) -> row.StandardDeviation), Format = "F4"),
+        ContentColumn("5%", (fun (_, row, _) -> row.Lower), Format = "F4"),
+        ContentColumn("95%", (fun (_, row, _) -> row.Upper), Format = "F4"),
+        ContentColumn("ESS", (fun (_, row, _) -> row.EffectiveSampleSize), Format = "F0"),
+        ContentColumn("Pareto k", (fun (_, _, k) -> k), Format = "F2")
+    )
+    page.WriteLineFormat $"Divergences in study and refit: {original.Divergences} {refit.Divergences}"
+    page.WriteLineFormat $"Same answers from the saved file: {same}"
