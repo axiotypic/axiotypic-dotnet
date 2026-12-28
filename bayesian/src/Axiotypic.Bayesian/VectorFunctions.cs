@@ -55,6 +55,15 @@ internal static class VectorFunctions
         }
     }
 
+    /// <summary>
+    /// Returns log(1 + x). Unlike double.LogP1, it corrects the rounding error in 1 + x, including when the sum rounds to 1.
+    /// </summary>
+    public static double LogOnePlus(double x)
+    {
+        var sum = 1 + x;
+        return Math.Log(sum) - (((sum - 1) - x) / sum);
+    }
+
     /// <summary>Writes log(1 + x). The destination may be the input.</summary>
     public static void LogOnePlus(ReadOnlySpan<double> x, Span<double> destination)
     {
@@ -125,7 +134,7 @@ internal static class VectorFunctions
         }
     }
 
-    // log(1 + x), correcting the rounding error in 1 + x as CompiledModel.LogOnePlus does. The
+    // log(1 + x), correcting the rounding error in 1 + x as the scalar method does. The
     // destination may be the input or the sum, which is scratch like the correction.
     private static void LogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> sum, Span<double> correction)
     {

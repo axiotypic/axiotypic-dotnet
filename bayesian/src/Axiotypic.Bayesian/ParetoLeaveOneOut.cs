@@ -35,7 +35,7 @@ internal static class ParetoLeaveOneOut
             var weight = tail[i];
             denominator += weight;
             var term = logLikelihood[i] + Math.Log(weight);
-            numerator = Math.Max(numerator, term) + CompiledModel.LogOnePlus(Math.Exp(-Math.Abs(term - numerator)));
+            numerator = Math.Max(numerator, term) + VectorFunctions.LogOnePlus(Math.Exp(-Math.Abs(term - numerator)));
         }
 
         return (numerator - Math.Log(denominator), shape);
