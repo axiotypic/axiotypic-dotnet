@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics.Tensors;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
@@ -102,6 +103,10 @@ public sealed class RandomSourceTests
             Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextUInt32());
             Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextDouble());
             Check((rng, values) => rng.Fill(values.AsSpan()), rng => rng.NextSingle());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextUInt64());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextUInt32());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextDouble());
+            Check((rng, values) => rng.Fill(values.AsTensorSpan([1, length, 1])), rng => rng.NextSingle());
 
             void Check<T>(Action<IRandomSource, T[]> fill, Func<IRandomSource, T> next)
             {
@@ -123,6 +128,29 @@ public sealed class RandomSourceTests
                 Assert.Equal(expected, values);
                 AssertSameStream(single, bulk);
             }
+        }
+    }
+
+    [Fact]
+    public void Fill_DenseTensorUsesOnlyTheRequestedSliceEvenAtHighRank()
+    {
+        foreach (var rank in new[] { 3, 33 })
+        {
+            var shape = Enumerable.Repeat((nint)1, rank).ToArray();
+            shape[^2] = 3;
+            shape[^1] = 5;
+            var actual = new double[17];
+            var expected = new double[17];
+            var rng = new Pcg64Dxsm(307);
+            var scalar = new Pcg64Dxsm(307);
+            rng.Fill(new TensorSpan<double>(actual.AsSpan(1, 15), shape));
+            for (var i = 1; i <= 15; i++)
+            {
+                expected[i] = scalar.NextDouble();
+            }
+
+            Assert.Equal(expected, actual);
+            AssertSameStream(scalar, rng);
         }
     }
 

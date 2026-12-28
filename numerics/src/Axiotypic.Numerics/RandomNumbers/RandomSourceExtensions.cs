@@ -255,8 +255,12 @@ public static partial class RandomSourceExtensions
     [OverloadResolutionPriority(-1)]
     public static void Fill(this IRandomSource rng, TensorSpan<ulong> destination)
     {
-        ArgumentNullException.ThrowIfNull(rng);
-        TensorViews.ValidateDestination(destination);
+        if (TryGetDenseDestination(rng, destination, out var span))
+        {
+            rng.Fill(span);
+            return;
+        }
+
         foreach (ref var value in destination)
         {
             value = rng.NextUInt64();
@@ -268,8 +272,12 @@ public static partial class RandomSourceExtensions
     [OverloadResolutionPriority(-1)]
     public static void Fill(this IRandomSource rng, TensorSpan<uint> destination)
     {
-        ArgumentNullException.ThrowIfNull(rng);
-        TensorViews.ValidateDestination(destination);
+        if (TryGetDenseDestination(rng, destination, out var span))
+        {
+            rng.Fill(span);
+            return;
+        }
+
         foreach (ref var value in destination)
         {
             value = rng.NextUInt32();
@@ -281,8 +289,12 @@ public static partial class RandomSourceExtensions
     [OverloadResolutionPriority(-1)]
     public static void Fill(this IRandomSource rng, TensorSpan<double> destination)
     {
-        ArgumentNullException.ThrowIfNull(rng);
-        TensorViews.ValidateDestination(destination);
+        if (TryGetDenseDestination(rng, destination, out var span))
+        {
+            rng.Fill(span);
+            return;
+        }
+
         foreach (ref var value in destination)
         {
             value = rng.NextDouble();
@@ -294,12 +306,34 @@ public static partial class RandomSourceExtensions
     [OverloadResolutionPriority(-1)]
     public static void Fill(this IRandomSource rng, TensorSpan<float> destination)
     {
-        ArgumentNullException.ThrowIfNull(rng);
-        TensorViews.ValidateDestination(destination);
+        if (TryGetDenseDestination(rng, destination, out var span))
+        {
+            rng.Fill(span);
+            return;
+        }
+
         foreach (ref var value in destination)
         {
             value = rng.NextSingle();
         }
+    }
+
+    private static bool TryGetDenseDestination<T>(IRandomSource rng, TensorSpan<T> destination, out Span<T> span)
+    {
+        ArgumentNullException.ThrowIfNull(rng);
+        TensorViews.ValidateDestination(destination);
+
+        // Bound the stack space for the origin. Larger ranks and strided views use logical iteration.
+        if (!destination.IsEmpty && destination.IsDense && destination.FlattenedLength <= int.MaxValue
+            && destination.Rank <= 32)
+        {
+            Span<nint> origin = stackalloc nint[destination.Rank];
+            origin.Clear();
+            return destination.TryGetSpan(origin, (int)destination.FlattenedLength, out span);
+        }
+
+        span = default;
+        return false;
     }
 
     /// <summary>Uniformly shuffles a span in place using the supplied generator.</summary>
