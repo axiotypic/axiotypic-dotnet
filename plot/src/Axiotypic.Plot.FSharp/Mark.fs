@@ -72,6 +72,17 @@ module Mark =
 
     let rectangles (x0: 'X array) (x1: 'X array) (y0: 'Y array) (y1: 'Y array) : Layer = Mark.Rectangles(x0, x1, y0, y1)
 
+    let uncertaintyBand (interval: BandInterval) (positions: 'P array) (lower: 'T array) (upper: 'T array) : Layer =
+        Mark.Band(positions, lower, upper, interval)
+
+    let uncertaintyBandColumns
+        (interval: BandInterval)
+        (positions: Column<'P>)
+        (lower: Column<'T>)
+        (upper: Column<'T>)
+        : Layer =
+        Mark.Band(positions, lower, upper, interval)
+
     let bandColumns (positions: Column<'P>) (lower: Column<'T>) (upper: Column<'T>) : Layer =
         Mark.Band(positions, lower, upper)
 

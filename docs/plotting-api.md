@@ -356,6 +356,10 @@ any column leaves a gap. Complete rows must have strictly increasing positions a
 or on reversed axes. Preparation reports the offending source row. The table preserves the original types and row
 numbers in the same way as a range. The summary counts complete intervals, including those outside the plot.
 
+For an [uncertainty band](../plot/samples/UncertaintyBand/), pass a `BandInterval` as the fourth argument to
+`Mark.Band`. In F# pass it first to `Mark.uncertaintyBand` or `Mark.uncertaintyBandColumns`. Read the kind,
+level and coverage from `PreparedTable.Interval`. The interval labels the bounds and leaves their positions unchanged.
+
 ### Grouping and small multiples
 
 For a later release with temporal axes and facets, assume a frame with `when`, `reading`, `site` and
