@@ -266,11 +266,10 @@ public class ReadOnlySeries<T> : ReadOnlySeries, IReadOnlySeries<T>
     /// </summary>
     /// <param name="name">The name to assign to the new series. Pass <see langword="null"/> to clear.</param>
     /// <exception cref="NumericsArgumentException">The series is categorical and holds an element that is not in its category set.</exception>
-    public ReadOnlySeries<T> WithName(string? name)
-    {
-        return new ReadOnlySeries<T>(
-            _memory, name, CategoriesToCarry, _valueLabels, skipCategoryValidation: !IsCategorical);
-    }
+    public ReadOnlySeries<T> WithName(string? name) => WithValuesAndName(_memory, name);
+
+    internal ReadOnlySeries<T> WithValuesAndName(ReadOnlyMemory<T> values, string? name) =>
+        new(values, name, CategoriesToCarry, _valueLabels, skipCategoryValidation: !IsCategorical);
 
     /// <summary>
     /// Returns a new <see cref="ReadOnlySeries{T}"/> that wraps the same underlying

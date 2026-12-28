@@ -533,6 +533,10 @@ Axiotypic.Numerics.FrameIssueCode.Ambiguous = 1 -> Axiotypic.Numerics.FrameIssue
 Axiotypic.Numerics.FrameIssueCode.Missing = 0 -> Axiotypic.Numerics.FrameIssueCode
 Axiotypic.Numerics.FrameIssueCode.Unexpected = 3 -> Axiotypic.Numerics.FrameIssueCode
 Axiotypic.Numerics.FrameIssueCode.WrongType = 2 -> Axiotypic.Numerics.FrameIssueCode
+Axiotypic.Numerics.FrameJoin
+Axiotypic.Numerics.FrameJoin.Frame.get -> Axiotypic.Numerics.ReadOnlyDataFrame!
+Axiotypic.Numerics.FrameJoin.LeftRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Numerics.FrameJoin.RightRows.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Numerics.FrameSchema
 Axiotypic.Numerics.FrameSchema.Fields.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.ColumnRef!>!
 Axiotypic.Numerics.GroupSummary
@@ -541,6 +545,14 @@ Axiotypic.Numerics.GroupSummary.Name.get -> string!
 Axiotypic.Numerics.IFrameField
 Axiotypic.Numerics.IFrameField.ItemType.get -> System.Type!
 Axiotypic.Numerics.IFrameField.Name.get -> string!
+Axiotypic.Numerics.JoinKind
+Axiotypic.Numerics.JoinKind.Inner = 0 -> Axiotypic.Numerics.JoinKind
+Axiotypic.Numerics.JoinKind.Left = 1 -> Axiotypic.Numerics.JoinKind
+Axiotypic.Numerics.JoinRelationship
+Axiotypic.Numerics.JoinRelationship.ManyToMany = 3 -> Axiotypic.Numerics.JoinRelationship
+Axiotypic.Numerics.JoinRelationship.ManyToOne = 1 -> Axiotypic.Numerics.JoinRelationship
+Axiotypic.Numerics.JoinRelationship.OneToMany = 2 -> Axiotypic.Numerics.JoinRelationship
+Axiotypic.Numerics.JoinRelationship.OneToOne = 0 -> Axiotypic.Numerics.JoinRelationship
 Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization
 Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.EstimateReciprocalConditionNumber() -> double
 Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.GetInverse() -> Axiotypic.Numerics.LinearAlgebra.NumericMatrix<double>
@@ -846,6 +858,7 @@ override Axiotypic.Numerics.Statistics.KernelDensityOptions.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.ToString() -> string!
 override Axiotypic.Numerics.Statistics.ResamplingSnapshot.GetHashCode() -> int
 static Axiotypic.Numerics.Col.Named<T>(string! name) -> Axiotypic.Numerics.ColumnRef<T>!
+static Axiotypic.Numerics.DataFrameExtensions.AppendRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.IReadOnlyDataFrame! second) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.Bind(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.FrameSchema! schema, bool exact = false) -> Axiotypic.Numerics.FrameBinding!
 static Axiotypic.Numerics.DataFrameExtensions.Check(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.FrameSchema! schema, bool exact = false) -> Axiotypic.Numerics.FrameCheck!
 static Axiotypic.Numerics.DataFrameExtensions.Column<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnRef<T>! reference) -> Axiotypic.Numerics.IReadOnlySeries<T>!
@@ -859,6 +872,10 @@ static Axiotypic.Numerics.DataFrameExtensions.FilterRows(this Axiotypic.Numerics
 static Axiotypic.Numerics.DataFrameExtensions.FilterRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, bool[]! mask) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.FilterRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, System.ReadOnlySpan<bool> mask) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.GroupByColumns(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, params Axiotypic.Numerics.ColumnRef![]! keys) -> Axiotypic.Numerics.FrameGroups!
+static Axiotypic.Numerics.DataFrameExtensions.Join<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! left, Axiotypic.Numerics.IReadOnlyDataFrame! right, Axiotypic.Numerics.ColumnRef<T>! leftKey, Axiotypic.Numerics.ColumnRef<T>! rightKey, Axiotypic.Numerics.JoinKind kind, Axiotypic.Numerics.JoinRelationship relationship, int maxRows) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.DataFrameExtensions.JoinWithPositions<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! left, Axiotypic.Numerics.IReadOnlyDataFrame! right, Axiotypic.Numerics.ColumnRef<T>! leftKey, Axiotypic.Numerics.ColumnRef<T>! rightKey, Axiotypic.Numerics.JoinKind kind, Axiotypic.Numerics.JoinRelationship relationship, int maxRows) -> Axiotypic.Numerics.FrameJoin!
+static Axiotypic.Numerics.DataFrameExtensions.PivotLonger<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, string! namesTo, string! valuesTo, params Axiotypic.Numerics.ColumnRef<T>![]! columns) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.DataFrameExtensions.PivotWider<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnRef<string!>! namesFrom, Axiotypic.Numerics.ColumnRef<T>! valuesFrom, int maxColumns, System.Func<T, T, T>? combine = null, int maxCells = 2147483647) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.Profile(this Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.ColumnProfile!>!
 static Axiotypic.Numerics.DataFrameExtensions.RenameColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnRef! column, string! name) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.RenameColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, int index, string! name) -> Axiotypic.Numerics.ReadOnlyDataFrame!

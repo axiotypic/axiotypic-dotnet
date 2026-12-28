@@ -19,7 +19,8 @@ public sealed class FrameGroups
         Source = source;
         _keys = keys;
         _name = name;
-        var ids = Codes(keys[0]);
+        // A pivot with no identifier columns places all observations in a single row.
+        var ids = keys.Length == 0 ? new int[source.RowCount] : Codes(keys[0]);
         for (int i = 1; i < keys.Length; i++)
         {
             // Refine the current groups by the next column without allocating a tuple of cells per row.

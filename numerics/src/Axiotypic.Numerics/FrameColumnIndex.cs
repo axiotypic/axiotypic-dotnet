@@ -9,15 +9,15 @@ internal sealed class FrameColumnIndex
     private readonly Dictionary<string, (int First, int? Second)> _positions;
     private readonly (string? Name, IReadOnlySeries Series)[] _columns;
 
-    internal FrameColumnIndex(IReadOnlyDataFrame frame)
+    internal FrameColumnIndex(IReadOnlyDataFrame frame, string parameterName = "frame")
     {
-        var count = GetColumnCount(frame);
+        var count = GetColumnCount(frame, parameterName);
         _columns = new (string?, IReadOnlySeries)[count];
         _positions = new(count, StringComparer.Ordinal);
         int? length = null;
         for (var i = 0; i < count; i++)
         {
-            var series = Read(frame, i, ref length);
+            var series = Read(frame, i, ref length, parameterName);
             var name = series.Name;
             _columns[i] = (name, series);
             if (name is not null && !_positions.TryAdd(name, (i, null)) && _positions[name] is { Second: null } found)
@@ -74,35 +74,35 @@ internal sealed class FrameColumnIndex
     internal ReadOnlySpan<T> Values<T>(ColumnRef<T> field, string parameterName = "frame") where T : IEquatable<T> =>
         FrameSeries<T>.Values(Typed(field, parameterName), parameterName);
 
-    internal static int GetColumnCount(IReadOnlyDataFrame frame)
+    internal static int GetColumnCount(IReadOnlyDataFrame frame, string parameterName = "frame")
     {
         var count = frame.Count;
         return count < 0 || count > Array.MaxLength
-            ? throw new ArgumentException($"The frame reports an invalid column count of {count}.", nameof(frame))
+            ? throw new ArgumentException($"The frame reports an invalid column count of {count}.", parameterName)
             : count;
     }
 
-    internal static IReadOnlySeries Read(IReadOnlyDataFrame frame, int index, ref int? length)
+    internal static IReadOnlySeries Read(IReadOnlyDataFrame frame, int index, ref int? length, string parameterName = "frame")
     {
         // DataFrame can share a caller's list. Even a built-in frame can contain a custom series.
         var series = frame[index];
-        ArgumentNullException.ThrowIfNull(series, nameof(frame));
+        ArgumentNullException.ThrowIfNull(series, parameterName);
         var actual = series.Length;
         if (actual < 0)
         {
-            throw new ArgumentException($"Column {index} has negative length {actual}.", nameof(frame));
+            throw new ArgumentException($"Column {index} has negative length {actual}.", parameterName);
         }
 
         length ??= actual;
         if (length != actual)
         {
-            throw new ArgumentException($"Column {index} has length {actual}. Expected {length} rows.", nameof(frame));
+            throw new ArgumentException($"Column {index} has length {actual}. Expected {length} rows.", parameterName);
         }
 
         var type = series.ItemType;
         if (type is null || !Series.TryGetDataType(type, out _))
         {
-            throw new ArgumentException($"Column {index} has unsupported element type {type}.", nameof(frame));
+            throw new ArgumentException($"Column {index} has unsupported element type {type}.", parameterName);
         }
 
         return series;
