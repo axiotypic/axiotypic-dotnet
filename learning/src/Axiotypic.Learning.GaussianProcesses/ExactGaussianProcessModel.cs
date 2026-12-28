@@ -603,7 +603,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             }
         }
 
-        Span<bool> underflowed = count <= 64 ? stackalloc bool[count] : new bool[count];
+        Span<bool> underflowed = stackalloc bool[count]; // At most QueryBlockSize.
         if (count == 1)
         {
             // This solve sums in the same order as the batched one.
