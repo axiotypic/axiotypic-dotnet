@@ -134,7 +134,7 @@ Add a table to [comparison and refitting](bayesian-exploration-plan.md#stage-4-c
 responses, trials, grouping and criterion. Require matching ordered unit keys when supplied. Values alone cannot tell
 which of the four batches with five successes was left out.
 
-Read the [batch table and paired score plots](../bayesian/samples/Plots/README.md) together. With the
+Read the [batch table and paired score plots](../bayesian/samples/BatchPlots/README.md) together. With the
 original labels, the batches with five successes favor varying rates even though separate rates win overall.
 With balanced labels, the batches at either extreme account for much of the loss from using separate rates.
 The known process is available before prediction. Use the observed count only to diagnose the result.
@@ -228,7 +228,7 @@ separately. For draws selected by importance sampling, respect the [restrictions
 original fit. For a reported effect choose a scalar from `fit.Quantities`. For an expected response choose
 one from the predictions made with that same fit.
 
-The [chain example](../bayesian/samples/Workflow/README.md#trace-an-expected-response) passes that table to
+The [chain example](../bayesian/samples/ChainPredictions/README.md) passes that table to
 `BayesPlots.Trace`. The panels share both scales so a shift between chains stays visible. Read a marker at its
 zero-based chain and retained draw in `trace.Rows`. The marker follows `Diverged` even if the record omits
 the termination reason. Read `trace.Check.Unavailable` before interpreting a chain with no marked points.
