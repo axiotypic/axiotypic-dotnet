@@ -8,6 +8,11 @@
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json" Link="shifted.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../samples/Gallery/GalleryFigures.cs" Link="GalleryFigures.cs" />
+    <Compile Include="../../samples/Workflow/Plots/BatchFigures.cs" Link="BatchFigures.cs" />
+    <Content Include="../../samples/Workflow/Batches.csv" Link="programs/samples/Workflow/Batches.csv"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/Workflow/Plots/Plots.fsx" Link="programs/samples/Workflow/Plots/Plots.fsx"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="BayesianOnly.fsx" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../../eng/samples/Sample.fs" Link="eng/samples/Sample.fs" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/Gallery/Gallery.fsx;../../samples/Gallery/BuildPlot.fs"
