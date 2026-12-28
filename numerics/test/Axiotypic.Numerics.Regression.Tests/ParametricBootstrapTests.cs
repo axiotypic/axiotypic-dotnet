@@ -132,6 +132,50 @@ public sealed class ParametricBootstrapTests
         }
     }
 
+    // Halekoh and Højsgaard (2014, https://doi.org/10.18637/jss.v059.i09) test the harvest and sowing times of a sugar beet
+    // experiment. Section 3 prints the sums of squares, which fix both likelihoods because the plots are balanced. This response
+    // has the same sums of squares. Sections 3.2 and 6 print the statistics, and the p-values from 1,000 simulated responses.
+    [Theory]
+    [InlineData("harvest", 12.914, 0.0380)]
+    [InlineData("sow", 85.203, 0.000999)]
+    public void SugarBeetExampleAgreesWithThePublishedMixedModelTest(string term, double statistic, double pValue)
+    {
+        const double block = 0.098 / 3;
+        const double harvest = 0.289 / 3;
+        const double wholePlots = 0.038 / 3;
+        const double sow = 1.01;
+        const double plots = 0.05;
+        double[] blocks = [1, -1, 0];
+        double[] pairs = [1, 0, -1];
+        double[] times = [2, 1, 0, -1, -2];
+        double[] errors = [1, -1, 0, 0, 0];
+        var rows = Enumerable.Range(0, 30).Select(i => (Block: i / 10, Harvest: i / 5 % 2, Sow: i % 5)).ToArray();
+        var y = rows.Select(r =>
+        {
+            var sign = r.Harvest == 0 ? 1 : -1;
+            return 17 + blocks[r.Block] * Math.Sqrt(block / 20) + sign * Math.Sqrt(harvest / 30)
+                + sign * pairs[r.Block] * Math.Sqrt(wholePlots / 20) + times[r.Sow] * Math.Sqrt(sow / 60)
+                + sign * pairs[r.Block] * errors[r.Sow] * Math.Sqrt(plots / 8);
+        }).ToArray();
+        var design = new DesignMatrixBuilder().Intercept()
+            .Categorical("block", rows.Select(r => r.Block).ToArray(), [0, 1, 2], Coding.Treatment(0))
+            .Categorical("sow", rows.Select(r => r.Sow).ToArray(), [0, 1, 2, 3, 4], Coding.Treatment(0))
+            .Categorical("harvest", rows.Select(r => r.Harvest).ToArray(), [0, 1], Coding.Treatment(0)).Build();
+        var plot = GroupIndex.Create(
+            Series.Create(rows.Select(r => 2 * r.Block + r.Harvest).ToArray(), name: "plot"), [0, 1, 2, 3, 4, 5]);
+        var spec = new RegressionSpec(design, Response.Gaussian(y), Link.Identity)
+            .WithVarying(plot, new DesignMatrixBuilder(rows.Length).Intercept().Build());
+        const MixedModelMethod method = MixedModelMethod.MaximumLikelihood;
+        var full = GeneralizedLinearMixedModel.Fit(spec, method).GetFitOrThrow();
+        var small = GeneralizedLinearMixedModel.Fit(spec.Without(design.Schema.Term(term)), method).GetFitOrThrow();
+        var test = ParametricBootstrapTest.Compare(small, full, 999, 5, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(statistic, test.Statistic, 0.0005);
+        Assert.Equal(0, test.Failed);
+        // Both p-values have random error, from 1,000 and from 999 responses.
+        Assert.InRange(Math.Abs(test.PValue - pValue), 0, 3 * Math.Sqrt(2 * pValue * (1 - pValue) / 999));
+    }
+
     [Fact]
     public void InvalidComparisonsAndCancellationReturnNoResult()
     {

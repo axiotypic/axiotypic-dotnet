@@ -90,13 +90,14 @@ internal sealed partial class FigureLayout
         Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
 
     private static DrawnPanel? CreatePanel(
-        string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults)
+        string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults,
+        bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
         valid &= Check(panel.Y.Title, "y");
-        var legend = LegendEntry.Group(panel.Layers);
+        var legend = aligned?.Layout._legend ?? (sharedLegend ? [] : LegendEntry.Group(panel.Layers));
         foreach (var entry in legend)
         {
             valid &= Check(entry.Layer.Title, "legend");
@@ -104,9 +105,9 @@ internal sealed partial class FigureLayout
 
         // The first pass measures the tick labels. A font can put ink outside its usual line height.
         var size = new SizeD(bounds.Width, bounds.Height);
-        var layout = new FigureLayout(title, panel, size, text, legend);
-        var margins = layout.ChooseMargins();
-        if (layout._lineHeight != text.Ascent + text.Descent)
+        var layout = aligned?.Layout ?? new FigureLayout(title, panel, size, text, legend);
+        var margins = aligned?.Margins ?? layout.ChooseMargins();
+        if (aligned is null && layout._lineHeight != text.Ascent + text.Descent)
         {
             layout = new FigureLayout(title, panel, size, text, legend);
             margins = layout.ChooseMargins();
@@ -140,24 +141,32 @@ internal sealed partial class FigureLayout
         }
     }
 
-    private Margins ChooseMargins()
+    private double BottomStrip => _legendStrip + _xTitleStrip + (_panel.X.Domain is null ? 0 : _lineHeight);
+
+    private double BelowAxis => _panel.X.Domain is null ? 0 : TickLength + Gap;
+
+    private Margins ChooseMargins(SharedSpace? space = null)
     {
         // The labels of the vertical axis are all one line high, so its ticks can be settled first.
-        var hasX = _panel.X.Domain is not null;
         var top = Padding + _titleStrip;
-        var bottom = _size.Height - Padding - _legendStrip - _xTitleStrip - (hasX ? _lineHeight : 0);
-        var below = hasX ? TickLength + Gap : 0;
+        var bottom = _size.Height - Padding - (space?.Bottom ?? BottomStrip);
+        var below = space?.Below ?? BelowAxis;
         var y = Fit(
             _panel.Y,
             bottom - below - top,
             FitY,
             domain => Sparse(domain).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
 
+        if (space?.Narrow == true)
+        {
+            y = FindNarrowest(y);
+        }
+
         var right = _size.Width - Padding;
-        var first = Padding + _yTitleStrip;
+        var first = Padding + (space?.YTitle ?? _yTitleStrip);
         var left = StartX(y);
         var x = Fit(_panel.X, right - left, ticks => FitX(ticks, left), domain => ChooseLeastX(domain, left));
-        if (!x.Fits)
+        if (!x.Fits && space is null)
         {
             // Shorter vertical labels also help category axes and axes without ticks.
             y = FindNarrowest(y);
@@ -184,7 +193,7 @@ internal sealed partial class FigureLayout
 
         double StartX(AxisFit axis)
         {
-            return first + (axis.Ticks.IsEmpty ? 0 : WidthY(axis.Ticks) + Gap + TickLength);
+            return space?.Left is { } margin ? Padding + margin : first + YLabelWidth(axis);
         }
 
         double NeedX(ImmutableArray<Tick> ticks, double left)
@@ -207,6 +216,8 @@ internal sealed partial class FigureLayout
                     .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
         }
     }
+
+    private double YLabelWidth(AxisFit axis) => axis.Ticks.IsEmpty ? 0 : WidthY(axis.Ticks) + Gap + TickLength;
 
     private double WidthY(ImmutableArray<Tick> ticks)
     {
@@ -427,7 +438,7 @@ internal sealed partial class FigureLayout
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
         var pageY = bounds.Y == 0 ? y : Scale(_panel.Y, placed.Bottom, placed.Y);
         CheckPositions(_panel, pageX, pageY, diagnostics);
-        CheckStyles(diagnostics);
+        CheckStyles(_legend, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
         var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme);
         foreach (var label in labels)
@@ -455,10 +466,11 @@ internal sealed partial class FigureLayout
     }
 
     // Two series look alike without color when they have the same style and the same kinds of marks. Report the first such pair.
-    private void CheckStyles(ImmutableArray<PlotDiagnostic>.Builder problems)
+    private static void CheckStyles(
+        ImmutableArray<LegendEntry> legend, Func<PreparedLayer, string> panel, ImmutableArray<PlotDiagnostic>.Builder problems)
     {
         var seen = new Dictionary<(int Style, bool Fills, bool Lines, bool Points), PreparedLayer>();
-        foreach (var entry in _legend)
+        foreach (var entry in legend)
         {
             var layer = entry.Layer;
             // A band uses a solid fill in every series. Another mark in the legend can supply a noncolor cue.
@@ -471,8 +483,8 @@ internal sealed partial class FigureLayout
                     $"The series '{Preparation.Shorten(layer.Title!)}' looks like '{Preparation.Shorten(seen[look].Title!)}' without color. "
                         + (onlyBands || seen[look].Kind == MarkKind.Band
                             ? "Pair a solid band with a line or points to distinguish it."
-                            : "Only the first six series of a panel have styles of their own."),
-                    _panel.Key,
+                            : "Only the first six series have styles of their own."),
+                    panel(layer),
                     layer.Key,
                     "legend"));
                 return;

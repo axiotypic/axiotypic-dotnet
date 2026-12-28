@@ -14,7 +14,7 @@ namespace Axiotypic.Plot;
 /// <summary>One or more panels with an optional page title, ready to prepare and draw.</summary>
 /// <remarks>
 /// A figure never changes, and threads can share one. Each method returns a new figure that shares the data it keeps. Two
-/// figures are equal when they have equal panels in the same cells, grid shape, title, description and theme.
+/// figures are equal when they have equal panels in the same cells, grid shape, sharing, title, description and theme.
 /// Comparing them can read every value.
 /// </remarks>
 public sealed class Figure
@@ -91,6 +91,28 @@ public sealed class Figure
             ? Single(panels[0])
             : new(panels.DrainToImmutable(), new(rows, columns, occupied.DrainToImmutable()));
     }
+
+    /// <summary>Shares horizontal limits, ticks and margins across the specified panels. The default grid has independent axes.</summary>
+    /// <remarks>Use matching scale kinds, directions and category orders. A fixed range applies to the group. All fixed ranges must agree.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The sharing scope is unknown.</exception>
+    public Figure WithSharedX(AxisSharing sharing = AxisSharing.Grid) =>
+        Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { X = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
+
+    /// <summary>Shares vertical limits, ticks and margins across the specified panels. The default grid has independent axes.</summary>
+    /// <remarks>Use matching scale kinds, directions and category orders. A fixed range applies to the group. All fixed ranges must agree.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The sharing scope is unknown.</exception>
+    public Figure WithSharedY(AxisSharing sharing = AxisSharing.Grid) =>
+        Enum.IsDefined(sharing) ? WithSharing(Shape.Sharing with { Y = sharing }) : throw new ArgumentOutOfRangeException(nameof(sharing));
+
+    /// <summary>Uses one legend below the grid, or restores per-panel legends when <paramref name="shared"/> is false.</summary>
+    /// <remarks>A titled layer identifies a series by its explicit key, or by title if it has no explicit key.
+    /// Layers of the same series must have the same title and style.</remarks>
+    public Figure WithSharedLegend(bool shared = true) => WithSharing(Shape.Sharing with { Legend = shared });
+
+    private Figure WithSharing(GridSharing sharing) =>
+        Shape == GridShape.Single || Shape.Sharing == sharing
+            ? this
+            : new(Panels, new(Rows, Columns, Shape.Cells, sharing), Title, Description, Theme);
 
     /// <summary>Returns a figure with this title and the same panels.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="title"/> is null.</exception>
@@ -230,12 +252,13 @@ public sealed class Figure
         Layout().WriteSvg(stream);
     }
 
-    /// <summary>Says whether another figure has the same cells, panels, title, description and theme.</summary>
+    /// <summary>Says whether another figure has the same cells, panels, sharing, title, description and theme.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Figure other && Title == other.Title && Description == other.Description
                 && Theme == other.Theme && Rows == other.Rows && Columns == other.Columns
+                && Shape.Sharing == other.Shape.Sharing
                 && Shape.Cells.AsSpan().SequenceEqual(other.Shape.Cells.AsSpan())
                 && Panels.AsSpan().SequenceEqual(other.Panels.AsSpan()));
     }
@@ -249,6 +272,7 @@ public sealed class Figure
         hash.Add(Theme);
         hash.Add(Rows);
         hash.Add(Columns);
+        hash.Add(Shape.Sharing);
         for (var i = 0; i < Panels.Length; i++)
         {
             hash.Add(Shape.Cells[i]);

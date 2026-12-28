@@ -29,6 +29,11 @@ internal static class TableEmitter
         if (figure.Shape != GridShape.Single)
         {
             Line(text, 1, $"grid {figure.Shape.Rows} by {figure.Shape.Columns}");
+            var sharing = figure.Shape.Sharing;
+            if (sharing != default)
+            {
+                Line(text, 1, $"sharing x={sharing.X}, y={sharing.Y}, legend={(sharing.Legend ? "shared" : "independent")}");
+            }
         }
 
         foreach (var panel in figure.Panels)

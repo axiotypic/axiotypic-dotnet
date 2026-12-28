@@ -53,3 +53,75 @@ let ``cross validation takes documents`` () =
 
     let again = Validation.CrossValidate(plan, documents, targets, split, meanAbsoluteError, FitOptions(Seed = 1UL))
     Assert.Equal((2.375 + 0.625) / 2., again.PooledScore, 7)
+
+let private candidates =
+    [
+        for minimum in [ 1; 2 ] do
+            for penalty in [ 0.5; 5. ] ->
+                TextPipeline
+                    .Start(Transforms.CountWords(minDocuments = minimum))
+                    .Then(Transforms.ScaleSparse())
+                    .Then(Regressors.SparseRidge penalty)
+    ]
+
+let private holdout = Splits.FromAssignments [| 0; -1; -1; 0; -1; -1 |]
+let private scores = ValidationScores(ValidationScore.RootMeanSquaredError, KeepModels = true)
+
+[<Fact>]
+let ``the selected model keeps its words and typed regressor after saving`` () =
+    let choice = Validation.SelectBest(scores, candidates, documents, targets, holdout)
+    let winner = candidates[choice.BestIndex]
+    let report = Validation.CrossValidate(scores, winner, documents, targets, holdout)
+    Assert.Equal<double>(report.Predictions, choice.Predictions)
+    Assert.Equal<string>(report.FoldModels[0].WordCounter.Words, choice.FoldModels[0].WordCounter.Words)
+    let expected = winner.Fit(documents, ReadOnlySpan targets)
+    let queries = [ "green apple"; "pear plum"; ""; "unknown" ]
+    Assert.Equal<double>(expected.Predict queries, choice.Model.Predict queries)
+    use stream = new IO.MemoryStream()
+    choice.Model.Save stream
+    stream.Position <- 0L
+    let loaded = TextPipeline.Load<SparseRidgeRegressionModel> stream
+    Assert.Equal(choice.Model.Model.Penalty, loaded.Model.Penalty)
+    Assert.Equal<string>(expected.WordCounter.Words, loaded.WordCounter.Words)
+    Assert.Equal<double>(choice.Model.Predict queries, loaded.Predict queries)
+
+[<Fact>]
+let ``the outer text model learns words from the four training orders`` () =
+    let result =
+        Validation.EvaluateSelection(
+            scores,
+            candidates,
+            documents,
+            targets,
+            holdout,
+            fun rows -> Splits.KFold(rows.Count, shuffle = false) :> ValidationSplit
+        )
+
+    let choice = result.Selections[0]
+    let training = [ documents[1]; documents[2]; documents[4]; documents[5] ]
+    let prices = [| targets[1]; targets[2]; targets[4]; targets[5] |]
+    let plan = candidates[choice.BestIndex]
+    let direct = plan.Fit(training, ReadOnlySpan prices, FitOptions(Seed = choice.Seed))
+    Assert.Equal<string>(direct.WordCounter.Words, result.Outer.FoldModels[0].WordCounter.Words)
+    Assert.Equal<double>(
+        direct.Predict [ documents[0]; documents[3] ],
+        [ result.Outer.Predictions[0]; result.Outer.Predictions[3] ]
+    )
+
+[<Fact>]
+let ``a single delegate can choose and test plans on a list of documents`` () =
+    let metric = RegressionMetric(fun y p -> Metrics.MeanAbsoluteError(y, p))
+    let choice = Validation.SelectBest(candidates, documents, targets, holdout, metric, BestScore.Smallest)
+    let nested =
+        Validation.EvaluateSelection(
+            candidates,
+            documents,
+            targets,
+            holdout,
+            (fun _ -> Splits.KFold(4, shuffle = false) :> ValidationSplit),
+            metric,
+            BestScore.Smallest
+        )
+
+    Assert.Equal(4, nested.Selections[0].Scores.Count)
+    Assert.Equal(2, (choice.Model.Predict [ "red"; "green" ]).Length)

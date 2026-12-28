@@ -219,6 +219,51 @@ Axiotypic.Bayesian.RankedModel.Name.get -> string!
 Axiotypic.Bayesian.RankedModel.Score.get -> Axiotypic.Bayesian.PredictiveScore!
 Axiotypic.Bayesian.RankedModel.Weight.get -> double
 override Axiotypic.Bayesian.ModelRanking.ToString() -> string!
+Axiotypic.Bayesian.Model.LeaveOut(Axiotypic.Bayesian.PredictiveScore! score, int unit) -> Axiotypic.Bayesian.RefitModel!
+Axiotypic.Bayesian.Model.RefitFlagged(Axiotypic.Bayesian.PredictiveScore! score, Axiotypic.Bayesian.NutsOptions! options, int workers = 1, Axiotypic.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.RefitReport!
+Axiotypic.Bayesian.PredictiveScore.LeaveOut(int unit) -> Axiotypic.Bayesian.RefitSplit!
+Axiotypic.Bayesian.PredictiveScore.RefitFlagged(Axiotypic.Bayesian.NutsOptions! options, System.Func<Axiotypic.Bayesian.RefitSplit!, Axiotypic.Bayesian.RefitModel!>! rebuild, int workers = 1, Axiotypic.Bayesian.SamplingCheckOptions? checks = null, System.Action<Axiotypic.Bayesian.RefitProgress!>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.RefitReport!
+Axiotypic.Bayesian.RefitAttempt
+Axiotypic.Bayesian.RefitAttempt.Check.get -> Axiotypic.Bayesian.SamplingCheck?
+Axiotypic.Bayesian.RefitAttempt.Elpd.get -> double?
+Axiotypic.Bayesian.RefitAttempt.Failure.get -> System.Exception?
+Axiotypic.Bayesian.RefitAttempt.Options.get -> Axiotypic.Bayesian.NutsOptions!
+Axiotypic.Bayesian.RefitAttempt.Original.get -> Axiotypic.Bayesian.PointwiseScore
+Axiotypic.Bayesian.RefitAttempt.Status.get -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitAttempt.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
+Axiotypic.Bayesian.RefitModel
+Axiotypic.Bayesian.RefitModel.LogPredictiveDensity(Axiotypic.Bayesian.Posterior! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> double
+Axiotypic.Bayesian.RefitModel.Split.get -> Axiotypic.Bayesian.RefitSplit!
+Axiotypic.Bayesian.RefitModel.Training.get -> Axiotypic.Bayesian.CompiledModel!
+Axiotypic.Bayesian.RefitProgress
+Axiotypic.Bayesian.RefitProgress.Completed.get -> int
+Axiotypic.Bayesian.RefitProgress.Scheduled.get -> int
+Axiotypic.Bayesian.RefitProgress.Seed.get -> ulong
+Axiotypic.Bayesian.RefitProgress.Status.get -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitProgress.Unit.get -> int
+Axiotypic.Bayesian.RefitReport
+Axiotypic.Bayesian.RefitReport.Attempts.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.RefitAttempt!>!
+Axiotypic.Bayesian.RefitReport.Completed.get -> int
+Axiotypic.Bayesian.RefitReport.IsComplete.get -> bool
+Axiotypic.Bayesian.RefitReport.Original.get -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.RefitReport.Score.get -> Axiotypic.Bayesian.PredictiveScore!
+Axiotypic.Bayesian.RefitSplit
+Axiotypic.Bayesian.RefitSplit.HeldOut<T>(System.Collections.Generic.IReadOnlyList<T>! column) -> T[]!
+Axiotypic.Bayesian.RefitSplit.HeldOutRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Bayesian.RefitSplit.Original.get -> Axiotypic.Bayesian.PointwiseScore
+Axiotypic.Bayesian.RefitSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.CountDistribution! training, Axiotypic.Bayesian.CountDistribution! heldOut) -> Axiotypic.Bayesian.RefitModel!
+Axiotypic.Bayesian.RefitSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.RealDistribution! training, Axiotypic.Bayesian.RealDistribution! heldOut) -> Axiotypic.Bayesian.RefitModel!
+Axiotypic.Bayesian.RefitSplit.Prepare(Axiotypic.Bayesian.Model! model, Axiotypic.Bayesian.SuccessDistribution! training, Axiotypic.Bayesian.SuccessDistribution! heldOut) -> Axiotypic.Bayesian.RefitModel!
+Axiotypic.Bayesian.RefitSplit.Training<T>(System.Collections.Generic.IReadOnlyList<T>! column) -> T[]!
+Axiotypic.Bayesian.RefitSplit.TrainingRows.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.Canceled = 6 -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.CheckFailed = 4 -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.Failed = 5 -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.NotStarted = 0 -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.Running = 1 -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.Scoring = 2 -> Axiotypic.Bayesian.RefitStatus
+Axiotypic.Bayesian.RefitStatus.Succeeded = 3 -> Axiotypic.Bayesian.RefitStatus
 static Axiotypic.Bayesian.ModelRanking.Create(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Axiotypic.Bayesian.PredictiveScore!>>! scores) -> Axiotypic.Bayesian.ModelRanking!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations) -> Axiotypic.Bayesian.PointwiseLogLikelihood!
 static Axiotypic.Bayesian.PointwiseLogLikelihood.FromValues(Axiotypic.Bayesian.Posterior! source, Axiotypic.Bayesian.LikelihoodKind kind, Axiotypic.Bayesian.ObservationTarget! target, System.Numerics.Tensors.ReadOnlyTensorSpan<double> values, System.ReadOnlySpan<double> observations, System.ReadOnlySpan<int> groups) -> Axiotypic.Bayesian.PointwiseLogLikelihood!

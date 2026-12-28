@@ -7,7 +7,7 @@ using System.Globalization;
 namespace Axiotypic.Plot;
 
 /// <summary>One entry per occupied cell, in the same order as the panels. No storage for trailing blanks.</summary>
-internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells)
+internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells, GridSharing sharing = default)
 {
     public static GridShape Single { get; } = new(1, 1, [0]);
 
@@ -16,6 +16,17 @@ internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells
     public int Columns { get; } = columns;
 
     public ImmutableArray<int> Cells { get; } = cells;
+
+    public GridSharing Sharing { get; } = sharing;
+
+    public IEnumerable<IGrouping<int, int>> Groups(AxisSharing scope) =>
+        Enumerable.Range(0, Cells.Length).GroupBy(i => scope switch
+        {
+            AxisSharing.Grid => 0,
+            AxisSharing.Row => Cells[i] / Columns,
+            AxisSharing.Column => Cells[i] % Columns,
+            _ => i,
+        });
 
     public ImmutableArray<string> Keys { get; } = ImmutableArray.CreateRange(cells,
         cell => string.Create(CultureInfo.InvariantCulture, $"panel-{cell + 1}"));
@@ -30,3 +41,5 @@ internal sealed class GridShape(int rows, int columns, ImmutableArray<int> cells
     public static ArgumentException Ambiguous(string key) =>
         new($"Multiple panels have a layer with the key '{key}'. Supply a panel key as well.", nameof(key));
 }
+
+internal readonly record struct GridSharing(AxisSharing X, AxisSharing Y, bool Legend);

@@ -28,6 +28,17 @@ public class GalleryTests
     }
 
     [Fact]
+    public void SharedPanels()
+    {
+        var first = Mark.Line(Column.Copy([0, 2]), Column.Copy([12, 16])).WithKey("sensor").WithTitle("Temperature");
+        var second = Mark.Line(Column.Copy([1, 4]), Column.Copy([10, 18])).WithKey("sensor").WithTitle("Temperature");
+        var figure = Figure.Grid(1, 2, Panel.Create(first), Panel.Create(second))
+            .WithSharedX().WithSharedY(AxisSharing.Row).WithSharedLegend();
+
+        Compare("shared-grid", figure, Gallery.sharedGrid());
+    }
+
+    [Fact]
     public void FittedLine()
     {
         int[] x = [0, 1, 10];

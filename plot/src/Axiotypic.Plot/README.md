@@ -109,7 +109,7 @@ The new layer takes over the key, unless `WithKey` gave it one of its own.
 ## Arrange panels in a grid
 
 Give `Figure.Grid` a row count, a column count and panels from left to right, then top to bottom.
-Each panel keeps its own axes, units and legend. Here the bottom left cell is blank.
+By default each panel keeps its own axes, units and legend. Here the bottom left cell is blank.
 
 ```csharp
 using Axiotypic.Plot;
@@ -150,11 +150,62 @@ figure as `Figure.Single`. The figure title spans the page.
 
 `Panels` and `PanelKeys` skip blanks. Keys count cells from one, so the keys here are `panel-1`, `panel-2` and
 `panel-4`. The summary describes those panels in that order. After layout, `PanelLayout.Bounds` includes the
-labels and legend. `PlotArea`, `X` and `Y` use positions on the full page.
+labels and any local legend. `PlotArea`, `X` and `Y` use positions on the full page.
 
 Both ranges use the key `limits`. Calling `GetTable("limits")` or replacing that layer by key alone throws
 `ArgumentException`. `TryGetTable` returns false for an ambiguous key. Pass the panel key first to select a table
 or replace a layer with `figure.ReplaceLayer("panel-2", "limits", layer)` or `Figure.replaceLayerIn` in F#.
+
+### Compare panels on common axes
+
+Use `WithSharedX` and `WithSharedY` separately. In this example both panels cover days 0 through 4 and temperatures
+from 10 to 18. The two readings for each sensor still belong to their own panel.
+
+```csharp
+using Axiotypic.Plot;
+
+var first = Mark.Line(Column.Copy([0, 2]), Column.Copy([12, 16])).WithKey("sensor").WithTitle("Temperature");
+var second = Mark.Line(Column.Copy([1, 4]), Column.Copy([10, 18])).WithKey("sensor").WithTitle("Temperature");
+var figure = Figure.Grid(1, 2, Panel.Create(first), Panel.Create(second))
+    .WithSharedX().WithSharedY(AxisSharing.Row).WithSharedLegend();
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let sensor x y =
+    Mark.lineColumns (Column.ofArray x) (Column.ofArray y)
+    |> Mark.withKey "sensor"
+    |> Mark.withTitle "Temperature"
+    |> Panel.single
+
+let first = sensor [| 0; 2 |] [| 12; 16 |]
+let second = sensor [| 1; 4 |] [| 10; 18 |]
+
+let figure =
+    Figure.grid 1 2 [ Some first; Some second ]
+    |> Figure.withSharedX AxisSharing.Grid
+    |> Figure.withSharedY AxisSharing.Row
+    |> Figure.withSharedLegend true
+```
+
+Choose `AxisSharing.Row`, `Column` or `Grid` to share limits, ticks and margins within each row, each column or the
+whole grid. Use `Independent` to restore separate axes. A blank cell contributes nothing. A panel with no data or
+axis of its own inherits the scale. Each panel keeps its axis titles.
+
+Supply values in the same units. Number types may differ. Plot combines the observations before expanding a single
+value into a range. A fixed range on any panel applies to the group and can clip marks in other panels. All fixed
+ranges must agree exactly. Use the same scale kind and direction, including any reversal. For categories, use the
+same key type, keys, order and labels. Declare the levels in advance if the panels observe different subsets.
+
+`WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
+an explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points
+in one sample. The title, color override, opacity and line width must agree. Untitled layers keep separate styles and
+have no entry. Pass `false` to restore local legends.
+
+`TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
+Conflicting directions, fixed ranges, series titles or styles give `InvalidData`.
 
 ## Check a figure before drawing it
 
@@ -460,7 +511,7 @@ Plot multiplies the color's alpha by the opacity and rounds to the nearest byte,
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
 raster output use the same recorded picture.
 
-Layers with the same nonblank title are one series. Layers in a series with the same settings share a legend entry.
+In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an entry.
 Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
 distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
 the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers count toward the six but are

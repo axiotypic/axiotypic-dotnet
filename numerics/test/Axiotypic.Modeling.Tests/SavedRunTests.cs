@@ -116,6 +116,24 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void ALoadedReplayMakesTheSameChecksAgain()
+    {
+        const string end = "\"trialsPerCell\":10}}";
+        var content = s_versionOne.Replace(end, "\"trialsPerCell\":10},\"replay\":true}", StringComparison.Ordinal);
+        Assert.NotEqual(content, s_versionOne);
+        var record = Load(Build(content));
+        Assert.Equal(content, Content(Bytes(record)));
+        Assert.True(record.Request.IsReplay);
+        Assert.Empty(Plan().Check(Data(Original), record.Request).Issues);
+        Assert.Equal([RunIssueCode.ReplayRowsChanged], record.Plan.Check(Data(CopyCells), record.Request).Issues.Select(issue => issue.Code));
+        Assert.Equal([RunIssueCode.ReplayStudyChanged], record.Plan.Check(Data(Original, "x"), record.Request).Issues.Select(issue => issue.Code));
+
+        // A run that is not a replay has no field.
+        AssertInvalid("InvalidValue", Build(content.Replace("\"replay\":true", "\"replay\":false", StringComparison.Ordinal)));
+        AssertInvalid("InvalidValue", Build(content.Replace("\"replay\":true", "\"replay\":1", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void ALoadedRecordKeepsTheSystemThatMadeIt()
     {
         // The words of a later system can be new to this version.
@@ -262,6 +280,8 @@ public sealed class SavedRunTests
             .Bind(Data(Original), OriginalRequest)),
         ["replication"] = () => Finish(Plan().Bind(Data(Replication), ReplicateTests.Replicate(ReplicateTests.OriginalRun(), 9203))),
         ["copy"] = Copy,
+        ["replay"] = () => Finish(Plan().Bind(Data(Original), RunRequest.Replay(Example()))),
+        ["replay of a replication"] = () => Finish(ReplicateTests.ChangedPlan().Bind(Data(Replication), RunRequest.Replay(Changed()))),
         ["changed plan"] = Changed,
         ["changed plan with no grid before"] = () =>
         {
@@ -308,7 +328,7 @@ public sealed class SavedRunTests
         var loaded = Load(bytes);
         Assert.Equal(bytes, Bytes(loaded));
         Assert.Equal(record.StudyId, loaded.StudyId);
-        Assert.Equal(record.Request.Seed, loaded.Request.Seed);
+        Assert.Equal((record.Request.Seed, record.Request.IsReplay), (loaded.Request.Seed, loaded.Request.IsReplay));
         Assert.Equal(record.Status, loaded.Status);
         Assert.Equal(record.Notes.Select(Describe), loaded.Notes.Select(Describe));
         Assert.Equal(record.Outcomes.Select(outcome => (outcome.MethodId, outcome.Status, outcome.Reason, outcome.Streams, outcome.Details.ToString())),
@@ -554,6 +574,7 @@ public sealed class SavedRunTests
             "invalidValue", "unexpectedLevel", "missingCell", "duplicateCell", "unexpectedCell", "trialCountMismatch", "designUnavailable",
             "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChangeUnexplained", "planUnchanged",
             "planChanged", "sameStudy", "suspectedReuse", "reuseNotChecked", "streamOverlap",
+            "replayPlanChanged", "replayStudyChanged", "replayRowsChanged",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [

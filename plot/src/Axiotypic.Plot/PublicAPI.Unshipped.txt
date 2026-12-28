@@ -5,6 +5,11 @@
 *REMOVED*static Axiotypic.Plot.Svg.PlotSvg.Write(Axiotypic.Plot.Figure! figure, System.IO.Stream! stream, Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture) -> void
 *REMOVED*static Axiotypic.Plot.Svg.PlotSvg.Write(Axiotypic.Plot.Panel! panel, System.IO.Stream! stream) -> void
 *REMOVED*static Axiotypic.Plot.Svg.PlotSvg.Write(Axiotypic.Plot.Panel! panel, System.IO.Stream! stream, Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> void
+Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Column = 2 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Grid = 3 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Independent = 0 -> Axiotypic.Plot.AxisSharing
+Axiotypic.Plot.AxisSharing.Row = 1 -> Axiotypic.Plot.AxisSharing
 Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.Layout() -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Plot.PlotLayout!
@@ -12,6 +17,9 @@ Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.
 Axiotypic.Plot.Figure.PanelKeys.get -> System.Collections.Immutable.ImmutableArray<string!>
 Axiotypic.Plot.Figure.ReplaceLayer(string! panelKey, string! key, Axiotypic.Plot.Layer! layer) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.Rows.get -> int
+Axiotypic.Plot.Figure.WithSharedLegend(bool shared = true) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithSharedX(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
+Axiotypic.Plot.Figure.WithSharedY(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WriteSvg(System.IO.Stream! stream) -> void
 Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!

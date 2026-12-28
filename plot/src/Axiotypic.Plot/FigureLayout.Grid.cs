@@ -44,16 +44,26 @@ internal sealed partial class FigureLayout
         }
 
         // Each occupied cell has the same budget. Give even an undersized cell a chance to identify its failing axes.
+        var bottom = size.Height;
+        if (shape.Sharing.Legend)
+        {
+            valid &= DrawLegend(figure, size, top, text.ForPanel(), page, labels, problems, out bottom);
+        }
+
         var width = Math.Max(0, (size.Width - ((shape.Columns - 1) * CellGap)) / shape.Columns);
-        var cellHeight = Math.Max(0, (size.Height - top - ((shape.Rows - 1) * CellGap)) / shape.Rows);
+        var cellHeight = Math.Max(0, (bottom - top - ((shape.Rows - 1) * CellGap)) / shape.Rows);
         var clip = new RectD(0, 0, width, cellHeight);
+        var aligned = shape.Sharing.X != AxisSharing.Independent || shape.Sharing.Y != AxisSharing.Independent;
+        var common = aligned ? text.ForPanel() : null;
+        var placements = common is null ? null : Align(figure, new(width, cellHeight), common);
         for (var i = 0; i < figure.Panels.Length; i++)
         {
             var cell = shape.Cells[i];
             var left = (cell % shape.Columns) * (width + CellGap);
             var down = top + ((cell / shape.Columns) * (cellHeight + CellGap));
             var bounds = new RectD(left, down, width, cellHeight);
-            var layout = CreatePanel(null, figure.Panels[i], bounds, text.ForPanel(), figure.Theme, out var faults);
+            var layout = CreatePanel(null, figure.Panels[i], bounds, common ?? text.ForPanel(), figure.Theme, out var faults,
+                shape.Sharing.Legend, placements?[i]);
             problems.AddRange(faults);
             if (layout is null)
             {
@@ -74,5 +84,142 @@ internal sealed partial class FigureLayout
 
         diagnostics = problems.DrainToImmutable();
         return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics, figure) : null;
+    }
+
+    private readonly record struct SharedSpace(double Bottom, double Below, double YTitle, bool Narrow, double? Left = null);
+
+    /// <summary>Reserve the deepest bottom margin of each y group, then the widest left margin of each x group.</summary>
+    private static (FigureLayout Layout, Margins Margins)[] Align(PreparedFigure figure, SizeD size, TextMeasurer text)
+    {
+        var shape = figure.Shape;
+        var spaces = new SharedSpace[figure.Panels.Length];
+        var legends = figure.Panels.Select(panel => shape.Sharing.Legend ? [] : LegendEntry.Group(panel.Layers)).ToArray();
+        for (var i = 0; i < spaces.Length; i++)
+        {
+            var panel = figure.Panels[i];
+            Measure(panel.X.Title);
+            Measure(panel.Y.Title);
+            foreach (var entry in legends[i])
+            {
+                Measure(entry.Layer.Title);
+            }
+        }
+
+        // Include ink from tick labels in the common line height before committing to any panel's margins.
+        var placements = new (FigureLayout Layout, Margins Margins)[spaces.Length];
+        var narrow = false;
+        while (true)
+        {
+            var height = text.Ascent + text.Descent;
+            var layouts = figure.Panels.Select((panel, i) => new FigureLayout(null, panel, size, text, legends[i])).ToArray();
+            foreach (var group in shape.Groups(shape.Sharing.Y))
+            {
+                // Tick labels can extend beyond the end of the axis. Combine the two constraints separately.
+                // A title in one cell and tick labels in another never need to fit in the same cell.
+                var bottom = group.Max(i => layouts[i].BottomStrip);
+                var below = group.Max(i => layouts[i].BottomStrip + layouts[i].BelowAxis) - bottom;
+                foreach (var i in group)
+                {
+                    spaces[i] = new(bottom, below, layouts[i]._yTitleStrip, narrow);
+                }
+            }
+
+            foreach (var group in shape.Groups(shape.Sharing.X))
+            {
+                var title = group.Max(i => spaces[i].YTitle);
+                var left = group.Max(i => spaces[i].YTitle + layouts[i].YLabelWidth(layouts[i].ChooseMargins(spaces[i]).Y));
+                foreach (var i in group)
+                {
+                    spaces[i] = spaces[i] with { YTitle = title, Left = left };
+                    placements[i] = (layouts[i], layouts[i].ChooseMargins(spaces[i]));
+                }
+            }
+
+            // A newly measured glyph can only increase the line height. Once stable, try narrower y labels
+            // together if necessary, so that the fallback in one cell cannot move a shared axis on its own.
+            if (height < text.Ascent + text.Descent)
+            {
+                continue;
+            }
+
+            if (narrow || placements.All(item => item.Margins.X.Fits))
+            {
+                return placements;
+            }
+
+            narrow = true;
+        }
+
+        void Measure(string? content)
+        {
+            if (!string.IsNullOrWhiteSpace(content))
+            {
+                text.Measure(content);
+            }
+        }
+    }
+
+    private static bool DrawLegend(
+        PreparedFigure figure, SizeD size, double top, TextMeasurer text, PictureBuilder page,
+        ImmutableArray<PlacedLabel>.Builder labels, ImmutableArray<PlotDiagnostic>.Builder problems, out double bottom)
+    {
+        var legend = LegendEntry.Group([.. figure.Panels.SelectMany(panel => panel.Layers)]);
+        bottom = size.Height;
+        if (legend.IsEmpty)
+        {
+            return true;
+        }
+
+        var owners = new Dictionary<int, string>();
+        foreach (var panel in figure.Panels)
+        {
+            foreach (var layer in panel.Layers)
+            {
+                owners.TryAdd(layer.Series, panel.Key);
+            }
+        }
+
+        var valid = true;
+        var left = Padding + SampleWidth + Gap;
+        foreach (var entry in legend)
+        {
+            var layer = entry.Layer;
+            var title = layer.Title!;
+            valid &= text.Check(title, owners[layer.Series], "legend", problems);
+            if (text.Measure(title) > size.Width - left - Padding)
+            {
+                problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, "The shared legend entry is too wide. Use a wider page or shorter title.",
+                    owners[layer.Series], layer.Key, "legend"));
+                valid = false;
+            }
+        }
+
+        var line = text.Ascent + text.Descent;
+        var height = Math.Max(line, legend.Max(entry => entry.MinimumHeight));
+        bottom -= Padding + (legend.Length * (height + Gap));
+        if (!(bottom >= top))
+        {
+            problems.Add(new(PlotDiagnosticCode.NotEnoughSpace, "The shared legend needs a taller page.", channel: "legend"));
+            return false;
+        }
+
+        if (!valid)
+        {
+            return false;
+        }
+
+        CheckStyles(legend, layer => owners[layer.Series], problems);
+        var y = bottom + Gap + ((height - line) / 2);
+        foreach (var entry in legend)
+        {
+            var title = entry.Layer.Title!;
+            var label = new PlacedLabel(LabelRole.Legend, title, new(left, y + text.Ascent), new(left, y, text.Measure(title), line));
+            labels.Add(label);
+            text.Draw(page, label, figure.Theme == PlotTheme.Light ? Colors.Black : Colors.White);
+            PanelPainter.Sample(page, entry, figure.Theme, new(Padding, y, SampleWidth, line));
+            y += height + Gap;
+        }
+
+        return true;
     }
 }

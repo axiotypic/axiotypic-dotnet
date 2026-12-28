@@ -113,6 +113,7 @@ public static class RegressionChecks
         var actual = binding.Predictors.Where(v => v != treatment && v != question.Outcome).ToArray();
         if (declared is not null)
         {
+            binding.CheckDeclaredInputs(declared);
             var difference = declared.ToHashSet();
             difference.SymmetricExceptWith(actual);
             if (difference.Count > 0)

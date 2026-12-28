@@ -142,14 +142,30 @@ var ranking = ModelRanking.Create(new Dictionary<string, PredictiveScore>
 });
 Console.WriteLine(ranking);
 
-var refitted = model.RefitFlagged(partial, new NutsOptions(5));
+var refitted = partial.RefitFlagged(new NutsOptions(5), Rebuild);
 var byDistrict = model.CrossValidate("y", folds: district, new NutsOptions(6));
+
+RefitModel Rebuild(RefitSplit split)
+{
+    var training = new Model();
+    var mean = training.Parameter("mu", new Normal(0, 5));
+    var spread = training.Parameter("tau", new HalfNormal(5));
+    Normal Law(double[] se)
+    {
+        var error = Expr.Constant(se);
+        return new Normal(mean, Functions.Sqrt(spread * spread + error * error));
+    }
+    return split.Prepare(training, Law(split.Training(errors)), Law(split.HeldOut(errors)));
+}
 ```
 
 Here `pooled` and `pooledFit` are a second model of the same data, and `district` has a number for the district of each
-school. `RefitFlagged` and `CrossValidate` are **new**. `RefitFlagged` fits the model again without each observation
-whose approximate score has a warning. `CrossValidate` leaves out all rows with the same number together, so it needs no
-type for the folds. Learning [already has one](machine-learning-api.md), and Bayesian does not depend on Learning.
+school. [`RefitFlagged`](../bayesian/samples/Refits/README.md) fits the model again without each school whose
+approximate score has a warning. Each school has its own standard error, so the builder selects the corresponding
+errors for training and prediction. Integrating out each independent school effect adds its variance to the
+measurement variance. Check `refitted.Attempts` before using `refitted.Score`. The proposed `CrossValidate` leaves
+out all rows with the same number together, so it needs no type for the folds. Learning
+[already has one](machine-learning-api.md), and Bayesian does not depend on Learning.
 
 ### Start from draws made elsewhere
 
@@ -211,7 +227,16 @@ let complete = pooled.LogLikelihood(pooledFit, "y").Loo()
 let ranking =
     ModelRanking.Create(dict [ "partial pooling", partial; "complete pooling", complete ])
 
-let refitted = model.RefitFlagged(partial, NutsOptions 5UL)
+let rebuild (split: RefitSplit) =
+    let training = Model()
+    let mean = training.Parameter("mu", Normal(0., 5.))
+    let spread = training.Parameter("tau", HalfNormal(5.))
+    let law (se: float array) =
+        let error = Expr.Constant(System.ReadOnlySpan se)
+        Normal(mean, Functions.Sqrt(spread * spread + error * error))
+    split.Prepare(training, law (split.Training errors), law (split.HeldOut errors))
+
+let refitted = partial.RefitFlagged(NutsOptions 5UL, rebuild)
 let byDistrict = model.CrossValidate("y", district, NutsOptions 6UL)
 
 // Start from draws made elsewhere.

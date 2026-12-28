@@ -1,0 +1,138 @@
+---
+title: Parametric bootstrap tests of nested models
+description: Test whether terms improve a regression by simulating responses from the smaller model.
+apis:
+  - Axiotypic.Numerics.Regression.ParametricBootstrapTest
+  - Axiotypic.Numerics.Regression.ParametricBootstrapReplicate
+---
+
+## Definition
+
+Two regression models are *nested* if the larger one has all the terms of the smaller one and some more. The hypothesis
+to test is that the extra terms have no effect, so that the smaller model is right.
+
+The test measures how much the larger model improves the fit, with a *statistic* $T$. Let $t_0$ be its value for the
+data. The *p-value* is the probability that $T$ is at least $t_0$ if the smaller model is right. This probability can
+depend on the coefficients and the variances of the smaller model, which are unknown. The *parametric bootstrap* uses
+their estimates $\hat\theta_0$ in their place [@halekoh2014, section 5, remark 1]:
+
+$$ P = \Pr( T \ge t_0 \mid \hat\theta_0 ) . $$ {#eq-pb-definition}
+
+There is rarely a formula for this probability, so the test simulates. It draws many sets of responses from the fitted
+smaller model, and counts how often $T$ reaches $t_0$ or more.
+
+The test also covers *mixed models*. In these, each group of rows, such as the pupils of one school, has its own
+deviations from the common coefficients. They are called *random effects*. They have a normal distribution, with a
+covariance matrix that the fit estimates.
+
+The code follows @halekoh2014 [section 5]. They describe the test for mixed models, and say that it also works for
+models without random effects. @mackinnon2006 [sections 3.2 and 3.3] describes the simulation for a Gaussian response
+without random effects. Halekoh and Højsgaard take their p-value from a book by Davison and Hinkley (1997). MacKinnon
+says that Dwass (1957) first proposed tests that compare a statistic with simulated ones. We did not read the works by
+Davison and Hinkley and by Dwass.
+
+## Algorithm
+
+### Statistic
+
+- **A Gaussian response without random effects** uses the $F$ statistic for [nested models](tests.qmd).
+- **A logistic or Poisson model without random effects** uses the likelihood ratio $T = 2 (\ell_1 - \ell_0)$. Here
+  $\ell_0$ and $\ell_1$ are the logarithms of the largest likelihoods of the smaller and the larger model.
+- **A mixed model** uses the same ratio. For a Gaussian response, both fits must use maximum likelihood and not
+  restricted maximum likelihood. For a logistic or Poisson response, the code approximates the likelihood. Both fits
+  must use the same approximation.
+
+The two mixed models must have the same random effects. The test is for the common coefficients only.
+
+### Simulation
+
+1. Keep the predictors, offsets, groups and numbers of trials of the data.
+2. For a mixed model, draw new random effects from the normal distribution that the smaller model estimates.
+3. Draw a new response $y_i^*$ for each row $i$. Let $\hat\mu_i$ be its mean in the smaller model, with its offset and
+   any new random effects.
+4. Fit both models to the new responses, and calculate the statistic.
+5. Repeat steps 2 to 4 until there are $B$ statistics $t_1, \dots, t_B$.
+
+The distribution in step 3 is the one that the model assumes:
+
+- $N(\hat\mu_i, \hat\sigma^2)$ for a Gaussian response
+- $\mathrm{Binomial}(m_i, \hat\mu_i)$ for a logistic model, where the row has $m_i$ trials
+- $\mathrm{Poisson}(\hat\mu_i)$ for a Poisson model
+
+Without random effects, $\hat\sigma$ is the residual standard deviation of the smaller model, from the usual unbiased
+estimate of the variance [@mackinnon2006, equation 11]. For a mixed model, $\hat\sigma^2$ is the maximum likelihood
+estimate.
+
+@mackinnon2006 [section 3.3] gives two reasons to simulate from the smaller model and not from the larger one. The
+hypothesis is then true for the new responses, and the estimates are more precise.
+
+### P-value
+
+Let $b$ be the number of simulated statistics that are at least $t_0$. The p-value is [@halekoh2014, equation 18]
+
+$$ \hat P = \frac{b + 1}{B + 1} . $$ {#eq-pb-count}
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| For a Gaussian response without random effects, the statistic is $F$. @halekoh2014 use the likelihood ratio. | Not recorded in the source code. The ratio rises with $F$ in these models, so the p-value is the same [@mackinnon2007, section 2]. |
+| @mackinnon2007 [equation 2] counts only the statistics above $t_0$, divides by $B$, and rejects the hypothesis if the result is below the level $\alpha$. | The code follows @halekoh2014. If $\alpha (B + 1)$ is a whole number and no statistic equals $t_0$, this rule rejects in the same cases as one that rejects when @eq-pb-count is at most $\alpha$. |
+| A statistic counts if it is at least $t_0 - 10^{-8} \max(1, t_0)$. | Two sets of responses with the same statistic on paper can differ after rounding. |
+| If one simulated set gives no statistic, the p-value is NaN. `LowerBound` and `UpperBound` give the p-values if none or all of these sets count. @halekoh2014 [section 6.2] only say to check that there are not too many problems. | Not recorded in the source code. Sets that fail can differ from the others, so a p-value without them could be wrong. |
+| A simulated set gives no statistic if a model has [no finite estimates](separation.qmd), although the likelihood ratio still has a limit. | Not recorded in the source code. The code calculates the ratio only from finished fits. |
+| If the fitted values or offsets of a Gaussian response are very large, the code tests the response without them. | Rounding could change the test. On paper, the statistic is the same. |
+| For mixed models, a likelihood ratio very near zero counts as zero. The test gives no result for one that is further below zero. | Each fit stops near its maximum and not exactly at it. The larger model can then seem slightly worse, which is impossible on paper. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The test is exact for a Gaussian response without random effects** if the errors are independent and normal with one
+  variance, and $\alpha (B + 1)$ is a whole number. The distribution of $F$ then has no unknown values in it
+  [@mackinnon2006, section 2.1]. The usual [F test](tests.qmd) is exact too, and needs no simulation.
+- **The test is approximate for all other models**, because the distribution depends on the estimates. Its error usually
+  shrinks faster with more data than the error of a test that uses the chi-squared distribution [@mackinnon2007, section
+  3].
+- **A mixed model needs enough groups.** @halekoh2014 test the harvest time in an experiment with six plots. Its design
+  allows an exact test, which gives a p-value of 0.060. The bootstrap gives 0.038, and the chi-squared distribution
+  gives 0.0003 [@halekoh2014, sections 3.2, 3.3 and 6.1]. With 24 people the bootstrap did better. At a level of 5%, it
+  rejected true hypotheses in 4.9% and 5.2% of 20,000 simulated experiments [@halekoh2014, table 1].
+- **The smaller model must describe the data.** The simulation relies on all the assumptions of the model
+  [@mackinnon2006, section 3.2]. If counts vary more than a Poisson model says, the simulated counts vary too little.
+- **Rare events can leave the test without a p-value.** Take two groups of three binary responses, each equally likely
+  to be 0 or 1. In 7 of 16 simulated sets, on average, all the responses of a group are the same and the larger model
+  has no finite estimates.
+- **The p-value varies with the seed.** Its standard error is about $\sqrt{P (1 - P) / B}$. For $P = 0.05$ this is 0.022
+  with 99 simulated sets, 0.0069 with 999 and 0.0022 with 9,999 [@mackinnon2007, section 2]. The same seed gives the
+  same result, with any number of threads.
+
+[The
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#bootstrap-a-nested-test)
+has examples.
+
+## Validation
+
+| Problem | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Two groups of three Gaussian responses, with an offset. 2,048 simulated sets | A statistic of 1.5, and the p-value of the exact F test | 12 decimal places in the statistic, and 5 standard errors in the p-value |
+| Harvest and sowing times of sugar beets, with one random effect for each plot. 999 simulated sets | The statistics of 12.914 and 85.203 and the p-values that @halekoh2014 [sections 3.2 and 6.1] print | Half a unit in the last printed digit of the statistic, and 3 standard errors in the p-value |
+| Two groups of binomial counts, first simulated set | A formula for the likelihood ratio | 10 decimal places |
+| Poisson counts with exposures, first simulated set | The same steps, one at a time | None |
+| A Gaussian mixed model, first simulated set | The same steps, one at a time | 9 decimal places |
+
+: Comparisons with other calculations {tbl-colwidths="[40,35,25]"}
+
+The sugar beet test does not use the original measurements. It uses a response with the same sums of squares, which
+@halekoh2014 [section 3.3] print. These decide both likelihoods, because the design is balanced.
+
+We also compared 240 random tests without random effects, with 199 simulated sets each, with a separate calculation in
+NumPy. The largest error of a statistic was $2 \times 10^{-13}$, relative to the larger of 1 and the statistic. All
+p-values were the same. This comparison is not one of the tests.
+
+See the tests of [the
+bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ParametricBootstrapTests.cs)
+and of [mixed
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs).
+
+## References {.unnumbered}

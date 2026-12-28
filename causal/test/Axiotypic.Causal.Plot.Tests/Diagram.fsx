@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 #r "Axiotypic.Causal.dll"
+#r "Axiotypic.Causal.Modeling.dll"
 #r "Axiotypic.Causal.Plot.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
@@ -26,11 +27,22 @@ let mutable trail: OpenTrail | null = null
 
 if graph.IsDSeparated(study, result, [||], &trail) then failwith "Expected an open trail through interest."
 
-let view = diagram.Highlight(nonNull trail).Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
-
-let render () =
+let render (spec: DagDiagram) =
+    let view = spec.Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
     use stream = new MemoryStream()
     SvgWriter.Write(view.Picture, stream)
-    Convert.ToBase64String(stream.ToArray())
+    printfn "%s" (Convert.ToBase64String(stream.ToArray()))
 
-printfn "%s" (render ())
+render (diagram.Highlight(nonNull trail))
+
+let exam = DagBuilder()
+let prior = exam.Observed "prior"
+let tutoring = exam.Observed "tutoring"
+let passed = exam.Observed "passed"
+let dag = exam.Arrow(prior, tutoring).Arrow(prior, passed).Arrow(tutoring, passed).Build()
+let question = dag.TotalEffect(tutoring, passed)
+let original = CausalPlot.Diagram dag
+let adjusted = original.Highlight(question.CheckAdjustment [| prior |])
+render (original.Highlight(question.CheckAdjustment [||]))
+render (adjusted.AdjustmentView())
+render (adjusted.Intervene(tutoring, value = 1.))

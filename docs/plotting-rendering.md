@@ -247,6 +247,13 @@ without moving the other panels' axes. Clip each panel to its cell. Use page coo
 labels and scale transforms. Keep the same panel order in the summary, diagnostics and drawing. A grid of one cell uses
 the single-panel layout, including its title placement.
 
+**Shared axes and legend.** Group occupied cells by row, column or grid for each axis separately. Check scale
+kinds, category keys and labels in order, direction and fixed limits during preparation. Combine exact observations
+before padding a single value. Reserve the bottom strip needed by the tallest legend and horizontal title together
+in each vertical group. Then reserve room for the widest vertical labels in each horizontal group. Equal axis
+lengths and common limits give matching ticks. A shared legend takes space below the grid once. Assign styles in
+panel and layer order and combine the marks of each series into one sample with the same noncolor cues.
+
 **Export.** Render the picture through [Drawing's writers](drawing.md#output-choices). Include the chart title and
 description. Keep exact tables and source keys available to the caller independently of any exported graphic.
 

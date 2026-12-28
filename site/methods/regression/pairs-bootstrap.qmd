@@ -1,0 +1,165 @@
+---
+title: Pairs bootstrap intervals
+description: Find confidence intervals for regression coefficients by drawing the rows of the data again.
+apis:
+  - Axiotypic.Numerics.Regression.PairsBootstrap
+  - Axiotypic.Numerics.Regression.PairsBootstrapReplicate
+---
+
+## Definition
+
+Suppose that the data have $n$ rows. Each row holds one response with its predictors, its offset and its number of
+trials. A *bootstrap sample* is a set of $n$ rows drawn at random from the data. Each draw can take any row, so a row
+can come up more than once or not at all.
+
+Let $\theta$ be a coefficient of the model, or a [combination of coefficients](estimable-contrasts.qmd). Let
+$\hat\theta$ be its estimate from the data, and $\hat\theta^*$ its estimate from a bootstrap sample. The spread of
+$\hat\theta^*$ over many samples shows how much $\hat\theta$ would vary if the data were collected again. The *pairs
+bootstrap* turns this spread into a confidence interval.
+
+The name says that a response and its predictors stay together. This is different from [the parametric
+bootstrap](parametric-bootstrap.qmd), which keeps the predictors and simulates new responses.
+
+@mackinnon2006 [sections 3.5 and 4] describes the resampling and the standard error. The paper credits the method for
+regression to Freedman (1981), and the bootstrap itself to Efron (1979). The code can form three intervals:
+
+- **Percentile**, the default [@efron2020, section 2].
+- **Basic**, which @hesterberg2014 [section 5.4] calls the *reverse percentile* interval. The name *basic* comes from a
+  book by Davison and Hinkley (1997).
+- **Bias corrected and accelerated**, or *BCa* [@efron2020, sections 2 and 3]. Efron and Narasimhan credit it to Efron
+  (1987).
+
+We did not read the works by Freedman and by Davison and Hinkley, or those by Efron from 1979 and 1987.
+
+## Algorithm
+
+### Samples
+
+1. Draw $n$ row numbers at random. Each row is equally likely in each draw.
+2. Fit the same model to these rows, and calculate every coefficient or combination from this one fit.
+3. Repeat steps 1 and 2 until there are $B$ estimates $\hat\theta_1^*, \dots, \hat\theta_B^*$ of each.
+
+Centers, scales, categories and coding stay as in the original fit, so a coefficient means the same in every sample.
+
+The standard error is the standard deviation of the estimates [@mackinnon2006, equation 22]:
+
+$$ s^* = \sqrt{ \frac{1}{B - 1} \sum_{j=1}^{B} \left( \hat\theta_j^* - \bar\theta^* \right)^2 } , $$ {#eq-pairs-error}
+
+where $\bar\theta^*$ is their mean. The intervals below do not use it.
+
+### Percentile and basic intervals
+
+Let $q(p)$ be the value that a share $p$ of the estimates $\hat\theta_j^*$ lies below. For an interval with level
+$1 - \alpha$, such as $\alpha = 0.05$ for 95%, the *percentile* interval runs from
+
+$$ q(\alpha / 2) \quad \text{to} \quad q(1 - \alpha / 2) . $$ {#eq-pairs-percentile}
+
+The *basic* interval is its mirror image around $\hat\theta$ [@hesterberg2014, section 5.4]. It runs from
+
+$$ 2 \hat\theta - q(1 - \alpha / 2) \quad \text{to} \quad 2 \hat\theta - q(\alpha / 2) . $$ {#eq-pairs-basic}
+
+A one-sided interval has one of these limits, with $\alpha$ in place of $\alpha / 2$.
+
+### BCa interval
+
+The BCa interval uses the same $q$ but moves the shares. Let $\Phi$ be the distribution function of the standard normal
+distribution and $z_p$ the value with $\Phi(z_p) = p$. In place of $q(p)$, the limit is [@efron2020, equation 2.2]
+
+$$ q\left( \Phi\left( z_0 + \frac{z_0 + z_p}{1 - a (z_0 + z_p)} \right) \right) . $$ {#eq-pairs-bca}
+
+The *bias correction* $z_0$ measures how far $\hat\theta$ is from the middle of the bootstrap estimates [@efron2020,
+equation 2.9]:
+
+$$ z_0 = \Phi^{-1}\left( \text{share of the } \hat\theta_j^* \text{ below } \hat\theta \right) . $$ {#eq-pairs-bias}
+
+The *acceleration* $a$ allows for a standard error that changes with $\theta$. It needs $n$ more fits, each without one
+of the rows. Let $\hat\theta_{(i)}$ be the estimate without row $i$, and $d_i$ the mean of these estimates less
+$\hat\theta_{(i)}$. Then [@efron2020, equation 3.12]
+
+$$ a = \frac{1}{6} \, \frac{ \sum_i d_i^3 }{ \left( \sum_i d_i^2 \right)^{3/2} } . $$ {#eq-pairs-acceleration}
+
+If $z_0$ and $a$ are zero, the result is the percentile interval.
+
+## Departures
+
+| Difference | Reason |
+| --- | --- |
+| @efron2020 [equation 3.11] define $d_i$ with the opposite sign, as $\hat\theta_{(i)}$ less the mean. | Their equation seems to have a misprint. For the mean of data with a long upper tail, it makes $a$ negative and moves the limits the wrong way. Their program [bcaboot](https://cran.r-project.org/package=bcaboot) uses the sign on this page. |
+| An estimate $\hat\theta_j^*$ that equals $\hat\theta$ counts as half in @eq-pairs-bias. In @efron2020 [equation 2.9] it counts in full. | Not recorded in the source code. SciPy uses the same rule. |
+| $q(p)$ interpolates between the sorted estimates, at position $1 + p (B - 1)$. @hesterberg2014 [section 3.6] uses position $p (B + 1)$. | Not recorded in the source code. The limits here are slightly nearer to each other. The gap matters little if $B$ is large. |
+| If one fit fails, the interval and the standard error are NaN. If only a fit without one row fails, the BCa limits are NaN. | Not recorded in the source code. Samples that fail can differ from the others, so an interval without them could be wrong. |
+| The code throws if rounding could change an interval by more than 0.01 standard errors. | The result would otherwise depend on rounding. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **The rows must be independent.** The method treats each row as a separate draw from one population [@mackinnon2006,
+  section 3.5]. If several rows come from one person, it can give intervals that are too narrow.
+- **The errors can have different variances** [@mackinnon2006, section 3.5].
+- **The predictors change from sample to sample.** @mackinnon2006 [section 3.5] says that the results are less accurate
+  for this reason than those of methods that keep the predictors.
+- **In small samples the intervals are too narrow.** @hesterberg2014 [section 5.2] explains why the percentile interval
+  contains the true value too rarely. The tables below show this for a slope.
+- **Hesterberg advises against the basic interval** [@hesterberg2014, section 5.4]. If the estimates have a long tail on
+  one side, the interval is longer on the wrong side.
+- **The error of the BCa interval shrinks faster with more data** [@efron2020, section 2], but it is not always better
+  in small samples.
+- **A sample can leave out a rare category**, and its fit then fails. @hesterberg2014 [section 6.1] warns that a sample
+  with only one or two of these rows is also a problem, because its estimates vary so much.
+- **The limits vary with the seed.** @hesterberg2014 [section 3.6] suggests 10,000 samples for routine use.
+- **Each interval stands alone.** The probability that all the intervals of a model contain their true values is usually
+  lower than the level.
+
+| Interval | 10 rows | 20 rows | 50 rows |
+| --- | --: | --: | --: |
+| Percentile | 90.8 | 91.8 | 93.5 |
+| Basic | 91.2 | 91.8 | 94.3 |
+| BCa | 91.8 | 92.0 | 93.4 |
+| t | 95.3 | 95.1 | 95.8 |
+| HC3 | 95.2 | 94.9 | 95.7 |
+
+: Errors with one variance. How often 95% intervals contained the true slope, in percent {tbl-colwidths="[40,20,20,20]"}
+
+| Interval | 10 rows | 20 rows | 50 rows |
+| --- | --: | --: | --: |
+| Percentile | 87.2 | 89.7 | 93.0 |
+| Basic | 75.2 | 82.8 | 90.6 |
+| BCa | 85.9 | 87.0 | 91.0 |
+| t | 80.8 | 79.2 | 78.8 |
+| HC3 | 92.8 | 92.5 | 94.6 |
+
+: Errors with different variances. The same percentages {tbl-colwidths="[40,20,20,20]"}
+
+Each number in the tables comes from 2,000 simulated data sets, with 999 bootstrap samples each. Its standard error is
+at most 1 percentage point. The predictor $x$ and the errors were normal. In the second table, the errors had the
+standard deviation $|x| + 0.2$. The last two rows of each table do not use the bootstrap. They are the usual t interval
+and the one from [HC3 standard errors](robust-standard-errors.qmd). In all six cases, the HC3 interval contained the
+slope more often than any bootstrap interval. This simulation is not one of the tests.
+
+[The
+guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#pairs-bootstrap-intervals)
+has examples.
+
+## Validation
+
+| Problem | Reference | Largest difference allowed |
+| --- | --- | --- |
+| A line through 16 rows with an offset, first sample | Sums over the rows that were drawn | 12 decimal places |
+| Binomial counts, and Poisson counts with exposures. A model with only an intercept, 199 samples | The logarithm of the odds or the rate in the rows that were drawn | 9 decimal places |
+| The same models without each row in turn | The logarithm of the odds or the rate in the other rows | 9 decimal places |
+| Each interval from its estimates, with all three methods | The class `Bootstrap` | None |
+| The class `Bootstrap`, with the same random draws | SciPy 1.18.1 | $10^{-11}$ in the limits and $10^{-12}$ in the standard error |
+
+: Comparisons with other calculations {tbl-colwidths="[40,35,25]"}
+
+We also compared 240 random fits with a separate calculation in NumPy and SciPy. They had 458 coefficients in all, and
+199 samples for each fit. No limit differed by more than $4 \times 10^{-14}$ standard errors. This comparison is not one
+of the tests.
+
+See the tests of [the pairs
+bootstrap](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/PairsBootstrapTests.cs)
+and of [the class
+`Bootstrap`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/Statistics/StatisticalResamplingReferenceTests.cs).
+
+## References {.unnumbered}

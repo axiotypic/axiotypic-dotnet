@@ -8,6 +8,10 @@ namespace Axiotypic.Bayesian;
 internal sealed record ScoringTarget(string Name, LikelihoodKind Kind, double[]? Data, int[]? Trials, int[]? Groups,
     int[]? UpperCounts = null, int Columns = 1, ObservationTarget? Identity = null)
 {
+    // Only native scores from the same fitted density can authorize automatic deletion.
+    internal object? DensityId { get; init; }
+    internal ulong FitSeed { get; init; }
+
     internal string? Mismatch(ScoringTarget other)
     {
         if (Name != other.Name)

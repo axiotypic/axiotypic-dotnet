@@ -13,41 +13,53 @@ internal sealed partial class SpecificationInputs
     public void CheckCoefficients(Variable treatment)
     {
         var source = _sources.FirstOrDefault(s => s.Role == SourceRole.Predictor && s.Variable == treatment);
-        if (source is null)
+        if (source?.Input is not { } treatmentInput)
         {
             return;
         }
 
         List<CoefficientReference> references = [];
-        foreach (var term in source.Terms.Where(t => t.Kind == TermKind.Interaction))
+        foreach (var predictor in _sources)
         {
-            var other = term.Inputs.Single(input => input != source.Input);
-            if (!_matches.TryGetValue(other.Name, out var variable))
+            if (predictor.Role != SourceRole.Predictor || predictor.Variable is not { } variable
+                || predictor.Input is not { } input)
             {
                 continue;
             }
 
-            var reference = Reference(variable, other);
+            // A source can occur in several terms. Read its fitted reference once, in design order.
+            var interaction = variable == treatment ? null : predictor.Terms.FirstOrDefault(t =>
+                t.Kind == TermKind.Interaction && t.Inputs.Contains(treatmentInput));
+            if (interaction is null && _spec.Link != Link.Logit)
+            {
+                continue;
+            }
+
+            var reference = Reference(variable, input);
             if (reference is null)
             {
-                Add(new(ModelCode.UnsupportedTerm, "The interaction's reference cannot be read for this input type.",
-                    [variable], ModelSeverity.Unverified, other.Name, term: term));
+                Add(new(ModelCode.UnsupportedTerm, "The coefficient reference cannot be read for this input type.",
+                    [variable], ModelSeverity.Unverified, predictor.Name, term: interaction ?? predictor.Terms[0]));
                 continue;
             }
 
             references.Add(reference);
-            Add(new(ModelCode.TreatmentInteraction,
-                $"On the {_spec.Link} scale the treatment main effect uses {reference.Description}. " +
-                "Include the interaction when predicting at other values.",
-                [treatment, variable], ModelSeverity.Advisory, other.Name, term: term,
-                scale: _spec.Link, references: [reference]));
+            if (interaction is not null)
+            {
+                Add(new(ModelCode.TreatmentInteraction,
+                    $"On the {_spec.Link} scale the treatment main effect uses {reference.Description}. " +
+                    "Include the interaction when predicting at other values.",
+                    [treatment, variable], ModelSeverity.Advisory, predictor.Name, term: interaction,
+                    scale: _spec.Link, references: [reference]));
+            }
         }
 
         if (_spec.Link == Link.Logit)
         {
-            var at = references.Count == 0 ? "" : " at " + string.Join(", ", references.Select(r => r.Description));
+            var values = references.Count == 0 ? "" : " Reference values are " +
+                string.Join(", ", references.Select(r => r.Description)) + ".";
             Add(new(ModelCode.ConditionalOddsRatio,
-                $"The treatment coefficient is a conditional log odds ratio{at}. " +
+                $"The treatment coefficient is a conditional log odds ratio in the fitted coding.{values} " +
                 "Average predictions to compare probabilities.",
                 [treatment], ModelSeverity.Advisory, source.Name, term: source.Terms.First(t => t.Inputs.Count == 1),
                 scale: Link.Logit, references: [.. references]));

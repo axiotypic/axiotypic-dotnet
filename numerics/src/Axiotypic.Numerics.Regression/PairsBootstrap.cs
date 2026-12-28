@@ -49,8 +49,11 @@ public sealed class PairsBootstrap
     /// <remarks>
     /// Keeps training transformations and levels fixed. Use only with independent sampling units.
     /// A failed bootstrap replicate gives NaN limits and standard errors. A failed delete-one refit
-    /// invalidates the BCa limits. See Efron and Tibshirani (1993), An Introduction to the Bootstrap,
-    /// chapters 9 and 14.
+    /// invalidates the BCa limits. See section 3.5 of
+    /// <see href="https://doi.org/10.22004/ag.econ.273466">MacKinnon (2006)</see> for the resampling,
+    /// section 5.4 of <see href="https://doi.org/10.48550/arXiv.1411.5279">Hesterberg (2014)</see> for the basic interval, and
+    /// sections 2 and 3 of <see href="https://doi.org/10.1080/10618600.2020.1714633">Efron and Narasimhan (2020)</see> for the
+    /// percentile and BCa intervals.
     /// </remarks>
     /// <exception cref="InvalidOperationException">The fit was loaded from a file, or rounding could change an interval by more
     /// than 0.01 standard errors.</exception>

@@ -83,12 +83,13 @@ let review = graph.CheckMechanism(passed, spec, mode = MechanismMode.Review)
 ## Read the results
 
 `effect.Result` is `Pass`. The treatment interacts with prior attainment, so its coefficient is a conditional
-log odds ratio at prior attainment zero. The `TreatmentInteraction` and `ConditionalOddsRatio` advisories give
-the link and reference value. To compare probabilities, average predictions at each treatment level.
+log odds ratio at prior attainment zero. The `TreatmentInteraction` advisory names the reference for the other
+predictor. The `ConditionalOddsRatio` advisory gives the fitted references for the treatment and the other
+population predictors, even without an interaction. To compare probabilities, average predictions at each treatment level.
 
 For a centered predictor the reference is its fitted center. Treatment coding uses the reference level.
 Sum coding uses an average over levels, so no single level supplies the reference. If the checker cannot
-read the reference for a custom input type, it reports `UnsupportedTerm` and leaves the interaction unverified.
+read a required reference for a custom input type, it reports `UnsupportedTerm` and leaves the check unverified.
 
 `direct.Result` is `Fail` with `OmittedParent` for practice. The review reports the same omission and passes.
 Only a passing outcome check returns a graph adjustment `Formula`. It does not establish data support, fit a
@@ -118,6 +119,10 @@ let check = question.AdjustFor([| prior |]).CheckOutcome(existingSpec, names)
 An alias replaces the default ID for that variable. Each name must identify only one variable. A response named
 `response` or `successes` needs an explicit map even when that is also its graph ID. The specification cannot
 tell whether the author chose the name.
+
+The mechanism response must be observed. A column or alias cannot make a latent variable observable.
+An explicit adjustment set must also contain only observed variables. A latent member gives `LatentInput`
+even when it is absent from the regression, in which case the check also reports `SetMismatch`.
 
 Inspect `Diagnostics` for the source, row, term and graph evidence. An unknown predictor fails the check. An
 offset, varying effects or a trial count other than one leaves the check `Unverified`. A failure takes precedence
