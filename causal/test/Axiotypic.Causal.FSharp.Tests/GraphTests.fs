@@ -71,6 +71,8 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
 
     let question = dag.TotalEffect(tutoring, passed)
     let choices = question.MinimalAdjustmentSets(maxResults = 1)
+    let token = TestContext.Current.CancellationToken
+    let cancellable = question.MinimalAdjustmentSets(maxResults = 1, cancellationToken = token)
     let check = question.CheckAdjustment [| prior |]
     Assert.True question.IsSupported
     Assert.True(question.HasAdjustmentSet())
@@ -79,6 +81,16 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
     Assert.True check.Report.Passed
     Assert.Equal<Variable>([| prior |], (nonNull check.Formula).Variables)
     Assert.Equal<Variable>([| prior |], (Assert.Single choices.Sets).Variables)
+    Assert.Equal<Variable>([| prior |], (Assert.Single cancellable.Sets).Variables)
+    Assert.True cancellable.IsComplete
+
+    let canceled = System.Threading.CancellationToken(true)
+
+    let error =
+        Assert.Throws<System.OperationCanceledException>(fun () ->
+            question.MinimalAdjustmentSets(0, canceled) |> ignore)
+
+    Assert.Equal(canceled, error.CancellationToken)
     Assert.Equal<Variable>([| prior |], (nonNull (question.FindAdjustmentSet().Formula)).Variables)
     Assert.Equal<Variable>([| prior |], (nonNull (question.OptimalAdjustmentSet().Formula)).Variables)
 
