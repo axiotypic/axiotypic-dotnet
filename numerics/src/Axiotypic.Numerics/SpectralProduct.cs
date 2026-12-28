@@ -26,11 +26,25 @@ internal static class SpectralProduct
         return new(-difference, exponent);
     }
 
-    public static double Difference(double value, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    // Round the returned value once, even when it is subnormal. Norms and comparisons also need
+    // the full significand of a residual that can lose digits in that rounding.
+    public static double Difference(double value, ReadOnlySpan<double> x, ReadOnlySpan<double> y, out Scaled scaled)
     {
         var result = LeastSquares.Difference(value, x, y);
-        return Math.Abs(result) > DenseMatrix.SmallProductSum && double.IsFinite(result)
-            ? result : DenseMatrix.CheckResult(Subtract(value, x, y).GetSum());
+        if (Math.Abs(result) <= DenseMatrix.SmallProductSum || !double.IsFinite(result))
+        {
+            var exact = Subtract(value, x, y);
+            result = DenseMatrix.CheckResult(exact.GetSum());
+            if (!double.IsNormal(result) && exact.Sign != 0)
+            {
+                var (significand, exponent) = exact.GetNormalizedSum();
+                scaled = new Scaled(significand, exponent);
+                return result;
+            }
+        }
+
+        scaled = new Scaled(result, 0);
+        return result;
     }
 
     private static ExactProductSum Subtract(double value, ReadOnlySpan<double> x, ReadOnlySpan<double> y)
