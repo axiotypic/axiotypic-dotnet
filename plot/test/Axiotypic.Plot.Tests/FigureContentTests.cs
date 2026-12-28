@@ -8,8 +8,8 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Axiotypic.Content;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Plot.Tests;
 
