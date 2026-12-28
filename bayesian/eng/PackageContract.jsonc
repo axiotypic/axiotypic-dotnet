@@ -20,6 +20,7 @@
   // checkout at the shared version.
   "families": {
     "collections": ["Axiotypic.Collections"],
+    "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
     "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses", "Axiotypic.Modeling"]
   },
@@ -35,6 +36,7 @@
     "Axiotypic.Numerics",
     "Axiotypic.Numerics.GaussianProcesses",
     "Axiotypic.Collections",
+    "Axiotypic.Content",
     "Axiotypic.Core",
     "System.Numerics.Tensors"
   ],

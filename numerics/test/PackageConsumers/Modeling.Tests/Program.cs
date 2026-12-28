@@ -40,6 +40,7 @@ var ageTerm = Formula.Continuous<double>("age");
 var groupTerm = Formula.Categorical<string>("group");
 var counts = Formula.Binomial("successes", "trials");
 DataFrame observations = [age, group, successes, trials];
+Console.Write(observations);
 var groupColumn = Col.Named<string>("group");
 var ageColumn = Col.Named<double>("age");
 var inputs = FrameSchema.Create(groupColumn, ageColumn);

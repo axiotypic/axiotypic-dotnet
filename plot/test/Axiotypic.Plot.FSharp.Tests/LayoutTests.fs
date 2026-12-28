@@ -33,6 +33,18 @@ let private prepared =
     |> Figure.prepare
 
 [<Fact>]
+let ``The default style draws mathematical letters at any size`` () =
+    let formula =
+        Plots.points [| 0; 1 |] [| 0; 1 |]
+        |> Panel.withX (Axis.linear |> Axis.withTitle "𝑥 ∼ 𝒩(μ, σ²)")
+        |> Figure.single
+        |> Figure.prepare
+
+    match formula |> Figure.tryLayout (SizeD(320., 240.)) (Figure.DefaultTextStyle 9.) with
+    | Ok layout -> Assert.Empty layout.Diagnostics
+    | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+[<Fact>]
 let ``The point at one is a tenth of the way across`` () =
     match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
     | Error diagnostics -> Assert.Fail diagnostics[0].Message
@@ -93,6 +105,22 @@ let ``A figure from F# gives the same bytes as the same figure through the C# ty
     match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
     | Ok layout -> Assert.Equal<byte[]>(write expected, write layout)
     | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+[<Fact>]
+let ``The README page gives each figure its own names`` () =
+    let dose = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Dose"
+
+    let weight = Plots.line [| 1; 2; 3 |] [| 61.; 64.; 70. |] |> Figure.single |> Figure.withTitle "Weight"
+
+    use page = new MemoryStream()
+    page.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"B)
+    dose.WriteSvg(page, idPrefix = "dose-")
+    weight.Layout().WriteSvg(page, idPrefix = "weight-")
+    let html = Text.Encoding.UTF8.GetString(page.ToArray())
+
+    Assert.Contains("id=\"dose-symbol1\"", html, StringComparison.Ordinal)
+    Assert.Contains("id=\"weight-symbol1\"", html, StringComparison.Ordinal)
+    Assert.DoesNotContain("id=\"symbol", html, StringComparison.Ordinal)
 
 [<Fact>]
 let ``A figure and its layout share the same raster scale`` () =

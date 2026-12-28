@@ -41,6 +41,7 @@ Axiotypic.Learning.Explainability.ShapResult.Predictions.get -> System.ReadOnlyS
 Axiotypic.Learning.Explainability.ShapResult.ReferenceCount.get -> int
 Axiotypic.Learning.Explainability.ShapResult.Seed.get -> ulong?
 Axiotypic.Learning.Explainability.ShapResult.StandardErrors.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+Axiotypic.Learning.Explainability.ShapResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Learning.Explainability.ShapResult.Values.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
 Axiotypic.Learning.Explainability.ShapSnapshot
 Axiotypic.Learning.Explainability.ShapSnapshot.CompletedBatches.get -> long
@@ -58,6 +59,7 @@ Axiotypic.Learning.Explainability.ShapSnapshot.TotalPairs.init -> void
 override Axiotypic.Learning.Explainability.ShapLimits.Equals(object? obj) -> bool
 override Axiotypic.Learning.Explainability.ShapLimits.GetHashCode() -> int
 override Axiotypic.Learning.Explainability.ShapLimits.ToString() -> string!
+override Axiotypic.Learning.Explainability.ShapResult.ToString() -> string!
 override Axiotypic.Learning.Explainability.ShapSnapshot.GetHashCode() -> int
 static Axiotypic.Learning.Explainability.Shap.Exact(Axiotypic.Learning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, int[]![]? groups = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
 static Axiotypic.Learning.Explainability.Shap.ExactBinary(Axiotypic.Learning.IBinaryClassificationModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.Learning.Explainability.ShapOutput output, int[]![]? groups = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
@@ -71,5 +73,3 @@ static Axiotypic.Learning.Explainability.ShapSnapshot.operator !=(Axiotypic.Lear
 static Axiotypic.Learning.Explainability.ShapSnapshot.operator ==(Axiotypic.Learning.Explainability.ShapSnapshot left, Axiotypic.Learning.Explainability.ShapSnapshot right) -> bool
 ~override Axiotypic.Learning.Explainability.ShapSnapshot.Equals(object obj) -> bool
 ~override Axiotypic.Learning.Explainability.ShapSnapshot.ToString() -> string
-Axiotypic.Learning.Explainability.ShapResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
-override Axiotypic.Learning.Explainability.ShapResult.ToString() -> string!

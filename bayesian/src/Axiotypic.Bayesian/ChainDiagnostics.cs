@@ -25,6 +25,14 @@ public static partial class ChainDiagnostics
     /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
     public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
 
+    // Use the same finite-sample truncation as the tail indicators. If the split chains have
+    // no variation within them, between-chain differences alone cannot establish precision.
+    internal static double PrecisionSize(ReadOnlyTensorSpan<double> chains)
+    {
+        var (rHat, size) = Calculate(chains, true, rankEstimate: true);
+        return double.IsFinite(rHat) ? size : double.NaN;
+    }
+
     /// <summary>Computes both diagnostics, dropping the central draw of odd-length chains after checking finiteness.</summary>
     public static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains)
         => Calculate(chains, true);

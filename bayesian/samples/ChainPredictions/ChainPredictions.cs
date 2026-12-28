@@ -8,8 +8,7 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Plot;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Typography;
-using Axiotypic.Typography.Fonts;
+using Axiotypic.Plot;
 
 // The tests stage the fixed two-chain record beside the program.
 var path = Path.Combine(AppContext.BaseDirectory, "shifted.json");
@@ -49,6 +48,6 @@ foreach (var missing in trace.Check.Unavailable)
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 using var output = File.Create(Path.Combine(directory.FullName, "ChainPredictions.svg"));
-var style = new TextStyle(DejaVuSans.Regular, 14);
+var style = Figure.DefaultTextStyle(14);
 var layout = BayesPlots.Trace(trace).Layout(new SizeD(800, 560), style, CultureInfo.InvariantCulture);
 layout.WriteSvg(output);

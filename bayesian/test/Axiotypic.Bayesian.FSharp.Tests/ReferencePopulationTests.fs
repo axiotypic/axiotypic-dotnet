@@ -48,6 +48,15 @@ let ``A group that was not fitted needs a rate`` trials =
     Assert.Contains("did not fit group 2", (refused [| 0, 1; 2, trials |]).Message)
 
 [<Fact>]
+let ``Unfitted cells need one explicit rate per draw`` () =
+    let fitted = Expr.Constant([| 0.2; 0.8 |])
+    let ambiguous = Some(Expr.Constant([| 0.1; 0.9 |]))
+    let error =
+        Assert.Throws<ArgumentException>(fun () ->
+            ReferencePopulation.ratePerTrial fitted ambiguous [| 2, 10; 3, 20 |] |> ignore)
+    Assert.Equal("newGroupRate", error.ParamName)
+
+[<Fact>]
 let ``A new group uses the rate that the caller gives`` () =
     let model =
         bayes {
@@ -62,10 +71,22 @@ let ``A new group uses the rate that the caller gives`` () =
     let given = Some(Expr.FromDouble 0.25)
     let cells = [| 1, 20; 2, 50; 3, 10 |]
     next.Deterministic("average", ReferencePopulation.ratePerTrial (next.Fitted "rate") given cells) |> ignore
-    let averages = next.Update().["average"].Draws()
+    let fresh = next.Parameter("newDeviation", Normal(0., 1.))
+    let shared =
+        ReferencePopulation.ratePerTrial (next.Fitted "rate") (Some(Functions.Logistic fresh)) [| 1, 20; 2, 60 |]
+    next.Deterministic("shared", shared) |> ignore
+    let result = next.Update()
 
     // Groups 2 and 3 are new, with 60 of the 80 trials.
     Array.iter2
         (fun rate average -> Assert.Equal((20. * rate + 60. * 0.25) / 80., average, 1e-12))
         (prior["rate"].Draws 1)
-        averages
+        (result["average"].Draws())
+
+    // With one new group, all 60 trials use the same fresh deviation from this draw.
+    let deviations = result["newDeviation"].Draws()
+    let fitted = prior["rate"].Draws 1
+    result["shared"].Draws()
+    |> Array.iteri (fun i actual ->
+        let rate = 1. / (1. + exp (-deviations[i]))
+        Assert.Equal((20. * fitted[i] + 60. * rate) / 80., actual, 1e-12))

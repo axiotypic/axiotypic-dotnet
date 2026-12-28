@@ -40,6 +40,57 @@ public class RenderingTests
     }
 
     [Fact]
+    public void TwoFiguresInOnePageKeepTheirOwnShapesOnlyWithDifferentPrefixes()
+    {
+        var first = Figure.Single(Plots.Points([0, 1, 10], [10, -7, 22])).WithTitle("Dose");
+        var second = Figure.Single(Plots.Points([0, 1, 10], [10, -7, 22])).WithTitle("Weight")
+            .Layout(new(480, 320), new(DejaVuSans.Regular, 20), CultureInfo.InvariantCulture);
+        var alone = ShapesOfTheLastFigure(second.WriteSvg);
+
+        // This is the limit that the README describes.
+        Assert.NotEqual(alone, ShapesOfTheLastFigure(first.WriteSvg, second.WriteSvg));
+        Assert.Equal(alone, ShapesOfTheLastFigure(
+            stream => first.WriteSvg(stream, idPrefix: "dose-"),
+            stream => second.WriteSvg(stream, idPrefix: "weight-")));
+
+        // A browser takes the first element in the page that has the name.
+        static string[] ShapesOfTheLastFigure(params Action<Stream>[] figures)
+        {
+            var page = new XElement("body", figures.Select(write =>
+            {
+                using var stream = new MemoryStream();
+                write(stream);
+                stream.Position = 0;
+                return XDocument.Load(stream).Root;
+            }));
+            var shapes = page.Descendants().Where(element => element.Attribute("id") is not null)
+                .GroupBy(element => element.Attribute("id")!.Value, StringComparer.Ordinal)
+                .ToDictionary(group => "#" + group.Key, group => group.First().Attribute("d")!.Value, StringComparer.Ordinal);
+            return
+            [
+                .. page.Elements().Last().Descendants().Where(element => element.Name.LocalName == "use")
+                    .Select(element => shapes[element.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))!.Value]),
+            ];
+        }
+    }
+
+    [Fact]
+    public void ABadPrefixIsRejectedBeforeAnyWork()
+    {
+        // This figure has a problem of its own, which preparing it would report first.
+        var figure = Figure.Single(Plots.Points([1], [1]).WithX(Axis.Log10().WithTitle("漢")));
+        var layout = Figure.Single(Plots.Points([1], [1])).Layout(TestContext.Current.CancellationToken);
+        using var stream = new MemoryStream();
+
+        _ = Assert.Throws<PlotException>(() => figure.WriteSvg(stream));
+        _ = Assert.Throws<ArgumentException>("idPrefix", () => figure.WriteSvg(stream, "a b"));
+        _ = Assert.Throws<ArgumentException>("idPrefix", () => layout.WriteSvg(stream, "a b"));
+        _ = Assert.Throws<ArgumentNullException>("idPrefix", () => figure.WriteSvg(stream, null!));
+        _ = Assert.Throws<ArgumentNullException>("idPrefix", () => layout.WriteSvg(stream, null!));
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
     public void TheFigureAndItsLayoutProduceTheSameScaledPixelsAndPng()
     {
         var figure = Figure.Single(Plots.Points([1, 2, 3], [2, 4, 3])).WithTheme(PlotTheme.Dark);

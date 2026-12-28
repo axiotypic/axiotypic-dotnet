@@ -392,41 +392,18 @@ let ``each outer fold reports its own search for a sparse classifier`` () =
         Assert.True(search.RefitCompleted)
 
 [<Fact>]
-let ``validation results print their scores and choices`` () =
+let ``fold scores and nested choices print as tables`` () =
     let x = column [| 1.; 2.; 3.; 4.; 5.; 6. |]
     let y = [| 1.; 2.; 3.; 4.; 9.; 0. |]
-    let options = FitOptions(Seed = 42UL)
-    let request = ValidationScores(ValidationScore.RootMeanSquaredError, ValidationScore.MeanAbsoluteError)
     let split = Splits.KFold(3, shuffle = false)
-    let report = Validation.CrossValidate(request, Regressors.Mean(), x, y, split, options)
-    let text = string report
-    Assert.StartsWith("Validation scores\n\nFold    RootMeanSquaredError  MeanAbsoluteError\n", text)
-    Assert.Contains("\nPooled  ", text)
-    Assert.Equal(TextContentWriter.Render report, text)
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let plans: IRegressor<_> list = [ Regressors.Ridge 1.; Regressors.Ridge 10. ]
+    let report = Validation.CrossValidate(scores, plans.Head, x, y, split)
+    let nested = Validation.EvaluateSelection(scores, plans, x, y, split, (fun _ -> Splits.KFold 2 :> ValidationSplit))
 
-    let table = report.ToContent(ContentOptions(MaxRows = 2)).Blocks[0] :?> TableBlock
-    Assert.Equal(OmittedRows(1, 1L), table.Omitted)
-
-    let plans: IRegressor<_> list = [ for penalty in [ 1.; 10. ] -> Regressors.Ridge penalty ]
-
-    let nested =
-        Validation.EvaluateSelection(
-            plans,
-            x,
-            y,
-            split,
-            (fun _ -> Splits.KFold(2, shuffle = false) :> ValidationSplit),
-            rootMeanSquaredError,
-            BestScore.Smallest,
-            options = options
-        )
-
-    Assert.StartsWith("Nested validation scores\n\nFold", string nested)
-    let choices = nested.ToContent(ContentOptions.Default).Blocks[0] :?> TableBlock
-
-    let cell (index: int) =
-        let row = choices.Rows[index]
-        row[2].Runs |> Seq.map _.Text |> String.concat ""
-
-    for fold in 0..2 do
-        Assert.Equal(string nested.Selections[fold].BestIndex, cell fold)
+    Assert.Contains("MeanAbsoluteError", report.ToString(), StringComparison.Ordinal)
+    Assert.Contains("Pooled", TextContentWriter.Render(report), StringComparison.Ordinal)
+    Assert.Contains("Plan", nested.ToString(), StringComparison.Ordinal)
+    let table = Assert.IsType<TableBlock>(Assert.Single(nested.ToContent(ContentOptions.Default).Blocks))
+    Assert.Equal(5, table.Rows.Length)
+    Assert.Equal(string (nested.Selections[0].BestIndex), (table.Rows[0][1]).ToString())

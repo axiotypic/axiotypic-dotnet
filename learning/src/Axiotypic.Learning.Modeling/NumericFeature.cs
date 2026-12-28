@@ -1,0 +1,96 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+
+namespace Axiotypic.Learning.Modeling;
+
+/// <summary>Fills missing double values with a training mean and optionally standardizes the result.</summary>
+public sealed class NumericFeature : Feature
+{
+    private readonly bool _standardize;
+
+    internal NumericFeature(ColumnRef<double> source, bool standardize) : base(source) => _standardize = standardize;
+
+    /// <summary>Requests population scaling after filling. A constant column uses scale one.</summary>
+    /// <exception cref="InvalidOperationException">This branch already requests scaling.</exception>
+    public NumericFeature Standardize() => _standardize
+        ? throw new InvalidOperationException($"Column '{Source.Name}' already requests standardization.")
+        : new((ColumnRef<double>)Source, standardize: true);
+
+    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder)
+    {
+        var column = (ColumnRef<double>)Source;
+        var values = Read(frame, column);
+        var buffer = new double[values.Length];
+        var count = 0;
+        foreach (var value in values)
+        {
+            if (!double.IsNaN(value))
+            {
+                buffer[count++] = value;
+            }
+        }
+
+        if (count == 0)
+        {
+            throw new ArgumentException($"Cannot impute '{Source.Name}' without a present training value.", nameof(frame));
+        }
+
+        // Use the scaler's training mean. A rounded sum of identical values can otherwise introduce variation
+        // during filling, and large opposite values can hide smaller observations.
+        var mean = TrainingMean.Compute(buffer.AsSpan(0, count)).Mean;
+        if (count != values.Length)
+        {
+            Fill(values, buffer, mean);
+        }
+
+        FittedStandardizer? scaler = null;
+        if (_standardize)
+        {
+            try
+            {
+                scaler = Transforms.Standardize().FitSpan(new ReadOnlyTensorSpan<double>(buffer, [buffer.Length, 1]));
+            }
+            catch (OverflowException error)
+            {
+                throw new OverflowException($"Cannot represent the training scale for '{column.Name}'.", error);
+            }
+
+            scaler.TransformColumn(buffer, column.Name);
+        }
+
+        builder.PreparedContinuous(Source.Name, buffer);
+        return new FittedNumericFeature(column, mean, scaler);
+    }
+
+    internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column)
+    {
+        var series = frame.Typed(column);
+        if (series.IsCategorical)
+        {
+            throw new ArgumentException($"Cannot impute category codes in '{column.Name}'.", nameof(frame));
+        }
+
+        var values = FrameSeries<double>.Values(series, nameof(frame));
+        for (var row = 0; row < values.Length; row++)
+        {
+            if (double.IsInfinity(values[row]))
+            {
+                throw new ArgumentException($"Infinite value in '{column.Name}' at row {row}.", nameof(frame));
+            }
+        }
+
+        return values;
+    }
+
+    internal static void Fill(ReadOnlySpan<double> values, Span<double> buffer, double mean)
+    {
+        for (var row = 0; row < values.Length; row++)
+        {
+            buffer[row] = double.IsNaN(values[row]) ? mean : values[row];
+        }
+    }
+}

@@ -167,7 +167,8 @@ public sealed class HtmlContentWriter : ContentWriter
                 RunStyle.Code => "code",
                 _ => null,
             };
-            var shown = tag is null ? Encode(run.Text) : $"<{tag}>{Encode(run.Text)}</{tag}>";
+            var value = HtmlText.Line(run, Output.Encoding);
+            var shown = tag is null ? value : $"<{tag}>{value}</{tag}>";
             _ = written.Append(run.Target is { } target ? $"<a href=\"{Encode(LinkAddress.Of(target))}\">{shown}</a>" : shown);
         }
 

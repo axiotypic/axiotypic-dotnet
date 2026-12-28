@@ -112,14 +112,39 @@ public sealed class ShapResult : IContentSource
     /// <summary>Number of calls to the model's batch predictor. A direct tree traversal makes none.</summary>
     public long BatchCount { get; }
 
-    /// <summary>Describes the result as a table of the mean absolute contribution of each input, largest first.</summary>
+    /// <summary>Ranks inputs by their mean absolute contribution across the explained rows, largest first.</summary>
     /// <remarks>
-    /// The mean covers all query rows. Notes give the method, the number of rows, the scale and the base value. The table does
-    /// not show the contributions to each row, which <see cref="Values"/> holds. Each call calculates the means again.
+    /// Input numbers are zero-based. Ties keep input order. <see cref="ContentOptions.MaxRows"/> limits how
+    /// many inputs appear. Each mean includes every query row, even when only one input is shown.
     /// </remarks>
-    /// <param name="options">The culture, the number of digits and the most inputs to show.</param>
-    public RichContent ToContent(ContentOptions options) => ShapContent.Describe(this, options);
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var rows = _predictions.Length;
+        var totals = new CompensatedTotal[InputCount];
+        for (var row = 0; row < rows; row++)
+        {
+            var values = GetValues(row);
+            for (var input = 0; input < values.Length; input++)
+            {
+                totals[input].Add(Math.Abs(values[input]));
+            }
+        }
 
-    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+        var shown = Math.Min(InputCount, options.MaxRows ?? InputCount);
+        var ranked = totals.Select((total, input) => (Input: input, Mean: total.DivideBy(rows)))
+            .OrderByDescending(item => item.Mean)
+            .Take(shown);
+        var table = TableBlock.Create(options, ranked,
+            new("Input", item => item.Input),
+            new("Mean absolute SHAP", item => item.Mean));
+        return RichContent.Create(new TableBlock(table)
+        {
+            Notes = [options.Text($"{Method} SHAP for {rows} {(rows == 1 ? "row" : "rows")}. The base value is {BaseValue}.")],
+            Omitted = shown < InputCount ? new OmittedRows(shown, InputCount - shown) : null,
+        });
+    }
+
+    /// <summary>Writes the ranking as plain text with the invariant culture and default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);
 }

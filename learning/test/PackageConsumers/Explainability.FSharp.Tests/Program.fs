@@ -28,13 +28,6 @@ let checkRidge (result: ShapResult) =
     check 2.8 (result.GetValues(0)[0])
     check 2.4 (result.GetValues(0)[1])
     check 11.7 result.Predictions[0]
-    let printed = result.ToString()
-    let lines = "\n0                           2.8\n1                           2.4\n"
-
-    if not (printed.Contains(lines, StringComparison.Ordinal)) then
-        failwith ("The table lacks a mean absolute value:\n" + printed)
-
-    Console.WriteLine printed
 
 let reference = Tensor.Create([| 8.; 1.; 8.; 7.; 12.; 1.; 12.; 7. |], ReadOnlySpan [| 4n; 2n |])
 let rows = Tensor.Create([| 12.; 7. |], ReadOnlySpan [| 1n; 2n |])

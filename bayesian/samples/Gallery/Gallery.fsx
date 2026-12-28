@@ -13,7 +13,6 @@
 #r "Axiotypic.Bayesian.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
-#r "Axiotypic.Typography.Fonts.DejaVuSans.dll"
 #r "Axiotypic.Plot.dll"
 #r "Axiotypic.Bayesian.Plot.dll"
 
@@ -25,15 +24,13 @@ open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Plot
 open Axiotypic.Drawing
 open Axiotypic.Plot
-open Axiotypic.Typography
-open Axiotypic.Typography.Fonts
 
 let directory = fsi.CommandLineArgs |> Array.tryItem 1 |> Option.defaultValue "artifacts/plots"
 Directory.CreateDirectory(directory) |> ignore
 
 let save name height (figure: Figure) =
     use stream = File.Create(Path.Combine(directory, name + ".svg"))
-    let style = TextStyle(DejaVuSans.Regular, 14.)
+    let style = Figure.DefaultTextStyle(14.)
     let layout = figure.Layout(SizeD(864., height), style, CultureInfo.InvariantCulture)
     layout.WriteSvg(stream)
 

@@ -61,15 +61,74 @@ public class CrossValidationResult : IContentSource
     /// <summary>Gets the score computed once across all held-out predictions in source order.</summary>
     public double PooledScore { get; }
 
-    /// <summary>Describes the scores as a table with a row for each fold and a column for each measure.</summary>
+    /// <summary>Shows held-out scores by fold, followed by the mean of the folds and the pooled score.</summary>
     /// <remarks>
-    /// Two more rows give the mean of the folds and the pooled score. A score that is undefined shows as NaN, and a note gives
-    /// the reason. The table leaves out any training scores and timings.
+    /// Named measures appear in request order. <see cref="ContentOptions.MaxRows"/> limits the number of folds
+    /// shown. Both summaries still cover every fold.
     /// </remarks>
-    /// <param name="options">The culture, the number of digits and the most folds to show. The mean and the pooled score
-    /// always show.</param>
-    public RichContent ToContent(ContentOptions options) => ValidationContent.Describe(this, null, options);
+    public RichContent ToContent(ContentOptions options) => DescribeScores(options, null);
 
-    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
-    public sealed override string ToString() => TextContentWriter.Render(this);
+    /// <summary>Writes the scores as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
+    internal RichContent DescribeScores(ContentOptions options, IReadOnlyList<FoldSelection>? selections)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        // Fold numbers are zero-based. Keep the first and last folds, then both summaries.
+        const int MeanRow = -1;
+        const int PooledRow = -2;
+        var count = FoldScores.Count;
+        var shown = Math.Min(count, options.MaxRows ?? count);
+        var last = shown / 2;
+        var first = shown - last;
+        int[] rows = [.. Enumerable.Range(0, first), .. Enumerable.Range(count - last, last), MeanRow, PooledRow];
+
+        List<ContentColumn<int>> columns =
+        [
+            new("Fold", row => row switch { MeanRow => "Mean", PooledRow => "Pooled", _ => row }),
+        ];
+        List<RichText> notes = [];
+        if (selections is not null)
+        {
+            columns.Add(new("Plan", row => row < 0 ? null : selections[row].BestIndex));
+            notes.Add("Plan is the zero-based index chosen for each outer fold.");
+        }
+
+        if (Metrics.Count == 0)
+        {
+            // A delegate supplied without a ValidationScore has no metric name.
+            columns.Add(new("Score", row => row switch
+            {
+                MeanRow => MeanFoldScore,
+                PooledRow => PooledScore,
+                _ => FoldScores[row],
+            }));
+        }
+
+        foreach (var metric in Metrics)
+        {
+            columns.Add(new(metric.Score.Name, row => row switch
+            {
+                MeanRow => metric.MeanFoldScore,
+                PooledRow => metric.PooledScore.Value,
+                _ => metric.FoldScores[row].Value,
+            }));
+
+            var reasons = metric.FoldScores.Append(metric.PooledScore)
+                .Select(score => score.UndefinedReason).OfType<string>().Distinct(StringComparer.Ordinal);
+            foreach (var reason in reasons)
+            {
+                notes.Add(options.Text($"{metric.Score.Name} is undefined for some scores. {reason}"));
+            }
+        }
+
+        notes.Add("Fold scores are not independent. Their spread is not a standard error.");
+        return RichContent.Create(new TableBlock(TableBlock.Create(options, rows, [.. columns]))
+        {
+            Title = selections is null ? "Cross-validation" : "Nested cross-validation",
+            Notes = [.. notes],
+            Omitted = shown < count ? new OmittedRows(first, count - shown) : null,
+        });
+    }
 }

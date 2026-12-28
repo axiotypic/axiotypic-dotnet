@@ -10,7 +10,7 @@ public static partial class FrameColumnExtensions
 {
     /// <summary>Trims whitespace from present strings, category keys and label keys. Null stays null.</summary>
     public static ColumnExpression Trim(this ColumnRef<string> column) =>
-        Translate(column, static _ => static value => value.Trim());
+        Translate(column, static _ => static value => value.Trim(), column);
 
     /// <summary>Trims present text, category keys and label keys. NA stays missing.</summary>
     public static ColumnExpression Trim(this ColumnRef<NaValue<string>> column) =>
@@ -138,7 +138,8 @@ public static partial class FrameColumnExtensions
         return result;
     }
 
-    private static ColumnExpression Translate<T>(ColumnRef<T> column, Func<CategoryComparers<T>, Func<T, T>> bind)
+    private static ColumnExpression Translate<T>(ColumnRef<T> column, Func<CategoryComparers<T>, Func<T, T>> bind,
+        ColumnRef<string>? trimmedText = null)
         where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -192,6 +193,7 @@ public static partial class FrameColumnExtensions
             }
 
             return new ReadOnlySeries<T>(values, column.Name, levels, labels);
-        });
+        })
+        { TrimmedText = trimmedText };
     }
 }

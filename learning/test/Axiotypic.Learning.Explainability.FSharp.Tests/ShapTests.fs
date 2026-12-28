@@ -130,15 +130,13 @@ let ProgressCountsBatchesAndPairsAcrossQueries () =
     Assert.Equal(4L, linear.Read().CompletedBatches)
 
 [<Fact>]
-let AnExplanationPrintsItsLargestInputs () =
-    let reference = Tensor.Create([| 8.; 1.; 8.; 7.; 12.; 1.; 12.; 7. |], ReadOnlySpan [| 4n; 2n |])
-    let rows = Tensor.Create([| 12.; 7. |], ReadOnlySpan [| 1n; 2n |])
-    let plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty = 1.))
-    let result = Shap.Exact(plan.Fit(reference, [| 2.; 4.; 5.; 15. |]), reference, rows)
-    let text = string result
-    Assert.Equal(TextContentWriter.Render result, text)
-    Assert.Contains("\n0                           2.8\n1                           2.4\n", text)
-    Assert.Contains("\nBase value: 6.5. ", text)
-
-    let table = result.ToContent(ContentOptions(MaxRows = 1)).Blocks[0] :?> TableBlock
-    Assert.Equal(OmittedRows(1, 1L), table.Omitted)
+let ``the printed ranking keeps the largest input`` () =
+    let x = Tensor.Create([| 0.; 0.; 0.; 1.; 1.; 0.; 1.; 1. |], ReadOnlySpan [| 4n; 2n |])
+    let model = Regressors.OrdinaryLeastSquares().Fit(x, [| 0.; 8.; 2.; 10. |])
+    let result = Shap.Linear(model, x, x)
+    let options = ContentOptions(MaxRows = 1)
+    let table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(options).Blocks))
+    Assert.Equal("1", (table.Rows[0][0]).ToString())
+    Assert.Equal("4", (table.Rows[0][1]).ToString())
+    Assert.Contains("Linear", result.ToString(), StringComparison.Ordinal)
+    Assert.Contains("1 row not shown", TextContentWriter.Render(result, options), StringComparison.Ordinal)

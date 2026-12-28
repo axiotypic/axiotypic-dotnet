@@ -16,6 +16,7 @@
   // checkout at the shared version.
   "families": {
     "collections": ["Axiotypic.Collections"],
+    "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
     "values": ["Axiotypic.Values", "Axiotypic.Values.Abstractions", "Axiotypic.Values.FSharp"],
     "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.FSharp"]
@@ -38,6 +39,7 @@
     "Projection.Tests": [
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
+      "Axiotypic.Content",
       "Axiotypic.Numerics",
       "System.Numerics.Tensors"
     ],
@@ -45,6 +47,7 @@
       "Axiotypic.Observations",
       "Axiotypic.Measurements.Numerics",
       "Axiotypic.Collections",
+      "Axiotypic.Content",
       "Axiotypic.Numerics",
       "System.Numerics.Tensors",
       "Axiotypic.Numerics.FSharp",

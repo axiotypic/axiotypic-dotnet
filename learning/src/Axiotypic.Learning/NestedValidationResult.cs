@@ -27,15 +27,10 @@ public sealed class NestedValidationResult : IContentSource
     /// <summary>Gets the choices and inner scores in outer fold order.</summary>
     public IReadOnlyList<FoldSelection> Selections { get; }
 
-    /// <summary>Describes the outer scores as <see cref="CrossValidationResult.ToContent"/> does, with the choice of each fold.</summary>
-    /// <remarks>
-    /// One more column gives the zero-based index of the plan that each fold chose. If the search tuned a threshold, another
-    /// gives that. The table leaves out the inner scores, which helped to choose the plans.
-    /// </remarks>
-    /// <param name="options">The culture, the number of digits and the most folds to show. The mean and the pooled score
-    /// always show.</param>
-    public RichContent ToContent(ContentOptions options) => ValidationContent.Describe(Outer, Selections, options);
+    /// <summary>Shows the selected plan and held-out scores by outer fold, then the mean and pooled scores.</summary>
+    /// <remarks><see cref="ContentOptions.MaxRows"/> limits the folds shown. Both summaries cover every fold.</remarks>
+    public RichContent ToContent(ContentOptions options) => Outer.DescribeScores(options, Selections);
 
-    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    /// <summary>Writes the choices and scores as plain text with the invariant culture and default display limits.</summary>
     public override string ToString() => TextContentWriter.Render(this);
 }

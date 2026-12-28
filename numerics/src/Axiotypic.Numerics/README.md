@@ -252,6 +252,7 @@ same has neither, and gives NaN.
 
 `Describe` returns the count, mean, sample standard deviation, extrema, quartiles, skewness and kurtosis. A statistic
 that needs more values than the sample has is NaN. A missing value makes every statistic except the count NaN.
+`Console.WriteLine` shows the result as a table with a line for each statistic.
 
 ## Shape of a sample
 
@@ -2096,6 +2097,72 @@ let same = ReadOnlyDataFrame.Create columns
 
 `Create` copies the list of columns but not the series, so a frame sees later writes to the storage of its columns. If
 you pass a `ListCollection<Series>`, the `DataFrame` keeps that list instead of a copy.
+
+### Print a frame
+
+`Console.WriteLine` shows a frame, a series or the result of `Describe` as a table:
+
+```csharp
+var dose = Series.Create<NaFloat<double>>([1234.5678, NaFloat<double>.Na, 0.5], name: "dose");
+var site = Series.Create(["north", "south", "south"], name: "site");
+var trial = new DataFrame("trial") { dose, site };
+Console.WriteLine(trial);
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.Numerics
+
+let present (value: float) = NaFloat<float>.op_Implicit value
+let dose = Series.Create([| present 1234.5678; NaFloat<float>.Na; present 0.5 |], name = "dose")
+let site = Series.Create([| "north"; "south"; "south" |], name = "site")
+let trial = DataFrame.Create(dose, site)
+trial.Name <- "trial"
+Console.WriteLine trial
+```
+
+```text
+trial
+
+   dose  site
+-------  -----
+1234.57  north
+     NA  south
+    0.5  south
+
+3 rows and 2 columns.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+- **Rows.** At most 20 show, from the start and the end, and the table says how many are left out. It reads only the rows
+  that it shows, so a long frame costs no more to print than a short one.
+- **Columns.** The text has every column, so a frame with thousands of them gives very long lines.
+- **Numbers.** Only floating-point numbers are rounded. A `decimal` keeps all its digits.
+- **Words.** `NA` is a missing value, `NaN` is a number that is not one and `NULL` is a null string. A string that holds
+  one of these words looks the same.
+- **Value labels.** A column with value labels shows the stored values, which are what your code compares and
+  calculates with.
+- **Culture.** The text is the same on every machine. Dates look like `2026-12-08`.
+
+To choose the limits or the culture, or to fit the width of a terminal, use a writer from
+[Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md):
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out, new ContentOptions { MaxRows = 50, MaxDigits = 4 });
+page.Write(trial);
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out, ContentOptions(MaxRows = 50, MaxDigits = 4))
+page.Write trial
+```
+
+At a terminal that is too narrow, the writer leaves out columns from the middle and says how many.
 
 ### Bind columns by name and type
 

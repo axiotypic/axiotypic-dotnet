@@ -81,16 +81,23 @@ let study = Array.indexed trials
 let plan = [| 2, 60; 4, 40; 8, 100 |]
 let planned = Array.sumBy snd plan
 
-let populations =
-    let next = prediction.BeginUpdate()
+let averageRates (draws: UpdatedPosterior) =
+    let next = draws.BeginUpdate()
     let fitted = next.Fitted "rate"
     next.Deterministic("studyRate", ReferencePopulation.ratePerTrial fitted None study) |> ignore
 
-    // Each trial in a new group gets the mean over all possible groups. With None the call throws.
-    let newGroups = Some(next.Fitted "populationRate")
-    let planRate = next.Deterministic("planRate", ReferencePopulation.ratePerTrial fitted newGroups plan)
+    // Average over possible new groups within each draw.
+    let planRate = ReferencePopulation.ratePerTrial fitted (Some(next.Fitted "populationRate")) plan
+    next.Deterministic("planRate", planRate) |> ignore
     next.Deterministic("planCount", float planned * planRate) |> ignore
+
+    // Keep the same counts, but let all 100 trials in group 8 share one fresh effect per draw.
+    let shared = ReferencePopulation.ratePerTrial fitted (Some(next.Fitted "newRate")) plan
+    next.Deterministic("oneGroupRate", shared) |> ignore
+    next.Deterministic("oneGroupCount", float planned * shared) |> ignore
     next.Update()
+
+let populations = averageRates prediction
 
 // RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
 // RHat is the classic split statistic on the original scale.
@@ -119,6 +126,7 @@ printfn $"{unfitted} of the {planned} planned trials are in groups that the mode
 let example = (ReferencePopulation.twoDraws [| 0, 1; 1, 3 |]).["average"]
 let draws = example.Draws()
 printfn "Cell counts 1 and 3 within each draw %.4f %.4f" draws[0] draws[1]
+printfn "Equal draw weights across draws %.4f" (Array.average draws)
 printfn "Draw weights 3 and 1 across draws %.4f" (example.Summary().Mean)
 
 // Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
@@ -139,5 +147,6 @@ let loaded =
     file.Position <- 0L
     ParameterDraws.Load<Posterior> file
 
-let same = rows loaded = rows fit && rows (predict loaded) = rows prediction
+let replay = predict loaded
+let same = rows loaded = rows fit && rows replay = rows prediction && rows (averageRates replay) = rows populations
 printfn $"Same answers from the saved file: {same}"
