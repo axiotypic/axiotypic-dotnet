@@ -47,7 +47,11 @@ page.WriteHeading(2, "Other blocks");
 page.WriteBlock(new CodeBlock("if dose > 10:\n\tprint('high')", "python"));
 page.WriteBlock(new CalloutBlock(CalloutKind.Note, "A value cannot act on the terminal: \e[31mthis is not red."));
 page.WriteBlock(new CalloutBlock(CalloutKind.Warning, "The sample is small."));
-page.WriteBlock(new ImageBlock("The response rises with the dose.", ImageSource.Svg(WriteFigure)) { Title = "Response by dose" });
+page.WriteBlock(new ImageBlock("The response rises with the dose.", ImageSource.Svg(WriteFigure))
+{
+    Title = "Response by dose",
+    Data = RichContent.Create(new TableBlock([new("Dose", CellAlignment.End), new("Response", CellAlignment.End)], [["5", "5"], ["95", "45"]])),
+});
 page.WriteBlock(new RawBlock("text/html", "<hr>", RichContent.Create(new ParagraphBlock("This text stands in for markup that only a web page can show."))));
 
 static void WriteFigure(Stream output)
