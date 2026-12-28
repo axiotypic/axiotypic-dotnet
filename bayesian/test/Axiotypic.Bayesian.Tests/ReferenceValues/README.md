@@ -298,9 +298,11 @@ the data that the models use.
 | `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds. |
 | `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh. |
 | `nes_logit_data` | The [1992 American National Election Study](https://electionstudies.org/data-center/1992-time-series-study/). |
+| `gp_pois_regr` | Simulated for Stan's [benchmarks](https://github.com/stan-dev/stat_comp_benchmarks/tree/master/benchmarks/gp_pois_regr): 11 inputs, with a continuous response for one model and a count for the other. |
+| `low_dim_gauss_mix` | Simulated for Stan's [benchmarks](https://github.com/stan-dev/stat_comp_benchmarks/tree/master/benchmarks/low_dim_gauss_mix): 1,000 values from two normal distributions that lie well apart. |
 
-For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
-Models*.
+For `kidiq`, `radon_mn`, `wells_data` and `nes_logit_data`, posteriordb cites Gelman and Hill, *Data Analysis Using
+Regression and Multilevel/Hierarchical Models*.
 
 ## NIST posteriors
 
