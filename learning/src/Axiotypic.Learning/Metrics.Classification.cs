@@ -227,16 +227,20 @@ public static partial class Metrics
         }
     }
 
-    private static void CheckProbabilities(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
+    internal static void CheckProbabilities(ReadOnlySpan<double> labels, ReadOnlySpan<double> probabilities)
     {
         CheckLabels(labels, probabilities.Length, nameof(probabilities));
         for (var i = 0; i < probabilities.Length; i++)
         {
-            // The comparison is false for NaN.
-            if (!(probabilities[i] is >= 0 and <= 1))
-            {
-                throw new ArgumentException($"The probability at row {i} must be between 0 and 1.", nameof(probabilities));
-            }
+            CheckProbability(probabilities[i], i, nameof(probabilities));
+        }
+    }
+
+    internal static void CheckProbability(double value, int row, string parameter)
+    {
+        if (!(value is >= 0 and <= 1))
+        {
+            throw new ArgumentException($"The probability at row {row} must be between 0 and 1.", parameter);
         }
     }
 

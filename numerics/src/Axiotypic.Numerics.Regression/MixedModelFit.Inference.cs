@@ -43,6 +43,8 @@ public sealed partial class MixedModelFit
     }
 
     /// <summary>Tests one Gaussian population coefficient against zero.</summary>
+    /// <exception cref="InvalidOperationException">The fit has no Satterthwaite tests, or this one has fewer than 0.01 degrees
+    /// of freedom.</exception>
     public SatterthwaiteTTest GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
 
     /// <summary>Tests a single Gaussian population contrast against its specified value.</summary>
@@ -50,6 +52,8 @@ public sealed partial class MixedModelFit
     /// This is the Satterthwaite t test in appendix A of
     /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see>.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The fit has no Satterthwaite tests, or this one has fewer than 0.01 degrees
+    /// of freedom.</exception>
     public SatterthwaiteTTest TTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -66,6 +70,8 @@ public sealed partial class MixedModelFit
     /// This is the Satterthwaite F test in appendix A of
     /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see>.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The fit has no Satterthwaite tests, or this one has fewer than 0.01 degrees
+    /// of freedom.</exception>
     public SatterthwaiteFTest WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);

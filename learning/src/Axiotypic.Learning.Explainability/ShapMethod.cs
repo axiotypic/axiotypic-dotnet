@@ -14,4 +14,7 @@ public enum ShapMethod
 
     /// <summary>Sampled orders, each paired with its reverse.</summary>
     Permutation,
+
+    /// <summary>Exact tree contributions averaged over the supplied reference rows.</summary>
+    Tree,
 }

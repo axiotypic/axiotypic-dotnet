@@ -9,16 +9,33 @@ Axiotypic.Learning.Trees.BoostedTreesRegressionModel.TrainingData.get -> Axiotyp
 Axiotypic.Learning.Trees.BoostedTreesRegressionModel.TreeCount.get -> int
 Axiotypic.Learning.Trees.BoostedTreesRegressor
 Axiotypic.Learning.Trees.BoostedTreesRegressor.ColumnShare.get -> double
+Axiotypic.Learning.Trees.BoostedTreesRegressor.FitWithProgress(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.Trees.BoostingProgress! progress, double[]? weights = null, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Trees.BoostedTreesRegressionModel!
 Axiotypic.Learning.Trees.BoostedTreesRegressor.LearningRate.get -> double
 Axiotypic.Learning.Trees.BoostedTreesRegressor.Loss.get -> Axiotypic.Learning.Trees.RegressionLoss!
 Axiotypic.Learning.Trees.BoostedTreesRegressor.RowShare.get -> double
 Axiotypic.Learning.Trees.BoostedTreesRegressor.StopEarly(Axiotypic.Learning.ValidationSplit! holdout, int patience = 50, System.Collections.Generic.IReadOnlyList<Axiotypic.Learning.WeightedRegressionMetric!>? metrics = null, bool higherIsBetter = false) -> Axiotypic.Learning.Trees.EarlyStoppingRegressor!
 Axiotypic.Learning.Trees.BoostedTreesRegressor.Tree.get -> Axiotypic.Learning.Trees.RegressionTreeRegressor!
 Axiotypic.Learning.Trees.BoostedTreesRegressor.Trees.get -> int
+Axiotypic.Learning.Trees.BoostingPhase
+Axiotypic.Learning.Trees.BoostingPhase.InitialPrediction = 2 -> Axiotypic.Learning.Trees.BoostingPhase
+Axiotypic.Learning.Trees.BoostingPhase.Preparing = 1 -> Axiotypic.Learning.Trees.BoostingPhase
+Axiotypic.Learning.Trees.BoostingPhase.TreeCompleted = 3 -> Axiotypic.Learning.Trees.BoostingPhase
+Axiotypic.Learning.Trees.BoostingPhase.Waiting = 0 -> Axiotypic.Learning.Trees.BoostingPhase
+Axiotypic.Learning.Trees.BoostingProgress
+Axiotypic.Learning.Trees.BoostingProgress.BoostingProgress() -> void
+Axiotypic.Learning.Trees.BoostingProgress.Read() -> Axiotypic.Learning.Trees.BoostingSnapshot!
+Axiotypic.Learning.Trees.BoostingSnapshot
+Axiotypic.Learning.Trees.BoostingSnapshot.BestScore.get -> double?
+Axiotypic.Learning.Trees.BoostingSnapshot.BestTreeCount.get -> int?
+Axiotypic.Learning.Trees.BoostingSnapshot.CompletedTrees.get -> int
+Axiotypic.Learning.Trees.BoostingSnapshot.Phase.get -> Axiotypic.Learning.Trees.BoostingPhase
+Axiotypic.Learning.Trees.BoostingSnapshot.Score.get -> double?
+Axiotypic.Learning.Trees.BoostingSnapshot.TreeLimit.get -> int
 Axiotypic.Learning.Trees.EarlyStoppingRegressor
 Axiotypic.Learning.Trees.EarlyStoppingRegressor.AcceptsMissingFeatures.get -> bool
 Axiotypic.Learning.Trees.EarlyStoppingRegressor.Fit(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Trees.BoostedTreesRegressionModel!
 Axiotypic.Learning.Trees.EarlyStoppingRegressor.FitWeighted(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, double[]! weights, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Trees.BoostedTreesRegressionModel!
+Axiotypic.Learning.Trees.EarlyStoppingRegressor.FitWithProgress(System.Numerics.Tensors.Tensor<double>! features, double[]! targets, Axiotypic.Learning.Trees.BoostingProgress! progress, double[]? weights = null, Axiotypic.Learning.FitOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Trees.BoostedTreesRegressionModel!
 Axiotypic.Learning.Trees.EarlyStoppingRegressor.HigherIsBetter.get -> bool
 Axiotypic.Learning.Trees.EarlyStoppingRegressor.Holdout.get -> Axiotypic.Learning.ValidationSplit!
 Axiotypic.Learning.Trees.EarlyStoppingRegressor.Patience.get -> int
@@ -48,12 +65,26 @@ Axiotypic.Learning.Trees.RegressionTreeRegressor.MaxLeaves.get -> int
 Axiotypic.Learning.Trees.RegressionTreeRegressor.MinGain.get -> double
 Axiotypic.Learning.Trees.RegressionTreeRegressor.MinRowsPerLeaf.get -> int
 Axiotypic.Learning.Trees.TreeRegressors
+Axiotypic.Learning.Trees.TreeShap
+Axiotypic.Learning.Trees.TreeShapLimits
+Axiotypic.Learning.Trees.TreeShapLimits.<Clone>$() -> Axiotypic.Learning.Trees.TreeShapLimits!
+Axiotypic.Learning.Trees.TreeShapLimits.Equals(Axiotypic.Learning.Trees.TreeShapLimits? other) -> bool
+Axiotypic.Learning.Trees.TreeShapLimits.MaxBytes.get -> long
+Axiotypic.Learning.Trees.TreeShapLimits.MaxBytes.init -> void
+Axiotypic.Learning.Trees.TreeShapLimits.MaxEvaluations.get -> long
+Axiotypic.Learning.Trees.TreeShapLimits.MaxEvaluations.init -> void
+Axiotypic.Learning.Trees.TreeShapLimits.MaxNodeVisits.get -> int
+Axiotypic.Learning.Trees.TreeShapLimits.MaxNodeVisits.init -> void
+Axiotypic.Learning.Trees.TreeShapLimits.TreeShapLimits() -> void
 override Axiotypic.Learning.Trees.BoostedTreesRegressionModel.AcceptsMissingFeatures.get -> bool
 override Axiotypic.Learning.Trees.BoostedTreesRegressor.AcceptsMissingFeatures.get -> bool
 override Axiotypic.Learning.Trees.BoostedTreesRegressor.AcceptsWeights.get -> bool
 override Axiotypic.Learning.Trees.HuberThreshold.GetHashCode() -> int
 override Axiotypic.Learning.Trees.RegressionTreeModel.AcceptsMissingFeatures.get -> bool
 override Axiotypic.Learning.Trees.RegressionTreeRegressor.AcceptsMissingFeatures.get -> bool
+override Axiotypic.Learning.Trees.TreeShapLimits.Equals(object? obj) -> bool
+override Axiotypic.Learning.Trees.TreeShapLimits.GetHashCode() -> int
+override Axiotypic.Learning.Trees.TreeShapLimits.ToString() -> string!
 static Axiotypic.Learning.Trees.BoostedTreesRegressionModel.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Learning.Trees.BoostedTreesRegressionModel!
 static Axiotypic.Learning.Trees.HuberThreshold.operator !=(Axiotypic.Learning.Trees.HuberThreshold left, Axiotypic.Learning.Trees.HuberThreshold right) -> bool
 static Axiotypic.Learning.Trees.HuberThreshold.operator ==(Axiotypic.Learning.Trees.HuberThreshold left, Axiotypic.Learning.Trees.HuberThreshold right) -> bool
@@ -63,5 +94,8 @@ static Axiotypic.Learning.Trees.RegressionLoss.Huber(double threshold) -> Axioty
 static Axiotypic.Learning.Trees.RegressionLoss.Squared.get -> Axiotypic.Learning.Trees.RegressionLoss!
 static Axiotypic.Learning.Trees.TreeRegressors.BoostedTrees(int trees = 100, double learningRate = 0.1, Axiotypic.Learning.Trees.RegressionLoss? loss = null, Axiotypic.Learning.Trees.RegressionTreeRegressor? tree = null, double rowShare = 1, double columnShare = 1) -> Axiotypic.Learning.Trees.BoostedTreesRegressor!
 static Axiotypic.Learning.Trees.TreeRegressors.RegressionTree(int maxLeaves = 31, int maxDepth = 2147483647, int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0) -> Axiotypic.Learning.Trees.RegressionTreeRegressor!
+static Axiotypic.Learning.Trees.TreeShap.Exact(Axiotypic.Learning.IRegressionModel! model, System.Numerics.Tensors.Tensor<double>! reference, System.Numerics.Tensors.Tensor<double>! rows, Axiotypic.Learning.Trees.TreeShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Explainability.ShapResult!
+static Axiotypic.Learning.Trees.TreeShapLimits.operator !=(Axiotypic.Learning.Trees.TreeShapLimits? left, Axiotypic.Learning.Trees.TreeShapLimits? right) -> bool
+static Axiotypic.Learning.Trees.TreeShapLimits.operator ==(Axiotypic.Learning.Trees.TreeShapLimits? left, Axiotypic.Learning.Trees.TreeShapLimits? right) -> bool
 ~override Axiotypic.Learning.Trees.HuberThreshold.Equals(object obj) -> bool
 ~override Axiotypic.Learning.Trees.HuberThreshold.ToString() -> string

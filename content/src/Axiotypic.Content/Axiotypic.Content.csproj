@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Lets a value describe itself once, as headings, text, tables and images, and writes that description as plain text or to a terminal.</Description>
+    <PackageTags>content;report;table;text;formatting;console;terminal</PackageTags>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+    <!-- LibraryImport generates unsafe code. .NET has no method that turns on escape sequences in a Windows console. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.Content.Tests" />
+  </ItemGroup>
+
+</Project>

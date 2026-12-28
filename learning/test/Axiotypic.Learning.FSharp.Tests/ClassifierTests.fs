@@ -250,3 +250,65 @@ let ``cross validation accepts logistic regression with a sparse matrix`` () =
 
     let alone = Validation.CrossValidate(Classifiers.Logistic 1., word, spam, split)
     Assert.Equal(0.5481527609, alone.PooledScore, 1e-8)
+
+[<Fact>]
+let ``the same decisions from labels and probabilities give the same costs`` () =
+    let labels = [| 0.; 0.; 1.; 1. |]
+    let probabilities = [| 0.1; 0.4; 0.35; 0.8 |]
+    let predicted = [| 0.; 1.; 1.; 1. |]
+    let rule = LabelRule(threshold = 0.35)
+    let table = Metrics.DecisionsFromProbabilities(labels, probabilities, rule)
+    let direct = Metrics.DecisionsFromLabels(labels, predicted, rule)
+    Assert.Equal(2, table.TruePositives)
+    Assert.Equal(1, table.FalsePositives)
+    Assert.Equal(0.8, direct.F1)
+    Assert.Equal(direct.F1, table.F1)
+    Assert.Equal(1., table.TotalCost(falsePositiveCost = 1., falseNegativeCost = 4.))
+    let weights = [| 1.; 2.; 0.; 1. |]
+    let weighted = Metrics.DecisionsFromLabels(labels, predicted, rule, weights)
+    let fromProbabilities = Metrics.DecisionsFromProbabilities(labels, probabilities, rule, weights)
+    Assert.Equal(0.5, weighted.MeanCost(1., 4.))
+    Assert.Equal(weighted.MeanCost(1., 4.), fromProbabilities.MeanCost(1., 4.))
+
+[<Fact>]
+let ``changing the threshold leaves log loss fixed when zero is the event`` () =
+    let labels = [| 0.; 7.; 0.; 7. |]
+    let features = column [| 1.; 2.; 3.; 4. |]
+    let split = Splits.KFold(2, shuffle = false)
+    let score threshold =
+        let rule = LabelRule(0., 7., threshold)
+        let plan = Classifiers.PositiveShare rule
+        let scores =
+            ValidationScores(ValidationScore.LogLoss, ValidationScore.F1 rule, ValidationScore.MeanCost(rule, 1., 4.))
+        let report = Validation.CrossValidate(scores, plan, features, labels, split)
+        let fitted = plan.Fit(features, labels)
+        let direct = Metrics.DecisionsFromLabels(labels, fitted.PredictLabels features, rule)
+        Assert.Equal(direct.F1, report.Metrics[1].PooledScore.Value)
+        Assert.Equal(direct.MeanCost(1., 4.), report.Metrics[2].PooledScore.Value)
+        report
+
+    let lower = score 0.5
+    let upper = score 0.6
+    Assert.Equal<float>(lower.Predictions, upper.Predictions)
+    Assert.Equal(lower.PooledScore, upper.PooledScore)
+    Assert.Equal(2. / 3., lower.Metrics[1].PooledScore.Value)
+    Assert.Equal(0., upper.Metrics[1].PooledScore.Value)
+
+[<Fact>]
+let ``a typed list uses the same cost for the plan and the rule in each outer fold`` () =
+    let rule = LabelRule(0., 7.)
+    let labels = [| 0.; 7.; 0.; 7.; 0.; 7.; 0.; 7. |]
+    let features = column [| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8. |]
+    let split = Splits.KFold(2, shuffle = false)
+    let search = ThresholdSearch(ValidationScore.TotalCost(rule, 1., 4.))
+    let plans: IBinaryClassifier<PositiveShareClassificationModel>[] =
+        [| Classifiers.PositiveShare(LabelRule(0., 7., 0.9)); Classifiers.PositiveShare rule |]
+
+    let selected = Validation.SelectThreshold(plans, features, labels, split, search)
+    let report =
+        Validation.EvaluateThreshold(plans, features, labels, split, (fun _ -> split :> ValidationSplit), search)
+    Assert.Equal(0, selected.BestIndex)
+    Assert.Equal(rule, selected.LabelRule)
+    Assert.Equal<float>(selected.PredictLabels features, report.Decisions)
+    Assert.Equal(4., report.Outer.PooledScore)
+    Assert.All(report.Selections, fun fold -> Assert.Equal(rule, fold.LabelRule))

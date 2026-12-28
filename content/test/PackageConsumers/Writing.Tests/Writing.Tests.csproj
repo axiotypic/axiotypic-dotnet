@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(CheckBlockNumber)' == 'true'">
+    <DefineConstants>$(DefineConstants);CHECK_BLOCK_NUMBER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Axiotypic.Content" />
+  </ItemGroup>
+</Project>

@@ -14,8 +14,8 @@ tasks and their status. The numbers here describe dependencies between changes.
 | --- | --- | --- |
 | `Axiotypic.Numerics` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and Learning references out. |
 | `Axiotypic.Numerics.FSharp` | Functions that take the frame last and call the C# methods | Numerics. Put signatures and ownership rules in the `.fsi` file. |
-| `Axiotypic.Numerics.Data` | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
-| `Axiotypic.Numerics.Data.Csv` | CSV reader and writer | Data and an optional parser chosen by a comparison. |
+| [`Axiotypic.Numerics.Data`](../numerics/src/Axiotypic.Numerics.Data/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
+| [`Axiotypic.Numerics.Data.Csv`](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) | CSV reader, writer and schema preview | Data and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md#parser-choice). |
 | `Axiotypic.Learning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
 | `Axiotypic.Learning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | Learning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 

@@ -1,0 +1,227 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Text;
+
+namespace Axiotypic.Content;
+
+/// <summary>
+/// The layout of text, for plain text and for a terminal. A terminal can add styles and a width. Without them the two are the
+/// same.
+/// </summary>
+internal sealed class TextLayout(TextWriter output, ContentOptions options, TerminalSettings terminal)
+{
+    private const string CodeIndent = "    ";
+    private const int TabStop = 8;
+
+    private bool _hasText;
+
+    private Encoding Encoding => terminal.Encoding ?? output.Encoding;
+
+    public void WriteBlock(Block block)
+    {
+        switch (block)
+        {
+            case HeadingBlock heading:
+                StartBlock();
+                WriteHeading(heading);
+                break;
+            case ParagraphBlock paragraph:
+                StartBlock();
+                foreach (var line in paragraph.Lines)
+                {
+                    WriteText(line);
+                }
+
+                break;
+            case ListBlock list:
+                WriteList(list);
+                break;
+            case CodeBlock code:
+                StartBlock();
+                WriteCode(code);
+                break;
+            case CalloutBlock callout:
+                StartBlock();
+                WriteText(RichText.Strong($"{callout.Kind}:") + " " + callout.Text);
+                break;
+            case TableBlock table:
+                StartBlock();
+                WriteTable(table);
+                break;
+            case ImageBlock image:
+                StartBlock();
+                if (image.Title is { } name)
+                {
+                    WriteText(RichText.Strong(name));
+                }
+
+                WriteText(image.Description);
+                break;
+            case RawBlock raw:
+                foreach (var other in raw.Otherwise.Blocks)
+                {
+                    WriteBlock(other);
+                }
+
+                break;
+        }
+    }
+
+    public void WriteParagraphLine(RichText line, bool isFirst)
+    {
+        if (isFirst)
+        {
+            StartBlock();
+        }
+
+        WriteText(line);
+    }
+
+    /// <summary>Leaves a blank line after what came before.</summary>
+    private void StartBlock()
+    {
+        if (_hasText)
+        {
+            output.WriteLine();
+        }
+
+        _hasText = true;
+    }
+
+    private void WriteText(RichText text) => Show(text).WriteLines(output, terminal.Width);
+
+    private void WriteHeading(HeadingBlock heading)
+    {
+        var title = Show(heading.Text, heading.Level is 1 ? TerminalStyles.Bold | TerminalStyles.Underline : TerminalStyles.Bold);
+        title.WriteLines(output, terminal.Width);
+        if (!terminal.UsesEscapes)
+        {
+            var width = Math.Min(title.Width, terminal.Width ?? int.MaxValue);
+            output.WriteLine(new string(heading.Level is 1 ? '=' : '-', width));
+        }
+    }
+
+    private void WriteList(ListBlock list)
+    {
+        if (list.Items.IsEmpty)
+        {
+            return;
+        }
+
+        StartBlock();
+        for (var index = 0; index < list.Items.Length; index++)
+        {
+            var mark = list.Kind is ListKind.Bulleted ? "- " : string.Create(CultureInfo.InvariantCulture, $"{index + 1}. ");
+            Show(list.Items[index]).WriteLines(output, terminal.Width, mark);
+        }
+    }
+
+    private void WriteCode(CodeBlock code)
+    {
+        foreach (var line in LineBreaks.Split(LineBreaks.TrimLast(code.Text)))
+        {
+            // A tab keeps its meaning in code. No line ends with the spaces that indent it.
+            var text = DisplayText.Message(Encoding, line);
+            StyledText shown = terminal.Width is null ? text : ExpandTabs(text);
+            shown.WriteLines(output, terminal.Width, line.Length is 0 ? "" : CodeIndent, keepsSpaces: true);
+        }
+    }
+
+    /// <summary>Puts spaces in place of each tab, up to where a terminal would go, so that the text has a known width.</summary>
+    private static string ExpandTabs(string text)
+    {
+        if (!text.Contains('\t', StringComparison.Ordinal))
+        {
+            return text;
+        }
+
+        var expanded = new StringBuilder(text.Length);
+        var column = CodeIndent.Length;
+        var parts = text.Split('\t');
+        for (var index = 0; index < parts.Length; index++)
+        {
+            if (index > 0)
+            {
+                var spaces = TabStop - (column % TabStop);
+                _ = expanded.Append(' ', spaces);
+                column += spaces;
+            }
+
+            _ = expanded.Append(parts[index]);
+            column += DisplayText.Width(parts[index]);
+        }
+
+        return expanded.ToString();
+    }
+
+    private void WriteTable(TableBlock table)
+    {
+        var notes = table.Notes.Select(note => Show(note));
+        if (table.RoundedDigits is { } digits)
+        {
+            notes = notes.Append(Show(TableNotes.Rounded(digits, options)));
+        }
+
+        TableText.Write(
+            new TextTable
+            {
+                Title = table.Title is { } title ? Show(title, TerminalStyles.Bold) : default(StyledText?),
+                Headings = [.. table.Columns.Select(column => Show(column.Text))],
+                AlignsEnd = [.. table.Columns.Select(column => column.Alignment is CellAlignment.End)],
+                Rows = [.. table.Rows.Select(row => (StyledText[])[.. row.Select(cell => Show(cell))])],
+                Omitted = table.Omitted is { } omitted ? (omitted.Index, Show(TableNotes.Omitted(omitted, options))) : null,
+                Notes = [.. notes],
+                EmptyMessage = table.EmptyText is { } text ? Show(text) : default(StyledText?),
+                DroppedColumns = table.CanDropColumns ? (count, total) => Show(TableNotes.Dropped(count, total, options)) : null,
+            },
+            output,
+            terminal.Width);
+    }
+
+    /// <summary>The text as this output can show it.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="style">The style of the whole text on a terminal, which its parts add to.</param>
+    private StyledText Show(RichText text, TerminalStyles style = TerminalStyles.None)
+    {
+        if (!terminal.UsesEscapes || (style is TerminalStyles.None && text.Runs.All(run => Style(run) is TerminalStyles.None)))
+        {
+            return Show(string.Concat(text.Runs.Select(run => run.Text + Address(run))));
+        }
+
+        var shown = new StringBuilder();
+        var parts = new List<(int Length, TerminalStyles Style)>();
+        foreach (var run in text.Runs)
+        {
+            Add(run.Text, style | Style(run));
+            Add(Address(run), style);
+        }
+
+        return new StyledText(shown.ToString(), [.. parts]);
+
+        void Add(string part, TerminalStyles partStyle)
+        {
+            if (part.Length > 0)
+            {
+                part = Show(part);
+                _ = shown.Append(part);
+                parts.Add((part.Length, partStyle));
+            }
+        }
+    }
+
+    private string Show(string text) => DisplayText.In(Encoding, DisplayText.Escape(text));
+
+    // A terminal need not support italic, so stressed text is underlined, as it was on a typewriter.
+    private static TerminalStyles Style(TextRun run) => run.Style switch
+    {
+        RunStyle.Strong => TerminalStyles.Bold,
+        RunStyle.Emphasis => TerminalStyles.Underline,
+        _ => TerminalStyles.None,
+    };
+
+    // Without its address, a link in text would lose what it points to.
+    private static string Address(TextRun run) =>
+        run.Target is { } target && target.OriginalString != run.Text ? $" ({target.OriginalString})" : "";
+}

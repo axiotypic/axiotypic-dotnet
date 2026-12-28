@@ -323,3 +323,69 @@ let ``zero totals report the training fold or the undefined primary score`` () =
             Validation.SelectBest(scores.WithWeights(weights, WeightUse.ScoreOnly), plans, x, y, split) |> ignore)
     Assert.Contains("fold 0", test.Message)
     Assert.Contains("MeanAbsoluteError", test.Message)
+
+[<Fact>]
+let ``text selection counts folds across candidates and refits once`` () =
+    let documents = [ "red plum"; "red apple"; "green plum"; "green apple"; "yellow plum"; "yellow apple" ]
+    let prices = [| 1.; 2.; 2.; 4.; 3.; 5. |]
+    let plans =
+        [
+            for penalty in [ 1.; 10. ] ->
+                TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge penalty)
+        ]
+    let progress = ValidationProgress()
+    let scores = ValidationScores(ValidationScore.RootMeanSquaredError, Progress = progress)
+    let options = FitOptions(Seed = 847UL, MaxDegreeOfParallelism = 2)
+    let split = Splits.KFold 3
+    let token = TestContext.Current.CancellationToken
+    let expected =
+        Validation.SelectBest(
+            plans,
+            documents,
+            prices,
+            split,
+            rootMeanSquaredError,
+            BestScore.Smallest,
+            options = options,
+            cancellationToken = token
+        )
+    let choice = Validation.SelectBest(scores, plans, documents, prices, split, options, token)
+    Assert.Equal(expected.BestIndex, choice.BestIndex)
+    Assert.Equal<double>(expected.Model.Predict documents, choice.Model.Predict documents)
+    let last = progress.Read()
+    Assert.Equal(6L, last.CompletedFolds)
+    Assert.Equal(6L, last.FoldCount)
+    Assert.Equal(2, last.CandidateCount)
+    let search = Assert.Single(last.Searches)
+    Assert.Equal(Nullable 1, search.CandidateIndex)
+    Assert.Equal(3, search.CompletedFolds)
+    Assert.True(search.RefitCompleted)
+
+[<Fact>]
+let ``each outer fold reports its own search for a sparse classifier`` () =
+    let progress = ValidationProgress()
+    let scores = ValidationScores(ValidationScore.BrierScore, Progress = progress)
+    let plans: ISparseBinaryClassifier<_> list = [ Classifiers.PositiveShare(); Classifiers.PositiveShare() ]
+    let x = ones 8 [| 1; 2; 5 |]
+    let y = [| 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1. |]
+    let split = Splits.KFold(2, shuffle = false)
+    let result =
+        Validation.EvaluateSelection(
+            scores,
+            plans,
+            x,
+            y,
+            split,
+            (fun _ -> split :> ValidationSplit),
+            FitOptions(Seed = 847UL, MaxDegreeOfParallelism = 2),
+            TestContext.Current.CancellationToken
+        )
+    let last = progress.Read()
+    Assert.Equal(2L, last.CompletedFolds)
+    Assert.Equal(result.Selections.Count, last.Searches.Count)
+    for search in last.Searches do
+        Assert.Equal(Nullable 1, search.CandidateIndex)
+        Assert.Equal(2, search.FoldCount)
+        Assert.Equal(2, search.CompletedFolds)
+        Assert.True(search.RefitStarted)
+        Assert.True(search.RefitCompleted)

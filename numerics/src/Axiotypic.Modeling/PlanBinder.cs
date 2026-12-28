@@ -148,12 +148,19 @@ internal sealed class PlanBinder
                 "For another version of the same study, use RunRequest.Original."));
         }
 
-        foreach (var (method, earlier) in parent.FindOverlaps(_plan, _request.Seed))
+        foreach (var (method, earlier, code) in parent.FindStreamIssues(_plan, _request.Seed))
         {
-            Add(new RunIssue(RunIssueCode.StreamOverlap, Invariant(
-                $"The method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for '{parent.StudyId}', because both have the seed {parent.Seed}. Use another seed."))
+            Add(new RunIssue(code, code == RunIssueCode.StreamOverlap
+                ? Invariant($"The method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for '{parent.StudyId}', because both have the seed {parent.Seed}. Use another seed.")
+                : $"The check cannot tell whether the method '{method.Id}' would draw some of the same random numbers as '{earlier.Id}' did for " +
+                  $"'{parent.StudyId}', because {WhyUnknown(method, earlier)}.")
             { MethodId = method.Id });
         }
+
+        static string WhyUnknown(MethodSpec method, MethodSpec earlier) =>
+            method.IsRandomized != earlier.IsRandomized ? "only one of the two plans says that this method draws any"
+            : method.Streams is null ? "the plan does not say which ones it draws"
+            : "the earlier plan does not say which ones that method drew";
     }
 
     private static string List(IReadOnlyList<PlanDifference> differences)

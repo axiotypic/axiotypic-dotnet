@@ -112,8 +112,8 @@ internal static class RunFormat
             WriteSeed(parent.Seed);
             writer.WriteString("rowFingerprint", parent.RowFingerprint);
             WriteText("observedCellFingerprint", parent.ObservedCellFingerprint);
-            writer.WriteStartArray("randomizedMethods");
-            foreach (var method in parent.RandomizedMethodIds)
+            writer.WriteStartArray("startedMethods");
+            foreach (var method in parent.StartedMethodIds)
             {
                 writer.WriteStringValue(method);
             }
@@ -332,7 +332,7 @@ internal static class RunFormat
     /// <summary>Reads the earlier run. The file has its plan only if that differs from the plan of the study.</summary>
     private static ParentRun ReadParent(SavedField field, AnalysisPlan plan, Func<SavedField, AnalysisPlan> readPlan)
     {
-        field.CheckObject("study", "revision", "seed", "rowFingerprint", "observedCellFingerprint", "randomizedMethods", "evidence", "planChange");
+        field.CheckObject("study", "revision", "seed", "rowFingerprint", "observedCellFingerprint", "startedMethods", "evidence", "planChange");
         var earlier = plan;
         PlanChange? change = null;
         if (field.Optional("planChange") is { } changeField)
@@ -348,22 +348,22 @@ internal static class RunFormat
             throw field.Invalid("a fingerprint of the observed cells if the earlier plan has a grid, and none if it does not");
         }
 
-        var namesField = field.Required("randomizedMethods");
+        var namesField = field.Required("startedMethods");
         var names = namesField.Items(item => item.NonblankText());
         var known = names.ToHashSet(StringComparer.Ordinal);
-        var methods = earlier.Methods.Where(method => method.IsRandomized && known.Contains(method.Id)).ToArray();
+        var methods = earlier.Methods.Where(method => known.Contains(method.Id)).ToArray();
         return methods.Select(method => method.Id).SequenceEqual(names, StringComparer.Ordinal)
             ? new ParentRun(earlier, field.Required("study").NonblankText(), field.Required("revision").NonblankText(), ReadSeed(field.Required("seed")),
                 ReadFingerprint(field.Required("rowFingerprint"), isRows: true), cells is { } text ? ReadFingerprint(text, isRows: false) : null,
                 methods, field.Required("evidence").NonblankText(), change)
-            : throw namesField.Invalid("methods of the earlier plan that draw random numbers, in the order of that plan");
+            : throw namesField.Invalid("methods of the earlier plan, in the order of that plan");
     }
 
     /// <summary>Requires the issues that the binder gives for this earlier run, because the file has all that it compares.</summary>
     private static void CheckParentNotes(SavedField field, RunIssue[] notes, AnalysisPlan plan, RunRequest request, string rowFingerprint,
         string? cellFingerprint)
     {
-        IEnumerable<string> overlaps = [];
+        IEnumerable<(RunIssueCode, string?)> streams = [];
         var comparison = new List<RunIssueCode>();
         if (request.Parent is { } parent)
         {
@@ -379,7 +379,7 @@ internal static class RunFormat
                 throw SavedFileError.Load(SavedFileError.InvalidValue, "The earlier run has the same rows as the study, and other observed cells.");
             }
 
-            overlaps = parent.FindOverlaps(plan, request.Seed).Select(overlap => overlap.Method.Id);
+            streams = parent.FindStreamIssues(plan, request.Seed).Select(issue => (issue.Code, (string?)issue.Method.Id));
             if (differences.Count > 0)
             {
                 comparison.Add(RunIssueCode.PlanChanged);
@@ -391,7 +391,7 @@ internal static class RunFormat
             }
         }
 
-        if (!notes.Where(note => note.Scope == IssueScope.Method).Select(note => note.MethodId).SequenceEqual(overlaps, StringComparer.Ordinal) ||
+        if (!notes.Where(note => note.Scope == IssueScope.Method).Select(note => (note.Code, note.MethodId)).SequenceEqual(streams) ||
             !notes.Where(note => note.Scope == IssueScope.Comparison).Select(note => note.Code).SequenceEqual(comparison))
         {
             throw field.Invalid("the notes that a comparison with the earlier run gives, and no others about it");
@@ -407,7 +407,7 @@ internal static class RunFormat
             item.CheckObject("code", "message", "column", "estimand", "method");
             var code = SavedWord.Read<RunIssueCode>(item.Required("code"));
             var note = new RunIssue(code, item.Required("message").NonblankText(),
-                code is RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap)
+                code is RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.StreamOverlap or RunIssueCode.StreamIdentityUnknown)
             {
                 Column = item.Optional("column")?.NonblankText(),
                 EstimandId = item.Optional("estimand")?.NonblankText(),
@@ -418,7 +418,8 @@ internal static class RunFormat
             {
                 RunIssueCode.TransformLearned => number is { IsLearned: true } && note.EstimandId is null,
                 RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && estimands.Contains(id) && (note.Column is null || number is not null),
-                RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap =>
+                RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap or
+                    RunIssueCode.StreamIdentityUnknown =>
                     note is { Column: null, EstimandId: null },
                 _ => false,
             };

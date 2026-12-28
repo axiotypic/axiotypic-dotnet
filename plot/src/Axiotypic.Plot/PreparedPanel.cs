@@ -20,6 +20,7 @@ internal enum ScaleKind
     Linear,
     Log10,
     SquareRoot,
+    Utc,
     Category,
     Ordinal,
 }
@@ -103,18 +104,18 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
 
     public override bool IsNumeric => _reader is not null;
 
-    private NumberReader<T> Reader => _reader ?? throw new NotSupportedException($"No scale can place {typeof(T).Name} values.");
-
     /// <inheritdoc/>
     public override ExactNumber ReadExact(int row)
     {
-        return Reader.ToExact(Values.Values[row]);
+        var value = Values.Values[row];
+        return _reader is null ? ExactNumber.FromInteger(UtcInstant.Ticks(value, nameof(row))) : _reader.ToExact(value);
     }
 
     /// <inheritdoc/>
     public override ShortNumber ReadShort(int row)
     {
-        return Reader.ToShort(Values.Values[row]);
+        var value = Values.Values[row];
+        return _reader is null ? new(null, (Int128)UtcInstant.Ticks(value, nameof(row)) * ShortNumber.One) : _reader.ToShort(value);
     }
 }
 

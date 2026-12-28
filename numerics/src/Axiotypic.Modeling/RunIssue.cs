@@ -20,7 +20,7 @@ public sealed class RunIssue
     /// <summary>Gets what the issue is about.</summary>
     public IssueScope Scope => Code switch
     {
-        RunIssueCode.StreamOverlap => IssueScope.Method,
+        RunIssueCode.StreamOverlap or RunIssueCode.StreamIdentityUnknown => IssueScope.Method,
         RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked => IssueScope.Comparison,
         _ => IssueScope.Plan,
     };

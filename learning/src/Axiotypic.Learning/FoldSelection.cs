@@ -23,6 +23,9 @@ public sealed class FoldSelection
     /// <summary>Gets the zero-based position of the winning plan in the supplied list.</summary>
     public int BestIndex { get; }
 
+    /// <summary>Gets this fold's chosen rule, or null when the search did not tune a threshold.</summary>
+    public LabelRule? LabelRule => Scores[BestIndex].Thresholds?.LabelRule;
+
     /// <summary>Gets the inner scores in candidate order. These scores helped choose the plan.</summary>
     public IReadOnlyList<PlanScores> Scores { get; }
 }

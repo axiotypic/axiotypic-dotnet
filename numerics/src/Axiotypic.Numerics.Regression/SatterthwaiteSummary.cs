@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics.Distributions;
 
 namespace Axiotypic.Numerics.Regression;
 
@@ -74,6 +75,17 @@ internal sealed class SatterthwaiteSummary
 
         return 2 / relativeVariance;
     }
+
+    /// <summary>Returns the degrees of freedom of a test if its reference distribution accepts them.</summary>
+    /// <remarks>
+    /// They never exceed the number of observations, but can be close to zero if the data say little about a variance. The
+    /// parts of a joint test need no check, because <see cref="JointDegreesOfFreedom"/> can combine them into a valid number.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The degrees of freedom are out of range.</exception>
+    internal static double CheckDegreesOfFreedom(double degrees) => ContinuousDistribution.AcceptsDegreesOfFreedom(degrees)
+        ? degrees
+        : throw new InvalidOperationException("The Satterthwaite reference distribution is not estimable. " +
+            "It needs from 0.01 to 1e15 degrees of freedom.");
 
     internal static double JointDegreesOfFreedom(ReadOnlySpan<double> degrees)
     {

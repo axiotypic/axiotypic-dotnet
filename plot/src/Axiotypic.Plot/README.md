@@ -276,6 +276,59 @@ slope. Read them with `table.Values<double>("intercept")` and `table.Values<doub
 or a layer without a table, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
 instead. Both methods reject a null key.
 
+## Plot instants on a UTC axis
+
+These forecasts start on February 1, March 1 and April 1 in UTC. The first gap represents 29 days and the next
+one 31. Each label names a month in UTC. The table keeps the original offsets, including the last observation
+dated March 31 at its source.
+
+```csharp
+using System;
+using Axiotypic.Plot;
+
+var dates = new[]
+{
+    new DateTimeOffset(2024, 2, 1, 2, 0, 0, TimeSpan.FromHours(2)),
+    new DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero),
+    new DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours(-4)),
+};
+var layer = Mark.RangeY(dates, [1, 2, 3], [3, 4, 5], caps: false).WithKey("forecast");
+var panel = Panel.Create(layer).WithX(Axis.Utc().WithTitle("Date"));
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open System
+open Axiotypic.Plot.FSharp
+
+let dates =
+    [| DateTimeOffset(2024, 2, 1, 2, 0, 0, TimeSpan.FromHours 2.0)
+       DateTimeOffset(2024, 3, 1, 0, 0, 0, TimeSpan.Zero)
+       DateTimeOffset(2024, 3, 31, 20, 0, 0, TimeSpan.FromHours -4.0) |]
+
+let figure =
+    Mark.rangeY false dates [| 1; 2; 3 |] [| 3; 4; 5 |]
+    |> Mark.withKey "forecast"
+    |> Panel.single
+    |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
+    |> Figure.single
+```
+
+Use `DateTimeOffset`, a `DateTime` with `Kind` set to `Utc`, or `DateTime64` (Unix milliseconds).
+Resolve local and unspecified times before plotting. On a complete row they give `InvalidData`.
+
+Lines follow row order and a missing instant breaks a line or band. A single instant gets one second
+on either side, clipped to years 1 through 9999.
+
+Equal instants share a position. Column equality also checks the original offset or `DateTime.Kind`
+because these can affect the table or determine whether a date is valid.
+
+For fixed inclusive limits use `Axis.Utc(start, end)` or `Axis.utcBetween start finish` with increasing instants.
+Use `Reverse()` or `Axis.reverse` to change direction. Call `ToPosition` with any supported instant type.
+`FromPositionUtc` returns a `DateTimeOffset` at offset zero, rounded to the nearest 100 ns with ties to even.
+Extrapolating beyond the supported dates throws `OverflowException`. The scale preserves 100 ns ticks until
+projection to the page. If distinct visible instants round to one position, layout reports `PrecisionLoss`.
+
 ## Use a logarithmic or square-root axis
 
 Use a base-10 logarithm for positive values across orders of magnitude. Use a square root for nonnegative
@@ -325,7 +378,7 @@ more than 1,024 decades past a log limit throws `OverflowException`.
 
 Call `figure.WriteSvg(stream)` to draw a 640 by 480 page in DejaVu Sans at 12 logical units. The stream stays open.
 For another size or font, use `figure.Layout(size, style).WriteSvg(stream)`. Pass a culture after the style to
-localize the numeric tick labels.
+localize numeric and UTC tick labels.
 
 If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
 For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
@@ -400,17 +453,17 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 - **Text.** Typography measures the outlines that Drawing paints. If it declines a label, `UnsupportedLabel` gives the
   text in `Label` and the reason and range in `Text`. With `UnsupportedText.Replace`, check `layout.Diagnostics` for
-  replacements. Pass a culture after the style to localize numeric tick labels. SVG coordinates always use a point.
+  replacements. Pass a culture after the style to localize tick labels. SVG coordinates always use a point.
 - **Arabic and Persian numbers.** Persian and most Arabic cultures write decimals with U+066B, which Typography
   declines as Arabic script. It also declines the negative sign of many of them. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
   `NegativeSign` replaced.
 - **Ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
   A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
-- **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
-  when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
-  reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
-  is not.
+  UTC labels use Gregorian dates and a 24-hour clock. For cultures with another calendar they use invariant formatting.
+- **Small pages.** If labels would touch, the layout tries fewer ticks. If no pair of tick steps fits or a title is
+  too long, layout reports `NotEnoughSpace` for each title and axis that does not fit. A page that fits still fits
+  when enlarged.
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
@@ -594,10 +647,10 @@ let upper = (Figure.prepare figure).GetTable("limits").Values<int>("upper")
 ```
 
 For horizontal intervals use `Mark.RangeX` (`Mark.rangeX` in F#). Both orientations take arrays or columns.
-In F# use `Mark.rangeXColumns` or `Mark.rangeYColumns` for columns. A position can be numeric or categorical.
+In F# use `Mark.rangeXColumns` or `Mark.rangeYColumns` for columns. A position can be a number, instant or category.
 Use `Axis.Category()` on the position axis for plain category keys. A column from an ordered series keeps its order.
 
-Both endpoints contribute to the numeric limits. A missing position or endpoint leaves the whole row out.
+Both endpoints contribute to the limits. A missing position or endpoint leaves the whole row out.
 A lower endpoint above its upper endpoint fails preparation, even on a reversed axis. Limits cut the line and
 hide caps beyond the limits. Equal endpoints draw a single cap or, without caps, a dot.
 
@@ -606,7 +659,7 @@ source order, even when outside the plot. `SourceRows` holds its original index 
 
 ## Fill a band
 
-Use `Mark.Band` to fill the space between two curves. Supply the lower and upper values at each numeric x position.
+Use `Mark.Band` to fill the space between two curves. Supply the lower and upper values at each numeric or UTC x position.
 Here the band goes behind the estimates. Set its opacity so other layers remain visible.
 
 ```csharp

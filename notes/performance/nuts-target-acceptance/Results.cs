@@ -26,7 +26,7 @@ internal static class Results
         var records = new List<Row>();
         while (file.MoveNext())
         {
-            records.Add(Parse(file.Current));
+            records.Add(Parse(file.Current.Split(',')));
         }
 
         var smoke = records.Count == 36;
@@ -110,20 +110,20 @@ internal static class Results
         return string.Join(",", fields.Select(x => Convert.ToString(x, CultureInfo.InvariantCulture)));
     }
 
-    private static Row Parse(string line)
+    internal static Row Parse(string[] a, int maxSeed = 72)
     {
-        var a = line.Split(',');
         double F(int i) => double.Parse(a[i], CultureInfo.InvariantCulture);
         int I(int i) => int.Parse(a[i], CultureInfo.InvariantCulture);
-        if (a.Length != 25 || I(6) != 50 || I(2) is not (500 or 1000) || I(5) is < 0 or > 2 ||
-            I(4) is < 1 or > 72 || Experiment.Target(I(4), I(5)) != F(3))
+        if (a.Length != 25 || I(6) != Experiment.FinalWindow || I(2) is not (500 or 1000) || I(5) is < 0 or > 2 ||
+            I(4) < 1 || I(4) > maxSeed || Experiment.Target(I(4), I(5)) != F(3))
         {
             throw new InvalidDataException("Unexpected warm-up schedule, seed or target order.");
         }
 
         var row = new Row(a[0], I(2), F(3), I(4), F(7), F(8), F(9), I(10), I(11), I(12), I(13),
             F(14), F(15), F(16), F(17), F(18), F(19), F(20), F(21), F(22), F(23), a[0] == "groups" ? F(24) : 0);
-        if (!double.IsFinite(row.Bulk + row.Tail + row.Rhat + row.Bfmi + row.Ms + row.Cost) ||
+        if (!double.IsFinite(row.Bulk + row.Tail + row.Rhat + row.Bfmi + row.Ms + row.Cost + row.Accept + row.Step) ||
+            row.Div < 0 || row.Depth < 0 || row.Accept is < 0 or > 1 || row.Step <= 0 ||
             row.Bulk <= 0 || row.Tail <= 0 || row.Ms <= 0 || row.WarmEval <= 0 || row.DrawEval <= 0)
         {
             throw new InvalidDataException("Invalid diagnostic or cost.");
@@ -162,7 +162,7 @@ internal static class Results
         return (Transform(differences.Average()), Quantile(estimates, 0.025), Quantile(estimates, 0.975));
     }
 
-    private sealed record Row(string Name, int Warm, double Target, int Seed, double Ms,
+    internal sealed record Row(string Name, int Warm, double Target, int Seed, double Ms,
         double WarmEval, double DrawEval, int WarmDiv, int WarmHits, int Div, int Depth, double Accept, double Step,
         double Bfmi, double Rhat, double Bulk, double Tail, double Mean0, double Mean1, double Second0, double Second1, double Spread)
     {

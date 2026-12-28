@@ -23,10 +23,14 @@ public sealed partial class KenwardRogerInference
     public ReadOnlyTensorSpan<double> Covariance => new(_summary.Adjusted.Span, [_fit.Rank, _fit.Rank]);
 
     /// <summary>Tests one population coefficient against zero.</summary>
+    /// <exception cref="InvalidOperationException">The variance of the contrast is not estimable, or its test has fewer than
+    /// 0.01 degrees of freedom.</exception>
     public KenwardRogerTTest GetCoefficientTest(int index) =>
         TTest(Contrast.ForColumn(_fit.Schema.Columns[index]).EqualTo());
 
     /// <summary>Tests one population contrast against a specified value.</summary>
+    /// <exception cref="InvalidOperationException">The variance of the contrast is not estimable, or its test has fewer than
+    /// 0.01 degrees of freedom.</exception>
     public KenwardRogerTTest TTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -55,6 +59,8 @@ public sealed partial class KenwardRogerInference
     /// <see href="https://ph02.tci-thaijo.org/index.php/thaistat/article/view/264632">Alnosaier and Birkes (2026)</see>
     /// for the constants.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">The variance of the contrast is not estimable, or its test has fewer than
+    /// 0.01 degrees of freedom.</exception>
     public KenwardRogerFTest WaldTest(LinearHypothesis hypothesis)
     {
         ArgumentNullException.ThrowIfNull(hypothesis);
@@ -167,9 +173,10 @@ public sealed partial class KenwardRogerInference
             scaling = Math.Abs(degrees - 2) < 0.01 ? 1 : degrees * z / (degrees - 2);
         }
 
-        if (!(degrees > 0 && scaling > 0) || !double.IsFinite(degrees) || !double.IsFinite(scaling))
+        if (!ContinuousDistribution.AcceptsDegreesOfFreedom(degrees) || !(scaling > 0) || !double.IsFinite(scaling))
         {
-            throw new InvalidOperationException("The Kenward-Roger reference distribution is not estimable.");
+            throw new InvalidOperationException("The Kenward-Roger reference distribution is not estimable. " +
+                "It needs a positive scaling and from 0.01 to 1e15 degrees of freedom.");
         }
 
         return (degrees, scaling);

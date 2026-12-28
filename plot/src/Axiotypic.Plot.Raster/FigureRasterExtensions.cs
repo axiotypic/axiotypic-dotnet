@@ -9,6 +9,7 @@ namespace Axiotypic.Plot.Raster;
 /// <remarks>
 /// A figure uses the default 640 by 480 page. Call <see cref="Figure.Layout()"/> once to reuse a layout,
 /// or pass a size and style to choose a different page. The scale gives pixels per logical unit.
+/// Cancellation is checked before preparation, during layout and during rendering.
 /// </remarks>
 public static class FigureRasterExtensions
 {
@@ -21,8 +22,7 @@ public static class FigureRasterExtensions
     {
         ArgumentNullException.ThrowIfNull(figure);
         ArgumentNullException.ThrowIfNull(stream);
-        cancellationToken.ThrowIfCancellationRequested();
-        figure.Layout().WritePng(stream, scale, cancellationToken);
+        figure.Layout(cancellationToken).WritePng(stream, scale, cancellationToken);
     }
 
     /// <summary>Renders the default layout into a new bitmap. Dispose it after use.</summary>
@@ -32,7 +32,6 @@ public static class FigureRasterExtensions
     public static RasterBitmap ToBitmap(this Figure figure, double scale = 1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(figure);
-        cancellationToken.ThrowIfCancellationRequested();
-        return figure.Layout().ToBitmap(scale, cancellationToken);
+        return figure.Layout(cancellationToken).ToBitmap(scale, cancellationToken);
     }
 }

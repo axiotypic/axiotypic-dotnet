@@ -1,0 +1,244 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Numerics.Tensors;
+using System.Text;
+using System.Xml.Linq;
+using Axiotypic.Learning.Modeling;
+using Axiotypic.Modeling;
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Regression;
+
+namespace Axiotypic.Learning.Explainability.Plot;
+
+public sealed class ShapPlotTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // The R comparisons allow 5e-13 for a mean and 1e-12 for a change. After multiplying by
+    // 100, allow 2e-10 percentage points for a level formed by adding a change to the mean.
+    private const double Tolerance = 2e-10;
+
+    [Fact]
+    public void WaterfallUsesUnroundedRMeansAndLabelsPercentagePoints()
+    {
+        var cases = ReferenceFile.Load("linear_models.json").GetProperty("cases");
+        var p = ReferenceFile.Doubles(ReferenceFile.Find(cases, "binomial").GetProperty("fittedValues"));
+        var empty = p.Average();
+        var age = (p[2] + p[5] + p[8]) / 3;
+        var group = (p[3] + p[4] + p[5]) / 3;
+        var both = p[5];
+        var first = 100 * ((age - empty) + (both - group)) / 2;
+        var second = 100 * ((group - empty) + (both - age)) / 2;
+        var queries = Rows([12, 8], ["B", "A"]);
+        var result = FormulaShap.Exact(Fit(), Training(), queries, FormulaShapOutput.Probability, cancellationToken: Token);
+        var plots = ShapPlot.FromFormula(result, "Training rows");
+        var waterfall = plots.Waterfall(0);
+
+        Assert.Equal(100 * empty, waterfall.BaseValue, Tolerance);
+        Assert.Equal(first, waterfall.Steps[0].Change, Tolerance);
+        Assert.Equal(second, waterfall.Steps[1].Change, Tolerance);
+        Assert.Equal(100 * both, waterfall.Prediction, Tolerance);
+        var prepared = waterfall.Figure.Prepare();
+        var bars = prepared.GetTable("increases");
+        Assert.Equal(["1. age   +18.28", "2. group   +5.05"], bars.Values<string>("position"));
+        Assert.Equal(100 * empty, bars.Values<double>("lower")[0], Tolerance);
+        Assert.Equal(100 * empty + first, bars.Values<double>("upper")[0], Tolerance);
+        Assert.Equal(100 * empty + first, bars.Values<double>("lower")[1], Tolerance);
+        Assert.Equal(100 * both, bars.Values<double>("upper")[1], Tolerance);
+        CheckPoints(waterfall, [100 * empty, 100 * empty + first, 100 * both, 100 * both]);
+
+        var svg = Svg(waterfall);
+        Assert.Contains("Probability of success", svg, StringComparison.Ordinal);
+        Assert.Contains("Training rows (n = 9)", svg, StringComparison.Ordinal);
+        Assert.Contains("Reference mean   46.67%", svg, StringComparison.Ordinal);
+        Assert.Contains("Prediction   70.00%", svg, StringComparison.Ordinal);
+        Assert.Contains("percentage points", svg, StringComparison.Ordinal);
+        var distribution = plots.Distribution();
+        Assert.Equal("age", distribution.Inputs[0].Name);
+        Assert.Equal(first, distribution.Inputs[0].Values[0], Tolerance);
+        Assert.Equal(100 * result.GetValues(1)[0], distribution.Inputs[0].Values[1]);
+        Assert.Contains("percentage points", Svg(distribution), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachQueryUsesItsOwnTrialCount()
+    {
+        var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 12], ["B", "B"]),
+            FormulaShapOutput.ExpectedSuccesses, trials: [1, 25], cancellationToken: Token);
+        var plots = ShapPlot.FromFormula(result, "Training rows");
+        var second = plots.Waterfall(1);
+        Assert.Equal(25 * plots.Waterfall(0).BaseValue, second.BaseValue, Tolerance);
+        Assert.Equal(17.5, second.Prediction, Tolerance);
+        Assert.Contains("Expected successes", Svg(second), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OppositeChangesRetainBothSignsAndTieInInputOrder()
+    {
+        var model = new TestRegressor(4, values => values.Sum());
+        var rows = Tensor.Create<double>([1, -2, 2, 0, 1, 2, -2, 0], [2, 4]);
+        var result = Shap.Exact(model, Tensor.Create<double>([0, 0, 0, 0], [1, 4]), rows, cancellationToken: Token);
+        var calls = model.Batches.Count;
+        var longName = "Weight recorded at the first visit before the start of treatment";
+        string[] names = ["constant", longName, "second", "unused"];
+        var plots = ShapPlot.FromDense(result, names, "Controls", "kg");
+        names[1] = "changed";
+        var chart = plots.Distribution();
+
+        Assert.Equal([1, 2, 0, 3], chart.Inputs.Select(input => input.Input));
+        Assert.Equal([2d, 2, 1, 0], chart.Inputs.Select(input => input.MeanAbsoluteContribution));
+        Assert.Equal([-2d, 2], chart.Inputs[0].Values);
+        Assert.Equal([2d, -2], chart.Inputs[1].Values);
+        CheckPoints(chart, [-2, 2, 2, -2, 1, 1, 0, 0]);
+        Assert.Contains(longName, Svg(chart), StringComparison.Ordinal);
+        Assert.Contains("kg", Svg(chart), StringComparison.Ordinal);
+        var waterfall = plots.Waterfall(0);
+        Assert.Equal([-2d, 2, 1, 0], waterfall.Steps.Select(step => step.Change));
+        Assert.Equal(longName, waterfall.Steps[0].Name);
+        var decreases = waterfall.Figure.Prepare().GetTable("decreases");
+        Assert.Equal([-2d], decreases.Values<double>("lower"));
+        Assert.Equal([0d], decreases.Values<double>("upper"));
+        Assert.Contains("unused   0.00", Svg(waterfall), StringComparison.Ordinal);
+        Assert.Equal(calls, model.Batches.Count);
+    }
+
+    [Fact]
+    public void RemainderRetainsItsSignedSumAndAllItsMembers()
+    {
+        var result = Sum(8, -5, 2, 0);
+        var plots = ShapPlot.FromDense(result, ["a", "b", "c", "d"], "Controls");
+        var waterfall = plots.Waterfall(0, maxInputs: 2);
+        Assert.Equal(2, waterfall.Steps.Length);
+        var tail = waterfall.Steps[1];
+        Assert.Equal(8, tail.Start);
+        Assert.Equal(-3, tail.Change);
+        Assert.Equal(waterfall.Prediction, tail.End);
+        Assert.Equal(["b", "c", "d"], tail.Members.Select(member => member.Name));
+        Assert.Equal([-5d, 2, 0], tail.Members.Select(member => member.Value));
+        Assert.Contains("Other 3 inputs   -3.00", Svg(waterfall), StringComparison.Ordinal);
+        Assert.Equal(5, Assert.Single(plots.Waterfall(0, maxInputs: 1).Steps).Change);
+    }
+
+    [Fact]
+    public void ConstantPredictionsStillShowEveryZero()
+    {
+        var plots = ShapPlot.FromDense(Sum(0, 0), ["Prediction", "b"], "Controls");
+        Assert.Contains("1. Prediction   0.00", Svg(plots.Waterfall(0)), StringComparison.Ordinal);
+        Assert.Contains("b   0.00", Svg(plots.Distribution()), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ShapOutput.Probability, "Probability of class 7", 50)]
+    [InlineData(ShapOutput.LogOdds, "Log odds of class 7", 0)]
+    public void BinaryOutputNamesThePositiveClass(ShapOutput scale, string label, double start)
+    {
+        var result = Shap.ExactBinary(new Classifier(), Tensor.Create<double>([0], [1, 1]),
+            Tensor.Create<double>([1], [1, 1]), scale, cancellationToken: Token);
+        var plots = ShapPlot.FromDense(result, ["dose"], "Untreated rows");
+        var waterfall = plots.Waterfall(0);
+        Assert.Equal(start, waterfall.BaseValue);
+        Assert.Equal(scale == ShapOutput.Probability ? 100 * result.Predictions[0] : 1, waterfall.Prediction);
+        Assert.Contains(label, Svg(waterfall), StringComparison.Ordinal);
+        Assert.Contains(label, Svg(plots.Distribution()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CalculationLibrariesDoNotReferencePlot()
+    {
+        foreach (var library in new[] { typeof(ShapResult).Assembly, typeof(FormulaShapResult).Assembly })
+        {
+            Assert.DoesNotContain(library.GetReferencedAssemblies(),
+                reference => reference.Name is "Axiotypic.Plot" or "Axiotypic.Learning.Explainability.Plot");
+        }
+    }
+
+    [Fact]
+    public void InterceptOnlyFitHasNoChangesToRank()
+    {
+        var spec = Formula.Binomial("hits", 10).On(Formula.Intercept).Bind(Training());
+        var fit = GeneralizedLinearModel.FitBinomial(spec).GetFitOrThrow();
+        var result = FormulaShap.Exact(fit, Training(), Training(), FormulaShapOutput.Probability, cancellationToken: Token);
+        var plots = ShapPlot.FromFormula(result, "Training rows");
+        var waterfall = plots.Waterfall(0);
+        Assert.Empty(waterfall.Steps);
+        Assert.Equal(waterfall.BaseValue, waterfall.Prediction);
+        Assert.Contains("Prediction   46.67%", Svg(waterfall), StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => plots.Distribution());
+    }
+
+    [Fact]
+    public void InvalidNamesPopulationAndLimitsFailBeforePlotting()
+    {
+        var result = Sum(1, 2);
+        Assert.Throws<ArgumentException>(() => ShapPlot.FromDense(result, ["only"], "Controls"));
+        Assert.Throws<ArgumentException>(() => ShapPlot.FromDense(result, ["a", "a"], "Controls"));
+        Assert.Throws<ArgumentException>(() => ShapPlot.FromDense(result, ["a", " "], "Controls"));
+        Assert.Throws<ArgumentException>(() => ShapPlot.FromDense(result, ["a", "b"], ""));
+        var plots = ShapPlot.FromDense(result, ["a", "b"], "Controls");
+        Assert.Throws<ArgumentOutOfRangeException>(() => plots.Waterfall(1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plots.Waterfall(0, maxInputs: 0));
+    }
+
+    private static void CheckPoints(ShapChart chart, double[] expected)
+    {
+        var layout = chart.Layout();
+        var scale = Assert.Single(layout.Panels).X!;
+        using var stream = new MemoryStream();
+        layout.WriteSvg(stream);
+        stream.Position = 0;
+        var root = XElement.Load(stream);
+        var ns = root.Name.Namespace;
+        // Plot places data symbols in direct child groups. Glyphs sit inside further transforms.
+        var points = root.Elements(ns + "g").Elements(ns + "use").ToArray();
+        Assert.Equal(expected.Length, points.Length);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            // SVG rounds positions to a thousandth of a logical unit.
+            Assert.Equal(scale.ToPosition(expected[i]), (double)points[i].Attribute("x")!, 0.001);
+        }
+    }
+
+    private static string Svg(ShapChart chart)
+    {
+        using var stream = new MemoryStream();
+        chart.Layout().WriteSvg(stream);
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static ShapResult Sum(params double[] values)
+    {
+        var reference = Tensor.Create(new double[values.Length], [1, values.Length]);
+        var query = Tensor.Create(values, [1, values.Length]);
+        return Shap.Exact(new TestRegressor(values.Length, x => x.Sum()), reference, query, cancellationToken: Token);
+    }
+
+    private static ReadOnlyDataFrame Training() =>
+    [
+        ReadOnlySeries.Create([8d, 10, 12, 8, 10, 12, 8, 10, 12], name: "age"),
+        ReadOnlySeries.Create(["A", "A", "A", "B", "B", "B", "C", "C", "C"], name: "group"),
+        ReadOnlySeries.Create([2, 3, 4, 3, 5, 7, 4, 6, 8], name: "hits"),
+    ];
+
+    private static ReadOnlyDataFrame Rows(double[] ages, string[] groups) =>
+        [ReadOnlySeries.Create(groups, name: "group"), ReadOnlySeries.Create(ages, name: "age")];
+
+    private static BinomialFit Fit()
+    {
+        var age = Formula.Continuous<double>("age", Center.Mean);
+        var group = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
+        var spec = Formula.Binomial("hits", 10).On(Formula.Intercept + age * group).Bind(Training());
+        return GeneralizedLinearModel.FitBinomial(spec, tolerance: 1e-13).GetFitOrThrow();
+    }
+
+    private sealed class Classifier() : BinaryClassificationModel(1, new LabelRule(7, 2))
+    {
+        protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        {
+            for (var i = 0; i < destination.Length; i++)
+            {
+                destination[i] = features[i, 0];
+            }
+        }
+    }
+}

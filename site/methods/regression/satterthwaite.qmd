@@ -93,6 +93,7 @@ one part in 10,000, $\nu$ is their mean. Otherwise, if any $\nu_m$ is 2 or less,
 | The appendix has no rule for a $\nu_m$ of 2 or less. lmerTest 3.2-1 returns 2 in this case, and the mean if all $\nu_m$ agree to within $10^{-8}$. | The code has the same two rules, but a wider limit of $10^{-4}$, relative to the smallest $\nu_m$. | The fit can separate equal degrees by several parts per million. |
 | For several rows, the appendix prints $D_m$ in the numerator of @eq-sw-degrees, where $D_m$ is the variance of new row $m$. | The code uses $D_m^2$. | This looks like a misprint. The formula for one row in the same appendix has the square. |
 | lmerTest also gives degrees of freedom for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. Section 8.3 of the paper has an example. | The code gives an error. | At the edge of its range, the likelihood can have a slope. Its second derivatives then do not describe the uncertainty of $\hat\theta$. |
+| The appendix has no lower limit for the degrees of freedom. | The code gives an error below 0.01. | The t and F distributions of the library start at 0.01. |
 
 : Differences from the sources {tbl-colwidths="[38,32,30]"}
 
@@ -135,9 +136,11 @@ simulation is not one of the tests.
   arms have equal means if any two of them equal the average. The three choices of two rows give 2.35, 2.03 and 2.29
   degrees of freedom, and p-values of 0.064, 0.081 and 0.067. The [Kenward-Roger test](kenward-roger.qmd) gives the same
   result for all three.
-- **Predictors far from zero.** If groups have their own slopes for a predictor such as a year, the fit can stop below
-  the maximum of the likelihood. The fit is then usually singular, and there is no test. Subtract the mean of the
-  predictor before you fit the model.
+- **Too little information.** The code gives an error if the data cannot tell the variance parameters apart. An example
+  is a model with a separate mean for each group. Nothing is then left to estimate the variance between groups.
+- **Very steep trends.** Suppose that a response rises steeply over a time in seconds since 1970. The terms for the
+  intercept and the slope are then very large and nearly cancel. If rounding could change the fit, the code gives an
+  error. Subtract a starting time from the predictor.
 - **Other models.** Logistic and Poisson mixed models have no Satterthwaite test.
 
 @kuznetsova2017 [section 3] simulated a design with 15 treatments in 15 incomplete blocks. The p-values of this test and
@@ -163,9 +166,9 @@ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axio
 The paper with the sugar beets prints the sums of squares. The test uses a response that we made to have the same sums.
 The design is balanced, so the F tests depend on nothing else.
 
-We also compared 453 random models with a separate calculation in NumPy that uses the full matrix $V$. They had 3 to 12
+We also compared 480 random models with a separate calculation in NumPy that uses the full matrix $V$. They had 3 to 12
 groups. The degrees of freedom differed by at most $2 \times 10^{-6}$, relative. For the 240 models with at least 6
-groups, a smaller tolerance for the fit reduced the largest difference from $8 \times 10^{-7}$ to $2 \times 10^{-10}$.
+groups, a smaller tolerance for the fit reduced the largest difference from $1.2 \times 10^{-6}$ to $2 \times 10^{-10}$.
 This comparison is not one of the tests.
 
 See the tests for [mixed

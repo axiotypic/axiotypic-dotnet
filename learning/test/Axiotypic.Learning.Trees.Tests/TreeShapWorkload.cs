@@ -10,8 +10,73 @@ namespace Axiotypic.Learning.Trees;
 // of both the timer and the process memory measurement. Only the tree tests see the nodes.
 internal sealed record TreeShapWorkload(IRegressionModel Model, Tensor<double> Reference, Tensor<double> Queries)
 {
-    internal static TreeShapWorkload Create(int width, int depth, int trees, int references)
+    // Count ordinary scores on a second run outside the timer. A fitted tree can stop at different depths.
+    internal sealed class VisitCounter(IRegressionModel model) : RegressionModel(model.FeatureCount)
     {
+        public override bool AcceptsMissingFeatures => true;
+
+        internal long Visits { get; private set; }
+
+        internal int Shortest { get; private set; } = int.MaxValue;
+
+        internal int Longest { get; private set; }
+
+        protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        {
+            model.PredictInto(features, destination);
+            for (var row = 0; row < destination.Length; row++)
+            {
+                if (model is RegressionTreeModel tree)
+                {
+                    Count(tree.Nodes, [], 0, features, row);
+                }
+                else
+                {
+                    var forest = (BoostedTreesRegressionModel)model;
+                    foreach (var root in forest.Roots)
+                    {
+                        Count([], forest.Nodes, root, features, row);
+                    }
+                }
+            }
+        }
+
+        private void Count(ReadOnlySpan<TreeNode> tree, ReadOnlySpan<BoostedNode> forest, int index,
+            in ReadOnlyTensorSpan<double> matrix, int row)
+        {
+            var depth = 0;
+            while (true)
+            {
+                var node = tree.IsEmpty ? forest[index] :
+                    new BoostedNode(tree[index].Threshold, tree[index].Left, tree[index].Column, tree[index].MissingLeft);
+                if (node.Left == 0)
+                {
+                    Visits += depth + 1;
+                    Shortest = Math.Min(Shortest, depth);
+                    Longest = Math.Max(Longest, depth);
+                    return;
+                }
+
+                var value = matrix[row, node.Column];
+                var left = double.IsNaN(value) ? node.MissingLeft : value <= node.Number;
+                index = left ? node.Left : node.Left + 1;
+                depth++;
+            }
+        }
+    }
+
+    internal static TreeShapWorkload Create(int width, int depth, int trees, int references, bool fitted = false)
+    {
+        if (fitted)
+        {
+            var (x, y) = BoostedTreesTests.MakeData(256, width);
+            var plan = TreeRegressors.RegressionTree(maxLeaves: 11, maxDepth: depth);
+            IRegressionModel fit = trees == 1
+                ? plan.Fit(x, y)
+                : TreeRegressors.BoostedTrees(trees, tree: plan).Fit(x, y);
+            return new TreeShapWorkload(fit, Matrix(references, 42), Matrix(4, 43));
+        }
+
         var random = new Philox(41);
         var leaves = 1 << depth;
         var size = 2 * leaves - 1;

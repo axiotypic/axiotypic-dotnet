@@ -55,6 +55,28 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     /// </remarks>
     public override bool AcceptsWeights => true;
 
+    // Only the private copy used by FitWithProgress carries a monitor. The caller's plan stays reusable.
+    private BoostingProgress? Progress { get; init; }
+
+    /// <summary>Fits all requested trees and reports completed rounds to a monitor for this call.</summary>
+    /// <remarks>
+    /// This call borrows the inputs. Supply weights as for FitWeighted, or leave them null for an unweighted fit.
+    /// A round completes after the tree updates the predictions on all training rows.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The monitor already belongs to a fit.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No model is returned.</exception>
+    public BoostedTreesRegressionModel FitWithProgress(Tensor<double> features, double[] targets, BoostingProgress progress,
+        double[]? weights = null, FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress.Begin(Trees);
+        // Use the base regressor's validation and treatment of zero and unit weights.
+        var observed = new BoostedTreesRegressor(Trees, LearningRate, Loss, Tree, RowShare, ColumnShare) { Progress = progress };
+        return weights is null ? observed.Fit(features, targets, options, cancellationToken)
+            : observed.FitWeighted(features, targets, weights, options, cancellationToken);
+    }
+
     /// <summary>Plans a fit that watches its error on held-out rows and keeps the best number of trees.</summary>
     /// <remarks>
     /// <para><see cref="Trees"/> is then the largest number of trees. The held-out rows never affect a tree. They only decide
@@ -108,9 +130,13 @@ public sealed class BoostedTreesRegressor : Regressor<BoostedTreesRegressionMode
     {
         ArgumentNullException.ThrowIfNull(options);
         var run = new BoostingRun(this, features, targets, weights, options, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        Progress?.Publish(0);
         for (var i = 0; i < Trees; i++)
         {
             run.AddTree();
+            cancellationToken.ThrowIfCancellationRequested();
+            Progress?.Publish(i + 1);
         }
 
         return run.GetModel(Trees, null);

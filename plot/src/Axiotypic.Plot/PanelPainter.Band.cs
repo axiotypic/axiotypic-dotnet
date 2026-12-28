@@ -9,13 +9,14 @@ internal static partial class PanelPainter
 {
     // Trace each run once, along the lower boundary and back along the upper. Filling adjacent strips
     // individually would leave seams where two translucent strips meet.
-    private static Path2D MakeBand(PreparedLayer layer, PlotScale x, PlotScale y)
+    private static Path2D MakeBand(PreparedLayer layer, PlotScale x, PlotScale y, CancellationToken cancellationToken)
     {
         var path = new PathBuilder();
         var polygon = new List<ExactPlace>();
         var scratch = new List<ExactPlace>();
         foreach (var run in layer.Runs)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (run.Length < 2)
             {
                 continue;
@@ -25,12 +26,14 @@ internal static partial class PanelPainter
             var end = run.Start + run.Length;
             for (var row = run.Start; row < end; row++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 polygon.Add(Read(layer, row));
             }
 
             var hasWidth = false;
             for (var row = end - 1; row >= run.Start; row--)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var lower = polygon[row - run.Start];
                 var upper = layer.Channels[2].ReadExact(row);
                 hasWidth |= lower.Y != upper;
@@ -56,6 +59,7 @@ internal static partial class PanelPainter
             path.MoveTo(Project(polygon[0]));
             for (var i = 1; i < polygon.Count; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 path.LineTo(Project(polygon[i]));
             }
 
@@ -80,6 +84,7 @@ internal static partial class PanelPainter
             var previousSide = Side(previous);
             foreach (var current in polygon)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var side = Side(current);
                 if (side * previousSide < 0)
                 {

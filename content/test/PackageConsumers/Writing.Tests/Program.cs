@@ -1,0 +1,95 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System;
+using System.IO;
+using Axiotypic.Content;
+
+// The two examples in the package's README, with a table and a formatter.
+using var output = new StringWriter { NewLine = "\n" };
+var options = new ContentOptions
+{
+    Formatters = ContentFormatters.Empty.With<Version>((version, _) =>
+        RichContent.Create(new ParagraphBlock(RichText.Strong($"version {version.Major}")))),
+};
+using (var page = new TextContentWriter(output, options))
+{
+    page.WriteHeading(1, "Dose study");
+    page.WriteLine($"The mean response is {12.345:F2} in {1200} rows, from {new Version(2, 1)}.");
+    page.Write(new DoseSummary("Aspirin", 12.345, 10, 14.5));
+    page.Write(TableBlock.Create(
+        options,
+        [("a", 0.1 + 0.2), ("b", 1234567.8)],
+        new("Name", row => row.Item1),
+        new("Value", row => row.Item2)));
+}
+
+const string Expected = """
+    Dose study
+    ==========
+
+    The mean response is 12.35 in 1200 rows, from version 2.
+
+    Aspirin
+    -------
+
+    Mean 12.35, 90% interval 10.00 to 14.50.
+
+    Name    Value
+    ----  -------
+    a         0.3
+    b     1234568
+
+    Some numbers are rounded to 6 significant digits or to a whole number.
+
+    """;
+if (output.ToString() != Expected.ReplaceLineEndings("\n"))
+{
+    throw new InvalidOperationException($"The text is different:\n{output}");
+}
+
+try
+{
+    _ = RichText.Link("a", new Uri("javascript:alert(1)"));
+    throw new InvalidOperationException("The link was accepted.");
+}
+catch (ArgumentException)
+{
+}
+
+Console.Write(output);
+
+// A browser has no terminal.
+if (!OperatingSystem.IsBrowser())
+{
+    using var terminal = new StringWriter { NewLine = "\n" };
+    using (var page = new ConsoleContentWriter(terminal) { Terminal = new() { Width = 12, UsesEscapes = true } })
+    {
+        page.WriteHeading(2, "Dose study");
+        page.WriteLine($"The mean is {12.345:F2}.");
+    }
+
+    if (terminal.ToString() != "\e[1mDose study\e[22m\n\nThe mean is\n12.35.\n")
+    {
+        throw new InvalidOperationException($"The text for a terminal is different:\n{terminal}");
+    }
+
+    // The checks compare what the program prints in and out of the browser, so this prints nothing.
+    var settings = TerminalSettings.For(Console.Out);
+    if (Console.IsOutputRedirected && (settings.Width is not null || settings.UsesEscapes))
+    {
+        throw new InvalidOperationException($"The redirected output has the settings of a terminal: {settings}");
+    }
+}
+
+#if CHECK_BLOCK_NUMBER
+// The text would depend on the culture of the machine.
+_ = new ParagraphBlock($"Rows {1200}");
+#endif
+
+internal sealed class DoseSummary(string drug, double mean, double lower, double upper) : IContentSource
+{
+    public RichContent ToContent(ContentOptions options) => RichContent.Create(
+        new HeadingBlock(1, drug),
+        new ParagraphBlock(options.Text($"Mean {mean:F2}, 90% interval {lower:F2} to {upper:F2}.")));
+}

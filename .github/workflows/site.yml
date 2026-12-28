@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build:
     name: Build the site
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     env:
       DOTNET_NOLOGO: true
@@ -55,7 +55,7 @@ jobs:
     name: Publish the site
     if: github.ref == 'refs/heads/main' && github.repository == 'axiotypic/axiotypic-dotnet'
     needs: build
-    runs-on: ubuntu-26.04
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     permissions:
       pages: write

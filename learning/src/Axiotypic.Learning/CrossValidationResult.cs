@@ -9,6 +9,8 @@ namespace Axiotypic.Learning;
 /// <summary>The predictions and scores from a complete validation run.</summary>
 public class CrossValidationResult
 {
+    internal ThresholdCurve? Thresholds { get; init; }
+
     internal CrossValidationResult(ulong seed, int[] assignments, double[] predictions, double[] foldScores,
         double pooledScore, MetricScores[]? metrics = null, FoldTiming[]? timings = null)
     {

@@ -37,7 +37,7 @@ public sealed class SavedRunTests
         "parent":{"study":"original","revision":"v1","seed":"4101",
         "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
         "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
-        "randomizedMethods":["nuts"],"evidence":"Other schools and other pupils"}},
+        "startedMethods":["wald","nuts"],"evidence":"Other schools and other pupils"}},
         "environment":{"library":"0.25.0","runtime":".NET 11.0.1","operatingSystem":"Ubuntu 24.04.5 LTS","architecture":"x64","vectorBits":256},
         "notes":[{"code":"streamOverlap","message":"OVERLAP","method":"nuts"},
         {"code":"suspectedReuse","message":"REUSE"}],
@@ -55,7 +55,7 @@ public sealed class SavedRunTests
         "parent":{"study":"original","revision":"v1","seed":"4101",
         "rowFingerprint":"rows-v1:883fb4c2f286dd7d67b5434f1fc83e5189baa75fec5c4f0202a0fa8875bdc4d2",
         "observedCellFingerprint":"observed-cells-v1:a6988d2a0f8a0c15dba7e06fc35cc064841bf2444714779368ed55daa051df0b",
-        "randomizedMethods":["nuts"],"evidence":"Other schools and other pupils",
+        "startedMethods":["wald","nuts"],"evidence":"Other schools and other pupils",
         "planChange":{"plan":{"array":"earlierPlan"},"kind":"plannedAmendment","reason":"A wider prior"}}},
         "environment":{"library":"0.25.0","runtime":".NET 11.0.1","operatingSystem":"Ubuntu 24.04.5 LTS","architecture":"x64","vectorBits":256},
         "notes":[{"code":"planChanged","message":"CHANGED"}],
@@ -116,6 +116,35 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void ALoadedReplicationKnowsWhichStreamsAreUnknown()
+    {
+        var plan = ReplicateTests.UnknownPlan();
+        var original = ReplicateTests.OriginalRun(plan);
+        var bound = plan.Bind(Data(Replication), ReplicateTests.Replicate(original, 9203));
+        var bytes = Bytes(Finish(bound, MethodOutcome.Canceled(bound, Wald), MethodOutcome.Blocked(bound, Nuts, "r")));
+        var record = Load(bytes);
+        Assert.Equal(bytes, Bytes(record));
+        Assert.Equal([(RunIssueCode.StreamIdentityUnknown, IssueScope.Method, true, Nuts)],
+            record.Notes.Select(note => (note.Code, note.Scope, note.IsBlocking, note.MethodId)));
+        Assert.Equal(record.Notes.Select(note => note.ToString()),
+            record.Plan.Check(Data(Replication), record.Request).Issues.Select(note => note.ToString()));
+
+        // The file must have the note, with this code, and the method cannot have run.
+        var content = Content(bytes);
+        foreach (var (old, replacement) in new[]
+        {
+            ("streamIdentityUnknown", "streamOverlap"), ("\"status\":\"blocked\",\"reason\":\"r\"", "\"status\":\"canceled\""),
+        })
+        {
+            Assert.Contains(old, content, StringComparison.Ordinal);
+            AssertInvalid("InvalidValue", Build(content.Replace(old, replacement, StringComparison.Ordinal), PlanText(plan)));
+        }
+
+        var start = content.IndexOf("{\"code\"", StringComparison.Ordinal);
+        AssertInvalid("InvalidValue", Build(content[..start] + content[content.IndexOf("],\"outcomes\"", StringComparison.Ordinal)..], PlanText(plan)));
+    }
+
+    [Fact]
     public void ALoadedReplayMakesTheSameChecksAgain()
     {
         const string end = "\"trialsPerCell\":10}}";
@@ -150,13 +179,15 @@ public sealed class SavedRunTests
     [InlineData("InvalidValue", "\"study\":\"original\"", "\"study\":\"study\"")]
     [InlineData("InvalidValue", "\"revision\":\"v1\",\"seed\":\"4101\"", "\"revision\":\"v1\",\"seed\":\"x\"")]
     [InlineData("InvalidValue", "\"revision\":\"v1\",\"seed\":\"4101\"", "\"revision\":\"v1\",\"seed\":\"4102\"")]
-    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[]")]
-    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[\"nuts\",\"nuts\"]")]
-    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[\"wald\"]")]
-    [InlineData("InvalidValue", "\"randomizedMethods\":[\"nuts\"]", "\"randomizedMethods\":[\"other\"]")]
-    [InlineData("InvalidValue", OriginalRows + "\",\"observed", CopyRows + "\",\"observed", OriginalCells + "\",\"random", ReplicationCells + "\",\"random")]
-    [InlineData("InvalidValue", OriginalCells + "\",\"random", ReplicationCells + "\",\"random")]
-    [InlineData("InvalidValue", ",\"observedCellFingerprint\":\"" + OriginalCells + "\",\"random", ",\"random")]
+    [InlineData("InvalidValue", "[\"wald\",\"nuts\"]", "[]")]
+    [InlineData("InvalidValue", "[\"wald\",\"nuts\"]", "[\"wald\"]")]
+    [InlineData("InvalidValue", "[\"wald\",\"nuts\"]", "[\"nuts\",\"nuts\"]")]
+    [InlineData("InvalidValue", "[\"wald\",\"nuts\"]", "[\"nuts\",\"wald\"]")]
+    [InlineData("InvalidValue", "[\"wald\",\"nuts\"]", "[\"nuts\",\"other\"]")]
+    [InlineData("InvalidValue", "\"code\":\"streamOverlap\"", "\"code\":\"streamIdentityUnknown\"")]
+    [InlineData("InvalidValue", OriginalRows + "\",\"observed", CopyRows + "\",\"observed", OriginalCells + "\",\"started", ReplicationCells + "\",\"started")]
+    [InlineData("InvalidValue", OriginalCells + "\",\"started", ReplicationCells + "\",\"started")]
+    [InlineData("InvalidValue", ",\"observedCellFingerprint\":\"" + OriginalCells + "\",\"started", ",\"started")]
     [InlineData("InvalidValue", "\"method\":\"nuts\"}", "\"method\":\"wald\"}")]
     [InlineData("InvalidValue", ",\"method\":\"nuts\"}", "}")]
     [InlineData("InvalidValue", "\"code\":\"suspectedReuse\"", "\"code\":\"reuseNotChecked\"")]
@@ -211,7 +242,7 @@ public sealed class SavedRunTests
     [Fact]
     public void ARecordNeedsAnEarlierPlanThatCouldHaveRunAndDiffers()
     {
-        // The plan of the record itself, one with no methods, one with no unit, one whose method draws no random numbers, and no plan at all.
+        // The plan of the record itself, one with no methods, one with no unit, one that calls the sampler not random, with no note about that, and no plan at all.
         var noNotes = s_changedPlan[..s_changedPlan.IndexOf("{\"code\"", StringComparison.Ordinal)] + s_changedPlan[s_changedPlan.IndexOf("],\"outcomes\"", StringComparison.Ordinal)..];
         AssertInvalid("InvalidValue", BuildChanged(noNotes, PlanText(ReplicateTests.ChangedPlan())));
         AssertInvalid("InvalidValue", BuildChanged(s_changedPlan, File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "study.plan.v1.json"))));
@@ -228,6 +259,7 @@ public sealed class SavedRunTests
     [Theory]
     [InlineData("{\"code\":\"planChanged\",\"message\":\"m\"}")]
     [InlineData("{\"code\":\"streamOverlap\",\"message\":\"m\",\"method\":\"nuts\"}")]
+    [InlineData("{\"code\":\"streamIdentityUnknown\",\"message\":\"m\",\"method\":\"nuts\"}")]
     [InlineData("{\"code\":\"suspectedReuse\",\"message\":\"m\"}")]
     [InlineData("{\"code\":\"reuseNotChecked\",\"message\":\"m\"}")]
     public void AFirstAnalysisHasNoNoteAboutAnEarlierRun(string note) =>
@@ -574,7 +606,7 @@ public sealed class SavedRunTests
             "invalidValue", "unexpectedLevel", "missingCell", "duplicateCell", "unexpectedCell", "trialCountMismatch", "designUnavailable",
             "transformLearned", "requiredGroupMissing", "estimandUnsupported", "outsideObservedRange", "planChangeUnexplained", "planUnchanged",
             "planChanged", "sameStudy", "suspectedReuse", "reuseNotChecked", "streamOverlap",
-            "replayPlanChanged", "replayStudyChanged", "replayRowsChanged",
+            "replayPlanChanged", "replayStudyChanged", "replayRowsChanged", "streamIdentityUnknown",
         ], Words<RunIssueCode>());
         Assert.Equal(
         [

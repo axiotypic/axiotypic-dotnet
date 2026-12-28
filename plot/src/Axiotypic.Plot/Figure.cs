@@ -188,7 +188,8 @@ public sealed class Figure
     /// An axis infers limits from the smallest and largest values drawn. A single value on a linear axis gets one step
     /// on each side. The step is 1 for zero and for integer types, and a tenth of the magnitude for other types.
     /// A logarithmic axis adds a decade on each side. A square-root axis runs from zero to four times the value,
-    /// or to one for zero. With no values a numeric axis has no inferred limits.
+    /// or to one for zero. A UTC axis adds one second on each side within the supported dates.
+    /// With no values a continuous axis has no inferred limits.
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
@@ -218,7 +219,17 @@ public sealed class Figure
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout()
     {
-        return Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
+        return Layout(CancellationToken.None);
+    }
+
+    /// <summary>Prepares and draws the same page as <see cref="Layout()"/>, with cancellation.</summary>
+    /// <remarks>The token is checked before preparation and during layout. Preparation runs to completion.</remarks>
+    /// <exception cref="OperationCanceledException">The token requests cancellation.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public PlotLayout Layout(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, cancellationToken);
     }
 
     /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
@@ -228,7 +239,7 @@ public sealed class Figure
         return Layout(size, style, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Prepares and draws the figure with localized numeric tick labels.</summary>
+    /// <summary>Prepares and draws the figure with localized numeric and UTC tick labels.</summary>
     /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare"/>.</remarks>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>

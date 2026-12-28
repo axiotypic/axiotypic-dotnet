@@ -159,6 +159,85 @@ let scores = (nonNull stopped.EarlyStopping).Scores[0] // scores[stopped.TreeCou
   share to hold out. In a pipeline that fit fails, because a pipeline leaves these rows out first and the
   labels no longer match. Leave out the rows and their labels yourself there.
 
+### Follow a boosted tree fit
+
+Give `FitWithProgress` a fresh `BoostingProgress` for one fit. It works with a fixed tree count or with
+`StopEarly`. Pass `weights` for a weighted fit. The plan stays reusable. A monitor can serve only one fit.
+
+For example, train on the middle two rows and hold out the first and last. The starting prediction is the mean
+of 0 and 10. With a learning rate of 0.5, the first tree moves the two held-out predictions from 5 to 2.5 and
+7.5. They now match the targets. Two more trees finish before the fit runs out of patience.
+
+```csharp
+using Axiotypic.Learning;
+using Axiotypic.Learning.Trees;
+using System.Numerics.Tensors;
+
+var x = Tensor.Create<double>([1, 2, 3, 4], [4, 1]);
+double[] y = [2.5, 0, 10, 7.5];
+var tree = TreeRegressors.RegressionTree(maxLeaves: 2);
+var plan = TreeRegressors.BoostedTrees(trees: 8, learningRate: 0.5, tree: tree)
+    .StopEarly(Splits.FromAssignments([0, -1, -1, 0]), patience: 2);
+var progress = new BoostingProgress();
+using var stop = new CancellationTokenSource();
+var work = Task.Run(() => plan.FitWithProgress(x, y, progress, cancellationToken: stop.Token), stop.Token);
+var snapshot = progress.Read(); // A display timer can repeat this call.
+var model = await work;
+var last = progress.Read(); // CompletedTrees is 3. BestTreeCount and model.TreeCount are 1.
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open System.Threading
+open System.Threading.Tasks
+open Axiotypic.Learning
+open Axiotypic.Learning.Trees
+
+let x = Tensor.Create([| 1.; 2.; 3.; 4. |], ReadOnlySpan<nativeint>([| 4n; 1n |]))
+let y = [| 2.5; 0.; 10.; 7.5 |]
+let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+let plan =
+    TreeRegressors
+        .BoostedTrees(trees = 8, learningRate = 0.5, tree = tree)
+        .StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2)
+let progress = BoostingProgress()
+let fit (token: CancellationToken) =
+    task {
+        let work = Task.Run((fun () -> plan.FitWithProgress(x, y, progress, cancellationToken = token)), token)
+        let! model = work
+        return model, progress.Read()
+    }
+```
+
+In F#, call `fit token` once, read `progress.Read()` on a timer and await the returned task. Both examples queue
+the synchronous call. Keep the borrowed inputs unchanged until it ends. A command line program can call
+`FitWithProgress` directly.
+
+| `Phase` | What the snapshot means |
+| --- | --- |
+| `Waiting` | The fit has yet to start. |
+| `Preparing` | The fit is checking inputs, preparing bins or computing the starting value and its scores. |
+| `InitialPrediction` | No tree has finished. The starting prediction alone gives a held-out score of 2.5 here. |
+| `TreeCompleted` | `CompletedTrees` includes every tree whose prediction updates and requested scores have finished. |
+
+`TreeLimit` is the requested maximum. With early stopping, `Score` gives the latest value of the first metric.
+`BestScore` and `BestTreeCount` give the best value and the first round that achieved it. Round zero can win.
+Without early stopping all three fields stay null. The monitor keeps only the latest snapshot. A slow reader can
+miss any round. The fitted model's `EarlyStopping` report keeps the full score history.
+
+Cancel the source of the token to stop fitting. The trainer checks between batches of columns and rows during
+binning, before each tree, before building its splits, between leaves and candidate columns, and between metrics.
+For rows outside the tree's sample, including held-out rows, it checks every 4,096 prediction updates. Sampling,
+one column scan, a leaf's median or a custom score can still take time. A custom score can check the same token.
+The fit waits for its workers and throws `OperationCanceledException` without returning a partial model. Await the
+task to learn the outcome. A canceled or failed fit leaves the last complete snapshot available.
+
+In a Release JIT trial on .NET 11 with 65,536 rows and 12 columns, a reader waited at least 1 ms after it saw
+the starting prediction before it requested cancellation. Across 12 fits each with one and four workers, the
+completed count never advanced after the request. The longest wait for the call to throw was 46 ms on a shared
+Arm64 machine. Larger leaves or a slow metric can take longer.
+
 ### Sample rows and columns
 
 With `rowShare: 0.8`, each tree learns from a new random 80% of the rows. With `columnShare: 0.8`, it can split only
@@ -193,3 +272,55 @@ same predictions. The file does not hold the training rows, but it holds numbers
 
 So the file says `derived` under [training data](../../../docs/saved-files.md#training-data), and `TrainingData`
 reports it. Treat such a file with the care that the training data need. It leaves out the early stopping report.
+
+## Explain a prediction with TreeSHAP
+
+Why does the [two-tree model](#boost-many-trees) predict 8.75 for the last row? It predicts 5 on average over
+the four rows in `x`. Its only input explains the difference of +3.75. For the first row that same input contributes
+-3.75. Continue the example above with the fitted `model` and `x`.
+
+```csharp
+var rows = Tensor.Create<double>([1, 4], [2, 1]);
+var result = TreeShap.Exact(model, x, rows);
+var start = result.BaseValue;          // 5
+var first = result.GetValues(0)[0];    // -3.75
+var last = result.GetValues(1)[0];     // +3.75
+```
+
+```fsharp
+let rows = Tensor.Create([| 1.; 4. |], ReadOnlySpan<nativeint>([| 2n; 1n |]))
+let result = TreeShap.Exact(model, x, rows)
+let start = result.BaseValue          // 5
+let first = result.GetValues(0)[0]    // -3.75
+let last = result.GetValues(1)[0]     // +3.75
+```
+
+Choose reference rows that describe the population you want to compare with. TreeSHAP gives each row equal
+weight. For a given set of columns it takes those values from the query and keeps the others together in one
+reference row at a time. Repeated cuts on a column always use the same row. A value equal to the cut goes left.
+A missing value follows the direction the tree learned.
+
+`TreeShap.Exact` accepts a `RegressionTreeModel` or `BoostedTreesRegressionModel`, including a loaded ensemble.
+It returns a `ShapResult` with method `ShapMethod.Tree` and one signed change per column in prediction units.
+Add the changes to `BaseValue` to recover `Predictions[row]` up to rounding. The boosting start enters the
+prediction and the reference mean once. It cancels in the changes. You can use the result with
+[`ShapPlot.FromDense`](../Axiotypic.Learning.Explainability.Plot/README.md#read-the-numbers).
+
+### Choose a method and a budget
+
+- Use [`Shap.Exact`](../Axiotypic.Learning.Explainability/README.md) for a few inputs. With just one, the difference
+  between the prediction and the reference mean is the entire answer.
+- Try `TreeShap.Exact` for repeated explanations when enumerating all subsets costs too much. It walks the
+  trees for each query and reference pair. More reference rows mean more walks. See the
+  [time, memory and accuracy measurements](../../benchmarks/TreeShap.md).
+- Use the general methods for a fitted pipeline or to treat a group of columns as one input.
+  `Shap.Permutation` estimates changes from a fixed number of paired orders when exact work exceeds your budget.
+
+`EvaluationCount` counts each reference and query row once. `BatchCount` is zero because TreeSHAP reads the
+nodes directly. `NodeVisits` counts every split and leaf read for those predictions and for the paired walks.
+In this example there are six evaluations and 64 node visits.
+
+`TreeShapLimits` defaults to ten million evaluations, one hundred million node visits and 64 MiB of array
+data. The byte limit covers results, sums, source choices and the traversal stack. It excludes array headers,
+the borrowed matrices and the fitted model. A request that exceeds a limit throws `NotSupportedException`.
+A cancellation token can stop the work within a long walk. Neither case returns a partial explanation.

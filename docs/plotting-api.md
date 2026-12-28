@@ -300,7 +300,7 @@ index for drawing. A point layer can supply an estimate independently of either 
 
 ### Bands
 
-Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric x positions and the two y bounds.
+Call [`Mark.Band`](../plot/src/Axiotypic.Plot/README.md#fill-a-band) with numeric or UTC x positions and the two y bounds.
 Use `Mark.band` for arrays or `Mark.bandColumns` for columns in F#. Supply the intervals directly. A missing value in
 any column leaves a gap. Complete rows must have strictly increasing positions and ordered bounds, even across gaps
 or on reversed axes. Preparation reports the offending source row. The table preserves the original types and row
@@ -347,6 +347,17 @@ also include `WithOpacity` for all marks and `WithLineWidth` for lines, ranges a
 tables and description unchanged. Reject a varying line color within one path until segment styles
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
 a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
+
+## UTC axes
+
+Select [a UTC axis](../plot/src/Axiotypic.Plot/README.md#plot-instants-on-a-utc-axis) with `Axis.Utc()` or `Axis.utc`.
+For fixed limits pass increasing instants to `Axis.Utc(start, end)` or `Axis.utcBetween start finish`.
+Each limit can have its own type. This lets Plot reject a local or unspecified `DateTime` before any implicit
+conversion to `DateTimeOffset` could supply the machine's offset.
+
+Use `DateTimeOffset`, UTC `DateTime` or `DateTime64` on either axis. Keep the input type, offset and source row
+in tables. Compare instants in UTC when ordering bands and range bounds. `ToPosition` accepts each instant type
+and `FromPositionUtc` returns a `DateTimeOffset` with offset zero.
 
 ## Logarithmic and square-root axes
 

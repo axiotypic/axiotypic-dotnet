@@ -1,0 +1,45 @@
+#!/usr/bin/env -S dotnet fsi
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+#load "../Build.fsx"
+#load "../References.fsx"
+
+open System
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.FSharp
+open Axiotypic.Modeling
+open Axiotypic.Numerics
+
+// A finger lands on water in six of nine independent tosses of a globe.
+let counts = Response.Binomial(ReadOnlySpan<int>([| 6 |]), 9)
+
+let model =
+    bayes {
+        let! p = parameter "p" (Beta(1., 1.))
+        do! observeSuccesses "water" (new Binomial(p)) counts
+    }
+    |> build
+
+// SamplePrior ignores the observation. Sample uses it.
+let prior = model.SamplePrior(20_000, seed = 1UL)
+let before = model.Simulate(prior, seed = 2UL).["water"].Draws()
+let fit = model.Sample(NutsOptions(3UL, Chains = 4, Draws = 2000))
+let water = fit["p"].Summary()
+printfn "Divergences %d" fit.Divergences
+printfn "R-hat %.3f" water.RankNormalizedRHat
+printfn "Bulk ESS %.0f" water.BulkEffectiveSampleSize
+printfn "Mean probability of water %.4f" water.Mean
+
+// Each draw gives an expected count of 9p. Simulating nine new tosses adds variation.
+let expected = model.PredictExpectedResponse(fit).["water"].Draws()
+let after = model.Simulate(fit, seed = 4UL).["water"].Draws()
+
+let print label (hits: float array) =
+    let values = ReadOnlySpan<float>(hits)
+    printfn "%-10s %10.4f %9.4f" label (Stats.Mean<float>(values)) (Stats.Variance<float>(values))
+
+printfn "Hits             Mean  Variance"
+print "Prior" before
+print "Expected" expected
+print "Simulated" after

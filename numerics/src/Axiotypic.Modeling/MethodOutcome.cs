@@ -24,7 +24,7 @@ public sealed class MethodOutcome
         _effects = effects;
 
         // A method that never started drew nothing.
-        Streams = status is MethodStatus.NotAttempted or MethodStatus.Blocked ? null : method.FindStreams(seed);
+        Streams = HasStarted ? method.FindStreams(seed) : null;
     }
 
     /// <summary>Gets the name of the method in the plan.</summary>
@@ -44,8 +44,11 @@ public sealed class MethodOutcome
     public MethodValues Details { get; }
 
     /// <summary>Gets the random streams that the plan and the seed gave to the method.</summary>
-    /// <remarks>It is null if the method draws no random numbers or never started.</remarks>
+    /// <remarks>It is null if the method draws no random numbers, its streams are unknown, or it never started.</remarks>
     public PhiloxStreamRange? Streams { get; }
+
+    /// <summary>Gets whether the method started, so that it can have drawn random numbers.</summary>
+    internal bool HasStarted => Status is not (MethodStatus.NotAttempted or MethodStatus.Blocked);
 
     /// <summary>Gets the study that the outcome is about, or null in a record, which keeps no rows.</summary>
     internal BoundAnalysis? Source { get; }
