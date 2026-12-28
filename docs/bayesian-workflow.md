@@ -241,8 +241,10 @@ chains. The exploratory chain weighting in Section 5.5 cannot demonstrate that t
 
 A short fit can expose trouble early. The [Laplace trials](bayesian-laplace.md) show why any faster approximation
 needs checking on the actual quantity, especially a tail probability. For the final fit, complement
-`CheckSampling` with Monte Carlo error for that quantity. Use `MeetsMeanTolerance` for the mean and the
-[planned errors](bayesian-exploration-plan.md#stage-1-summaries-and-sampler-checks) for quantiles and probabilities.
+`CheckSampling` with Monte Carlo error for that quantity. Use `MeetsMeanTolerance` for the mean.
+For a probability, quantile or standard deviation, check [the precision of the statistic you
+report](../bayesian/src/Axiotypic.Bayesian/README.md#check-the-precision-of-a-reported-statistic).
+An unresolved tail cannot meet a tolerance even if no sampled draw exceeded the threshold.
 
 **The data reveal a missing assumption.** In the [putting example](https://arxiv.org/pdf/2011.01808#page=49), new
 distances exposed a limitation of the model for direction alone. Compare residuals against distance, then show how the
