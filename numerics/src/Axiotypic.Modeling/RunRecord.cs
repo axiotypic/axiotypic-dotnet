@@ -14,7 +14,7 @@ namespace Axiotypic.Modeling;
 public sealed class RunRecord
 {
     internal RunRecord(AnalysisPlan plan, string studyId, string revision, int rowCount, RunRequest request, string rowFingerprint,
-        string? observedCellFingerprint, RunIssue[] notes, MethodOutcome[] outcomes)
+        string? observedCellFingerprint, RunEnvironment environment, RunIssue[] notes, MethodOutcome[] outcomes)
     {
         Plan = plan;
         StudyId = studyId;
@@ -23,6 +23,7 @@ public sealed class RunRecord
         Request = request;
         RowFingerprint = rowFingerprint;
         ObservedCellFingerprint = observedCellFingerprint;
+        Environment = environment;
         Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
         Outcomes = ImmutableCollectionsMarshal.AsImmutableArray(outcomes);
     }
@@ -56,6 +57,13 @@ public sealed class RunRecord
     /// independent. The hash has each number as a double, because the check compares those with the grid.
     /// </remarks>
     public string? ObservedCellFingerprint { get; }
+
+    /// <summary>Gets the version of the library and the system of the program that made the record.</summary>
+    /// <remarks>
+    /// These are the facts about the program that called <see cref="AnalysisRun.Finish()"/>. A record from a file keeps those of
+    /// the program that made it. Compare them with <see cref="RunEnvironment.Current"/> before you run the study again.
+    /// </remarks>
+    public RunEnvironment Environment { get; }
 
     /// <summary>Gets the issues that did not stop the study from being bound to the plan.</summary>
     /// <remarks>One of these can block a method, or the comparison with an earlier run. See <see cref="RunIssue.Scope"/>.</remarks>

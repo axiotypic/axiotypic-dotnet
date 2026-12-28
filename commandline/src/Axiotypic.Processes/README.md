@@ -93,9 +93,10 @@ let main _ =
 ```
 
 A nonzero exit code is a result. Call `EnsureSuccess` to turn it into an exception with the program's name, exit code
-and error output. The runner omits the argument list, but the program can repeat arguments in its output. Use `Redact`
-to remove secrets before the runner saves a line. The example trusts Git's output. Escape control characters before
-you print output or exception messages from an untrusted source.
+and any captured error output. The runner omits the argument list, but the program can repeat arguments in its output.
+Only `RunAsync` can use `Redact` to remove secrets. With `RunForBytesAsync`, the exception can include the full decoded
+error stream. The example trusts Git's output. Escape control characters before printing output or exception messages
+from an untrusted source.
 
 ## How a program is found
 
@@ -107,9 +108,9 @@ you print output or exception messages from an untrusted source.
 | `/usr/bin/git` or `C:\tools\git.exe` | Used as it is |
 | `./git` or `tools/git` | An `ArgumentException` |
 
-On Windows the runner tries `.exe` then `.com` in each directory. It refuses batch files because `cmd.exe` would parse
-the arguments again and could run part of an argument as a command. If you trust every argument, name `cmd.exe`
-yourself by its full path.
+On Windows, double quotes around a directory keep a semicolon inside its name. The runner tries `.exe` then `.com` in each
+directory. It refuses batch files because `cmd.exe` would parse the arguments again and could run part of an argument
+as a command. If you trust every argument, name `cmd.exe` yourself by its full path.
 
 A program that is missing gives a `ProgramNotFoundException`. One that is there but cannot start gives a
 `ProcessStartException`, which is its base class.
@@ -127,12 +128,14 @@ A program that is missing gives a `ProgramNotFoundException`. One that is there 
 | `Timeout` | No limit. A timeout starts after the program starts. |
 | `StopTimeout` | 10 seconds |
 
-If `Redact` or `OnLine` throws, the program is stopped and the run throws the same exception. If something could not be
-stopped, the run throws a `ProcessStopException` instead, which has yours as its `InnerException`.
+If `Redact` or `OnLine` throws during the run, the runner stops the program and rethrows the exception. If something could
+not be stopped, the runner throws a `ProcessStopException` with your exception as its `InnerException`. A callback still
+busy after `StopTimeout` can outlive the run. The runner cannot report an exception thrown after it returns.
 
 `Redact` gets one line at a time, so a secret that spans lines reaches it in pieces. Remove each line of such a secret.
 Within one run the callbacks take turns. If two runs share a command, they can call the same function at the same time.
 
+The command keeps the `Encoding` instance you supply. Leave it unchanged while the command or its results are in use.
 Some Windows programs write in the console's code page. For those, set `Encoding` to `Console.OutputEncoding`. When
 reading lines, .NET can switch encodings if a stream starts with a byte order mark. Use `RunForBytesAsync` if you need
 to control decoding yourself.
@@ -152,7 +155,8 @@ such files if the kernel predates 5.11 or a container blocks the system call tha
 | `RunInTerminalAsync` | None. The program writes straight to the terminal. |
 
 `Redact` and `OnLine` work on lines, so the last two methods refuse a command that has either. The first two keep all of
-the output in memory, even when `OnLine` has dealt with it.
+the output in memory, even when `OnLine` has dealt with it. Use them only when the output fits in memory. A program
+can produce a large amount of output before a timeout expires.
 
 A run in the terminal ends when the program does. Any other run ends when the program has ended and nothing holds its
 output open. If the program leaves another one running that can still write to the same output, the run waits for that
@@ -195,6 +199,9 @@ What the run can reach depends on the system:
   program's process tree. It cannot reach a program that has moved to another session and whose parent has ended, as a
   daemon does. It reports such a program only if the program still holds the output open. In the terminal there is no
   separate session, so the run stops only the process tree. It does not report what it could not reach.
+- **Linux process groups.** If a child outlives its parent in a different process group, the runner needs a Linux process
+  handle to stop it individually. On kernels before 5.3 or when the system refuses the handle, the child can keep running.
+  If the runner can still see it in the session, it reports an incomplete stop.
 
 A run stops a program only while your own program is running. If yours ends first, as in a crash, the other one goes on.
 

@@ -27,8 +27,9 @@ public sealed class AdjustmentDiagnostic
     public bool IsAdvisory => Code is AdjustmentCode.NoCausalPath or AdjustmentCode.TreatmentDescendant;
 
     /// <summary>
-    /// Gets the read-only list of implicated inputs or endpoints. For an open back door these are observed
-    /// intermediate variables that block this particular path. For a collider they are the inputs that open it.
+    /// Gets the read-only list of implicated variables. For an open back door, it lists eligible observed variables
+    /// that would block this path. For an opened collider, it lists all inputs that are colliders on the reported
+    /// trail or descendants of those colliders, in declaration order.
     /// </summary>
     public IReadOnlyList<Variable> Variables { get; }
 

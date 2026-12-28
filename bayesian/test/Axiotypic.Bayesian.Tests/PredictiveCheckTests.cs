@@ -46,6 +46,15 @@ public sealed class PredictiveCheckTests
             Assert.False(check.UsesNewGroups);
             Assert.False(check.IsSupplied);
 
+            // The same uniform chooses the observation's place among the tied counts, including itself.
+            var raw = check.Pit(29, Token);
+            var random = new Philox(29);
+            var count = source.Draws * source.Chains;
+            var corrected = raw.Select(x => (count * x + random.NextDouble()) / (count + 1)).ToArray();
+            var report = check.CheckCalibration(29, cancellationToken: Token);
+            Assert.Equal(Numerics.Statistics.UniformityTest.PitValues(corrected).PValue, report.PValue);
+            Assert.Equal(source is not PriorDraws, report.ToString().Contains("reuses the training data", StringComparison.Ordinal));
+
             // Start with a statistic that closes over the aligned labels, with no group slicing helper.
             var calls = 0;
             var direct = check.Statistic(values =>
@@ -235,6 +244,8 @@ public sealed class PredictiveCheckTests
         Assert.Contains("did not retain", intervals.Message, StringComparison.Ordinal);
         var pit = Assert.Throws<InvalidOperationException>(() => reduced.Check.Pit(42, Token));
         Assert.Contains("CheckPredictions", pit.Message, StringComparison.Ordinal);
+        Assert.Throws<InvalidOperationException>(() => reduced.Check.CheckCalibration(42, cancellationToken: Token));
+        Assert.Throws<OperationCanceledException>(() => check.CheckCalibration(42, cancellationToken: new CancellationToken(true)));
         Assert.Equal(12, draws);
     }
 

@@ -90,10 +90,15 @@ Highlighted trail
 study <- interest -> result
 ```
 
+The summary includes IDs even when you use other labels. In summaries and layout errors, a backslash appears as
+`\\`. Control characters, line separators, direction controls and unpaired surrogates appear as Unicode escapes,
+such as `\u000A` for a line feed. The original IDs still key `view.Positions`.
+
 ## Place the nodes
 
 - Each variable starts with its ID as the label. Use `WithLabel` to supply a single line. The diagram measures the
   glyphs in your `TextStyle`, including overhangs. The picture contains their outlines, so readers need no font files.
+  The SVG also includes the labels as text in its titles and description.
 - Causes go above their effects. The longest path to a variable determines its layer. Free nodes keep declaration
   order within a layer. Arrows that skip layers run around the outside of the intervening nodes.
 - `Pin` fixes a center in page units from the top left. Leave horizontal space between nodes in a layer and

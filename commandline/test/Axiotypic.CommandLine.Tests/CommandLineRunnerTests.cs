@@ -254,7 +254,7 @@ public sealed class CommandLineRunnerTests : IDisposable
             });
             using var cancellation = new CancellationTokenSource();
             var run = Tool(TimeSpan.Zero, copy).RunAsync(["copy"], TextWriter.Null, TextWriter.Null, cancellation.Token);
-            await isRunning.Task;
+            await isRunning.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
 
 #pragma warning disable CA1849 // CancelAsync would give the run time to end before the next line.
             cancellation.Cancel();
@@ -283,7 +283,7 @@ public sealed class CommandLineRunnerTests : IDisposable
         copy.SetAction(_ => ran = true);
         using var cancellation = new CancellationTokenSource();
         var run = Tool(endsInTime ? s_timeout : TimeSpan.FromMilliseconds(100), copy).RunAsync(["copy", "--log"], _output, _error, cancellation.Token);
-        await isRunning.Task;
+        await isRunning.Task.WaitAsync(s_timeout, TestContext.Current.CancellationToken);
         await cancellation.CancelAsync();
         if (endsInTime)
         {
@@ -393,6 +393,16 @@ public sealed class CommandLineRunnerTests : IDisposable
     public async Task An_error_that_cannot_be_shown_leaves_the_code()
     {
         await using var closed = new ClosedWriter();
+
+        Assert.Equal(64, await Tool(new Command("add")).RunAsync(["ad"], _output, closed, TestContext.Current.CancellationToken));
+        Assert.Equal(70, await Tool(Throwing(new InvalidOperationException())).RunAsync(["throw"], _output, closed, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_disposed_error_writer_leaves_the_exit_code()
+    {
+        var closed = new StringWriter();
+        await closed.DisposeAsync();
 
         Assert.Equal(64, await Tool(new Command("add")).RunAsync(["ad"], _output, closed, TestContext.Current.CancellationToken));
         Assert.Equal(70, await Tool(Throwing(new InvalidOperationException())).RunAsync(["throw"], _output, closed, TestContext.Current.CancellationToken));

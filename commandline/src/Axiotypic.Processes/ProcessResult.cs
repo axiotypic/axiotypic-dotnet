@@ -51,9 +51,9 @@ public class ProcessResult
     public bool IsOutputIncomplete { get; init; }
 
     /// <summary>Throws unless the exit code is 0.</summary>
-    /// <exception cref="ProcessFailedException">The exit code is not 0. The message has the program, the exit code and what
-    /// the program wrote to standard error. The arguments are left out, because they can hold a secret. What the program
-    /// wrote can repeat them, unless <see cref="ProcessCommand.Redact"/> removes them.</exception>
+    /// <exception cref="ProcessFailedException">The exit code is not 0. The message names the program, the exit code and
+    /// any captured standard error. The output can repeat arguments or secrets. Only a run that reads lines can apply
+    /// <see cref="ProcessCommand.Redact"/>. A byte result includes the decoded error stream in the message.</exception>
     public void EnsureSuccess()
     {
         if (ExitCode is not 0)

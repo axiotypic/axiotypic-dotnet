@@ -41,7 +41,7 @@ internal static class RunFormat
     {
         var file = SavedFile.Read(source, s_format, limits);
         var root = file.Content;
-        root.CheckObject("format", "version", "plan", "study", "request", "notes", "outcomes");
+        root.CheckObject("format", "version", "plan", "study", "request", "environment", "notes", "outcomes");
         if (file.TrainingData != SavedTrainingData.Derived)
         {
             throw SavedFileError.Load(SavedFileError.InvalidValue, "A record holds values from the rows, but this file says otherwise.");
@@ -132,6 +132,13 @@ internal static class RunFormat
             writer.WriteEndObject();
         }
 
+        writer.WriteEndObject();
+        writer.WriteStartObject("environment");
+        writer.WriteString("library", record.Environment.LibraryVersion);
+        writer.WriteString("runtime", record.Environment.Runtime);
+        writer.WriteString("operatingSystem", record.Environment.OperatingSystem);
+        writer.WriteString("architecture", record.Environment.Architecture);
+        writer.WriteNumber("vectorBits", record.Environment.VectorBits);
         writer.WriteEndObject();
         writer.WriteStartArray("notes");
         foreach (var note in record.Notes)
@@ -250,7 +257,17 @@ internal static class RunFormat
         var position = 0;
         var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed, blocked));
         return new RunRecord(plan, studyId, study.Required("revision").NonblankText(), rows, request,
-            rowFingerprint, cellFingerprint, notes, outcomes);
+            rowFingerprint, cellFingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
+    }
+
+    /// <summary>Reads text and a number that only describe a system, so a later one can have values that are new here.</summary>
+    private static RunEnvironment ReadEnvironment(SavedField field)
+    {
+        field.CheckObject("library", "runtime", "operatingSystem", "architecture", "vectorBits");
+        var bitsField = field.Required("vectorBits");
+        return new RunEnvironment(field.Required("library").NonblankText(), field.Required("runtime").NonblankText(),
+            field.Required("operatingSystem").NonblankText(), field.Required("architecture").NonblankText(),
+            bitsField.Integer<int>() is >= 0 and var bits ? bits : throw bitsField.Invalid("a number of bits, or 0 for no vectors"));
     }
 
     private static string ReadFingerprint(SavedField field, bool isRows) => field.Text() is var text && StudyFingerprint.IsValid(text, isRows)

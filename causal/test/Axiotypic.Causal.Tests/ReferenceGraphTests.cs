@@ -25,6 +25,7 @@ public sealed class ReferenceGraphTests
     {
         Assert.Equal("Rscript graphs.R", ReferenceGraphs.File.Command);
         Assert.Equal(["R", "dagitty"], ReferenceGraphs.File.Versions.Keys);
+        Assert.All(ReferenceGraphs.File.Versions.Values, version => Assert.NotEmpty(version));
         Assert.All(ReferenceGraphs.File.Graphs, graph => Assert.NotEmpty(graph.Source));
     }
 

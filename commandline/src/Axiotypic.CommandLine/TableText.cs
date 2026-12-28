@@ -11,7 +11,7 @@ internal static class TableText
     // A column that is narrower than this is hard to read. The terminal then breaks the lines itself.
     private const int Narrowest = 10;
 
-    public static void Write(Table table, TextWriter output, int? width)
+    public static void Write(Table table, StringWriter output, int? width)
     {
         if (table.Title is { } title)
         {
@@ -39,7 +39,7 @@ internal static class TableText
         }
     }
 
-    private static void WriteRows(Table table, TextWriter output, int? width)
+    private static void WriteRows(Table table, StringWriter output, int? width)
     {
         string[] headings = [.. table.Columns.Select(column => column.Heading)];
         int[] widths = [.. headings.Select(DisplayText.Width)];
@@ -52,21 +52,16 @@ internal static class TableText
         }
 
         var limit = width is { } available ? ColumnLimit(widths, available - (Gap * (widths.Length - 1))) : int.MaxValue;
-        var wrap = false;
         for (var column = 0; column < widths.Length; column++)
         {
-            if (widths[column] > limit)
-            {
-                widths[column] = limit;
-                wrap = true;
-            }
+            widths[column] = Math.Min(widths[column], limit);
         }
 
-        WriteRow(table, output, headings, widths, wrap);
+        WriteRow(table, output, headings, widths, limit);
         WriteLine(table, output, [.. widths.Select(column => new string('-', column))], widths);
         foreach (var row in table.Rows)
         {
-            WriteRow(table, output, row, widths, wrap);
+            WriteRow(table, output, row, widths, limit);
         }
     }
 
@@ -88,14 +83,26 @@ internal static class TableText
         return int.MaxValue;
     }
 
-    private static void WriteRow(Table table, TextWriter output, IReadOnlyList<string> values, int[] widths, bool wrap)
+    private static void WriteRow(Table table, StringWriter output, IReadOnlyList<string> values, int[] widths, int limit)
     {
-        if (!wrap)
+        // One long value need not make every row allocate a list of lines for each cell.
+        if (limit != int.MaxValue)
         {
-            WriteLine(table, output, values, widths);
-            return;
+            for (var column = 0; column < widths.Length; column++)
+            {
+                if (widths[column] == limit && DisplayText.Width(values[column]) > limit)
+                {
+                    WriteWrappedRow(table, output, values, widths);
+                    return;
+                }
+            }
         }
 
+        WriteLine(table, output, values, widths);
+    }
+
+    private static void WriteWrappedRow(Table table, StringWriter output, IReadOnlyList<string> values, int[] widths)
+    {
         IReadOnlyList<string>[] cells = [.. values.Select((value, column) => DisplayText.Wrap(value, widths[column]))];
         var count = cells.Max(cell => cell.Count);
         var parts = new string[cells.Length];
@@ -111,7 +118,7 @@ internal static class TableText
         }
     }
 
-    private static void WriteLine(Table table, TextWriter output, IReadOnlyList<string> values, int[] widths)
+    private static void WriteLine(Table table, StringWriter output, IReadOnlyList<string> values, int[] widths)
     {
         // Padding is written only before a value, so that no line ends with it.
         var padding = 0;
@@ -121,8 +128,7 @@ internal static class TableText
             var isRight = table.Columns[column].Alignment is TableAlignment.Right;
             if (values[column].Length > 0)
             {
-                output.Write(new string(' ', padding + (isRight ? free : 0)));
-                output.Write(values[column]);
+                _ = output.GetStringBuilder().Append(' ', padding + (isRight ? free : 0)).Append(values[column]);
                 (padding, free) = (0, isRight ? 0 : free);
             }
 

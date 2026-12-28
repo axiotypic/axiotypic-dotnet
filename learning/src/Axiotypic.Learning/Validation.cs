@@ -110,15 +110,16 @@ public static partial class Validation
     }
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        CancellationToken cancellationToken, bool bindRows = false)
+        CancellationToken cancellationToken, bool bindRows = false, double[]? fitWeights = null)
         where TModel : IRegressionModel
         => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
             var local = bindRows && plan is IRowSubsetRegressor<TModel> subset
                 ? subset.ForRows((int)features.Lengths[0], trainRows) : plan;
             var training = SelectRows(features, trainRows, cancellationToken);
+            var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);
             measurements?.StartFit();
-            var model = local.Fit(training, trainTargets, fitOptions, cancellationToken);
+            var model = FitPlan(local, training, trainTargets, weights, fitOptions, cancellationToken);
             measurements?.StartPrediction();
             var estimates = Predict(model, features, testRows, cancellationToken);
             measurements?.EndPrediction();
@@ -252,8 +253,13 @@ public static partial class Validation
         {
             try
             {
-                return scoring.Single is { } metric ? metric(actual, estimates, indices)
-                    : details!.Measure(actual, estimates, fold, training, cancellationToken);
+                if (scoring.Single is { } metric)
+                {
+                    return metric(actual, estimates, indices);
+                }
+
+                var weights = scoring.ScoreWeights is { } source ? RowWeights.Select(source, indices) : null;
+                return details!.Measure(actual, estimates, weights, fold, training, cancellationToken);
             }
             catch (Exception error) when (selections is not null
                 && (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested))

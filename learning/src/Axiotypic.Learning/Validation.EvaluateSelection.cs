@@ -48,11 +48,12 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(outerSplit);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
-            plan => FoldFitOf(plan, features, cancellationToken, bindRows: true), cancellationToken);
+            plan => FoldFitOf(plan, features, cancellationToken, bindRows: true, fitWeights: scoring.FitWeights),
+            cancellationToken);
     }
 
     /// <summary>Tests the choice of sparse regressors on rows excluded from each search.</summary>
@@ -94,11 +95,11 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(outerSplit);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         SparseData.ValidateTraining(features, targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
-            plan => FoldFitOf(plan, features, cancellationToken), cancellationToken);
+            plan => FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken);
     }
 
     /// <summary>Tests the choice of binary classifiers on rows excluded from each search.</summary>
@@ -142,13 +143,13 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(outerSplit);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
-            plan => FoldFitOf(plan, features, targets, cancellationToken), cancellationToken,
-            SharedLabels(candidates, plan => plan.LabelRule));
+            plan => FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights),
+            cancellationToken, SharedLabels(candidates, plan => plan.LabelRule));
     }
 
     /// <summary>Tests the choice of sparse binary classifiers on rows excluded from each search.</summary>
@@ -192,12 +193,12 @@ public static partial class Validation
         ArgumentNullException.ThrowIfNull(outerSplit);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
-        var candidates = CheckSelection(plans, cancellationToken);
+        var candidates = CheckSelection(plans, scoring, targets.Length, RequireWeightedFit, cancellationToken);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
-            plan => FoldFitOf(plan, features, targets, cancellationToken), cancellationToken,
-            SharedLabels(candidates, plan => plan.LabelRule));
+            plan => FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights),
+            cancellationToken, SharedLabels(candidates, plan => plan.LabelRule));
     }
 #pragma warning restore RS0026
 
@@ -212,7 +213,11 @@ public static partial class Validation
         var assignments = AssignFolds(outerSplit, targets.Length, run.Seed!.Value);
         if (rule is not null)
         {
-            CheckFoldLabels(rule, actual, assignments, outerSplit);
+            CheckFoldLabels(rule, actual, assignments, outerSplit, scoring.FitWeights);
+        }
+        else
+        {
+            CheckFoldWeights(scoring.FitWeights, assignments, outerSplit.Folds);
         }
 
         var selections = new FoldSelection[outerSplit.Folds];
@@ -233,12 +238,17 @@ public static partial class Validation
                     ?? throw new InvalidOperationException("The inner split builder returned null.");
                 cancellationToken.ThrowIfCancellationRequested();
                 var inner = AssignFolds(split, training.Length, seed, nameof(innerSplit));
+                var local = scoring.ForRows(training);
                 if (rule is not null)
                 {
-                    CheckFoldLabels(rule, y, inner, split, parameter: nameof(innerSplit));
+                    CheckFoldLabels(rule, y, inner, split, local.FitWeights, nameof(innerSplit));
+                }
+                else
+                {
+                    CheckFoldWeights(local.FitWeights, inner, split.Folds);
                 }
 
-                var (index, _, scores) = Compare<TPlan, TModel>(plans, inner, split.Folds, y, scoring,
+                var (index, _, scores) = Compare<TPlan, TModel>(plans, inner, split.Folds, y, local,
                     settings, InnerFit, keepModels: false, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();
                 var result = NameFailure(index, "when refitting and predicting the outer test rows",

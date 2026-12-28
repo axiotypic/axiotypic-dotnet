@@ -7,7 +7,8 @@ namespace Axiotypic.Learning;
 
 /// <summary>Fits standardization and a regressor together on the same training rows.</summary>
 public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel>>,
-    IRowSubsetRegressor<FittedPipeline<TModel>> where TModel : IRegressionModel
+    IRowSubsetRegressor<FittedPipeline<TModel>>, IWeightCheck
+    where TModel : IRegressionModel
 {
     private readonly Standardizer _standardizer;
     private readonly IRegressor<TModel> _regressor;
@@ -29,7 +30,7 @@ public sealed class RegressionPipeline<TModel> : Regressor<FittedPipeline<TModel
         return new FittedPipeline<TModel>(transform, model);
     }
 
-    internal override object Last => _regressor is Regressor<TModel> estimator ? estimator.Last : _regressor;
+    object IWeightCheck.Step => _regressor;
 
     IRegressor<FittedPipeline<TModel>> IRowSubsetRegressor<FittedPipeline<TModel>>.ForRows(int sourceCount, int[] rows) =>
         _regressor is IRowSubsetRegressor<TModel> subset

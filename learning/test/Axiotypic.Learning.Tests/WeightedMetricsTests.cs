@@ -232,6 +232,78 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void AClassWithVeryLittleWeightStillHasItsOwnRecall()
+    {
+        // One of two positives outranks the negative. The other ties it. The positive weights sum to 2e-100.
+        var ranking = Metrics.Rank([1, 0, 1], [3, 2, 2], [1e-100, 1e300, 1e-100]);
+        Assert.Equal(2e-100, ranking.PositiveWeight);
+        Assert.Equal(0.75, ranking.AreaUnderRocCurve);
+        Assert.Equal(0.5, ranking.AveragePrecision);
+        Assert.Equal([new RocPoint(double.PositiveInfinity, 0, 0), new RocPoint(3, 0, 0.5), new RocPoint(2, 1, 1)],
+            ranking.GetRocCurve());
+        Assert.Equal([new PrecisionRecallPoint(3, 1, 0.5), new PrecisionRecallPoint(2, 0, 1)],
+            ranking.GetPrecisionRecallCurve());
+
+        var reversed = Metrics.Rank([0, 1, 0], [3, 2, 2], [1e-100, 1e300, 1e-100]);
+        Assert.Equal(0.25, reversed.AreaUnderRocCurve);
+        Assert.Equal(1, reversed.AveragePrecision);
+        Assert.Equal(new RocPoint(3, 0.5, 0), reversed.GetRocCurve()[1]);
+
+        // The precision is representable even though multiplying it by the scaled positive weight gives zero.
+        var tied = Metrics.Rank([1, 0], [2, 2], [1e-200, 1]);
+        Assert.Equal(1e-200, tied.AveragePrecision);
+        Assert.Equal(tied.AveragePrecision, tied.GetPrecisionRecallCurve()[0].Precision);
+    }
+
+    [Fact]
+    public void RankedSharesRetainLightRowsEvenWhenTheirWeightsWouldRoundToZero()
+    {
+        var ranking = Metrics.Rank([1, 0, 1], [3, 2, 2], [1e-100, 1e300, 1e-100]);
+        var first = ranking.Top(1);
+        Assert.Equal(1e-100, first.Weight);
+        Assert.Equal(1, first.Precision);
+        Assert.Equal(0.5, first.Recall);
+        Assert.Equal(first, ranking.TopWeight(1e-100));
+        Assert.Equal(0.75, ranking.Top(2).Recall);
+        Assert.Equal(0.75, ranking.TopShare(0.5).Recall);
+        Assert.Equal(1, ranking.TopShare(1).Recall);
+        var groups = ranking.Divide(2);
+        Assert.Equal(0.75, groups[0].Recall);
+        Assert.Equal(0.25, groups[1].Recall);
+    }
+
+    [Fact]
+    public void AShareAtATieBoundaryStillSelectsTheSameRowsWithAnExtremeWeight()
+    {
+        // Adding the smallest positive double to the last tie cannot change any rounded rate.
+        var usual = Metrics.Rank([1, 0, 1], [3, 2, 1], [1, 4, 5]);
+        var extreme = Metrics.Rank([1, 0, 1, 1], [3, 2, 1, 1], [1, 4, 5, double.Epsilon]);
+        Assert.Equal(usual.TopShare(0.1), extreme.TopShare(0.1));
+        Assert.Equal(usual.TopWeight(Math.BitDecrement(5)), extreme.TopWeight(Math.BitDecrement(5)));
+        Assert.Equal(usual.Divide(2)[0], extreme.Divide(2)[0]);
+        Assert.Equal(usual.Top(2), extreme.Top(2));
+        Assert.Equal(usual.AreaUnderRocCurve, extreme.AreaUnderRocCurve);
+        Assert.Equal(usual.AveragePrecision, extreme.AveragePrecision, 1e-15);
+        Assert.Throws<ArgumentOutOfRangeException>("weight", () => extreme.TopWeight(11));
+    }
+
+    [Fact]
+    public void OnlyAnAbsentClassHasAnUndefinedRateAtExtremeWeights()
+    {
+        var positive = Metrics.Rank([1, 1], [1, 2], [double.MaxValue, double.Epsilon]);
+        Assert.True(double.IsNaN(positive.AreaUnderRocCurve));
+        Assert.Equal(1, positive.AveragePrecision);
+        Assert.All(positive.GetRocCurve(), point => Assert.True(double.IsNaN(point.FalsePositiveRate)));
+        Assert.All(positive.GetPrecisionRecallCurve(), point => Assert.Equal(1, point.Precision));
+
+        var negative = Metrics.Rank([0, 0], [1, 2], [double.MaxValue, double.Epsilon]);
+        Assert.True(double.IsNaN(negative.AreaUnderRocCurve));
+        Assert.True(double.IsNaN(negative.AveragePrecision));
+        Assert.All(negative.GetRocCurve(), point => Assert.True(double.IsNaN(point.TruePositiveRate)));
+        Assert.All(negative.GetPrecisionRecallCurve(), point => Assert.Equal(0, point.Precision));
+    }
+
+    [Fact]
     public void ScoresThatNeedBothKindsOfRowAreNaNWithoutThem()
     {
         // Only a row with weight 0 has another label or another target.

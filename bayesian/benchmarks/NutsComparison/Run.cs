@@ -10,6 +10,7 @@
 #:include Comparison.cs
 #:include DiscountedAdam.cs
 #:include StepTrial.cs
+#:include StepStudy.cs
 #:include ScheduleTrial.cs
 #:include ProgressTrial.cs
 #:include RankTrial.cs
@@ -25,9 +26,9 @@ using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
 if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--progress"] or ["--rank"]
-    or ["--adam"] or ["--adam", "--paths"]))
+    or ["--adam"] or ["--adam", "--paths"] or ["--steps"] or ["--steps", _]))
 {
-    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --progress | --rank | --adam [--paths]]");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --progress | --rank | --adam [--paths] | --steps [new trace path]]");
     return 2;
 }
 
@@ -76,6 +77,8 @@ if (args is ["--progress"])
 Target[] targets = [Target.Funnel(true), Target.Funnel(false), Target.Gaussian(false), Target.Gaussian(true),
     Target.Radon(fixture)];
 var exitCode = 0;
+using var traces = args is ["--steps", var path]
+    ? new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write)) : null;
 foreach (var target in targets)
 {
     if (args is ["--rank"])
@@ -146,6 +149,56 @@ foreach (var target in targets)
                     }
 
                     Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, json));
+                }
+            }
+        }
+
+        continue;
+    }
+
+    if (args is ["--steps", ..])
+    {
+        foreach (var adam in new[] { false, true })
+        {
+            var optimizer = new StepTrial(adam, includePaths: false, StepProtocol.Final).Optimizer;
+            var warm = NutsSampler.SampleRecordedCore(target.Model, Fit.Options(27000), null, MassAdaptationMode.Position,
+                CancellationToken.None, optimizer);
+            if (!warm.Succeeded)
+            {
+                Console.Error.WriteLine($"{target.Name} primer (Adam={adam}) failed: {warm.Failure.GetBaseException().Message}");
+                exitCode = 1;
+            }
+        }
+
+        foreach (var warmup in new[] { 100, 500 })
+        {
+            for (ulong seed = 27001; seed <= 27004; seed++)
+            {
+                var first = seed % 2 == 0;
+                foreach (var adam in new[] { first, !first })
+                {
+                    var trial = new StepTrial(adam, traces is not null, StepProtocol.Final);
+                    var settings = Fit.Options(seed) with { Warmup = warmup };
+                    var fit = Fit.Measure(target, settings, MassAdaptationMode.Position, CancellationToken.None, trial);
+                    if (fit.Results is null)
+                    {
+                        exitCode = 1;
+                    }
+
+                    var optimizer = adam ? "Adam" : "Dual";
+                    var tuning = trial.Chains.Select(c => new
+                    {
+                        c.WarmupAcceptance,
+                        c.RetainedAcceptance,
+                        Segments = c.Segments.Select(s => new { s.Updates, Final = s.FinalEstimate, s.SettledAt }),
+                    });
+                    var row = new { Machine = machine, Optimizer = optimizer, Fit = fit, Tuning = tuning };
+                    Console.WriteLine(JsonSerializer.Serialize(row, json));
+                    if (traces is not null)
+                    {
+                        var paths = trial.Chains.Select(c => StepUpdate.Trace(c.Path!));
+                        traces.WriteLine(JsonSerializer.Serialize(new { fit.Model, seed, warmup, optimizer, Paths = paths }, json));
+                    }
                 }
             }
         }

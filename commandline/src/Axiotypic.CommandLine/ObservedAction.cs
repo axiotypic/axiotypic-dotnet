@@ -21,7 +21,28 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
     /// <remarks>
     /// It stays there, because runs can overlap. What it notes goes to the run, so it has no state of its own.
     /// </remarks>
-    public static void Observe(Command command)
+    public static void Observe(Command root)
+    {
+        // Subcommands can have more than one parent, and the graph can even contain a cycle.
+        var seen = new HashSet<Command>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<Command>();
+        pending.Push(root);
+        while (pending.TryPop(out var command))
+        {
+            if (!seen.Add(command))
+            {
+                continue;
+            }
+
+            ObserveActions(command);
+            foreach (var child in command.Subcommands)
+            {
+                pending.Push(child);
+            }
+        }
+    }
+
+    private static void ObserveActions(Command command)
     {
         if (IsNew(command.Action, out var own))
         {
@@ -42,11 +63,6 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
             {
                 directive.Action = new ObservedAction(directivesOwn);
             }
-        }
-
-        foreach (var subcommand in command.Subcommands)
-        {
-            Observe(subcommand);
         }
     }
 

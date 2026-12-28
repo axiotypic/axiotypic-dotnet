@@ -113,11 +113,7 @@ let run assignment label =
             bulk
             tail
 
-        if
-            fit.Divergences <> 0
-            || fit.MaximumDepthHits <> 0
-            || not (energy >= 0.3 && rHat <= 1.01 && bulk >= 400. && tail >= 400.)
-        then
+        if not (fit.CheckSampling().Passed) then
             printfn "unavailable | unavailable | unavailable | failed sampling check"
             None
         else
@@ -128,6 +124,14 @@ let run assignment label =
                 if name = "separate" then sprintf "%.5f" (fit["difference"].Summary().Mean) else "0 structural"
             let score = model.LogLikelihood(fit, "y").Loo()
             printfn "%s | %s | %.5f | %d" posterior expected score.Elpd score.WarningCount
+            if name = "common" then
+                // A precise mean for p can coexist with poor predictions of both spread and gap.
+                let rate = fit["p"].Summary()
+                let precision = if rate.MeetsMeanTolerance 0.002 then "met" else "unmet"
+                printfn
+                    "Common rate | sampling passed | mean MCSE %.6f | tolerance 0.002 %s"
+                    rate.MonteCarloStandardError
+                    precision
             let first = predictions.Intervals()[0]
             let pit = predictions.Pit(seed + 4UL)
             printfn

@@ -2140,6 +2140,48 @@ Run the simulation from the repository root.
 dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release --
 ```
 
+### Match a prediction to its transition
+
+Choose one scalar from `fit.Quantities` or the expected responses computed from that exact fit. Here `y` is
+the response in the [four-site example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Troubleshooting).
+Inspect all divergent transitions, then look up a draw by its zero-based chain and draw indices.
+
+```csharp
+var predictions = model.PredictExpectedResponse(fit);
+var first = predictions.Quantities.First(q => q.Variable.Name == "y");
+var trace = fit.Trace(first);
+foreach (var row in trace.Rows.Where(r => r.Diverged))
+{
+    Console.WriteLine($"{row.Chain} {row.Draw} {row.Value} {row.LogDensity} {row.LeapfrogSteps}");
+}
+var initial = trace[0, 0];
+var precise = first.Variable.Summary(first.Element).MeetsMeanTolerance(0.03);
+```
+
+```fsharp
+let predictions = model.PredictExpectedResponse fit
+let first = predictions.Quantities |> Seq.find (fun q -> q.Variable.Name = "y")
+let trace = fit.Trace first
+for row in trace.Rows |> Seq.filter _.Diverged do
+    printfn "%d %d %g %g %d" row.Chain row.Draw row.Value row.LogDensity row.LeapfrogSteps
+let initial = trace[0, 0]
+let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
+```
+
+`trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](#record-starts-and-tuning)
+separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
+The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
+
+`trace.Check` checks the whole fit and the chosen prediction. Its findings identify a chain or a quantity.
+Use the row's `Diverged` flag to locate a particular transition. Equal seeds, names and dimensions cannot
+establish identity. Select from the same fit object, even after `Keep` or a reload. Use the original fit
+before reweighting or importance selection. Simulated observations add noise to the expected response and
+are excluded. Expected responses for new groups still depend on their group seed.
+
+Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
+error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
+
 ### Inspect one quantity
 
 ```csharp
@@ -2407,6 +2449,52 @@ Both methods use the simulation weights and ignore zero-weight draws. A posterio
 twice, for fitting and for checking, so the model can look better calibrated than it is. Use
 [`LooPit`](#check-calibration-with-loo) to check held-out predictions. A [saved file](#save-and-reload-draws)
 omits the observations. Rebuild the model after a reload and verify the responses and row order yourself.
+
+### Read the calibration report
+
+Use `CheckCalibration` for a short report on the PIT values. Give it a seed independent of the simulations.
+
+```csharp
+var report = check.CheckCalibration(seed: 93);
+Console.WriteLine(report);
+foreach (var row in report.LeadingObservations)
+{
+    Console.WriteLine($"Position {row.Position}, PIT {row.Pit}, contribution {row.Contribution}");
+}
+```
+
+```fsharp
+let report = check.CheckCalibration(93UL)
+printfn "%O" report
+for row in report.LeadingObservations do
+    printfn "Position %d, PIT %g, contribution %g" row.Position row.Pit row.Contribution
+```
+
+The [PIT test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#pit-values)
+asks whether the percentiles spread evenly. `RejectsUniformity` means that `PValue` is below `Level`, by default 0.05.
+The approximate p-value cannot exceed 0.5. A larger p-value does not prove calibration. The report lists up to three
+positive contributions to the test statistic, largest first. Positions start at zero. Inspect these observations in
+context before drawing conclusions about them.
+
+When the test rejects, `Direction` describes a pattern only if both outer quarters of the PIT values support it.
+
+| PIT values below 0.25 | PIT values above 0.75 | Predictions look |
+| --- | --- | --- |
+| Too few | Too few | Too wide |
+| Too many | Too many | Too narrow |
+| Too many | Too few | Too high |
+| Too few | Too many | Too low |
+
+For each count, the reference is a binomial distribution with one trial per observation and probability 0.25.
+Each of the four one-sided comparisons uses a quarter of the chosen level. This is a guide to describing the pattern.
+If either count is inconclusive or the test does not reject, the direction is `Unclear`. Strong positive dependence
+between observations can cause false alarms.
+
+With `S` simulations, a raw share `s` can be zero or one by chance. The report tests `(S × s + u) / (S + 1)`, with
+one uniform draw `u` per observation. For counts the same draw also places the observation within the ties. The
+correction is exact for independent draws from the right continuous distribution and approximate for weighted or
+dependent draws. `Pit` still gives the original shares. With a posterior fit, use
+[leave-one-out predictions](#check-calibration-with-loo) to avoid checking the fit on the data that trained it.
 
 ### Check a statistic within and across groups
 
@@ -3506,6 +3594,24 @@ so its result can differ when a prediction equals the observation.
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
 narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
 the observed values. A refitted log score alone cannot correct a percentile.
+
+To check the PIT values together, pass the total number of simulated responses **per observation**. For continuous
+data, give a fresh seed for the [finite simulation correction](#read-the-calibration-report).
+
+```csharp
+var report = pit.CheckCalibration(fit.Chains * fit.Draws, seed: 38);
+Console.WriteLine(report);
+```
+
+```fsharp
+let report = pit.CheckCalibration(fit.Chains * fit.Draws, 38UL)
+printfn "%O" report
+```
+
+For counts, call `pit.CheckCalibration(fit.Chains * fit.Draws, uniforms)` with the same uniforms you passed to
+`LooPit`. The report preserves every row with a Pareto k warning in `ParetoWarnings`, including rows outside the
+leading three. Check these warnings even when the test does not reject. To repair a suspect percentile, use actual
+predictions for the omitted observation from the refitted model.
 
 [arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553
 

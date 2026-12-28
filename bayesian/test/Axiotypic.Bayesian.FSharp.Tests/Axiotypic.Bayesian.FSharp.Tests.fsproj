@@ -19,6 +19,7 @@
              Link="ReferenceValues/replication.csv" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="PosteriorExchangeTests.fs" />
     <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/weighted.json" Link="ReferenceValues/netmc/weighted.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json" Link="ReferenceValues/netmc/shifted.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

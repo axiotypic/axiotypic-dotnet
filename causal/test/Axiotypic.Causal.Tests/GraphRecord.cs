@@ -32,6 +32,19 @@ internal sealed record GraphRecord(IReadOnlyList<VariableRecord> Variables, IRea
         from second in Enumerable.Range(first + 1, Variables.Count - first - 1)
         select (first, second);
 
+    /// <summary>Enumerates all 1,024 graphs whose arrows follow the order A to E. The number encodes the arrows.</summary>
+    public static IEnumerable<(int Number, GraphRecord Graph)> FiveNodeGraphs()
+    {
+        VariableRecord[] variables = [.. "ABCDE".Select(name => new VariableRecord($"{name}", Latent: false))];
+        ArrowRecord[] arrows = [.. new GraphRecord(variables, []).Pairs
+            .Select(pair => new ArrowRecord(variables[pair.First].Name, variables[pair.Second].Name))];
+
+        foreach (var kept in Subsets((1 << arrows.Length) - 1))
+        {
+            yield return (kept, new GraphRecord(variables, [.. Members(kept).Select(i => arrows[i])]));
+        }
+    }
+
     public int IndexOf(string name)
     {
         for (var i = 0; i < Variables.Count; i++)

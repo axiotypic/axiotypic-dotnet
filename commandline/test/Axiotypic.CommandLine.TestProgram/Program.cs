@@ -114,6 +114,18 @@ var root = new RootCommand("Ends in many ways.")
 };
 root.Add(new Directive("stop") { Action = new StoppingAction(isTerminating: true) });
 
+if (args is ["cycle"])
+{
+    // Walking this graph recursively would overflow the stack. Keep it out of the test process.
+    var first = new Command("first");
+    var second = new Command("second") { first };
+    first.Add(second);
+    root.Add(first);
+    var cycle = new Command("cycle");
+    cycle.SetAction((_, _) => Task.FromResult(3));
+    root.Add(cycle);
+}
+
 var exitCode = await new CommandLineRunner(root)
 {
     ParseErrorExitCode = 64,

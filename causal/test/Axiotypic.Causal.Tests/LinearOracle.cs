@@ -66,6 +66,8 @@ internal sealed class LinearOracle
                 return;
             }
 
+            // A second visit before this calculation finishes means a cycle in the test data.
+            Assert.True(effects[variable][variable].IsZero, "The graph has a directed cycle.");
             effects[variable][variable] = 1;
 
             for (var arrow = 0; arrow < coefficients.Count; arrow++)

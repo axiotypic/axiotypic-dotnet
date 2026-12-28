@@ -38,7 +38,7 @@ public sealed class DagDiagram
         return new(layout, _labels, _trail);
     }
 
-    /// <summary>Returns a diagram with a single-line label in place of the variable's ID.</summary>
+    /// <summary>Returns a diagram with a new label. <see cref="Layout"/> checks that it can be set on one line.</summary>
     /// <exception cref="ArgumentException">The variable is foreign or the label is blank.</exception>
     public DagDiagram WithLabel(Variable variable, string label)
     {
@@ -48,11 +48,17 @@ public sealed class DagDiagram
     }
 
     /// <summary>Emphasizes one open trail with thicker arrows. Each arrow still points from cause to effect.</summary>
-    /// <exception cref="ArgumentException">An edge of the trail is absent from this graph.</exception>
+    /// <exception cref="ArgumentException">A variable or edge of the trail is absent from this graph.</exception>
     public DagDiagram Highlight(OpenTrail trail)
     {
         ArgumentNullException.ThrowIfNull(trail);
         var path = trail.Variables;
+        // Each successful edge check establishes membership for the next step.
+        if (!_layout.Graph.Variables.Contains(path[0]))
+        {
+            throw new ArgumentException("The trail starts outside this graph.", nameof(trail));
+        }
+
         for (int i = 1; i < path.Count; i++)
         {
             var previous = path[i - 1];

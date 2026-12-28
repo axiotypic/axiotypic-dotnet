@@ -203,17 +203,40 @@ public sealed class PredictiveCheck
     /// </remarks>
     /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
     public IReadOnlyList<double> Pit(ulong seed, CancellationToken cancellationToken = default)
+        => Array.AsReadOnly(CalculatePit(seed, correct: false, cancellationToken));
+
+    /// <summary>Tests whether the predictive PIT values spread evenly across observations.</summary>
+    /// <param name="seed">Seed for the finite simulation correction and, for counts, randomization within ties.</param>
+    /// <param name="level">The significance level, strictly between 0 and 0.5.</param>
+    /// <param name="cancellationToken">Cancels the calculation between observations.</param>
+    /// <remarks>
+    /// Corrects each simulated share for the number of draws. The correction is approximate for weighted or dependent
+    /// draws. A posterior check reuses the training data. Use leave-one-out predictions to check held-out observations.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 0.5).</exception>
+    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
+    public CalibrationReport CheckCalibration(ulong seed, double level = 0.05, CancellationToken cancellationToken = default)
+    {
+        CalibrationReport.CheckLevel(level);
+        var corrected = CalculatePit(seed, correct: true, cancellationToken);
+        return new CalibrationReport(corrected, level, reusesData: !IsSupplied && Source is not PriorDraws);
+    }
+
+    private double[] CalculatePit(ulong seed, bool correct, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var response = Response;
         var result = new double[_observed.Length];
         // A root stream stays separate from the model's child streams even with the same seed.
-        var uniforms = IsDiscrete ? new Philox(seed) : null;
+        var discrete = IsDiscrete;
+        var uniforms = discrete || correct ? new Philox(seed) : null;
+        var draws = checked(Simulations.Chains * Simulations.Draws);
         for (var i = 0; i < result.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var observed = _observed[i];
-            if (uniforms is null)
+            var uniform = uniforms?.NextDouble() ?? 0;
+            if (!discrete)
             {
                 result[i] = response.Probability(x => x <= observed, i);
             }
@@ -221,11 +244,16 @@ public sealed class PredictiveCheck
             {
                 var below = response.Probability(x => x < observed, i);
                 var tied = response.Probability(x => x == observed, i);
-                result[i] = Math.Min(1, below + uniforms.NextDouble() * tied);
+                result[i] = Math.Min(1, below + uniform * tied);
+            }
+
+            if (correct)
+            {
+                result[i] = CalibrationReport.Correct(result[i], draws, uniform);
             }
         }
 
-        return Array.AsReadOnly(result);
+        return result;
     }
 
     /// <summary>Applies one statistic within each group, keeping the joint draw indices.</summary>

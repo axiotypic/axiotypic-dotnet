@@ -16,7 +16,7 @@ public interface IProcessRunner
 
     /// <summary>Runs a program and reads what it writes as lines.</summary>
     /// <param name="command">What to run, and how.</param>
-    /// <param name="cancellationToken">Stops the program and everything that it started.</param>
+    /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code and the lines. A nonzero exit code is a result, not an exception.</returns>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>
     /// <exception cref="ProcessStartException">The program is there, but could not be started.</exception>
@@ -32,7 +32,7 @@ public interface IProcessRunner
     /// <summary>Runs a program and reads what it writes as bytes.</summary>
     /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
     /// <see cref="ProcessCommand.Redact"/>, which work on lines.</param>
-    /// <param name="cancellationToken">Stops the program and everything that it started.</param>
+    /// <param name="cancellationToken">Requests a stop of the program and its descendants. See <see cref="ProcessResult.IsStopIncomplete"/>.</param>
     /// <returns>The exit code and the bytes.</returns>
     /// <inheritdoc cref="RunAsync" path="/exception"/>
     /// <exception cref="ArgumentException"><paramref name="command"/> has a function that works on lines.</exception>
@@ -41,7 +41,7 @@ public interface IProcessRunner
     /// <summary>Runs a program that writes straight to the terminal, or to wherever this program's own output goes.</summary>
     /// <param name="command">What to run, and how. It cannot have an <see cref="ProcessCommand.OnLine"/> or a
     /// <see cref="ProcessCommand.Redact"/>, because nothing reads the output.</param>
-    /// <param name="cancellationToken">Stops the program and what it started. On Linux and macOS, it does not reach a program
+    /// <param name="cancellationToken">Requests a stop of the program and its descendants. On Linux and macOS, it cannot reach a program
     /// whose parent has ended.</param>
     /// <returns>The exit code.</returns>
     /// <exception cref="ProgramNotFoundException">There is no such program.</exception>

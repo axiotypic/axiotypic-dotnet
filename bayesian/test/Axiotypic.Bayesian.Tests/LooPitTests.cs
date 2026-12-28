@@ -35,13 +35,14 @@ public sealed class LooPitTests
         var predictions = Enumerable.Range(0, terms.Length).Select(i => (double)((124 - i) % 7)).ToArray();
         var likelihood = PointwiseLogLikelihood.FromValues(Fit(125), "y", LikelihoodKind.Density,
             new ReadOnlyTensorSpan<double>(terms, [1, 125, 1]), [2]);
-        var pit = Assert.Single(likelihood.LooPit(new ReadOnlyTensorSpan<double>(predictions, [1, 125, 1]),
-            cancellationToken: token));
+        var values = likelihood.LooPit(new ReadOnlyTensorSpan<double>(predictions, [1, 125, 1]), cancellationToken: token);
+        var pit = Assert.Single(values);
         Assert.Equal(0, pit.Unit);
         Assert.Equal(reference.Number("looPit"), pit.Value, 5e-11);
         Assert.Equal(reference.Number("paretoK"), pit.ParetoK, 5e-11);
         Assert.Equal(likelihood.Loo(token).Pointwise[0].ParetoK, pit.ParetoK);
         Assert.True(pit.HasWarning);
+        Assert.Equal(pit, Assert.Single(values.CheckCalibration(125, 685UL).ParetoWarnings));
     }
 
     [Fact]
