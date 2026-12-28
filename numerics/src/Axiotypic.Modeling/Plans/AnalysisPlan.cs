@@ -25,7 +25,7 @@ public sealed class AnalysisPlan
     private readonly ImmutableArray<MethodSpec> _methods;
 
     private AnalysisPlan(string id, RegressionFormula formula, PlanFormula description, ImmutableSortedDictionary<string, string> units,
-        SampleRule? sample, ImmutableArray<Estimand> estimands, ImmutableArray<MethodSpec> methods)
+        SampleRule? sample, ImmutableArray<Estimand> estimands, ImmutableArray<MethodSpec> methods, PopulationTarget? population = null)
     {
         Id = id;
         Formula = formula;
@@ -34,6 +34,7 @@ public sealed class AnalysisPlan
         _units = units;
         _estimands = estimands;
         _methods = methods;
+        Population = population;
     }
 
     /// <summary>Gets the name of the plan. Give a changed plan a new name.</summary>
@@ -53,6 +54,9 @@ public sealed class AnalysisPlan
 
     /// <summary>Gets the methods in the order in which they were added.</summary>
     public IReadOnlyList<MethodSpec> Methods => _methods;
+
+    /// <summary>Gets the reference population, or null if the plan has none.</summary>
+    public PopulationTarget? Population { get; }
 
     internal PlanFormula Description { get; }
 
@@ -93,7 +97,7 @@ public sealed class AnalysisPlan
 
         return _units.ContainsKey(column)
             ? throw new ArgumentException($"The input {PlanText.Show(column)} has a unit already.", nameof(column))
-            : new AnalysisPlan(Id, Formula, Description, _units.Add(column, unit), Sample, _estimands, _methods);
+            : new AnalysisPlan(Id, Formula, Description, _units.Add(column, unit), Sample, _estimands, _methods, Population);
     }
 
     /// <summary>Copies the plan with the rule for what each study must supply.</summary>
@@ -125,7 +129,7 @@ public sealed class AnalysisPlan
 
         return rule.TrialsColumn is { } trials && trials != Description.Response.Trials.Name
             ? throw new ArgumentException($"The formula does not read its trials from {PlanText.Show(trials)}.", nameof(rule))
-            : new AnalysisPlan(Id, Formula, Description, _units, rule, _estimands, _methods);
+            : new AnalysisPlan(Id, Formula, Description, _units, rule, _estimands, _methods, Population);
     }
 
     /// <summary>Copies the plan with one more quantity to estimate.</summary>
@@ -139,41 +143,65 @@ public sealed class AnalysisPlan
 
     /// <summary>Copies the plan with estimands that <see cref="CheckEstimand"/> accepted.</summary>
     internal AnalysisPlan WithChecked(Estimand[] quantities) =>
-        new(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities), _methods);
+        new(Id, Formula, Description, _units, Sample, _estimands.AddRange(quantities), _methods, Population);
 
     /// <summary>Checks an estimand and returns it.</summary>
     /// <param name="quantity">The estimand.</param>
     /// <param name="isNew">Whether its name is new. A file can have many estimands, so its reader keeps a set of the names.</param>
     internal Estimand CheckEstimand(Estimand quantity, bool isNew)
     {
-        if (!isNew)
+        if (!isNew || Population?.Id == quantity.Id)
         {
             throw new ArgumentException($"The plan has an estimand {PlanText.Show(quantity.Id)} already.", nameof(quantity));
         }
 
-        CheckProfile(quantity.First, "first");
-        CheckProfile(quantity.Second, "second");
+        CheckProfile(quantity.First, "first", quantity.Id, nameof(quantity));
+        CheckProfile(quantity.Second, "second", quantity.Id, nameof(quantity));
         return quantity.First.Matches(quantity.Second)
             ? throw new ArgumentException($"The two profiles of {PlanText.Show(quantity.Id)} are the same.", nameof(quantity))
             : quantity;
+    }
 
-        void CheckProfile(Profile profile, string position)
+    /// <summary>Copies the plan with one population quantity to predict.</summary>
+    /// <exception cref="ArgumentException">The name is in use or a profile does not match the formula.</exception>
+    /// <exception cref="InvalidOperationException">The plan has a population already.</exception>
+    public AnalysisPlan WithPopulation(PopulationTarget population)
+    {
+        ArgumentNullException.ThrowIfNull(population);
+        if (Population is not null)
         {
-            foreach (var input in Description.Inputs)
-            {
-                var problem = profile.Find(input.Name) is { } value ? input.FindProblem(value) : "needs a value";
-                if (problem is not null)
-                {
-                    throw new ArgumentException($"The input {PlanText.Show(input.Name)} {problem} in the {position} profile of {PlanText.Show(quantity.Id)}.",
-                        nameof(quantity));
-                }
-            }
+            throw new InvalidOperationException("The plan has a population already.");
+        }
 
-            if (profile.Names.FirstOrDefault(name => Description.Find(name) is null) is { } extra)
+        if (_estimands.Any(estimand => estimand.Id == population.Id))
+        {
+            throw new ArgumentException($"The plan has an estimand {PlanText.Show(population.Id)} already.", nameof(population));
+        }
+
+        foreach (var cell in population.Cells)
+        {
+            CheckProfile(cell.Profile, "population", population.Id, nameof(population));
+        }
+
+        return new AnalysisPlan(Id, Formula, Description, _units, Sample, _estimands, _methods, population);
+    }
+
+    private void CheckProfile(Profile profile, string position, string id, string parameter)
+    {
+        foreach (var input in Description.Inputs)
+        {
+            var problem = profile.Find(input.Name) is { } value ? input.FindProblem(value) : "needs a value";
+            if (problem is not null)
             {
-                throw new ArgumentException($"The formula has no input {PlanText.Show(extra)}, which the {position} profile of {PlanText.Show(quantity.Id)} has.",
-                    nameof(quantity));
+                throw new ArgumentException($"The input {PlanText.Show(input.Name)} {problem} in the {position} profile of {PlanText.Show(id)}.",
+                    parameter);
             }
+        }
+
+        if (profile.Names.FirstOrDefault(name => Description.Find(name) is null) is { } extra)
+        {
+            throw new ArgumentException($"The formula has no input {PlanText.Show(extra)}, which the {position} profile of {PlanText.Show(id)} has.",
+                parameter);
         }
     }
 
@@ -189,7 +217,7 @@ public sealed class AnalysisPlan
 
     /// <summary>Copies the plan with methods that <see cref="CheckMethod"/> accepted.</summary>
     internal AnalysisPlan WithChecked(MethodSpec[] methods) =>
-        new(Id, Formula, Description, _units, Sample, _estimands, _methods.AddRange(methods));
+        new(Id, Formula, Description, _units, Sample, _estimands, _methods.AddRange(methods), Population);
 
     /// <summary>Checks a method and returns it.</summary>
     /// <param name="method">The method.</param>

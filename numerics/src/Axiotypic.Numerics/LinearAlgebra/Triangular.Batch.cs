@@ -143,7 +143,7 @@ public static partial class Triangular
                 for (var j = start; j < end; j++)
                 {
                     var entry = DenseMatrix.Read(transpose ? matrix[j, i] : matrix[i, j], nameof(matrix));
-                    TensorPrimitives.FusedMultiplyAdd(panel.Slice(j * width, width), -entry, sums, sums);
+                    PinnedPrimitives.FusedMultiplyAdd(panel.Slice(j * width, width), -entry, sums, sums);
                 }
             }
 
@@ -179,7 +179,7 @@ public static partial class Triangular
         {
             for (var j = 0; j < entries.Length; j++)
             {
-                TensorPrimitives.FusedMultiplyAdd(rows.Slice(j * width, width), -entries[j], sums, sums);
+                PinnedPrimitives.FusedMultiplyAdd(rows.Slice(j * width, width), -entries[j], sums, sums);
             }
 
             return;

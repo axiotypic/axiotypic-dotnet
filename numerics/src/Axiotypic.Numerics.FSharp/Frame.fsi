@@ -102,3 +102,48 @@ module Frame =
 
     /// Return the keys followed by one result column per summary.
     val summarize: summaries: GroupSummary list -> groups: FrameGroups -> ReadOnlyDataFrame
+
+    /// Append the second frame in the first frame's column order. Match names, types and metadata.
+    val appendRows: second: IReadOnlyDataFrame -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Check present key uniqueness and limit the row count before copying matching rows. Missing keys never match.
+    val join:
+        kind: JoinKind ->
+        relationship: JoinRelationship ->
+        maxRows: int ->
+        leftKey: ColumnRef<'T> ->
+        rightKey: ColumnRef<'T> ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            ReadOnlyDataFrame
+            when 'T :> IEquatable<'T>
+
+    /// Also return both input positions. An unmatched right row has position -1.
+    val joinWithPositions:
+        kind: JoinKind ->
+        relationship: JoinRelationship ->
+        maxRows: int ->
+        leftKey: ColumnRef<'T> ->
+        rightKey: ColumnRef<'T> ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            FrameJoin
+            when 'T :> IEquatable<'T>
+
+    /// Stack the selected columns in row order, then selection order, and repeat all other columns.
+    val pivotLonger:
+        namesTo: string ->
+        valuesTo: string ->
+        columns: ColumnRef<'T> list ->
+        frame: IReadOnlyDataFrame ->
+            ReadOnlyDataFrame
+            when 'T :> IEquatable<'T>
+
+    /// Spread distinct names into columns. Count identifiers in the width limit. Repeated cells fail.
+    val pivotWider:
+        namesFrom: ColumnRef<string> ->
+        valuesFrom: ColumnRef<'T> ->
+        maxColumns: int ->
+        frame: IReadOnlyDataFrame ->
+            ReadOnlyDataFrame
+            when 'T :> IEquatable<'T>

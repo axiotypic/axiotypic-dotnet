@@ -69,7 +69,7 @@ internal sealed partial class MixedDesign
             for (var k = 0; k < p; k++)
             {
                 var projected = population.Projected(k);
-                TensorPrimitives.MultiplyAdd(projected[..Dimension], projected[j], column, column);
+                PinnedPrimitives.MultiplyAdd(projected[..Dimension], projected[j], column, column);
                 h[j * p + k] = projected[j];
             }
 
@@ -128,9 +128,9 @@ internal sealed partial class MixedDesign
             AddProduct(along, coordinate, effects, transpose: true);
             var modes = projected.AsSpan(0, Dimension);
             var residuals = projected.AsSpan(Dimension);
-            TensorPrimitives.Add(modes, effects, modes);
+            PinnedPrimitives.Add(modes, effects, modes);
             factor.Solve(effects, effects);
-            TensorPrimitives.Subtract(modes, effects, modes);
+            PinnedPrimitives.Subtract(modes, effects, modes);
             for (var i = 0; i < residuals.Length; i++)
             {
                 residuals[i] += Multiply(i, effects);
@@ -138,8 +138,8 @@ internal sealed partial class MixedDesign
 
             for (var k = 0; k < p; k++)
             {
-                var dot = TensorPrimitives.Dot(population.Projected(k), projected);
-                TensorPrimitives.MultiplyAdd(population.Projected(k), -dot, projected, projected);
+                var dot = PinnedPrimitives.Dot(population.Projected(k), projected);
+                PinnedPrimitives.MultiplyAdd(population.Projected(k), -dot, projected, projected);
                 h[j * p + k] = dot;
             }
 

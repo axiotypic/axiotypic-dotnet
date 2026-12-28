@@ -66,16 +66,16 @@ public static partial class DataFrameExtensions
         return Replace(frame, index, position, expression.Evaluate(index));
     }
 
-    private static FrameColumnIndex IndexColumns(IReadOnlyDataFrame frame)
+    private static FrameColumnIndex IndexColumns(IReadOnlyDataFrame frame, string parameterName = "frame")
     {
-        ArgumentNullException.ThrowIfNull(frame);
-        var index = new FrameColumnIndex(frame);
+        ArgumentNullException.ThrowIfNull(frame, parameterName);
+        var index = new FrameColumnIndex(frame, parameterName);
         for (var i = 0; i < index.Count; i++)
         {
             var series = index[i].Series;
             if (!Series.OperationsFor(series).Accepts(series))
             {
-                throw new ArgumentException($"Column {i} does not expose its declared element type {series.ItemType}.", nameof(frame));
+                throw new ArgumentException($"Column {i} does not expose its declared element type {series.ItemType}.", parameterName);
             }
         }
 

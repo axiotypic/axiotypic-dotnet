@@ -231,9 +231,9 @@ public abstract class Kernel
     // normal or zero. Multiplying them by 2^512 and back is then exact.
     private static bool TryDotScaled(ScaledLinearSolution weights, Span<double> row, out double product)
     {
-        TensorPrimitives.Multiply(row, Math.ScaleB(1, CompensatedSum.ScaledPower), row);
+        PinnedPrimitives.Multiply(row, Math.ScaleB(1, CompensatedSum.ScaledPower), row);
         var succeeded = weights.TryDotFast(row, 1, out product);
-        TensorPrimitives.Multiply(row, Math.ScaleB(1, -CompensatedSum.ScaledPower), row);
+        PinnedPrimitives.Multiply(row, Math.ScaleB(1, -CompensatedSum.ScaledPower), row);
         product = Math.ScaleB(product, -CompensatedSum.ScaledPower);
         return succeeded;
     }

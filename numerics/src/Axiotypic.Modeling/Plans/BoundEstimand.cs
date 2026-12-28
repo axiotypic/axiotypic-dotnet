@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling.Plans;
 
@@ -29,7 +29,7 @@ public sealed class BoundEstimand
     /// A center or a divisor that the plan learns from each study changes the weights. The same prior on the coefficients is
     /// then another prior on the estimand, and this value shows by how much. An estimate that uses no prior does not change.
     /// </remarks>
-    public double UnitPriorVariance => TensorPrimitives.SumOfSquares(Contrast.RowSpan(0));
+    public double UnitPriorVariance => PinnedPrimitives.SumOfSquares(Contrast.RowSpan(0));
 
     /// <summary>Gets what the study observed near the first profile.</summary>
     public ProfileSupport First { get; }

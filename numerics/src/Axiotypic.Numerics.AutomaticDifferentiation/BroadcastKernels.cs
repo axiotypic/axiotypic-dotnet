@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.AutomaticDifferentiation;
 
@@ -46,11 +45,11 @@ internal static class BroadcastKernels
             }
             else if (product)
             {
-                TensorPrimitives.Multiply(left.Slice(a, width), right.Slice(b, width), result);
+                PinnedPrimitives.Multiply(left.Slice(a, width), right.Slice(b, width), result);
             }
             else
             {
-                TensorPrimitives.Add(left.Slice(a, width), right.Slice(b, width), result);
+                PinnedPrimitives.Add(left.Slice(a, width), right.Slice(b, width), result);
             }
         }
     }
@@ -88,19 +87,19 @@ internal static class BroadcastKernels
             else if (operandColumn == 0)
             {
                 gradient[a] += factorColumn == 0
-                    ? TensorPrimitives.Sum(d) * factor[b]
-                    : TensorPrimitives.Dot(d, factor.Slice(b, width));
+                    ? PinnedPrimitives.Sum(d) * factor[b]
+                    : PinnedPrimitives.Dot(d, factor.Slice(b, width));
             }
             else
             {
                 var target = gradient.Slice(a, width);
                 if (factorColumn == 0)
                 {
-                    TensorPrimitives.MultiplyAdd(d, factor[b], target, target);
+                    PinnedPrimitives.MultiplyAdd(d, factor[b], target, target);
                 }
                 else
                 {
-                    TensorPrimitives.MultiplyAdd(d, factor.Slice(b, width), target, target);
+                    PinnedPrimitives.MultiplyAdd(d, factor.Slice(b, width), target, target);
                 }
             }
         }
@@ -111,11 +110,11 @@ internal static class BroadcastKernels
     {
         if (product)
         {
-            TensorPrimitives.Multiply(values, repeated, destination);
+            PinnedPrimitives.Multiply(values, repeated, destination);
         }
         else
         {
-            TensorPrimitives.Add(values, repeated, destination);
+            PinnedPrimitives.Add(values, repeated, destination);
         }
     }
 

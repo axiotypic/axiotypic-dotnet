@@ -10,6 +10,7 @@
     <Compile Include="FrameBindingTests.fs" />
     <Compile Include="FrameOperationsTests.fs" />
     <Compile Include="FrameGroupingTests.fs" />
+    <Compile Include="FrameCombineTests.fs" />
     <Compile Include="NaDecimalSeriesTests.fs" />
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />

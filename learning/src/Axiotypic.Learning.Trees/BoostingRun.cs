@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning.Trees;
@@ -68,7 +69,7 @@ internal sealed class BoostingRun
         _cancellationToken.ThrowIfCancellationRequested();
         SampleRows();
         var candidates = SampleColumns();
-        TensorPrimitives.Subtract(_targets, _predictions, _errors);
+        PinnedPrimitives.Subtract(_targets, _predictions, _errors);
         if (!TensorPrimitives.IsFiniteAll<double>(_errors))
         {
             throw new OverflowException("The targets are so far apart that an error is outside the finite double range.");

@@ -217,13 +217,13 @@ public sealed partial class GaussianFit
                     if (scaled[j].Value != 0)
                     {
                         correction += new Scaled(scaled[j].Value * step[j], scaled[j].Exponent).Restore();
-                        TensorPrimitives.MultiplyAdd(slopes.Factor.Span.Slice(j * p, p), scaled[j].Value, combined, combined);
+                        PinnedPrimitives.MultiplyAdd(slopes.Factor.Span.Slice(j * p, p), scaled[j].Value, combined, combined);
                         isLarge |= scaled[j].Exponent != 0;
                     }
                 }
 
                 // A weight can be outside the range of a double although its product with the factor is not.
-                if (isLarge || !double.IsFinite(TensorPrimitives.Sum(combined)))
+                if (isLarge || !double.IsFinite(PinnedPrimitives.Sum(combined)))
                 {
                     MultipleLinearRegressionResult.ApplyCovarianceFactor(weights, combined, slopes.Factor.Span, model.Origins,
                         model.Exponents, Sigma, model.HasIntercept);
@@ -360,12 +360,12 @@ public sealed partial class GaussianFit
         var projected = new double[p];
         for (var j = 0; j < p; j++)
         {
-            TensorPrimitives.MultiplyAdd(factor.Slice(j * p, p), gradient[j], projected, projected);
+            PinnedPrimitives.MultiplyAdd(factor.Slice(j * p, p), gradient[j], projected, projected);
         }
 
         for (var j = 0; j < p; j++)
         {
-            step[j] = TensorPrimitives.Dot(factor.Slice(j * p, p), projected);
+            step[j] = PinnedPrimitives.Dot(factor.Slice(j * p, p), projected);
         }
 
         return step;
@@ -397,7 +397,7 @@ public sealed partial class GaussianFit
             if (State.Slopes is { } slopes)
             {
                 GetRowOfQ(i, row, slopes);
-                leverage = TensorPrimitives.Dot<double>(row, row);
+                leverage = PinnedPrimitives.Dot<double>(row, row);
             }
 
             sizes[i] = Math.Max(0, 1 - leverage) * (GetSize(responses[i]) + (offsets.IsEmpty ? 0 : GetSize(offsets[i])));
@@ -436,7 +436,7 @@ public sealed partial class GaussianFit
             var combined = new double[p];
             for (var j = 0; j < p; j++)
             {
-                combined[j] = TensorPrimitives.Dot(slopes.Factor.Span.Slice(j * p, p), factor);
+                combined[j] = PinnedPrimitives.Dot(slopes.Factor.Span.Slice(j * p, p), factor);
             }
 
             for (var i = 0; i < responses.Length; i++)
@@ -548,20 +548,20 @@ public sealed partial class GaussianFit
         for (var i = 0; i < scores.Length; i++)
         {
             var row = rows.Slice(i * p, p);
-            TensorPrimitives.MultiplyAdd(row, scores[i], remaining, remaining);
+            PinnedPrimitives.MultiplyAdd(row, scores[i], remaining, remaining);
             Array.Clear(corrected);
             for (var j = 0; j < p; j++)
             {
-                TensorPrimitives.MultiplyAdd(inverse.AsSpan(j * p, p), row[j], corrected, corrected);
+                PinnedPrimitives.MultiplyAdd(inverse.AsSpan(j * p, p), row[j], corrected, corrected);
             }
 
-            leverage[i] = TensorPrimitives.Dot<double>(row, corrected);
+            leverage[i] = PinnedPrimitives.Dot<double>(row, corrected);
             corrected.CopyTo(row);
         }
 
         for (var i = 0; i < scores.Length; i++)
         {
-            scores[i] -= TensorPrimitives.Dot<double>(rows.Slice(i * p, p), remaining);
+            scores[i] -= PinnedPrimitives.Dot<double>(rows.Slice(i * p, p), remaining);
         }
     }
 
@@ -617,7 +617,7 @@ public sealed partial class GaussianFit
         var (sigma, exponent) = Sigma;
         if (index > 0 || !model.HasIntercept)
         {
-            TensorPrimitives.Multiply(factor.Slice(index * p, p), sigma, row);
+            PinnedPrimitives.Multiply(factor.Slice(index * p, p), sigma, row);
         }
         else
         {

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
@@ -93,6 +94,13 @@ public static partial class Validation
             (i, run) => candidates[i].Fit(all, targets, run, cancellationToken), cancellationToken);
     }
 
+    // Array.AsReadOnly exposes the training array through ICollection.SyncRoot. The builder must not be able
+    // to substitute a held-out row before the inner fits or the outer refit.
+    private static TSplit BuildInnerSplit<TSplit>(Func<IReadOnlyList<int>, TSplit> builder, int[] training)
+        where TSplit : class =>
+        builder(ImmutableCollectionsMarshal.AsImmutableArray(training))
+            ?? throw new InvalidOperationException("The inner split builder returned null.");
+
     // The candidates of one search, on data that are already checked. Every kind of plan follows the same rules here.
     private sealed class PlanSearch<TModel>(Scoring scoring, double[] targets, LabelRule? rule,
         FoldFit<TModel>[] fits, Func<int, FitOptions, TModel> refit, CancellationToken cancellationToken)
@@ -142,8 +150,7 @@ public static partial class Validation
                 try
                 {
                     var settings = fitOptions with { Seed = InnerSeed(run.Seed.Value, fold) };
-                    var split = innerSplit(Array.AsReadOnly(training))
-                        ?? throw new InvalidOperationException("The inner split builder returned null.");
+                    var split = BuildInnerSplit(innerSplit, training);
                     cancellationToken.ThrowIfCancellationRequested();
                     var inner = AssignFolds(split, training.Length, settings.Seed.Value, nameof(innerSplit));
                     var local = scoring.ForRows(training);
@@ -244,8 +251,7 @@ public static partial class Validation
                 {
                     var seed = InnerSeed(settings.Seed!.Value, fold);
                     var local = settings with { Seed = seed };
-                    var split = innerSplit(Array.AsReadOnly(training))
-                        ?? throw new InvalidOperationException("The inner split builder returned null.");
+                    var split = BuildInnerSplit(innerSplit, training);
                     cancellationToken.ThrowIfCancellationRequested();
                     var inner = new RepeatedRun(scoring.ForRows(training), y, split, local, rule,
                         nameof(innerSplit), cancellationToken);

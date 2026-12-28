@@ -172,18 +172,18 @@ internal sealed class LogisticSolver
 
     // L-BFGS stops when no element of the gradient is larger than this. The bound is then within the tolerance.
     private double GradientTolerance(double tolerance) =>
-        4 * tolerance * Math.Sqrt(_weights.Total) / TensorPrimitives.Norm<double>(_design.BoundFactors);
+        4 * tolerance * Math.Sqrt(_weights.Total) / PinnedPrimitives.Norm<double>(_design.BoundFactors);
 
     // How much the loss is above that of the base point, and its gradient there. Once the steps are small, the difference
     // of two losses would only be rounding error, and the line search would fail. This keeps the digits of a small one.
     private double Evaluate(ReadOnlySpan<double> point, Span<double> gradient)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        TensorPrimitives.Subtract(point, _base, _step);
+        PinnedPrimitives.Subtract(point, _base, _step);
         _design.Multiply(_step.AsSpan(0, _columns), _moves);
-        TensorPrimitives.Add(_moves, _step[^1] * _interceptFactor, _moves);
-        TensorPrimitives.MultiplyAdd(_moves, _signs, _signedBase, _scratch);
-        TensorPrimitives.Multiply(_moves, _signs, _moves);
+        PinnedPrimitives.Add(_moves, _step[^1] * _interceptFactor, _moves);
+        PinnedPrimitives.MultiplyAdd(_moves, _signs, _signedBase, _scratch);
+        PinnedPrimitives.Multiply(_moves, _signs, _moves);
 
         // After a step that is far too long, the change is not a finite number, and the line search tries a shorter one.
         var change = LogisticLoss.Change(_signedBase, _moves, _weights.Values);
@@ -195,10 +195,10 @@ internal sealed class LogisticSolver
         WriteResiduals(_scratch);
         if (_weights.Values.Length != 0)
         {
-            TensorPrimitives.Multiply(_residuals, _weights.Values, _residuals);
+            PinnedPrimitives.Multiply(_residuals, _weights.Values, _residuals);
         }
 
-        gradient[^1] = _interceptFactor * TensorPrimitives.Sum<double>(_residuals);
+        gradient[^1] = _interceptFactor * PinnedPrimitives.Sum<double>(_residuals);
         WriteSlopeGradient(point[..^1], gradient[..^1]);
         return change;
     }
@@ -208,7 +208,7 @@ internal sealed class LogisticSolver
     private void WriteResiduals(ReadOnlySpan<double> signedLogOdds)
     {
         ExponentialKernels.Sigmoid(signedLogOdds, _residuals);
-        TensorPrimitives.Multiply(_residuals, _signs, _residuals);
+        PinnedPrimitives.Multiply(_residuals, _signs, _residuals);
     }
 
     // Moves the intercept to its best value for these slopes, and makes the result the base point. Returns the error bound.
@@ -225,8 +225,8 @@ internal sealed class LogisticSolver
         var intercept = Math.Clamp(point[^1] * _interceptFactor, lower, upper);
         while (true)
         {
-            TensorPrimitives.Add(_moves, intercept, _signedBase);
-            TensorPrimitives.Multiply(_signedBase, _signs, _signedBase);
+            PinnedPrimitives.Add(_moves, intercept, _signedBase);
+            PinnedPrimitives.Multiply(_signedBase, _signs, _signedBase);
             WriteResiduals(_signedBase);
             var curvature = WeightResidualsAndGetCurvature();
             var excess = Stats.SumChecked<double>(_residuals, SummationCompensation.KahanBabushkaNeumaier);
@@ -278,7 +278,7 @@ internal sealed class LogisticSolver
     {
         if (_weights.Values.Length == 0)
         {
-            return TensorPrimitives.SumOfMagnitudes<double>(_residuals) - TensorPrimitives.SumOfSquares<double>(_residuals);
+            return PinnedPrimitives.SumOfMagnitudes<double>(_residuals) - PinnedPrimitives.SumOfSquares<double>(_residuals);
         }
 
         var curvature = 0.0;
@@ -296,6 +296,6 @@ internal sealed class LogisticSolver
     private void WriteSlopeGradient(ReadOnlySpan<double> slopes, Span<double> gradient)
     {
         _design.MultiplyTransposed(_residuals, gradient);
-        TensorPrimitives.MultiplyAdd(slopes, _design.Penalties, gradient, gradient);
+        PinnedPrimitives.MultiplyAdd(slopes, _design.Penalties, gradient, gradient);
     }
 }

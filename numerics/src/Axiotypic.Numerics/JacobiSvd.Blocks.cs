@@ -84,7 +84,7 @@ internal static partial class JacobiSvd
             for (var j = 0; j < count; j++)
             {
                 var column = small.Slice(j * count, count);
-                TensorPrimitives.Multiply(column, norms[j].Value, column);
+                PinnedPrimitives.Multiply(column, norms[j].Value, column);
                 smallNorms[j] = Measure(column, norms[j].Exponent);
             }
 
@@ -263,7 +263,7 @@ internal static partial class JacobiSvd
                 if (!double.IsNegativeInfinity(remaining[j]))
                 {
                     var column = factor.Slice(j * count, k + 1);
-                    var entry = (row[j] - TensorPrimitives.Dot<double>(known, column[..k])) / root;
+                    var entry = (row[j] - PinnedPrimitives.Dot<double>(known, column[..k])) / root;
                     column[k] = entry;
                     remaining[j] -= entry * entry;
                 }

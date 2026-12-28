@@ -3,7 +3,6 @@
 
 using System.Buffers;
 using System.Numerics;
-using System.Numerics.Tensors;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics;
@@ -297,7 +296,7 @@ public static partial class Stats
             }
 
             AddDistances(block, values[(start + size)..], after);
-            TensorPrimitives.Add(before, after, before);
+            PinnedPrimitives.Add(before, after, before);
         }
 
         for (var i = rows; i < values.Length; i++)

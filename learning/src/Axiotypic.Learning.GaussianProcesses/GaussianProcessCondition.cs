@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
@@ -202,10 +201,10 @@ internal readonly record struct GaussianProcessCondition(double RefinementThresh
             for (var j = 0; j < i; j++)
             {
                 var previous = matrix.Slice(j * n, j + 1);
-                row[j] = (matrix[j * n + i] - TensorPrimitives.Dot<double>(row[..j], previous[..j])) / previous[j];
+                row[j] = (matrix[j * n + i] - PinnedPrimitives.Dot<double>(row[..j], previous[..j])) / previous[j];
             }
 
-            var pivot = shiftedDiagonal - TensorPrimitives.Dot<double>(row, row);
+            var pivot = shiftedDiagonal - PinnedPrimitives.Dot<double>(row, row);
             if (!(pivot > 0))
             {
                 return false;

@@ -194,8 +194,8 @@ public sealed class QrFactorization
         for (var i = 0; i < ColumnCount; i++)
         {
             var column = Column(i);
-            norm = Math.Max(norm, TensorPrimitives.SumOfMagnitudes<double>(column[..(i + 1)]));
-            var sum = TensorPrimitives.Dot<double>(column[..i], x[..i]);
+            norm = Math.Max(norm, PinnedPrimitives.SumOfMagnitudes<double>(column[..(i + 1)]));
+            var sum = PinnedPrimitives.Dot<double>(column[..i], x[..i]);
             x[i] = (-Math.CopySign(1, sum) - sum) / column[i];
             if (!double.IsFinite(x[i]))
             {
@@ -419,7 +419,7 @@ public sealed class QrFactorization
         Scale(x, -exponent);
         var beta = -Math.CopySign(Math.Sqrt(CompensatedLanes.Dot(x, x)), x[0]);
         var tau = 1 - x[0] / beta;
-        TensorPrimitives.Divide<double>(x[1..], x[0] - beta, x[1..]);
+        PinnedPrimitives.Divide<double>(x[1..], x[0] - beta, x[1..]);
         x[0] = DenseMatrix.CheckResult(Math.ScaleB(beta, exponent));
         return tau;
     }
@@ -469,7 +469,7 @@ public sealed class QrFactorization
         }
 
         x[0] -= projection;
-        TensorPrimitives.FusedMultiplyAdd(tail, -projection, x[1..], x[1..]);
+        PinnedPrimitives.FusedMultiplyAdd(tail, -projection, x[1..], x[1..]);
         if (exponent != 0)
         {
             Scale(x, exponent);

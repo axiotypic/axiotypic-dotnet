@@ -276,6 +276,41 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Equal("a\\u061C\\u200E\\u200Fb\n", _output.ToString());
     }
 
+    // .NET puts the mark before the minus sign in Hebrew. The same mark in a string can come from somebody else.
+    [Theory]
+    [InlineData(65001, "\u200E-1.5")]
+    [InlineData(1255, "\u200E-1.5")]
+    [InlineData(1252, "-1.5")] // lacks the mark
+    [InlineData(437, "-1.5")]
+    public async Task A_number_in_Hebrew_keeps_its_direction_mark_but_a_string_shows_one_as_an_escape(int codePage, string number)
+    {
+        var results = new ResultWriter<double>
+        {
+            Text = (value, text) => text.WriteLine($"{value}|{"\u200E-1.5"}|{value,6:F1}"),
+            Table = value => new Table<double>(
+                [value], new("n", item => item) { Alignment = TableAlignment.Right }, new("s", item => "\u200E-1.5"), new("date", item => new DateOnly(2026, 12, 8))),
+            Culture = CultureInfo.GetCultureInfo("he-IL"),
+        };
+
+        // .NET adds the spaces after this library has made the text.
+        Assert.Equal($"{number}|\\u200E-1.5|{number,6}\n", await EncodeAsync(results, -1.5, OutputFormat.Text, codePage));
+        Assert.EndsWith($"\n{number}  \\u200E-1.5  8.12.2026\n", await EncodeAsync(results, -1.5, OutputFormat.Table, codePage), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_table_writer_of_the_tool_gets_the_direction_mark_of_a_number_too()
+    {
+        var results = new ResultWriter<double>
+        {
+            Table = value => new Table<double>([value], new("n", item => item), new("s", item => "\u200E")),
+            TableWriter = (table, output) => output.Write(string.Join('|', table.Rows[0])),
+            Culture = CultureInfo.GetCultureInfo("he-IL"),
+        };
+
+        Assert.Equal("\u200E-1.5|\\u200E", await EncodeAsync(results, -1.5, OutputFormat.Table, 65001));
+        Assert.Equal("-1.5|\\u200E", await EncodeAsync(results, -1.5, OutputFormat.Table, 437));
+    }
+
     [Fact]
     public async Task Text_escapes_control_characters_in_values_but_not_in_the_text_around_them()
     {

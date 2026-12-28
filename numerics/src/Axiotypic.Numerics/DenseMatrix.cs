@@ -261,7 +261,7 @@ internal static class DenseMatrix
     /// <summary>Returns the Euclidean norm, rescaling when the squares overflow or underflow.</summary>
     public static double Norm(ReadOnlySpan<double> values)
     {
-        var squares = TensorPrimitives.Dot(values, values);
+        var squares = PinnedPrimitives.Dot(values, values);
         if (squares > SmallProductSum && double.IsFinite(squares))
         {
             return Math.Sqrt(squares);

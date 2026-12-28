@@ -129,8 +129,8 @@ internal static class SatterthwaiteInference
 
         // The last column holds u / s for the conditional modes u of the spherical coordinates.
         // This s maximizes the likelihood for the given factors, so its own derivative is zero.
-        var dispersion = TensorPrimitives.SumOfSquares<double>(columns[p]) / m;
-        TensorPrimitives.Divide<double>(columns[p], Math.Sqrt(dispersion), columns[p]);
+        var dispersion = PinnedPrimitives.SumOfSquares<double>(columns[p]) / m;
+        PinnedPrimitives.Divide<double>(columns[p], Math.Sqrt(dispersion), columns[p]);
 
         var projection = design.GroupProjection(system);
         var components = design.CovarianceComponents();
@@ -147,7 +147,7 @@ internal static class SatterthwaiteInference
                 turned[i][k] = Turn(components[i], columns[k].AsSpan(0, d));
                 for (var l = 0; l < width; l++)
                 {
-                    products[i][k * width + l] = TensorPrimitives.Dot<double>(turned[i][k], columns[l].AsSpan(0, d));
+                    products[i][k * width + l] = PinnedPrimitives.Dot<double>(turned[i][k], columns[l].AsSpan(0, d));
                 }
             }
         }
@@ -195,14 +195,14 @@ internal static class SatterthwaiteInference
                 }
 
                 var a = products[i];
-                var quadratic = TensorPrimitives.Dot<double>(turned[i][p], projected[p]);
+                var quadratic = PinnedPrimitives.Dot<double>(turned[i][p], projected[p]);
                 for (var k = 0; k < p; k++)
                 {
                     quadratic -= a[k * width + p] * b[k * width + p];
                     if (restricted)
                     {
-                        determinant -= 2 * TensorPrimitives.Dot<double>(turned[i][k], projected[k]);
-                        determinant += TensorPrimitives.Dot<double>(a.AsSpan(k * width, p), b.AsSpan(k * width, p));
+                        determinant -= 2 * PinnedPrimitives.Dot<double>(turned[i][k], projected[k]);
+                        determinant += PinnedPrimitives.Dot<double>(a.AsSpan(k * width, p), b.AsSpan(k * width, p));
                     }
                 }
 
@@ -222,10 +222,10 @@ internal static class SatterthwaiteInference
             return null;
         }
 
-        TensorPrimitives.Divide<double>(gradient, scales, gradient);
+        PinnedPrimitives.Divide<double>(gradient, scales, gradient);
         var change = factor.Solve(gradient);
-        TensorPrimitives.Divide<double>(change, scales, change);
-        TensorPrimitives.Negate<double>(change, change);
+        PinnedPrimitives.Divide<double>(change, scales, change);
+        PinnedPrimitives.Negate<double>(change, change);
         return new(root, products, scales, information, change);
     }
 
@@ -251,7 +251,7 @@ internal static class SatterthwaiteInference
             for (var i = 0; i < n; i++)
             {
                 rows[i] = k < p ? spec.Design[i, k]
-                    : response[i] - (spec.Offset?.Values[i] ?? 0) - TensorPrimitives.Dot(spec.Design.RowSpan(i), beta);
+                    : response[i] - (spec.Offset?.Values[i] ?? 0) - PinnedPrimitives.Dot(spec.Design.RowSpan(i), beta);
                 design.AddRow(i, rows[i], modes);
             }
 
@@ -266,8 +266,8 @@ internal static class SatterthwaiteInference
             {
                 for (var l = 0; l < k; l++)
                 {
-                    var dot = TensorPrimitives.Dot<double>(columns[l], column);
-                    TensorPrimitives.MultiplyAdd<double>(columns[l], -dot, column, column);
+                    var dot = PinnedPrimitives.Dot<double>(columns[l], column);
+                    PinnedPrimitives.MultiplyAdd<double>(columns[l], -dot, column, column);
                     if (k < p)
                     {
                         root[l * p + k] += dot;
@@ -277,8 +277,8 @@ internal static class SatterthwaiteInference
 
             if (k < p)
             {
-                var norm = root[k * p + k] = TensorPrimitives.Norm<double>(column);
-                TensorPrimitives.Divide<double>(column, norm, column);
+                var norm = root[k * p + k] = PinnedPrimitives.Norm<double>(column);
+                PinnedPrimitives.Divide<double>(column, norm, column);
             }
         }
 

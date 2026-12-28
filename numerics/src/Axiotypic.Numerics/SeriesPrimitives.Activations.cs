@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -66,9 +65,9 @@ public static partial class SeriesPrimitives
             // The total of the exponentials would stop growing in a narrow type, at 2,048 in Half.
             using var buffer = new PooledBuffer<double>(result.Length);
             var wide = buffer.Values;
-            TensorPrimitives.ConvertSaturating(x.AsReadOnlySpan(), wide);
+            PinnedPrimitives.ConvertSaturating(x.AsReadOnlySpan(), wide);
             SoftMax<double>(wide, wide);
-            TensorPrimitives.ConvertSaturating<double, T>(wide, result);
+            PinnedPrimitives.ConvertSaturating<double, T>(wide, result);
         }
         else
         {
@@ -94,13 +93,13 @@ public static partial class SeriesPrimitives
         // the largest value prevents both and leaves the ratios unchanged.
         if (T.IsFinite(largest))
         {
-            TensorPrimitives.Subtract(values, largest, result);
+            PinnedPrimitives.Subtract(values, largest, result);
             values = result;
         }
 
         // These are the steps of TensorPrimitives.SoftMax, whose exponentials can depend on the address. Its sum of
         // doubles does not.
         ExponentialKernels.Exp(values, result);
-        TensorPrimitives.Divide(result, TensorPrimitives.Sum<T>(result), result);
+        PinnedPrimitives.Divide(result, PinnedPrimitives.Sum<T>(result), result);
     }
 }

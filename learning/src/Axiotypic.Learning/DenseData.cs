@@ -84,7 +84,7 @@ internal static class DenseData
             cancellationToken.ThrowIfCancellationRequested();
             var length = Math.Min(BlockLength, values.Length - start);
             var block = destination.Slice(start, length);
-            TensorPrimitives.ConvertChecked(values.Slice(start, length), block);
+            PinnedPrimitives.ConvertChecked(values.Slice(start, length), block);
             if (!TensorPrimitives.IsFiniteAll<double>(block))
             {
                 return false;

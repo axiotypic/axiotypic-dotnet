@@ -170,7 +170,7 @@ public static partial class LevenbergMarquardt
                 // and step are in units of ||r||, independent of the scale of the loss.
                 // A scale of zero marks a parameter whose column has always been zero. Any
                 // other value would compare the parameter with the units of the residuals.
-                TensorPrimitives.Divide(residuals, -norm, _scratch);
+                PinnedPrimitives.Divide(residuals, -norm, _scratch);
                 var cosine = ScaleColumns(_scratch);
                 if (cosine <= _options.GradientTolerance)
                 {
@@ -413,7 +413,7 @@ public static partial class LevenbergMarquardt
 
                 if (!double.IsFinite(length))
                 {
-                    TensorPrimitives.Divide<double>(_values, divisor, _values);
+                    PinnedPrimitives.Divide<double>(_values, divisor, _values);
                     projection /= DenseMatrix.Norm(_values);
                 }
 
