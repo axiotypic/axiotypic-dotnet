@@ -125,12 +125,12 @@ uses the program name.
 
 Pass the options to `GetContent` so that a value such as a data frame can use the command's culture and limits.
 At a terminal, text fits the available width where possible. A frame shows up to 20 rows and rounds numbers to
-six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows` and
-`MaxDigits` to `null` so the frame keeps all rows and digits.
+six significant digits by default. If you pipe the result or save it to a file, the writer sets `MaxRows`, `MaxColumns`
+and `MaxDigits` to `null` so the frame keeps all rows, columns and digits.
 
-HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also
-saves each figure as a temporary HTML page and prints its path. The page can contain private data. Delete it
-when you finish with it.
+HTML embeds figures. Markdown and redirected text give their descriptions. At a terminal the text writer also saves each
+figure as a temporary HTML page and prints its path. The page can contain private data. Delete it when you finish with
+it. If making or writing the text fails, or the command is canceled first, the writer deletes the pages that it saved.
 
 ## Write a result
 
@@ -385,6 +385,10 @@ TableWriter = (table, output) =>
 The writer escapes control characters, line and paragraph separators and text direction controls in values. For example,
 it shows the escape character as `\u001B`. It replaces an unpaired surrogate with the Unicode replacement character.
 The literal parts of an interpolated string stay as they are.
+
+In some cultures, such as Hebrew, .NET puts an invisible direction mark in a number or a date. The mark stays in a number
+or a date that you pass as a value. It is left out if the encoding of the output lacks it. In a string, which can hold
+text from somebody else, it shows as an escape such as `\u200E`.
 
 The console of Windows often has an encoding that lacks many characters. A value then has `?`, or a character that looks
 alike, in their place, and columns still line up. Some of these encodings write an arrow or a bullet as a control

@@ -6,7 +6,10 @@ using Axiotypic.Content;
 namespace Axiotypic.CommandLine;
 
 /// <summary>A result as rows and columns. A tool makes a <see cref="Table{TRow}"/>.</summary>
-/// <remarks>All the text that can be read here is ready to show. Its control characters are escaped.</remarks>
+/// <remarks>
+/// All the text that can be read here is ready to show. Its control characters are escaped. A number or a date in a cell keeps
+/// the direction marks that its culture gives it.
+/// </remarks>
 public abstract class Table
 {
     private protected Table()
