@@ -1,14 +1,14 @@
 # Axiotypic.Numerics
 
-`Stats` holds statistics for arrays, spans and tensor spans. `SeriesPrimitives` holds them for series, with element-wise
-math, and `Sequence` accepts `IEnumerable<T>` inputs.
+`Stats` provides descriptive statistics, correlations and checked sums for arrays, spans and tensor spans.
+`SeriesPrimitives` provides them for series, with element-wise math, and `Sequence` accepts `IEnumerable<T>` inputs.
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because comparisons such as `GreaterThan` can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
 shows how.
 
-`Stats` provides descriptive statistics, correlations and checked sums. Call them on the values or by name:
+Call the methods of `Stats` on the values or by name:
 
 ```csharp
 using Axiotypic.Numerics;
@@ -619,6 +619,68 @@ instead.
 
 `AgreementAverage` can also give NaN for raters who disagree. Its formula would give a positive number there, even above
 1, and some programs report that. Every value counts, so one missing value gives NaN. Remove incomplete rows first.
+
+### Tables of counts
+
+If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
+measures how strongly the rows and the columns of that table go together.
+
+| What are the categories? | Method | Range |
+| --- | --- | --- |
+| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
+| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
+| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
+| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
+| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
+
+```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.Statistics;
+
+// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
+var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
+var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
+var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
+
+// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
+var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
+var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
+var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Numerics.Statistics
+
+let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
+let phi = ContingencyTableStatistics.Phi returned // 0.333
+let information = ContingencyTableStatistics.MutualInformation returned // 0.057
+
+let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
+let strength = ContingencyTableStatistics.CramersV answers // 0.558
+let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
+```
+
+Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
+count gives NaN, and a negative one throws an exception.
+
+**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
+order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
+column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
+even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
+
+**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
+Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
+of rows or columns, whichever is smaller. It is also above 0 in a small sample.
+
+**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
+they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
+for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
+likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
+a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
+exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
+zero first.
 
 ## Pairwise distances and hierarchical clustering
 
@@ -1405,68 +1467,6 @@ CorrelationCholesky.Unconstrain(ReadOnlyTensorSpan<float>(lower, ReadOnlySpan sh
 - **Range.** A matrix can be too close to singular for a factor in double precision. `Constrain` and `SampleFactor` then
   throw `ArithmeticException` and leave the destination as it was. In `SampleFactor` this is likely only when η is far
   below one.
-
-### Tables of counts
-
-If both variables are categories, count how many observations fall in each pair of them. `ContingencyTableStatistics`
-measures how strongly the rows and the columns of that table go together.
-
-| What are the categories? | Method | Range |
-| --- | --- | --- |
-| Two in the rows and two in the columns, such as yes and no | `Phi` | -1 to 1 |
-| Any number, in any order, such as colors | `CramersV` | 0 to 1 |
-| Any number, and you want how much one variable tells you about the other | `MutualInformation` | 0 or more |
-| Two in the rows and two in the columns, each a normal variable cut in two, such as pass and fail for a score | `TetrachoricCorrelation` | -1 to 1 |
-| Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
-
-```csharp
-using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Numerics.Statistics;
-
-// In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
-var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
-var phi = ContingencyTableStatistics.Phi(returned);                       // 0.333
-var information = ContingencyTableStatistics.MutualInformation(returned); // 0.057
-
-// The answers disagree, neither and agree, in that order, to one question in the rows and another in the columns.
-var answers = Matrix.Create<int>([20, 5, 2, 6, 18, 7, 1, 6, 22], 3, 3);
-var strength = ContingencyTableStatistics.CramersV(answers);                // 0.558
-var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0.797
-```
-
-```fsharp
-open System
-open Axiotypic.Numerics.LinearAlgebra
-open Axiotypic.Numerics.Statistics
-
-let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
-let phi = ContingencyTableStatistics.Phi returned // 0.333
-let information = ContingencyTableStatistics.MutualInformation returned // 0.057
-
-let answers = Matrix.Create(ReadOnlySpan [| 20; 5; 2; 6; 18; 7; 1; 6; 22 |], 3, 3)
-let strength = ContingencyTableStatistics.CramersV answers // 0.558
-let polychoric = ContingencyTableStatistics.PolychoricCorrelation answers // 0.797
-```
-
-Pass the counts themselves, and not percentages. They can be weighted, so they need not be whole. A missing or infinite
-count gives NaN, and a negative one throws an exception.
-
-**Phi and Cramér's V.** Phi is the Pearson correlation of two variables that are each 0 or 1. Its sign depends on the
-order of the rows and columns. V has no sign. For a table of two rows and two columns it is the size of phi. A row or
-column of zeros gives NaN. If it stands for a category that nobody chose, leave it out. In a small sample, V is above 0
-even if the rows and columns are independent. To test for that, use [`ChiSquaredTest.Independence`](#hypothesis-tests).
-
-**Mutual information.** This is how much knowing the row reduces the uncertainty about the column, in natural logarithms.
-Divide it by `Math.Log(2)` for bits. It is 0 if the two are independent. The most it can be is the logarithm of the number
-of rows or columns, whichever is smaller. It is also above 0 in a small sample.
-
-**Tetrachoric and polychoric correlation.** Both assume that a normal variable lies behind each set of categories, and
-they estimate the correlation of those two variables. If that is wrong, the result says little. The first is the second
-for two rows and two columns. The totals set the limits between the categories, and the correlation then has the highest
-likelihood for those limits, as in the two-step estimate of Olsson (1979). A program that estimates both together gives
-a slightly different number. If no observation is above another in the rows and below it in the columns, the result is
-exactly 1. In a table of two rows and two columns, one zero is enough to make it 1 or -1. Some programs add a half to a
-zero first.
 
 ## Hypothesis tests
 
