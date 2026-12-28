@@ -13,6 +13,9 @@
     <Compile Include="../../../notes/performance/nuts-target-acceptance/*.cs"
              Exclude="../../../notes/performance/nuts-target-acceptance/Compare.cs"
              LinkBase="NutsAcceptance" />
+    <Compile Include="../../../notes/performance/random-walk-metropolis/*.cs"
+             Exclude="../../../notes/performance/random-walk-metropolis/Compare.cs"
+             LinkBase="MetropolisTrial" />
     <Compile Include="../../samples/ChangeYear/ChangeYearModel.cs" Link="ChangeYearModel.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
