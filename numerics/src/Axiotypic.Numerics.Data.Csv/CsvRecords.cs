@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Text;
+using System.Text.Unicode;
 
 namespace Axiotypic.Numerics.Data.Csv;
 
@@ -12,10 +12,12 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
 {
     private enum State { Start, Text, Quoted, AfterQuote }
 
-    private static readonly UTF8Encoding s_utf8 = new(false, true);
-    private readonly Decoder _decoder = s_utf8.GetDecoder();
-    private readonly byte[] _bytes = new byte[8192];
-    private readonly char[] _chars = new char[s_utf8.GetMaxCharCount(8192)];
+    // Each UTF-8 byte yields at most one UTF-16 code unit, including a code point split across reads.
+    private const int BlockSize = 8192;
+    private readonly byte[] _bytes = new byte[BlockSize];
+    private readonly char[] _chars = new char[BlockSize];
+    private int _buffered;
+    private bool _invalidEncoding;
     private readonly ArrayBufferWriter<char> _record = new();
     private readonly List<(int Offset, int Length)> _fields = [];
     private int _offset;
@@ -58,14 +60,15 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
         return names;
     }
 
-    // At the byte limit, read one byte to distinguish exact EOF from a truncated file.
-    private int Requested => _remaining >= _bytes.Length ? _bytes.Length : (int)_remaining + 1;
+    // Only probe for excess input after the caller has consumed all complete records within the limit.
+    private Memory<byte> ReadBuffer =>
+        _bytes.AsMemory(_buffered, _remaining == 0 ? 1 : (int)Math.Min(_remaining, BlockSize - _buffered));
 
     internal bool Read()
     {
         while (!Advance())
         {
-            Decode(stream.Read(_bytes.AsSpan(0, Requested)));
+            Decode(stream.Read(ReadBuffer.Span));
         }
 
         return _ready;
@@ -76,7 +79,7 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
         cancellationToken.ThrowIfCancellationRequested();
         while (!Advance())
         {
-            int count = await stream.ReadAsync(_bytes.AsMemory(0, Requested), cancellationToken).ConfigureAwait(false);
+            int count = await stream.ReadAsync(ReadBuffer, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             Decode(count);
         }
@@ -94,13 +97,16 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
         _remaining -= count;
         _end = count == 0;
         _position = 0;
-        try
+        var bytes = _bytes.AsSpan(0, _buffered + count);
+        var status = Utf8.ToUtf16(bytes, _chars, out int consumed, out _length,
+            replaceInvalidSequences: false, isFinalBlock: _end);
+        _invalidEncoding = status == OperationStatus.InvalidData;
+        _buffered = 0;
+        if (status == OperationStatus.NeedMoreData)
         {
-            _length = _decoder.GetChars(_bytes.AsSpan(0, count), _chars, flush: _end);
-        }
-        catch (DecoderFallbackException)
-        {
-            throw new InvalidDataException("The CSV input is not valid UTF-8.");
+            // Keep the incomplete character (at most three bytes) for the next read.
+            bytes[consumed..].CopyTo(_bytes);
+            _buffered = bytes.Length - consumed;
         }
     }
 
@@ -196,6 +202,12 @@ internal sealed class CsvRecords(Stream stream, CsvOptions options)
                 _state = State.Text;
                 Append(c);
             }
+        }
+
+        // A bad byte in a later record must not mask a completed record or spoil a shorter preview.
+        if (_invalidEncoding)
+        {
+            throw new InvalidDataException("The CSV input is not valid UTF-8.");
         }
 
         if (!_end)

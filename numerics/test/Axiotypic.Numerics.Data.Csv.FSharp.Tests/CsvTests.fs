@@ -98,3 +98,21 @@ let ``bounds include rejected records and the field sample can be empty`` () =
     use longer = text "x\n1e-29\n2\n3"
     Assert.Throws<InvalidOperationException>(fun () -> Csv.ReadWithReport(longer, schema, options) |> ignore) |> ignore
     Assert.True(longer.CanRead)
+
+[<Fact>]
+let ``overlong text in an unselected column reports its input position`` () =
+    let schema = FrameSchema.Create(Col.Named<int>("id"))
+    let options = CsvOptions(Limits = FrameImportOptions(MaxFieldLength = 3))
+    use input = text "id,raw\n1,\"a\nbc\"\n2,abc\n3,\n"
+    let result = Csv.ReadWithReport(input, schema, options)
+    Assert.Equal<int>([| 2; 3 |], result.Frame.Column<int>("id"))
+    Assert.Equal<int>([| 1; 2 |], result.SourceIndices)
+    let issue = Assert.Single(result.Issues)
+    Assert.Equal(FrameImportReason.FieldTooLong, issue.Reason)
+    Assert.Equal(Nullable 1, issue.InputColumn)
+    Assert.Equal(Nullable 2L, issue.StartLine)
+    Assert.Equal("", issue.Column)
+    Assert.Equal(typeof<string>, issue.ExpectedType)
+    input.Position <- 0L
+    let error = Assert.Throws<FrameImportException>(fun () -> Csv.ReadFrame(input, schema, options) |> ignore)
+    Assert.Equal(issue.InputColumn, error.Issue.InputColumn)

@@ -17,6 +17,7 @@ internal sealed class CsvOutput
     private readonly int _rows;
     private long _remaining;
     private int _row = -1;
+    private int _column;
 
     internal CsvOutput(IReadOnlyDataFrame frame, FrameSchema schema, CsvOptions options)
     {
@@ -63,18 +64,20 @@ internal sealed class CsvOutput
         while (_row < _rows && _buffer.WrittenCount < 16384)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            for (int i = 0; i < _columns.Length; i++)
+            if (_column != 0)
             {
-                if (i != 0)
-                {
-                    Encode(_delimiter);
-                }
-
-                WriteField(_row < 0 ? _header[i] : _columns[i](_row));
+                Encode(_delimiter);
             }
 
-            Encode("\r\n");
-            _row++;
+            // Pause between fields so even very wide records need only one block plus the current field.
+            WriteField(_row < 0 ? _header[_column] : _columns[_column](_row));
+            _column++;
+            if (_column == _columns.Length)
+            {
+                Encode("\r\n");
+                _column = 0;
+                _row++;
+            }
         }
 
         cancellationToken.ThrowIfCancellationRequested();

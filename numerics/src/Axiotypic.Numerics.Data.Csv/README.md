@@ -99,7 +99,8 @@ To inspect an unfamiliar file, call `Csv.Preview(stream, 100, options)` or `Csv.
 tokens by header name. It suggests Boolean, 64-bit integer, decimal or text. It keeps `001` as text, promotes
 integers mixed with exact decimals to decimal and leaves an all-missing column undecided. Incompatible types
 yield text and a conflict flag. A malformed sample stops the preview. The preview **consumes the stream** and
-may read ahead. Rewind or reopen it before importing. Skip the preview on a one-use stream.
+may read ahead. Only the requested records count toward the sample. A malformed byte after the last sampled
+record does not invalidate it. Rewind or reopen the stream before importing. Skip the preview on a one-use stream.
 
 ## Handle errors and limits
 
@@ -129,7 +130,8 @@ because CSV stores no types, categories or labels.
 
 The writer uses the first missing token. It rejects missing values without a token or a rule that preserves
 missingness. It also rejects any present value whose formatted text matches any missing token for that column.
-Quoting cannot distinguish these cases. A failed or canceled write can leave a prefix in the destination.
+Quoting cannot distinguish these cases. The writer can send a wide row in several blocks. A failed or canceled
+write can leave an incomplete row in the destination.
 
 ## Parser choice
 

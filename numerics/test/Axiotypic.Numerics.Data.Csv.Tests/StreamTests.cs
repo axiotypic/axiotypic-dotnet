@@ -42,6 +42,61 @@ public sealed class StreamTests
     }
 
     [Fact]
+    public async Task BufferedInputReportsTheFirstErrorAndPreviewStopsAtTheSample()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<int>("n"));
+        byte[] bytes = [.. "n\nbad\n"u8, 0xff];
+        using var single = new Pipe(bytes, ct);
+        var expected = await Assert.ThrowsAsync<FrameImportException>(() => Csv.ReadFrameAsync(single, schema, ct));
+        Assert.Equal(FrameImportReason.InvalidFormat, expected.Issue.Reason);
+        using var input = new MemoryStream(bytes);
+        var preview = Csv.Preview(input, 1);
+        Assert.Equal(1, preview.SampledRecords);
+        Assert.Equal(typeof(string), preview.Columns[0].SuggestedType);
+        input.Position = 0;
+        var error = Assert.Throws<FrameImportException>(() => Csv.ReadFrame(input, schema));
+        Assert.Equal(expected.Issue.Reason, error.Issue.Reason);
+        Assert.Equal(2, error.Issue.StartLine);
+        input.Position = 0;
+        await Assert.ThrowsAsync<InvalidDataException>(() => Csv.ReadWithReportAsync(input, schema, ct));
+        input.Position = 0;
+        await Assert.ThrowsAsync<InvalidDataException>(() => Csv.PreviewAsync(input, 2, ct));
+    }
+
+    [Fact]
+    public async Task ByteLimitAppliesToConsumedRecordsBeforeCheckingForMoreData()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<int>("n"));
+        var options = new CsvOptions { MaxBytes = 4 };
+        using var input = new MemoryStream("n\nx\n2\n"u8.ToArray());
+        var sample = await Csv.PreviewAsync(input, 1, options, ct);
+        Assert.Equal(1, sample.SampledRecords);
+        Assert.Equal(4, input.Position);
+        input.Position = 0;
+        var error = await Assert.ThrowsAsync<FrameImportException>(() => Csv.ReadFrameAsync(input, schema, options, ct));
+        Assert.Equal(0, error.Issue.RecordIndex);
+        input.Position = 0;
+        Assert.Throws<InvalidDataException>(() => Csv.ReadWithReport(input, schema, options));
+    }
+
+    [Fact]
+    public async Task ACharacterSplitAtTheBlockBoundaryIsDecodedOnceAndCountedInBytes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var schema = FrameSchema.Create(Col.Named<string>("x"));
+        string cell = new string('a', 8189) + "🌿";
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes($"x\n{cell}"));
+        var options = new CsvOptions { MaxBytes = input.Length };
+        var frame = await Csv.ReadFrameAsync(input, schema, options, ct);
+        Assert.Equal(cell, frame.Column<string>("x")[0]);
+        input.Position = 0;
+        var shortLimit = options with { MaxBytes = input.Length - 1 };
+        Assert.Throws<InvalidDataException>(() => Csv.ReadWithReport(input, schema, shortLimit));
+    }
+
+    [Fact]
     public void InvalidUtf8IncludingAnIncompleteLastCharacterIsFatal()
     {
         var schema = FrameSchema.Create(Col.Named<string>("x"));
@@ -91,6 +146,29 @@ public sealed class StreamTests
         Assert.True(stream.CanRead);
         using var all = new MemoryStream(Encoding.UTF8.GetBytes(csv));
         Assert.True(Csv.Preview(all, 3, options).Columns[1].HasConflicts);
+    }
+
+    [Fact]
+    public async Task WideRecordsAreWrittenInBlocksAndStopAtTheFirstCanceledWrite()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const int width = 64;
+        var schema = FrameSchema.Create(Enumerable.Range(0, width).Select(i => Col.Named<string>($"s{i}")).ToArray());
+        string cell = new string('a', 4095) + "β";
+        var frame = ReadOnlyDataFrame.Create(Enumerable.Range(0, width)
+            .Select(i => (ReadOnlySeries)ReadOnlySeries.Create([cell], $"s{i}")).ToArray());
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var target = new Pipe([], cancel.Token) { OnWrite = cancel.Cancel };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Csv.WriteAsync(target, frame, schema, cancel.Token));
+        Assert.InRange(target.Text.Length, 1, 32768);
+        using var output = new MemoryStream();
+        await Csv.WriteAsync(output, frame, schema, ct);
+        output.Position = 0;
+        var copy = Csv.ReadFrame(output, schema);
+        for (int i = 0; i < width; i++)
+        {
+            Assert.Equal(cell, copy.Column<string>(i)[0]);
+        }
     }
 
     [Fact]
