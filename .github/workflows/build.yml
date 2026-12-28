@@ -50,7 +50,8 @@ jobs:
   build:
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
-    # The slowest build so far took 13 minutes.
+    # The same build takes up to 1.6 times as long on a slow runner. The slowest so far took 22 minutes, to run every
+    # test without SIMD.
     timeout-minutes: 30
     defaults:
       run:
@@ -76,25 +77,42 @@ jobs:
 
       # Each program must build its own libraries. Run it directly to check the executable bit and shebang.
       # As in the sample tests, pair each F# script with the C# file of the same name to skip helper files.
+      # They run two at a time. More at once are no faster, because each build uses several processors. The analyzers
+      # would more than double the time, and the build of the solution runs them on the same code. xargs runs every
+      # program and fails if one of them does.
       - name: Run each C# and F# sample from a clean checkout
         if: runner.os == 'Linux' && runner.arch == 'X64' && inputs.hardware-intrinsics
         env:
           Configuration: Release
-          RunAnalyzers: ${{ inputs.analyzers }}
+          RunAnalyzers: false
         run: |
-          for fsharp in */samples/*/*.fsx; do
+          run_sample() {
+            set -eu
+            script=$1
             args=()
-            if [[ $fsharp == commandline/samples/CountLines/* ]]; then
+            if [[ $script == commandline/samples/CountLines/* ]]; then
               args=(count README.md)
             fi
-            for script in "$fsharp" "${fsharp%.fsx}.cs"; do
-              echo "Running $script"
-              checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
-              git worktree add --quiet --detach "$checkout" HEAD
-              (cd "$checkout" && "./$script" "${args[@]}")
-              git worktree remove "$checkout"
-            done
-          done
+            echo "Running $script"
+            checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
+            git worktree add --quiet --detach "$checkout" HEAD
+            result=failed
+            if (cd "$checkout" && "./$script" "${args[@]}") &> "$checkout.log" &&
+               git worktree remove "$checkout" &>> "$checkout.log"; then
+              result=passed
+            fi
+            echo "::group::$script $result in $SECONDS s"
+            cat "$checkout.log"
+            echo '::endgroup::'
+            if [[ $result == failed ]]; then
+              echo "::error::$script failed"
+              exit 1
+            fi
+          }
+          export -f run_sample
+          for fsharp in */samples/*/*.fsx; do
+            printf '%s\n' "$fsharp" "${fsharp%.fsx}.cs"
+          done | xargs -P 2 -I {} bash -c 'run_sample "$1"' bash {}
 
       - name: Restore
         run: dotnet restore Axiotypic.slnx

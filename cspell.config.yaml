@@ -184,6 +184,7 @@ words:
   - eigvals
   - elementwise
   - elpd
+  - endgroup
   - Enright
   - enso
   - entrywise
