@@ -16,18 +16,122 @@ public sealed class TrainingCovariancesTests
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SingleQueryStopsInsideItsFirstCorrection(bool meanOnly)
+    {
+        // With less noise the mean alone needs refinement. Otherwise the variance needs it first.
+        var model = Fit(Kernels.SquaredExponential(1, 0.3), meanOnly ? 1e-10 : 1e-6);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        model.Covariances.Evaluating = pair =>
+        {
+            if (pair == 5)
+            {
+                stop.Cancel();
+            }
+        };
+
+        var query = Column(0.31);
+        var error = Assert.Throws<OperationCanceledException>(() =>
+        {
+            if (meanOnly)
+            {
+                _ = model.Predict(query, stop.Token);
+            }
+            else
+            {
+                _ = model.PredictLatent(query, stop.Token);
+            }
+        });
+
+        Assert.Equal(stop.Token, error.CancellationToken);
+        // Pair five is in the third row. Stop before evaluating the diagonal of that row.
+        Assert.Equal(5, model.Covariances.Evaluations);
+    }
+
+    [Fact]
+    public void ANewPredictionCanReuseBothBuffersAfterCancellation()
+    {
+        var model = Fit(Kernels.SquaredExponential(1, 0.3), 1e-6);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var query = Column(0.31, 0.52);
+        double[] means = [double.NaN, double.NaN];
+        double[] variances = [double.NaN, double.NaN];
+        model.Covariances.Evaluating = _ => stop.Cancel();
+
+        var error = Assert.Throws<OperationCanceledException>(() =>
+            model.PredictObservationsInto(query, means, variances, stop.Token));
+        Assert.Equal(stop.Token, error.CancellationToken);
+
+        // No part of the canceled output is safe to read. Refill the same buffers with a fresh token.
+        model.Covariances.Evaluating = null;
+        var expected = model.PredictObservations(query, Token);
+        var count = model.PredictObservationsInto(query, means, variances, Token);
+        Assert.Equal(expected.ClampedVarianceCount, count);
+        Assert.Equal(expected.Mean, means);
+        Assert.Equal(expected.Variance, variances);
+    }
+
+    [Fact]
+    public async Task CancelingOneJointPredictionLeavesTheCacheUsableByAnother()
+    {
+        var kernel = Kernels.SquaredExponential(1, 0.3);
+        var model = Fit(kernel, 1e-6);
+        var query = Column(0.31, 0.52);
+        var expected = Fit(kernel, 1e-6).PredictJointLatent(query, Token);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var resume = new ManualResetEventSlim();
+        var limit = TimeSpan.FromSeconds(10);
+        model.Covariances.Evaluating = pair =>
+        {
+            if (pair == 5)
+            {
+                started.SetResult();
+                Assert.True(resume.Wait(limit, Token));
+            }
+            else if (pair == 6)
+            {
+                // The second reader has reached the same partly populated table.
+                stop.Cancel();
+                resume.Set();
+            }
+        };
+
+        var first = Task.Run(() => model.PredictJointLatent(query, stop.Token), Token);
+        await started.Task.WaitAsync(limit, Token);
+        var other = model.PredictJointLatent(query, Token);
+        var error = await Assert.ThrowsAsync<OperationCanceledException>(() => first);
+        Assert.Equal(stop.Token, error.CancellationToken);
+        Check(other);
+        Check(model.PredictJointLatent(query, Token));
+
+        void Check(JointGaussianPrediction actual)
+        {
+            Assert.Equal(expected.Mean.ToArray(), actual.Mean.ToArray());
+            for (var i = 0; i < expected.Mean.Length; i++)
+            {
+                for (var j = 0; j < expected.Mean.Length; j++)
+                {
+                    Assert.Equal(expected.Covariance[i, j], actual.Covariance[i, j]);
+                }
+            }
+        }
+    }
+
     [Fact]
     public void LaterQueriesReuseTheCovariancesOfTheFirst()
     {
         var model = Fit(Kernels.SquaredExponential(1, 0.3));
         Assert.Equal(0, model.Covariances.Evaluations);
-        _ = model.PredictLatent(Column(0.31));
+        _ = model.PredictLatent(Column(0.31), Token);
         Assert.Equal(Pairs, model.Covariances.Evaluations);
 
-        _ = model.PredictLatent(Column(0.52, 0.77));
+        _ = model.PredictLatent(Column(0.52, 0.77), Token);
         _ = model.Predict(Column(0.12));
-        _ = model.PredictObservations(Column(0.98));
-        _ = model.PredictJointLatent(Column(0.44, 0.45, 2.5));
+        _ = model.PredictObservations(Column(0.98), Token);
+        _ = model.PredictJointLatent(Column(0.44, 0.45, 2.5), Token);
         Assert.Equal(Pairs, model.Covariances.Evaluations);
     }
 
@@ -37,14 +141,14 @@ public sealed class TrainingCovariancesTests
         // A distant query has a large prior variance, which amplifies errors in the training covariances.
         var kernel = Kernels.Linear(1) + Kernels.SquaredExponential(1, 0.3);
         var model = Fit(kernel);
-        var near = Bits(model.PredictLatent(Column(0.31)));
+        var near = Bits(model.PredictLatent(Column(0.31), Token));
         Assert.Equal(Pairs, model.Covariances.Evaluations);
         var far = Column(1e60);
-        Assert.Equal(Bits(Fit(kernel).PredictLatent(far)), Bits(model.PredictLatent(far)));
+        Assert.Equal(Bits(Fit(kernel).PredictLatent(far, Token)), Bits(model.PredictLatent(far, Token)));
         Assert.Equal(2 * Pairs, model.Covariances.Evaluations);
 
         // The more precise entries also serve the queries that need less.
-        Assert.Equal(near, Bits(model.PredictLatent(Column(0.31))));
+        Assert.Equal(near, Bits(model.PredictLatent(Column(0.31), Token)));
         Assert.Equal(2 * Pairs, model.Covariances.Evaluations);
     }
 
@@ -56,7 +160,7 @@ public sealed class TrainingCovariancesTests
         var model = Fit(Kernels.SquaredExponential(1, 0.02));
         model.Covariances.ByteLimit = 0;
         var queries = Enumerable.Range(0, 12).Select(i => 0.03 + 0.08 * i).ToArray();
-        _ = model.PredictJointLatent(Column(queries));
+        _ = model.PredictJointLatent(Column(queries), Token);
         Assert.InRange(model.Covariances.Evaluations / Pairs, 1, 3 * queries.Length);
     }
 
@@ -98,7 +202,7 @@ public sealed class TrainingCovariancesTests
         var query = Column(0.31, 0.52);
         var limited = Fit(kernel);
         limited.Covariances.ByteLimit = limit;
-        Assert.Equal(Bits(Fit(kernel).PredictLatent(query)), Bits(limited.PredictLatent(query)));
+        Assert.Equal(Bits(Fit(kernel).PredictLatent(query, Token)), Bits(limited.PredictLatent(query, Token)));
 
         // A model that keeps nothing evaluates every pair again. The larger limit holds some of them, but not most.
         var nothingKept = Fit(kernel);
@@ -123,11 +227,11 @@ public sealed class TrainingCovariancesTests
         }
     }
 
-    private static ExactGaussianProcessModel Fit(Kernel kernel)
+    private static ExactGaussianProcessModel Fit(Kernel kernel, double noiseVariance = 1e-10)
     {
         var x = Enumerable.Range(0, Rows).Select(i => i / (Rows - 1.0)).ToArray();
         var y = Array.ConvertAll(x, value => Math.Sin(6 * value));
-        return GaussianProcessRegressors.Exact(kernel, noiseVariance: 1e-10).Fit(Column(x), y, cancellationToken: Token);
+        return GaussianProcessRegressors.Exact(kernel, noiseVariance).Fit(Column(x), y, cancellationToken: Token);
     }
 
     private static Tensor<double> Column(params double[] values) => Tensor.Create(values, [values.Length, 1]);

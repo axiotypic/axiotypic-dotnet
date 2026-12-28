@@ -12,6 +12,8 @@ public sealed class ObservationVarianceBoundaryTests
     private static readonly double Small = Math.ScaleB(1, 485);
     private static readonly double HalfUlp = Math.ScaleB(1, 970);
 
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void TrainingVarianceJustBelowHalfAnUlpCanBeAddedToMaximalNoise()
     {
@@ -22,7 +24,7 @@ public sealed class ObservationVarianceBoundaryTests
         var train = Row(a, Math.BitDecrement(b));
         var model = Fit(Kernels.Linear(1), double.MaxValue, train);
         Assert.True(double.IsFinite(model.LogMarginalLikelihood));
-        Assert.Equal(double.MaxValue, model.PredictObservations(train).Variance[0]);
+        Assert.Equal(double.MaxValue, model.PredictObservations(train, Token).Variance[0]);
         Assert.Throws<OverflowException>(() => Fit(Kernels.Linear(1), double.MaxValue, Row(a, b)));
     }
 
@@ -48,8 +50,8 @@ public sealed class ObservationVarianceBoundaryTests
         var model = Fit(Kernels.Linear(1), HalfUlp, Row(0, 0, 0));
         var b = Math.BitDecrement(Small);
         var query = Row(Large, b, b);
-        Assert.Equal(double.MaxValue, model.PredictLatent(query).Variance[0]);
-        Assert.Equal(double.MaxValue, model.PredictObservations(query).Variance[0]);
+        Assert.Equal(double.MaxValue, model.PredictLatent(query, Token).Variance[0]);
+        Assert.Equal(double.MaxValue, model.PredictObservations(query, Token).Variance[0]);
     }
 
     [Fact]
@@ -61,12 +63,12 @@ public sealed class ObservationVarianceBoundaryTests
         var train = Row(0, 0, 0, 1);
         var noise = Math.BitDecrement(HalfUlp);
         var model = Fit(Kernels.Linear(1), noise, train);
-        Assert.Equal(double.MaxValue, model.PredictLatent(query).Variance[0]);
-        Assert.Throws<OverflowException>(() => model.PredictObservations(query));
+        Assert.Equal(double.MaxValue, model.PredictLatent(query, Token).Variance[0]);
+        Assert.Throws<OverflowException>(() => model.PredictObservations(query, Token));
         var tie = Fit(Kernels.Linear(1), Math.BitDecrement(noise), train);
-        Assert.Throws<OverflowException>(() => tie.PredictObservations(query));
+        Assert.Throws<OverflowException>(() => tie.PredictObservations(query, Token));
         var finite = Fit(Kernels.Linear(1), Math.BitDecrement(tie.NoiseVariance), train);
-        Assert.Equal(double.MaxValue, finite.PredictObservations(query).Variance[0]);
+        Assert.Equal(double.MaxValue, finite.PredictObservations(query, Token).Variance[0]);
     }
 
     [Fact]
@@ -76,9 +78,9 @@ public sealed class ObservationVarianceBoundaryTests
         var a = Math.BitDecrement(Small);
         var b = Math.ScaleB(1, 459);
         var query = Row(a, Math.BitDecrement(b));
-        Assert.Equal(HalfUlp, model.PredictLatent(query).Variance[0]);
-        Assert.Equal(double.MaxValue, model.PredictObservations(query).Variance[0]);
-        Assert.Throws<OverflowException>(() => model.PredictObservations(Row(a, b)));
+        Assert.Equal(HalfUlp, model.PredictLatent(query, Token).Variance[0]);
+        Assert.Equal(double.MaxValue, model.PredictObservations(query, Token).Variance[0]);
+        Assert.Throws<OverflowException>(() => model.PredictObservations(Row(a, b), Token));
     }
 
     [Theory]
@@ -98,9 +100,9 @@ public sealed class ObservationVarianceBoundaryTests
         var noise = Math.ScaleB(1, 1023);
         var query = Row(Math.Sqrt(1.2 * noise));
         var finite = Fit(kernel, noise, Row(Math.Sqrt(noise / 2)));
-        Assert.Equal(1.8, finite.PredictObservations(query).Variance[0] / noise, 1e-14);
+        Assert.Equal(1.8, finite.PredictObservations(query, Token).Variance[0] / noise, 1e-14);
         var overflow = Fit(kernel, noise, Row(Math.Sqrt(noise / 8)));
-        Assert.Throws<OverflowException>(() => overflow.PredictObservations(query));
+        Assert.Throws<OverflowException>(() => overflow.PredictObservations(query, Token));
     }
 
     [Theory]
@@ -112,11 +114,11 @@ public sealed class ObservationVarianceBoundaryTests
         // The prior of 2^970 and the noise add up to the midpoint, which rounds to infinity.
         // Training at 2^exponent takes away about 2^(2 × exponent - 54).
         var model = Fit(Kernels.Linear(1), double.MaxValue, Row(Math.ScaleB(1, exponent)));
-        Assert.Equal(double.MaxValue, model.PredictObservations(Row(Small)).Variance[0]);
+        Assert.Equal(double.MaxValue, model.PredictObservations(Row(Small), Token).Variance[0]);
     }
 
     private static ExactGaussianProcessModel Fit(Kernel kernel, double noise, Tensor<double> train) =>
-        GaussianProcessRegressors.Exact(kernel, noise).Fit(train, [0], cancellationToken: TestContext.Current.CancellationToken);
+        GaussianProcessRegressors.Exact(kernel, noise).Fit(train, [0], cancellationToken: Token);
 
     private static Tensor<double> Row(params double[] values) => Tensor.Create(values, [1, values.Length]);
 }

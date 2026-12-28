@@ -101,6 +101,35 @@ model.PredictLatentInto(&view, means, variances) |> ignore // 4.25 and 19/12
 Every variance is a variance, not a standard deviation. Take the square root for a standard deviation. Also square a
 standard deviation before you pass it as `noiseVariance`.
 
+## Cancel a prediction
+
+Pass a `CancellationToken` as the last argument to any of the prediction methods above. Use the fitted
+`ExactGaussianProcessModel` directly. The base `RegressionModel` and a pipeline do not expose these overloads.
+The call runs on the calling thread. For example, to stop a prediction after a timeout in C#:
+
+```csharp
+using var stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2));
+var prediction = model.PredictLatent(query, cancellationToken: stop.Token);
+```
+
+In F#, you can pass the token to a method that writes into your buffers.
+
+```fsharp
+let predictWithTimeout () =
+    use stop = new System.Threading.CancellationTokenSource(TimeSpan.FromSeconds(2.))
+    let view = query.AsReadOnlyTensorSpan()
+    model.PredictLatentInto(&view, means, variances, stop.Token)
+```
+
+The model checks the token between blocks of queries, between pairs in a joint prediction and during the
+high-precision corrections that even one query can need. A kernel call or a linear solve in progress can finish
+before the next check. The timeout requests cancellation. It does not set a strict time limit.
+
+When a check detects cancellation, the call throws `OperationCanceledException` with your token. If the token
+was already canceled on entry, the buffers stay unchanged. Once work starts, an `Into` method can write part of
+any buffer. Discard its contents and fill it again before reading it. Other calls can still use the fitted model,
+and a retry can reuse training covariances that the canceled call finished computing.
+
 ## What the model assumes
 
 - **Fixed parameters.** You supply the kernel variances, the length scale and the noise variance. The package does not
