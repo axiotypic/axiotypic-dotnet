@@ -17,6 +17,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. Measurements.Numerics
          shares Selection and the rules for tables of categories. -->

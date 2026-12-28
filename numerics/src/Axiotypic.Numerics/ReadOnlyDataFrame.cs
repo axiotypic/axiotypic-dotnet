@@ -5,6 +5,7 @@ using System.Collections;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Axiotypic.Collections.Generic;
+using Axiotypic.Content;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics;
@@ -14,7 +15,7 @@ namespace Axiotypic.Numerics;
 /// </summary>
 [JsonConverter(typeof(ReadOnlyDataFrameJsonConverter))]
 [CollectionBuilder(typeof(ReadOnlyDataFrame), nameof(Create))]
-public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnlyDataFrame
+public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnlyDataFrame, IContentSource
 {
     /// <summary>The shared empty data frame.</summary>
     public static readonly ReadOnlyDataFrame Empty = new();
@@ -149,6 +150,22 @@ public sealed class ReadOnlyDataFrame : IReadOnlyList<ReadOnlySeries>, IReadOnly
     {
         return Create((ReadOnlySpan<ReadOnlySeries>)columns);
     }
+
+    /// <summary>
+    /// Describes the frame as a table of its first and last rows, with the number of rows and columns. It reads only the rows that it
+    /// shows.
+    /// </summary>
+    /// <param name="options">The culture, the formatters, and the most rows and digits to show.</param>
+    /// <returns>The table, or a sentence if the frame has no columns. A narrow terminal can leave out columns from the middle.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public RichContent ToContent(ContentOptions options) => DataContent.Describe(this, RowCount, options);
+
+    /// <summary>
+    /// Returns the content of the frame as text, in the invariant culture. It shows at most 20 rows and
+    /// rounds floating-point numbers to 6 significant digits. For other limits or another culture, use
+    /// <see cref="TextContentWriter.Render"/>.
+    /// </summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     IEnumerable<IReadOnlySeries> IReadOnlyDataFrame.GetReadOnlySeriesEnumerable()
     {
