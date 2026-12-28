@@ -18,8 +18,7 @@ and leaves their tips at the effects. The summary gives the same information in 
 using Axiotypic.Causal;
 using Axiotypic.Causal.Plot;
 using Axiotypic.Drawing;
-using Axiotypic.Typography;
-using Axiotypic.Typography.Fonts;
+using Axiotypic.Plot;
 
 var builder = new DagBuilder();
 var interest = builder.Latent("interest");
@@ -34,7 +33,7 @@ if (!graph.IsDSeparated(study, result, [], out var trail))
     diagram = diagram.Highlight(trail);
 }
 
-var view = diagram.Layout(new SizeD(320, 180), new TextStyle(DejaVuSans.Regular, 14));
+var view = diagram.Layout(new SizeD(320, 180), Figure.DefaultTextStyle(14));
 Console.Write(view.Summary);
 using var file = File.Create("interest.svg");
 SvgWriter.Write(view.Picture, file);
@@ -47,8 +46,7 @@ open System.IO
 open Axiotypic.Causal
 open Axiotypic.Causal.Plot
 open Axiotypic.Drawing
-open Axiotypic.Typography
-open Axiotypic.Typography.Fonts
+open Axiotypic.Plot
 
 let builder = DagBuilder()
 let interest = builder.Latent "interest"
@@ -66,7 +64,7 @@ let highlighted =
     else
         diagram.Highlight(nonNull trail)
 
-let view = highlighted.Layout(SizeD(320., 180.), TextStyle(DejaVuSans.Regular, 14.))
+let view = highlighted.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.)
 printf "%s" view.Summary
 
 let save () =

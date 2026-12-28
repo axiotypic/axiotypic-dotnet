@@ -40,6 +40,7 @@ static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Utc() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Utc<TStart, TEnd>(TStart start, TEnd end) -> Axiotypic.Plot.Axis!
+static Axiotypic.Plot.Figure.DefaultTextStyle(double size = 12) -> Axiotypic.Typography.TextStyle!
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!

@@ -8,6 +8,7 @@
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
       "typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj",
       "typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj",
+      "typography/src/Axiotypic.Typography.Fonts.NotoSansMath/Axiotypic.Typography.Fonts.NotoSansMath.csproj",
       "drawing/src/Axiotypic.Drawing/Axiotypic.Drawing.csproj",
       "drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj",
       "drawing/src/Axiotypic.Drawing.Text/Axiotypic.Drawing.Text.csproj",

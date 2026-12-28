@@ -48,6 +48,15 @@
       "sha256": "A7FA16FFFB27BEDB060A0866267C29E9859AEB9C21CC33F5B3AAF6EB062ECA85",
       "license": "LICENSE-Noto.txt",
       "source": "https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac/hinted/ttf/NotoSansHebrew/NotoSansHebrew-Regular.ttf"
+    },
+    {
+      "file": "NotoSansMath-Regular.ttf",
+      "path": "../../../src/Axiotypic.Typography.Fonts.NotoSansMath/NotoSansMath-Regular.ttf",
+      "version": "3.000",
+      "glyphs": 5014,
+      "sha256": "B127E84699212B6B2EF50AFF58E0EBEBEEC04FFE6DB1B9EB9E209C8C3D97B4AA",
+      "license": "LICENSE-NotoSansMath.txt",
+      "source": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/08a5a5754f1c3f50860e46818dcc46c8f0878099/fonts/NotoSansMath/unhinted/ttf/NotoSansMath-Regular.ttf"
     }
   ]
 }

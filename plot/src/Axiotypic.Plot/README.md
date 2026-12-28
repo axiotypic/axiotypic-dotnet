@@ -3,8 +3,8 @@
 This library composes statistical figures from [Numerics][numerics] data. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
-Use the bundled DejaVu Sans face or supply a text style. Load only trusted fonts. Labels use one horizontal line.
-The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
+Use the bundled [default fonts](#draw-a-figure) or supply a text style. Load only trusted fonts. Labels use one
+horizontal line. The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
 [Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the proposed C# and F#
@@ -376,9 +376,13 @@ more than 1,024 decades past a log limit throws `OverflowException`.
 
 ## Draw a figure
 
-Call `figure.WriteSvg(stream)` to draw a 640 by 480 page in DejaVu Sans at 12 logical units. The stream stays open.
+Call `figure.WriteSvg(stream)` to draw a 640 by 480 page with text at 12 logical units. The stream stays open.
 For another size or font, use `figure.Layout(size, style).WriteSvg(stream)`. Pass a culture after the style to
 localize numeric and UTC tick labels.
+
+The default text is in DejaVu Sans. Noto Sans Math supplies mathematical symbols that DejaVu Sans lacks, such as the
+letters in `𝑥 ∼ 𝒩(μ, σ²)`. `Figure.DefaultTextStyle(size)` gives the same fonts at another size. A style that you make
+with `new TextStyle(face, size)` has only the font that you name, unless you set its `FallbackFaces`.
 
 If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
 For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
@@ -391,12 +395,10 @@ The example uses `TryLayout` to inspect problems and locate a point on the page.
 using Axiotypic;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
-using Axiotypic.Typography;
-using Axiotypic.Typography.Fonts;
 
 var panel = Plots.Points([0, 1, 10], [10.0, -7.0, 22.0]).WithX(Axis.Linear(new Range<int>(0, 10)).WithTitle("Dose"));
 var prepared = Figure.Single(panel).Prepare();
-var style = new TextStyle(DejaVuSans.Regular, 12);
+var style = Figure.DefaultTextStyle(12);
 
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
 {
@@ -422,8 +424,6 @@ open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Typography
-open Axiotypic.Typography.Fonts
 
 let prepared =
     Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |]
@@ -431,7 +431,7 @@ let prepared =
     |> Figure.single
     |> Figure.prepare
 
-let style = TextStyle(DejaVuSans.Regular, 12.)
+let style = Figure.DefaultTextStyle 12.
 
 match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 | Ok layout ->
