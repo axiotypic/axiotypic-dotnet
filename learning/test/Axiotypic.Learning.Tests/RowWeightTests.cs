@@ -260,6 +260,59 @@ public sealed class RowWeightTests
         Assert.Equal(10, ridge.Predict(Matrix(1, 5))[0], 1e-14);
     }
 
+    [Theory]
+    [InlineData(1e9, 1e-12, 8.333305533428574E-06, 2.4999916633611443E-09)]
+    [InlineData(1e12, 1e-10, 8.333333333560833E-14, 2.4999999999965833E-12)]
+    public void APenalizedInterceptBesideALargeOffsetKeepsItsDigits(double origin, double penalty, double intercept,
+        double slope)
+    {
+        // The expected values come from solving the weighted normal equations with fractions.
+        var model = Regressors.Ridge(penalty, penalizeIntercept: true)
+            .FitWeighted(Matrix(1, origin, origin + 1, origin + 2), [1, 4, 2], [1, 2, 3], cancellationToken: Token);
+        Assert.Equal(intercept, model.Intercept);
+        Assert.Equal(slope, model.Slopes[0]);
+    }
+
+    [Theory]
+    [InlineData(false, 1.4273643154747675, -52898.279381529195, 52898.9690274646)]
+    [InlineData(true, 1.4273643154740836, -52898.279381715445, 52898.96902765084)]
+    public void NearlyEqualColumnsKeepTheDigitsOfAWeightedRidgeFit(bool penalizeIntercept, double intercept, double first,
+        double second)
+    {
+        // The expected values come from solving the weighted normal equations with fractions.
+        var step = Math.ScaleB(1, -20);
+        var features = Matrix(2, 0, 0, 1, 1 + step, 2, 2, 3, 3 - step, 4, 4);
+        var model = Regressors.Ridge(1e-12, penalizeIntercept)
+            .FitWeighted(features, [1, 3, 2, 5, 4], [1, 2, 3, 1, 2], cancellationToken: Token);
+        Assert.Equal(intercept, model.Intercept);
+        Assert.Equal<double>([first, second], model.Slopes);
+    }
+
+    [Theory]
+    [InlineData(false, 20.0 / 7)]
+    [InlineData(true, 0)]
+    public void ALargePenaltyBesideSubnormalWeightsGivesZeroSlopes(bool penalizeIntercept, double intercept)
+    {
+        var model = Regressors.Ridge(double.MaxValue, penalizeIntercept).FitWeighted(Matrix(2, 1, 2, 2, 1, 3, 5, 4, 4),
+            [1, 2, 4, 3], [1e-320, 2e-320, 3e-320, 1e-320], cancellationToken: Token);
+        Assert.Equal(intercept, model.Intercept, 1e-15);
+        Assert.Equal<double>([0, 0], model.Slopes);
+    }
+
+    [Fact]
+    public void ALargePenaltyOnAnInterceptBesideConstantColumnsGivesZeroSlopes()
+    {
+        // The columns of ones share the penalty of the intercept, which makes its scaled root larger than the root of
+        // the penalty.
+        const int Constants = 40;
+        double[] rows = [1, 2, 4, 3];
+        var features = Matrix(Constants + 1, [.. rows.SelectMany(x => Enumerable.Repeat(1.0, Constants).Prepend(x))]);
+        var model = Regressors.Ridge(double.MaxValue, penalizeIntercept: true)
+            .FitWeighted(features, [1, 2, 4, 3], [1e-320, 2e-320, 3e-320, 1e-320], cancellationToken: Token);
+        Assert.Equal(0, model.Intercept, 1e-15);
+        Assert.All(model.Slopes.ToArray(), slope => Assert.Equal(0, slope));
+    }
+
     [Fact]
     public void LargeOriginsKeepTheDigitsOfTheFit()
     {

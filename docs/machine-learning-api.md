@@ -253,19 +253,20 @@ intercept gives cross terms `C(x,z) = W Σxz − D (Σx)(Σz)`. If every `C(x,y)
 are zero and the intercept is `Σy / W`.
 
 With row weights `v`, the cross terms are `C(x,z) = W Σvxz − D (Σvx)(Σvz)`, with `W = Σv` or `W = DΣv + λ`. The
-provisional QR solution uses rows times `√v`. The sums stay exact, so ridge refines a weighted fit by the same rules.
-Least squares has no such refinement. In a trial with 200 random problems of 12 rows and 3 features, its relative error
-stayed near 10⁻¹² for weights with ratios up to 10²⁴. It came close to 10⁻³ at 10⁴⁰, and some designs then counted as
-rank-deficient.
+provisional QR solution uses rows times `√v`. The sums stay exact, so ridge can refine a weighted fit too. Rounding the
+rows adds an error that grows with the square of the condition number, so a weighted fit of fewer than 32 groups is
+refined from an estimated condition number of 2¹⁰. Least squares has no such refinement. In a trial with 200 random
+problems of 12 rows and 3 features, its relative error stayed near 10⁻¹² for weights with ratios up to 10²⁴. It came
+close to 10⁻³ at 10⁴⁰, and some designs then counted as rank-deficient.
 
-**Refinement.** The QR solution is provisional. Ridge recomputes slopes from exact sums and products when a
-group's effect is small next to the responses, when large terms cancel in the intercept, on a training row or
-in a new query, when the scaled QR factor has an estimated condition number of at least 2²⁶, or when a value
-is near the limits of the double range. It refines an affected group together with every group coupled to it
-through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first
-try a scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block.
-Until every block is solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never
-keeps training rows. The comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
+**Refinement.** The QR solution is provisional. Ridge recomputes slopes from exact sums and products when a group's
+effect is small next to the responses, when large terms cancel in the intercept, on a training row or in a new query,
+when the scaled QR factor has an estimated condition number of at least 2²⁶ (2¹⁰ for a small weighted fit), or when a
+value is near the limits of the double range. It refines an affected group together with every group coupled to it
+through nonzero cross terms. Blocks of fewer than 32 groups use fraction-free elimination. Wider blocks first try a
+scaled Cholesky solve with an exact residual bound, because the exact integers grow with the block. Until every block is
+solved exactly, a model with `p` varying groups keeps O(p²) sums and products. It never keeps training rows. The
+comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement.cs),
 [RidgeNormalEquations](../learning/src/Axiotypic.Learning/RidgeNormalEquations.cs) and
 [RidgeCoefficients](../learning/src/Axiotypic.Learning/RidgeCoefficients.cs) give the tests and error bounds.
 

@@ -36,8 +36,15 @@ internal sealed class WeightedLeastSquares
         _roots = new double[rows];
         TensorPrimitives.Sqrt(weights, _roots);
 
-        // Bring the largest root just below 1, so that no product overflows. The penalties take the same factor.
+        // Bring the largest root just below 1, so that no product overflows. The penalties take the same factor. Limit
+        // the upward shift so that their roots stay below 2^1022.
         var shift = -1 - Math.ILogB(TensorPrimitives.Max<double>(_roots));
+        var largest = penaltyRoots.Length > 0 ? TensorPrimitives.Max<double>(penaltyRoots) : 0;
+        if (largest > 0)
+        {
+            shift = Math.Min(shift, 1021 - Math.ILogB(largest));
+        }
+
         TensorPrimitives.ScaleB(_roots, shift, _roots);
         TensorPrimitives.ScaleB(penaltyRoots, shift, penaltyRoots);
 
