@@ -124,7 +124,7 @@ public sealed record ContentOptions
 
         // Several lines are probably columns or a list, so keep them in place.
         text = LineBreaks.TrimLast(text);
-        return RichContent.Create(text.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(text) : new ParagraphBlock(RichText.FromString(text)));
+        return RichContent.Create(text.Contains('\n', StringComparison.Ordinal) ? new CodeBlock(text) : new ParagraphBlock(ValueText.Mark(value, text)));
     }
 
     /// <summary>Finds the content of a value that is more than text: from a formatter, or because the value is content.</summary>
@@ -171,15 +171,16 @@ public sealed record ContentOptions
         }
 
         return TryDescribe(value, out var content) ? Line(value, content)
-            : value is DateTime date ? ValueText.Date(date, FormatProvider, showsTime)
-            : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits);
+            : ValueText.Mark(value, value is DateTime date
+                ? ValueText.Date(date, FormatProvider, showsTime)
+                : ValueText.Rounded(value, MaxDigits, FormatProvider, out lostDigits));
     }
 
     private RichText InLine(object? value, string? format) =>
         // The format is the caller's choice for this one value, so it comes before a formatter for the type.
         value is { } && (value is not IFormattable || string.IsNullOrEmpty(format)) && TryDescribe(value, out var content)
             ? Line(value, content)
-            : value as RichText ?? ValueText.Of(value, format, FormatProvider);
+            : value as RichText ?? ValueText.Mark(value, ValueText.Of(value, format, FormatProvider));
 
     private static RichText Line(object value, RichContent content) => content.Blocks switch
     {
