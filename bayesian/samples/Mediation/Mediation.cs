@@ -26,7 +26,7 @@ model.Observe("D", new Normal(c + (d * x) + (e * Expr.Constant(mediator)), Scena
 
 var fit = model.Sample(new NutsOptions(1) { Chains = 4, Warmup = 500, Draws = 1000 });
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"{fit.Divergences} divergences, highest R-hat {fit.Summary().Max(row => row.RHat):F3}"));
+    $"{fit.Divergences} divergences, highest R-hat {fit.Summary().Max(row => row.RankNormalizedRHat):F3}"));
 Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
     $"{"mediator",-12} {"mean D at A=0",15} {"mean D at A=1",15} {"change",8}"));
 Compare("responds", null);
