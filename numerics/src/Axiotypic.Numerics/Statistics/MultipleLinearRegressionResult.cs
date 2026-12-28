@@ -9,11 +9,11 @@ namespace Axiotypic.Numerics.Statistics;
 
 /// <summary>A multiple linear regression with two-sided coefficient tests and a joint F test.</summary>
 /// <remarks>
-/// If rounding the coefficients would move the fitted values by more than 0.01 residual standard deviations, the fit keeps the
-/// lost digits and uses them everywhere except in <see cref="LeastSquaresResult.Coefficients"/>. In two cases that does not
-/// help, and there are no tests: the columns of the design nearly depend on each other, or the model fits the response exactly
-/// with coefficients that no double can hold. The estimates and standard errors are still there, but the standard errors can
-/// be wrong. To avoid this, subtract an origin from each predictor that is far from zero.
+/// Predictions use the solver's scaled weights, which can retain more precision than the reported coefficients.
+/// If rounding could change the tests by more than 0.01 standard errors, coefficient tests and covariance factor
+/// calculations throw and the F test returns NaN. This can happen with nearly dependent predictors or a nearly perfect
+/// fit. The estimates and standard errors remain available, but the standard errors can be inaccurate.
+/// With no residual degrees of freedom, the standard errors, test statistics and p-values are NaN.
 /// </remarks>
 public sealed class MultipleLinearRegressionResult : LeastSquaresResult
 {
@@ -120,6 +120,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
     public double FProbability { get; }
 
     /// <summary>Tests a coefficient against zero. Index zero selects the intercept when fitted.</summary>
+    /// <returns>The estimate and two-sided test. With no residual degrees of freedom only the estimate is defined.</returns>
     /// <exception cref="ArgumentOutOfRangeException">There is no coefficient with this index.</exception>
     /// <exception cref="InvalidOperationException">Rounding could change the test.</exception>
     public TTestResult GetCoefficientTest(int index)
