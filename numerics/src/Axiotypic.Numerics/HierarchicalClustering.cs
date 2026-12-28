@@ -17,14 +17,36 @@ namespace Axiotypic.Numerics;
 /// </remarks>
 public static class HierarchicalClustering
 {
+    // At most 2 MiB of distances per copy or validation check.
+    private const int ChunkLength = 262_144;
+
     /// <summary>Clusters at least two rows. Ward linkage requires the Euclidean metric.</summary>
     /// <exception cref="NumericsArgumentException">There are fewer than two rows, a distance is not finite, or Ward
     /// linkage has another metric.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method or metric is not a named one.</exception>
     /// <exception cref="OverflowException">There are more than 65,536 rows, or a Ward distance is outside the range of a
     /// double.</exception>
+#pragma warning disable RS0027 // Keep the shipped defaults. The new overload requires four arguments.
     public static Dendrogram Fit<T>(in ReadOnlyTensorSpan<T> observations,
         LinkageMethod method = LinkageMethod.Single, DistanceMetric metric = DistanceMetric.Euclidean)
+        where T : struct, INumberBase<T> => Fit(observations, method, metric, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Clusters at least two rows, checking for cancellation while computing distances and merging
+    /// clusters. Ward linkage requires the Euclidean metric.</summary>
+    /// <exception cref="NumericsArgumentException">There are fewer than two rows, a distance is not finite, or Ward
+    /// linkage has another metric.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The method or metric is not a named one.</exception>
+    /// <exception cref="OverflowException">There are more than 65,536 rows, or a Ward distance is outside the range of a
+    /// double.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No partial tree is
+    /// returned.</exception>
+    public static Dendrogram Fit<T>(in ReadOnlyTensorSpan<T> observations,
+        LinkageMethod method, DistanceMetric metric, CancellationToken cancellationToken)
+        where T : struct, INumberBase<T> => FitCore(observations, method, metric, new(cancellationToken));
+
+    internal static Dendrogram FitCore<T>(in ReadOnlyTensorSpan<T> observations,
+        LinkageMethod method, DistanceMetric metric, ClusteringCancellation cancellation)
         where T : struct, INumberBase<T>
     {
         ValidateMethod(method);
@@ -33,15 +55,31 @@ public static class HierarchicalClustering
             throw new NumericsArgumentException("Ward linkage requires Euclidean distances.", nameof(metric));
         }
 
-        var distances = Distances.Pairwise(observations, metric);
-        return Build(distances, method, nameof(observations));
+        var distances = Distances.Pairwise(observations, metric, cancellation);
+        return Build(distances, method, nameof(observations), cancellation);
     }
 
     /// <summary>Clusters a copy of a condensed distance vector. For Ward linkage supply observations to Fit.</summary>
     /// <exception cref="NumericsArgumentException">There are no distances, the length is not a number of pairs, a
     /// distance is negative or not finite, or the method is Ward linkage.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The method is not a named one.</exception>
+#pragma warning disable RS0027 // Keep the shipped default. The new overload requires three arguments.
     public static Dendrogram FromDistances(ReadOnlySpan<double> distances, LinkageMethod method = LinkageMethod.Single)
+        => FromDistances(distances, method, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Clusters a private copy, checking for cancellation while copying and validating distances and
+    /// merging clusters. For Ward linkage supply observations to Fit.</summary>
+    /// <exception cref="NumericsArgumentException">There are no distances, the length is not a number of pairs, a
+    /// distance is negative or not finite, or the method is Ward linkage.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The method is not a named one.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No partial tree is
+    /// returned.</exception>
+    public static Dendrogram FromDistances(ReadOnlySpan<double> distances, LinkageMethod method,
+        CancellationToken cancellationToken) => FromDistancesCore(distances, method, new(cancellationToken));
+
+    internal static Dendrogram FromDistancesCore(ReadOnlySpan<double> distances, LinkageMethod method,
+        ClusteringCancellation cancellation)
     {
         ValidateMethod(method);
         if (method == LinkageMethod.Ward)
@@ -49,7 +87,17 @@ public static class HierarchicalClustering
             throw new NumericsArgumentException("Ward linkage requires the original observations.", nameof(method));
         }
 
-        return Build(distances.ToArray(), method, nameof(distances));
+        cancellation.ThrowIfCancellationRequested();
+        var copy = new double[distances.Length];
+        for (var start = 0; start < copy.Length;)
+        {
+            cancellation.Start(ClusteringStep.Copy);
+            var count = Math.Min(ChunkLength, copy.Length - start);
+            distances.Slice(start, count).CopyTo(copy.AsSpan(start));
+            start += count;
+        }
+
+        return Build(copy, method, nameof(distances), cancellation);
     }
 
     private static void ValidateMethod(LinkageMethod method)
@@ -58,7 +106,8 @@ public static class HierarchicalClustering
     }
 
     // Updates the distances in place. Errors name the public argument that they came from.
-    private static Dendrogram Build(double[] distances, LinkageMethod method, string name)
+    private static Dendrogram Build(double[] distances, LinkageMethod method, string name,
+        ClusteringCancellation cancellation)
     {
         var n = Distances.RowCount(distances, name);
         if (n < 2)
@@ -66,14 +115,22 @@ public static class HierarchicalClustering
             throw new NumericsArgumentException("At least two observations are required.", name);
         }
 
-        foreach (var distance in distances)
+        for (var start = 0; start < distances.Length;)
         {
-            if (!double.IsFinite(distance) || distance < 0)
+            cancellation.Start(ClusteringStep.Validate);
+            var count = Math.Min(ChunkLength, distances.Length - start);
+            foreach (var distance in distances.AsSpan(start, count))
             {
-                throw new NumericsArgumentException("Clustering requires finite nonnegative distances.", name);
+                if (!double.IsFinite(distance) || distance < 0)
+                {
+                    throw new NumericsArgumentException("Clustering requires finite nonnegative distances.", name);
+                }
             }
+
+            start += count;
         }
 
+        cancellation.ThrowIfCancellationRequested();
         // The distance between slots i < j is at offsets[i] + j.
         var offsets = new int[n];
         // The slots of the clusters that remain. They stay in ascending order, so that the lowest one wins a tie.
@@ -91,6 +148,7 @@ public static class HierarchicalClustering
         var joins = new (ClusterMerge Merge, int Step)[n - 1];
         for (var step = 0; step < joins.Length; step++)
         {
+            cancellation.Start(ClusteringStep.Merge);
             var active = slots.AsSpan(0, n - step);
             if (length == 0)
             {
@@ -101,6 +159,7 @@ public static class HierarchicalClustering
             // avoids rediscovering the whole chain after each merge.
             int a, b;
             double height;
+            var scans = 0;
             while (true)
             {
                 a = chain[length - 1];
@@ -128,6 +187,11 @@ public static class HierarchicalClustering
                 }
 
                 chain[length++] = b;
+                // Even the first merge can require one full scan per observation.
+                if (++scans % 32 == 0)
+                {
+                    cancellation.Start(ClusteringStep.ContinueSearch);
+                }
             }
 
             if (a > b)
@@ -153,6 +217,7 @@ public static class HierarchicalClustering
             joins[step] = (new ClusterMerge(a, b, height, sizes[b]), step);
         }
 
+        cancellation.Start(ClusteringStep.Order);
         // Independent pairs can be discovered out of height order. Break ties by discovery order so
         // a parent always follows its children, then replace slot numbers by linkage node identifiers.
         Array.Sort(joins, static (x, y) =>
@@ -177,7 +242,9 @@ public static class HierarchicalClustering
             nodes[merge.Right] = n + i;
         }
 
-        return new Dendrogram(merges);
+        var tree = new Dendrogram(merges);
+        cancellation.ThrowIfCancellationRequested();
+        return tree;
     }
 
     private static int Index(int[] offsets, int a, int b) => a < b ? offsets[a] + b : offsets[b] + a;
@@ -219,5 +286,19 @@ public static class HierarchicalClustering
                 // before its child.
                 return Math.Max(Math.Min(x, y), distance);
         }
+    }
+}
+
+internal enum ClusteringStep { PrepareRow, DistanceBlock, LeftRows, Copy, Validate, Merge, ContinueSearch, Order }
+
+// The optional observer lets a test request cancellation just after a check, on the thread doing the work.
+internal readonly struct ClusteringCancellation(CancellationToken token, Action<ClusteringStep>? started = null)
+{
+    internal void ThrowIfCancellationRequested() => token.ThrowIfCancellationRequested();
+
+    internal void Start(ClusteringStep step)
+    {
+        token.ThrowIfCancellationRequested();
+        started?.Invoke(step);
     }
 }

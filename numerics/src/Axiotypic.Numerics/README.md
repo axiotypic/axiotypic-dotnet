@@ -656,6 +656,34 @@ weight to each child. Ward requires `Fit` with Euclidean distance, and its merge
 the increase in the within-cluster sum of squares. The nearest-neighbor chain takes quadratic time and stores n(n
 − 1)/2 distances plus linear workspace.
 
+To cancel a long call, specify the method, the metric for `Fit` and the caller's `CancellationToken`. Both
+overloads run synchronously. With a token named `token`, use the rows or distances from the example above.
+
+```csharp
+var fit = HierarchicalClustering.Fit(rows, LinkageMethod.Average, DistanceMetric.Euclidean, token);
+var fromDistances = HierarchicalClustering.FromDistances(distances, LinkageMethod.Average, token);
+```
+
+```fsharp
+open System
+open System.Numerics.Tensors
+open Axiotypic.Numerics
+
+let cluster token =
+    let rows = ReadOnlyTensorSpan<double>([| 0.; 0.; 0.; 1.; 8.; 8.; 8.; 9. |], ReadOnlySpan [| 4n; 2n |])
+    let distances = ReadOnlySpan(Distances.Pairwise &rows)
+    let fit = HierarchicalClustering.Fit(&rows, LinkageMethod.Average, DistanceMetric.Euclidean, token)
+    let fromDistances = HierarchicalClustering.FromDistances(distances, LinkageMethod.Average, token)
+    fit, fromDistances
+```
+
+`Fit` checks before allocating distances and between blocks of pairs. `FromDistances` checks while copying. Both check
+during validation, before each merge, during long nearest-neighbor searches and before ordering and returning the tree.
+An allocation, distance block, merge update or sort can delay a stop.
+
+Cancellation throws `OperationCanceledException` with the caller's token. Both calls leave the input unchanged and
+return no partial tree.
+
 `tree.Merges[i]` records the two child IDs, distance and observation count for node n + i. IDs below n identify original
 rows. `tree.Leaves` lists row indices from left to right. When distances tie, the chain prefers the previous neighbor,
 then the first active slot. The higher slot holds the merged cluster. This gives repeatable results, though another
