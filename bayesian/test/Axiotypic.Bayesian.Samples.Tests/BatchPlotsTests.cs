@@ -23,7 +23,7 @@ public sealed class BatchPlotsTests
             async Task<SortedDictionary<string, string>> Run(string sample)
             {
                 var directory = Path.Combine(root.FullName, Path.GetExtension(sample)[1..]);
-                var result = await SampleProgram.RunSampleAsync(sample, TimeSpan.FromMinutes(2), directory);
+                var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, directory);
                 result.EnsureSuccess();
                 var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
                 foreach (var path in Directory.EnumerateFiles(directory))

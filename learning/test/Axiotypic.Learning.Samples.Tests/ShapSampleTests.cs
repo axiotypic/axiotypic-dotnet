@@ -87,7 +87,7 @@ public sealed class ShapSampleTests
             foreach (var extension in new[] { "cs", "fsx" })
             {
                 var directory = Path.Combine(root.FullName, extension);
-                var result = await SampleProgram.RunSampleAsync("ShapPlots." + extension, TimeSpan.FromMinutes(2), directory);
+                var result = await SampleProgram.RunSampleAsync("ShapPlots." + extension, SampleProgram.DefaultLimit, directory);
                 result.EnsureSuccess();
                 Assert.Equal(["waterfall.svg", "distribution.svg"], result.StandardOutput.Split('\n'));
             }
