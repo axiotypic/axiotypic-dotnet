@@ -16,10 +16,14 @@ dotnet fsi numerics/samples/LocalLevel/LocalLevel.fsx
 ## Read the forecast
 
 ```text
-Month 1 12.00  90% prediction interval [9.67, 14.33]
-Month 2 12.00  90% prediction interval [9.40, 14.60]
-Month 3 12.00  90% prediction interval [9.15, 14.85]
-Total   36.00  90% prediction interval [29.74, 42.26]
+Period   Forecast  Lower  Upper
+-------  --------  -----  -----
+Month 1     12.00   9.67  14.33
+Month 2     12.00   9.40  14.60
+Month 3     12.00   9.15  14.85
+Total       36.00  29.74  42.26
+
+Lower and Upper are the limits of a 90% prediction interval.
 ```
 
 Before the first reading, the estimate is 10 with a variance of 1. Variance measures the spread of possible
