@@ -13,8 +13,9 @@ internal static class InterventionRows
     {
         var treatment = report.Question!.Treatment;
         var column = snapshot[exposure]!;
+        var design = report.Specification.Design;
         var levels = new byte[column.Length];
-        int second = MarkLevels(column, levels);
+        int second = MarkLevels(column, design, levels);
         if (second < 0)
         {
             findings.Add(new(ModelCode.NonBinaryTreatment, "Supply exactly two observed treatment levels.",
@@ -22,10 +23,10 @@ internal static class InterventionRows
             return null;
         }
 
-        var schema = report.Specification.Design.Schema;
+        var schema = design.Schema;
         ReadOnlySeries[] baseline = [.. schema.Inputs.Where(input => input.Name != exposure)
             .Select(input => snapshot[input.Name]!)];
-        int missing = FirstUnsupportedRow(baseline, levels);
+        int missing = FirstUnsupportedRow(baseline, design, levels);
         if (missing >= 0)
         {
             findings.Add(new(ModelCode.EmptyStratum, "Both treatment levels must occur for this combination of baseline inputs.",
@@ -38,22 +39,22 @@ internal static class InterventionRows
             return null;
         }
 
-        // Repeat the actual typed treatment value, retaining its categories. Only the new matrices survive binding.
+        // Repeat the actual typed treatment value, retaining its categories.
         var treatmentFrame = ReadOnlyDataFrame.Create(column);
         var indices = new int[column.Length];
         var firstRows = Transform();
         Array.Fill(indices, second);
         var secondRows = Transform();
 
-        // Every treatment has a main effect. If the encoding collapses both levels, no row can distinguish them.
-        if (firstRows.RowSpan(0).SequenceEqual(secondRows.RowSpan(0)))
+        // The two levels must be distinct both in the design and as arguments to Compare.
+        if (firstRows.RowSpan(0).SequenceEqual(secondRows.RowSpan(0)) || !TryIndexCategories(column, levels, out var aliases))
         {
             findings.Add(new(ModelCode.UnsupportedTerm, "Choose an encoding that distinguishes the treatment levels.",
                 [treatment], ModelSeverity.Unverified, exposure));
             return null;
         }
 
-        return new(report, Key(column.GetValue(0)), Key(column.GetValue(second)), firstRows, secondRows);
+        return new(report, Key(column.GetValue(0)), Key(column.GetValue(second)), firstRows, secondRows, aliases);
 
         DesignMatrix Transform()
         {
@@ -62,20 +63,45 @@ internal static class InterventionRows
         }
     }
 
+    // The training comparer can give several observed spellings the same level. A SeriesValue must
+    // still identify only one level, even for categories with a custom equality rule.
+    private static bool TryIndexCategories(ReadOnlySeries column, byte[] levels, out Dictionary<SeriesValue, int>? aliases)
+    {
+        aliases = null;
+        if (!column.IsCategorical)
+        {
+            return true;
+        }
+
+        aliases = [];
+        for (int i = 0; i < levels.Length; i++)
+        {
+            var value = Key(column.GetValue(i));
+            int index = levels[i] - 1;
+            if (!aliases.TryAdd(value, index) && aliases[value] != index)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // The two bits record presence in each stratum. Return a representative row for the second level.
-    private static int MarkLevels(ReadOnlySeries column, byte[] levels)
+    private static int MarkLevels(ReadOnlySeries column, DesignMatrix design, byte[] levels)
     {
         if (levels.Length == 0)
         {
             return -1;
         }
 
-        var first = Key(column.GetValue(0));
+        var term = column.IsCategorical ? design.Schema.Term(column.Name!) : null;
+        var first = GroupKey(column, design, term, 0);
         int second = -1;
         SeriesValue other = default;
         for (int i = 0; i < levels.Length; i++)
         {
-            var value = Key(column.GetValue(i));
+            var value = GroupKey(column, design, term, i);
             if (value == first)
             {
                 levels[i] = 1;
@@ -98,7 +124,7 @@ internal static class InterventionRows
         return second;
     }
 
-    private static int FirstUnsupportedRow(ReadOnlySeries[] baseline, byte[] levels)
+    private static int FirstUnsupportedRow(ReadOnlySeries[] baseline, DesignMatrix design, byte[] levels)
     {
         if (baseline.Length == 0)
         {
@@ -110,10 +136,11 @@ internal static class InterventionRows
         Dictionary<(int, SeriesValue), int> groups = [];
         foreach (var column in baseline)
         {
+            var term = column.IsCategorical ? design.Schema.Term(column.Name!) : null;
             groups.Clear();
             for (int i = 0; i < strata.Length; i++)
             {
-                var key = (strata[i], Key(column.GetValue(i)));
+                var key = (strata[i], GroupKey(column, design, term, i));
                 if (!groups.TryGetValue(key, out int group))
                 {
                     group = groups.Count;
@@ -131,6 +158,29 @@ internal static class InterventionRows
         }
 
         return Array.FindIndex(strata, group => support[group] != 3);
+    }
+
+    private static SeriesValue GroupKey(ReadOnlySeries column, DesignMatrix design, Term? term, int row)
+    {
+        // Only a declared category set can supply custom equality. Preserve raw numeric codes even if
+        // converting them to double loses precision.
+        if (term?.Kind != TermKind.Categorical)
+        {
+            return Key(column.GetValue(row));
+        }
+
+        // The fitted main effect already applied the category comparer. Indicators have one positive
+        // column, a treatment reference is all zero and the last level of sum coding is all negative.
+        for (int i = 0; i < term.ColumnIndices.Count; i++)
+        {
+            double value = design[row, term.ColumnIndices[i]];
+            if (value != 0)
+            {
+                return value < 0 ? -1 : i + 1;
+            }
+        }
+
+        return 0;
     }
 
     // SeriesValue compares bits. Both signs of numeric zero represent the same observed value.

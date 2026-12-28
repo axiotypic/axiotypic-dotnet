@@ -140,6 +140,90 @@ public sealed class ComparisonTests
     }
 
     [Fact]
+    public void TreatmentAliasesUseTheTwoObservedCategories()
+    {
+        var levels = CategorySet.Create(new HashSet<string>(["no", "yes", "maybe"], StringComparer.OrdinalIgnoreCase));
+        DataFrame frame = [
+            Series.Create(["yes", "NO", "no", "YES"], name: "t", categories: levels),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical<string>("t", Coding.Treatment("no"), ["no", "yes", "maybe"]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t + Formula.Continuous<int>("s"));
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        Assert.Equal([SeriesValue.FromString("yes"), SeriesValue.FromString("NO")], plan.TreatmentLevels);
+        var comparison = plan.Compare("YES", "no");
+        Assert.Same(plan.Compare("yes", "NO").TreatedRows, comparison.TreatedRows);
+        Assert.Equal(1, comparison.TreatedRows[2, 1]);
+        Assert.Equal(0, comparison.ControlRows[2, 1]);
+        Assert.Throws<ArgumentException>("control", () => plan.Compare("yes", "YES"));
+        Assert.Throws<ArgumentException>("control", () => plan.Compare("yes", "maybe"));
+
+        frame["t"] = Series.Create(["yes", "YES", "yes", "YES"], categories: levels);
+        var oneLevel = Question().BindOutcome(recipe, frame);
+        Assert.False(oneLevel.TryGetPlan(out _));
+        Assert.Equal(ModelCode.NonBinaryTreatment, Assert.Single(oneLevel.DataReport.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void BaselineAliasesShareSupportWithinEachFittedCategory()
+    {
+        var levels = CategorySet.Create(new HashSet<string>(["A", "B"], StringComparer.OrdinalIgnoreCase));
+        DataFrame frame = [
+            Series.Create([0, 1, 1, 0], name: "t"),
+            Series.Create(["A", "a", "B", "b"], name: "s", categories: levels),
+            Series.Create([0, 1, 1, 0], name: "y")
+        ];
+        var s = Formula.Categorical<string>("s", Coding.Sum(), ["A", "B"]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + Formula.Continuous<int>("t") + s);
+        var question = Question();
+        Assert.True(question.BindOutcome(recipe, frame).TryGetPlan(out _));
+        frame["t"] = Series.Create([0, 0, 1, 1]);
+        var binding = question.BindOutcome(recipe, frame);
+        Assert.False(binding.TryGetPlan(out _));
+        Assert.Equal(ModelCode.EmptyStratum, Assert.Single(binding.DataReport.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void ATimeOffsetAloneCannotDistinguishTwoInterventions()
+    {
+        // The categories distinguish offsets, but SeriesValue keeps only the instant.
+        var first = DateTimeOffset.UnixEpoch;
+        var second = first.ToOffset(TimeSpan.FromHours(1));
+        var exact = EqualityComparer<DateTimeOffset>.Create((x, y) => x.EqualsExact(y), x => x.GetHashCode());
+        var levels = CategorySet.Create(new HashSet<DateTimeOffset>([first, second], exact));
+        DataFrame frame = [
+            Series.Create([first, second, first, second], name: "t", categories: levels),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical("t", Coding.Treatment(first), [first, second]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t + Formula.Continuous<int>("s"));
+        var binding = Question().BindOutcome(recipe, frame);
+        Assert.True(binding.Report.Passed);
+        Assert.False(binding.TryGetPlan(out _));
+        Assert.Equal(ModelCode.UnsupportedTerm, Assert.Single(binding.DataReport.Diagnostics).Code);
+    }
+
+    [Fact]
+    public void InterventionLabelsDistinguishTimestampsOneTickApart()
+    {
+        var first = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var second = first.AddTicks(1);
+        DataFrame frame = [
+            Series.Create([first, second, first, second], name: "t"),
+            Series.Create([0, 0, 1, 1], name: "s"),
+            Series.Create([1, 0, 0, 1], name: "y")
+        ];
+        var t = Formula.Categorical("t", Coding.Treatment(first), [first, second]);
+        var recipe = Formula.Bernoulli("y").On(Formula.Intercept + t + Formula.Continuous<int>("s"));
+        var plan = Question().BindOutcome(recipe, frame).RequirePlan();
+        var beta = plan.Specification.Design.Schema.BindCoefficients([0, 1, 0]);
+        var rows = plan.Compare(second, first).Predict(beta);
+        Assert.All(rows, row => Assert.NotEqual(row.Treated, row.Control));
+    }
+
+    [Fact]
     public void APositiveContrastSurvivesCancellationBetweenStrata()
     {
         DataFrame frame = [

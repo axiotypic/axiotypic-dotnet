@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 
@@ -56,8 +57,8 @@ public sealed class OutcomeComparison
         }
 
         string name = Plan.Report.Question!.Treatment.Id;
-        string treatedLabel = $"{name} = {Treated}";
-        string controlLabel = $"{name} = {Control}";
+        string treatedLabel = $"{name} = {Label(Treated)}";
+        string controlLabel = $"{name} = {Label(Control)}";
         return [
             new(EffectMeasure.ControlProbability, controlMean, treatedLabel, controlLabel, Plan.Target),
             new(EffectMeasure.TreatedProbability, treatedMean, treatedLabel, controlLabel, Plan.Target),
@@ -67,4 +68,14 @@ public sealed class OutcomeComparison
         static double Average(ReadOnlySpan<double> values) =>
             Stats.SumChecked(values, SummationCompensation.KahanBabushkaNeumaier) / values.Length;
     }
+
+    // The default date and time formats omit fractional seconds and can label both interventions alike.
+    private static string Label(SeriesValue value) => value.DataType switch
+    {
+        SeriesDataType.DateTime => value.ToDateTime().ToString("O", CultureInfo.InvariantCulture),
+        SeriesDataType.DateTimeOffset => value.ToDateTimeOffset().ToString("O", CultureInfo.InvariantCulture),
+        SeriesDataType.NaDateTime => value.ToNaDateTime().Value.ToString("O", CultureInfo.InvariantCulture),
+        SeriesDataType.NaDateTimeOffset => value.ToNaDateTimeOffset().Value.ToString("O", CultureInfo.InvariantCulture),
+        _ => value.ToString()
+    };
 }

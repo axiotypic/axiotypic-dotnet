@@ -162,6 +162,9 @@ both reports. An invalid variable map or a formula that cannot bind the frame th
 
 - Use one Bernoulli observation per independent row and exactly two observed treatment levels. Pass those
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
+- For categorical inputs, the training category set decides which values belong to the same level. For example,
+  a case-insensitive set groups `yes` and `YES` together. `Compare` accepts either spelling if it occurs in the
+  data. Results label each treatment level with its first observed value.
 - Use discrete baseline inputs. Declare categories explicitly or supply integer codes. Continuous measurements,
   offsets, varying terms and grouped counts are outside this comparison. `PostTreatmentInput` rules out holding a
   descendant of treatment fixed even when it passes the graph check.
