@@ -158,9 +158,34 @@ let save () =
 - **Limits of SVG viewers.** Record a picture in the units of the page where you can. Some viewers lose or misplace
   marks when a nested picture is drawn at less than 1/4000 of its size or at more than 500 times its size, when marks
   are more than 100,000 units from the page, or when pictures are nested more than 250 deep.
-- **SVG on a web page.** Give each file its own `img` element. Every file uses names such as `clip1`. If you paste two
-  into one page, the second can pick up a shape or a clip from the first. Describe the picture in the `alt` attribute,
-  because an `img` element hides the title and description in the file.
+- **SVG on a web page.** Give each file its own `img` element. Describe the picture in the `alt` attribute, because an
+  `img` element hides the title and description in the file.
+
+### Put several files inline in one page
+
+Every file uses names such as `symbol1` and `clip1` for the shapes and clips that it repeats. If you paste two into one
+HTML page, a browser looks up each name in the whole page. The second file then shows shapes from the first, so its labels
+can have the wrong letters. Separate `img` elements avoid this. To put the files inline instead, write each with a
+different `IdPrefix`.
+
+```csharp
+using var html = File.Create("report.html");
+html.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"u8);
+SvgWriter.Write(chart, html, new SvgOptions { Title = "Three bars", IdPrefix = "chart-" });
+SvgWriter.Write(page.Build(), html, new SvgOptions { Title = "Three bars, twice", IdPrefix = "page-" });
+```
+
+```fsharp
+let saveReport () =
+    use html = System.IO.File.Create "report.html"
+    html.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"B)
+    SvgWriter.Write(chart, html, SvgOptions(Title = "Three bars", IdPrefix = "chart-"))
+    SvgWriter.Write(page.Build(), html, SvgOptions(Title = "Three bars, twice", IdPrefix = "page-"))
+```
+
+The names become `chart-symbol1`, `page-symbol1` and so on. Start a prefix with an ASCII letter, and use only ASCII
+letters, digits, hyphens and underscores. Each file starts with an XML declaration, which a browser ignores inside an
+HTML page.
 
 See the [drawing design](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/drawing.md) for the SVG
 precision rules. To write pixels or PNG, add
