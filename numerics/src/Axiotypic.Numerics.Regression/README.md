@@ -1177,7 +1177,10 @@ and crossed groups. See [Kenward and Roger (1997)](https://doi.org/10.2307/25335
 
 The [reference script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R)
 checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.i13) and
-[pbkrtest](https://hojsgaard.github.io/pbkrtest/reference/kr-modcomp.html).
+[pbkrtest](https://hojsgaard.github.io/pbkrtest/reference/kr-modcomp.html). A
+[second script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.jl)
+repeats the tests with [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl), a
+separate implementation in Julia.
 
 #### Bootstrap comparisons of mixed models
 

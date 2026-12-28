@@ -14,7 +14,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems, starting with [root finding](#10-published-root-finding-problems) |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | [One list of checks](#9-one-list-of-checks-for-every-regression-model) for every family, with and without groups |
-| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines | Small-sample tests of unbalanced data [from a program that does not use `lme4`](#7-a-second-program-for-kenward-roger) |
+| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | The [list of checks](#9-one-list-of-checks-for-every-regression-model) for models with groups |
 | Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | [Published posteriors](#8-more-published-posteriors) for Gaussian processes and mixtures |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
@@ -306,14 +306,14 @@ More distribution tables and comparisons with Math.NET Numerics would add little
 
 These parts were added on 28 December 2026. They follow a comparison with how SciPy, scikit-learn, Stan and R packages
 test their own code. Part 6 comes first because no test compared fits to those kinds of data with a known answer.
-Part 7 is next because, for unbalanced data, the small-sample tests rest on one group of related programs.
+Part 7 is next because, for unbalanced data, the small-sample tests rested on one group of related programs.
 
 Throwaway programs tried parts 8, 9 and 10 against the source in this repository, and part of 7. They are not in the
 repository. The first step of each of these parts is to reproduce its result from committed code.
 
 | Part | Trial | Result |
 | --- | --- | --- |
-| 7 | One experiment of 50 rows, against the `lmerTest` and SAS results stored in the tests of the Julia package | Degrees of freedom agree with `lmerTest` to a relative 2e-10 for Kenward-Roger, and with SAS to 1.4e-7 for Satterthwaite. The package itself was not run |
+| 7 | One experiment of 50 rows, against the `lmerTest` and SAS results stored in the tests of the Julia package | Degrees of freedom agree with `lmerTest` to a relative 2e-10 for Kenward-Roger, and with SAS to 1.4e-7 for Satterthwaite. The trial did not run the package itself |
 | 8 | Three posteriors with 60,000 draws each | All 42 comparisons within 1.9 combined standard errors |
 | 9 | 28 checks on six small models | Largest relative difference 8e-10 |
 | 10 | 199 problems with two solvers | All solved with an absolute tolerance of 1e-14 |
@@ -377,9 +377,9 @@ have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds
 ### 7. A second program for Kenward-Roger
 
 With few groups, the usual standard errors of a mixed model can be too small. The Kenward-Roger method adjusts them and
-the degrees of freedom. The tests compare it with exact results for balanced designs, and with `pbkrtest` and
-`lmerTest` for unbalanced ones. Both packages start from a fit by `lme4`, so for unbalanced data the evidence comes from
-one group of related programs.
+the degrees of freedom. Other tests compare it with exact results for balanced designs, and with `pbkrtest` and
+`lmerTest` for unbalanced ones. Both packages start from a fit by `lme4`, so for unbalanced data they are one group of
+related programs.
 
 [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl) is a separate implementation. It
 uses MixedModels.jl, which our Julia scripts already use. Its own tests compare it with SAS, JMP and `lmerTest`.
@@ -399,6 +399,26 @@ uses MixedModels.jl, which our Julia scripts already use. Its own tests compare 
 
 **Done when** the library agrees with both `pbkrtest` and MixedModelsSmallSample.jl on standard errors, degrees of
 freedom and joint F tests for all five models. Set the limits from the differences between those two programs.
+
+#### What the small-sample check does
+
+[SmallSampleReferenceTests](../numerics/test/Axiotypic.Numerics.Regression.Tests/SmallSampleReferenceTests.cs) compares
+the two programs with each other, and then the library with each one. The
+[guide to the values](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#small-sample-tests-of-mixed-models)
+gives the models, the limits and how to run the scripts.
+
+- **Agreement.** The two programs agree to a relative 5.7e-8, except on two results for the resistivity data. Exact
+  values show that R is further off on one and Julia on the other. The library is nearer to the exact value than either
+  program on both. On the rest it agrees with both programs to 5.6e-8.
+- **Joint tests.** The Julia package has its own joint F test, but it divides by the unadjusted covariance. That differs
+  from `pbkrtest` by up to 3.3% on these models. The script calculates the statistic from the package's adjusted
+  covariance, degrees of freedom and scaling. So the package is independent evidence for those three, but not for the
+  last step of the statistic.
+- **Expected information.** The other choice moves some degrees of freedom by up to 10% on the synthetic models, far
+  more than in the trial.
+- **Deliberate errors.** In trials, the test failed when the library left out the adjustment of the covariance, made it
+  0.5% too small, or left out the scaling of the joint test. It also failed when the information about the group
+  variances was 0.2% too large.
 
 ### 8. More published posteriors
 
