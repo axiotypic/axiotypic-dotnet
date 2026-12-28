@@ -205,8 +205,9 @@ results did not agree.
 
 The third is for 300 random models with singular fits and 4 to 10 groups. Against the same NumPy calculation, the
 largest relative differences were $1.1 \times 10^{-9}$ in $m$ and $\lambda$, and $2.2 \times 10^{-8}$ in the p-value. In
-298 of the models, lme4 found the same estimates, and pbkrtest 0.5.2 gave the same $m$ and $\lambda$ to within
-$2 \times 10^{-6}$. In the other two, lme4 found a higher likelihood from other starting values.
+299 of the models, lme4 found the same estimates, and pbkrtest 0.5.2 gave the same $m$ and $\lambda$ to within
+$2 \times 10^{-6}$. In the other one, the likelihood has more than one maximum, and lme4 found a higher one from other
+starting values.
 
 See the tests for [mixed
 models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
