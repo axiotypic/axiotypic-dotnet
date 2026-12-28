@@ -15,6 +15,12 @@ public sealed class ToolTests(SqlProjects projects)
     [Theory]
     [InlineData("", "Required command")]
     [InlineData("deploy", "deploy")]
+    [InlineData("status --server s --database-name d --azure-cli --json --output markdown", "--json conflicts with --output markdown")]
+    [InlineData("status --server s --database-name d --azure-cli -o text --json", "--json conflicts with --output text")]
+    [InlineData("status --server s --database-name d --azure-cli --json --output", "Required argument missing for option: '--output'")]
+    [InlineData("status --server s --database-name d --azure-cli --json --output json -o html", "'--output' expects a single argument")]
+    [InlineData("status --server s --database-name d --azure-cli --json true --json false --output html", "'--json' expects a single argument")]
+    [InlineData("status --server s --database-name d --azure-cli --json --output csv", "Argument 'csv' not recognized")]
     [InlineData("status --server s --database-name d", "Give one of --connection-string-env, --access-token-env and --azure-cli")]
     [InlineData("status --server s --database-name d --azure-cli false --settings no-such-file.json", "Give one of")]
     [InlineData("status --server s --database-name d --azure-cli --access-token-env T", "Give one of")]
@@ -38,6 +44,7 @@ public sealed class ToolTests(SqlProjects projects)
 
         Assert.Equal(2, exitCode);
         Assert.Contains(expected, error, StringComparison.Ordinal);
+        Assert.DoesNotContain("InvalidOperationException", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -60,6 +67,7 @@ public sealed class ToolTests(SqlProjects projects)
 
         Assert.Equal(0, exitCode);
         Assert.Contains("--database-name", output, StringComparison.Ordinal);
+        Assert.Contains("--output <html|json|markdown|text>", output, StringComparison.Ordinal);
     }
 
     [SqlServerFact]
@@ -87,6 +95,16 @@ public sealed class ToolTests(SqlProjects projects)
         Assert.True(publish.ExitCode is 0, publish.Output + publish.Error);
         Assert.Contains($"v1.2.0 of {Deployment.Repository}", status.Output, StringComparison.Ordinal);
         Assert.Equal((await deployment.StatusAsync()).ToJson() + Environment.NewLine, json.Output);
+        Assert.Equal(status, await RunAsync(["status", .. Server(deployment), "--output", "text"]));
+        Assert.Equal(json, await RunAsync(["status", .. Server(deployment), "--output", "json"]));
+        Assert.Equal(json, await RunAsync(["status", .. Server(deployment), "--json", "-o", "json"]));
+        var markdown = await RunAsync(["status", .. Server(deployment), "--json", "false", "--output", "markdown"]);
+        Assert.Equal(0, markdown.ExitCode);
+        Assert.Contains("## Releases", markdown.Output, StringComparison.Ordinal);
+        Assert.Contains(Deployment.Repository, markdown.Output, StringComparison.Ordinal);
+        var html = await RunAsync(["status", .. Server(deployment), "-o", "html"]);
+        Assert.Equal(0, html.ExitCode);
+        Assert.Contains("<h2>Releases</h2>", html.Output, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(json.Output);
         Assert.Equal("v1.2.0", document.RootElement.GetProperty("releases")[0].GetProperty("release").GetString());
         using var verdict = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(published, "verdict.json"), TestContext.Current.CancellationToken));

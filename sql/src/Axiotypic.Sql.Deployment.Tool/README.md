@@ -44,7 +44,15 @@ List the releases and once-only steps that a database has applied:
 
 ```shell
 axiotypic-sql status --server sql.example.com --database-name shop --azure-cli
+axiotypic-sql status --server sql.example.com --database-name shop --azure-cli --output markdown > status.md
 ```
+
+For `status`, `--output` (or `-o`) selects a format. The default, `text`, shows the latest five releases and five
+steps. Use `markdown` for a pull request or `html` for a complete page. Both show times in UTC and list the newest
+20 rows of each journal at a terminal. Pipe the output or save it to a file to include every row. Check the
+server name, run URLs and login names before sharing the report.
+
+Use `--output json` or `--json` to write both journals in full as JSON. If you give both options, they must agree.
 
 `axiotypic-sql <command> --help` describes every option. An argument such as `@options.txt` reads more arguments
 from a file. Use only trusted response files and settings, since they can choose the target and the program to run.

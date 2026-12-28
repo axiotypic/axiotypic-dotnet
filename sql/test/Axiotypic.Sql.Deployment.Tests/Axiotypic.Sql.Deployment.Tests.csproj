@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Sql.Deployment/Axiotypic.Sql.Deployment.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Sql.Deployment.Tool/Axiotypic.Sql.Deployment.Tool.csproj" />
   </ItemGroup>
