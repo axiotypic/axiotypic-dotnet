@@ -14,11 +14,13 @@ public sealed partial class PointwiseLogLikelihood
     /// Check each Pareto k. An unfit tail has positive infinity and returns an unsmoothed estimate.
     /// Constant likelihoods need no smoothing and have negative infinity.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">There are fewer than two draws.</exception>
     public PredictiveScore Loo(CancellationToken cancellationToken = default)
         => Score(PredictiveCriterion.PsisLoo, cancellationToken);
 
     /// <summary>Estimates WAIC with a sample variance penalty and flags unit penalties above 0.4.</summary>
     /// <remarks>See Vehtari, Gelman and Gabry (2017), https://doi.org/10.1007/s11222-016-9696-4.</remarks>
+    /// <exception cref="InvalidOperationException">There are fewer than two draws.</exception>
     public PredictiveScore Waic(CancellationToken cancellationToken = default)
         => Score(PredictiveCriterion.Waic, cancellationToken);
 

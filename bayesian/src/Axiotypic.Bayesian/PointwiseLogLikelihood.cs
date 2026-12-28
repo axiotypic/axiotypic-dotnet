@@ -66,6 +66,8 @@ public sealed partial class PointwiseLogLikelihood
         ReadOnlySpan<int> groups = default) => Create(source, name, kind, null, values, observations, trials, groups);
 
     /// <summary>Copies one likelihood per row for a declared target without trial counts or groups.</summary>
+    /// <exception cref="ArgumentException">The keys, kind, shape, values or response data are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The draws come from a file, so nothing can verify the rows.</exception>
     public static PointwiseLogLikelihood FromValues(Posterior source, LikelihoodKind kind, ObservationTarget target,
         ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations) =>
         FromValues(source, kind, target, values, observations, []);
@@ -76,6 +78,8 @@ public sealed partial class PointwiseLogLikelihood
     /// with groups ordered by first appearance. The caller must verify the source data and compute the terms
     /// for these rows. Pass an empty span for absent groups. Keys alone cannot verify a saved score.
     /// </remarks>
+    /// <exception cref="ArgumentException">The keys, kind, shape, values or response data are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The draws come from a file, so nothing can verify the rows.</exception>
     public static PointwiseLogLikelihood FromValues(Posterior source, LikelihoodKind kind, ObservationTarget target,
         ReadOnlyTensorSpan<double> values, ReadOnlySpan<double> observations, ReadOnlySpan<int> groups)
     {
@@ -85,6 +89,8 @@ public sealed partial class PointwiseLogLikelihood
 
     /// <summary>Copies supplied log probabilities with row keys, successes and trial counts.</summary>
     /// <remarks>Supply one group label per row for joint predictions, or an empty span for individual rows.</remarks>
+    /// <exception cref="ArgumentException">The keys, kind, shape, values or response data are invalid.</exception>
+    /// <exception cref="InvalidOperationException">The draws come from a file, so nothing can verify the rows.</exception>
     public static PointwiseLogLikelihood FromValues(Posterior source, ObservationTarget target,
         ReadOnlyTensorSpan<double> values, BinomialResponse counts, ReadOnlySpan<int> groups)
     {
@@ -218,6 +224,7 @@ public sealed partial class PointwiseLogLikelihood
     }
 
     /// <summary>Sums rows within each group for joint deletion, for example all visits of a participant.</summary>
+    /// <exception cref="ArgumentException">The likelihood already has groups, or there is not one group per row.</exception>
     public PointwiseLogLikelihood ByGroup(ReadOnlySpan<int> groups)
     {
         if (IsGrouped || groups.Length != Units.Count)
