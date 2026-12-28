@@ -73,7 +73,7 @@ public sealed partial class CompiledModel
 
         if (groups is not null)
         {
-            groups.Validate(factor.Target, name);
+            groups.Validate(factor.Target, name, nameof(groups));
             if (factor.Data.Length != groups.RowKeys.Count)
             {
                 throw new InvalidOperationException($"Grouped checks for '{name}' require one scalar response per row.");

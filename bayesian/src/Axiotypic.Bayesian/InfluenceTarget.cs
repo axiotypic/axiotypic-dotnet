@@ -23,7 +23,7 @@ public sealed class InfluenceTarget
         ArgumentNullException.ThrowIfNull(observations);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(scale);
-        requiredPopulations?.Validate(observations, observations.Name);
+        requiredPopulations?.Validate(observations, observations.Name, nameof(requiredPopulations));
         Observations = observations;
         Name = name;
         Scale = scale;

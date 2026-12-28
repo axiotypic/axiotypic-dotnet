@@ -11,11 +11,6 @@ public abstract class PredictiveGroup
 {
     private protected PredictiveGroup(GroupEffect effect, DesignMatrix design, GroupIndex groups)
     {
-        if (design.Schema != effect.Block.Design.Schema || design.RowCount != groups.RowCount)
-        {
-            throw new ArgumentException("Use the fitted local schema and one group per prediction row.");
-        }
-
         groups.ValidateRows(design);
         Effect = effect;
         Design = design;
@@ -29,13 +24,13 @@ public abstract class PredictiveGroup
     /// <summary>Gets the prediction dimension. New keys follow the entire fitted dimension, including unused levels.</summary>
     public GroupIndex Groups { get; }
 
-    internal abstract GroupEffect Bind(PredictionLayout layout, ReadOnlySpan<PredictiveGroup> previous);
+    internal abstract GroupEffect Bind(PredictionLayout layout, ReadOnlySpan<PredictiveGroup> previous, string parameter);
 }
 
 internal sealed class PredictiveGroup<T>(GroupEffect effect, DesignMatrix design, GroupIndex<T> groups)
     : PredictiveGroup(effect, design, groups) where T : notnull, IEquatable<T>
 {
-    internal override GroupEffect Bind(PredictionLayout layout, ReadOnlySpan<PredictiveGroup> previous)
+    internal override GroupEffect Bind(PredictionLayout layout, ReadOnlySpan<PredictiveGroup> previous, string parameter)
     {
         var mapped = (GroupIndex<T>)Groups;
         foreach (var other in previous)
@@ -48,14 +43,14 @@ internal sealed class PredictiveGroup<T>(GroupEffect effect, DesignMatrix design
             // Two independently extended dimensions can have equal codes for different new keys.
             if (other.Groups is not GroupIndex<T> earlier || earlier.RowCount != Groups.RowCount)
             {
-                throw new ArgumentException("Conflicting prediction group dimensions.");
+                throw new ArgumentException($"Conflicting prediction groups for '{Groups.Name}'.", parameter);
             }
 
             for (var i = 0; i < mapped.RowCount; i++)
             {
                 if (mapped.Levels.IndexOf(earlier.Keys[earlier.Codes[i]]) != mapped.Codes[i])
                 {
-                    throw new ArgumentException($"Conflicting prediction keys for '{Groups.Name}' at row {i}.");
+                    throw new ArgumentException($"Conflicting prediction keys for '{Groups.Name}' at row {i}.", parameter);
                 }
             }
         }

@@ -104,7 +104,7 @@ public sealed class PredictiveCheck
             throw new ArgumentException(mismatch, nameof(simulationKeys));
         }
 
-        groups?.Validate(target, target.Name);
+        groups?.Validate(target, target.Name, nameof(groups));
     }
 
     internal static void ValidateResponse(ObservationTarget target, ReadOnlySpan<double> observations, SimulationRows rows,

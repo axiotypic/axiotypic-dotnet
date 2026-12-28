@@ -101,10 +101,17 @@ public sealed partial class VariableDraws
         Schema = schema;
         IsDeterministic = derived;
         DrawsPerChain = draws;
+        var count = (long)length * draws;
+        if (count > Array.MaxLength)
+        {
+            throw new OverflowException($"'{name}' has {length} values and {draws} draws in a chain, which is more than one " +
+                "array can hold. Use fewer rows or fewer draws in a call.");
+        }
+
         _values = new double[chains][];
         for (var chain = 0; chain < chains; chain++)
         {
-            _values[chain] = new double[checked(length * DrawsPerChain)];
+            _values[chain] = new double[count];
         }
     }
 

@@ -232,9 +232,11 @@ public sealed class NewGroupPredictionTests
         var prior = GaussianGroupPrior.Diagonal(new HalfNormal(1));
         var a = model.GroupEffects("first", spec.Varying[0], prior);
         var b = model.GroupEffects("second", spec.Varying[1], prior);
-        Assert.Throws<ArgumentException>(() => a.ForPrediction<int>(design, [1, 2, 3]));
-        Assert.Throws<ArgumentException>(() => a.ForPrediction<string>(design, ["A", null!, "B"]));
-        Assert.Throws<ArgumentException>(() => a.ForPrediction<string>(slope, ["A", "B", "D"]));
+        Assert.Throws<ArgumentException>("keys", () => a.ForPrediction<int>(design, [1, 2, 3]));
+        Assert.Throws<ArgumentException>("keys", () => a.ForPrediction<string>(design, ["A", null!, "B"]));
+        Assert.Throws<ArgumentException>("keys", () => a.ForPrediction<string>(design, []));
+        Assert.Throws<ArgumentException>("keys", () => a.ForPrediction<string>(design, ["A", "B"]));
+        Assert.Throws<ArgumentException>("design", () => a.ForPrediction<string>(slope, ["A", "B", "D"]));
         var knownA = a.ForPrediction<string>(design, ["A", "B", "C"]);
         var knownB = b.ForPrediction<string>(slope, ["a", "b", "c"]);
         model.OutcomeWithNewGroups("known", spec, design, beta, [knownA, knownB], standardDeviation: 1);
@@ -242,7 +244,7 @@ public sealed class NewGroupPredictionTests
         var original = model.PredictExpectedResponse(draws, token);
         var invalid = a.ForPrediction<string>(design, ["D", "D", "A"]);
         var next = b.ForPrediction<string>(slope, ["E", "E", "A"]);
-        Assert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentException>("varying", () =>
             model.OutcomeWithNewGroups("y", spec, design, beta, [invalid, next], standardDeviation: 1));
         var valid = a.ForPrediction<string>(design, ["e", "E", "A"]);
         model.OutcomeWithNewGroups("y", spec, design, beta, [valid, next], standardDeviation: 1);
