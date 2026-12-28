@@ -1,13 +1,12 @@
 # Plotting from C# and F#
 
-**API proposal for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library can
-[describe a figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure),
-[check it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and
-[draw it with outlined labels](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The
-[paired gallery](../plot/README.md) runs the C# and F# examples for the first release. The
-[contract signatures](plotting-contracts/README.md) hold the approved types that it still lacks. The
-[C#](plotting-reference.cs) and [F#](plotting-reference.fsx) reference programs run today and use
-only existing numerical operations.
+**API design for the [plotting plan](plotting-plan.md).** The `Axiotypic.Plot` library can [describe a
+figure](../plot/src/Axiotypic.Plot/README.md#compose-a-figure), [check
+it](../plot/src/Axiotypic.Plot/README.md#check-a-figure-before-drawing-it) and [draw it with outlined
+labels](../plot/src/Axiotypic.Plot/README.md#draw-a-figure). The [paired gallery](../plot/README.md) runs the C# and F#
+examples for the first release. The [contract signatures](plotting-contracts/README.md) hold the approved types that it
+still lacks, for grouping, color by group and facets. The [C#](plotting-reference.cs) and
+[F#](plotting-reference.fsx) reference programs run today and use only existing numerical operations.
 
 ## One fit in two languages
 
@@ -69,8 +68,8 @@ figure.Layout(SizeD(1200., 800.), style).WriteSvg(report)
 ```
 
 `FittedLine` evaluates the fit at both ends of the domain, keeping the limits exact and rounding each height once.
-Changing the viewport or hiding the points cannot refit the line. For transformed axes, sample the fitted function
-in data space to the requested tolerance or decline the combination.
+Changing the viewport or hiding the points cannot refit the line. A fitted line on a logarithmic or square-root axis
+gives `AxisTypeMismatch`. Sample the fitted function yourself and draw it with `Mark.Line`.
 
 Wrap a single `Panel` in `Figure.Single`. The following calls produce identical output for the same inputs.
 
@@ -83,8 +82,8 @@ let line = Plots.line x y |> Figure.single
 line.WriteSvg(output)
 ```
 
-The style-free overloads are the only calls that touch the default face. An application that
-passes its own style everywhere can trim the embedded font away.
+Only the overloads without a style and `Figure.DefaultTextStyle` touch the two default faces. An application that
+passes its own style everywhere can trim the embedded fonts away.
 
 ### SVG, PNG and in-memory bitmaps
 
@@ -138,7 +137,7 @@ line. Keep this choice on the export request so the same figure can still produc
 | Value | Responsibility | Typical operation |
 | --- | --- | --- |
 | `Column<T>` | An owned snapshot of typed values, validity and metadata | Select once from a frame and reuse in several layers |
-| `Layer` | A mark and its input channels, grouping, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
+| `Layer` | A mark and its input channels, title and styling | `Mark.Points(x, y)`, `Mark.RuleY(0.0)` |
 | `Panel` | Ordered layers with shared coordinate scales and guides | `Panel.Create(points, line)` or `Plots.Points(x, y).Add(line)` |
 | `Figure` | One or more panels, page title, description, layout and theme | `Figure.Single(panel)`, `Figure.Grid(1, 2, left, right)` |
 | `PreparedFigure` | Validated domains, resolved layers, accessible data and diagnostics | Inspect counts, render repeatedly or bind to a host |
@@ -369,7 +368,7 @@ level and coverage from `PreparedTable.Interval`. The interval labels the bounds
 
 ### Grouping and small multiples
 
-For a later release with temporal axes and facets, assume a frame with `when`, `reading`, `site` and
+Grouping, color by group and facets are still proposals. Assume a frame with `when`, `reading`, `site` and
 `instrument`. Bind once and reuse the selected columns.
 
 ```csharp
@@ -380,7 +379,7 @@ var instrument = source.Column<string>("instrument");
 var site = source.Column<string>("site");
 
 var trend = Mark.Line(time, reading).GroupBy(instrument).ColorBy(instrument);
-var page = Figure.FacetColumns(Panel.Create(trend), site, SharedScale.Y);
+var page = Figure.FacetColumns(Panel.Create(trend).WithX(Axis.Utc()), site, SharedScale.Y);
 ```
 
 ```fsharp
@@ -395,6 +394,7 @@ let page =
     |> Mark.groupBy instrument
     |> Mark.colorBy instrument
     |> Panel.single
+    |> Panel.withX Axis.utc
     |> Figure.facetColumns site SharedScale.Y
 ```
 
@@ -519,10 +519,10 @@ fix invalid input by omitting a layer.
 
 Two mismatches need a named diagnostic, since the type system cannot catch them at the call.
 
-* **Axis and column.** An axis is not generic, so `Axis.Linear` over a text column, or a
-  `Range<int>` domain on an axis that carries dates, compiles. `Prepare` reports it with the
-  axis, the layer, the channel and both types. With no axis given, infer one from the column.
-  `Range<T>` accepts number types only, so date axes get a factory of their own when they arrive.
+* **Axis and column.** An axis is not generic, so `Axis.Linear` over a text column, or a `Range<int>` domain on an axis
+  that carries dates, compiles. `Prepare` reports it with the axis, the layer, the channel and both types. With no axis
+  given, a column with declared categories gets a category axis and any other column gets a linear one. `Range<T>`
+  accepts number types only, so instants need `Axis.Utc`.
 * **Text the engine cannot place.** A label can hold text in a script that
   [Typography declines](typography.md#what-the-first-preview-qualifies). `Layout` then fails with
   the label, the source range and the script, and writes no partial figure. A caller can ask for a
