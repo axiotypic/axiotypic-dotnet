@@ -124,6 +124,27 @@
       "covariance": [[0.17359228975184776, 0.006000396019113967, -7.162602756898549e-05], [0.0060003960191139655, 0.006904303551533705, 0.0001995889158793425], [-7.162602756898729e-05, 0.0001995889158793424, 0.004940939164278965]],
       "partial": {"degreesOfFreedom": 11.739323362437048, "scaling": 0.9450014826888959, "statistic": 2.095506857754895, "pValue": 0.16664377799895166},
       "full": {"degreesOfFreedom": 16.33348922701159, "scaling": 0.9271891489047371, "statistic": 1.4007626815070522, "pValue": 0.2782339014968407}
+    },
+    {
+      "name": "satterthwaiteCrossed",
+      "partial": {"degreesOfFreedom": 9.429204903294359, "statistic": 2.269343419316802, "pValue": 0.15682879594511098},
+      "full": {"degreesOfFreedom": 10.325202215110751, "statistic": 1.5604070375807308, "pValue": 0.2577662777453428}
+    },
+    {
+      "name": "smallSampleCalibration",
+      "covariance": [[3.312806508276503e-05]],
+      "kenwardRoger": {"estimate": 0.03081055955674053, "standardError": 0.00575569848782622, "degreesOfFreedom": 12.053033883089046, "statistic": 5.353053086763913, "pValue": 0.00017015739804269783, "lower": 0.018276086993097598, "upper": 0.04334503212038346},
+      "kenwardRogerJoint": {"degreesOfFreedom": 12.053033883089046, "scaling": 1, "statistic": 28.655177349712655, "pValue": 0.00017015739804269783},
+      "satterthwaite": {"estimate": 0.03081055955674053, "standardError": 0.005696940640480242, "degreesOfFreedom": 11.608102037416886, "statistic": 5.408264101930901, "pValue": 0.00017736437921943624, "lower": 0.01835135518782178, "upper": 0.04326976392565928},
+      "satterthwaiteJoint": {"degreesOfFreedom": 11.608102037416886, "statistic": 29.249320596234455, "pValue": 0.0001773643792194364}
+    },
+    {
+      "name": "smallSampleProbes",
+      "covariance": [[1.6942138537924276, -1.5395577000384024e-05], [-1.5395577000433822e-05, 3.0791153999380634e-05]],
+      "kenwardRoger": {"estimate": 0.04882866666666434, "standardError": 0.0055489777436371675, "degreesOfFreedom": 289.9999999995662, "statistic": 8.79957875532202, "pValue": 1.259035433462571e-16, "lower": 0.037907291324009766, "upper": 0.05975004200931892},
+      "kenwardRogerJoint": {"degreesOfFreedom": 9.830055154325255, "scaling": 0.937275660214677, "statistic": 38.46647468780744, "pValue": 2.246321739192296e-05},
+      "satterthwaite": {"estimate": 0.04882866666666434, "standardError": 0.005548977743637182, "degreesOfFreedom": 289.9999988624694, "statistic": 8.799578755321997, "pValue": 1.259035452532764e-16, "lower": 0.037907291323830285, "upper": 0.0597500420094984},
+      "satterthwaiteJoint": {"degreesOfFreedom": 5.973607660776435, "statistic": 41.04072720602648, "pValue": 0.00032349461824731913}
     }
   ]
 }
