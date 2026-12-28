@@ -77,7 +77,7 @@ public sealed class BetaBinomialTests
         double Next(double alpha, double beta, int trials)
         {
             var logit = PositiveAndUnitPriorTests.NextLogGamma(rng, alpha) - PositiveAndUnitPriorTests.NextLogGamma(rng, beta);
-            return Numerics.RandomSourceExtensions.NextBinomial(rng, trials, 1 / (1 + Math.Exp(-logit)));
+            return Numerics.RandomNumbers.RandomSourceExtensions.NextBinomial(rng, trials, 1 / (1 + Math.Exp(-logit)));
         }
     }
 

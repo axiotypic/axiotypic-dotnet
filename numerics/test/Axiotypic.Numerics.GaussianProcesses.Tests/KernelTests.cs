@@ -3,6 +3,8 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.GaussianProcesses;
 

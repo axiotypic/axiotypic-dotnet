@@ -9,7 +9,7 @@ namespace Axiotypic.Causal.Modeling;
 /// <summary>A total effect question with an explicit set to compare with the actual predictors.</summary>
 public sealed class DeclaredAdjustment
 {
-    internal DeclaredAdjustment(TotalEffectQuestion question, IReadOnlyList<Variable> variables)
+    internal DeclaredAdjustment(TotalEffectQuestion question, IReadOnlyList<DagVariable> variables)
     {
         Question = question;
         Variables = variables;
@@ -19,7 +19,7 @@ public sealed class DeclaredAdjustment
     public TotalEffectQuestion Question { get; }
 
     /// <summary>Gets the copied set in graph order.</summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 
     /// <summary>Checks the actual inputs and requires an exact match to the declared adjustment set.</summary>
     /// <exception cref="ArgumentNullException">The specification is null.</exception>

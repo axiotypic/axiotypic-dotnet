@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.LinearAlgebra;
+
 namespace Axiotypic.Numerics.Statistics;
 
 /// <summary>Fitted linear coefficients and the scaling information needed for accurate prediction.</summary>

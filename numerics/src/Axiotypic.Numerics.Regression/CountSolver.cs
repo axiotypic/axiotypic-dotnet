@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using System.Runtime.Intrinsics;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Regression;
 

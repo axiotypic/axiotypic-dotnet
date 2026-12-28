@@ -12,11 +12,11 @@ namespace Axiotypic.Causal;
 /// </remarks>
 public sealed partial class Dag
 {
-    private readonly IReadOnlyList<Variable>[] _parents;
-    private readonly IReadOnlyList<Variable>[] _children;
+    private readonly IReadOnlyList<DagVariable>[] _parents;
+    private readonly IReadOnlyList<DagVariable>[] _children;
 
-    internal Dag(IReadOnlyList<Variable> variables, IReadOnlyList<Variable>[] parents,
-        IReadOnlyList<Variable>[] children, IReadOnlyList<Variable> topologicalOrder)
+    internal Dag(IReadOnlyList<DagVariable> variables, IReadOnlyList<DagVariable>[] parents,
+        IReadOnlyList<DagVariable>[] children, IReadOnlyList<DagVariable> topologicalOrder)
     {
         Variables = variables;
         _parents = parents;
@@ -25,36 +25,36 @@ public sealed partial class Dag
     }
 
     /// <summary>Gets all variables in declaration order.</summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 
     /// <summary>Gets all variables in a stable order with each parent before its children.</summary>
-    public IReadOnlyList<Variable> TopologicalOrder { get; }
+    public IReadOnlyList<DagVariable> TopologicalOrder { get; }
 
     /// <summary>Returns the direct causes of a variable in arrow declaration order.</summary>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
-    public IReadOnlyList<Variable> Parents(Variable variable) => _parents[IndexOf(variable)];
+    public IReadOnlyList<DagVariable> Parents(DagVariable variable) => _parents[IndexOf(variable)];
 
     /// <summary>Returns the direct effects of a variable in arrow declaration order.</summary>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
-    public IReadOnlyList<Variable> Children(Variable variable) => _children[IndexOf(variable)];
+    public IReadOnlyList<DagVariable> Children(DagVariable variable) => _children[IndexOf(variable)];
 
     /// <summary>Returns all variables that can reach this one by following one or more arrows, nearest first.</summary>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
-    public IReadOnlyList<Variable> Ancestors(Variable variable)
+    public IReadOnlyList<DagVariable> Ancestors(DagVariable variable)
     {
         return [.. Traverse(IndexOf(variable), _parents)];
     }
 
     /// <summary>Returns all variables reachable from this one by following one or more arrows, nearest first.</summary>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
-    public IReadOnlyList<Variable> Descendants(Variable variable)
+    public IReadOnlyList<DagVariable> Descendants(DagVariable variable)
     {
         return [.. Traverse(IndexOf(variable), _children)];
     }
 
     /// <summary>Returns whether a directed path leads from the first variable to the second.</summary>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
-    public bool CanReach(Variable first, Variable second)
+    public bool CanReach(DagVariable first, DagVariable second)
     {
         CheckEndpoints(first, second);
         return Traverse(first.Index, _children).Contains(second);
@@ -70,14 +70,14 @@ public sealed partial class Dag
     /// </remarks>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
-    public IEnumerable<IReadOnlyList<Variable>> SimplePaths(Variable first, Variable second, int limit)
+    public IEnumerable<IReadOnlyList<DagVariable>> SimplePaths(DagVariable first, DagVariable second, int limit)
     {
         CheckEndpoints(first, second);
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         return limit == 0 ? [] : EnumeratePaths(first, second, limit);
     }
 
-    private int IndexOf(Variable variable, [CallerArgumentExpression(nameof(variable))] string? name = null)
+    private int IndexOf(DagVariable variable, [CallerArgumentExpression(nameof(variable))] string? name = null)
     {
         ArgumentNullException.ThrowIfNull(variable, name);
         if (!variable.BelongsTo(Variables))
@@ -88,7 +88,7 @@ public sealed partial class Dag
         return variable.Index;
     }
 
-    private void CheckEndpoints(Variable first, Variable second)
+    private void CheckEndpoints(DagVariable first, DagVariable second)
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
@@ -100,7 +100,7 @@ public sealed partial class Dag
         }
     }
 
-    private static IEnumerable<Variable> Traverse(int start, IReadOnlyList<Variable>[] neighbors)
+    private static IEnumerable<DagVariable> Traverse(int start, IReadOnlyList<DagVariable>[] neighbors)
     {
         var seen = new bool[neighbors.Length];
         seen[start] = true;
@@ -120,14 +120,14 @@ public sealed partial class Dag
         }
     }
 
-    private IEnumerable<IReadOnlyList<Variable>> EnumeratePaths(Variable first, Variable second, int limit)
+    private IEnumerable<IReadOnlyList<DagVariable>> EnumeratePaths(DagVariable first, DagVariable second, int limit)
     {
         var onPath = new bool[Variables.Count];
         var next = new int[Variables.Count];
         bool[]? reachable = null;
-        Queue<Variable>? pending = null;
+        Queue<DagVariable>? pending = null;
         var searched = false;
-        List<Variable> path = [first];
+        List<DagVariable> path = [first];
         onPath[first.Index] = true;
         while (limit > 0 && path.Count > 0)
         {
@@ -165,7 +165,7 @@ public sealed partial class Dag
             }
         }
 
-        bool CanFinish(Variable candidate)
+        bool CanFinish(DagVariable candidate)
         {
             // A failed search found the whole component containing the destination. Reuse it
             // for the remaining branches until the path changes.
@@ -191,7 +191,7 @@ public sealed partial class Dag
             searched = true;
             return false;
 
-            bool Visit(IReadOnlyList<Variable> neighbors)
+            bool Visit(IReadOnlyList<DagVariable> neighbors)
             {
                 for (var i = 0; i < neighbors.Count; i++)
                 {

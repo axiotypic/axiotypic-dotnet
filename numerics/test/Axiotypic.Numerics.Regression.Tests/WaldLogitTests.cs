@@ -2,6 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Modeling.Plans;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Modeling.ReplicationStudy;
 
 namespace Axiotypic.Numerics.Regression;

@@ -150,6 +150,28 @@ Use distinct endpoints and keep them out of the adjustment set. A latent endpoin
 If no directed path leads from treatment to outcome, the graph implies zero total effect. The `NoCausalPath`
 advisory leaves adjustment checks available.
 
+### Cancel a search
+
+The number of minimal sets can grow exponentially. Use a limit to get a short list. Pass a cancellation token
+to stop the search even when it has yet to find a set. Here `token` belongs to the caller.
+
+```csharp
+var sets = question.MinimalAdjustmentSets(maxResults: 10, cancellationToken: token);
+```
+
+```fsharp
+let sets = question.MinimalAdjustmentSets(maxResults = 10, cancellationToken = token)
+```
+
+The call runs on the calling thread. To run it in the background, schedule the whole call once and keep the
+same token inside the call. Cancel its source to request a stop. The search checks the token as it explores
+the graph, including the existence check at zero and the search for one more set. A formula check already
+in progress can finish before the search stops.
+
+If exactly ten sets exist, a limit of ten gives `IsComplete = true`. If the search finds an eleventh, it
+returns the first ten with `IsComplete = false`. Cancellation throws `OperationCanceledException` with the
+caller's token in either search. It returns no partial list. You can repeat the call on the same question.
+
 ## Build and edit
 
 A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a`

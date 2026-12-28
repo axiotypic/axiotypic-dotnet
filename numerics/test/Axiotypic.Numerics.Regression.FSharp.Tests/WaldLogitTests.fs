@@ -5,6 +5,7 @@ module Axiotypic.Numerics.Regression.FSharp.Tests.WaldLogitTests
 
 open System.IO
 open Axiotypic.Modeling
+open Axiotypic.Modeling.Plans
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Regression
 open Xunit

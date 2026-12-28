@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Numerics;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Testing;
 using Axiotypic.Typography;

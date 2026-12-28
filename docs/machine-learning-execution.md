@@ -95,11 +95,11 @@ first `NextUInt64()` from operation 256 with the same seed, run 1 and job `i`. R
 as the seed for that search, including its inner split, all candidate fits and the refit. The fold number determines
 the seed even when workers start in a different order.
 
-[RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs) lists the permanent operation IDs.
-[PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) validates each field.
-[Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
-uses the same factory and keeps its original replay vectors. K-fold validation uses the split
-operation once per run and reports its seed. Assign each new operation a permanent ID.
+[RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) lists the permanent
+operation IDs. [PhiloxStreams](../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreams.cs) validates each field.
+[Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs) uses the same factory and keeps its
+original replay vectors. K-fold validation uses the split operation once per run and reports its seed. Assign each new
+operation a permanent ID.
 
 | Field | Bayesian | Learning |
 | --- | --- | --- |

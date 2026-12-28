@@ -3,7 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
 

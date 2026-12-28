@@ -1,1 +1,237 @@
 #nullable enable
+*REMOVED*Axiotypic.Values.Text.ContainsPattern
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.ContainsPattern() -> void
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.Equals(Axiotypic.Values.Text.ContainsPattern other) -> bool
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.ToStringInvariant() -> string!
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.ToStringInvariant(string? format) -> string!
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+*REMOVED*Axiotypic.Values.Text.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+*REMOVED*Axiotypic.Values.Text.LikePattern
+*REMOVED*Axiotypic.Values.Text.LikePattern.Equals(Axiotypic.Values.Text.LikePattern other) -> bool
+*REMOVED*Axiotypic.Values.Text.LikePattern.Equals(string? other) -> bool
+*REMOVED*Axiotypic.Values.Text.LikePattern.Equals(string? other, System.StringComparison comparison) -> bool
+*REMOVED*Axiotypic.Values.Text.LikePattern.IsMatch(string! value) -> bool
+*REMOVED*Axiotypic.Values.Text.LikePattern.IsMatch(string! value, System.StringComparison comparison) -> bool
+*REMOVED*Axiotypic.Values.Text.LikePattern.LikePattern() -> void
+*REMOVED*Axiotypic.Values.Text.LikePattern.LikePattern(string! pattern) -> void
+*REMOVED*Axiotypic.Values.Text.LikePattern.LikePattern(System.ReadOnlySpan<char> pattern) -> void
+*REMOVED*Axiotypic.Values.Text.LikePattern.ToSqlLikePattern() -> string!
+*REMOVED*Axiotypic.Values.Text.LikePattern.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+*REMOVED*Axiotypic.Values.Text.LikePattern.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag
+*REMOVED*Axiotypic.Values.Web.Etag.AsSpan() -> System.ReadOnlySpan<Axiotypic.AsciiChar>
+*REMOVED*Axiotypic.Values.Web.Etag.CompareTo(Axiotypic.Values.Web.Etag other) -> int
+*REMOVED*Axiotypic.Values.Web.Etag.Equals(Axiotypic.Values.Web.Etag other) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.Equals(string! other) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.Equals(System.ReadOnlySpan<char> other) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.EqualsIgnoreCase(System.ReadOnlySpan<char> other) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.Etag() -> void
+*REMOVED*Axiotypic.Values.Web.Etag.Etag(Axiotypic.AsciiString code) -> void
+*REMOVED*Axiotypic.Values.Web.Etag.Etag(string! code) -> void
+*REMOVED*Axiotypic.Values.Web.Etag.Etag(System.ReadOnlySpan<char> code) -> void
+*REMOVED*Axiotypic.Values.Web.Etag.GetRepeatableHashCode() -> ulong
+*REMOVED*Axiotypic.Values.Web.Etag.Length.get -> int
+*REMOVED*Axiotypic.Values.Web.Etag.ToCharArray() -> char[]!
+*REMOVED*Axiotypic.Values.Web.Etag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+*REMOVED*Axiotypic.Values.Web.Etag.ToStringInvariant() -> string!
+*REMOVED*Axiotypic.Values.Web.Etag.ToStringInvariant(string? format) -> string!
+*REMOVED*Axiotypic.Values.Web.Etag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+*REMOVED*Axiotypic.Values.Web.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+*REMOVED*const Axiotypic.Values.Text.LikePattern.MaxLength = 256 -> int
+*REMOVED*const Axiotypic.Values.Web.Etag.MaxLength = 4096 -> int
+*REMOVED*override Axiotypic.Values.Text.ContainsPattern.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Values.Text.ContainsPattern.GetHashCode() -> int
+*REMOVED*override Axiotypic.Values.Text.ContainsPattern.ToString() -> string!
+*REMOVED*override Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.GetMaxCharCountToWrite(Axiotypic.Values.Text.LikePattern value) -> int
+*REMOVED*override Axiotypic.Values.Text.LikePattern.GetHashCode() -> int
+*REMOVED*override Axiotypic.Values.Text.LikePattern.ToString() -> string!
+*REMOVED*override Axiotypic.Values.Web.Etag.Equals(object? obj) -> bool
+*REMOVED*override Axiotypic.Values.Web.Etag.GetHashCode() -> int
+*REMOVED*override Axiotypic.Values.Web.Etag.ToString() -> string!
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.explicit operator Axiotypic.Values.Text.ContainsPattern(Axiotypic.CharSequence value) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.FromValue(Axiotypic.CharSequence value) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.implicit operator Axiotypic.CharSequence(Axiotypic.Values.Text.ContainsPattern value) -> Axiotypic.CharSequence
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.IsValidValue(Axiotypic.CharSequence value) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.MaxSerializedCharLength.get -> int
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.operator !=(Axiotypic.Values.Text.ContainsPattern left, Axiotypic.Values.Text.ContainsPattern right) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.operator ==(Axiotypic.Values.Text.ContainsPattern left, Axiotypic.Values.Text.ContainsPattern right) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.Parse(string! s) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.ParseInvariant(string! s) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Text.ContainsPattern
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryFromValue(Axiotypic.CharSequence value, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryParse(string? s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryParseInvariant(string? s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.ContainsPattern.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Text.ContainsPattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.EnsureIsValid(System.ReadOnlySpan<char> pattern) -> void
+*REMOVED*static Axiotypic.Values.Text.LikePattern.explicit operator string!(Axiotypic.Values.Text.LikePattern pattern) -> string!
+*REMOVED*static Axiotypic.Values.Text.LikePattern.IsValid(System.ReadOnlySpan<char> pattern) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.operator !=(Axiotypic.Values.Text.LikePattern left, Axiotypic.Values.Text.LikePattern right) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.operator ==(Axiotypic.Values.Text.LikePattern left, Axiotypic.Values.Text.LikePattern right) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.Parse(string! s) -> Axiotypic.Values.Text.LikePattern
+*REMOVED*static Axiotypic.Values.Text.LikePattern.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.LikePattern
+*REMOVED*static Axiotypic.Values.Text.LikePattern.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Text.LikePattern
+*REMOVED*static Axiotypic.Values.Text.LikePattern.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Text.LikePattern
+*REMOVED*static Axiotypic.Values.Text.LikePattern.TryParse(string? s, out Axiotypic.Values.Text.LikePattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Text.LikePattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Text.LikePattern result) -> bool
+*REMOVED*static Axiotypic.Values.Text.LikePattern.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Text.LikePattern result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.explicit operator Axiotypic.Values.Web.Etag(Axiotypic.AsciiString value) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.explicit operator Axiotypic.Values.Web.Etag(string! value) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.implicit operator Axiotypic.AsciiString(Axiotypic.Values.Web.Etag value) -> Axiotypic.AsciiString
+*REMOVED*static Axiotypic.Values.Web.Etag.IsValidValue(Axiotypic.AsciiString value) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.MaxSerializedByteLength.get -> int
+*REMOVED*static Axiotypic.Values.Web.Etag.MaxSerializedCharLength.get -> int
+*REMOVED*static Axiotypic.Values.Web.Etag.operator !=(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.operator <(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.operator <=(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.operator ==(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.operator >(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.operator >=(Axiotypic.Values.Web.Etag left, Axiotypic.Values.Web.Etag right) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.Parse(string! s) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.ParseInvariant(string! s) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Web.Etag
+*REMOVED*static Axiotypic.Values.Web.Etag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParse(string? s, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParseInvariant(string? s, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static Axiotypic.Values.Web.Etag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Web.Etag result) -> bool
+*REMOVED*static readonly Axiotypic.Values.Text.LikePattern.Empty -> Axiotypic.Values.Text.LikePattern
+*REMOVED*~override Axiotypic.Values.Text.LikePattern.Equals(object obj) -> bool
+Axiotypic.Values.ContainsPattern
+Axiotypic.Values.ContainsPattern.ContainsPattern() -> void
+Axiotypic.Values.ContainsPattern.Equals(Axiotypic.Values.ContainsPattern other) -> bool
+Axiotypic.Values.ContainsPattern.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.ContainsPattern.ToStringInvariant() -> string!
+Axiotypic.Values.ContainsPattern.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.ContainsPattern.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.ContainsPattern.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.ContainsPattern.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.Etag
+Axiotypic.Values.Etag.AsSpan() -> System.ReadOnlySpan<Axiotypic.AsciiChar>
+Axiotypic.Values.Etag.CompareTo(Axiotypic.Values.Etag other) -> int
+Axiotypic.Values.Etag.Equals(Axiotypic.Values.Etag other) -> bool
+Axiotypic.Values.Etag.Equals(string! other) -> bool
+Axiotypic.Values.Etag.Equals(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.Etag.EqualsIgnoreCase(System.ReadOnlySpan<char> other) -> bool
+Axiotypic.Values.Etag.Etag() -> void
+Axiotypic.Values.Etag.Etag(Axiotypic.AsciiString code) -> void
+Axiotypic.Values.Etag.Etag(string! code) -> void
+Axiotypic.Values.Etag.Etag(System.ReadOnlySpan<char> code) -> void
+Axiotypic.Values.Etag.GetRepeatableHashCode() -> ulong
+Axiotypic.Values.Etag.Length.get -> int
+Axiotypic.Values.Etag.ToCharArray() -> char[]!
+Axiotypic.Values.Etag.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.Etag.ToStringInvariant() -> string!
+Axiotypic.Values.Etag.ToStringInvariant(string? format) -> string!
+Axiotypic.Values.Etag.TryFormat(System.Span<byte> utf8Destination, out int bytesWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Etag.TryFormat(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Etag.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+Axiotypic.Values.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten) -> bool
+Axiotypic.Values.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format) -> bool
+Axiotypic.Values.Etag.TryFormatInvariant(System.Span<char> destination, out int charsWritten, System.Span<char> format) -> bool
+Axiotypic.Values.LikePattern
+Axiotypic.Values.LikePattern.Equals(Axiotypic.Values.LikePattern other) -> bool
+Axiotypic.Values.LikePattern.Equals(string? other) -> bool
+Axiotypic.Values.LikePattern.Equals(string? other, System.StringComparison comparison) -> bool
+Axiotypic.Values.LikePattern.IsMatch(string! value) -> bool
+Axiotypic.Values.LikePattern.IsMatch(string! value, System.StringComparison comparison) -> bool
+Axiotypic.Values.LikePattern.LikePattern() -> void
+Axiotypic.Values.LikePattern.LikePattern(string! pattern) -> void
+Axiotypic.Values.LikePattern.LikePattern(System.ReadOnlySpan<char> pattern) -> void
+Axiotypic.Values.LikePattern.ToSqlLikePattern() -> string!
+Axiotypic.Values.LikePattern.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
+Axiotypic.Values.LikePattern.TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) -> bool
+const Axiotypic.Values.Etag.MaxLength = 4096 -> int
+const Axiotypic.Values.LikePattern.MaxLength = 256 -> int
+override Axiotypic.Values.ContainsPattern.Equals(object? obj) -> bool
+override Axiotypic.Values.ContainsPattern.GetHashCode() -> int
+override Axiotypic.Values.ContainsPattern.ToString() -> string!
+override Axiotypic.Values.Etag.Equals(object? obj) -> bool
+override Axiotypic.Values.Etag.GetHashCode() -> int
+override Axiotypic.Values.Etag.ToString() -> string!
+override Axiotypic.Values.LikePattern.GetHashCode() -> int
+override Axiotypic.Values.LikePattern.ToString() -> string!
+override Axiotypic.Values.Text.Json.Serialization.JsonStringLikePatternConverter.GetMaxCharCountToWrite(Axiotypic.Values.LikePattern value) -> int
+static Axiotypic.Values.ContainsPattern.explicit operator Axiotypic.Values.ContainsPattern(Axiotypic.CharSequence value) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.FromValue(Axiotypic.CharSequence value) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.implicit operator Axiotypic.CharSequence(Axiotypic.Values.ContainsPattern value) -> Axiotypic.CharSequence
+static Axiotypic.Values.ContainsPattern.IsValidValue(Axiotypic.CharSequence value) -> bool
+static Axiotypic.Values.ContainsPattern.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.ContainsPattern.operator !=(Axiotypic.Values.ContainsPattern left, Axiotypic.Values.ContainsPattern right) -> bool
+static Axiotypic.Values.ContainsPattern.operator ==(Axiotypic.Values.ContainsPattern left, Axiotypic.Values.ContainsPattern right) -> bool
+static Axiotypic.Values.ContainsPattern.Parse(string! s) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.ParseInvariant(string! s) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.ContainsPattern
+static Axiotypic.Values.ContainsPattern.TryFromValue(Axiotypic.CharSequence value, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.ContainsPattern.TryParse(string? s, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.ContainsPattern.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.ContainsPattern.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.ContainsPattern.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.ContainsPattern.TryParseInvariant(string? s, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.ContainsPattern.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.ContainsPattern result) -> bool
+static Axiotypic.Values.Etag.explicit operator Axiotypic.Values.Etag(Axiotypic.AsciiString value) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.explicit operator Axiotypic.Values.Etag(string! value) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.FromValue(Axiotypic.AsciiString value) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.implicit operator Axiotypic.AsciiString(Axiotypic.Values.Etag value) -> Axiotypic.AsciiString
+static Axiotypic.Values.Etag.IsValidValue(Axiotypic.AsciiString value) -> bool
+static Axiotypic.Values.Etag.MaxSerializedByteLength.get -> int
+static Axiotypic.Values.Etag.MaxSerializedCharLength.get -> int
+static Axiotypic.Values.Etag.operator !=(Axiotypic.Values.Etag left, Axiotypic.Values.Etag right) -> bool
+static Axiotypic.Values.Etag.operator <(Axiotypic.Values.Etag left, Axiotypic.Values.Etag right) -> bool
+static Axiotypic.Values.Etag.operator <=(Axiotypic.Values.Etag left, Axiotypic.Values.Etag right) -> bool
+static Axiotypic.Values.Etag.operator ==(Axiotypic.Values.Etag left, Axiotypic.Values.Etag right) -> bool
+static Axiotypic.Values.Etag.operator >(Axiotypic.Values.Etag left, Axiotypic.Values.Etag right) -> bool
+static Axiotypic.Values.Etag.operator >=(Axiotypic.Values.Etag left, Axiotypic.Values.Etag right) -> bool
+static Axiotypic.Values.Etag.Parse(string! s) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.Parse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.ParseInvariant(string! s) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.ParseInvariant(System.ReadOnlySpan<char> s) -> Axiotypic.Values.Etag
+static Axiotypic.Values.Etag.TryFromValue(Axiotypic.AsciiString value, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParse(string? s, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParse(System.ReadOnlySpan<byte> utf8Text, System.IFormatProvider? provider, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParseInvariant(string? s, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.Etag.TryParseInvariant(System.ReadOnlySpan<char> s, out Axiotypic.Values.Etag result) -> bool
+static Axiotypic.Values.LikePattern.EnsureIsValid(System.ReadOnlySpan<char> pattern) -> void
+static Axiotypic.Values.LikePattern.explicit operator string!(Axiotypic.Values.LikePattern pattern) -> string!
+static Axiotypic.Values.LikePattern.IsValid(System.ReadOnlySpan<char> pattern) -> bool
+static Axiotypic.Values.LikePattern.operator !=(Axiotypic.Values.LikePattern left, Axiotypic.Values.LikePattern right) -> bool
+static Axiotypic.Values.LikePattern.operator ==(Axiotypic.Values.LikePattern left, Axiotypic.Values.LikePattern right) -> bool
+static Axiotypic.Values.LikePattern.Parse(string! s) -> Axiotypic.Values.LikePattern
+static Axiotypic.Values.LikePattern.Parse(string! s, System.IFormatProvider? provider) -> Axiotypic.Values.LikePattern
+static Axiotypic.Values.LikePattern.Parse(System.ReadOnlySpan<char> s) -> Axiotypic.Values.LikePattern
+static Axiotypic.Values.LikePattern.Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) -> Axiotypic.Values.LikePattern
+static Axiotypic.Values.LikePattern.TryParse(string? s, out Axiotypic.Values.LikePattern result) -> bool
+static Axiotypic.Values.LikePattern.TryParse(string? s, System.IFormatProvider? provider, out Axiotypic.Values.LikePattern result) -> bool
+static Axiotypic.Values.LikePattern.TryParse(System.ReadOnlySpan<char> s, out Axiotypic.Values.LikePattern result) -> bool
+static Axiotypic.Values.LikePattern.TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out Axiotypic.Values.LikePattern result) -> bool
+static readonly Axiotypic.Values.LikePattern.Empty -> Axiotypic.Values.LikePattern
+~override Axiotypic.Values.LikePattern.Equals(object obj) -> bool

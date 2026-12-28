@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.RandomNumbers;
+
 namespace Axiotypic.Numerics.Distributions;
 
 /// <summary>Checks the samples that fill a span against one value at a time.</summary>

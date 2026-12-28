@@ -4,6 +4,8 @@
 using System.Numerics.Tensors;
 using System.Text.Json;
 using Axiotypic.Numerics.Integration;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Numerics.CorrelationCholeskyTests;
 
 namespace Axiotypic.Numerics.Distributions;

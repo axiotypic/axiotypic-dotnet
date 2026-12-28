@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 using static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel;
 
@@ -790,6 +791,35 @@ public sealed partial class MixedModelTests
         Assert.Equal(1, test.Scaling);
         Assert.Equal(280, test.Statistic, 3);
         Assert.Equal(1.0 / 281, test.PValue, 8);
+    }
+
+    [Theory]
+    [InlineData("harvest", 1, 15.211, 0.0005, 2, 0.0599, 0.00005)]
+    [InlineData("sow", 4, 101, 0.5, 20, 5.741e-13, 0.0005e-13)]
+    public void SugarBeetExampleAgreesWithThePublishedSmallSampleTests(string term, int rows, double statistic, double rounding,
+        double degrees, double pValue, double pValueRounding)
+    {
+        // Section 6.1 of Halekoh and Højsgaard (2014) prints these Kenward-Roger tests with a scaling of one. They equal the
+        // exact F tests of section 3.3, and so do the Satterthwaite tests. The limits are half a unit in the last printed digit.
+        var fit = Fit(SugarBeetExample.Create()).GetFitOrThrow();
+        Success(fit);
+        var columns = fit.Schema.Columns.Where(column => column.TermId == fit.Schema.Term(term).Id).Select(Contrast.ForColumn).ToArray();
+        Assert.Equal(rows, columns.Length);
+        var hypothesis = Contrast.Stack(columns).EqualTo();
+
+        var adjusted = fit.KenwardRoger.WaldTest(hypothesis);
+        Assert.Equal(1, adjusted.Scaling);
+        Check(adjusted.Statistic, adjusted.NumeratorDegreesOfFreedom, adjusted.DenominatorDegreesOfFreedom, adjusted.PValue);
+        var test = fit.WaldTest(hypothesis);
+        Check(test.Statistic, test.NumeratorDegreesOfFreedom, test.DenominatorDegreesOfFreedom, test.PValue);
+
+        void Check(double f, int numerator, double denominator, double p)
+        {
+            Assert.Equal(statistic, f, rounding);
+            Assert.Equal(rows, numerator);
+            Assert.Equal(degrees, denominator, 1e-6);
+            Assert.Equal(pValue, p, pValueRounding);
+        }
     }
 
     [Theory]
