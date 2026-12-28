@@ -1,0 +1,29 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Bayesian;
+
+/// <summary>What prevented an estimate of Monte Carlo precision.</summary>
+public enum PrecisionFailure
+{
+    /// <summary>Importance weights require a different error calculation.</summary>
+    WeightedDraws,
+
+    /// <summary>Selected particles are no longer ordered sampler steps.</summary>
+    UnorderedDraws,
+
+    /// <summary>Fewer than two chains or fewer than twelve draws per chain.</summary>
+    InsufficientDraws,
+
+    /// <summary>Too few occurrences of the event or its complement.</summary>
+    InsufficientEvents,
+
+    /// <summary>The draws cannot resolve the requested tail or distinguish the quantile from ties.</summary>
+    UnresolvedQuantile,
+
+    /// <summary>The statistic has no measurable variation within split chains.</summary>
+    NoVariation,
+
+    /// <summary>A draw or a required calculation is outside the finite range.</summary>
+    NumericalFailure
+}

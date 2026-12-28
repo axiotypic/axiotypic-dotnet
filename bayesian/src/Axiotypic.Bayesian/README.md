@@ -2235,6 +2235,58 @@ are excluded. Expected responses for new groups still depend on their group seed
 Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
 error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
 
+### Check the precision of a reported statistic
+
+Suppose six of nine tosses of a globe landed on water. In the [Globe sample][precision-globe] the probability of
+water is `p`. To report the posterior probability that water covers more than half the globe, set an absolute
+Monte Carlo error tolerance of one percentage point before fitting.
+
+```csharp
+var pDraws = fit["p"];
+var aboveHalf = pDraws.ProbabilityPrecision(draw => draw > 0.5);
+var median = pDraws.QuantilePrecision(0.5);
+var upper = pDraws.QuantilePrecision(0.95);
+var spread = pDraws.StandardDeviationPrecision();
+var preciseEnough = aboveHalf.MeetsTolerance(0.01);
+```
+
+```fsharp
+let pDraws = fit["p"]
+let aboveHalf = pDraws.ProbabilityPrecision(fun draw -> draw > 0.5)
+let median = pDraws.QuantilePrecision 0.5
+let upper = pDraws.QuantilePrecision 0.95
+let spread = pDraws.StandardDeviationPrecision()
+let preciseEnough = aboveHalf.MeetsTolerance 0.01
+```
+
+Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its own `EffectiveSampleSize` (ESS).
+For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
+much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
+
+| Statistic | Values used to estimate ESS | How to read the error |
+| --- | --- | --- |
+| Probability | One for each draw satisfying the predicate, zero otherwise | Standard deviation of the indicators divided by the square root of their ESS |
+| Quantile | One at or below the estimated quantile, zero above | Half the distance between nearby order statistics in the units of the variable |
+| Standard deviation | Squared deviations from the pooled mean | Approximate the error of the square root using the slope at the estimated variance |
+
+The calculations split each ordered chain in half for ESS, omitting the middle draw of an odd chain. The point
+estimate uses every draw. For a quantile at probability `q`, find the quantiles of Beta(1 + ESS × q, 1 + ESS × (1 − q))
+at 0.1586553 and 0.8413447. Convert them to ranks among all draws and round outward.
+This local approximation assumes a continuous distribution near the quantile.
+
+Check `Failure` for an unavailable result. The error and ESS are then NaN and `MeetsTolerance` returns false.
+Use at least two unweighted chains with twelve or more draws each. Reweighting and selecting particles are
+unsupported. For an event, require five observed and five effective occurrences of each outcome. For a quantile,
+require the same minimum expected counts in each tail and enough distinct values to resolve the interval.
+Zero observed events or a flat stretch of tied values can hide uncertainty.
+
+The [repeated-fit check][precision-check] compares these errors with the spread across fits. Divide that spread by
+the square root of the number of fits only for their average. A product of two posteriors needs a separate error
+calculation.
+
+[precision-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Globe/README.md
+[precision-check]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
+
 ### Inspect one quantity
 
 ```csharp

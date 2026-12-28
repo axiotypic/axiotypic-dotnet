@@ -32,6 +32,26 @@ Print("Prior", before);
 Print("Expected", expected);
 Print("Simulated", after);
 
+// Each statistic has its own sampling error. Choose a tolerance before inspecting the estimates.
+const double tolerance = 0.01;
+Console.WriteLine(string.Create(culture, $"{"Statistic",-14} {"Estimate",8} {"MCSE",7} {"ESS",7}   Within {tolerance:F2}"));
+Precision("Above 0.5", fit["p"].ProbabilityPrecision(draw => draw > 0.5));
+Precision("Median", fit["p"].QuantilePrecision(0.5));
+Precision("SD", fit["p"].StandardDeviationPrecision());
+
+static void Precision(string label, MonteCarloPrecision result)
+{
+    if (result.Failure is { } reason)
+    {
+        Console.WriteLine($"{label} unavailable  {reason}");
+        return;
+    }
+
+    var meets = result.MeetsTolerance(tolerance) ? "yes" : "no";
+    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+        $"{label,-14} {result.Estimate,8:F4} {result.MonteCarloStandardError,7:F4} {result.EffectiveSampleSize,7:F0}   {meets}"));
+}
+
 static void Print(string label, double[] hits) =>
     Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
         $"{label,-10} {Stats.Mean<double>(hits),10:F4} {Stats.Variance<double>(hits),9:F4}"));
