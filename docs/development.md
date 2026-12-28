@@ -174,6 +174,5 @@ See the measurements for [distances and clustering](../numerics/benchmarks/Clust
 [Bayesian gradients and sampling](../bayesian/benchmarks/Row-blocks-performance.md),
 [SGD and Adam updates](../numerics/benchmarks/Stochastic-optimizers-performance.md),
 [numerical integration](../numerics/benchmarks/Integration-performance.md),
-[differential equations](../numerics/benchmarks/Differential-equations-performance.md),
-[missing values](../numerics/benchmarks/NA-performance.md) and
+[differential equations](../numerics/benchmarks/Differential-equations-performance.md) and
 [Fourier transforms and signal processing](../numerics/benchmarks/Signal-processing-performance.md).
