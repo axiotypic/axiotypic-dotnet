@@ -534,7 +534,7 @@ internal sealed partial class FigureLayout
             var length = panel.Layers.Sum(layer =>
                 layer.Runs.Sum(run => run.Length) * (layer.Kind is MarkKind.Rectangles or MarkKind.Band || layer.IsRange ? 2 : 1));
             // Even a single bar has two y values. Its zero baseline is implicit in the mark.
-            var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind == MarkKind.Bars && !layer.Runs.IsEmpty)
+            var baseline = name == "y" && panel.Layers.Any(layer => layer.Kind is MarkKind.Bars or MarkKind.Ecdf && !layer.Runs.IsEmpty)
                 ? scale.ZeroPosition
                 : null;
             if (length < 2 && baseline is null)
@@ -565,9 +565,12 @@ internal sealed partial class FigureLayout
                                 cancellationToken.ThrowIfCancellationRequested();
                                 if (scale.Place(column, row, out var position) == 0)
                                 {
-                                    if (layer.Kind == MarkKind.Bars && position == baseline && !column.ReadExact(row).IsZero)
+                                    if (layer.Kind is MarkKind.Bars or MarkKind.Ecdf && position == baseline && !column.ReadExact(row).IsZero)
                                     {
-                                        problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "A nonzero bar rounds to its baseline.",
+                                        var message = layer.Kind == MarkKind.Bars
+                                            ? "A nonzero bar rounds to its baseline."
+                                            : "A positive cumulative probability rounds to zero.";
+                                        problems.Add(new(PlotDiagnosticCode.PrecisionLoss, message,
                                             panel.Key, layer.Key, name, row));
                                         return;
                                     }

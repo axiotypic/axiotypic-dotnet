@@ -8,12 +8,24 @@ The next three rows answer different questions. `zeroRate` describes a group wit
 `newRate` predicts the rate for one new group. `populationRate` averages over many possible groups. See
 [GroupPrediction.cs](GroupPrediction.cs) for the C# calculation.
 
-The last three rows average the rates over a population of trials that we choose. `studyRate` is the probability of
-success per trial for the mix of groups in the data. `planRate` is the probability per trial for a plan of 200 trials,
-half of them in new groups. `planCount` is the expected number of successes in that plan. The two rates differ because
-the mix of groups differs. The calculation is in [ReferencePopulation.cs](ReferencePopulation.cs) and
-[ReferencePopulation.fs](ReferencePopulation.fs). The
-[guide](../../src/Axiotypic.Bayesian/README.md#average-over-a-reference-population) works through a small example.
+## Which trials are we averaging over?
+
+`studyRate` weights the eight fitted rates by their shares of the 296 study trials. Now plan 200 trials, with
+60 in group 2, 40 in group 4 and 100 in groups we have yet to observe. The last four rows compare two ways of
+placing those 100 trials. Both use the same fitted draws and the same counts.
+
+| Where the 100 trials go | Probability per trial | Expected successes out of 200 | Central 90% interval for expected successes |
+| --- | --- | ---: | ---: |
+| Spread over many new groups | `planRate` | `planCount` ≈ 78 | 57 to 97 |
+| Together in one new group | `oneGroupRate` | `oneGroupCount` ≈ 78 | 44 to 106 |
+
+For the first row, integrate over possible new groups within each draw. For the second, all 100 trials share one
+fresh group effect. The means are close, but uncertainty about that one group widens the interval. Both intervals
+describe an expected count. Predicting the observed count would also require simulating the trials.
+
+The [C#](ReferencePopulation.cs) and [F#](ReferencePopulation.fs) calculations first weight cells by trial count.
+In the [two-draw example](../../src/Axiotypic.Bayesian/README.md#average-over-a-reference-population), the two
+results are 0.65 and 0.35. Equal draw weights give 0.5. Posterior weights of 3 and 1 give 0.575.
 
 The first table uses four decimal places to compare the rates and their averages. To see the fit directly, use
 `Console.WriteLine(fit.Summary())` in C# or `printfn "%O" (fit.Summary())` in F#. Both print a central 90% interval
@@ -30,7 +42,7 @@ Both commands build the local libraries as needed.
 
 ```shell
 dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
-dotnet fsi bayesian/samples/QuickStart/QuickStart.fsx
+dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
 ```
 
 On macOS and Linux, you can also run `./bayesian/samples/QuickStart/QuickStart.cs` or

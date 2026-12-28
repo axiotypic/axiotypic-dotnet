@@ -84,13 +84,13 @@ pairs the book's R notation with C# and F#, and fits four more kinds of model.
 ## Start with a complete program
 
 The multilevel QuickStart estimates a success rate for each of eight groups and how much the groups vary. It compares
-[four rates](#which-group-does-the-rate-describe), then saves the draws and loads them again. Read it in
-[C#][quickstart-csharp] or [F#][quickstart-fsharp]. Run either version from the root of the repository. Both commands
-use the .NET SDK to build the local libraries as needed.
+[four rates](#which-group-does-the-rate-describe), [estimates a plan's success rate](#average-over-a-reference-population)
+and checks the answers after loading the saved draws. Run the [C# file-based app][quickstart-csharp] or
+[F# script][quickstart-fsharp] from the repository root. Both commands build the local libraries as needed.
 
 ```shell
 dotnet run --file bayesian/samples/QuickStart/QuickStart.cs -c Release --
-dotnet fsi bayesian/samples/QuickStart/QuickStart.fsx
+dotnet fsi --exec bayesian/samples/QuickStart/QuickStart.fsx
 ```
 
 Start with `RankNormalizedRHat`. Look for a finite value close to 1. The classic split statistic, `RHat`, can miss
@@ -99,8 +99,9 @@ has mean zero. Classic split R-hat is 0.99. Ranking the distances from the media
 raises rank-normalized R-hat to 1.87.
 
 Effective sample size (ESS) estimates how many independent draws would give similar precision. Check bulk ESS for the
-center of the distribution and tail ESS for the ends of the interval. The last three rows come from an update. They
-report ESS for the mean, but show `NaN` for the [rank diagnostics](#check-convergence-and-sampling-precision).
+center of the distribution and tail ESS for the ends of the interval. In the first table, the rows from `zeroRate`
+onward come from updates. They report ESS for the mean and show `NaN` for the
+[rank diagnostics](#check-convergence-and-sampling-precision).
 
 To see how the choice of prior affects predictions before the model sees the data,
 [compare two priors for the spread](#check-the-prior-for-a-new-group).
@@ -677,31 +678,35 @@ You can check this by hand with two draws of the rates in two groups. The groups
 | First | 3 | 0.2 | 0.8 | (0.2 + 3 × 0.8) / 4 = 0.65 |
 | Second | 1 | 0.8 | 0.2 | (0.8 + 3 × 0.2) / 4 = 0.35 |
 
-The posterior mean is (3 × 0.65 + 0.35) / 4 = 0.575. Both programs print these three numbers. If you average the log
-odds in each draw and then apply the inverse link, you get about 0.583, which is not the mean probability.
+Equal draw weights would give (0.65 + 0.35) / 2 = 0.5. The posterior mean with the stated weights is
+(3 × 0.65 + 0.35) / 4 = 0.575. If you average the log odds in each draw and then apply the inverse link,
+you get about 0.583, which is not the mean probability.
 
 QuickStart does the same with the fitted rates.
 
 | Row | Population | What does it describe? | Posterior mean |
 | --- | --- | --- | ---: |
 | `studyRate` | The 296 trials in the data, in the same eight groups | Probability per trial | About 0.47 |
-| `planRate` | The 200 planned trials | Probability per trial | About 0.39 |
-| `planCount` | The 200 planned trials | Expected number of successes, 200 times `planRate` | About 78 |
+| `planRate` | 200 trials, including 100 spread over many new groups | Probability per trial | About 0.39 |
+| `planCount` | Same plan | Expected successes, 200 times `planRate` | About 78 |
+| `oneGroupRate` | 200 trials, including 100 together in one new group | Probability per trial | About 0.39 |
+| `oneGroupCount` | Same plan with one new group | Expected successes, 200 times `oneGroupRate` | About 78 |
 
 - **A new population is a new question.** The first two rows use the same draws of the same fit. They differ only
   because the plan has another mix of groups, so neither one corrects the other. Report the population with the result.
-- **An expected count is not a future count.** These intervals leave out the binomial variation in the trials
-  themselves. Use `Simulate` to predict the number that you will observe.
+- **The intervals describe expected counts.** They leave out the binomial variation in the trials themselves.
+  Use `Simulate` to predict the number that you will observe.
 - **Fitted groups need no integration.** Each uses its own deviation from the same draw.
-- **New groups do.** The draws hold no deviation for them. QuickStart uses `populationRate`, the average over z in each
-  draw. Setting z to zero would give the rate at the average log odds, which differs because the inverse link is
-  nonlinear. This assumes that the new groups come from the same population as the eight in the data.
-- **One new group needs a fresh draw.** The interval for `planRate` suits trials spread over many new groups. If all 100
-  were in a single one, use `newRate` for that cell. The mean is the same apart from sampling error, but the interval
-  then also includes the variation between groups.
+- **A population average integrates over new groups.** For `planRate`, use `populationRate`, the average over z in
+  each draw. Setting z to zero gives a different answer because the inverse link is nonlinear. This calculation
+  assumes the new groups come from the same population as the eight in the data. Its interval leaves out variation
+  from selecting a particular set of new groups.
+- **One new group needs a fresh effect.** For `oneGroupRate`, the 100 trials share the same `newRate` within each
+  draw. The mean agrees with `planRate` up to sampling error. The interval also includes variation between groups.
 
 The calculation refuses a negative count, a population with no trials and a group that the model did not fit. To allow
-the last, pass the rate to use for it. The program prints how many of the planned trials depend on that choice.
+the last, pass a single rate per draw for all unfitted cells. The helper rejects a vector of rates because the cells
+have no mapping to its entries. The program prints how many planned trials depend on that choice.
 
 ## Compose a varying intercept
 
@@ -2237,6 +2242,58 @@ are excluded. Expected responses for new groups still depend on their group seed
 
 Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
 error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
+
+### Check the precision of a reported statistic
+
+Suppose six of nine tosses of a globe landed on water. In the [Globe sample][precision-globe] the probability of
+water is `p`. To report the posterior probability that water covers more than half the globe, set an absolute
+Monte Carlo error tolerance of one percentage point before fitting.
+
+```csharp
+var pDraws = fit["p"];
+var aboveHalf = pDraws.ProbabilityPrecision(draw => draw > 0.5);
+var median = pDraws.QuantilePrecision(0.5);
+var upper = pDraws.QuantilePrecision(0.95);
+var spread = pDraws.StandardDeviationPrecision();
+var preciseEnough = aboveHalf.MeetsTolerance(0.01);
+```
+
+```fsharp
+let pDraws = fit["p"]
+let aboveHalf = pDraws.ProbabilityPrecision(fun draw -> draw > 0.5)
+let median = pDraws.QuantilePrecision 0.5
+let upper = pDraws.QuantilePrecision 0.95
+let spread = pDraws.StandardDeviationPrecision()
+let preciseEnough = aboveHalf.MeetsTolerance 0.01
+```
+
+Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its own `EffectiveSampleSize` (ESS).
+For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
+much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
+
+| Statistic | Values used to estimate ESS | How to read the error |
+| --- | --- | --- |
+| Probability | One for each draw satisfying the predicate, zero otherwise | Standard deviation of the indicators divided by the square root of their ESS |
+| Quantile | One at or below the estimated quantile, zero above | Half the distance between nearby order statistics in the units of the variable |
+| Standard deviation | Squared deviations from the pooled mean | Approximate the error of the square root using the slope at the estimated variance |
+
+The calculations split each ordered chain in half for ESS, omitting the middle draw of an odd chain. The point
+estimate uses every draw. For a quantile at probability `q`, find the quantiles of Beta(1 + ESS × q, 1 + ESS × (1 − q))
+at 0.1586553 and 0.8413447. Convert them to ranks among all draws and round outward.
+This local approximation assumes a continuous distribution near the quantile.
+
+Check `Failure` for an unavailable result. The error and ESS are then NaN and `MeetsTolerance` returns false.
+Use at least two unweighted chains with twelve or more draws each. Reweighting and selecting particles are
+unsupported. For an event, require five observed and five effective occurrences of each outcome. For a quantile,
+require the same minimum expected counts in each tail and enough distinct values to resolve the interval.
+Zero observed events or a flat stretch of tied values can hide uncertainty.
+
+The [repeated-fit check][precision-check] compares these errors with the spread across fits. Divide that spread by
+the square root of the number of fits only for their average. A product of two posteriors needs a separate error
+calculation.
+
+[precision-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Globe/README.md
+[precision-check]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Inspect one quantity
 

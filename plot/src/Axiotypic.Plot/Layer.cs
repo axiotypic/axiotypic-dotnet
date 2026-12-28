@@ -70,7 +70,7 @@ public sealed class Layer
         return WithStyle(Style with { Opacity = opacity });
     }
 
-    /// <summary>Returns a line, fitted line, range or rule with this stroke width.</summary>
+    /// <summary>Returns a line, fitted line, empirical distribution, range, box plot or rule with this stroke width.</summary>
     /// <param name="width">The width in logical units, greater than 0 and at most 8. The default is 2.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is outside this range or not finite.</exception>
     /// <exception cref="InvalidOperationException">The layer has no configurable stroke.</exception>
@@ -84,7 +84,7 @@ public sealed class Layer
 
         if (!Data.SupportsLineWidth)
         {
-            throw new InvalidOperationException("Only a line, fitted line, range or rule has a line width.");
+            throw new InvalidOperationException("Only a line, fitted line, empirical distribution, range, box plot or rule has a line width.");
         }
 
         return WithStyle(Style with { LineWidth = width });

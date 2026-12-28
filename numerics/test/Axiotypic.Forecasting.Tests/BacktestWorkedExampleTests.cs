@@ -137,23 +137,28 @@ public sealed class BacktestWorkedExampleTests
             Test on past data: 3 starting points, 2 periods ahead, season of 2.
 
             Single periods   Error  Scaled error  Held by 90% range
+            ---------------  -----  ------------  -----------------
             Budget           6.333         2.405                  -
             Last value       5.667         2.129                67%
             Last season (2)  4.167         1.548                67%
 
             Total of 2       Error  Scaled error  Held by 90% range
+            ---------------  -----  ------------  -----------------
             Budget           6.667         2.667                  -
             Last value       2.667             1               100%
             Last season (2)      5         1.876                67%
 
             Error by periods ahead  Budget  Last value  Last season (2)  Held by 90% range (Budget)
-            1                            5           5                2                           -
-            2                        7.667       6.333            6.333                           -
+            ----------------------  ------  ----------  ---------------  --------------------------
+                                 1       5           5                2                           -
+                                 2   7.667       6.333            6.333                           -
 
             Comparing the errors in the first two tables:
-            For single periods, Budget did not beat Last value or Last season (2).
-            For the total, Budget did not beat Last value or Last season (2).
-            At most 2 of the starting points forecast separate periods. Chance can decide a small difference, so this does not show which method will do better next time.
+
+            - For single periods, Budget did not beat Last value or Last season (2).
+            - For the total, Budget did not beat Last value or Last season (2).
+
+            Note: At most 2 of the starting points forecast separate periods. Chance can decide a small difference, so this does not show which method will do better next time.
 
             """;
 

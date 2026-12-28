@@ -302,11 +302,16 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
   have `CanDropColumns`. Each writer would leave out columns from the middle and say how many, as a terminal does.
   This changes the [rule that other destinations show every column](content-plan.md#6-never-hide-what-is-left-out), so
   it needs a decision first.
-- **Regression.** Nothing prints a fit today. The owner of the
-  [statistical models stream](https://github.com/axiotypic/axiotypic-dotnet/issues/34) settles the layout before the
-  code starts. The starting proposal is one table for the coefficients, with the columns of
-  `RobustInference.ToDataFrame`, and notes for the number of rows, the residual degrees of freedom and the method for
-  the errors.
+- **Regression.** `RegressionFit`, `RobustInference` and `MixedModelFit`. One table has the coefficients, with the
+  columns of `RobustInference.ToDataFrame` apart from the method, which a note names. Other notes give the number of rows,
+  the residual degrees of freedom and the level of the intervals. A mixed model has no residual degrees of freedom to
+  report, so its note names Satterthwaite's method instead. It also has a table of the standard deviations between groups,
+  and a callout if it is singular.
+- **A number that a fit does not give.** Regression leaves out a column without a value in any row, and says why in a note
+  or a warning. It never works out a statistic that the fit itself refuses or lacks.
+- **Numbers on a narrow terminal.** The terminal writer never breaks a number across lines, because `7.01E-0` with a `6`
+  below it reads as another number. The table of coefficients has `CanDropColumns`, since eight columns can be too many
+  for 80 characters.
 - **Bayesian.** `SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck`. Warnings become callouts.
   `SummaryTable` keeps its own rule for digits, which follows the Monte Carlo error, and does not use `MaxDigits`. Pass
   names as they are, because `PlanText.Escape` followed by a writer would escape them twice. `TableText` in Bayesian

@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Serialization;
@@ -15,7 +16,7 @@ namespace Axiotypic.Numerics.Regression;
 /// Every fit is a <see cref="GaussianFit"/>, a <see cref="BinomialFit"/> or a <see cref="PoissonFit"/>. A C#
 /// <c>switch</c> over these types needs no other arm.
 /// </remarks>
-public closed class RegressionFit // F# ignores closed, so the constructors stay private protected.
+public closed class RegressionFit : IContentSource // F# ignores closed, so the constructors stay private protected.
 {
     private readonly RegressionSpec? _specification;
 
@@ -65,6 +66,19 @@ public closed class RegressionFit // F# ignores closed, so the constructors stay
     /// <exception cref="NotSupportedException">An input type or a comparer has no saved form, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         FitFormat.Save(destination, this, limits ?? SavedFileLimits.Default);
+
+    /// <summary>Describes this fit as a table of its coefficients, with their usual standard errors, tests and 95% intervals.</summary>
+    /// <remarks>
+    /// The notes give the number of rows, the residual degrees of freedom and the method for the errors. If the fit refuses a
+    /// test, the table leaves the test out and a warning gives the reason. No number needs the training rows, so a fit
+    /// from a file has the same table. For other errors, describe the result of <see cref="WithErrors"/>.
+    /// </remarks>
+    /// <param name="options">The culture and the number of digits. The table shows every coefficient, whatever
+    /// <see cref="ContentOptions.MaxRows"/> says.</param>
+    public RichContent ToContent(ContentOptions options) => FitContent.Describe(this, options);
+
+    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public sealed override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Gets the estimated coefficients in schema order.</summary>
     public abstract CoefficientVector Coefficients { get; }

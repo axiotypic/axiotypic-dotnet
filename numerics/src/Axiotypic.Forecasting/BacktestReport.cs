@@ -2,12 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using System.Text;
+using Axiotypic.Content;
 
 namespace Axiotypic.Forecasting;
 
 /// <summary>The result of a test on past data: a method beside two simple forecasts.</summary>
-public sealed class BacktestReport
+public sealed class BacktestReport : IContentSource
 {
     internal BacktestReport(
         int horizon,
@@ -76,108 +76,110 @@ public sealed class BacktestReport
     /// <inheritdoc cref="BeatsSimpleForecasts" path="/remarks"/>
     public bool BeatsSimpleForecastsOnTotal => Beats(r => r.Total);
 
-    /// <summary>Writes the report as plain text in the current culture.</summary>
-    public override string ToString() => ToString(CultureInfo.CurrentCulture);
+    /// <summary>Writes the report as plain text in the invariant culture. The layout can change between versions.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>Writes the report as plain text. The layout can change between versions.</summary>
-    /// <param name="provider">The culture for the numbers, or <see langword="null"/> for the current one.</param>
-    public string ToString(IFormatProvider? provider)
-    {
-        BacktestResult[] results = [Method, LastValue, LastSeason];
-        var held = string.Create(provider, $"Held by {Level * 100:0.##}% range");
-        var text = new StringBuilder();
-        text.Append(provider, $"Test on past data: {Origins} starting point{(Origins == 1 ? "" : "s")}, ")
-            .Append(provider, $"{Horizon} period{(Horizon == 1 ? "" : "s")} ahead, season of {Season}.\n\n");
+    /// <param name="provider">
+    /// The culture for the numbers, or <see langword="null"/> for the current one. If it has no format for numbers, they use
+    /// the invariant culture.
+    /// </param>
+    public string ToString(IFormatProvider? provider) =>
+        TextContentWriter.Render(this, new ContentOptions { FormatProvider = provider ?? CultureInfo.CurrentCulture });
 
-        AppendTable(
-            text,
-            ["Single periods", "Error", "Scaled error", held],
-            results.Select(r => Row(r.Name, r.Overall)));
-        AppendTable(
-            text,
-            [string.Create(provider, $"Total of {Horizon}"), "Error", "Scaled error", held],
-            results.Select(r => Row(r.Name, r.Total)));
-        AppendTable(
-            text,
-            ["Error by periods ahead", .. results.Select(r => r.Name), $"{held} ({Method.Name})"],
-            Enumerable.Range(0, Horizon).Select(i => (string[])
-            [
-                (i + 1).ToString(provider),
-                .. results.Select(r => Number(r.Periods[i].MeanAbsoluteError)),
-                Share(Method.Periods[i].Coverage),
-            ]));
+    /// <summary>
+    /// Describes the report as three tables, a comparison of the errors in words, and a callout for each caution.
+    /// </summary>
+    /// <param name="options">
+    /// The culture for the numbers. The report has its own rule for digits, and its last table has a row for every period
+    /// ahead, so <see cref="ContentOptions.MaxDigits"/> and <see cref="ContentOptions.MaxRows"/> change nothing.
+    /// </param>
+    /// <returns>The description, with no headings.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        BacktestResult[] results = [Method, LastValue, LastSeason];
+        var held = options.Text($"Held by {Level * 100:0.##}% range");
+        var blocks = new List<Block>
+        {
+            new ParagraphBlock(options.Text(
+                $"Test on past data: {Origins} starting point{(Origins == 1 ? "" : "s")}, "
+                + $"{Horizon} period{(Horizon == 1 ? "" : "s")} ahead, season of {Season}.")),
+            Table(["Single periods", "Error", "Scaled error", held], results.Select(r => Row(r.Name, r.Overall))),
+            Table(
+                [options.Text($"Total of {Horizon}"), "Error", "Scaled error", held],
+                results.Select(r => Row(r.Name, r.Total))),
+            Table(
+                ["Error by periods ahead", .. results.Select(r => (RichText)r.Name), held + $" ({Method.Name})"],
+                Enumerable.Range(0, Horizon).Select(i => (RichText[])
+                [
+                    options.Text($"{i + 1}"),
+                    .. results.Select(r => Number(r.Periods[i].MeanAbsoluteError)),
+                    Share(Method.Periods[i].Coverage),
+                ]),
+                firstColumn: CellAlignment.End),
+        };
 
         var unknownPeriods = Method.Overall.Predictions.Count - Method.Overall.Count;
         if (unknownPeriods > 0)
         {
-            text.Append(provider, $"Not scored, because an outcome is missing: {unknownPeriods} of ")
-                .Append(provider, $"{Method.Overall.Predictions.Count} single periods and ")
-                .Append(provider, $"{Method.Total.Predictions.Count - Method.Total.Count} of {Origins} totals.\n");
+            Warn(options.Text(
+                $"Not scored, because an outcome is missing: {unknownPeriods} of "
+                + $"{Method.Overall.Predictions.Count} single periods and "
+                + $"{Method.Total.Predictions.Count - Method.Total.Count} of {Origins} totals."));
         }
 
-        text.Append("Comparing the errors in the first two tables:\n");
-        text.Append(Verdict("single periods", r => r.Overall)).Append('\n');
-        text.Append(Verdict("the total", r => r.Total)).Append('\n');
+        blocks.Add(new ParagraphBlock("Comparing the errors in the first two tables:"));
+        blocks.Add(new ListBlock(
+            ListKind.Bulleted, Verdict("single periods", r => r.Overall), Verdict("the total", r => r.Total)));
         if (Method.Overall.ScaledCount < Method.Overall.Count)
         {
-            text.Append(
-                provider,
-                $"The scaled error leaves out {Method.Overall.Count - Method.Overall.ScaledCount} of ")
-                .Append(provider, $"{Method.Overall.Count} forecasts, because the mean change in their history ")
-                .Append("is zero or could not be calculated.\n");
+            Warn(options.Text(
+                $"The scaled error leaves out {Method.Overall.Count - Method.Overall.ScaledCount} of {Method.Overall.Count} "
+                + $"forecasts, because the mean change in their history is zero or could not be calculated."));
         }
 
-        AppendCoverageCount(Method.Name, "single periods", Method.Overall);
+        WarnOfCoverageCount(Method.Name, "single periods", Method.Overall);
         // Even a simple forecast can lose a comparison if both the total and a range end overflow.
         foreach (var result in results)
         {
-            AppendCoverageCount(result.Name, "totals", result.Total);
+            WarnOfCoverageCount(result.Name, "totals", result.Total);
         }
 
-        text.Append(
-            provider,
-            $"At most {SeparateOrigins} of the starting points forecast{(SeparateOrigins == 1 ? "s" : "")} separate periods. ")
-            .Append("Chance can decide a small difference, so this does not show which method will do better next time.\n");
+        // Every report has this caution. As a warning, it would hide the ones that only some reports have.
+        blocks.Add(new CalloutBlock(CalloutKind.Note, options.Text(
+            $"At most {SeparateOrigins} of the starting points forecast{(SeparateOrigins == 1 ? "s" : "")} separate periods. "
+            + $"Chance can decide a small difference, so this does not show which method will do better next time.")));
 
-        return text.ToString();
+        return RichContent.Create([.. blocks]);
 
-        void AppendCoverageCount(string name, string subject, BacktestScore score)
+        void Warn(RichText text) => blocks.Add(new CalloutBlock(CalloutKind.Warning, text));
+
+        void WarnOfCoverageCount(string name, string subject, BacktestScore score)
         {
             if (score.CoverageCount > 0 && score.CoverageCount < score.Count)
             {
-                text.Append(provider, $"The share held for {name} uses {score.CoverageCount} of {score.Count} ")
-                    .Append(provider, $"{subject}, because the others have no range or are too large to compare.\n");
+                Warn(options.Text(
+                    $"The share held for {name} uses {score.CoverageCount} of {score.Count} "
+                    + $"{subject}, because the others have no range or are too large to compare."));
             }
         }
 
-        string[] Row(string name, BacktestScore score) =>
+        RichText[] Row(string name, BacktestScore score) =>
             [name, Number(score.MeanAbsoluteError), Number(score.MeanAbsoluteScaledError), Share(score.Coverage)];
 
         // G4 alone writes 12,346 as 1.235E+04, which is hard to compare with a budget.
-        string Number(double value) =>
-            double.IsNaN(value) ? "-" : value.ToString(value is >= 9999.5 and < 1e15 ? "N0" : "G4", provider);
+        RichText Number(double value) =>
+            double.IsNaN(value) ? "-"
+            : value is >= 9999.5 and < 1e15 ? options.Text($"{value:N0}")
+            : options.Text($"{value:G4}");
 
-        string Share(double value) =>
-            double.IsNaN(value) ? "-" : string.Create(provider, $"{value * 100:0}%");
+        RichText Share(double value) => double.IsNaN(value) ? "-" : options.Text($"{value * 100:0}%");
     }
 
-    private static void AppendTable(StringBuilder text, string[] header, IEnumerable<string[]> rows)
-    {
-        string[][] lines = [header, .. rows];
-        var widths = header.Select((_, column) => lines.Max(line => line[column].Length)).ToArray();
-        foreach (var line in lines)
-        {
-            text.Append(line[0].PadRight(widths[0]));
-            for (var column = 1; column < line.Length; column++)
-            {
-                text.Append("  ").Append(line[column].PadLeft(widths[column]));
-            }
-
-            text.Append('\n');
-        }
-
-        text.Append('\n');
-    }
+    private static TableBlock Table(
+        RichText[] headings, IEnumerable<RichText[]> rows, CellAlignment firstColumn = CellAlignment.Start) =>
+        new(headings.Select((text, column) => new TableHeading(text, column == 0 ? firstColumn : CellAlignment.End)), rows);
 
     private bool Beats(Func<BacktestResult, BacktestScore> score) =>
         score(Method).MeanAbsoluteError < score(LastValue).MeanAbsoluteError
