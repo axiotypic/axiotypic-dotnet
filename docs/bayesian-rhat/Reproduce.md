@@ -4,7 +4,35 @@ Use the .NET SDK in [global.json](../../global.json) from the repository root. T
 Keep tiered compilation, dynamic PGO and ReadyToRun at their defaults. No Python is needed to build the solution, run
 the tests, generate fits or regenerate the tables.
 
-## Read the results first
+## Stricter confirmation
+
+The [confirmation plan](Confirmation.md) uses separate seeds and the 0.05 SD, 0.15 SD and 1 percentage point
+tolerances. Reproduce the [fresh decision](tables/confirmation/decision.csv) and [rescored original
+tables](tables/rescored) without running a sampler.
+
+```shell
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release -- compare notes/performance/rhat-warnings docs/bayesian-rhat/limits.csv artifacts/strict-tables
+```
+
+To generate the fresh data, use a new output directory. The first command checks the design on development
+seeds. The second writes three parts to the [confirmation archive](../../notes/performance/rhat-warnings/confirmation)
+layout. It uses 18,432 injected or unchanged fits, 768 control prefixes and 3,072 short or matched runs.
+Use the original study's five JSON archives in the parent directory for the descriptive comparison. See below for
+the original commands and the optional ArviZ environment.
+
+```shell
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release -- confirm-dev artifacts/strict-dev
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release -- confirm artifacts/rhat/confirmation
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release -- compare artifacts/rhat docs/bayesian-rhat/limits.csv artifacts/strict-replay
+uv run --project bayesian/arviz-export --no-sync python bayesian/arviz-export/sampling_warnings.py artifacts/rhat/confirmation/safety artifacts/rhat/confirmation/benefit artifacts/rhat/confirmation/short > artifacts/strict-arviz.csv
+```
+
+In the fresh records, `Size` 3 identifies the fixed fault sizes. The `decision.csv` table tests fewer blocking
+warnings on accurate NUTS controls and zero newly missed errors across all fresh fits. The `benefit` and `safe`
+columns in the other tables retain the original 20% and 1 percentage point tests for comparison. The
+`rescored` tables use the first run's signed errors with the stricter limits. They do not enter the new decision.
+
+## Original evaluation
 
 This short command checks each record against the evaluation plan, then recomputes the six .NET tables from the archived
 fits. Compare the CSV files with [the published tables](tables).

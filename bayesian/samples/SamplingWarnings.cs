@@ -36,7 +36,7 @@ if (args is ["--study"])
     return failed ? 1 : 0;
 }
 
-if (args is ["dev" or "evaluate" or "calibrate" or "report", ..])
+if (args is ["dev" or "evaluate" or "calibrate" or "report" or "confirm" or "confirm-dev" or "compare", ..])
 {
     CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
     Evaluation.Run(args);
@@ -45,7 +45,7 @@ if (args is ["dev" or "evaluate" or "calibrate" or "report", ..])
 
 if (args.Length != 0)
 {
-    Console.Error.WriteLine("Usage: SamplingWarnings.cs [--study|dev|evaluate|calibrate|report]");
+    Console.Error.WriteLine("Usage: SamplingWarnings.cs [--study|dev|evaluate|calibrate|report|confirm-dev|confirm|compare]");
     return 2;
 }
 

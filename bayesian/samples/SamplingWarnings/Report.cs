@@ -15,7 +15,7 @@ internal sealed record Cost(int? FirstPass, bool Reversed, bool Error)
 // Regenerate small, reviewable tables from the unrounded records. Each table has a single unit of analysis.
 internal static class Report
 {
-    internal static void Write(IEnumerable<Fit> rows, IEnumerable<string> table, string directory)
+    internal static void Write(IEnumerable<Fit> rows, IEnumerable<string> table, string directory, bool confirm = false)
     {
         var limits = new Dictionary<Cell, double>();
         foreach (var line in table.Skip(1))
@@ -27,6 +27,12 @@ internal static class Report
 
         Directory.CreateDirectory(directory);
         var fits = rows.ToArray();
+        if (confirm)
+        {
+            using var decisions = Open("decision");
+            Confirmation.Compare(fits, limits, decisions);
+        }
+
         using var cells = Open("cells");
         using var bands = Open("bands");
         const string Findings = "n,unknown,failed,rhat,bulk,tail,rhatBulk,rhatTail,bulkTail,allThree,divergence,depth,energy," +

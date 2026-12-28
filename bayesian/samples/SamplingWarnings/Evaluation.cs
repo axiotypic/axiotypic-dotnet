@@ -25,21 +25,30 @@ internal static class Evaluation
                 }
 
                 break;
-            case ["dev" or "evaluate", var directory]:
-                var dev = args[0] == "dev";
+            case ["dev" or "evaluate" or "confirm-dev" or "confirm", var directory]:
+                var dev = args[0] is "dev" or "confirm-dev";
+                var confirm = args[0] is "confirm" or "confirm-dev";
+                var plan = confirm ? Confirmation.Plan(dev) : Design.Plan(dev);
                 Directory.CreateDirectory(directory);
-                foreach (var group in Design.Plan(dev).GroupBy(t => Part(t.Group)))
+                foreach (var group in plan.GroupBy(t => Part(t.Group)))
                 {
                     Console.Error.WriteLine(group.Key);
-                    Write(Path.Combine(directory, group.Key), group);
+                    Write(Path.Combine(directory, group.Key), group, confirm);
                 }
 
                 break;
             case ["report", var directory, var table, var outputDirectory]:
                 Report.Write(Read(directory), File.ReadLines(table), outputDirectory);
                 break;
+            case ["compare", var archive, var table, var outputDirectory]:
+                var limits = File.ReadAllLines(table);
+                Report.Write(Read(archive).Select(Confirmation.Score), limits, Path.Combine(outputDirectory, "rescored"));
+                Report.Write(Read(Path.Combine(archive, "confirmation"), true), limits,
+                    Path.Combine(outputDirectory, "confirmation"), confirm: true);
+                break;
             default:
-                throw new ArgumentException("Use dev|evaluate <directory>, calibrate <file> or report <directory> <table> <output>.");
+                throw new ArgumentException("Use dev|evaluate|confirm-dev|confirm <directory>, calibrate <file> " +
+                    "or report|compare <archive> <table> <output>.");
         }
     }
 
@@ -51,7 +60,7 @@ internal static class Evaluation
         _ => group
     };
 
-    private static void Write(string path, IEnumerable<Trial> plan)
+    private static void Write(string path, IEnumerable<Trial> plan, bool confirm)
     {
         using var archive = new GZipStream(File.Open(path + ".jsonl.gz", FileMode.CreateNew, FileAccess.Write),
             CompressionLevel.Optimal);
@@ -68,7 +77,7 @@ internal static class Evaluation
                 try
                 {
                     var fit = trial.Nuts ? NutsStudy.Run(trial, export) : Simulation.Run(trial, export);
-                    results[i] = (fit, buffer.ToArray());
+                    results[i] = (confirm ? Confirmation.Score(fit) : fit, buffer.ToArray());
                 }
                 catch (Exception error) when (error is ArgumentException or InvalidOperationException or ArithmeticException)
                 {
@@ -88,9 +97,10 @@ internal static class Evaluation
         File.WriteAllText(path + ".sha256", Convert.ToHexString(SHA256.HashData(binary)));
     }
 
-    private static IEnumerable<Fit> Read(string directory)
+    private static IEnumerable<Fit> Read(string directory, bool confirm = false)
     {
-        foreach (var group in Design.Plan(false).GroupBy(t => Part(t.Group)))
+        var plan = confirm ? Confirmation.Plan(false) : Design.Plan(false);
+        foreach (var group in plan.GroupBy(t => Part(t.Group)))
         {
             var file = Path.Combine(directory, group.Key + ".jsonl.gz");
             using var reader = new StreamReader(new GZipStream(File.OpenRead(file), CompressionMode.Decompress));

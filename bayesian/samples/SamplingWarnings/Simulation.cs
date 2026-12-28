@@ -89,6 +89,9 @@ internal static class Simulation
     internal static (double[] Values, Truth Reference) Fault(Trial t, Philox random)
     {
         var small = t.Size == 1;
+        var confirm = t.Size == Confirmation.FixedSize;
+        var shift = confirm ? 0.5 : small ? 0.25 : 1;
+        var drift = confirm ? 1 : small ? 0.5 : 2;
         var weight = small ? 0.1 : 0.5;
         var normal = NormalDistribution.Standard;
         var x = Design.NormalPath(random, t.Chains, t.Draws, 0);
@@ -111,9 +114,10 @@ internal static class Simulation
                 var freeze = small ? t.Draws / 2 : 0;
                 x[i] = t.Name switch
                 {
-                    "shift" => x[i] + (small ? 0.25 : 1),
+                    "shift" => x[i] + shift,
                     "spread" => x[i] * (small ? 1.5 : 2),
-                    "drift" => x[i] + (small ? 0.5 : 2) * j / (t.Draws - 1),
+                    "drift" => x[i] + drift * j / (t.Draws - 1),
+                    "stuck" when confirm => 1,
                     "stuck" => j >= freeze ? x[i - j + Math.Max(0, freeze - 1)] : x[i],
                     _ => throw new InvalidDataException(t.Name)
                 };

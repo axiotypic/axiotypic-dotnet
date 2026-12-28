@@ -88,7 +88,7 @@ public sealed class SamplingWarningsStudyTests
     {
         foreach (var name in Design.Faults)
         {
-            foreach (var size in new[] { 1, 2 })
+            foreach (var size in new[] { 1, 2, Confirmation.FixedSize })
             {
                 var t = new Trial("safety", name, 71000300, 4, 100, Size: size);
                 (double[] Values, Truth Reference) Run(int affected) =>
@@ -109,6 +109,9 @@ public sealed class SamplingWarningsStudyTests
                     var normal = NormalDistribution.Standard;
                     var expected = name switch
                     {
+                        "shift" when size == Confirmation.FixedSize => control[i] + 0.5,
+                        "stuck" when size == Confirmation.FixedSize => 1,
+                        "drift" when size == Confirmation.FixedSize => control[i] + j / 99.0,
                         "shift" => control[i] + (small ? 0.25 : 1),
                         "spread" => control[i] * (small ? 1.5 : 2),
                         "stuck" => control[i - j + (small ? Math.Min(49, j) : 0)],
@@ -204,6 +207,48 @@ public sealed class SamplingWarningsStudyTests
             Assert.False(failed.Miss);
             Assert.True(failed.Unavailable);
             Assert.True(failed.Warning);
+        }
+    }
+
+    [Fact]
+    public void ConfirmationUsesStrictBoundariesAndDoesNotOffsetLostDetections()
+    {
+        var equal = s_pass with
+        {
+            Mean = Estimate.Score(-0.05, -0.05, 0.10),
+            Q95 = Estimate.Score(1, 0.15, 0.20),
+            Probability = Estimate.Score(0.035, 0.01, 0.015)
+        };
+        Assert.True(Confirmation.Score(new Fit(s_trial, [equal])).Accurate);
+        var outside = equal with
+        {
+            Mean = equal.Mean with { Signed = Math.BitDecrement(-0.05) },
+            Q95 = equal.Q95 with { Signed = Math.BitIncrement(0.15) },
+            Probability = equal.Probability with { Signed = Math.BitIncrement(0.01) }
+        };
+        var strict = Confirmation.Score(new Fit(s_trial, [outside]));
+        Assert.True(strict.Values[0].MeanMiss);
+        Assert.True(strict.Values[0].QuantileMiss);
+        Assert.True(strict.Values[0].TailMiss);
+        Assert.False(strict.Accurate);
+        Assert.True(Confirmation.Qualifies(20, 19, 0, 0));
+        Assert.False(Confirmation.Qualifies(20, 19, 1, 0));
+        Assert.False(Confirmation.Qualifies(20, 20, 0, 0));
+        Assert.False(Confirmation.Qualifies(20, 15, 0, 1));
+    }
+
+    [Fact]
+    public void ConfirmationUsesFreshPairsAndTenWarmupSteps()
+    {
+        var cases = Confirmation.Plan(false).ToArray();
+        Assert.Equal(22272, cases.Length);
+        Assert.Equal(75000001, cases.Min(t => t.Seed));
+        Assert.Equal(75011008, cases.Max(t => t.Seed));
+        Assert.Empty(cases.Select(t => t.Seed).Intersect(Design.Plan(false).Select(t => t.Seed)));
+        foreach (var pair in cases.Where(t => t.Group == "short" || t.Group == "matched").Chunk(2))
+        {
+            Assert.Equal(500, pair[0].Warmup);
+            Assert.Equal(pair[0] with { Group = "short", Warmup = 10 }, pair[1]);
         }
     }
 
