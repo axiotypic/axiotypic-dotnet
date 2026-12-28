@@ -70,7 +70,8 @@ public sealed class LogisticClassifier : BinaryClassifier<LogisticClassification
     /// <exception cref="ArgumentException">There are no rows or no columns, the number of targets differs from the number
     /// of rows, a feature is not finite, a target is not one of the two labels, or all the targets have the same
     /// label.</exception>
-    /// <exception cref="InvalidOperationException">The fit did not reach the tolerance.</exception>
+    /// <exception cref="InvalidOperationException">The fit did not reach the tolerance, or the scale of a feature or a
+    /// slope is outside the range of a double.</exception>
     public LogisticClassificationModel Fit(SparseMatrix<double> features, ReadOnlySpan<double> targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
