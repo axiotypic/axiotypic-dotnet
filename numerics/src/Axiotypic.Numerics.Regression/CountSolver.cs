@@ -249,7 +249,7 @@ internal sealed class CountSolver
         var beta = Initial();
         var next = new double[_p];
         var direction = new double[_p];
-        var deviance = Evaluate(beta, update: true, out _);
+        var deviance = Evaluate(beta, update: true);
         for (var iteration = 1; iteration <= maxIterations; iteration++)
         {
             _cancellation.Check();
@@ -298,7 +298,7 @@ internal sealed class CountSolver
                     next[j] = Math.FusedMultiplyAdd(step, direction[j], beta[j]);
                 }
 
-                var candidate = Evaluate(next, update: false, out _);
+                var candidate = Evaluate(next, update: false);
                 // A step within the tolerance can change the deviance by less than its rounding error.
                 if (double.IsFinite(candidate) &&
                     (largest <= tolerance || candidate <= deviance + allowance))
@@ -319,10 +319,10 @@ internal sealed class CountSolver
             }
 
             (beta, next) = (next, beta);
-            deviance = Evaluate(beta, update: true, out var logMass);
+            deviance = Evaluate(beta, update: true);
             if (step == 1 && largest <= tolerance)
             {
-                return Finish(beta, iteration, deviance, logMass);
+                return Finish(beta, iteration, deviance);
             }
         }
 
@@ -549,11 +549,12 @@ internal sealed class CountSolver
         }
     }
 
-    private double Evaluate(ReadOnlySpan<double> beta, bool update, out double logMass)
+    private double Evaluate(ReadOnlySpan<double> beta, bool update)
     {
         _cancellation.Check();
-        logMass = 0;
-        var deviance = 0.0;
+        // Many rows can share a linear predictor. In a plain sum their rounding errors go the same way and add up, and
+        // a good step can then look worse.
+        var deviance = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         if (update)
         {
             Array.Clear(_tailScore);
@@ -571,11 +572,10 @@ internal sealed class CountSolver
             }
 
             var row = CountRow.Evaluate(_spec.Response, i, eta);
-            deviance += row.Deviance;
+            deviance.Add(row.Deviance);
             if (update)
             {
                 _rows[i] = row;
-                logMass += row.LogKernel;
                 var rootWeight = row.RootWeight;
                 var residual = row.Score;
                 // A vanishing weight can coexist with a nonzero score for a badly
@@ -593,7 +593,7 @@ internal sealed class CountSolver
             }
         }
 
-        return deviance;
+        return deviance.GetSum();
     }
 
     private SvdFactorization? TryFactor(double[] matrix)
@@ -688,7 +688,7 @@ internal sealed class CountSolver
         return DoubleConstants.MachineEpsilon * error;
     }
 
-    private FitResult<CountSolution> Finish(double[] rotated, int iterations, double deviance, double logMass)
+    private FitResult<CountSolution> Finish(double[] rotated, int iterations, double deviance)
     {
         var svd = TryFactor(_weighted);
         if (svd is null || svd.Rank < _p)
@@ -725,12 +725,14 @@ internal sealed class CountSolver
 
         var u = svd.CopyU();
         var leverage = new double[_n];
+        var logLikelihood = new FloatingPointSummation<double>(SummationCompensation.KahanBabushkaNeumaier);
         for (var i = 0; i < _n; i++)
         {
             _cancellation.CheckRow(i);
             var row = u.AsSpan(i * _p, _p);
             leverage[i] = PinnedPrimitives.Dot<double>(row, row);
-            logMass += CountRow.LogConstant(_spec.Response, i);
+            logLikelihood.Add(_rows[i].LogKernel);
+            logLikelihood.Add(CountRow.LogConstant(_spec.Response, i));
         }
 
         return new CountSolution(iterations)
@@ -740,7 +742,7 @@ internal sealed class CountSolver
             Leverage = leverage,
             Rows = _rows,
             Deviance = deviance,
-            LogLikelihood = logMass,
+            LogLikelihood = logLikelihood.GetSum(),
         };
     }
 }
