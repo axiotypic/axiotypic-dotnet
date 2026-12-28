@@ -479,7 +479,7 @@ public static partial class ColumnStatistics
 
             // Rounding moves a value by up to half a step times its size either way. If every distance is equally
             // likely, the standard deviation is the whole range divided by √12.
-            return step * Math.Sqrt(squares / 12.0) / TensorPrimitives.Norm<double>(this[column]);
+            return step * Math.Sqrt(squares / 12.0) / PinnedPrimitives.Norm<double>(this[column]);
         }
 
         /// <summary>

@@ -115,6 +115,32 @@ let report =
 Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows)
 for rules on missing values, decimal means, categories and labels.
 
+## Combine and reshape frames
+
+The [visit examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/CombineVisits)
+give the two score batches and a fee table. Match columns by name when appending. Turn the two stages
+into columns, then look up each site's fee. Several visits can share a site. A second fee row for the
+same site would duplicate visits, so the join rejects it.
+
+```fsharp
+let stage = Col.Named<string>("stage")
+let score = Col.Named<float>("score")
+let visits = before |> Frame.appendRows after |> Frame.pivotWider stage score 4
+let site = Col.Named<string>("site")
+let code = Col.Named<string>("code")
+let joined = visits |> Frame.joinWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 site code fees
+let matched = visits |> Frame.join JoinKind.Inner JoinRelationship.ManyToOne 3 site code fees
+let observations =
+    joined.Frame
+    |> Frame.pivotLonger "stage" "score" [ Col.Named<float>("before"); Col.Named<float>("after") ]
+```
+
+The pivot allows four columns, including the two identifiers. Each join allows three rows.
+`matched` has the two visits with a fee row. `joined.Frame` has all three visits, with NaN for the missing fee.
+`joined.RightRows` gives the source positions 0, -1 and 0. Use the
+[frame methods](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#combine-and-reshape-frames)
+directly to pass a cell limit or a function to combine repeated observations.
+
 ## Arrays with units of measure
 
 ```fsharp

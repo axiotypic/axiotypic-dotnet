@@ -13,7 +13,8 @@ public sealed partial class CountTable
     private readonly TableLayout _layout;
     private readonly long[] _counts;
 
-    private CountTable(TableLayout layout, long[] counts, CellMask support)
+    private CountTable(TableLayout layout, long[] counts, CellMask support, int[]? sourceRows = null,
+        IReadOnlyList<TableAxis>? originalAxes = null, int[]? originalCells = null)
     {
         _layout = layout;
         _counts = counts;
@@ -27,6 +28,9 @@ public sealed partial class CountTable
         }
 
         Total = total;
+        OriginalAxes = originalAxes ?? layout.Axes;
+        _originalCells = originalCells ?? Enumerable.Range(0, layout.Size).ToArray();
+        _sourceRows = sourceRows ?? [];
     }
 
     /// <summary>Copies the dense counts in the declared order. By default every cell is possible.</summary>
@@ -35,6 +39,7 @@ public sealed partial class CountTable
     public static CountTable Create(TableAxis[] axes, long[] counts, CellMask? support = null,
         int maxCells = DefaultMaxCells)
     {
+        ArgumentNullException.ThrowIfNull(axes);
         ArgumentNullException.ThrowIfNull(counts);
         var layout = new TableLayout(axes, maxCells);
         ArgumentOutOfRangeException.ThrowIfNotEqual(counts.Length, layout.Size, nameof(counts));
@@ -49,6 +54,8 @@ public sealed partial class CountTable
         ArgumentOutOfRangeException.ThrowIfNotEqual(support.Length, layout.Size, nameof(support));
         return support;
     }
+
+    internal TableLayout Layout => _layout;
 
     /// <summary>Gets the axes in storage order.</summary>
     public IReadOnlyList<TableAxis> Axes => _layout.Axes;

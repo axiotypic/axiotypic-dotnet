@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics;
@@ -80,7 +79,7 @@ internal readonly record struct RegressionRounding(double Movement, double Facto
             norm.Add(length);
         }
 
-        return norm.Length.Restore() * TensorPrimitives.Norm(factor) * UnitRoundoff;
+        return norm.Length.Restore() * PinnedPrimitives.Norm(factor) * UnitRoundoff;
     }
 
     /// <summary>Gets the movement alone, which needs no covariance factor.</summary>

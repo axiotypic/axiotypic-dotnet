@@ -346,6 +346,7 @@ words:
   - Lazerwitz
   - lbfgs
   - lbfgsb
+  - ldftn
   - leanprover
   - leggauss
   - levenberg
@@ -602,6 +603,7 @@ words:
   - subnamespace
   - Säilynoja
   - samp
+  - sampleable
   - satterthwaite
   - savgol
   - savitzky
@@ -673,6 +675,7 @@ words:
   - trimmable
   - triu
   - Tsang
+  - tstutils
   - ttest
   - tukey
   - uharfbuzz

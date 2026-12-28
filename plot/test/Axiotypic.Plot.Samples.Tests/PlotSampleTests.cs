@@ -38,6 +38,14 @@ public sealed class PlotSampleTests
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
 
     [Fact]
+    public Task StepLine() =>
+        CheckBothAsync(
+            "StepLine",
+            Gallery.step(),
+            "Units in stock",
+            "layer-1 (step line, changes at interval end), 4 observations, 0 omitted.");
+
+    [Fact]
     public Task Residuals() =>
         CheckBothAsync(
             "Residuals",

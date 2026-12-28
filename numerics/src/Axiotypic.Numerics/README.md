@@ -2412,6 +2412,75 @@ declared category order and keeps tied rows in their input order. Text uses ordi
 For [custom category sets](#custom-category-equality), supply the comparer so that grouping, sorting, profiles
 and recoding can match the same values.
 
+### Combine and reshape frames
+
+Two score files list the same visits in different orders. A site table gives the fee for each visit.
+The [C# and F# programs](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/CombineVisits)
+show the inputs and output. All the operations below copy values and metadata. Each input needs unique,
+nonblank column names. Names are case-sensitive.
+
+```csharp
+var stage = Col.Named<string>("stage");
+var score = Col.Named<double>("score");
+var visits = before.AppendRows(after).PivotWider(stage, score, maxColumns: 4);
+var joined = visits.JoinWithPositions(fees, Col.Named<string>("site"), Col.Named<string>("code"),
+    JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
+var scores = joined.Frame.PivotLonger("stage", "score", Col.Named<double>("before"), Col.Named<double>("after"));
+```
+
+```fsharp
+let stage = Col.Named<string>("stage")
+let score = Col.Named<float>("score")
+let visits = before.AppendRows(after).PivotWider(stage, score, maxColumns = 4)
+let joined =
+    visits.JoinWithPositions(fees, Col.Named<string>("site"), Col.Named<string>("code"),
+                             JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
+let scores =
+    joined.Frame.PivotLonger("stage", "score", Col.Named<float>("before"), Col.Named<float>("after"))
+```
+
+`AppendRows` keeps the first frame's column order. The second frame can list those columns in any order.
+Their names, element types, value labels and category sets must agree, including unused levels, comparison
+rules and any declared order. Select the same subset on both frames to append just those columns.
+
+**Choose the relationship.** Each visit has a site, and several visits can share a site. A second fee row for
+site A would count both its visits twice. `ManyToOne` rejects that duplicate, even if the site has no visits.
+
+| Relationship | Which present keys must be unique? |
+| --- | --- |
+| `OneToOne` | Both sides |
+| `ManyToOne` | Right only |
+| `OneToMany` | Left only |
+| `ManyToMany` | Neither side. Each matching pair gets a row. |
+
+Keys must have the same type and comparison rules. Their sets of observed or allowed values can differ.
+Missing keys never match and do not count as duplicates. `JoinKind.Inner` keeps matching pairs.
+`JoinKind.Left` also keeps each unmatched left row once. The result follows left order, then right order
+within each match. The join counts rows against `maxRows` before allocating the result. It keeps all left
+columns and omits the right key. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
+
+`Join` returns the frame alone. `JoinWithPositions` also gives zero-based `LeftRows` and `RightRows`.
+In the example, the right positions are 0, -1 and 0. The middle visit had no fee row. A nonnegative
+position with a missing fee means that the site supplied a row but left the fee blank.
+
+**Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
+It gives one row per identifier combination and one value column per observed name, both in first appearance
+order. Name categories determine which spellings match. The first spelling supplies the heading. A blank
+heading or a collision with an identifier fails. With no identifiers, a nonempty input gives one row.
+Both `maxColumns` and the optional `maxCells` include identifiers. Set a cell limit for a sparse input.
+
+Two observations for the same identifier and name fail unless you specify how to combine them. For
+additive quantities, pass `combine: (a, b) => a + b` in C# or `combine = fun a b -> a + b` in F#.
+The function combines values in input order, including NA. For a group mean, use `GroupByColumns` and
+`Summarize` before widening. Averaging successive pairs would give later observations more weight.
+
+`PivotLonger` repeats identifiers for each selected column in turn, then moves to the next row. Selected columns
+must agree on type, categories and labels. The result includes missing observations.
+
+Gaps in a wide frame and unmatched right fields in a left join need a type that accepts NA or NaN, such as
+`NaValue<decimal>`, `NaInt<int>` or `double`. Keep a separate presence indicator if you need to distinguish
+an absent observation from a recorded NA.
+
 ## JSON
 
 A data frame stores its columns in `col`. A collection stores its frames in `frames`. Both have an

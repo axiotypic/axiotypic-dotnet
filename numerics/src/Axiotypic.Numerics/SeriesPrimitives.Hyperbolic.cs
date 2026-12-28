@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -36,20 +35,20 @@ public static partial class SeriesPrimitives
     public static Series<T> Asinh<T>(this IReadOnlySeries<T> x)
         where T : struct, IHyperbolicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Asinh);
+        return Map(x, PinnedPrimitives.Asinh);
     }
 
     /// <summary>Element-wise inverse hyperbolic cosine.</summary>
     public static Series<T> Acosh<T>(this IReadOnlySeries<T> x)
         where T : struct, IHyperbolicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Acosh);
+        return Map(x, PinnedPrimitives.Acosh);
     }
 
     /// <summary>Element-wise inverse hyperbolic tangent.</summary>
     public static Series<T> Atanh<T>(this IReadOnlySeries<T> x)
         where T : struct, IHyperbolicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Atanh);
+        return Map(x, PinnedPrimitives.Atanh);
     }
 }

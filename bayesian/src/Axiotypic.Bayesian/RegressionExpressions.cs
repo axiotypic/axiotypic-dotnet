@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Modeling.Plans;
 
 namespace Axiotypic.Bayesian;
 
@@ -14,6 +15,76 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 public static class RegressionExpressions
 {
+    /// <summary>Predicts the population quantity at each joint draw of the study coefficients.</summary>
+    /// <remarks>Save this expression with <see cref="UpdateModel.Deterministic"/> and summarize the result with its draw weights.</remarks>
+    /// <param name="population">The population bound to the study.</param>
+    /// <param name="coefficients">The coefficients in the study's fitted coordinates.</param>
+    /// <param name="newGroupEffect">One random intercept for the new group, shared across its cells.</param>
+    /// <param name="freshEffects">Equally weighted fresh intercepts for integration within each draw.</param>
+    /// <exception cref="ArgumentException">The schema differs or the group effects do not match the plan.</exception>
+    public static Expr PopulationMean(this BoundPopulation population, CoefficientExpr coefficients,
+        Expr? newGroupEffect = null, Expr? freshEffects = null)
+    {
+        ArgumentNullException.ThrowIfNull(population);
+        return population.PopulationMeanFromLogits(Functions.Dot(population.Design, coefficients), newGroupEffect, freshEffects);
+    }
+
+    /// <summary>Predicts the population quantity from one logit per cell in plan order, at each joint draw.</summary>
+    /// <remarks>
+    /// Use this overload for a custom predictor. Supply any fitted effects in the logits. For cells that average over
+    /// groups, draw fresh intercepts conditional on the current hyperparameters. Each contributes its own probability
+    /// to the average. Two or more intercepts are required and the caller controls the accuracy of the integration.
+    /// </remarks>
+    /// <param name="population">The population bound to the study.</param>
+    /// <param name="logits">One linear predictor per cell, before adding any fresh effects.</param>
+    /// <param name="newGroupEffect">One random intercept for the new group, shared across its cells.</param>
+    /// <param name="freshEffects">Equally weighted fresh intercepts for integration within each draw.</param>
+    /// <exception cref="ArgumentException">The logits or group effects do not match the plan.</exception>
+    public static Expr PopulationMeanFromLogits(this BoundPopulation population, Expr logits,
+        Expr? newGroupEffect = null, Expr? freshEffects = null)
+    {
+        ArgumentNullException.ThrowIfNull(population);
+        ArgumentNullException.ThrowIfNull(logits);
+        var target = population.Target;
+        if (logits.Length != target.Cells.Count)
+        {
+            throw new ArgumentException("Supply one logit for each population cell.", nameof(logits));
+        }
+
+        var hasNewGroup = target.Cells.Any(cell => cell.Group == PopulationGroup.NewGroup);
+        var averagesGroups = target.Cells.Any(cell => cell.Group == PopulationGroup.AverageOverGroups);
+        if (hasNewGroup ? newGroupEffect?.Length != 1 : newGroupEffect is not null)
+        {
+            throw new ArgumentException("Supply one fresh intercept only when the plan predicts for a new group.", nameof(newGroupEffect));
+        }
+
+        var samples = freshEffects?.Length ?? 0;
+        if (averagesGroups ? samples < 2 : freshEffects is not null)
+        {
+            throw new ArgumentException("Supply multiple fresh intercepts only when the plan averages over groups.", nameof(freshEffects));
+        }
+
+        var weights = Expr.Constant([.. Enumerable.Range(0, target.Cells.Count).Select(target.Multiplier)]);
+        if (!hasNewGroup && !averagesGroups)
+        {
+            return Functions.Sum(weights * Functions.Logistic(logits));
+        }
+
+        var probabilities = new Expr[target.Cells.Count];
+        for (var i = 0; i < probabilities.Length; i++)
+        {
+            var logit = Functions.Gather(logits, [i]);
+            probabilities[i] = target.Cells[i].Group switch
+            {
+                PopulationGroup.NewGroup => Functions.Logistic(logit + newGroupEffect!),
+                PopulationGroup.AverageOverGroups => Functions.Sum(Functions.Logistic(logit + freshEffects!)) / samples,
+                _ => Functions.Logistic(logit),
+            };
+        }
+
+        return Functions.Sum(weights * Functions.Concat(probabilities));
+    }
+
     /// <summary>Evaluates all rows of Lβ in the contrast's label order.</summary>
     public static Expr Evaluate(this Contrast contrast, CoefficientExpr coefficients)
     {

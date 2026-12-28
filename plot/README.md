@@ -14,7 +14,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
-| Lines and legends | [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
+| Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
 ## Test the gallery

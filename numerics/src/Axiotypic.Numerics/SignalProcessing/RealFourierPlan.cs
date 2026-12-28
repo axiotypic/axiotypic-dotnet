@@ -3,7 +3,6 @@
 
 using System.Buffers;
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.SignalProcessing;
 
@@ -110,7 +109,7 @@ public sealed class RealFourierPlan
             {
                 // Pack one even and one odd sample per complex value. Scale before
                 // the transform so the final split has headroom even at DC.
-                TensorPrimitives.Multiply(input, scale, FourierPlan.AsDoubles(work));
+                PinnedPrimitives.Multiply(input, scale, FourierPlan.AsDoubles(work));
 
                 _plan.Forward(work, work);
                 Split(work, destination, FourierPlan.NormalizationFactor(Length, false, normalization) / scale);
@@ -193,7 +192,7 @@ public sealed class RealFourierPlan
                 _plan.Inverse(work, work, FourierNormalization.Forward);
                 var factor = FourierPlan.NormalizationFactor(Length, true, normalization) / scale;
                 // Each complex value holds one even and one odd sample.
-                TensorPrimitives.Multiply(FourierPlan.AsDoubles(work), factor, destination);
+                PinnedPrimitives.Multiply(FourierPlan.AsDoubles(work), factor, destination);
             }
             else
             {

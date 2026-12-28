@@ -132,7 +132,7 @@ internal sealed record PreparedLayer(
     {
         return (Source, Kind) switch
         {
-            (RowSource or ResidualSource or AreaSource, _) => row,
+            (RowSource or ResidualSource or AreaSource or StepSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             _ => null,

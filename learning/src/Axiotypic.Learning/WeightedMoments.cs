@@ -42,7 +42,7 @@ internal static class WeightedMoments
 
         // Rounded sums find a place just before the middle, and exact ones then compare the weight with half of the total.
         var scaled = RowWeights.Scale(order);
-        var half = TensorPrimitives.Sum<double>(scaled) / 2 * (1 - 1e-6);
+        var half = PinnedPrimitives.Sum<double>(scaled) / 2 * (1 - 1e-6);
         var (place, below) = (0, scaled[0]);
         while (below < half)
         {

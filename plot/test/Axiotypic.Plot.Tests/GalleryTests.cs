@@ -68,6 +68,16 @@ public class GalleryTests
     }
 
     [Fact]
+    public void StepLine()
+    {
+        var panel = Plots.Step([0, 2, 5, 6], [8, 3, 12, 7], StepPosition.End);
+        var figure = Figure.Single(panel).WithTitle("Units in stock");
+
+        Compare("step", figure, Gallery.step());
+        Assert.Contains("layer-1 (step line, changes at interval end), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Residuals()
     {
         var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);

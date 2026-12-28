@@ -3512,6 +3512,80 @@ weights. This corrects the bias of a small sample. Axiotypic omits that correcti
 fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
 other `SavedFileLimits`.
 
+## Compare models by their evidence
+
+How probable is each model after seeing the data? Start with prior model probabilities. Within each model,
+integrate the likelihood of the **whole dataset** over its proper joint prior. For a question about accuracy
+on held-out observations, use [predictive scores](#compare-predictive-accuracy).
+
+Suppose a measurement of 10 cm has a standard deviation of 3 cm. Two models give the true length different
+normal priors. Use the same observation key, units, transformation and conditioning rule in both models.
+
+```csharp
+static ModelEvidence Measure(double mean, double deviation, ulong seed)
+{
+    var model = new Model();
+    var length = model.Parameter("length", new Normal(mean, deviation));
+    model.Observe("y", new Normal(length, 3), [10.0]);
+    model.IdentifyObservations(new("y", ["reading"], "cm", "baseline"));
+    return model.Compile().EstimateEvidence(65536, seed, "identity");
+}
+
+var first = Measure(8, 1, 82201);
+var second = Measure(10, 4, 82202);
+double? probability = first.ProbabilityAgainst(second, priorProbability: 0.5);
+```
+
+```fsharp
+let measure (mean: float) (deviation: float) seed =
+    let model = Model()
+    let length = model.Parameter("length", Normal(mean, deviation))
+    model.Observe("y", Normal(length, 3.), [| 10. |])
+    model.IdentifyObservations(ObservationTarget("y", ReadOnlySpan [| "reading" |], "cm", "baseline"))
+    model.Compile().EstimateEvidence(65536, seed, "identity")
+
+let first = measure 8. 1. 82201UL
+let second = measure 10. 4. 82202UL
+let probability = first.ProbabilityAgainst(second, 0.5)
+```
+
+The predictive variances are 10 and 25. At equal prior odds the exact probability for the first model is
+0.5641803271417954. The programs estimate it using independent prior samples. Inspect `LogEvidence` and
+`LogEvidenceStandardError` on each result. They use natural logarithms. For a small likelihood a log estimate
+can remain finite even when the likelihood rounds to zero.
+
+### Add a batch without counting earlier observations twice
+
+Declare each batch with its own `Observe` call and identify its rows with keys unique across all batches.
+The first entry in `Batches` integrates over the prior. Each later `LogIncrement` conditions on all earlier
+batches in declaration order. These increments sum to `LogEvidence`. The calculation sums the log likelihoods
+within each draw before combining draws with their normalized log weights. This keeps shared parameters fixed
+across observations. With a single Beta(2, 3) rate, the ordered outcomes 1, 0, 1 have probability
+`(1/5) × (3/7) = 3/35`. Averaging each trial separately would give 0.096.
+
+The same prior draws contribute to successive estimates. Each `LogIncrementStandardError` accounts for this pairing.
+Use the reported error for the full log evidence instead of adding the errors of the increments. These are first-order
+Monte Carlo errors.
+
+Inspect each batch's `Weights` for the effective sample size, maximum weight and Pareto tail diagnostic. If any batch
+in either model fails the tail check or falls below the requested effective count (100 by default), the probability is
+unavailable. The effective count is the reciprocal of the sum of squared normalized weights. For independent prior
+draws, a count of at least 100 puts the estimated standard error of the cumulative log evidence at or below 0.1.
+Choose `minimumEffectiveSampleSize` for the precision you need.
+
+A narrow likelihood can concentrate almost all weight on one draw. Even a large effective count cannot reveal a
+region missed by all draws. Repeat with independent seeds and check the sensitivity to the priors.
+
+Compare the same named batches in the same order, including the data, trial counts, keys, scale, horizon and
+conditioning history. The built-in observation laws distinguish densities from probability masses. The
+transformation label records what the caller did. It applies no change of variables. To recover the original
+log density after whitening with a Cholesky factor, subtract the sum of the logs of its diagonal entries.
+Do that separately when reporting densities in the original units.
+
+Use sampleable built-in priors and normalized built-in observation laws with finite log likelihoods on the
+draws. The estimator rejects free parameters, custom factors, custom distributions and supplied log likelihoods.
+It cannot compare diffuse initializations or use a posterior fitted to the same data as a prior.
+
 ## Compare predictive accuracy
 
 Use the fitted Gaussian model above as a reference and vary the coefficient prior.

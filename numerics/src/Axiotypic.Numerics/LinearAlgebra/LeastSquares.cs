@@ -75,7 +75,7 @@ public sealed class LeastSquares
         var pieces = 1.0;
         for (var j = 0; j < p; j++)
         {
-            inverseDistances[j] = TensorPrimitives.Norm<double>(_inverse.AsSpan(j * p, p));
+            inverseDistances[j] = PinnedPrimitives.Norm<double>(_inverse.AsSpan(j * p, p));
             pieces += (_lengths[j].Value + Shift(j)) * inverseDistances[j];
         }
 
@@ -111,8 +111,8 @@ public sealed class LeastSquares
             // be near the largest double.
             var exponent = Math.Max(0, Math.ILogB(_origins[j]));
             var column = destination.Slice(j * p, p);
-            TensorPrimitives.Multiply(column, Math.ScaleB(1, -exponent), column);
-            TensorPrimitives.FusedMultiplyAdd(destination[..p], Math.ScaleB(_origins[j], -exponent), column, column);
+            PinnedPrimitives.Multiply(column, Math.ScaleB(1, -exponent), column);
+            PinnedPrimitives.FusedMultiplyAdd(destination[..p], Math.ScaleB(_origins[j], -exponent), column, column);
         }
     }
 
@@ -419,7 +419,7 @@ public sealed class LeastSquares
 
         var centered = Solve(ones, values);
         var fitted = centered.FittedValues.ToArray();
-        TensorPrimitives.Add(fitted, origin, fitted);
+        PinnedPrimitives.Add(fitted, origin, fitted);
         return new LeastSquaresResult([origin + centered.Coefficients[0]], fitted, centered.Residuals.ToArray(), rank: 1,
             centered.ScaledResidualNorm)
         {
@@ -440,7 +440,7 @@ public sealed class LeastSquares
         for (var i = 0; i < RowCount; i++)
         {
             var row = _design.AsSpan(i * ColumnCount, ColumnCount);
-            TensorPrimitives.MultiplyAdd(row, row, squares, squares);
+            PinnedPrimitives.MultiplyAdd(row, row, squares, squares);
         }
 
         return Array.ConvertAll(squares, square => new Scaled(Math.Sqrt(square), 0));
@@ -500,11 +500,11 @@ public sealed class LeastSquares
                 LeastSquaresLanes.AddGradient(factor.AsSpan(k * p, p), _design[i * p + k], 0, sums, corrections, entries);
             }
 
-            TensorPrimitives.Add(sums, corrections, sums);
+            PinnedPrimitives.Add(sums, corrections, sums);
             for (var j = 0; j < p; j++)
             {
                 var row = products.AsSpan(j * p, j + 1);
-                TensorPrimitives.MultiplyAdd(sums.AsSpan(0, j + 1), sums[j], row, row);
+                PinnedPrimitives.MultiplyAdd(sums.AsSpan(0, j + 1), sums[j], row, row);
             }
         }
 
@@ -566,7 +566,7 @@ public sealed class LeastSquares
             // Rᵀ z = Pᵀ Aᵀ r, for the residuals r. The length of z is how far the fitted values are from the right ones.
             var sigma = GetGradient(scaled, small, weights, rest, step) / Math.Sqrt(RowCount - ColumnCount);
             _qr.SolveR(step, transpose: true);
-            var length = TensorPrimitives.Norm<double>(step);
+            var length = PinnedPrimitives.Norm<double>(step);
             if (sigma != 0 && length <= RegressionRounding.Unfinished * sigma)
             {
                 break;
@@ -589,7 +589,7 @@ public sealed class LeastSquares
         SetScale(small);
         return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), scaled, small);
 
-        void SetScale(double[] values) => TensorPrimitives.ScaleB(values, exponent + Scaled.SplitExponent, values);
+        void SetScale(double[] values) => PinnedPrimitives.ScaleB(values, exponent + Scaled.SplitExponent, values);
     }
 
     // Writes Pᵀ Aᵀ r for the residuals r = b + small - A (x + rest), and returns the length of r.
@@ -682,9 +682,9 @@ public sealed class LeastSquares
             // Without an origin, only the weights and the residuals can hold the part. The least-squares solution is linear in the
             // response, so solve for the part alone and add the weights.
             small = new double[RowCount];
-            TensorPrimitives.ScaleB(removed, -exponent, small);
-            TensorPrimitives.Add(weights, SolveAndRefine(small, step), weights);
-            TensorPrimitives.ScaleB(removed, Scaled.SplitExponent, small);
+            PinnedPrimitives.ScaleB(removed, -exponent, small);
+            PinnedPrimitives.Add(weights, SolveAndRefine(small, step), weights);
+            PinnedPrimitives.ScaleB(removed, Scaled.SplitExponent, small);
         }
 
         return (new Estimates(RestoreCoefficients(weights, rest, origin, exponent), weights, rest, origin, exponent), fitted,

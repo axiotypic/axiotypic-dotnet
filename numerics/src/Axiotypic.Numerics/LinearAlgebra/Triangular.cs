@@ -109,7 +109,7 @@ public static partial class Triangular
             {
                 if (useDot)
                 {
-                    sum -= TensorPrimitives.Dot(entries, x[start..end]);
+                    sum -= PinnedPrimitives.Dot(entries, x[start..end]);
                 }
                 else
                 {
@@ -239,7 +239,7 @@ public static partial class Triangular
                 }
                 else
                 {
-                    TensorPrimitives.FusedMultiplyAdd(entries, component, remaining, remaining);
+                    PinnedPrimitives.FusedMultiplyAdd(entries, component, remaining, remaining);
                 }
             }
         }

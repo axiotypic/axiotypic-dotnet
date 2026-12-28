@@ -88,7 +88,7 @@ public static partial class Matrix
                     var row = left.GetSpan([i, 0], inner);
                     for (var j = first; j < end; j++)
                     {
-                        var sum = TensorPrimitives.Dot(row, right.GetSpan([j, 0], inner));
+                        var sum = PinnedPrimitives.Dot(row, right.GetSpan([j, 0], inner));
                         WriteProduct(ref destination[i, j], sum, alpha, beta);
                     }
                 }
@@ -186,7 +186,7 @@ public static partial class Matrix
 
                 for (var j = 0; j < width; j++)
                 {
-                    var sum = TensorPrimitives.Dot(row, buffer.Slice(j * stride, end - start));
+                    var sum = PinnedPrimitives.Dot(row, buffer.Slice(j * stride, end - start));
                     if (start > 0)
                     {
                         sum += buffer[copied + i * width + j];
@@ -296,7 +296,7 @@ public static partial class Matrix
             var sum = T.Zero;
             if (adjacent)
             {
-                sum = TensorPrimitives.Dot(ReadVector(matrix, dimension, i, []), vector);
+                sum = PinnedPrimitives.Dot(ReadVector(matrix, dimension, i, []), vector);
             }
             else
             {
@@ -331,7 +331,7 @@ public static partial class Matrix
         sums.Fill(T.Zero);
         for (var k = 0; k < vector.Length; k++)
         {
-            TensorPrimitives.MultiplyAdd(values.Slice(k * step, length), vector[k], sums, sums);
+            PinnedPrimitives.MultiplyAdd(values.Slice(k * step, length), vector[k], sums, sums);
         }
 
         for (var i = 0; i < length; i++)
