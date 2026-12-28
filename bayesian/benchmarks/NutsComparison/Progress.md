@@ -4,6 +4,8 @@ This internal prototype lets a reader poll a fit. It never decides how long to s
 last publication from each chain. Neither the monitor nor its messages hold a reference to the sample, the
 model, the private initialization record or any draw array.
 
+The [completion comparison](Completion.md) shows how C# and F# callers can schedule a fit and wait for workers to stop.
+
 ## What a reader sees
 
 Give `NutsSampler.SampleMonitored` a fresh `NutsProgress` with the requested chain count. Choose one zero-based
