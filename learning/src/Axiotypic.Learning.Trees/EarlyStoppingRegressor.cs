@@ -56,7 +56,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
     /// not valid.</exception>
     /// <exception cref="InvalidOperationException">The first metric gave NaN, so it cannot choose a number of trees.</exception>
     public BoostedTreesRegressionModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
-        CancellationToken cancellationToken = default) => Fit(features, targets, null, options, cancellationToken);
+        CancellationToken cancellationToken = default) => FitCore(features, targets, null, null, options, cancellationToken);
 
     /// <inheritdoc/>
     /// <remarks>Both the trees and the scores use the weights. A split without labels, such as <see cref="Splits.Holdout"/>,
@@ -69,11 +69,27 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(weights);
-        return Fit(features, targets, weights, options, cancellationToken);
+        return FitCore(features, targets, weights, null, options, cancellationToken);
     }
 
-    private BoostedTreesRegressionModel Fit(Tensor<double> features, double[] targets, double[]? weights, FitOptions? options,
-        CancellationToken cancellationToken)
+    /// <summary>Fits with early stopping and reports completed rounds and the best tree count so far.</summary>
+    /// <remarks>
+    /// This call borrows the inputs. Supply weights as for FitWeighted, or leave them null for an unweighted fit.
+    /// A round completes after all held-out metrics return. The first metric chooses the tree count.
+    /// </remarks>
+    /// <exception cref="InvalidOperationException">The monitor already belongs to a fit or the first metric gave NaN.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the fit. No model is returned.</exception>
+    public BoostedTreesRegressionModel FitWithProgress(Tensor<double> features, double[] targets, BoostingProgress progress,
+        double[]? weights = null, FitOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
+        progress.Begin(Plan.Trees);
+        return FitCore(features, targets, weights, progress, options, cancellationToken);
+    }
+
+    private BoostedTreesRegressionModel FitCore(Tensor<double> features, double[] targets, double[]? weights,
+        BoostingProgress? progress, FitOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
@@ -133,6 +149,7 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
         var scores = Array.ConvertAll(_metrics, _ => new List<double>());
         var best = 0;
         Score();
+        progress?.Publish(0, scores[0][0], best, scores[0][0]);
         for (var trees = 1; trees <= Plan.Trees && trees - best <= Patience; trees++)
         {
             run.AddTree();
@@ -143,15 +160,20 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
             {
                 best = trees;
             }
+
+            progress?.Publish(trees, score, best, scores[0][best]);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return run.GetModel(best, new EarlyStoppingReport(heldOut, scores));
+        var model = run.GetModel(best, new EarlyStoppingReport(heldOut, scores));
+        cancellationToken.ThrowIfCancellationRequested();
+        return model;
 
         void Score()
         {
             for (var i = 0; i < _metrics.Length; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 scores[i].Add(_metrics[i](heldOutTargets, predictions, heldOutWeights));
             }
 
@@ -160,6 +182,8 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
                 throw new InvalidOperationException(
                     $"The first metric gave NaN after {scores[0].Count - 1} trees, so it cannot choose a number of trees.");
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
         }
     }
 
