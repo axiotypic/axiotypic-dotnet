@@ -35,6 +35,16 @@ page.Write figure
 
 Each has a `Render` method for a single value, such as `HtmlContentWriter.Render(frame)`, which returns a string.
 
+To write a file, let the writer close it:
+
+```csharp
+using var page = new MarkdownContentWriter(new StreamWriter("report.md")) { CloseOutput = true };
+```
+
+```fsharp
+use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput = true)
+```
+
 ## What we have today
 
 - **Three table layouts.** [CommandLine](../commandline/src/Axiotypic.CommandLine/TableText.cs),
@@ -150,6 +160,7 @@ that writes its own Markdown or HTML would have it escaped. The gain is small an
 public abstract class ContentWriter : IDisposable
 {
     public ContentOptions Options { get; }
+    public bool CloseOutput { get; init; } // false
 
     public void Write(string? text);
     public void Write(RichText text);
@@ -188,8 +199,15 @@ public abstract class ContentWriter : IDisposable
   single paragraph can go in a line.
 - **Headings nest.** A type numbers its headings from 1. The writer adds the level of the last heading that the caller
   wrote. It stops at level 6, because Markdown and HTML have no deeper one.
-- **`Dispose` ends the document.** It closes the open paragraph and, for a complete page, the page. It leaves the
-  `TextWriter` open, as [PlotLayout.WriteSvg](../plot/src/Axiotypic.Plot/PlotLayout.cs) leaves its stream open.
+- **`Dispose` ends the document.** It closes the open paragraph and, for a complete page, the page. It then flushes the
+  `TextWriter` and leaves it open, as [PlotLayout.WriteSvg](../plot/src/Axiotypic.Plot/PlotLayout.cs) leaves its stream
+  open.
+- **Whoever creates an output closes it.** A caller can hand that job over with `CloseOutput = true`, for example when
+  it creates the file in the same line. The writer then closes the output in `Dispose`, even if writing the end of the
+  page fails. `XmlWriterSettings` has a
+  [property with the same name and default](https://learn.microsoft.com/dotnet/api/system.xml.xmlwritersettings.closeoutput).
+  The same rule covers images. The writer creates the stream for an image, so the writer closes it and the function that
+  fills it does not.
 
 ### 3. Build the console writer ourselves
 
@@ -350,15 +368,15 @@ Four points in the libraries need attention first:
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
   SVG file. Stage 5 lets the content read them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
-  `ModelRanking` and `BacktestReport` document the current culture for `ToString()`. Stages 3 and 6 change that, so they
-  must correct the documentation and describe the change in their pull requests. `ToString(IFormatProvider)` stays, and
-  uses the provider that it gets.
+  `ModelRanking` and `BacktestReport` document the current culture for `ToString()`. Stage 2 changes that, so it must
+  correct the documentation and describe the change in each pull request. `ToString(IFormatProvider)` stays, and uses
+  the provider that it gets.
 
 ## Results of a trial
 
 A throwaway program tested the design on 28 December 2026 against the source at `811bc2c`. It had a small model, three
 writers and formatters for a data frame, descriptive statistics, a figure and a backtest report. It is not in the
-repository. Stage 1 must reproduce these results from committed code.
+repository. Stage 4 must reproduce these results from committed code.
 
 | Check | Result |
 | --- | --- |
@@ -384,7 +402,7 @@ Most values come from data that somebody else may have written. Follow the
   one exception is a line break in text given to `Write`.
 - **Markdown.** Escape every character that CommonMark, GitHub or Pandoc gives a meaning. Two spaces, a pipe or a line
   break in a value must not change the table around it. The trial also escaped characters that did not need it, such as
-  the colon. The page looks right, but its source is harder to read, so stage 1 should escape those only where they
+  the colon. The page looks right, but its source is harder to read, so stage 4 should escape those only where they
   matter.
 - **HTML.** Encode all text and attributes. Put images in `<img>`, and write no script. A complete page also has a
   content security policy that stops scripts and loads nothing from another address.
@@ -413,7 +431,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 - **Word and PDF.** Pandoc and Quarto can convert the Markdown.
 - **CSV.** The [data frames plan](data-frames-plan.md#where-the-code-belongs) has a reader and a writer for it.
 - **A shared way to turn rows into a table.** `ElementSummary` and `ColumnDescription` might each declare their columns.
-  Any list of them would then print as a table. Decide after stage 6 shows what the types have in common.
+  Any list of them would then print as a table. Decide after stage 2 shows what the types have in common.
 
 ## Decisions
 
