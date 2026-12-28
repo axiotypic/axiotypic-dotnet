@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.OpenApi</RootNamespace>
     <Description>Shared schema transformer and mapping options for the Axiotypic ASP.NET Core OpenAPI packages.</Description>
   </PropertyGroup>
   <ItemGroup>
