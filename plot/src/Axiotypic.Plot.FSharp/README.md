@@ -3,9 +3,9 @@
 This library composes figures from F# with pipelines over [Axiotypic.Plot][plot]. See the [paired gallery][gallery]
 for examples of figures, statistics and SVG export in both languages.
 
-Plot writes SVG. Add `Axiotypic.Drawing.Raster` to [export the same picture as PNG][png]. Labels use the same
-single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are outside the preview.
-Load only trusted fonts when supplying a text style.
+Call `figure.WriteSvg(stream)` to write SVG. Add `Axiotypic.Plot.Raster` to [export the same picture as PNG][png].
+Labels use the same single-line layout as the C# library. Paragraphs, right-to-left labels and color fonts are
+outside the preview. Load only trusted fonts when supplying a text style.
 
 The modules are `Column`, `Source`, `Bins`, `Mark`, `Axis`, `Panel`, `Plots`, `MeasuredPlot` and `Figure`. They return
 the C# types, so a C# program can use the result. The Plot README shows [the same figure in both

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figure and PlotLayout now own WriteSvg. Callers of PlotSvg must update their calls and rebuild.
+     Delete this file when the Plot baseline advances past v0.24.0. -->
+<Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:Axiotypic.Plot.Svg.PlotSvg</Target>
+    <Left>lib/net11.0/Axiotypic.Plot.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Plot.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+</Suppressions>

@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
-using Axiotypic.Plot.Svg;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -23,7 +22,7 @@ public class LabelTests
         Assert.Null(layout);
         Assert.Equal("x", Assert.Single(problems).Channel);
         using var output = new MemoryStream();
-        var error = Assert.Throws<PlotException>(() => PlotSvg.Write(panel, output));
+        var error = Assert.Throws<PlotException>(() => Figure.Single(panel).WriteSvg(output));
         Assert.Equal(0, output.Length);
         Assert.Equal(PlotDiagnosticCode.UnsupportedLabel, Assert.Single(error.Diagnostics).Code);
         Assert.Equal("Dose 漢", problems[0].Label);
@@ -50,7 +49,7 @@ public class LabelTests
     public void TheBundledFaceProducesTheSameBytesOnEveryRunner()
     {
         using var stream = new MemoryStream();
-        PlotSvg.Write(Figure.Single(Plots.Line([0, 1], [1, 0])).WithTitle("Dose & response"), stream);
+        Figure.Single(Plots.Line([0, 1], [1, 0])).WithTitle("Dose & response").WriteSvg(stream);
         var bytes = stream.ToArray();
         stream.Position = 0;
         var root = XDocument.Load(stream).Root!;
@@ -74,7 +73,7 @@ public class LabelTests
         Assert.Contains(labels, label => label.Role == LabelRole.YTick && label.Text.Contains('-', StringComparison.Ordinal));
 
         using var stream = new MemoryStream();
-        PlotSvg.Write(figure, stream);
+        figure.WriteSvg(stream);
         Assert.Equal("BC0F4AB9FB2BE620A78A7855B93CC2755CD65836E50E8291765681356BAAC2B2", Convert.ToHexString(SHA256.HashData(stream.ToArray())));
     }
 
@@ -113,7 +112,7 @@ public class LabelTests
         var figure = Figure.Single(Panel.Create(layer)).WithTitle("A\u0002B");
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
         using var output = new MemoryStream();
-        PlotSvg.Write(figure, output, new(640, 480), style, CultureInfo.InvariantCulture);
+        figure.Layout(new(640, 480), style, CultureInfo.InvariantCulture).WriteSvg(output);
         output.Position = 0;
         var root = XDocument.Load(output).Root!;
         Assert.Equal("A\uFFFDB", root.Element(root.Name.Namespace + "title")!.Value);
@@ -153,7 +152,7 @@ public class LabelTests
         var layout = figure.Prepare().Layout(size, style, culture);
         Assert.Contains(layout.Labels, label => label.Text == "0,5");
         using var output = new MemoryStream();
-        PlotSvg.Write(figure, output, size, style, culture);
+        figure.Layout(size, style, culture).WriteSvg(output);
         output.Position = 0;
         Assert.Equal("640.5", XDocument.Load(output).Root!.Attribute("width")!.Value);
     }

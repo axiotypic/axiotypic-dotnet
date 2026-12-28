@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
-    <PackageReference Include="Axiotypic.Plot" />
-    <PackageReference Include="Axiotypic.Drawing.Raster" />
+    <PackageReference Include="Axiotypic.Plot.Raster" />
   </ItemGroup>
 </Project>

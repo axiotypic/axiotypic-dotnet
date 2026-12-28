@@ -8,7 +8,6 @@
 open System.IO
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let values = [| 0.; 1.; 1.; 2.; 4. |]
 let edges = [| 0.; 1.; 4. |]
@@ -21,6 +20,6 @@ let path = Path.Combine(directory.FullName, "Histogram.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path

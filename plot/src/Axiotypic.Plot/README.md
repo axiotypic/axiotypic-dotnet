@@ -1,11 +1,11 @@
 # Axiotypic.Plot
 
-This library composes statistical figures from [Numerics][numerics] data and draws them for SVG. See the [paired
+This library composes statistical figures from [Numerics][numerics] data. See the [paired
 gallery][gallery] for working examples of figures, statistics and SVG export in both languages.
 
 Use the bundled DejaVu Sans face or supply a text style. Load only trusted fonts. Labels use one horizontal line.
 The preview declines right-to-left text, paragraph layout and color fonts. Plot writes SVG. Add
-[Axiotypic.Drawing.Raster][raster] for [pixels and PNG](#export-a-png).
+[Axiotypic.Plot.Raster][plot.raster] for [pixels and PNG](#export-a-png).
 
 See the [plotting plan][plotting-plan] for the scope and the [API design][plotting-api] for the proposed C# and F#
 calls.
@@ -227,8 +227,16 @@ instead. Both methods reject a null key.
 
 ## Draw a figure
 
-`Layout` chooses the ticks and the margins for a page of one size. The result has a picture, which [Drawing][drawing]
-writes as SVG, and says where each value is on the page.
+Call `figure.WriteSvg(stream)` to draw a 640 by 480 page in DejaVu Sans at 12 logical units. The stream stays open.
+For another size or font, use `figure.Layout(size, style).WriteSvg(stream)`. Pass a culture after the style to
+localize the numeric tick labels.
+
+If you used `PlotSvg.Write`, remove the `Axiotypic.Plot.Svg` import and call `WriteSvg` on the figure or layout.
+For a panel, use `Figure.Single(panel).WriteSvg(stream)`.
+
+`figure.Layout()` prepares and draws the default page once. Reuse the layout to write several formats with the same
+ticks and margins. To draw at several page sizes, call `figure.Prepare()` once and lay out the result at each size.
+The example uses `TryLayout` to inspect problems and locate a point on the page.
 
 ```csharp
 using Axiotypic;
@@ -244,7 +252,7 @@ var style = new TextStyle(DejaVuSans.Regular, 12);
 if (prepared.TryLayout(new SizeD(640, 480), style, out var layout, out var diagnostics))
 {
     using var file = File.Create("dose.svg");
-    SvgWriter.Write(layout.Picture, file);
+    layout.WriteSvg(file);
 
     // A dose of 1 is a tenth of the way across the plot area.
     var place = layout.Panels[0];
@@ -279,7 +287,7 @@ let style = TextStyle(DejaVuSans.Regular, 12.)
 match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 | Ok layout ->
     use file = File.Create "dose.svg"
-    SvgWriter.Write(layout.Picture, file)
+    layout.WriteSvg(file)
 
     // A dose of 1 is a tenth of the way across the plot area.
     let place = layout.Panels[0]
@@ -319,55 +327,56 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 
 ## Export a PNG
 
-Add the `Axiotypic.Drawing.Raster` package to the application. Reuse the `layout` from the successful branch
+Add the `Axiotypic.Plot.Raster` package to the application. Reuse the `layout` from the successful branch
 of [Draw a figure](#draw-a-figure). A scale of 2 makes a 1280 × 960 PNG from the 640 × 480 page, keeping
 the same ticks, labels and margins.
 
 ```csharp
-using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot.Raster;
 
 static void WritePng(PlotLayout layout)
 {
     using var png = File.Create("dose.png");
-    PngWriter.Write(layout.Picture, png, scale: 2);
+    layout.WritePng(png, scale: 2);
 }
 ```
 
 ```fsharp
-open Axiotypic.Drawing.Raster
+open Axiotypic.Plot.Raster
 
 let writePng (layout: PlotLayout) =
     use png = File.Create "dose.png"
-    PngWriter.Write(layout.Picture, png, scale = 2.)
+    layout.WritePng(png, scale = 2.)
 ```
 
-`PngWriter.Write` leaves the stream open. For pixels in memory, call `Rasterizer.Render(layout.Picture)` and
-dispose the bitmap after reading its rows. [Raster][raster] also accepts a caller-owned buffer. For interactive
-figures in the browser, use SVG to avoid rendering a dense bitmap on the UI thread.
+`WritePng` leaves the stream open. For pixels in memory, call `layout.ToBitmap()` and dispose the bitmap after
+reading its rows. For one output at the default page size, call `figure.WritePng(stream)` or `figure.ToBitmap()`.
+[Drawing.Raster][raster] also accepts a caller-owned buffer. For interactive figures in the browser, use SVG to
+avoid rendering a dense bitmap on the UI thread.
 
 ## Count observations and draw intervals
 
 A histogram takes explicit edges. An observation on an edge belongs to the interval that starts there, except that
 the last interval includes both ends. Here the bins have widths 1 and 3. Their densities are 1/5 and 4/15, so the
-total area is one.
+total area is one. Prepare once to read the counts and draw the bars with the [style above](#draw-a-figure).
 
 ```csharp
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 double[] values = [0, 1, 1, 2, 4];
 double[] edges = [0, 1, 4];
 var bars = Mark.Histogram(values, Bins.Edges(edges), HistogramScale.Density).WithKey("heights");
 var figure = Figure.Single(Panel.Create(bars)).WithTitle("Heights");
-var counts = figure.Prepare().GetTable("heights").Values<int>("count");
+var prepared = figure.Prepare();
+var counts = prepared.GetTable("heights").Values<int>("count");
+var layout = prepared.Layout(new SizeD(640, 480), style);
 using var output = File.Create("heights.svg");
-PlotSvg.Write(figure, output);
+layout.WriteSvg(output);
 ```
 
 ```fsharp
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let bins = Bins.edges [| 0.; 1.; 4. |]
 let figure =
@@ -378,11 +387,13 @@ let figure =
     |> Figure.single
     |> Figure.withTitle "Heights"
 
-let counts = (Figure.prepare figure).GetTable("heights").Values<int>("count")
+let prepared = Figure.prepare figure
+let counts = prepared.GetTable("heights").Values<int>("count")
+let layout = prepared.Layout(SizeD(640., 480.), style)
 
 let writeHistogram () =
     use output = System.IO.File.Create "heights.svg"
-    PlotSvg.Write(figure, output)
+    layout.WriteSvg(output)
 
 writeHistogram ()
 ```
@@ -455,7 +466,7 @@ distinguish series without color. There are six such styles. If two titled serie
 the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers count toward the six but are
 not checked.
 
-Use `WithTheme(PlotTheme.Dark)` for a dark page. `PlotSvg.Write` supplies the SVG title and description. Give the
+Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category
 labels and uses the layer key when there is no title. In the SVG title and generated summary, characters that XML
 cannot represent become U+FFFD. An explicit description must already be valid XML text.
@@ -720,5 +731,6 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md
 [drawing]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing/README.md
 [raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/drawing/src/Axiotypic.Drawing.Raster/README.md
+[plot.raster]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.Raster/README.md
 [typography]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/typography/src/Axiotypic.Typography/README.md
 [plot.fsharp]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot.FSharp/README.md

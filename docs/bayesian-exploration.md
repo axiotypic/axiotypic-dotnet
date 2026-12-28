@@ -46,7 +46,6 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Plot;
 using Axiotypic.Modeling;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 double[] effects = [28, 8, -3, 7, -1, 1, 18, 12];
 double[] errors = [15, 10, 16, 11, 9, 11, 10, 18];
@@ -103,7 +102,7 @@ theta[H]  4.77  4.978   -3.059  12.74  0.067      5724      3335  1.002
 void Save(string path, Figure figure)
 {
     using var file = File.Create(path);
-    PlotSvg.Write(figure, file);
+    figure.WriteSvg(file);
 }
 
 Save("ranks.svg", BayesPlots.Rank(chosen));
@@ -176,11 +175,10 @@ open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Plot
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let save path (figure: Figure) =
     use file = File.Create path
-    PlotSvg.Write(figure, file)
+    figure.WriteSvg(file)
 
 let named names (draws: DrawSet) =
     draws.Quantities |> Seq.filter (fun q -> List.contains q.Variable.Name names)

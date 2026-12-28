@@ -3,7 +3,11 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Xml;
+using Axiotypic.Drawing;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Plot;
 
@@ -185,6 +189,45 @@ public sealed class Figure
     {
         prepared = Preparation.Prepare(this, out diagnostics);
         return prepared is not null;
+    }
+
+    /// <summary>Prepares and draws a 640 by 480 page with DejaVu Sans at 12 logical units and invariant tick labels.</summary>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public PlotLayout Layout()
+    {
+        return Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
+    /// <inheritdoc cref="Layout(SizeD, TextStyle, CultureInfo)"/>
+    public PlotLayout Layout(SizeD size, TextStyle style)
+    {
+        return Layout(size, style, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Prepares and draws the figure with localized numeric tick labels.</summary>
+    /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare"/>.</remarks>
+    /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    /// <exception cref="OverflowException">A coordinate of the drawing is too large for a double.</exception>
+    public PlotLayout Layout(SizeD size, TextStyle style, CultureInfo culture)
+    {
+        ArgumentNullException.ThrowIfNull(style);
+        ArgumentNullException.ThrowIfNull(culture);
+        return Prepare().Layout(size, style, culture);
+    }
+
+    /// <summary>Writes the default 640 by 480 layout as SVG and leaves the stream open.</summary>
+    /// <remarks>
+    /// Preparation and layout finish before the first byte is written. For another size, style or culture,
+    /// call <see cref="Layout(SizeD, TextStyle, CultureInfo)"/> and then <see cref="PlotLayout.WriteSvg"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The stream is null.</exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public void WriteSvg(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        Layout().WriteSvg(stream);
     }
 
     /// <summary>Says whether another figure has the same cells, panels, title, description and theme.</summary>

@@ -13,7 +13,6 @@ open Axiotypic.Numerics
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let grid () =
     let height =
@@ -160,5 +159,5 @@ let shared () =
 
 let write (figure: Figure) =
     use output = new MemoryStream()
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
     output.ToArray()

@@ -77,12 +77,19 @@ internal sealed partial class FigureLayout
     public static PlotLayout? Create(
         PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
     {
-        return figure.Shape == GridShape.Single
-            ? CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults)
-            : CreateGrid(figure, size, text, out faults);
+        if (figure.Shape != GridShape.Single)
+        {
+            return CreateGrid(figure, size, text, out faults);
+        }
+
+        var panel = CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults);
+        return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
 
-    private static PlotLayout? CreatePanel(
+    private sealed record DrawnPanel(
+        Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
+
+    private static DrawnPanel? CreatePanel(
         string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults)
     {
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
@@ -409,7 +416,7 @@ internal sealed partial class FigureLayout
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
 
-    private PlotLayout Draw(Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    private DrawnPanel Draw(Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
     {
         var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
         var x = Scale(_panel.X, area.X, area.Right);
@@ -434,7 +441,7 @@ internal sealed partial class FigureLayout
             PanelPainter.Sample(builder, _legend[i], theme, new(Padding, box.Y, SampleWidth, box.Height));
         }
 
-        return new(builder.Build(), [new(_panel.Key, bounds, placed, pageX, pageY)], labels, diagnostics.DrainToImmutable());
+        return new(builder.Build(), new(_panel.Key, bounds, placed, pageX, pageY), labels, diagnostics.DrainToImmutable());
 
         static PlotScale? Scale(PreparedScale scale, double start, double end)
         {

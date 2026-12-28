@@ -63,7 +63,7 @@ internal sealed partial class FigureLayout
 
             // Drawing takes the clip in the child picture's coordinates.
             page.DrawPicture(layout.Picture, Affine2D.Translation(left, down), clip);
-            panels.Add(layout.Panels[0]);
+            panels.Add(layout.Panel);
             foreach (var label in layout.Labels)
             {
                 labels.Add(label with { Baseline = new(label.Baseline.X + left, label.Baseline.Y + down), Box = Move(label.Box) });
@@ -73,6 +73,6 @@ internal sealed partial class FigureLayout
         }
 
         diagnostics = problems.DrainToImmutable();
-        return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics) : null;
+        return valid ? new(page.Build(), panels.MoveToImmutable(), labels.DrainToImmutable(), diagnostics, figure) : null;
     }
 }

@@ -5,7 +5,6 @@
 
 using Axiotypic.Numerics;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 // Keep stage 10 between 40 and 70 even though nobody chose it.
 var stages = CategorySet.CreateOrdered(40, 10, 70);
@@ -15,5 +14,5 @@ var figure = Figure.Single(Plots.Counts(answers)).WithTitle("Responses by stage"
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "OrderedCounts.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);

@@ -11,7 +11,6 @@ open Axiotypic
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
-open Axiotypic.Plot.Svg
 
 let x = [| 0; 1; 10 |]
 let y = [| 10.; -7.; 22. |]
@@ -31,6 +30,6 @@ let path = Path.Combine(directory.FullName, "FittedLine.svg")
 
 do
     use output = File.Create path
-    PlotSvg.Write(figure, output)
+    figure.WriteSvg(output)
 
 printfn "%s" path
