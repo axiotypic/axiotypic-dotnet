@@ -8,7 +8,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Topic | Samples |
 | --- | --- |
 | Fit and count | [Fitted line](samples/FittedLine/), [Histogram](samples/Histogram/), [Ordered counts](samples/OrderedCounts/) |
-| Axes | [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
+| Axes | [UTC dates](samples/UtcAxis/), [Nonlinear axes](samples/NonlinearAxes/), [Measured limits](samples/MeasuredLimits/), [Decimal seconds and large integers](samples/DecimalSecondsAndLargeIntegers/) |
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
