@@ -14,7 +14,7 @@ namespace Axiotypic.Learning;
 internal static class PipelineFormat
 {
     public const string StandardizerKind = "standardizer";
-    private const string RidgeKind = "ridge";
+    public const string RidgeKind = "ridge";
     private const string LeastSquaresKind = "ordinaryLeastSquares";
     private const string MeanKind = "mean";
     private const string ElementType = "float64";
@@ -270,13 +270,14 @@ internal static class PipelineFormat
 }
 
 /// <summary>Writes the fields of a step and collects its arrays.</summary>
-internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays)
+internal readonly struct StepWriter(Utf8JsonWriter json, List<SavedArray> arrays, string prefix = "")
 {
     public Utf8JsonWriter Json { get; } = json;
 
     /// <summary>Writes a reference to an array. The array has one dimension.</summary>
     public void WriteArray<T>(string field, string name, T[] values) where T : unmanaged
     {
+        name = prefix + name;
         SavedJson.WriteReference(Json, field, name);
         arrays.Add(SavedArray.Create<T>(name, values, values.Length));
     }
