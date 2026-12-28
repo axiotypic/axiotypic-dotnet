@@ -35,7 +35,7 @@ internal struct FisherMoments
 
         // Without variation in the score use the ordinary position variance for this coordinate.
         var raw = _gradient.SumSquares == 0
-            ? Math.ScaleB(_position.SumSquares / divisor, 2 * _position.Exponent)
+            ? _position.Variance(divisor)
             : Math.ScaleB(Math.Sqrt(_position.SumSquares) / Math.Sqrt(_gradient.SumSquares),
                 _position.Exponent - _gradient.Exponent);
         if (!double.IsFinite(raw) || raw <= 0)
@@ -52,8 +52,10 @@ internal struct FisherMoments
     {
         private double _origin;
         private double _mean;
+        private double _correction;
         internal readonly double Mean => Math.ScaleB(_origin + _mean, Exponent);
         internal readonly double Squares => Math.ScaleB(SumSquares, 2 * Exponent);
+        internal readonly double Variance(double divisor) => Math.ScaleB(SumSquares / divisor, 2 * Exponent);
         internal double SumSquares { get; private set; }
         internal int Exponent { get; private set; }
 
@@ -72,6 +74,7 @@ internal struct FisherMoments
                     var shift = Exponent - exponent;
                     _origin = Math.ScaleB(_origin, shift);
                     _mean = Math.ScaleB(_mean, shift);
+                    _correction = Math.ScaleB(_correction, shift);
                     SumSquares = Math.ScaleB(SumSquares, 2 * shift);
                     Exponent = exponent;
                 }
@@ -79,14 +82,28 @@ internal struct FisherMoments
                 value = Math.ScaleB(value, -Exponent);
             }
 
-            // Center discounted histories at the first observation after scaling to preserve small differences.
-            if (weights.Total == 1 && weights.Decay != 1)
+            // The original discounted trial centers at the first observation after scaling.
+            if (!weights.Compensated && weights.Total == 1 && weights.Decay != 1)
             {
                 _origin = value;
             }
 
             var delta = value - _origin - _mean;
-            _mean += delta / weights.Total;
+            if (weights.Compensated)
+            {
+                // With a large offset the change in the weighted mean can be less than one ulp.
+                // Carry the lost part into the next difference.
+                delta += _correction;
+                var increment = delta / weights.Total - _correction;
+                var next = _mean + increment;
+                _correction = (next - _mean) - increment;
+                _mean = next;
+            }
+            else
+            {
+                _mean += delta / weights.Total;
+            }
+
             var fraction = (weights.Total - 1) / weights.Total;
             SumSquares = Math.FusedMultiplyAdd(delta, delta * fraction, weights.Decay * SumSquares);
         }

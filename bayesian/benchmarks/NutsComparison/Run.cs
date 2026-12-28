@@ -25,10 +25,10 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--progress"] or ["--rank"]
+if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--progress"] or ["--rank"]
     or ["--adam"] or ["--adam", "--paths"] or ["--steps"] or ["--steps", _]))
 {
-    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --progress | --rank | --adam [--paths] | --steps [new trace path]]");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --schedules | --progress | --rank | --adam [--paths] | --steps [new trace path]]");
     return 2;
 }
 
@@ -81,6 +81,47 @@ using var traces = args is ["--steps", var path]
     ? new StreamWriter(File.Open(path, FileMode.CreateNew, FileAccess.Write)) : null;
 foreach (var target in targets)
 {
+    if (args is ["--schedules"])
+    {
+        // Keep the stronger discount and earlier refresh trial separate from --schedule.
+        var windowed = ("Windowed", MassAdaptationMode.WindowedFisher);
+        var discounted = ("Discounted", MassAdaptationMode.StrongDiscountFisher);
+        var smooth = ("Smooth", MassAdaptationMode.EarlySmoothFisher);
+        (string Name, MassAdaptationMode Mode)[][] orders =
+        [
+            [windowed, discounted, smooth], [smooth, windowed, discounted], [discounted, smooth, windowed],
+            [smooth, discounted, windowed], [discounted, windowed, smooth], [windowed, smooth, discounted],
+        ];
+        var settings = Fit.Options(27100);
+        foreach (var (name, mode) in orders[0])
+        {
+            var warm = NutsSampler.SampleRecordedCore(target.Model, settings, null, mode, CancellationToken.None);
+            if (!warm.Succeeded)
+            {
+                Console.Error.WriteLine($"{target.Name} {name} primer failed: {warm.Failure.GetBaseException().Message}");
+                exitCode = 1;
+            }
+        }
+
+        for (var i = 0; i < orders.Length; i++)
+        {
+            var options = settings with { Seed = 27101UL + (ulong)i };
+            foreach (var (name, mode) in orders[i])
+            {
+                var fit = Fit.Measure(target, options, mode, CancellationToken.None);
+                if (fit.Results is null)
+                {
+                    exitCode = 1;
+                }
+
+                var row = new { Machine = machine, Schedule = name, Fit = fit, Metrics = fit.Results?.Work.Metrics };
+                Console.WriteLine(JsonSerializer.Serialize(row, json));
+            }
+        }
+
+        continue;
+    }
+
     if (args is ["--rank"])
     {
         var rankJson = new JsonSerializerOptions(json);
