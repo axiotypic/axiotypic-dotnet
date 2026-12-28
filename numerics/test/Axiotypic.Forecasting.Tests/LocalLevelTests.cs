@@ -10,6 +10,116 @@ public sealed class LocalLevelTests
     private const double Tolerance = 1e-12;
     private const double Normal95 = 1.6448536269514722;
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e32)]
+    public void AConstantLevelPreservesTheMeanInEveryOrder(double noise)
+    {
+        // The sum is exactly 2. A rounded intermediate mean can erase it.
+        const double C = 1e16;
+        double[] values = [C, C + 2, -2 * C];
+        var method = Forecasters.LocalLevel(0, noise);
+        for (var i = 0; i < 3; i++)
+        {
+            for (var j = 0; j < 3; j++)
+            {
+                if (i == j)
+                {
+                    continue;
+                }
+
+                var a = values[i];
+                var b = values[j];
+                var c = values[3 - i - j];
+                var diffuse = method.Fit([a, b, double.NaN, c]);
+                var finite = Forecasters.LocalLevel(0, noise, a, noise).Fit([b, c]);
+                foreach (var fit in new[] { diffuse, finite })
+                {
+                    var forecast = fit.Forecast(3);
+                    Assert.Equal(2.0 / 3, forecast.Periods[0].Point, Tolerance);
+                    Assert.Equal(2, forecast.Total.Point, Tolerance);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AFinitePriorKeepsItsOwnWeightAcrossCancellation()
+    {
+        // In units of prior precision each reading has weight two.
+        var method = Forecasters.LocalLevel(0, 1, initialLevel: 1e16, initialVariance: 2);
+        var fit = Assert.IsType<LocalLevelModel>(method.Fit([1, double.NaN, -5e15]));
+        Assert.Equal(0.4, fit.Level, Tolerance);
+        Assert.Equal(0.4, fit.Variance, Tolerance);
+        Assert.Equal(2, fit.Forecast(5).Total.Point);
+    }
+
+    [Theory]
+    [InlineData(-1e16, 0.5)]
+    [InlineData(-9999999999999998d, 1.5)]
+    public void AChangingLevelRetainsTheCorrectionAcrossASignChange(double last, double expected)
+    {
+        // Each gain is one half. The first level is exactly 10^16 + 1.
+        var method = Forecasters.LocalLevel(0.5, 1, 1e16, 1);
+        var forecast = method.Fit([1e16 + 2, last]).Forecast(2);
+        Assert.Equal(expected, forecast.Periods[0].Point);
+        Assert.Equal(2 * expected, forecast.Total.Point);
+    }
+
+    [Theory]
+    [InlineData(1e16)]
+    [InlineData(-1e16)]
+    public void TotalsAndBothIntervalEndsRoundOnlyAfterTranslation(double origin)
+    {
+        // The exact level is origin + 1. All expected ends are rounded once after translation.
+        var method = Forecasters.LocalLevel(0.5, 1, origin, 1);
+        var forecast = method.Fit([origin + 2]).Forecast(3);
+        for (var i = 0; i < 3; i++)
+        {
+            var width = Normal95 * Math.Sqrt(2 + 0.5 * i);
+            var period = forecast.Periods[i];
+            Assert.Equal(origin + 1, period.Point);
+            Assert.Equal((origin + (1 - width), origin + (1 + width)), period.GetInterval(0.9));
+        }
+
+        var totalWidth = Normal95 * Math.Sqrt(14.5);
+        Assert.Equal(3 * origin + 3, forecast.Total.Point);
+        Assert.Equal((3 * origin + (3 - totalWidth), 3 * origin + (3 + totalWidth)), forecast.Total.GetInterval(0.9));
+    }
+
+    [Theory]
+    [InlineData(1e-300)]
+    [InlineData(double.Epsilon)]
+    public void AGapCanHaveAnUnrepresentablePredictionAndTinyNoise(double noise)
+    {
+        // S = 2e308 + 2R, gain rounds to one, posterior variance rounds to R.
+        var method = Forecasters.LocalLevel(1e308, noise);
+        var fit = Assert.IsType<LocalLevelModel>(method.Fit([0, double.NaN, 1]));
+        Assert.Equal(1, fit.Level);
+        Assert.Equal(noise, fit.Variance);
+        Assert.Equal(-Math.Log(2 * Math.PI) - 0.5 * (Math.Log(2) + Math.Log(1e308)), fit.LogLikelihood, Tolerance);
+        var forecast = fit.Forecast(1).Total;
+        Assert.Equal(1, forecast.Point);
+        Assert.Equal(Normal95, forecast.GetInterval(0.9).Upper / 1e154, Tolerance);
+    }
+
+    [Theory]
+    [InlineData(4, 0)]
+    [InlineData(-4, 0)]
+    [InlineData(1, 0)]
+    [InlineData(4, 1)]
+    [InlineData(1, 1)]
+    public void LargeCovariancesPreserveSubnormalObservations(int units, double change)
+    {
+        // The gain is one half. Even a correction below the representable range
+        // can contribute to the two-period total.
+        var y = units * double.Epsilon;
+        var fit = Forecasters.LocalLevel(change, 1e308, 0, 1e308).Fit([y]);
+        var forecast = fit.Forecast(2);
+        Assert.Equal(y / 2, forecast.Periods[0].Point);
+        Assert.Equal(y, forecast.Total.Point);
+    }
+
     [Fact]
     public void TheFirstRowIsAlreadyPredictedAndTheTotalIncludesCovariance()
     {

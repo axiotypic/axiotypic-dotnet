@@ -47,9 +47,8 @@ internal sealed class LocalLevelForecaster : Forecaster
             throw new ArgumentException("The local level needs at least one period.", nameof(history));
         }
 
-        // The origin is in the original units. A null origin denotes diffuse rank one.
-        var origin = _initialLevel;
-        var displacement = default(Scaled);
+        var diffuse = !_initialLevel.HasValue;
+        var level = new LocalLevelMean(_initialLevel.GetValueOrDefault());
         var variance = new Scaled(_initialVariance, 0);
         var stateRow = 0;
         var likelihood = new ExactProductSum();
@@ -61,63 +60,23 @@ internal sealed class LocalLevelForecaster : Forecaster
                 continue;
             }
 
-            if (origin is null)
+            if (diffuse)
             {
-                // Unit diffuse loading. The first reading leaves variance R, regardless of preceding gaps.
-                // Include the normalizing constant, as in the exact diffuse likelihood with no burn-in.
-                origin = reading;
+                // Unit diffuse loading. Leading gaps do not change the rank or the first contribution.
+                diffuse = false;
+                level = new LocalLevelMean(reading);
                 variance = new Scaled(_measurementVariance, 0);
                 stateRow = i;
                 likelihood.AddProduct(-0.5, Math.Log(2 * Math.PI));
                 continue;
             }
 
-            var steps = i - stateRow;
-            var shift = UnitShift(variance, steps);
-            var prediction = PredictVariance(variance, steps, shift);
-            var noise = Math.ScaleB(_measurementVariance, 2 * shift);
-
-            // Nearby readings subtract exactly. Carry the small displacement between updates
-            // instead of rounding it into a large level every month. If the reading is far
-            // away, use the absolute coordinates so a small reading keeps all its digits.
-            var difference = reading - origin.Value;
-            var nearby = Math.Abs(difference) <= 0.5 * Math.Abs(origin.Value);
-            var mean = displacement.Restore(shift);
-            if (!nearby)
-            {
-                mean += Math.ScaleB(origin.Value, shift);
-            }
-
-            var observation = Math.ScaleB(nearby ? difference : reading, shift);
-            var update = Observe(mean, prediction, noise, observation, i);
-            if (noise == 0)
-            {
-                // An exact observation fixes the level even if changing units rounded the reading.
-                origin = reading;
-                displacement = default;
-            }
-            else if (prediction > 0)
-            {
-                var posterior = new Scaled(update.Mean[0], -shift);
-                if (nearby)
-                {
-                    displacement = posterior;
-                }
-                else
-                {
-                    origin = posterior.Restore();
-                    displacement = default;
-                }
-            }
-
-            variance = new Scaled(update.Covariance[0, 0], -2 * shift);
+            var prediction = PredictVariance(variance, i - stateRow);
+            variance = Observe(ref level, prediction, reading, i, ref likelihood);
             stateRow = i;
-            likelihood.AddProduct(update.LogDensity, 1);
-            // Only finite densities transform with the observation units.
-            likelihood.AddProduct(shift, Math.Log(2));
         }
 
-        if (origin is null)
+        if (diffuse)
         {
             throw new ArgumentException("An unknown starting level needs at least one known value.", nameof(history));
         }
@@ -128,67 +87,100 @@ internal sealed class LocalLevelForecaster : Forecaster
             throw new OverflowException("The log likelihood is too large in magnitude for a double.");
         }
 
-        var remaining = history.Length - 1 - stateRow;
-        var forecastShift = UnitShift(variance, remaining + 1);
-        var terminal = PredictVariance(variance, remaining, forecastShift);
-        if (!double.IsFinite(Math.ScaleB(terminal, -2 * forecastShift)))
+        var terminal = PredictVariance(variance, history.Length - 1 - stateRow);
+        if (!double.IsFinite(terminal.Restore()))
         {
             throw new OverflowException("The predicted level variance is too large for a double.");
         }
 
-        var level = origin.Value + displacement.Restore();
-        return new LocalLevelModel(level, terminal, logLikelihood, Math.ScaleB(_levelVariance, 2 * forecastShift),
-            Math.ScaleB(_measurementVariance, 2 * forecastShift), forecastShift);
+        return new LocalLevelModel(level, terminal, logLikelihood, _levelVariance, _measurementVariance);
     }
 
-    private int UnitShift(Scaled variance, int steps)
+    // The largest history contains fewer than 2^31 changes. Leave 32 exponent bits
+    // for their sum and the innovation. Lift small variances before rounding a posterior.
+    private static int UnitShift(int exponent) => exponent switch
     {
-        // Change units after a large initial uncertainty contracts. Judge the two
-        // innovation terms separately so a small positive noise never becomes zero.
-        var prior = variance.Value == 0 ? int.MinValue : Math.ILogB(variance.Value) + variance.Exponent;
+        int.MinValue => 0,
+        >= 990 => -16,
+        < -990 => 64,
+        _ => 0,
+    };
+
+    private Scaled PredictVariance(Scaled variance, int steps)
+    {
+        var exponent = variance.Value == 0 ? int.MinValue : Math.ILogB(variance.Value) + variance.Exponent;
         if (steps > 0)
         {
-            prior = Math.Max(prior, Math.ILogB(_levelVariance));
+            exponent = Math.Max(exponent, Math.ILogB(_levelVariance));
         }
 
-        var noise = Math.ILogB(_measurementVariance);
-        var largest = Math.Max(prior, noise);
-        var smallest = Math.Min(prior, noise);
-        if (smallest == int.MinValue)
-        {
-            smallest = largest;
-        }
-
-        // Leave 32 exponent bits for up to 2^31 transitions and the innovation.
-        // Scaling a level by 2^64 lifts even the smallest variance into the normal
-        // range with room for another 2^31 observations of a constant level.
-        const int Limit = 1022 - 32;
-        if (largest >= Limit && smallest >= -Limit)
-        {
-            return -16;
-        }
-
-        return smallest != int.MinValue && smallest < -Limit && largest < Limit - 128 ? 64 : 0;
-    }
-
-    // A missing row contributes a step but no observation. Add all changes across the gap in one rounding.
-    private double PredictVariance(Scaled variance, int steps, int shift)
-    {
+        var shift = UnitShift(exponent);
         var prior = variance.Restore(2 * shift);
         var prediction = steps == 0 ? prior : Math.FusedMultiplyAdd(steps, Math.ScaleB(_levelVariance, 2 * shift), prior);
-        return double.IsFinite(prediction)
-            ? prediction
-            : throw new OverflowException("The predicted level variance is too large for a double.");
+        return new Scaled(prediction, -2 * shift);
     }
 
-    private static GaussianUpdate Observe(double mean, double variance, double measurementVariance, double reading, int row)
+    private Scaled Observe(ref LocalLevelMean level, Scaled prediction, double reading, int row,
+        ref ExactProductSum likelihood)
+    {
+        // The innovation is the sum of independent state and measurement errors.
+        // Condition the error with the finer units, so neither variance is lost
+        // when the other needs a large change of scale. For a measurement error
+        // the posterior state is the reading minus that error, with its variance.
+        var stateShift = -prediction.Exponent / 2;
+        var noiseShift = UnitShift(Math.ILogB(_measurementVariance));
+        if (_measurementVariance == 0)
+        {
+            noiseShift = stateShift;
+        }
+        else if (prediction.Value == 0)
+        {
+            stateShift = noiseShift;
+        }
+
+        var measurement = Math.ScaleB(_measurementVariance, 2 * noiseShift);
+        var conditionNoise = noiseShift > stateShift || (noiseShift == stateShift && measurement < prediction.Value);
+        var latentShift = Math.Max(stateShift, noiseShift);
+        var observationShift = Math.Min(stateShift, noiseShift);
+        var loading = Math.ScaleB(1, observationShift - latentShift);
+
+        var residual = level.Residual(reading, observationShift, out var difference);
+        var update = Condition(conditionNoise ? measurement : prediction.Value, loading,
+            conditionNoise ? prediction.Value : measurement, residual, row);
+        likelihood.AddProduct(update.LogDensity, 1);
+        likelihood.AddProduct(observationShift, Math.Log(2));
+
+        if (_measurementVariance == 0)
+        {
+            level = new LocalLevelMean(reading);
+        }
+        else if (prediction.Value > 0)
+        {
+            if (_levelVariance == 0)
+            {
+                // With no transitions, all readings have identical precision. Keep
+                // their exact first moment so order cannot affect the fitted mean.
+                level.AddReading(reading, _initialLevel.HasValue ? _initialVariance : _measurementVariance,
+                    _measurementVariance);
+            }
+            else
+            {
+                var change = new Scaled(update.Mean[0], -latentShift);
+                level.Move(reading, change, conditionNoise, difference, prediction, _measurementVariance);
+            }
+        }
+
+        return new Scaled(update.Covariance[0, 0], -2 * latentShift);
+    }
+
+    private static GaussianUpdate Condition(double variance, double loading, double noiseVariance, double residual, int row)
     {
         ReadOnlySpan<double> prior = [variance];
-        ReadOnlySpan<double> design = [1.0];
-        ReadOnlySpan<double> noise = [measurementVariance];
-        var (status, update) = GaussianConditioning.Linear([mean],
+        ReadOnlySpan<double> design = [loading];
+        ReadOnlySpan<double> noise = [noiseVariance];
+        var (status, update) = GaussianConditioning.Linear([0.0],
             new ReadOnlyTensorSpan<double>(prior, [1, 1]), new ReadOnlyTensorSpan<double>(design, [1, 1]),
-            [0], new ReadOnlyTensorSpan<double>(noise, [1, 1]), [reading]);
+            [0], new ReadOnlyTensorSpan<double>(noise, [1, 1]), [residual]);
         return status switch
         {
             ConditioningStatus.Success => update!,

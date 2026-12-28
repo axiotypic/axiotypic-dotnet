@@ -6,50 +6,67 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Forecasting;
 
 /// <summary>The filtered state at the last calendar row, with fixed process and measurement variances.</summary>
-internal sealed class LocalLevelModel(double level, double variance, double logLikelihood,
-    double levelVariance, double measurementVariance, int shift) : ForecastModel
+internal sealed class LocalLevelModel(LocalLevelMean mean, Scaled variance, double logLikelihood,
+    double levelVariance, double measurementVariance) : ForecastModel
 {
-    internal double Level { get; } = level;
-    internal double Variance => Math.ScaleB(variance, -2 * shift);
+    internal double Level => mean.Evaluate(1);
+    internal double Variance => variance.Restore();
     internal double LogLikelihood { get; } = logLikelihood;
 
-    internal double PeriodVariance(int ahead) => Math.ScaleB(ScaledPeriodVariance(ahead), -2 * shift);
+    internal double PeriodVariance(int ahead) => ErrorVariance(ahead, total: false).GetSum();
 
-    internal double TotalVariance(int horizon) => Math.ScaleB(ScaledTotalVariance(horizon), -2 * shift);
+    internal double TotalVariance(int horizon) => ErrorVariance(horizon, total: true).GetSum();
 
-    private double ScaledPeriodVariance(int ahead) => variance + ahead * levelVariance + measurementVariance;
+    // The terminal level affects every period. Each future change affects one
+    // fewer period than the last. Scale before rounding the variance or its root.
+    private ExactProductSum ErrorVariance(double count, bool total)
+    {
+        var sum = new ExactProductSum();
+        sum.AddProduct(total ? count * count : 1, variance.Value, variance.Exponent);
+        sum.AddProduct(total ? count * (count + 1) * (2 * count + 1) / 6 : count, levelVariance);
+        sum.AddProduct(total ? count : 1, measurementVariance);
+        return sum;
+    }
 
-    // The terminal level affects every period. Each future change affects one fewer period than the last.
-    private double ScaledTotalVariance(int horizon) => (double)horizon * horizon * variance
-        + SumOfSquares(horizon) * levelVariance + horizon * measurementVariance;
-
-    private static double SumOfSquares(double h) => h * (h + 1) * (2 * h + 1) / 6;
+    private double StandardError(int count, bool total)
+    {
+        var (value, exponent) = ErrorVariance(count, total).GetNormalizedSum();
+        return Math.ScaleB(Math.Sqrt(Math.ScaleB(value, exponent & 1)), exponent >> 1);
+    }
 
     protected override Forecast ForecastCore(int horizon)
     {
-        var total = horizon * Level;
+        var total = mean.Evaluate(horizon);
         if (!double.IsFinite(total))
         {
             throw new OverflowException("The forecast total is too large for a double.");
         }
 
         var quantile = new StudentTQuantile(double.PositiveInfinity);
+        var point = Level;
         var periods = new ForecastValue[horizon];
         for (var i = 0; i < horizon; i++)
         {
-            periods[i] = Create(Level, ScaledPeriodVariance(i + 1), i + 1, false, quantile);
+            var error = StandardError(i + 1, total: false);
+            periods[i] = new Value(point, this, 1, error, quantile);
         }
 
-        return new Forecast(periods, Create(total, ScaledTotalVariance(horizon), horizon, true, quantile));
+        var totalError = StandardError(horizon, total: true);
+        return new Forecast(periods, new Value(total, this, horizon, totalError, quantile));
     }
 
-    private ForecastValue Create(double point, double errorVariance, int count, bool total, StudentTQuantile quantile)
+    // An interval is centered on the unrounded expectation, even when the point
+    // displayed to the caller cannot represent that expectation exactly.
+    private sealed class Value(double point, LocalLevelModel model, int periods, double error, StudentTQuantile quantile)
+        : ForecastValue(point)
     {
-        // A standard error can be representable even when its square overflows.
-        var error = double.IsFinite(errorVariance) ? Math.Sqrt(errorVariance)
-            : double.Hypot(double.Hypot((total ? count : 1) * Math.Sqrt(variance),
-                Math.Sqrt(total ? SumOfSquares(count) : count) * Math.Sqrt(levelVariance)),
-                Math.Sqrt(total ? count : 1) * Math.Sqrt(measurementVariance));
-        return ForecastValue.FromStudentT(point, new Scaled(error, -shift).Normalize(), quantile);
+        protected override (double Lower, double Upper) GetIntervalCore(double level)
+        {
+            var (value, exponent) = quantile.Get(level);
+            return (model.End(periods, -value, error, exponent), model.End(periods, value, error, exponent));
+        }
     }
+
+    private double End(int periods, double quantile, double error, int exponent) =>
+        mean.Evaluate(periods, quantile, error, exponent);
 }
