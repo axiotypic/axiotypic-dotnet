@@ -12,6 +12,19 @@ open Axiotypic.Plot
 /// Makes a panel in a single call. Each function raises ArgumentException for different lengths.
 [<RequireQualifiedAccess>]
 module Plots =
+    /// Fills between the curve and a horizontal baseline. Values can cross the baseline.
+    val area: baseline: 'Y -> x: 'X array -> y: 'Y array -> Panel when 'X: not null and 'Y: not null
+
+    /// Fills between the curve and a horizontal baseline. Values can cross the baseline.
+    val areaColumns: baseline: 'Y -> x: Column<'X> -> y: Column<'Y> -> Panel when 'X: not null and 'Y: not null
+
+    /// Joins successive observations with a step that changes at the chosen end of each interval.
+    val step: position: StepPosition -> x: 'X array -> y: 'Y array -> Panel when 'X: not null and 'Y: not null
+
+    /// Joins successive observations with a step that changes at the chosen end of each interval.
+    val stepColumns:
+        position: StepPosition -> x: Column<'X> -> y: Column<'Y> -> Panel when 'X: not null and 'Y: not null
+
     /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
     val residuals: fitted: float array -> residuals: float array -> Panel
 

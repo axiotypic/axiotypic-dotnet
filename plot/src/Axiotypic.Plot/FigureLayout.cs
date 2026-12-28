@@ -605,8 +605,11 @@ internal sealed partial class FigureLayout
                     if (previous.Position == current.Position
                         && previous.Column.ReadExact(previous.Row) != current.Column.ReadExact(current.Row))
                     {
+                        // An area repeats one reference level along its whole curve. Identify the observation that
+                        // rounds to it. Two distinct baselines can also coincide, with no observation involved.
+                        var location = current.IsAreaBaseline ? previous : current;
                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
-                            panel.Key, current.Layer.Key, name, current.Layer.FindSourceRow(current.Row)));
+                            panel.Key, location.Layer.Key, name, location.IsAreaBaseline ? null : location.Layer.FindSourceRow(location.Row)));
                         return;
                     }
                 }
@@ -659,7 +662,10 @@ internal sealed partial class FigureLayout
         return true;
     }
 
-    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer);
+    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer)
+    {
+        public bool IsAreaBaseline => Layer.Source is AreaSource && ReferenceEquals(Column, Layer.Channels[2]);
+    }
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {

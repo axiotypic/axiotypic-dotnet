@@ -362,7 +362,8 @@ Brent methods use interpolation, with different safeguards for each task.
   or makes too little progress. Bisection always halves the bracket. An exact zero ends the search immediately,
   including at an endpoint. Otherwise, the result reports the final endpoint with the smaller absolute residual.
   A sign change across a discontinuity can converge to a point where the function has no zero. A root of even
-  multiplicity may have no sign change.
+  multiplicity may have no sign change. Where the function is flat at its root, as (x − 3)³ is, Brent–Dekker can need
+  about twice as many calls as bisection.
 - **Minima.** Brent's minimizer tries the vertex of a parabola through three samples and uses golden-section steps
   when interpolation is unsuitable. It evaluates the lower and upper bounds first, so a monotone function can return an
   endpoint exactly. Isolate a single minimum and choose a scale that preserves differences in function values. Ties on a
@@ -414,6 +415,7 @@ uv run --locked nist_nonlinear.py
 uv run --locked optimization_models.py
 uv run --locked scalar_minimization.py
 uv run --locked root_finding.py
+uv run --locked root_finding_problems.py
 uv run --locked losses.py
 uv run --locked stochastic_optimizers.py
 ```
@@ -430,8 +432,10 @@ uv run --locked stochastic_optimizers.py
   equations. Central differences check the gradients at the start and at the fitted point. A Poisson fit with a log link
   must reach SciPy's solution from a grid of distant starting points.
 - The scalar minimization cases compare positions and values with SciPy's `minimize_scalar`, explicitly
-  checking endpoints, and with independently calculated optima. Root tests compare both
-  methods with SciPy's `brentq` and `bisect`, and polynomial zeros with NumPy's `roots`.
+  checking endpoints, and with independently calculated optima.
+- Root tests compare both methods with SciPy's `brentq` and `bisect`, and polynomial zeros with NumPy's `roots`. Both
+  methods also solve 199 [published problems](../docs/numerical-validation.md#what-the-root-finding-check-does) whose
+  roots mpmath confirms.
 
 ### NIST nonlinear regression
 

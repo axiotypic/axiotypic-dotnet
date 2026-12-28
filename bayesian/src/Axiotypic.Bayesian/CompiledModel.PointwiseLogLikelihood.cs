@@ -119,7 +119,7 @@ public sealed partial class CompiledModel
     }
 
     // Sensitivity uses the same terms as LogLikelihood, but only needs their sum at each draw.
-    private void EvaluateTerms(Posterior source, VariableDraws[] inputs, (string Name, Expr Terms)[] factors,
+    private void EvaluateTerms(ParameterDraws source, VariableDraws[] inputs, (string Name, Expr Terms)[] factors,
         Action<int, int, ReadOnlySpan<double>> record, CancellationToken cancellationToken)
     {
         var plan = CompileSteps(Array.ConvertAll(factors, f => f.Terms), out var size, out _, out var offsets);

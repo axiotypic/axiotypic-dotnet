@@ -23,10 +23,11 @@ public sealed class ResultWriter<T>
 {
     /// <summary>Makes the content for text, Markdown and HTML. Use the options to format values for the output.</summary>
     /// <remarks>
-    /// <para>The options use <see cref="Culture"/>. Redirected output has no limit on rows or digits.</para>
+    /// <para>The options use <see cref="Culture"/>. Redirected output has no limit on rows, columns or digits.</para>
     /// <para>
     /// At a terminal, text saves each figure as a temporary HTML page and shows its path. The page can hold private data
-    /// and the writer leaves it in place. Redirected text and Markdown describe each figure. HTML embeds it in the page.
+    /// and the writer leaves it in place. If making or writing the result fails, or is canceled, the writer deletes the
+    /// pages that it saved. Redirected text and Markdown describe each figure. HTML embeds it in the page.
     /// </para>
     /// </remarks>
     public Func<T, ContentOptions, RichContent>? Content { get; init; }
@@ -122,7 +123,11 @@ public sealed class ResultWriter<T>
     /// </param>
     /// <returns>A task that ends when the result is written.</returns>
     /// <exception cref="ArgumentException">The format is not set here.</exception>
-    public async Task WriteAsync(T result, OutputFormat format, TextWriter output, CancellationToken cancellationToken = default)
+    public Task WriteAsync(T result, OutputFormat format, TextWriter output, CancellationToken cancellationToken = default) =>
+        WriteAsync(result, format, output, terminal: null, cancellationToken);
+
+    /// <summary>The same for a terminal that a test chooses, or for the one that the output shows on.</summary>
+    internal async Task WriteAsync(T result, OutputFormat format, TextWriter output, TerminalSettings? terminal, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(format);
         ArgumentNullException.ThrowIfNull(output);
@@ -132,18 +137,34 @@ public sealed class ResultWriter<T>
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        var text = format == OutputFormat.Json ? JsonText.Make(result, Json!, output) : Show(result, format, output, cancellationToken);
-        if (text is null)
+        var figures = new List<string>();
+        try
         {
-            return;
-        }
+            var text = format == OutputFormat.Json
+                ? JsonText.Make(result, Json!, output)
+                : Show(result, format, output, terminal, figures, cancellationToken);
+            if (text is null)
+            {
+                return;
+            }
 
-        cancellationToken.ThrowIfCancellationRequested();
-        await output.WriteAsync(text.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await output.WriteAsync(text.AsMemory(), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The command failed, so its private pages must not stay in a directory that the user may never hear of.
+            figures.ForEach(Delete);
+            throw;
+        }
     }
 
-    /// <summary>Formats the result. The result is <see langword="null"/> if the tool's own table writer has written it.</summary>
-    private string? Show(T result, OutputFormat format, TextWriter output, CancellationToken cancellationToken)
+    /// <summary>
+    /// Formats the result, and adds the temporary directory of saved figures to <paramref name="figures"/>. The result is
+    /// <see langword="null"/> if the tool's own table writer has written it.
+    /// </summary>
+    private string? Show(
+        T result, OutputFormat format, TextWriter output, TerminalSettings? terminal, List<string> figures, CancellationToken cancellationToken)
     {
         var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = Culture;
@@ -164,11 +185,11 @@ public sealed class ResultWriter<T>
             }
             else if (format == OutputFormat.Table)
             {
-                EncodedTable.Of(Table!(result), output.Encoding).WriteTo(lines, TableWidth ?? TerminalSettings.For(output).Width);
+                EncodedTable.Of(Table!(result), output.Encoding).WriteTo(lines, TableWidth ?? (terminal ?? TerminalSettings.For(output)).Width);
             }
             else
             {
-                WriteContent(result, format, lines, TerminalSettings.For(output), cancellationToken);
+                WriteContent(result, format, lines, terminal ?? TerminalSettings.For(output), figures, cancellationToken);
             }
 
             return lines.ToString();
@@ -179,12 +200,13 @@ public sealed class ResultWriter<T>
         }
     }
 
-    internal void WriteContent(T result, OutputFormat format, TextWriter lines, TerminalSettings terminal, CancellationToken cancellationToken)
+    private void WriteContent(
+        T result, OutputFormat format, Buffer lines, TerminalSettings terminal, List<string> figures, CancellationToken cancellationToken)
     {
         var options = new ContentOptions { FormatProvider = Culture };
         if (!terminal.IsTerminal)
         {
-            options = options with { MaxRows = null, MaxDigits = null };
+            options = options with { MaxRows = null, MaxColumns = null, MaxDigits = null };
         }
 
         var content = Content!(result, options);
@@ -219,7 +241,9 @@ public sealed class ResultWriter<T>
                 {
                     // Making the first image can take time. Check again before creating any files.
                     cancellationToken.ThrowIfCancellationRequested();
-                    return Directory.CreateTempSubdirectory("axiotypic-").FullName;
+                    var directory = Directory.CreateTempSubdirectory("axiotypic-").FullName;
+                    figures.Add(directory);
+                    return directory;
                 },
             };
         }
@@ -238,6 +262,18 @@ public sealed class ResultWriter<T>
         }
 
         return format == OutputFormat.Json ? Json is not null : Content is not null;
+    }
+
+    /// <summary>Removes saved figures after another error, which is the one that the caller must see.</summary>
+    private static void Delete(string directory)
+    {
+        try
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static string NotSet(OutputFormat format) => $"This result cannot be written as {format}.";
