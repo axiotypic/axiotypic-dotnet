@@ -151,22 +151,3 @@ wide row in several blocks. A failed or canceled write can leave an incomplete r
 
 The writer does not change text that a spreadsheet reads as a formula, such as text that starts with `=`, `+`, `-` or
 `@`. If the text comes from other people, check it before you open the file in a spreadsheet.
-
-## Parser choice
-
-The [plan](../../../docs/data-frames-plan.md#stage-2-import-without-losing-information) calls for independent
-limits on decoded fields, columns and bytes. We tested two .NET parsers in Release on a non-seekable stream
-with one-byte reads. We read the header as data and set the separator to comma. Both kept duplicate names,
-split UTF-8 characters, quoted newlines, doubled quotes, blank records and empty final fields. Both rejected
-an unclosed quote and a 9,001-field record with a small buffer limit. Both observed a pre-canceled read.
-
-- [CsvHelper 34.1.0](https://www.nuget.org/packages/CsvHelper/34.1.0) (MS-PL or Apache-2.0, 296 KiB assembly)
-  rejected a stray quote with `MalformedData` set to `Throw` and `SkipEmptyLines` disabled. It returned `12345`
-  from `12345,6` with `MaxRecordSize` set to 4. We need a separate limit on the decoded field.
-- [Sylvan.Data.Csv 1.4.4](https://www.nuget.org/packages/Sylvan.Data.Csv/1.4.4) (MIT, 97 KiB assembly)
-  with `BufferSize` 256 and `MaxBufferSize` 512 accepted a quote in unquoted text and skipped a literal
-  `#comment` record. Publishing the probe with Native AOT reported trim warning `IL2104` for this assembly.
-
-Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 11. To enforce the limits before
-either parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
-[CsvRecords](CsvRecords.cs) does that once for both reads and previews.
