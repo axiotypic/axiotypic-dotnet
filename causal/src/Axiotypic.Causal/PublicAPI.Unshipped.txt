@@ -97,6 +97,7 @@ Axiotypic.Causal.TotalEffectQuestion.Graph.get -> Axiotypic.Causal.Dag!
 Axiotypic.Causal.TotalEffectQuestion.HasAdjustmentSet() -> bool
 Axiotypic.Causal.TotalEffectQuestion.IsSupported.get -> bool
 Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults) -> Axiotypic.Causal.AdjustmentSets!
+Axiotypic.Causal.TotalEffectQuestion.MinimalAdjustmentSets(int maxResults, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Causal.AdjustmentSets!
 Axiotypic.Causal.TotalEffectQuestion.OptimalAdjustmentSet() -> Axiotypic.Causal.AdjustmentCheck!
 Axiotypic.Causal.TotalEffectQuestion.Outcome.get -> Axiotypic.Causal.Variable!
 Axiotypic.Causal.TotalEffectQuestion.Report.get -> Axiotypic.Causal.AdjustmentReport!

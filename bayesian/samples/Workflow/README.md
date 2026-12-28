@@ -46,7 +46,7 @@ The batch tables keep the fixture order. Each row joins the process and count by
 log scores, their difference and the two Pareto k values. For example, compare the four rows with five successes
 under the original labels. Equal counts can hide a swap of batch keys. The comparison checks both.
 
-The optional [paired score plots](../Plots/README.md) show which batches drive the reversal. Inspect the same
+The optional [paired score plots](../BatchPlots/README.md) show which batches drive the reversal. Inspect the same
 differences by known process and by observed count. The programs above work without the plotting library.
 
 [Independent checks](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
@@ -84,37 +84,5 @@ The report retains the original score and its warning even when a refit succeeds
 
 ## Trace an expected response
 
-The optional [C#](ChainPredictions.cs) and [F#](ChainPredictions.fsx) examples use a
-[fixed record](../../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json) so you can check the
-location of one divergence by hand. Run either command from the repository root.
-
-```shell
-dotnet run --file bayesian/samples/Workflow/ChainPredictions.cs -c Release --
-dotnet fsi --exec bayesian/samples/Workflow/ChainPredictions.fsx
-```
-
-Both programs print the retained transitions and write `artifacts/plots/ChainPredictions.svg`. Both indices start
-at zero. The expected response is twice the recorded level plus one. At draw 3 in chain 1, the level is 14, so the
-point belongs at 29. The largest response is 35 at draw 7. Only the transition at draw 3 diverged.
-
-![Two shifted traces with one divergence at retained draw 3 in chain 1](ChainPredictions.png)
-
-| Chain | Retained draw | Expected response | Diverged | Energy | Termination |
-| ---: | ---: | ---: | --- | --- | --- |
-| 0 | 3 | 9 | no | unavailable | unavailable |
-| 1 | 3 | 29 | yes | unavailable | unavailable |
-| 1 | 7 | 35 | no | unavailable | unavailable |
-
-Read `fit.Trace(next).Rows` without Plot, or pass the trace to `BayesPlots.Trace`. The panels share axes and exclude
-initialization and warm-up. The SVG description gives the draw and response for an isolated divergence. The marker
-follows the recorded transition even if you relax the limit on divergences.
-
-Read the two kinds of diagnostic output below the table separately.
-
-- **Finding** reports a warning from a check that ran. With the default limits, the divergence accounts
-  for one warning. The shifted chains also raise rank R-hat, bulk ESS and tail ESS warnings for both
-  the fitted level and the expected response. These six warnings describe the chains as a whole.
-- **Unavailable** identifies missing records. The file lacks energies and termination reasons for the energy and
-  depth-limit checks. The sampling check cannot pass even if you relax every limit.
-
-Inspect the original fit before any importance selection loses the time order.
+The [ChainPredictions sample](../ChainPredictions/README.md) uses a fixed record from two chains. Follow one
+divergent transition from the table to its point in the plot.

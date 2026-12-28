@@ -26,6 +26,8 @@ book:
         - methods/regression/separation.qmd
         - methods/regression/estimable-contrasts.qmd
         - methods/regression/tests.qmd
+        - methods/regression/satterthwaite.qmd
+        - methods/regression/kenward-roger.qmd
         - methods/regression/robust-standard-errors.qmd
         - methods/regression/permutation-tests.qmd
         - methods/regression/parametric-bootstrap.qmd

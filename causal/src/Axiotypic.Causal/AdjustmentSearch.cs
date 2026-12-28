@@ -1,6 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
+// Tests request cancellation at a specific variable in one search, without a timer or shared state.
+[assembly: InternalsVisibleTo("Axiotypic.Causal.Tests")]
+
 namespace Axiotypic.Causal;
 
 // Minimal adjustment sets are minimal separators in the moral graph of the ancestors of the endpoints
@@ -10,16 +15,21 @@ internal sealed class AdjustmentSearch
     private readonly Dag _graph;
     private readonly Variable _treatment;
     private readonly Variable _outcome;
+    private readonly Action<Variable>? _expanding;
+    private readonly CancellationToken _cancellationToken;
     private readonly bool[] _ancestors;
     private readonly bool[] _eligible;
     private readonly bool[] _joined;
     private readonly Queue<Variable> _queue = new();
 
-    public AdjustmentSearch(Dag backDoor, Variable treatment, Variable outcome, Func<Variable, bool> forbidden)
+    public AdjustmentSearch(Dag backDoor, Variable treatment, Variable outcome, Func<Variable, bool> forbidden,
+        Action<Variable>? expanding, CancellationToken cancellationToken)
     {
         _graph = backDoor;
         _treatment = treatment;
         _outcome = outcome;
+        _expanding = expanding;
+        _cancellationToken = cancellationToken;
         _ancestors = new bool[backDoor.Variables.Count];
         _eligible = new bool[backDoor.Variables.Count];
         _joined = new bool[backDoor.Variables.Count];
@@ -28,6 +38,7 @@ internal sealed class AdjustmentSearch
         _ancestors[treatment.Index] = _ancestors[outcome.Index] = true;
         for (var i = backDoor.TopologicalOrder.Count - 1; i >= 0; i--)
         {
+            CheckScan(i);
             var variable = backDoor.TopologicalOrder[i];
             if (!_ancestors[variable.Index])
             {
@@ -39,6 +50,7 @@ internal sealed class AdjustmentSearch
             var parents = backDoor.Parents(variable);
             for (var j = 0; j < parents.Count; j++)
             {
+                CheckScan(j);
                 _ancestors[parents[j].Index] = true;
             }
         }
@@ -64,12 +76,23 @@ internal sealed class AdjustmentSearch
         Stack<Variable> decisions = new();
         while (true)
         {
-            if (ClosestCut(allowed, cut, fromOutcome) && !_graph.Variables.Any(v => required[v.Index] && !cut[v.Index]))
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (ClosestCut(allowed, required, cut, fromOutcome))
             {
-                IReadOnlyList<Variable> members = [.. _graph.Variables.Where(v => cut[v.Index])];
+                List<Variable> members = [];
+                foreach (var variable in _graph.Variables)
+                {
+                    CheckScan(variable.Index);
+                    if (cut[variable.Index])
+                    {
+                        members.Add(variable);
+                    }
+                }
+
                 yield return members;
                 foreach (var member in members)
                 {
+                    _cancellationToken.ThrowIfCancellationRequested();
                     if (!required[member.Index])
                     {
                         required[member.Index] = true;
@@ -81,6 +104,7 @@ internal sealed class AdjustmentSearch
             // Undo exclusions until we can let one more boundary member join the treatment side.
             while (decisions.TryPeek(out var last) && !required[last.Index])
             {
+                _cancellationToken.ThrowIfCancellationRequested();
                 allowed[decisions.Pop().Index] = true;
             }
 
@@ -97,7 +121,7 @@ internal sealed class AdjustmentSearch
     // Two searches find one inclusion-minimal separator. The first stops at every eligible variable,
     // the second keeps only boundary members reachable from Y without crossing another member.
     // See https://proceedings.mlr.press/v115/van-der-zander20a.html.
-    private bool ClosestCut(bool[] allowed, bool[] boundary, bool[] fromOutcome)
+    private bool ClosestCut(bool[] allowed, bool[] required, bool[] boundary, bool[] fromOutcome)
     {
         Reach(_treatment, allowed, boundary);
         if (boundary[_outcome.Index])
@@ -107,13 +131,19 @@ internal sealed class AdjustmentSearch
 
         for (var i = 0; i < boundary.Length; i++)
         {
+            CheckScan(i);
             boundary[i] &= allowed[i];
         }
 
         Reach(_outcome, boundary, fromOutcome);
         for (var i = 0; i < boundary.Length; i++)
         {
+            CheckScan(i);
             boundary[i] &= fromOutcome[i];
+            if (required[i] && !boundary[i])
+            {
+                return false;
+            }
         }
 
         return true;
@@ -127,10 +157,13 @@ internal sealed class AdjustmentSearch
         Visit(start);
         while (_queue.TryDequeue(out var variable))
         {
+            _expanding?.Invoke(variable);
+            _cancellationToken.ThrowIfCancellationRequested();
             JoinFamily(variable);
             var children = _graph.Children(variable);
             for (var i = 0; i < children.Count; i++)
             {
+                CheckScan(i);
                 JoinFamily(children[i]);
             }
         }
@@ -146,6 +179,7 @@ internal sealed class AdjustmentSearch
                 var parents = _graph.Parents(child);
                 for (var i = 0; i < parents.Count; i++)
                 {
+                    CheckScan(i);
                     Visit(parents[i]);
                 }
             }
@@ -161,6 +195,15 @@ internal sealed class AdjustmentSearch
                     _queue.Enqueue(variable);
                 }
             }
+        }
+    }
+
+    // A single variable can have many neighbors. Also check within long scans of variables and edges.
+    private void CheckScan(int index)
+    {
+        if ((index & 255) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
         }
     }
 }

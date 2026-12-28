@@ -8,9 +8,18 @@ using Axiotypic.Numerics.Distributions;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>Small-sample inference for population coefficients in a Gaussian REML fit.</summary>
+/// <remarks>
+/// See appendix A.1 of
+/// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>, who describe the method of Kenward and
+/// Roger (1997).
+/// </remarks>
 public sealed partial class KenwardRogerInference
 {
     /// <summary>Gets the adjusted covariance in population schema order, leaving the original fit unchanged.</summary>
+    /// <remarks>
+    /// This is item 10 in appendix A.1 of
+    /// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>.
+    /// </remarks>
     public ReadOnlyTensorSpan<double> Covariance => new(_summary.Adjusted.Span, [_fit.Rank, _fit.Rank]);
 
     /// <summary>Tests one population coefficient against zero.</summary>
@@ -44,6 +53,12 @@ public sealed partial class KenwardRogerInference
     }
 
     /// <summary>Tests linearly independent population restrictions with a scaled F statistic.</summary>
+    /// <remarks>
+    /// See items 10 to 12 in appendix A.1 of
+    /// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>, and equation 12 of
+    /// <see href="https://ph02.tci-thaijo.org/index.php/thaistat/article/view/264632">Alnosaier and Birkes (2026)</see>
+    /// for the constants.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The variance of the contrast is not estimable, or its test has fewer than
     /// 0.01 degrees of freedom.</exception>
     public KenwardRogerFTest WaldTest(LinearHypothesis hypothesis)
@@ -143,8 +158,8 @@ public sealed partial class KenwardRogerInference
         var scaling = 1.0;
         if (q > 1 && Math.Abs(a1 - q * a2) > 1e-10 * q * a2)
         {
-            // Kenward & Roger (1997), modified moments. Use the limiting
-            // ratios for coincident zeros and the near-two convention of pbkrtest.
+            // The modified moments of Kenward and Roger (1997), as in equations 11 and 12 of Alnosaier and Birkes (2026). Use
+            // the limiting ratios for coincident zeros and the near-two convention of pbkrtest.
             var b = (a1 + 6 * a2) / (2 * q);
             var g = ((q + 1) * a1 - (q + 4) * a2) / ((q + 2) * a2);
             var h = b / (3 * q + 2 * (1 - g));
