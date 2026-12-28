@@ -208,15 +208,24 @@ public sealed class DesignSchema
     public void TransformInto(IReadOnlyDataFrame data, TensorSpan<double> destination)
     {
         var values = Read(data);
-        if (destination.Rank != 2 || destination.Lengths[0] != values[0].Length ||
+        ValidateDestination(values[0].Length, destination);
+        Write(values, destination);
+    }
+
+    internal void ValidateDestination(int rows, TensorSpan<double> destination)
+    {
+        if (destination.Rank != 2 || destination.Lengths[0] != rows ||
             destination.Lengths[1] != ColumnCount ||
-            (values[0].Length > 1 && destination.Strides[0] == 0) ||
+            (rows > 1 && destination.Strides[0] == 0) ||
             (ColumnCount > 1 && destination.Strides[1] == 0))
         {
             throw new ArgumentException("Expected separate storage for every observation and coefficient.",
                 nameof(destination));
         }
+    }
 
+    internal void Write(double[][] values, TensorSpan<double> destination)
+    {
         var rows = values[0].Length;
         var width = ColumnCount;
         if (destination.IsDense && destination.FlattenedLength <= int.MaxValue)
