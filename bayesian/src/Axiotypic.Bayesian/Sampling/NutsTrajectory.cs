@@ -66,14 +66,7 @@ public sealed class NutsTrajectory
     internal NutsTransition Transition(LeapfrogState previous, IRandomSource rng, NutsWorkspace? workspace,
         CancellationToken cancellationToken)
     {
-        Validate(previous, rng);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (workspace is not null && workspace.Integrator != Integrator)
-        {
-            throw new ArgumentException("The workspace belongs to another integrator.", nameof(workspace));
-        }
-
-        var start = RefreshMomentum(previous, rng, workspace?.Get(0));
+        var start = RefreshMomentum(previous, rng, workspace, cancellationToken);
         try
         {
             return new Expansion(this, rng, start, cancellationToken, workspace).Run();
@@ -85,10 +78,21 @@ public sealed class NutsTrajectory
         }
     }
 
-    internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng, LeapfrogState? start = null)
+    internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
+        => RefreshMomentum(previous, rng, null, CancellationToken.None);
+
+    private LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng, NutsWorkspace? workspace,
+        CancellationToken cancellationToken)
     {
+        Validate(previous, rng);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (workspace is not null && workspace.Integrator != Integrator)
+        {
+            throw new ArgumentException("The workspace belongs to another integrator.", nameof(workspace));
+        }
+
         // The selection can itself be slot zero. Its current buffer stays intact until commit.
-        start ??= new LeapfrogState(Integrator);
+        var start = workspace?.Get(0) ?? new LeapfrogState(Integrator);
         var momentum = start.TrialMomentum;
         NormalDistribution.Standard.Sample(momentum, rng);
         Integrator.ScaleMomentum(momentum);
