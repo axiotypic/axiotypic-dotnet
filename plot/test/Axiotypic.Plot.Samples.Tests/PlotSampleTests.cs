@@ -74,6 +74,14 @@ public sealed class PlotSampleTests
             "limits (horizontal error bars), 3 intervals.");
 
     [Fact]
+    public Task FilledArea() =>
+        CheckBothAsync(
+            "FilledArea",
+            Gallery.area(),
+            "Values around the target",
+            "layer-1 (area to baseline 10), 4 observations, 0 omitted.");
+
+    [Fact]
     public Task UncertaintyBand() =>
         CheckBothAsync(
             "UncertaintyBand",

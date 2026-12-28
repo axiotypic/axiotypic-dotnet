@@ -214,6 +214,11 @@ Clip each segment to the endpoint axis. Skip positions outside the other axis. K
 when a dash ends early. Draw solid eight-unit caps at visible endpoints of error bars, never at a cut. Equal bounds
 give one cap or, for a plain range, a round dot.
 
+**Filled areas.** Require strictly increasing numeric or UTC positions across all complete pairs. Split at each
+incomplete pair. For each run of two or more observations, trace the curve forward and the horizontal baseline
+backward. Keep that order through crossings so the fill tapers to zero where the curve meets the baseline.
+Clip each closed path as for a band. Include the baseline in automatic limits only for nonempty data.
+
 **Bands.** Split at every missing position or bound. Trace the lower boundary in source order and the upper one in
 reverse to close each run. Clip each polygon against all four limits before rounding any position. On a linear axis this
 uses exact data coordinates, and on a nonlinear axis exact shares of the axis. Reversing an axis changes only the

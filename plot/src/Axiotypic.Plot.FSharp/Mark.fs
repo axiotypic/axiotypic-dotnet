@@ -18,6 +18,10 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let area (baseline: 'Y) (x: 'X array) (y: 'Y array) : Layer = Mark.Area(x, y, baseline)
+
+    let areaColumns (baseline: 'Y) (x: Column<'X>) (y: Column<'Y>) : Layer = Mark.Area(x, y, baseline)
+
     let residuals (fitted: float array) (residuals: float array) : Layer =
         System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
         System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)

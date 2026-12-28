@@ -42,10 +42,6 @@ internal static class DisplayText
         (0x30000, 0x3FFFD),
     ];
 
-    /// <summary>A value as text, in the current culture and without control characters.</summary>
-    public static string Of(object? value, string? format) =>
-        Escape((value is IFormattable formattable ? formattable.ToString(format, CultureInfo.CurrentCulture) : value?.ToString()) ?? "");
-
     /// <summary>
     /// A message as an output with this encoding shows it. Its line breaks and tabs stay, because a message can have several
     /// lines.

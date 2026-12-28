@@ -66,6 +66,7 @@ internal static class TableEmitter
             MarkKind.RuleX => "vertical rule",
             MarkKind.RuleY => "horizontal rule",
             MarkKind.Rectangles => "rectangles",
+            MarkKind.Band when layer.Source is AreaSource => "area",
             MarkKind.Band => "band",
             MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
             MarkKind.RangeY => layer.Caps ? "vertical error bars" : "vertical ranges",
@@ -160,6 +161,7 @@ internal static class TableEmitter
     {
         return source switch
         {
+            AreaSource => "area to a constant baseline",
             RowSource => "the caller's rows",
             ResidualSource => "residuals against fitted values",
             QuantileSource => "ordered observations at midpoint probabilities",

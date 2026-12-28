@@ -85,13 +85,16 @@ internal sealed record PreparedDomain(ExactNumber Start, ExactNumber End)
 /// <param name="Key">The key of the layer within its panel.</param>
 /// <param name="Kind">What the layer draws.</param>
 /// <param name="Title">The caller's title, or null.</param>
-/// <param name="Channels">Position columns in paint order. Ranges and bands have a position first, then the lower and upper bounds.</param>
+/// <param name="Channels">
+/// Position columns in paint order. Ranges and bands have a position first, then the lower and upper bounds.
+/// A filled area has a position, the curve height and the baseline.
+/// </param>
 /// <param name="Runs">
 /// The rows to draw, in order. A row with a missing value in any channel is in none of them. A line joins the rows of one
 /// run and leaves a gap before the next.
 /// </param>
 /// <param name="Source">Where the rows of the channels come from.</param>
-/// <param name="Table">The exact values behind a statistic, range or band, or null for other marks.</param>
+/// <param name="Table">The values behind the layer, or null if the layer has no table.</param>
 internal sealed record PreparedLayer(
     string Key,
     MarkKind Kind,
@@ -129,7 +132,7 @@ internal sealed record PreparedLayer(
     {
         return (Source, Kind) switch
         {
-            (RowSource or ResidualSource, _) => row,
+            (RowSource or ResidualSource or AreaSource, _) => row,
             (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
             (_, MarkKind.BoxPlot) => FindOutlier(),
             _ => null,

@@ -6,13 +6,14 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
-/// <summary>The exact values behind a statistic, range or band. Get one from <see cref="PreparedFigure.GetTable(string)"/>.</summary>
+/// <summary>The values behind a prepared layer. Get one from <see cref="PreparedFigure.GetTable(string)"/>.</summary>
 /// <remarks>
 /// A fitted line has one row with the intercept and slope. Counts have one row per category. A histogram has one row
 /// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
 /// a position and two bounds per complete row. An empirical distribution has one row per distinct observation.
 /// A Q–Q plot has one row per observation at probability (i + 0.5) / n, with zero-based rank i and included count n.
 /// A residual plot keeps the fitted value and signed residual of each complete pair, in input order.
+/// An area has x, y and the baseline for each complete row.
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
@@ -30,7 +31,7 @@ public sealed class PreparedTable
     /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
-    /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval, jump, rank or residual.</summary>
+    /// <summary>Gets the original zero-based row indices contributing to each prepared row, when available.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
 
     /// <summary>Gets the supplied interval description for an uncertainty band, or null for all other tables.</summary>

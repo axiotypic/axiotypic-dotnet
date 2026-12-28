@@ -53,20 +53,9 @@ internal sealed partial class PanelPreparation
                 return false;
             }
 
-            // Compare in the original type, even when two integers have the same nearest double.
-            if (band && (UtcInstant.Supports<TPosition>() || positionReader?.IsFinite(data.Positions.Values[row]) == true))
+            if (band)
             {
-                // Keep the order across a gap as well. A later run must not fold back over an earlier one.
-                if (previousRow >= 0 && Comparer<TPosition>.Default.Compare(data.Positions.Values[previousRow], data.Positions.Values[row]) >= 0)
-                {
-                    faults.Add(new(
-                        PlotDiagnosticCode.InvalidData,
-                        string.Create(CultureInfo.InvariantCulture,
-                            $"Band positions must increase. Check row {row} of layer '{MessageText.Describe(layer.Key!)}'."),
-                        key, layer.Key, "x", row));
-                }
-
-                previousRow = row;
+                CheckPosition(layer, data.Positions, positionReader, row, ref previousRow, "Band");
             }
 
             var low = data.Lower.Values[row];
