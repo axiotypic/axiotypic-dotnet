@@ -7,9 +7,9 @@ namespace Axiotypic.Numerics;
 
 /// <summary>
 /// Series arithmetic and reductions on <see cref="NaFloat{T}"/> run the TensorPrimitives kernel on the wrapped
-/// values, and so do the sums and extremes of <see cref="NaInt{T}"/>. They must give exactly what the element operators
-/// give, including signed zeros, infinities and NA. But a sum of <see cref="NaInt{T}"/> may pass through the sentinel,
-/// where the <c>+</c> operator throws.
+/// values, and so do the sums, extremes and additions of <see cref="NaInt{T}"/>. They must give exactly what the
+/// element operators give, including signed zeros, infinities and NA. But a sum of <see cref="NaInt{T}"/> may pass
+/// through the sentinel, where the <c>+</c> operator throws.
 /// </summary>
 public sealed class ElementwiseKernelsTests
 {
@@ -139,6 +139,44 @@ public sealed class ElementwiseKernelsTests
                     withNa[missing] = NaInt<T>.Na;
                     Assert.True(Series.Create(withNa).Sum().IsNa);
                 }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(37)]
+    public void NaIntAddition_MatchesTheElementOperator(int length)
+    {
+        AssertAddition<int>(length);
+        AssertAddition<long>(length);
+        AssertAddition<short>(length);
+
+        static void AssertAddition<T>(int length)
+            where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+        {
+            var x = new NaInt<T>[length];
+            var y = new NaInt<T>[length];
+
+            for (var i = 0; i < length; i++)
+            {
+                // Every fourth sum wraps around.
+                x[i] = i % 5 == 1 ? NaInt<T>.Na : i % 4 == 0 ? NaInt<T>.MaxValue : T.CreateChecked(i - 17);
+                y[i] = i % 7 == 2 ? NaInt<T>.Na : T.CreateChecked(i + 2);
+            }
+
+            var left = Series.Create(x);
+            Assert.Equal(x.Zip(y, (a, b) => a + b), left.Add(Series.Create(y)).ToArray());
+
+            // The largest value and 1 add up to the sentinel.
+            for (var i = 0; i < length; i++)
+            {
+                var largest = new NaInt<T>[length];
+                var ones = new NaInt<T>[length];
+                largest[i] = NaInt<T>.MaxValue;
+                ones[i] = T.One;
+                _ = Assert.Throws<OverflowException>(() => Series.Create(largest).Add(Series.Create(ones)));
             }
         }
     }
