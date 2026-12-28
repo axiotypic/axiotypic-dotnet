@@ -54,7 +54,7 @@ public sealed partial class CholeskyFactorization
                 // A vectorized product has a fixed cost that short rows do not repay.
                 var x = row[start..j];
                 var y = matrix.AsSpan(j * order + start, j - start);
-                sum = x.Length < 32 ? SubtractProducts(sum, x, y) : sum - TensorPrimitives.Dot<double>(x, y);
+                sum = x.Length < 32 ? SubtractProducts(sum, x, y) : sum - PinnedPrimitives.Dot<double>(x, y);
                 if (i == j)
                 {
                     // The sum can be NaN if an earlier block has an entry that is not finite.

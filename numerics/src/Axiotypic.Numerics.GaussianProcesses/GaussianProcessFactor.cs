@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics.GaussianProcesses;
 
 // Factor into caller-owned workspace. Leapfrog evaluations retain the lower triangle
@@ -33,7 +31,7 @@ internal static class GaussianProcessFactor
                     lower[j * n + i] = decay;
                 }
 
-                var residual = covariance - TensorPrimitives.Dot<double>(row[..j], lower.Slice(j * n, j));
+                var residual = covariance - PinnedPrimitives.Dot<double>(row[..j], lower.Slice(j * n, j));
                 if (i == j)
                 {
                     if (!(residual > 0) || !double.IsFinite(residual))
@@ -58,7 +56,7 @@ internal static class GaussianProcessFactor
         var n = right.Length;
         for (var i = 0; i < n; i++)
         {
-            var residual = right[i] - TensorPrimitives.Dot<double>(lower.Slice(i * n, i), result[..i]);
+            var residual = right[i] - PinnedPrimitives.Dot<double>(lower.Slice(i * n, i), result[..i]);
             result[i] = residual / lower[i * n + i];
         }
     }
@@ -77,7 +75,7 @@ internal static class GaussianProcessFactor
     internal static double LogLikelihood(ReadOnlySpan<double> lower, ReadOnlySpan<double> whitened)
     {
         var n = whitened.Length;
-        var value = -0.5 * (n * Math.Log(2 * Math.PI) + TensorPrimitives.Dot(whitened, whitened));
+        var value = -0.5 * (n * Math.Log(2 * Math.PI) + PinnedPrimitives.Dot(whitened, whitened));
         for (var i = 0; i < n; i++)
         {
             value -= Math.Log(lower[i * n + i]);

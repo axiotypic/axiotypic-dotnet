@@ -126,7 +126,7 @@ internal static class VectorKernels
     {
         if (x.Length >= MinimumLength)
         {
-            TensorPrimitives.FusedMultiplyAdd(x, y, addend, destination);
+            PinnedPrimitives.FusedMultiplyAdd(x, y, addend, destination);
             return;
         }
 

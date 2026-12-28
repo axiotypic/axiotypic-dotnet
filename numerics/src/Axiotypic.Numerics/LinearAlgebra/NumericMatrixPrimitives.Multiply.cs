@@ -3,7 +3,6 @@
 
 using System.Diagnostics;
 using System.Numerics;
-using System.Numerics.Tensors;
 using CommunityToolkit.HighPerformance;
 
 namespace Axiotypic.Numerics.LinearAlgebra;
@@ -24,7 +23,7 @@ public static partial class NumericMatrixPrimitives
             && destination.TryGetSpan(out var destSpan))
         {
             Debug.Assert(thisSpan.Length == otherSpan.Length);
-            TensorPrimitives.Multiply(thisSpan, otherSpan, destSpan);
+            PinnedPrimitives.Multiply(thisSpan, otherSpan, destSpan);
         }
         else
         {
@@ -36,7 +35,7 @@ public static partial class NumericMatrixPrimitives
                 var xRow = x.GetRowSpan(i);
                 var yRow = y.GetRowSpan(i);
                 var destinationRow = destination.GetRowSpan(i);
-                TensorPrimitives.Multiply(xRow, yRow, destinationRow);
+                PinnedPrimitives.Multiply(xRow, yRow, destinationRow);
             }
         }
     }

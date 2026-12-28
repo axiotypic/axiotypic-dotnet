@@ -68,7 +68,7 @@ public static partial class Matrix
                     for (var j = first; j <= last; j++)
                     {
                         var right = ReadVector(matrix, dimension, j, []);
-                        StoreSymmetric(destination, i, j, alpha * TensorPrimitives.Dot(left, right), beta, triangle);
+                        StoreSymmetric(destination, i, j, alpha * PinnedPrimitives.Dot(left, right), beta, triangle);
                     }
                 }
             }
@@ -134,7 +134,7 @@ public static partial class Matrix
                     var last = Math.Min(i, first + PanelWidth - 1);
                     for (var j = first; j <= last; j++)
                     {
-                        var sum = TensorPrimitives.Dot<T>(left, buffer.Slice(j * width, end - start));
+                        var sum = PinnedPrimitives.Dot<T>(left, buffer.Slice(j * width, end - start));
                         if (start > 0)
                         {
                             sum += PartialSum(destination, diagonal, i, j, triangle);

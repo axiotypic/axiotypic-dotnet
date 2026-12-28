@@ -51,7 +51,7 @@ public sealed class ContrastEstimate
             _covariance[i * _values.Length + i] = _errors[i] * _errors[i];
             for (var j = 0; j < i; j++)
             {
-                var value = TensorPrimitives.Dot<double>(factor, factors.AsSpan(j * fit.Rank, fit.Rank));
+                var value = PinnedPrimitives.Dot<double>(factor, factors.AsSpan(j * fit.Rank, fit.Rank));
                 _covariance[i * _values.Length + j] = _covariance[j * _values.Length + i] = value;
             }
         }

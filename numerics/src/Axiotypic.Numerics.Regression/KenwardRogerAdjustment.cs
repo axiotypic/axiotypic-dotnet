@@ -129,13 +129,13 @@ public sealed partial class KenwardRogerInference
             Array.Clear(row);
             for (var c = 0; c < d; c++)
             {
-                TensorPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), correction[r * d + c], row, row);
+                PinnedPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), correction[r * d + c], row, row);
             }
 
             for (var j = 0; j < p; j++)
             {
                 var destination = middle.AsSpan(j * p, p);
-                TensorPrimitives.MultiplyAdd<double>(row, 2 * h[r * p + j], destination, destination);
+                PinnedPrimitives.MultiplyAdd<double>(row, 2 * h[r * p + j], destination, destination);
             }
         }
 
@@ -155,7 +155,7 @@ public sealed partial class KenwardRogerInference
             for (var k = 0; k < p; k++)
             {
                 var destination = factor.AsSpan(i * p, k + 1);
-                TensorPrimitives.MultiplyAdd<double>(lower.AsSpan(k * p, k + 1), root[i * p + k], destination, destination);
+                PinnedPrimitives.MultiplyAdd<double>(lower.AsSpan(k * p, k + 1), root[i * p + k], destination, destination);
             }
         }
 
@@ -192,7 +192,7 @@ public sealed partial class KenwardRogerInference
         for (var j = 0; j < p; j++)
         {
             var destination = matrix.Slice(j * p, p);
-            TensorPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), h[r * p + j], destination, destination);
+            PinnedPrimitives.MultiplyAdd<double>(h.AsSpan(c * p, p), h[r * p + j], destination, destination);
         }
     }
 

@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -12,13 +11,13 @@ public static partial class SeriesPrimitives
     public static Series<T> Sqrt<T>(this IReadOnlySeries<T> x)
         where T : struct, IRootFunctions<T>
     {
-        return Map(x, TensorPrimitives.Sqrt);
+        return Map(x, PinnedPrimitives.Sqrt);
     }
 
     /// <summary>Element-wise cube root.</summary>
     public static Series<T> Cbrt<T>(this IReadOnlySeries<T> x)
         where T : struct, IRootFunctions<T>
     {
-        return Map(x, TensorPrimitives.Cbrt);
+        return Map(x, PinnedPrimitives.Cbrt);
     }
 }

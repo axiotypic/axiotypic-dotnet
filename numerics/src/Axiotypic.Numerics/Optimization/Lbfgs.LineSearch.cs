@@ -1,8 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
-
 namespace Axiotypic.Numerics.Optimization;
 
 public static partial class Lbfgs
@@ -20,7 +18,7 @@ public static partial class Lbfgs
                 return SolverStatus.EvaluationLimit;
             }
 
-            TensorPrimitives.MultiplyAdd(direction, bracket.Step, point, trial);
+            PinnedPrimitives.MultiplyAdd(direction, bracket.Step, point, trial);
             if (trial.SequenceEqual(point))
             {
                 return SolverStatus.Stagnation;
@@ -34,7 +32,7 @@ public static partial class Lbfgs
                 trialValue = objective(trial, trialGradient);
                 evaluations++;
                 trialNorm = Norm(trialGradient);
-                trialSlope = TensorPrimitives.Dot<double>(trialGradient, direction);
+                trialSlope = PinnedPrimitives.Dot<double>(trialGradient, direction);
             }
 
             if (bracket.Advance(trialValue, trialSlope, trialNorm) is { } status)

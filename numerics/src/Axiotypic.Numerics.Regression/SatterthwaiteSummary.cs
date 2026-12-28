@@ -56,19 +56,19 @@ internal sealed class SatterthwaiteSummary
             q[i] = sum / root[i * Rank + i];
         }
 
-        TensorPrimitives.Divide<double>(q, TensorPrimitives.Norm<double>(q), q);
+        PinnedPrimitives.Divide<double>(q, PinnedPrimitives.Norm<double>(q), q);
         var gradient = new double[scales.Length];
         gradient[^1] = 1;
         for (var k = 0; k < scales.Length - 1; k++)
         {
             for (var i = 0; i < Rank; i++)
             {
-                gradient[k] += q[i] * TensorPrimitives.Dot<double>(q, products.Slice((k * Rank + i) * Rank, Rank));
+                gradient[k] += q[i] * PinnedPrimitives.Dot<double>(q, products.Slice((k * Rank + i) * Rank, Rank));
             }
         }
 
-        TensorPrimitives.Divide<double>(gradient, scales, gradient);
-        var relativeVariance = TensorPrimitives.Dot<double>(gradient, _factor.Solve(gradient));
+        PinnedPrimitives.Divide<double>(gradient, scales, gradient);
+        var relativeVariance = PinnedPrimitives.Dot<double>(gradient, _factor.Solve(gradient));
         if (!(relativeVariance > 0) || !double.IsFinite(relativeVariance))
         {
             throw new InvalidOperationException("The contrast variance uncertainty is not estimable.");
@@ -97,7 +97,7 @@ internal sealed class SatterthwaiteSummary
         // parts per million. Below two the fallback is discontinuous.
         if (TensorPrimitives.Max(degrees) - min <= 1e-4 * min)
         {
-            return TensorPrimitives.Sum(degrees) / degrees.Length;
+            return PinnedPrimitives.Sum(degrees) / degrees.Length;
         }
 
         if (min <= 2)

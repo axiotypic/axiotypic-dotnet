@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -50,13 +49,13 @@ internal static class TensorColumns
     public static void StandardDeviation(ReadOnlySpan<double> values, int step, Span<double> destination)
     {
         Variance(values, step, destination);
-        TensorPrimitives.Sqrt(destination, destination);
+        PinnedPrimitives.Sqrt(destination, destination);
     }
 
     public static void PopulationStandardDeviation(ReadOnlySpan<double> values, int step, Span<double> destination)
     {
         PopulationVariance(values, step, destination);
-        TensorPrimitives.Sqrt(destination, destination);
+        PinnedPrimitives.Sqrt(destination, destination);
     }
 
     private static int GetLength(ReadOnlySpan<double> values, int step, ReadOnlySpan<double> destination) =>

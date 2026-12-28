@@ -44,21 +44,21 @@ internal static class TrigonometricKernels
     /// </summary>
     public static void Sin<T>(ReadOnlySpan<T> x, Span<T> destination)
         where T : struct, ITrigonometricFunctions<T> =>
-        Evaluate(x, destination, TensorPrimitives.Sin);
+        Evaluate(x, destination, PinnedPrimitives.Sin);
 
     /// <summary>
     /// Writes the cosine of each value. The destination may be the input, but must not overlap it in any other way.
     /// </summary>
     public static void Cos<T>(ReadOnlySpan<T> x, Span<T> destination)
         where T : struct, ITrigonometricFunctions<T> =>
-        Evaluate(x, destination, TensorPrimitives.Cos);
+        Evaluate(x, destination, PinnedPrimitives.Cos);
 
     /// <summary>
     /// Writes the tangent of each value. The destination may be the input, but must not overlap it in any other way.
     /// </summary>
     public static void Tan<T>(ReadOnlySpan<T> x, Span<T> destination)
         where T : struct, ITrigonometricFunctions<T> =>
-        Evaluate(x, destination, TensorPrimitives.Tan);
+        Evaluate(x, destination, PinnedPrimitives.Tan);
 
     private static void Evaluate<T>(
         ReadOnlySpan<T> x, Span<T> destination, Action<ReadOnlySpan<T>, Span<T>> kernel)

@@ -213,7 +213,7 @@ public static class NaNumberPrimitives
             return NaInt<T>.Na;
         }
 
-        var sum = TensorPrimitives.Sum(values);
+        var sum = PinnedPrimitives.Sum(values);
 
         return sum == NaInt<T>.Sentinel
             ? throw new OverflowException(

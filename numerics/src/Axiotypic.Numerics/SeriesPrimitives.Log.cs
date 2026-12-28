@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -12,20 +11,20 @@ public static partial class SeriesPrimitives
     public static Series<T> Log<T>(this IReadOnlySeries<T> x)
         where T : struct, ILogarithmicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Log);
+        return Map(x, PinnedPrimitives.Log);
     }
 
     /// <summary>Element-wise base-2 log.</summary>
     public static Series<T> Log2<T>(this IReadOnlySeries<T> x)
         where T : struct, ILogarithmicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Log2);
+        return Map(x, PinnedPrimitives.Log2);
     }
 
     /// <summary>Element-wise base-10 log.</summary>
     public static Series<T> Log10<T>(this IReadOnlySeries<T> x)
         where T : struct, ILogarithmicFunctions<T>
     {
-        return Map(x, TensorPrimitives.Log10);
+        return Map(x, PinnedPrimitives.Log10);
     }
 }
