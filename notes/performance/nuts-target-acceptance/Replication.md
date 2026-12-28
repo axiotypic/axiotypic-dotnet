@@ -173,7 +173,7 @@ calculations. Shared machine load makes timings noisy. Floating-point or sampler
   indicate an unavailable reference, no eligible pair or no replication across datasets.
 
 [issue]: https://github.com/axiotypic/axiotypic-dotnet/issues/703
-[checks]: ../../../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
+[checks]: ../../../bayesian/Convergence.md
 [comparison]: ../../../docs/bayesian-nuts/Comparison.md
 [calibration]: https://github.com/axiotypic/axiotypic-dotnet/issues/874
 [replay]: https://github.com/axiotypic/axiotypic-dotnet/pull/883

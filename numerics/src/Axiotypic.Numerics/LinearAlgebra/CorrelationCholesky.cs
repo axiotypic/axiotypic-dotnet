@@ -36,7 +36,8 @@ public static class CorrelationCholesky
     /// and must not overlap the coordinates.</param>
     /// <exception cref="NumericsArgumentException">The shapes do not match, a coordinate is not finite, or the
     /// destination overlaps itself or the coordinates.</exception>
-    /// <exception cref="ArithmeticException">A diagonal entry is too close to zero for double precision.</exception>
+    /// <exception cref="ArithmeticException">A diagonal entry is smaller than the smallest positive normal
+    /// <see cref="double"/>.</exception>
     /// <remarks>An exception leaves the destination unchanged.</remarks>
     public static void Constrain(ReadOnlySpan<double> t, TensorSpan<double> lower)
     {
@@ -62,7 +63,8 @@ public static class CorrelationCholesky
     /// <exception cref="NumericsArgumentException">The shapes do not match, the matrix is not the factor of a correlation
     /// matrix, or the destination overlaps it.</exception>
     /// <remarks>
-    /// A row can miss unit length by 1e-12, or by q × 2⁻⁵¹ if that is larger, which allows for rounding. An exception
+    /// A row can miss unit length by 1e-12, or by q × 2⁻⁵¹ if that is larger, which allows for rounding. This method
+    /// accepts positive subnormal diagonal entries even though <see cref="Constrain"/> rejects them. An exception
     /// leaves the destination unchanged.
     /// </remarks>
     public static void Unconstrain(ReadOnlyTensorSpan<double> lower, Span<double> t)

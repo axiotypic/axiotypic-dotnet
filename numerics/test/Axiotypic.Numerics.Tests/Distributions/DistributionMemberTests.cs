@@ -23,12 +23,7 @@ public sealed class DistributionMemberTests
 
                 if (density is > 1e-300 and < 1e300)
                 {
-                    // The log density of a gamma distribution corrects for the rounding of the rate times the value. The
-                    // density does not, and a large shape magnifies it.
-                    var rounding = distribution is GammaDistribution gamma
-                        ? DoubleConstants.MachineEpsilon * Math.Abs((gamma.Rate * x) - gamma.Shape)
-                        : 0.0;
-                    var tolerance = (1e-13 * Math.Max(Math.Abs(logDensity), 1.0)) + rounding;
+                    var tolerance = 1e-13 * Math.Max(Math.Abs(logDensity), 1.0);
                     Assert.True(
                         Math.Abs(logDensity - Math.Log(density)) <= tolerance,
                         $"{name} at {x:R}: {logDensity:R} is not the logarithm of {density:R}.");
@@ -122,6 +117,20 @@ public sealed class DistributionMemberTests
         AssertRelative(0.8185946141203637, normal.ProbabilityBetween(-1, 2));
         AssertRelative(0.03943187216207404, normal.ProbabilityBetween(0.1, 0.2), 1e-14);
         AssertRelative(4.000000000000001e-21, new ExponentialDistribution(0.2).ProbabilityBetween(1e-20, 3e-20));
+    }
+
+    [Fact]
+    public void ProbabilityBetween_ExponentialRetainsNarrowIntervalsInEitherTail()
+    {
+        var exponential = new ExponentialDistribution(2);
+
+        // The density changes by less than 4e-14 across each interval.
+        foreach (var lower in new[] { 0.25, 1.0, 100.0 })
+        {
+            var upper = Math.BitIncrement(lower);
+            var expected = 2.0 * Math.Exp(-2.0 * lower) * (upper - lower);
+            AssertRelative(expected, exponential.ProbabilityBetween(lower, upper), 4e-14);
+        }
     }
 
     [Fact]

@@ -36,9 +36,8 @@ the columns $x$ and $y$ with
 
 $$ c\, (x - t\, y) \quad \text{and} \quad c\, (y + t\, x) , \qquad c = \frac{1}{\sqrt{1 + t^2}} . $$ {#eq-svd-rotation}
 
-Two values of $t$ make a right angle, and the method uses the smaller. Let $x$ be the shorter of the two columns and
-$\rho$ its length divided by that of $y$. Let $r$ be the cosine of the angle between the columns, which the code calls
-their correlation:
+The method chooses the solution with $\lvert t \rvert \le 1$. Let $x$ be the shorter column and $\rho$ its length
+divided by that of $y$. Let $r$ be the cosine of the angle between the columns, which the code calls their correlation:
 
 $$ r = \frac{x^\top y}{\lVert x \rVert_2\, \lVert y \rVert_2} . $$ {#eq-svd-correlation}
 
@@ -87,11 +86,11 @@ angles would do, so this needs no source.
 The code counts $\sigma_i$ as zero if $\sigma_i \le \tau \sigma_1$. The caller can choose $\tau$. The default is
 $2^{-52} \max(m, n)$, as in NumPy's
 [`matrix_rank`](https://numpy.org/doc/stable/reference/generated/numpy.linalg.matrix_rank.html). Let $\Sigma^+$ hold
-$1 / \sigma_i$ for the values that are left, and zeros elsewhere. The *pseudoinverse* of $A$ is
+$1 / \sigma_i$ for the values that are left, and zeros elsewhere. The *pseudoinverse* of the retained matrix is
 
 $$ A^+ = V \Sigma^+ U^\top , $$ {#eq-svd-pseudoinverse}
 
-and $A^+ b$ is the shortest of the vectors $x$ that make $\lVert b - A x \rVert_2$ smallest
+and $A^+ b$ is the shortest least-squares solution for that matrix
 [@golub1970, sections 2.1 and 2.3]. @golub1970 also leave it to the user to say which singular values are zero.
 [The page on least squares](least-squares.qmd) describes this solution.
 
@@ -120,7 +119,7 @@ and $A^+ b$ is the shortest of the vectors $x$ that make $\lVert b - A x \rVert_
 - **The bound has limits.** It assumes that no column is a linear combination of the others. It uses the largest
   condition number that occurs during the sweeps. That hardly grew in tests, but the theory is incomplete
   [@demmel1992, section 1]. The bound does not cover the rounds with blocks, which we test instead.
-- **Dependent columns give small values, not zeros.** Use the rank, and not a comparison with zero.
+- **Dependent columns can give small positive values.** Use the numerical rank to decide which directions to keep.
 - **The rank depends on units.** Multiplying a column by a constant changes the singular values. With the default
   $\tau$, a column in much larger units can hide another one.
 - **The factors are not unique.** Other software can return a column of $U$ and the matching column of $V$ with the

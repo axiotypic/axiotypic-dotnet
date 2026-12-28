@@ -11,7 +11,13 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 /// LU factorization with partial row pivoting. The rows of the input in <see cref="RowPermutation"/>
 /// order equal L times U. The factorization owns its storage.
 /// </summary>
-/// <remarks>See <see href="https://doi.org/10.1002/wics.164">Higham (2011)</see>.</remarks>
+/// <remarks>
+/// <para>
+/// <see cref="Solve(ReadOnlySpan{double})"/> and <see cref="SolveMany"/> keep a separate binary exponent for each
+/// component when needed during the two triangular solves. The final entries must fit in a <see cref="double"/>.
+/// </para>
+/// <para>See <see href="https://doi.org/10.1002/wics.164">Higham (2011)</see>.</para>
+/// </remarks>
 public sealed class LuFactorization
 {
     // The number of columns to factor before their products are subtracted from the rest of the matrix, and the fewest
@@ -203,8 +209,8 @@ public sealed class LuFactorization
     /// </para>
     /// <para>
     /// A large result does not show that a solution is accurate. The method tries a few directions, and can miss one in
-    /// which the matrix is nearly singular. It is not below the true value, except by rounding, and is seldom more than
-    /// three times as large. A solution can also be inaccurate for a matrix that is far from singular, if entries of U
+    /// which the matrix is nearly singular. In exact arithmetic the result is an upper bound on the true value. In
+    /// practice it is seldom more than three times as large. A solution can also be inaccurate if entries of U
     /// are much larger than those of the matrix.
     /// </para>
     /// <para>
@@ -212,8 +218,8 @@ public sealed class LuFactorization
     /// value and an accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
     /// </para>
     /// <para>
-    /// The result is zero if a pivot is zero, or if the condition number exceeds the range of double precision. If ‖A‖₁
-    /// is below 1e-270, it can also be zero for a condition number above 1e250.
+    /// The result is zero if a pivot is zero or the estimated condition number exceeds the range of double precision.
+    /// If ‖A‖₁ is below 1e-270, it can also be zero for a condition number above 1e250.
     /// </para>
     /// <para>The method takes as long as several solves with one right-hand side, and does not keep the result.</para>
     /// <para>
@@ -259,8 +265,7 @@ public sealed class LuFactorization
             }
 
             var factors = new ReadOnlyTensorSpan<double>(_packed, [RowCount, ColumnCount]);
-            Triangular.Substitute(factors, work, Triangle.Lower, unitDiagonal: true);
-            Triangular.Substitute(factors, work, Triangle.Upper);
+            Triangular.SolveFactored(factors, work, unitLower: true);
             work.CopyTo(destination);
         }
         finally

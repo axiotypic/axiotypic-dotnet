@@ -12,8 +12,8 @@ namespace Axiotypic.Numerics.Distributions;
 /// and shared between threads.
 /// </summary>
 /// <remarks>
-/// Each tail is calculated directly, so a small probability keeps its precision. Use <see cref="UpperProbability"/>
-/// and not 1 - <see cref="CumulativeProbability"/>, which loses it.
+/// Use <see cref="UpperProbability"/> for the upper tail. Subtracting <see cref="CumulativeProbability"/> from 1
+/// loses precision when the tail is small.
 /// </remarks>
 public abstract class DiscreteDistribution
 {
@@ -44,10 +44,12 @@ public abstract class DiscreteDistribution
 
     /// <summary>Draws one count.</summary>
     /// <remarks>The source belongs to the caller. Reusing it continues the stream across distributions.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="OverflowException">The count is more than <see cref="int.MaxValue"/>.</exception>
     public abstract int Sample(IRandomSource rng);
 
     /// <summary>Draws the same counts as <paramref name="count"/> calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The number of draws is negative.</exception>
     /// <exception cref="OverflowException">A count is more than <see cref="int.MaxValue"/>.</exception>
     public int[] Sample(int count, IRandomSource rng)
@@ -60,6 +62,8 @@ public abstract class DiscreteDistribution
     }
 
     /// <summary>Fills a span with the same counts as repeated calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <remarks>If a draw throws, earlier counts remain in the destination.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="OverflowException">A count is more than <see cref="int.MaxValue"/>.</exception>
     public void Sample(Span<int> destination, IRandomSource rng)
     {
@@ -73,6 +77,8 @@ public abstract class DiscreteDistribution
     /// <summary>
     /// Fills a tensor in row-major order with the same counts as repeated calls to <see cref="Sample(IRandomSource)"/>.
     /// </summary>
+    /// <remarks>If a draw throws, earlier counts remain in the destination.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="NumericsArgumentException">Multiple elements share a destination.</exception>
     /// <exception cref="OverflowException">A count is more than <see cref="int.MaxValue"/>.</exception>
     [OverloadResolutionPriority(-1)]
@@ -112,8 +118,8 @@ public abstract class DiscreteDistribution
     }
 
     /// <summary>
-    /// Gets the probability of more than <paramref name="k"/>, which leaves out <paramref name="k"/> itself. For the
-    /// probability of at least <paramref name="k"/>, pass <paramref name="k"/> - 1.
+    /// Gets the probability of a count greater than <paramref name="k"/>. For a positive count, pass
+    /// <paramref name="k"/> - 1 to include <paramref name="k"/> itself.
     /// </summary>
     public double UpperProbability(int k)
     {

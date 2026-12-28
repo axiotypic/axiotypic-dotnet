@@ -20,6 +20,7 @@ Axiotypic.Plot.BandInterval.Level.get -> double
 Axiotypic.Plot.BarLayout
 Axiotypic.Plot.BarLayout.Grouped = 1 -> Axiotypic.Plot.BarLayout
 Axiotypic.Plot.BarLayout.Overlay = 0 -> Axiotypic.Plot.BarLayout
+Axiotypic.Plot.BarLayout.Stacked = 2 -> Axiotypic.Plot.BarLayout
 Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.Layout() -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Plot.PlotLayout!

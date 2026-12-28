@@ -6,8 +6,7 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Numerics.Distributions;
 
 /// <summary>
-/// The Poisson distribution, which the number of events in a fixed time follows when they happen independently and at a
-/// constant average rate.
+/// The distribution of the number of events in a fixed time when they occur independently at a constant average rate.
 /// </summary>
 public sealed class PoissonDistribution : DiscreteDistribution
 {

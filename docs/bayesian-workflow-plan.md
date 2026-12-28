@@ -337,7 +337,7 @@ restricted fields and distinguishes planned analyses, exploratory changes and in
 [save]: ../bayesian/src/Axiotypic.Bayesian/PointwiseLogLikelihood.Saved.cs
 [learning]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
 [forecasting]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
-[heldout]: ../bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[heldout]: ../bayesian/Held-out-data.md#score-an-entire-new-group
 [scores]: ../bayesian/src/Axiotypic.Bayesian/PredictiveScore.cs
 [sampling]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
 [repeats]: statistical-replication-plan.md#test-only-monte-carlo-error-estimates
@@ -346,7 +346,7 @@ restricted fields and distinguishes planned analyses, exploratory changes and in
 [tutoring]: causal-modeling.md#check-the-calculation-with-existing-libraries
 [streams]: ../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreamRange.cs
 [registry]: ../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs
-[groups]: ../bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
+[groups]: ../bayesian/Groups.md#which-group-does-the-rate-describe
 [owners]: statistical-replication.md#3-public-api-and-package-boundaries
 [files]: saved-files.md#the-fields-of-an-analysis-plan
 [tiers]: ../CONTRIBUTING.md#run-the-fast-tests-while-you-work

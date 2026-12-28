@@ -321,8 +321,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   dimension from the group's ordered keys. A scalar prior on a vector means a separate variate per coordinate. The core
   checks vector priors against the dimension. For a learned Gaussian scale use `Normal(0., scale)`.
 - These functions take any `RealDistribution`, including a
-  [custom distribution](../bayesian/src/Axiotypic.Bayesian/README.md#define-a-distribution). The model chooses the
-  [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values the distribution allows.
+  [custom distribution](../bayesian/Custom-models.md#define-a-distribution). The model chooses the
+  [coordinate](../bayesian/Priors.md#choose-a-prior) from the values the distribution allows.
   Each input has one value for all elements or one for each.
 - An operator takes a float on either side of an expression, as in `1. - rate`. A function such as `observeGaussian`
   needs an expression, so pass `Expr.FromDouble 1.`.
@@ -338,18 +338,18 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   After `open type` of `SeriesFormula`, write `new Binomial(p)` and `new Poisson(rate)`, because that type has a
   `Binomial` and a `Poisson` too.
 - `observeSuccesses` takes any `SuccessDistribution`: a `Binomial` whose probability is [any
-  expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability), or a `BetaBinomial` for
-  [counts that vary more](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
+  expression](../bayesian/Likelihoods.md#fit-counts-with-any-probability), or a `BetaBinomial` for
+  [counts that vary more](../bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial).
 - `observeCounts` takes a `Poisson` or `NegativeBinomial` for counts with no known upper limit. Both also work with
-  `observeCountRanges` for [exact counts and inclusive ranges](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-reported-as-ranges).
+  `observeCountRanges` for [exact counts and inclusive ranges](../bayesian/Likelihoods.md#fit-counts-reported-as-ranges).
 - `observeCategories` takes [totals that are divided among
-  categories](../bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories). `dirichletMultinomial`
+  categories](../bayesian/Likelihoods.md#divide-a-total-among-categories). `dirichletMultinomial`
   makes its distribution from one shape per category. The array can hold arithmetic, such as `0.3 * size`.
 - `deterministic` registers a quantity with the posterior and returns the expression. `observeValues`
   snapshots the array at step creation and delegates to `Model.Observe`. It takes any `RealDistribution`. The core
-  refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).
+  refuses a value that the [distribution cannot give](../bayesian/Likelihoods.md#fit-continuous-data).
   `observeNumeric` does the same for an array of [another number
-  type](../bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types).
+  type](../bayesian/Likelihoods.md#pass-other-number-types).
 - `observeMultivariateNormal` takes a matrix with one joint likelihood per row. Use `nan` for missing measurements.
   `outcomeMultivariateNormal` takes a row count and predicts complete rows.
 - `observeLogLikelihoods` takes one log probability or log density per observation, including all constants.
@@ -457,7 +457,7 @@ Apply filtering and resampling to every row input together.
 
 ### Prediction and persistence
 
-[Saved draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) include the ordered group keys, how
+[Saved draws](../bayesian/Saved-draws.md) include the ordered group keys, how
 to compare them, the design schema and the named dimensions. They leave out the training row codes and the F# closure.
 Given new rows, the caller must supply the prediction calculation or reuse application code that constructs it. A model
 built again by that code accepts reloaded draws if its parameters, designs and groups match the file. A saved design
@@ -467,7 +467,7 @@ alone cannot reconstruct arbitrary F# computations.
    in a different order. Use the same posterior draw for `beta` and both sets of school deviations.
 2. The mapping rejects unknown keys by default. A declared but unused level already has a coordinate. For a genuinely new
    school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups` via `Step.ofFunc`.
-   [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups) reuses the
+   [Seeded prediction](../bayesian/Groups.md#predict-for-previously-unseen-groups) reuses the
    same pair of deviations for each distinct new key and joint draw, using that draw's scales and correlation factor.
 3. For binomial rows, `PredictMean` gives the probability per trial and `PredictExpectedResponse` gives the
    expected number of successes. `Simulate` draws counts. Learning from new counts requires an update or refit.

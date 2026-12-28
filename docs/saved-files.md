@@ -944,7 +944,7 @@ these fields:
 | `kind` | `prior`, `posterior`, `updated`, `resampled` or `imported` |
 | `chains`, `draws` | The number of chains, and the number of draws in each |
 | `seed` | The seed of the first draws. A later step uses the same seed with its own update number, unless the caller gives another. |
-| `randomStreams` | `philox4x64-10-v1`, the [scheme](../bayesian/src/Axiotypic.Bayesian/README.md#random-streams) that turns a seed into random numbers |
+| `randomStreams` | `philox4x64-10-v1`, the [scheme](../bayesian/Sampling.md#random-streams) that turns a seed into random numbers |
 | `moveCount` | How often each draw has moved, over all updates |
 | `schemas` | Optional. Each item is an `axiotypic.design-schema`, and holds either columns or one set of groups. |
 | `dimensions` | Optional. The named dimensions of the parameters and variables. |
@@ -1072,7 +1072,7 @@ saved either, because it does not change the draws. After a reload, `MaxDegreeOf
 
 | Field | Content |
 | --- | --- |
-| `format` and `version` | `netmc` and 1. [Import a fit from NetMC](../bayesian/src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc) describes this format. |
+| `format` and `version` | `netmc` and 1. [Import a fit from NetMC](../bayesian/Move-from-NetMC.md#import-a-fit-from-netmc) describes this format. |
 | `updates` | The number of updates before the import. The next one has the number after it. |
 | `moves` | How often the last of those updates moved each draw, or 0. Above 0, each chain selected from its own draws, so R-hat can compare the chains. |
 | `originalDraws` | The number of draws of the original run in each chain. `draws` can be a multiple of it, because an update can make several draws from each one. |
@@ -1147,7 +1147,7 @@ likelihood above 0 for the kind `probability`.
 - **The draws before an update.** The file holds only the updated draws. `OriginalFit` is null after a reload, and `Sampler`
   still gives the settings and transitions of the original run.
 - **The model.** The priors, the likelihood and the data are not saved. See
-  [Save and reload draws](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws) for what works without them.
+  [Save and reload draws](../bayesian/Saved-draws.md) for what works without them.
 - **The responses.** LOO and WAIC work after a reload only if the caller added `logLikelihoods`. Otherwise they fail with
   `TrainingDataRequired`. A comparison of two models checks that they have the same responses, so it always fails that
   way for a reloaded score.

@@ -1,6 +1,6 @@
 # Row block benchmarks
 
-A compiled model evaluates a long likelihood [a block of rows at a time](../src/Axiotypic.Bayesian/README.md#execution-and-validation).
+A compiled model evaluates a long likelihood [a block of rows at a time](../Custom-models.md#execution-and-validation).
 These benchmarks compare that with whole vectors, where each operation runs over every row before the next one starts.
 
 The figures are from 24 December 2026 on a shared virtual machine (four processors of an Intel Xeon at 2.3 GHz with
