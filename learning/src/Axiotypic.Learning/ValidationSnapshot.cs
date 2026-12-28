@@ -16,7 +16,7 @@ public sealed class ValidationSnapshot
 
     /// <summary>Gets the number of folds to score, excluding refits.</summary>
     /// <remarks>CrossValidate counts one split. SelectBest counts that split once per candidate.
-    /// EvaluateSelection counts only outer folds.</remarks>
+    /// EvaluateSelection counts only outer folds. Repeated runs include all repetitions.</remarks>
     public long FoldCount { get; }
 
     /// <summary>Gets the number of those folds that finished prediction and all requested fold scores.</summary>
@@ -26,6 +26,6 @@ public sealed class ValidationSnapshot
     public int CandidateCount { get; }
 
     /// <summary>Gets one entry for SelectBest, one per outer fold in fold order for EvaluateSelection,
-    /// or an empty list for CrossValidate.</summary>
+    /// or an empty list for CrossValidate. Repeated nested searches follow outer repetition then split order.</summary>
     public IReadOnlyList<ValidationSearchProgress> Searches { get; }
 }

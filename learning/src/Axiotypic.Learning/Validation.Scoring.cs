@@ -116,9 +116,9 @@ public static partial class Validation
 
         internal FoldTiming[]? Timings { get; } = scores.IncludeTimings ? new FoldTiming[folds] : null;
 
-        internal FoldMeasurements? StartFold(int fold, ValidationProgress? refit) =>
+        internal FoldMeasurements? StartFold(int fold, ValidationProgress? refit, int? search = null) =>
             Timings is null && _training is null && refit is null
-                ? null : new FoldMeasurements(this, fold, _training is not null, refit);
+                ? null : new FoldMeasurements(this, fold, _training is not null, refit, search ?? fold);
 
         internal double Measure(double[] targets, double[] predictions, double[]? weights, int? fold, bool training,
             CancellationToken cancellationToken)
@@ -167,7 +167,7 @@ public static partial class Validation
     }
 
     // Stop both clocks before any optional training predictions or scores. A nested outer fold times its refit only.
-    private sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit)
+    private sealed class FoldMeasurements(ScoreRun run, int fold, bool includeTraining, ValidationProgress? refit, int search)
     {
         private long _start;
         private long _fitted;
@@ -178,7 +178,7 @@ public static partial class Validation
 
         internal void StartFit()
         {
-            refit?.StartRefit(fold);
+            refit?.StartRefit(search);
             if (run.Timings is not null)
             {
                 _start = Stopwatch.GetTimestamp();
@@ -187,7 +187,7 @@ public static partial class Validation
 
         internal void StartPrediction()
         {
-            refit?.CompleteRefit(fold);
+            refit?.CompleteRefit(search);
             if (run.Timings is not null)
             {
                 _fitted = Stopwatch.GetTimestamp();
