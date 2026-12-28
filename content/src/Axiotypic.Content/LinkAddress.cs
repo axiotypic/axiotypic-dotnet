@@ -29,6 +29,26 @@ internal static class LinkAddress
         return path.Length is 0 || path.EndsWith('/', StringComparison.Ordinal) ? path + name : $"{path}/{name}";
     }
 
+    /// <summary>
+    /// The <c>file</c> address of a saved file, or <see langword="null"/> if it is not on a drive of this computer. On Windows, a
+    /// link to another computer can make this one sign in there.
+    /// </summary>
+    /// <param name="path">The full path, as it is. A percent sign in it is part of a name.</param>
+    /// <param name="isWindows">Whether the path has the form that Windows uses.</param>
+    public static string? OfSavedFile(string path, bool isWindows)
+    {
+        if (!isWindows)
+        {
+            return "file://" + EncodeNames(path, '/');
+        }
+
+        return path.Length > 2 && char.IsAsciiLetter(path[0]) && path[1] is ':' && path[2] is '\\'
+            ? $"file:///{path[..2]}{EncodeNames(path[2..], '\\')}"
+            : null;
+    }
+
+    private static string EncodeNames(string path, char separator) => string.Join('/', path.Split(separator).Select(Uri.EscapeDataString));
+
     private static string Encode(string text, SearchValues<char> allowed)
     {
         if (!text.AsSpan().ContainsAnyExcept(allowed) && !text.Contains('%', StringComparison.Ordinal))

@@ -180,6 +180,24 @@ let ``The settings of a terminal give styles and a width`` () =
     Assert.Equal(Nullable(), (TerminalSettings.For output).Width)
 
 [<Fact>]
+let ``The example of a directory for figures in the README compiles as it is there`` () =
+    let directory = Directory.CreateTempSubdirectory "axiotypic-content-"
+    let figures = Path.Combine(directory.FullName, "figures")
+    use output = new StringWriter(NewLine = "\n")
+    let figure = ImageBlock("Points rise.", ImageSource.Svg(fun output -> output.Write "<svg/>"B), Title = "Dose")
+
+    try
+        do
+            use page = new ConsoleContentWriter(output, Files = SavedFiles.Always, FileDirectory = figures)
+            page.Write figure
+
+        let path = Path.Combine(figures, "dose.html")
+        Assert.Equal<string>([| "Dose"; "Points rise."; path; "" |], lines (output.ToString()))
+        Assert.Contains("<h1>Dose</h1>", File.ReadAllText path)
+    finally
+        directory.Delete true
+
+[<Fact>]
 let ``The examples of Markdown and HTML in the README compile as they are there`` () =
     let directory = Directory.CreateTempSubdirectory "axiotypic-content-"
     let path name = Path.Combine(directory.FullName, name)

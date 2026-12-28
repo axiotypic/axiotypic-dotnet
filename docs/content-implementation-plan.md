@@ -215,8 +215,8 @@ public sealed record HtmlPage(string Title)
 public sealed class ConsoleContentWriter : ContentWriter
 {
     public TerminalSettings Terminal { get; init; } // from the output, unless the caller sets it
-    public SavedFiles Files { get; init; }
-    public string? FileDirectory { get; init; }
+    public SavedFiles Files { get; init; } // AtTerminal
+    public string? FileDirectory { get; init; } // null for a temporary directory
 }
 
 public sealed record TerminalSettings
@@ -232,10 +232,13 @@ public enum SavedFiles { AtTerminal, Always, Never }
 ```
 
 `TerminalSettings` is separate so that CommandLine can read it from the real output and give it to a writer that writes
-to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take. `For`
-gives one less than the terminal has, because some terminals move to the next line as soon as a line is full. `Encoding`
-can be `null`, so that a caller who sets only a width still has each character replaced that the output lacks. Stage 4
-adds `SavedFiles`, `Files` and `FileDirectory`.
+to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take.
+`For` gives one less than the terminal has, because some terminals move to the next line as soon as a line is full.
+`Encoding` can be `null`, so that a caller who sets only a width still has each character replaced that the output
+lacks.
+
+`Files` says when to save a figure and `FileDirectory` says where. For `AtTerminal`, settings with a width or escape
+sequences are a terminal. So a tool that writes to memory with the settings of the real output still saves its figures.
 
 ## Stage 1. Print a value
 
@@ -378,7 +381,7 @@ comparison that leaves a sample test is named beside the library test that now m
 - At a terminal, save a figure as an HTML page, with its description and the tables behind it. Use one temporary
   directory for each writer, and make it only when the first file needs it. Follow
   [the rules for saved files](content-plan.md#5-save-what-a-terminal-cannot-show), including the ones for a failure.
-- Show the full path as the text of the link.
+- Show the full path as the text of the link, on one line.
 
 ### A check by hand
 
