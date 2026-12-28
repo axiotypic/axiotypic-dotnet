@@ -33,6 +33,11 @@ use the GPL. The scripts run them, and this directory holds none of their code o
 [CategoricalReferenceTests.cs](../CategoricalReferenceTests.cs) verifies the SHA-256 digest over UTF-8 with LF line
 endings. The construction uses no random numbers, exclusions or offsets.
 
+Use `C09-synthetic` for both the input manifest and the expected result. Reserve `C09` for the independently reviewed
+book example. These two identifiers are deliberately incompatible. All eight synthetic cells are legal. The code checks
+one keyed reading per profile, including the denominator, before calling Regression. The recorded Poisson fit uses a
+rank tolerance of 10⁻¹³.
+
 Run the check offline from the repository root with the SDK in `global.json`.
 
 ```shell
@@ -64,6 +69,12 @@ each cell. Sum `4 n z^k / k` for odd powers 1 through 47, truncating each term t
 exact division. The 192 terms lose less than 2e−38 in total. Since `|z| ≤ 0.1`, the omitted tail is at most
 `4 × 234 × 0.1^49 / (49 × 0.99) < 2e−48`.
 
+The test repeats the integer calculation and checks the final decimal before comparing either fit. For each profile,
+divide its fitted severe count by the sum of its two fitted counts. The resulting probability must match the grouped
+fit. Derive the trial counts from the observations, independently of the reference margins. Conditioning removes the log
+masses of the four Poisson totals. For each observed total `N`, add `N log(N) − N − log(N!)` and compare their sum,
+approximately −11.809848422134, to the Poisson log likelihood minus the grouped log likelihood.
+
 Check counts, keys, ranks and degrees of freedom exactly. For fitted values, probabilities, X² and G² allow
 `1e−10 + 1e−8 × |expected|`, which includes conversion to double precision. For G² add 5e−17 for rounding the reference
 to 16 decimal places. Require each fitted margin to satisfy `|error| / max(1, target) ≤ 1e−9`.
@@ -73,6 +84,12 @@ to 16 decimal places. Require each fitted margin to satisfy `|error| / max(1, ta
 The synthetic test makes no claim about the measurements in Christensen,
 [third edition](https://doi.org/10.1007/978-3-031-69038-9) (2025), Example 3.2.4. Keep the book and unapproved readings
 outside the repository.
+
+For `C09`, follow the [source review rules](../../../../docs/numerical-validation.md#where-real-data-comes-from). Record
+the source coordinates, access date, permission and independent reviewer before admitting a file. Use the original
+measurement unit and check the inclusion rules. Rollover and ejection define the four profiles in the order above. Count
+severe as the second severity level. The book check must reconcile a grand total of 820, eight cells and all twelve pair
+margins. A successful run on the fictional occupants cannot complete this review.
 
 1. Confirm permission for the measurements and record the source, version, date, license and checksum. Compare two
    independent readings by cell key against each other and all printed totals. Have another reviewer verify every entry
