@@ -286,7 +286,7 @@ public sealed partial class CompiledModel
             if (step.Node.Process is { Latent: true })
             {
                 var slopes = workspace.Slice(_size + step.Start, step.Node.Length);
-                rounding += Factor(step, workspace)[0] * CurveRounding(step, workspace) * TensorPrimitives.SumOfMagnitudes(slopes);
+                rounding += Factor(step, workspace)[0] * CurveRounding(step, workspace) * PinnedPrimitives.SumOfMagnitudes(slopes);
             }
             else if (step.Node.Process is { } process)
             {
@@ -296,10 +296,10 @@ public sealed partial class CompiledModel
                 var weights = workspace.Slice(step.Start - process.Inputs.Length, process.Inputs.Length).ToArray();
 
                 // Scale before the solve, because the square of a weight can be too large for a double.
-                TensorPrimitives.Multiply(weights, lower[0], weights);
+                PinnedPrimitives.Multiply(weights, lower[0], weights);
                 GaussianProcessFactor.SolveTranspose(lower, weights);
                 rounding += CovarianceRounding *
-                    (ScaledInverseTrace(lower, weights.Length) + TensorPrimitives.SumOfSquares<double>(weights));
+                    (ScaledInverseTrace(lower, weights.Length) + PinnedPrimitives.SumOfSquares(weights));
             }
         }
 
@@ -328,7 +328,7 @@ public sealed partial class CompiledModel
             unit[i] = lower[0];
             GaussianProcessFactor.SolveLower(lower, unit, column);
             unit[i] = 0;
-            trace += TensorPrimitives.SumOfSquares<double>(column);
+            trace += PinnedPrimitives.SumOfSquares(column);
         }
 
         return trace;

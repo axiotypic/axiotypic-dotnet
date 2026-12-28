@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -29,15 +30,15 @@ internal static class VectorKernels
         else if (x.Length == 1)
         {
             // Addition commutes exactly.
-            TensorPrimitives.Add(y, x[0], destination);
+            PinnedPrimitives.Add(y, x[0], destination);
         }
         else if (y.Length == 1)
         {
-            TensorPrimitives.Add(x, y[0], destination);
+            PinnedPrimitives.Add(x, y[0], destination);
         }
         else
         {
-            TensorPrimitives.Add(x, y, destination);
+            PinnedPrimitives.Add(x, y, destination);
         }
     }
 
@@ -54,15 +55,15 @@ internal static class VectorKernels
         }
         else if (x.Length == 1)
         {
-            TensorPrimitives.Subtract(x[0], y, destination);
+            PinnedPrimitives.Subtract(x[0], y, destination);
         }
         else if (y.Length == 1)
         {
-            TensorPrimitives.Subtract(x, y[0], destination);
+            PinnedPrimitives.Subtract(x, y[0], destination);
         }
         else
         {
-            TensorPrimitives.Subtract(x, y, destination);
+            PinnedPrimitives.Subtract(x, y, destination);
         }
     }
 
@@ -80,15 +81,15 @@ internal static class VectorKernels
         else if (x.Length == 1)
         {
             // Multiplication commutes exactly.
-            TensorPrimitives.Multiply(y, x[0], destination);
+            PinnedPrimitives.Multiply(y, x[0], destination);
         }
         else if (y.Length == 1)
         {
-            TensorPrimitives.Multiply(x, y[0], destination);
+            PinnedPrimitives.Multiply(x, y[0], destination);
         }
         else
         {
-            TensorPrimitives.Multiply(x, y, destination);
+            PinnedPrimitives.Multiply(x, y, destination);
         }
     }
 
@@ -105,15 +106,15 @@ internal static class VectorKernels
         }
         else if (x.Length == 1)
         {
-            TensorPrimitives.Divide(x[0], y, destination);
+            PinnedPrimitives.Divide(x[0], y, destination);
         }
         else if (y.Length == 1)
         {
-            TensorPrimitives.Divide(x, y[0], destination);
+            PinnedPrimitives.Divide(x, y[0], destination);
         }
         else
         {
-            TensorPrimitives.Divide(x, y, destination);
+            PinnedPrimitives.Divide(x, y, destination);
         }
     }
 
@@ -170,7 +171,7 @@ internal static class VectorKernels
         }
         else
         {
-            TensorPrimitives.Negate(x, destination);
+            PinnedPrimitives.Negate(x, destination);
         }
     }
 
@@ -236,11 +237,11 @@ internal static class VectorKernels
         else if (factor.Length == 1)
         {
             // MultiplyAdd rounds the product, unlike FusedMultiplyAdd.
-            TensorPrimitives.MultiplyAdd(upstream, factor[0], target, target);
+            PinnedPrimitives.MultiplyAdd(upstream, factor[0], target, target);
         }
         else
         {
-            TensorPrimitives.MultiplyAdd(upstream, factor, target, target);
+            PinnedPrimitives.MultiplyAdd(upstream, factor, target, target);
         }
     }
 
@@ -270,10 +271,10 @@ internal static class VectorKernels
             return;
         }
 
-        TensorPrimitives.Multiply(columns[..rows], vector[0], destination);
+        PinnedPrimitives.Multiply(columns[..rows], vector[0], destination);
         for (var j = 1; j < vector.Length; j++)
         {
-            TensorPrimitives.FusedMultiplyAdd(columns.Slice(j * stride, rows), vector[j], destination, destination);
+            PinnedPrimitives.FusedMultiplyAdd(columns.Slice(j * stride, rows), vector[j], destination, destination);
         }
     }
 

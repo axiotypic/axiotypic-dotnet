@@ -38,7 +38,7 @@ internal static class StackingWeights
         }
 
         var weights = point.Weights;
-        TensorPrimitives.Divide(weights, TensorPrimitives.Sum<double>(weights), weights);
+        PinnedPrimitives.Divide(weights, PinnedPrimitives.Sum(weights), weights);
         return GapOfRelative(relative, weights) <= LargestGap ? weights
             : throw new ArithmeticException("The search for the model weights did not converge.");
     }
@@ -57,13 +57,13 @@ internal static class StackingWeights
         var largest = elpd[0].ToArray();
         foreach (var model in elpd.AsSpan(1))
         {
-            TensorPrimitives.Max(largest, model, largest);
+            PinnedPrimitives.Max(largest, model, largest);
         }
 
         return Array.ConvertAll(elpd, model =>
         {
             var relative = new double[model.Length];
-            TensorPrimitives.Subtract(model, largest, relative);
+            PinnedPrimitives.Subtract(model, largest, relative);
             ExponentialKernels.Exp(relative, relative);
             return relative;
         });
@@ -116,7 +116,7 @@ internal static class StackingWeights
     private static double[] Step(double[] values, double[] step, double length)
     {
         var result = new double[values.Length];
-        TensorPrimitives.MultiplyAdd(step, length, values, result);
+        PinnedPrimitives.MultiplyAdd(step, length, values, result);
         return result;
     }
 
@@ -139,17 +139,17 @@ internal static class StackingWeights
             var mix = new double[units];
             for (var k = 0; k < weights.Length; k++)
             {
-                TensorPrimitives.MultiplyAdd(relative[k], weights[k], mix, mix);
+                PinnedPrimitives.MultiplyAdd(relative[k], weights[k], mix, mix);
             }
 
             _ratios = Array.ConvertAll(relative, model =>
             {
                 var ratios = new double[units];
-                TensorPrimitives.Divide(model, mix, ratios);
+                PinnedPrimitives.Divide(model, mix, ratios);
                 return ratios;
             });
-            Slopes = Array.ConvertAll(_ratios, ratios => TensorPrimitives.Sum<double>(ratios) / units);
-            Average = TensorPrimitives.Dot<double>(weights, multipliers) / weights.Length;
+            Slopes = Array.ConvertAll(_ratios, ratios => PinnedPrimitives.Sum(ratios) / units);
+            Average = PinnedPrimitives.Dot(weights, multipliers) / weights.Length;
         }
 
         internal double[] Weights { get; }
@@ -181,7 +181,7 @@ internal static class StackingWeights
                 for (var b = 0; b <= a; b++)
                 {
                     matrix[a * count + b] = matrix[b * count + a] =
-                        TensorPrimitives.Dot<double>(_ratios[a], _ratios[b]) / _ratios[a].Length;
+                        PinnedPrimitives.Dot(_ratios[a], _ratios[b]) / _ratios[a].Length;
                 }
             }
 
