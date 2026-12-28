@@ -48,7 +48,7 @@ public sealed partial class PointwiseLogLikelihood
             }
         }
 
-        return new PredictiveScore(_target, criterion, scores, logMeans);
+        return new PredictiveScore(_target with { FitId = Source.FitId }, criterion, scores, logMeans);
     }
 
     private int ScoringSize(CancellationToken cancellationToken)

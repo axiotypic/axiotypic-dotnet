@@ -62,6 +62,9 @@ public sealed partial class Posterior : ParameterDraws
     // Null after a reload. A file cannot show that a new model has the same priors and data.
     internal object? DensityId { get; }
 
+    // Keep scores tied to the exact source without retaining the posterior and its draws.
+    internal object FitId { get; } = new();
+
     /// <summary>Gets the sampling settings.</summary>
     public NutsOptions Options => Sampler!.Options;
     /// <summary>Gets the requested private record. Ordinary and reloaded posteriors have none.</summary>

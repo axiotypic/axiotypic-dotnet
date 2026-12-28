@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>A snapshot of one refit's progress. The final report follows score order regardless of event order.</summary>
+/// <summary>A snapshot of one refit's progress. Event order does not change the final report order.</summary>
 public sealed class RefitProgress
 {
     internal RefitProgress(RefitAttempt attempt, RefitStatus status, int completed, int scheduled) =>
@@ -17,6 +17,6 @@ public sealed class RefitProgress
     public RefitStatus Status { get; }
     /// <summary>Gets the number of finished attempts, including failures and interruptions.</summary>
     public int Completed { get; }
-    /// <summary>Gets the number of warned units scheduled before starting.</summary>
+    /// <summary>Gets the number of units scheduled before starting.</summary>
     public int Scheduled { get; }
 }
