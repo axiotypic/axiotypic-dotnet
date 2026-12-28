@@ -452,6 +452,28 @@ public class RedeclaredModelTests
             () => Items().PredictExpectedResponse(loaded.Keep("scale"), Token)).Message, StringComparison.Ordinal);
     }
 
+    // A name in a file can hold a control sequence that clears a terminal, or a line break that adds a line to a log.
+    [Fact]
+    public void AMessageEscapesANameFromTheFile()
+    {
+        var bytes = Save(Fit(Items()));
+        foreach (var (index, declare) in new (int, Func<Model>)[] { (0, () => Items()), (1, OneParameter) })
+        {
+            var load = Change(bytes, (manifest, _) =>
+                manifest["content"]!["parameters"]![index]!["name"] = "x\u001b[2J\r\nadded line");
+            var error = Assert.Throws<ArgumentException>(() => declare().PredictExpectedResponse(load(), Token));
+            Assert.Contains("[2J", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(error.Message, char.IsControl);
+        }
+
+        static Model OneParameter()
+        {
+            var model = new Model();
+            model.Deterministic("double", 2 * model.Parameter("item", new Normal(0, 1), new Dimension("row", 2)));
+            return model;
+        }
+    }
+
     [Fact]
     public void DrawsInMemoryStillNeedTheirOwnModel()
     {

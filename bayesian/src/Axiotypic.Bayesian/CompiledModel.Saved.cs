@@ -39,7 +39,7 @@ public sealed partial class CompiledModel
 
         if (saved.Name != block.Name)
         {
-            throw Mismatch($"The model has the parameter '{block.Name}' where the file has '{saved.Name}'. " +
+            throw Mismatch($"The model has the parameter '{block.Name}' where the file has '{PlanText.Escape(saved.Name)}'. " +
                 "Declare the parameters in the same order.");
         }
 

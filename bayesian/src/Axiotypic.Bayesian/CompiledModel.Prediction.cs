@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Modeling;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 
@@ -383,7 +384,8 @@ public sealed partial class CompiledModel
         {
             if (Parameters.Count < source.KnownParameterCount)
             {
-                throw Mismatch($"The file has the parameter '{source.Parameters[Parameters.Count].Name}', and the model does not.");
+                var extra = PlanText.Escape(source.Parameters[Parameters.Count].Name);
+                throw Mismatch($"The file has the parameter '{extra}', and the model does not.");
             }
 
             CheckSavedOutputs(source, inputs, token);
