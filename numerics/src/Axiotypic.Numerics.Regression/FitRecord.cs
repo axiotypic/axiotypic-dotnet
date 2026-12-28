@@ -71,7 +71,7 @@ public sealed class FitRecord
     /// <summary>Gets the number of restarts after a change of scale.</summary>
     [JsonInclude, JsonRequired]
     public int Rescalings { get; internal set; }
-    /// <summary>Gets the number of restarts from a singular group covariance that was not at a maximum.</summary>
+    /// <summary>Gets the number of restarts from a singular or nearly singular group covariance that was not at a maximum.</summary>
     [JsonInclude, JsonRequired]
     public int InteriorRestarts { get; internal set; }
     /// <summary>Gets the outcome, including a failure propagated from the preliminary fit.</summary>

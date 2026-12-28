@@ -17,6 +17,10 @@ internal sealed class MixedModelSolver
     // TryRescale puts a factor at 1 / (20 * tolerance). At 0.2 or less, that is farther from zero than the tolerance.
     internal const double MaxTolerance = 0.2;
 
+    // Where the search sees only derivatives within the tolerance, a hidden one can be about that divided by the smallest
+    // diagonal of the factor. This allows for a diagonal of 0.01, so only a nearly singular covariance can exceed it.
+    private const double HiddenTolerance = 100;
+
     private readonly RegressionSpec _spec;
     private readonly FitCancellation _cancellation;
     private readonly MixedModelMethod _method;
@@ -165,7 +169,7 @@ internal sealed class MixedModelSolver
             }
 
             var rescaled = TryRescale(point, scales, gradient, tolerance);
-            if (!rescaled && !TryInterior(value, point, scales, gradient, Objective))
+            if (!rescaled && !TryInterior(value, point, scales, gradient, tolerance, Objective))
             {
                 break;
             }
@@ -276,70 +280,126 @@ internal sealed class MixedModelSolver
         return early;
     }
 
-    // A search in the factor L of a group covariance S = L L' can stop at a saddle. If a column of L is zero, so is its
-    // derivative, whatever a change of S would do. At a minimum over all covariances, the derivative of the objective with
-    // respect to S has no negative eigenvalue. If it has one, with eigenvector v, restart from S + t^2 v v'. This moves the
-    // variances and the covariances together, which matters where no variance alone gives a lower value.
-    private bool TryInterior(double value, double[] point, double[] scales, double[] gradient, ObjectiveGradient objective)
+    // A search in the factor L of a group covariance S = L L' can stop where another covariance gives a lower value of the
+    // objective. Let G be its derivative with respect to S. At a minimum over all covariances, G has no negative eigenvalue
+    // and G L = 0. The search sees only the entries of the derivative 2 G L on and below the diagonal, so check two cases:
+    //
+    // - If a column of L is zero, so is its derivative, whatever a change of S would do. If G has a negative eigenvalue, with
+    //   eigenvector v, restart from S + t^2 v v'. This moves the variances and the covariances together, which matters where
+    //   no variance alone gives a lower value.
+    // - The entries of 2 G L above the diagonal can differ from zero, and so can one on it that the bound holds at zero.
+    //   Then a rotation of the columns of L gives a lower value. A step along v can gain too little, because it also adds
+    //   variance. Restart from the factor of (L - 2 t G L)(L - 2 t G L)', which does not raise the rank.
+    private bool TryInterior(double value, double[] point, double[] scales, double[] gradient, double tolerance,
+        ObjectiveGradient objective)
     {
         // Work in local predictor units. A search can change the units of the parameters.
         var units = new double[_design.ParameterCount];
         var factor = new double[units.Length];
-        var boundary = false;
+        var singular = false;
         for (var j = 0; j < units.Length; j++)
         {
             units[j] = scales[j] / _design.ColumnMagnitude(j);
             factor[j] = point[j] / units[j];
-            boundary |= _design.Diagonal(j) == j && factor[j] < MixedDesign.SingularFactor;
+            singular |= _design.Diagonal(j) == j && factor[j] < MixedDesign.SingularFactor;
         }
 
-        if (!boundary)
-        {
-            return false;
-        }
-
-        // The gradient determines the derivative with respect to S only if L is nonsingular, so take it at S + d^2 I with
-        // d = 1e-8. Rotations keep the relative precision of the small columns, so d can be negligible.
         var origin = point.ToArray();
         var nonsingular = factor.ToArray();
-        foreach (var (first, order) in _design.FactorBlocks)
+        if (singular)
         {
-            for (var k = 0; k < order; k++)
+            // The gradient determines the derivative with respect to S only if L is nonsingular, so take it at S + d^2 I with
+            // d = 1e-8. Rotations keep the relative precision of the small columns, so d can be negligible.
+            foreach (var (first, order) in _design.FactorBlocks)
             {
-                var axis = new double[order];
-                axis[k] = 1e-8;
-                MixedDesign.AddOuterProduct(nonsingular.AsSpan(first), axis);
+                for (var k = 0; k < order; k++)
+                {
+                    var axis = new double[order];
+                    axis[k] = 1e-8;
+                    MixedDesign.AddOuterProduct(nonsingular.AsSpan(first), axis);
+                }
+            }
+
+            TensorPrimitives.Multiply<double>(nonsingular, units, point.AsSpan(0, units.Length));
+            if (!double.IsFinite(objective(point, gradient)))
+            {
+                origin.CopyTo(point, 0);
+                return false;
             }
         }
 
-        TensorPrimitives.Multiply<double>(nonsingular, units, point.AsSpan(0, units.Length));
-        if (double.IsFinite(objective(point, gradient)))
+        var derivative = new double[units.Length];
+        TensorPrimitives.Multiply<double>(gradient.AsSpan(0, units.Length), units, derivative);
+        foreach (var (first, order) in _design.FactorBlocks)
         {
-            var derivative = new double[units.Length];
-            TensorPrimitives.Multiply<double>(gradient.AsSpan(0, units.Length), units, derivative);
-            foreach (var (first, order) in _design.FactorBlocks)
+            var slopes = MixedDesign.CovarianceDerivative(nonsingular.AsSpan(first), derivative.AsSpan(first), order);
+            if (slopes.Length == 0)
             {
-                var (slope, direction) = MixedDesign.SteepestVariance(nonsingular.AsSpan(first), derivative.AsSpan(first), order);
+                continue;
+            }
 
+            if (singular)
+            {
                 // For a small t, the objective changes by t^2 times the eigenvalue. Start where that predicts a gain of one,
                 // which suits any units and group sizes, and shrink the step to avoid passing a narrow minimum. A gain below
                 // 1e-6 is negligible for inference.
+                var (slope, direction) = MixedDesign.SmallestEigenvalue(slopes, order);
                 for (var gain = 1.0; gain > 1e-7 && slope < 0; gain *= 0.01)
                 {
                     var moved = factor.ToArray();
                     var step = Math.Sqrt(gain / -slope);
                     MixedDesign.AddOuterProduct(moved.AsSpan(first), [.. direction.Select(v => step * v)]);
-                    TensorPrimitives.Multiply<double>(moved, units, point.AsSpan(0, units.Length));
-                    if (objective(point, gradient) < value - 0.1 * gain)
+                    if (Improves(moved, gain))
                     {
                         return true;
                     }
+                }
+            }
+
+            // A factor of order 1 hides nothing.
+            if (order == 1)
+            {
+                continue;
+            }
+
+            // Compare each row in the units of the search. Its last visible entry is the diagonal.
+            var full = MixedDesign.FactorDerivative(slopes, factor.AsSpan(first), order);
+            var steep = false;
+            for (var (j, diagonal) = (0, first); j < order; j++, diagonal += j + 1)
+            {
+                var largest = Math.Abs(TensorPrimitives.MaxMagnitude<double>(full.AsSpan(j * order, order)));
+                steep |= largest > HiddenTolerance * tolerance * units[diagonal];
+            }
+
+            if (!steep)
+            {
+                continue;
+            }
+
+            // For a small t, the objective falls by t times the sum of squares of 2 G L. Limit the change to the length of L.
+            // Accept a gain below 1e-6 too, because the result would otherwise depend on the order of the columns, but stop
+            // before rounding could decide.
+            var squares = TensorPrimitives.SumOfSquares<double>(full);
+            var length = TensorPrimitives.Norm<double>(factor.AsSpan(first, order * (order + 1) / 2));
+            for (var gain = Math.Min(1, Math.Sqrt(squares) * length); gain > 1e-9; gain *= 0.1)
+            {
+                var moved = factor.ToArray();
+                MixedDesign.Move(moved.AsSpan(first), full, -gain / squares, order);
+                if (Improves(moved, gain))
+                {
+                    return true;
                 }
             }
         }
 
         origin.CopyTo(point, 0);
         return false;
+
+        bool Improves(double[] moved, double gain)
+        {
+            TensorPrimitives.Multiply<double>(moved, units, point.AsSpan(0, units.Length));
+            return objective(point, gradient) < value - 0.1 * gain;
+        }
     }
 
     private double Evaluate(ReadOnlySpan<double> point, Span<double> gradient)

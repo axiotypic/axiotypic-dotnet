@@ -1442,9 +1442,21 @@ solver applies the same check there and searches again in smaller units if the p
 
 A search can also stop at a singular covariance that is not a maximum. A zero column of `L` has a zero derivative, even
 if a larger variance in some direction would improve the fit. So when a scaled diagonal is below `1e-4`, the solver
-takes the derivative of the negative log likelihood with respect to `S`. At a maximum of the likelihood, this matrix has
-no negative eigenvalue. If it has one, the solver adds variance in the direction of its eigenvector. If the likelihood
-improves, it searches again from there. Each of these restarts counts as an iteration.
+takes the derivative `G` of the negative log likelihood with respect to `S`. At a maximum of the likelihood, this matrix
+has no negative eigenvalue. If it has one, the solver adds variance in the direction of its eigenvector. If the
+likelihood improves, it searches again from there.
+
+A search can stop too early for a second reason, often where a correlation is 1 or -1. The derivative with respect to
+all entries of `L` is `2GL`, which is zero at a maximum. The search sees only its lower triangle, because `L` has no
+entries above the diagonal. If the first column of `L` is zero, for example, the likelihood may still improve if the
+other columns rotate into the first row. The result would then depend on the order of the varying columns. So the solver
+also calculates the rest of `2GL`. If an entry exceeds 100 times the tolerance in the scaled coordinates, it moves `L`
+against `2GL` and makes the result triangular again. If the likelihood improves by more than about `1e-10`, it searches
+again from there. The factor of 100 leaves ordinary fits alone. Only a singular or nearly singular `S` can hide a
+derivative that large.
+
+Each of these restarts counts as an iteration. They find a better value near the point where a search stopped. If the
+likelihood has more than one maximum, the result can still depend on the order of the columns.
 
 Rounding error in the likelihood can hide its last improvements and stop the line search. The
 solver then continues from the same point and
