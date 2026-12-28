@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Runtime.CompilerServices;
+using Axiotypic.Content;
 
 namespace Axiotypic.Causal;
 
@@ -10,7 +11,7 @@ namespace Axiotypic.Causal;
 /// The graph owns its read-only lists. Queries accept only the original handles from declarations in this snapshot.
 /// All traversals use explicit queues or stacks, including those for long chains.
 /// </remarks>
-public sealed partial class Dag
+public sealed partial class Dag : IContentSource
 {
     private readonly IReadOnlyList<DagVariable>[] _parents;
     private readonly IReadOnlyList<DagVariable>[] _children;
@@ -76,6 +77,23 @@ public sealed partial class Dag
         ArgumentOutOfRangeException.ThrowIfNegative(limit);
         return limit == 0 ? [] : EnumeratePaths(first, second, limit);
     }
+
+    /// <summary>Lists the arrows, and then the variables that have none. Markdown gets a Mermaid diagram instead.</summary>
+    /// <remarks>
+    /// Each latent variable says so, and has a dashed outline in the diagram. An ID cannot act as markup in either form. Mermaid
+    /// refuses a very large diagram, so Markdown also gets the list if there are more than 500 arrows or the diagram is longer
+    /// than 50,000 characters. <see cref="ContentOptions.MaxRows"/> does not shorten the list, because a graph without some of its
+    /// arrows makes other assumptions.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return GraphText.Describe(this);
+    }
+
+    /// <summary>Writes the list of arrows as plain text, with an escape for each control character in an ID.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     private int IndexOf(DagVariable variable, [CallerArgumentExpression(nameof(variable))] string? name = null)
     {

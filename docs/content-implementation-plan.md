@@ -405,11 +405,15 @@ the link and the path work.
   until a writer asks for the image, because a text writer never does.
 - `ToString()` on a figure never throws. It calls `TryPrepare` and writes the problems if there are any.
 - **Causal graphs.** `Dag` gives a Mermaid diagram in Markdown and a list of arrows elsewhere. `AdjustmentReport` gives
-  its verdict and a callout for each diagnostic. `Axiotypic.Causal` has no dependencies today, and this adds its first.
-  The owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) must agree to that.
+  its verdict and a callout for each diagnostic. `Axiotypic.Content` is the first dependency of `Axiotypic.Causal`. The
+  owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) agreed to that.
+- **Large graphs.** Mermaid 11 refuses a diagram of more than 500 arrows or 50,000 characters, so a larger graph is a list
+  in Markdown too. `MaxRows` does not shorten the list, because a graph without some of its arrows makes other assumptions.
 - **Names in a diagram come from data.** Give each variable an identifier that we make, such as `v0`, and put its name
   in a quoted label. Escape the quotation mark, the backtick, `<`, `>`, `&`, `#` and line breaks. A name of three
-  backticks must not end the code block.
+  backticks must not end the code block. That list is too short for Mermaid 11, which also reads settings such as
+  `%%{init: ...}%%` inside a label, and Markdown such as `1. age`. So write the number of every character except ASCII
+  letters and digits, and a space, hyphen or underscore between two of them.
 
 **Exit test.** A limit of 1.2 appears as `1.2`, a limit of 4/15 stays `4/15`, and the `long` 1152921504606846976 keeps
 every digit. For each limit from a `double`, the text reads back as the same `double`, over 100,000 random values.
