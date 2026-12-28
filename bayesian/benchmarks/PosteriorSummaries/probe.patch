@@ -1,0 +1,86 @@
+--- a/bayesian/src/Axiotypic.Bayesian/ChainDiagnostics.RankDiagnostics.cs
++++ b/bayesian/src/Axiotypic.Bayesian/ChainDiagnostics.RankDiagnostics.cs
+@@ -52,2 +52,3 @@
+     {
++        SummaryProbe.Mark("prepare");
+         var (count, draws) = Shape(chains);
+@@ -71,3 +72,5 @@
+
++        SummaryProbe.Mark("sort");
+         Array.Sort(sorted, indices);
++        SummaryProbe.Mark("lower");
+         var transformed = new double[sorted.Length];
+@@ -88,2 +91,3 @@
+             var left = Calculate(matrix, true, rankEstimate: true).EffectiveSampleSize;
++            SummaryProbe.Mark("upper");
+             for (var i = 0; i < sorted.Length; i++)
+@@ -101,2 +105,3 @@
+
++        SummaryProbe.Mark("scores");
+         var lowerMedian = sorted[(sorted.Length - 1) / 2];
+@@ -120,3 +125,5 @@
+         NormalScores(sorted.AsSpan(0, length), indices, transformed, known);
++        SummaryProbe.Mark("bulk");
+         var scores = Calculate(matrix, bulk, rankEstimate: true);
++        SummaryProbe.Mark("fold");
+         var maximum = double.NaN;
+@@ -137,2 +144,3 @@
+             FoldedScores(sorted.AsSpan(0, length), indices, transformed, known);
++            SummaryProbe.Mark("folded");
+             // Constant folded scores must not mask disagreement in the ranked chains.
+--- a/bayesian/src/Axiotypic.Bayesian/ImportanceWeights.cs
++++ b/bayesian/src/Axiotypic.Bayesian/ImportanceWeights.cs
+@@ -208,3 +208,5 @@
+         // Both arrays are private copies. Keep each weight with its draw.
++        SummaryProbe.Mark("sort");
+         Array.Sort(values, sortedWeights);
++        SummaryProbe.Mark("scan");
+         var mass = 0.0;
+--- a/bayesian/src/Axiotypic.Bayesian/SummaryTable.cs
++++ b/bayesian/src/Axiotypic.Bayesian/SummaryTable.cs
+@@ -21,2 +21,3 @@
+         Options = options;
++        SummaryProbe.Mark("return");
+     }
+--- a/bayesian/src/Axiotypic.Bayesian/VariableDraws.cs
++++ b/bayesian/src/Axiotypic.Bayesian/VariableDraws.cs
+@@ -9,2 +9,7 @@
+
++internal static class SummaryProbe
++{
++    internal static Action<string> Mark { get; } = (Action<string>)AppContext.GetData("SummaryProbe")!;
++}
++
+ /// <summary>Scalar or vector draws stored in a separate contiguous buffer per chain.</summary>
+@@ -421,4 +426,8 @@
+
+-    internal double[]? CreateRankCache() => _weights is null && _order == RowOrder.Steps && DrawsPerChain >= 4
+-        ? new double[checked(Chains * DrawsPerChain)] : null;
++    internal double[]? CreateRankCache()
++    {
++        SummaryProbe.Mark("setup");
++        return _weights is null && _order == RowOrder.Steps && DrawsPerChain >= 4
++            ? new double[checked(Chains * DrawsPerChain)] : null;
++    }
+
+@@ -452,2 +461,3 @@
+
++        SummaryProbe.Mark("quantity");
+         var values = Draws(element);
+@@ -456,2 +466,3 @@
+         var tail = (1 - level) / 2;
++        SummaryProbe.Mark("chains");
+         if (_weights is not null)
+@@ -462,3 +473,5 @@
+                 : ChainDiagnostics.WeightedSize(matrix, new ReadOnlyTensorSpan<double>(_weights, matrix.Lengths), scratch);
++            SummaryProbe.Mark("moments");
+             var (mean, deviation) = ImportanceWeights.Moments(values, _weights);
++            SummaryProbe.Mark("interval");
+             var (lower, upper) = Limits(scratch);
+@@ -477,4 +490,6 @@
+         };
++        SummaryProbe.Mark("moments");
+         var spread = values.Length == 1 ? double.NaN : Stats.StandardDeviation<double>(values);
+         var average = CorrectedMean(values, spread);
++        SummaryProbe.Mark("interval");
+         var limits = Limits(null);

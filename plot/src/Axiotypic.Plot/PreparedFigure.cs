@@ -91,6 +91,13 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Source is QuantileSource)
+            {
+                var unit = count == 1 ? "observation" : "observations";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (Q–Q plot, midpoint probabilities), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Kind == MarkKind.Ecdf)
             {
                 var size = layer.Table!.SourceRows.Sum(rows => rows.Length);
@@ -98,6 +105,13 @@ public sealed class PreparedFigure
                 var jumps = count == 1 ? "jump" : "jumps";
                 return string.Create(CultureInfo.InvariantCulture,
                     $"{name} (empirical cumulative distribution), {size} {observations}, {count} {jumps}.");
+            }
+
+            if (layer.Source is FunctionSource)
+            {
+                var gaps = layer.Table!.OmittedRows.Length;
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (sampled function), {count + gaps} samples, {gaps} nonfinite.");
             }
 
             if (layer.Kind == MarkKind.BoxPlot)

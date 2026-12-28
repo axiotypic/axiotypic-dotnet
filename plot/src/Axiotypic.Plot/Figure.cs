@@ -193,8 +193,8 @@ public sealed class Figure
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
-    /// breaks a line. Counts, histograms, empirical distributions and box plots reject missing values unless you request
-    /// <see cref="MissingValues.Omit"/>.
+    /// breaks a line. Counts, histograms, empirical distributions, box plots and Q–Q plots reject missing values
+    /// unless you request <see cref="MissingValues.Omit"/>.
     /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>
     /// </remarks>

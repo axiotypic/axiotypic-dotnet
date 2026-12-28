@@ -14,6 +14,10 @@ public sealed class PlotSampleTests
         CheckBothAsync("FittedLine", Gallery.fit(), "Response by dose", "Least squares (Line)");
 
     [Fact]
+    public Task FunctionCurve() =>
+        CheckBothAsync("FunctionCurve", Gallery.density(), "Observed and model densities", "Model (sampled function), 9 samples, 0 nonfinite.");
+
+    [Fact]
     public Task Histogram() =>
         CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.26666666666666666.");
 
@@ -32,6 +36,10 @@ public sealed class PlotSampleTests
             Gallery.utc(),
             "Plot",
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
+
+    [Fact]
+    public Task QqPlot() =>
+        CheckBothAsync("QqPlot", Gallery.quantiles(), "Normal quantile comparison", "(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.");
 
     [Fact]
     public Task Ecdf() =>

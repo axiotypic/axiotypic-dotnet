@@ -10,6 +10,8 @@ namespace Axiotypic.Plot;
 /// A fitted line has one row with the intercept and slope. Counts have one row per category. A histogram has one row
 /// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
 /// a position and two bounds per complete row. An empirical distribution has one row per distinct observation.
+/// A Q–Q plot has one row per observation at probability (i + 0.5) / n, with zero-based rank i and included count n.
+/// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
 /// </remarks>
@@ -23,13 +25,13 @@ public sealed class PreparedTable
     /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
-    /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval or jump.</summary>
+    /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval, jump or rank.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
 
     /// <summary>Gets the zero-based rows outside each box plot's whiskers, in source order.</summary>
     public ImmutableArray<ImmutableArray<int>> OutlierRows { get; internal init; } = [];
 
-    /// <summary>Gets the indices of missing observations deliberately left out.</summary>
+    /// <summary>Gets indices of omitted observations or grid positions where the sampled function was nonfinite.</summary>
     public ImmutableArray<int> OmittedRows { get; internal init; } = [];
 
     /// <summary>Gets the indices of observations below the first edge.</summary>
@@ -57,7 +59,7 @@ public sealed class PreparedTable
         throw new ArgumentException($"Column '{name}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
-    /// <summary>Gets the exact numeric values as invariant decimals or fractions.</summary>
+    /// <summary>Gets exact values as invariant decimals or fractions, with NaN for gaps in a sampled function.</summary>
     /// <exception cref="ArgumentException">The name is unknown or the column is not numeric.</exception>
     public ImmutableArray<string> ExactValues(string name)
     {
@@ -67,7 +69,8 @@ public sealed class PreparedTable
             throw new ArgumentException("Choose a numeric column.", nameof(name));
         }
 
-        return [.. Enumerable.Range(0, column.Length).Select(row => column.ReadExact(row).ToString())];
+        return [.. Enumerable.Range(0, column.Length).Select(row =>
+            column is PreparedColumn<double> samples && !samples.Values.IsValid(row) ? "NaN" : column.ReadExact(row).ToString())];
     }
 
     private PreparedColumn Find(string name)

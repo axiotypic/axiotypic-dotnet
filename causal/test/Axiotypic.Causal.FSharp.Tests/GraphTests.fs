@@ -4,6 +4,7 @@
 module Axiotypic.Causal.FSharp.Tests.GraphTests
 
 open Axiotypic.Causal
+open Axiotypic.Content
 open Xunit
 
 [<Fact>]
@@ -102,3 +103,16 @@ let ``Prior attainment suffices for the total effect of tutoring`` () =
         [| AdjustmentCode.OutcomeDescendant; AdjustmentCode.OpenedCollider |],
         selection.Report.Diagnostics |> Seq.map _.Code
     )
+
+[<Fact>]
+let ``A graph and a report print as text and Markdown`` () =
+    let builder = DagBuilder()
+    let skill = builder.Latent "skill"
+    let score = builder.Observed "score"
+    let dag = builder.Arrow(skill, score).Build()
+    let report = dag.TotalEffect(skill, score).Report
+
+    Assert.Equal("- skill (latent) -> score\n", string dag)
+    Assert.StartsWith("Failed. The report has 1 failure.\n\nWarning: LatentEndpoint: ", string report)
+    Assert.StartsWith("```mermaid\n", MarkdownContentWriter.Render dag)
+    Assert.StartsWith("Failed. The report has 1 failure.\n\n> **Warning:** ", MarkdownContentWriter.Render report)

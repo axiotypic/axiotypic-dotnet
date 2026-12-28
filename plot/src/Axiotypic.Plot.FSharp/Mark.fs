@@ -6,6 +6,7 @@ namespace Axiotypic.Plot.FSharp
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
@@ -17,6 +18,15 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Layer =
+        System.ArgumentNullException.ThrowIfNull(f, nameof f)
+        Mark.Function(System.Func<float, float>(f), domain, sampleCount)
+
+    let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
+
+    let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Layer =
+        Mark.QqPlot(values, distribution, missing)
+
     let ecdf (values: 'T array) : Layer = Mark.Ecdf<'T>(values)
 
     let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)

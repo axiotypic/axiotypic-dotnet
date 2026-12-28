@@ -6,11 +6,22 @@ namespace Axiotypic.Plot.FSharp
 open System
 open System.Numerics
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Plot
 
 /// Makes a panel with one layer in a single call. Each function raises ArgumentException for different lengths.
 [<RequireQualifiedAccess>]
 module Plots =
+    /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
+    val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Panel
+
+    /// Compares ordered observations with distribution quantiles at midpoint probabilities.
+    val qqPlot: distribution: ContinuousDistribution -> values: 'T array -> Panel when 'T: not null
+
+    /// A Q–Q plot with an explicit policy for missing observations.
+    val qqPlotColumn:
+        distribution: ContinuousDistribution -> missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+
     /// Copies the observations for a right-continuous empirical cumulative distribution.
     val ecdf: values: 'T array -> Panel when 'T: not null
 

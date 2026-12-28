@@ -205,10 +205,15 @@ source mapping or calendar grid is supplied.
   describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
   lower and upper series with their level and meaning for mean, prediction and credible intervals.
   For posterior curves retain draw weights and distinguish pointwise from simultaneous coverage.
-* **Functions.** Start with an explicit domain and sample count. For Q–Q plots use, for example,
-  `(i + 0.5) / n` for zero-based ranks and record this convention. Model tail probabilities with the
-  distribution's upper-tail methods. Split discontinuities. Later bound adaptive sampling by screen
-  error, recursion depth and evaluation count. Keep functions out of persisted data.
+* **Q–Q plots.** Sort the included observations in their original type. Give each tied observation a separate
+  rank in source order. Record the exact probability `(i + 0.5) / n` for zero-based rank i among n observations.
+  Use the distribution's quantile through the median. Above it, pass `(n - i - 0.5) / n` directly to
+  `UpperQuantile` to avoid losing precision by subtracting a rounded probability from one.
+* **Functions.** For n samples on [a, b], round each interior position `a + i * (b - a) / (n - 1)` once
+  to double. Keep both endpoints. Check that the grid increases strictly before evaluating the function.
+  Store only the samples. Use the distribution's upper-tail method for small tail probabilities. A nonfinite
+  result breaks the path. A fixed grid cannot detect a discontinuity between positions. Bound any future
+  adaptive sampling by screen error, recursion depth and evaluation count.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
   before aggregating where needed. Calendar aggregation changes the data. Rendering fewer vertices
   at a narrow width must leave every statistic, domain and table unchanged.

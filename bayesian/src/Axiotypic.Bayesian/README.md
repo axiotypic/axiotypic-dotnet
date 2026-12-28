@@ -2315,6 +2315,20 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
+For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+[Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
+meet its tolerance while an interval endpoint from the same fit needs a longer run.
+
+```csharp
+var selected = fit.Quantities.Single(q => q.Name == "p");
+var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
+```
+
+```fsharp
+let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
+```
+
 | Statistic | Values used to estimate ESS | How to read the error |
 | --- | --- | --- |
 | Probability | One for each draw satisfying the predicate, zero otherwise | Standard deviation of the indicators divided by the square root of their ESS |
@@ -2337,6 +2351,7 @@ the square root of the number of fits only for their average. A product of two p
 calculation.
 
 [precision-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Globe/README.md
+[precision-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Precision/README.md
 [precision-check]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Inspect one quantity
@@ -3814,6 +3829,45 @@ The full fit must pass `CheckSampling`. Results follow request order, and seeds 
 As with `RefitFlagged`, reserve a fresh seed range for each run. A failed, canceled or unstarted row has no
 omitted estimate or change. Read `row.Attempt.Original` for the original score and Pareto warning and
 `row.Attempt.Check` and `row.Attempt.Failure` for diagnostics. Influence never supplies a replacement score.
+
+### Predict new participants with grouped cross-validation
+
+Give `CrossValidate` a fold key for each observation in the original order. The model fits once per distinct key,
+leaving out every row in that fold. By default it scores each row separately. Supply `units` to score several
+rows jointly. A unit must lie entirely within one fold. Display groups have no effect on either choice.
+
+For the six participants above, hold out two participants at a time. Rebuild the participant indices using only
+the four training participants. The [C# and F# programs][group-folds] define the visit model and its builder.
+
+```csharp
+int[] folds = [10, 10, 10, 10, 20, 20, 20, 20, 30, 30, 30, 30];
+var report = visits.CrossValidate("y", folds, new NutsOptions(72100), units: ids, rebuild: Rebuild);
+foreach (var unit in report.Pointwise)
+    Console.WriteLine($"{unit.Fold} {unit.Unit} {unit.Elpd}");
+```
+
+```fsharp
+let folds = [| 10; 10; 10; 10; 20; 20; 20; 20; 30; 30; 30; 30 |]
+let report =
+    visits.CrossValidate("y", System.ReadOnlySpan folds, NutsOptions 72100UL, units = ids, rebuild = rebuild)
+for unit in report.Pointwise do
+    printfn "%d %d %O" unit.Fold unit.Unit unit.Elpd
+```
+
+Automatic deletion has the same restrictions as `LeaveOut`. Use `split.Prepare` for training and held-out
+laws that factor by row given the training draw. The score sums the log likelihoods within each unit before
+averaging likelihoods over draws. Learn transformations on `split.Training(column)` and reuse them for prediction.
+
+For a new participant, use `split.PrepareJoint` with a continuous training law. Its callback returns one joint
+log density per unit and population draw. Here `unit.NormalLogDensity(draw["mu"], 1, 0.6)` integrates one fresh
+normal intercept shared by all visits. It requires neither a fitted participant effect nor another random stream.
+
+Inspect `report.Attempts` for the fold keys, streams, sampling checks and failures. The first fold seen uses
+the supplied seed and each subsequent fold adds one, regardless of labels or worker order. Reserve a fresh range
+for each run. A failed or interrupted fold contributes no scores. Other successful units remain available, and
+`report.Elpd` is available only when every fold succeeds.
+
+[group-folds]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/GroupFolds
 
 ### Check calibration with LOO
 

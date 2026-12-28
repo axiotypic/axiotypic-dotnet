@@ -63,6 +63,61 @@ public sealed partial class CompiledModel
         return heldOut.Kind == LikelihoodKind.Probability ? Math.Min(value, 0) : value;
     }
 
+    internal double[] ScoreUnits(Posterior source, ObservedFactor heldOut, IReadOnlyList<ValidationUnit> units, CancellationToken token)
+    {
+        if (units.Count == 1)
+        {
+            return [ScoreOmitted(source, heldOut, token)];
+        }
+
+        // Reduce rows within each unit before averaging over draws. Keep only one draw's terms.
+        CheckDensity(source);
+        var inputs = Bind(source, token);
+        var terms = new double[units.Max(unit => unit.Positions.Length)];
+        var joint = new double[units.Count];
+        var sums = new double[units.Count];
+        EvaluateTerms(source, inputs, [(heldOut.Name, heldOut.Terms)], (index, _, values) =>
+        {
+            for (var i = 0; i < units.Count; i++)
+            {
+                var positions = units[i].Positions;
+                for (var j = 0; j < positions.Length; j++)
+                {
+                    terms[j] = values[positions[j]];
+                }
+
+                joint[i] = PredictiveScore.Total(terms.AsSpan(0, positions.Length));
+                if (heldOut.Kind == LikelihoodKind.Probability && joint[i] > 0)
+                {
+                    throw new ArithmeticException("The validation fit gave an invalid held-out log probability.");
+                }
+            }
+
+            if (index == 0)
+            {
+                joint.CopyTo(sums, 0);
+            }
+            else
+            {
+                LogSumKernels.LogAddExp(sums, joint, sums);
+            }
+        }, token);
+
+        var scale = Math.Log(checked(source.Chains * source.Draws));
+        for (var i = 0; i < sums.Length; i++)
+        {
+            var score = sums[i] - scale;
+            if (!double.IsFinite(score))
+            {
+                throw new ArithmeticException("The validation fit gave an invalid held-out log score.");
+            }
+
+            sums[i] = heldOut.Kind == LikelihoodKind.Probability ? Math.Min(score, 0) : score;
+        }
+
+        return sums;
+    }
+
     // Sensitivity uses the same terms as LogLikelihood, but only needs their sum at each draw.
     private void EvaluateTerms(Posterior source, VariableDraws[] inputs, (string Name, Expr Terms)[] factors,
         Action<int, int, ReadOnlySpan<double>> record, CancellationToken cancellationToken)

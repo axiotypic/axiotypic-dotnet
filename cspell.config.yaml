@@ -508,6 +508,7 @@ words:
   - pinv
   - Plackett
   - pointwise
+  - pois
   - polychoric
   - polyroots
   - polyval
@@ -550,6 +551,7 @@ words:
   - recodings
   - reff
   - refreshable
+  - regr
   - Reinsch
   - relinks
   - rels

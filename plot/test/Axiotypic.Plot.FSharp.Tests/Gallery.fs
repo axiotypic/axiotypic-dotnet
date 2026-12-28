@@ -10,6 +10,7 @@ open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
@@ -56,6 +57,15 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let quantiles () =
+    Mark.qqPlot NormalDistribution.Standard [| 1; 0; -1; 0 |]
+    |> Mark.withKey "scores"
+    |> Panel.single
+    |> Panel.withX (Axis.linearBetween (Range<int>(-2, 2)) |> Axis.withTitle "Standard normal quantile")
+    |> Panel.withY (Axis.linearBetween (Range<int>(-2, 2)) |> Axis.withTitle "Observed score")
+    |> Figure.single
+    |> Figure.withTitle "Normal quantile comparison"
+
 let ecdf () =
     Mark.ecdf [| 4; 1; 2; 2; 4; 4 |]
     |> Mark.withKey "readings"
@@ -90,6 +100,23 @@ let stages () =
     let levels = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
     let stages = Series.Create([| 70; 40; 70 |], "stage", levels)
     Plots.counts stages |> Figure.single |> Figure.withTitle "Responses by stage"
+
+let density () =
+    let bins = Bins.edges [| 0; 1; 2; 3; 4 |]
+    let bars =
+        [| 0.5; 1.; 1.5; 1.75; 2.; 2.5; 2.75; 3.5 |]
+        |> Mark.histogram bins HistogramScale.Density
+        |> Mark.withTitle "Sample"
+        |> Mark.withOpacity 0.5
+
+    let model = TriangularDistribution(0., 2., 4.)
+    let curve =
+        Mark.functionCurve (Range<float>(0., 4.)) 9 model.Density |> Mark.withKey "model" |> Mark.withTitle "Model"
+
+    Panel.create [ bars; curve ]
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Density")
+    |> Figure.single
+    |> Figure.withTitle "Observed and model densities"
 
 let boxes () =
     let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]

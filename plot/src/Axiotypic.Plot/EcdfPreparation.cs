@@ -7,27 +7,33 @@ namespace Axiotypic.Plot;
 
 internal sealed partial class PanelPreparation
 {
-    public PreparedLayer Ecdf<T>(Layer layer, EcdfData<T> data)
+    private int[] OrderSample<T>(
+        Layer layer, Column<T> sample, MissingValues missing, ScalePreparation axis, string channel, out ImmutableArray<int> omitted)
         where T : notnull
     {
         var before = faults.Count;
-        var sample = data.Values;
-        var omitted = Missing(layer, sample, data.Missing);
+        omitted = Missing(layer, sample, missing, channel);
         if (NumberReader.Find<T>() is null)
         {
-            faults.Add(new(PlotDiagnosticCode.AxisTypeMismatch, "An empirical distribution needs numeric observations.", key, layer.Key, "x"));
+            faults.Add(new(PlotDiagnosticCode.AxisTypeMismatch, "The sample needs numeric observations.", key, layer.Key, channel));
         }
         else
         {
-            _x.Add(layer.Key!, sample, FindRuns(sample.Values.Length, sample.IsValid));
+            axis.Add(layer.Key!, sample, FindRuns(sample.Values.Length, sample.IsValid));
         }
 
-        _y.RequireNumeric(layer.Key!);
-
         // A stable sort in the source type keeps ties in row order and distinguishes adjacent large integers.
-        int[] rows = faults.Count == before
+        return faults.Count == before
             ? Enumerable.Range(0, sample.Values.Length).Where(sample.IsValid).OrderBy(row => sample.Values[row]).ToArray()
             : [];
+    }
+
+    public PreparedLayer Ecdf<T>(Layer layer, EcdfData<T> data)
+        where T : notnull
+    {
+        var sample = data.Values;
+        var rows = OrderSample(layer, sample, data.Missing, _x, "x", out var omitted);
+        _y.RequireNumeric(layer.Key!);
         var distinct = ImmutableArray.CreateBuilder<T>();
         var counts = ImmutableArray.CreateBuilder<int>();
         var probabilities = ImmutableArray.CreateBuilder<ExactNumber>();

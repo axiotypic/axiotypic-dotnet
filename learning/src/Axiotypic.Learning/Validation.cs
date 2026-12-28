@@ -104,10 +104,16 @@ public static partial class Validation
         cancellationToken.ThrowIfCancellationRequested();
 
         var run = FitOptions.Resolve(options);
-        var (rows, _) = DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
-        return Run(rows, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+        DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
+        return RunRegression(targets, split, metric, run,
             FoldFitOf(plan, features, cancellationToken), keepModels, cancellationToken);
     }
+
+    // Tensor and frame fits use the same row assignments, worker limits and pooled scores.
+    internal static CrossValidationResult RunRegression<TModel>(double[] targets, ValidationSplit split,
+        RegressionMetric metric, FitOptions run, FoldFit<TModel> fit, bool keepModels, CancellationToken cancellationToken) =>
+        Run(targets.Length, targets, split, (actual, predicted, _) => metric(actual, predicted), run,
+            fit, keepModels, cancellationToken);
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
         CancellationToken cancellationToken, bool bindRows = false, double[]? fitWeights = null)
@@ -146,8 +152,8 @@ public static partial class Validation
         Tensor.Create(DenseData.CopyRows(features.AsReadOnlyTensorSpan(), rows, cancellationToken),
             [rows.Length, features.Lengths[1]]);
 
-    // Fits to the training rows and returns one prediction for each test row. Both sets of rows are in source order.
-    private delegate (TModel, double[]) FoldFit<TModel>(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
+    // Fits to the training rows and returns one prediction per test row, in the order supplied by the split.
+    internal delegate (TModel, double[]) FoldFit<TModel>(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
         FitOptions fitOptions, FoldMeasurements? measurements);
 
     // Scores the predictions for some rows, which are in source order. The positions of the rows give their weights.

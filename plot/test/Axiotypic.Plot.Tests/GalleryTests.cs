@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
@@ -67,6 +68,19 @@ public class GalleryTests
     }
 
     [Fact]
+    public void QqPlot()
+    {
+        var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
+        var panel = Panel.Create(scores)
+            .WithX(Axis.Linear(new Range<int>(-2, 2)).WithTitle("Standard normal quantile"))
+            .WithY(Axis.Linear(new Range<int>(-2, 2)).WithTitle("Observed score"));
+        var figure = Figure.Single(panel).WithTitle("Normal quantile comparison");
+
+        Compare("quantiles", figure, Gallery.quantiles());
+        Assert.Contains("(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Ecdf()
     {
         var layer = Mark.Ecdf([4, 1, 2, 2, 4, 4]).WithKey("readings").WithTitle("Readings");
@@ -120,6 +134,21 @@ public class GalleryTests
         var figure = Figure.Single(Plots.Counts(answers)).WithTitle("Responses by stage");
 
         Compare("stages", figure, Gallery.stages());
+    }
+
+    [Fact]
+    public void FunctionCurve()
+    {
+        double[] values = [0.5, 1, 1.5, 1.75, 2, 2.5, 2.75, 3.5];
+        var bins = Bins.Edges<int>([0, 1, 2, 3, 4]);
+        var bars = Mark.Histogram(values, bins, HistogramScale.Density).WithTitle("Sample").WithOpacity(0.5);
+        var model = new TriangularDistribution(0, 2, 4);
+        var curve = Mark.Function(model.Density, new Range<double>(0, 4), 9).WithKey("model").WithTitle("Model");
+        var panel = Panel.Create(bars, curve).WithY(Axis.Linear().WithTitle("Density"));
+        var figure = Figure.Single(panel).WithTitle("Observed and model densities");
+
+        Compare("density", figure, Gallery.density());
+        Assert.Contains("Model (sampled function), 9 samples, 0 nonfinite.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
