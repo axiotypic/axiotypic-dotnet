@@ -6,6 +6,7 @@ module Axiotypic.Plot.FSharp.Tests.MeasuredPlotTests
 open System
 open System.Diagnostics
 open System.IO
+open System.Threading
 open System.Threading.Tasks
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic
@@ -137,8 +138,13 @@ let ``The compiler rejects a limit in the unit of the other axis`` (file: string
         start.ArgumentList.Add "--exec"
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Invalid", file))
         use compiler = nonNull (Process.Start start)
-        let! errors = compiler.StandardError.ReadToEndAsync()
-        do! compiler.WaitForExitAsync()
+
+        // A compiler that hangs must fail the test and not stop the run.
+        use timeout = CancellationTokenSource.CreateLinkedTokenSource TestContext.Current.CancellationToken
+        timeout.CancelAfter(TimeSpan.FromMinutes 2.)
+        use _ = timeout.Token.Register(fun () -> compiler.Kill true)
+        let! errors = compiler.StandardError.ReadToEndAsync timeout.Token
+        do! compiler.WaitForExitAsync timeout.Token
         Assert.NotEqual(0, compiler.ExitCode)
 
         // One error, at the limit. So the rest of the script is right.
