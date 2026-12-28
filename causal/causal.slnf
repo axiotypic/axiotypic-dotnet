@@ -5,6 +5,7 @@
       "commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj",
       "collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj",
       "core/src/Axiotypic.Core/Axiotypic.Core.csproj",
+      "content/src/Axiotypic.Content/Axiotypic.Content.csproj",
       "numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj",
       "numerics/src/Axiotypic.Modeling/Axiotypic.Modeling.csproj",
       "numerics/src/Axiotypic.Numerics.GaussianProcesses/Axiotypic.Numerics.GaussianProcesses.csproj",
