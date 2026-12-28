@@ -4,7 +4,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Bayesian.Sampling;

@@ -3,7 +3,7 @@
 
 using System.Collections;
 using System.Collections.ObjectModel;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
 
@@ -60,6 +60,7 @@ public sealed class SplitSequence
             return _fixed;
         }
 
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rowCount, Array.MaxLength, parameter);
         var assignments = Validation.AssignFolds(Rule!, rowCount, seed, parameter);
         return new AssignedRows(assignments, SplitsPerRepetition);
     }

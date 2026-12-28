@@ -9,6 +9,7 @@ using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace LogisticComparison;
 

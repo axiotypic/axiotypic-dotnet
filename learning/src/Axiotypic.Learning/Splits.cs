@@ -176,7 +176,7 @@ public static class Splits
         }
 
         return new(1, true, labels.Codes.Length, (_, random) => FoldAssignment.GroupHoldout(share, labels, random),
-            rows => GroupHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])));
+            rows => GroupHoldout(share, Array.ConvertAll(rows, row => labels.Codes[row])), variableTestCount: true);
     }
 
     /// <summary>Holds out one share of the rows of each class, chosen at random, and trains once on the rest.</summary>

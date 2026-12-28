@@ -2,8 +2,8 @@
 title: Least squares
 description: Fit a linear model to more observations than coefficients, or find the shortest of many exact fits.
 apis:
-  - Axiotypic.Numerics.LeastSquares
-  - Axiotypic.Numerics.LeastSquaresResult
+  - Axiotypic.Numerics.LinearAlgebra.LeastSquares
+  - Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult
 ---
 
 ## Definition

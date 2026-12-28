@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using Axiotypic.Modeling.Plans;
 
 namespace Axiotypic.Modeling;
 

@@ -4,6 +4,10 @@
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>A two-sided population t test using the Kenward-Roger adjusted standard error.</summary>
+/// <remarks>
+/// This is the test of one restriction in appendix A.1 of
+/// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>, where the scaling is one.
+/// </remarks>
 public readonly record struct KenwardRogerTTest(double Estimate, double StandardError, double Statistic,
     double DegreesOfFreedom, double PValue)
 {

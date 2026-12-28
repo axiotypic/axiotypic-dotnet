@@ -10,7 +10,7 @@ namespace Axiotypic.Causal;
 /// <remarks>The graph check does not establish data support or fit a model.</remarks>
 public sealed class AdjustmentFormula
 {
-    internal AdjustmentFormula(TotalEffectQuestion question, IReadOnlyList<Variable> variables)
+    internal AdjustmentFormula(TotalEffectQuestion question, IReadOnlyList<DagVariable> variables)
     {
         Question = question;
         Variables = variables;
@@ -20,5 +20,5 @@ public sealed class AdjustmentFormula
     public TotalEffectQuestion Question { get; }
 
     /// <summary>Gets the read-only adjustment set in declaration order.</summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 }

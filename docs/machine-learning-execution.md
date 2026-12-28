@@ -104,11 +104,11 @@ To inspect the rows without fitting, call `sequence.Draw(rowCount, seed, r)` wit
 rule repeats its rows even when the fit seed changes. Repetitions run in order. Only splits within a repetition
 run in parallel. Each fit has one worker, and scores combine in a fixed order after the workers finish.
 
-[RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs) lists the permanent operation IDs.
-[PhiloxStreams](../numerics/src/Axiotypic.Numerics/PhiloxStreams.cs) validates each field.
-[Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs)
-uses the same factory and keeps its original replay vectors. K-fold validation uses the split
-operation once per run and reports its seed. Assign each new operation a permanent ID.
+[RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) lists the permanent
+operation IDs. [PhiloxStreams](../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreams.cs) validates each field.
+[Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs) uses the same factory and keeps its
+original replay vectors. K-fold validation uses the split operation once per run and reports its seed. Assign each new
+operation a permanent ID.
 
 | Field | Bayesian | Learning |
 | --- | --- | --- |

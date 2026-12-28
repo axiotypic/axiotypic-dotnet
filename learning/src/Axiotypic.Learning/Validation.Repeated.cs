@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
 
@@ -115,12 +116,16 @@ public static partial class Validation
             cancellationToken.ThrowIfCancellationRequested();
             var localSeed = split.SeedFor(seed, r);
             var rows = split.DrawForSeed(targets.Length, localSeed, nameof(split));
-            // A grouped holdout can change size from draw to draw.
-            var tests = rows is SplitSequence.AssignedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
-            var fixedSize = split.Rule is null or KFoldSplit or { UsesSeed: false };
-            if (tests > Array.MaxLength - predictions.Count || (fixedSize && tests > Array.MaxLength / split.Repetitions))
+            // Check the whole result before fitting when every draw tests the same number of rows.
+            var variable = split.Rule?.VariableTestCount == true;
+            if (r == 0 || variable)
             {
-                throw new ArgumentException("The test predictions cannot fit in a single list.", nameof(split));
+                var tests = rows is SplitSequence.AssignedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
+                var limit = variable ? Array.MaxLength - predictions.Count : Array.MaxLength / split.Repetitions;
+                if (tests > limit)
+                {
+                    throw new ArgumentException("The test predictions cannot fit in a single list.", nameof(split));
+                }
             }
 
             CheckTrainingRows(rows, split, actual, rule, scoring.FitWeights, r, cancellationToken);

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel;
 
 namespace Axiotypic.Numerics.Regression;

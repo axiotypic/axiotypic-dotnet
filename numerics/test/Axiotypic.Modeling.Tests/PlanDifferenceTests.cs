@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Text;
+using Axiotypic.Modeling.Plans;
 using static Axiotypic.Modeling.ReplicationStudy;
 
 namespace Axiotypic.Modeling;
@@ -76,7 +77,7 @@ public sealed class PlanDifferenceTests
     [Fact]
     public void AReversedEstimandHasBothProfiles()
     {
-        var reversed = Plan(effect: Modeling.Estimand.LogOddsRatio(Effect, At(12, "A"), At(12, "B")));
+        var reversed = Plan(effect: Estimand.LogOddsRatio(Effect, At(12, "A"), At(12, "B")));
         Assert.Equal(["estimand 'B-A-at-12', first.group: changed from \"B\" to \"A\"", "estimand 'B-A-at-12', second.group: changed from \"A\" to \"B\""],
             Show(Plan(), reversed));
     }

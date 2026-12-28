@@ -330,7 +330,7 @@ Pack the population coefficients, log scales, partial logits and standard normal
 normals vary school fastest within each local column. Require six logits `[−0.478, −0.318, 0.336, −0.022, 0.864, 1.368]`
 and joint log density `−36.065291882163` including all constants, binomial coefficients and transforms. The script
 checks all 18 derivatives at three positions, tests orders 2, 3, 4 and 8, and checks all three pairwise correlations
-from 10,000 seeded [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs) draws. For order three and η = 2, each
-marginal has mean zero, second moment 1/6 and fourth moment 1/16. Check the sample mean and second moment separately
+from 10,000 seeded [Philox](../numerics/src/Axiotypic.Numerics/RandomNumbers/Philox.cs) draws. For order three and η = 2,
+each marginal has mean zero, second moment 1/6 and fourth moment 1/16. Check the sample mean and second moment separately
 for each pair, allowing four standard errors around each target. The second-moment standard error is √((1/16 − 1/36) /
 10000). This checks both the column-dependent beta shapes and the permutation symmetry of the resulting correlations.

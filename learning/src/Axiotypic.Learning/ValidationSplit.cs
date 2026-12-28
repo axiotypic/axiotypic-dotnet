@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
 
@@ -16,10 +16,11 @@ public class ValidationSplit
     private readonly Func<int[], ValidationSplit>? _subset;
 
     internal ValidationSplit(int folds, bool usesSeed, int? rowCount, Func<int, Philox?, int[]> assign,
-        Func<int[], ValidationSplit>? subset = null)
+        Func<int[], ValidationSplit>? subset = null, bool variableTestCount = false)
     {
         Folds = folds;
         UsesSeed = usesSeed;
+        VariableTestCount = variableTestCount;
         RowCount = rowCount;
         _assign = assign;
         _subset = subset;
@@ -30,6 +31,9 @@ public class ValidationSplit
 
     // Whether the run seed affects which rows are held out together.
     internal bool UsesSeed { get; }
+
+    // A grouped holdout can test a different number of rows with each seed.
+    internal bool VariableTestCount { get; }
 
     // The number of labels, or null for a split that suits any number of rows.
     internal int? RowCount { get; }

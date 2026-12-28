@@ -13,8 +13,8 @@ namespace Axiotypic.Causal;
 /// </remarks>
 public sealed class DagBuilder
 {
-    private readonly List<Variable> _variables = [];
-    private readonly List<(Variable From, Variable To)> _arrows = [];
+    private readonly List<DagVariable> _variables = [];
+    private readonly List<(DagVariable From, DagVariable To)> _arrows = [];
     private int _savedVariables;
     private int _savedArrows;
 
@@ -22,18 +22,18 @@ public sealed class DagBuilder
     /// <param name="id">A nonblank ID unique to this builder under ordinal, case-sensitive comparison.</param>
     /// <param name="time">Optional measurement order. An arrow may join equal times or omit either time.</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
-    public Variable Observed(string id, int? time = null) => Declare(id, false, time);
+    public DagVariable Observed(string id, int? time = null) => Declare(id, false, time);
 
     /// <summary>Declares a latent variable and returns its handle.</summary>
     /// <param name="id">A nonblank ID unique to this builder under ordinal, case-sensitive comparison.</param>
     /// <param name="time">Optional measurement order. An arrow may join equal times or omit either time.</param>
     /// <exception cref="ArgumentNullException"><paramref name="id"/> is null.</exception>
-    public Variable Latent(string id, int? time = null) => Declare(id, true, time);
+    public DagVariable Latent(string id, int? time = null) => Declare(id, true, time);
 
     /// <summary>Declares an arrow from a cause to a direct effect and returns this builder.</summary>
     /// <remarks>Both handles must belong to this builder. The build reports invalid arrows.</remarks>
     /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
-    public DagBuilder Arrow(Variable from, Variable to)
+    public DagBuilder Arrow(DagVariable from, DagVariable to)
     {
         ArgumentNullException.ThrowIfNull(from);
         ArgumentNullException.ThrowIfNull(to);
@@ -74,9 +74,9 @@ public sealed class DagBuilder
             }
         }
 
-        var parents = new List<Variable>?[_variables.Count];
-        var children = new List<Variable>?[_variables.Count];
-        HashSet<(Variable, Variable)> edges = [];
+        var parents = new List<DagVariable>?[_variables.Count];
+        var children = new List<DagVariable>?[_variables.Count];
+        HashSet<(DagVariable, DagVariable)> edges = [];
         foreach (var (from, to) in _arrows)
         {
             if (!from.BelongsTo(_variables) || !to.BelongsTo(_variables))
@@ -123,25 +123,26 @@ public sealed class DagBuilder
         return true;
     }
 
-    private Variable Declare(string id, bool isLatent, int? time)
+    private DagVariable Declare(string id, bool isLatent, int? time)
     {
         ArgumentNullException.ThrowIfNull(id);
-        var variable = new Variable(_variables.Count, id, isLatent, time);
+        var variable = new DagVariable(_variables.Count, id, isLatent, time);
         _variables.Add(variable);
         return variable;
     }
 
-    private static IReadOnlyList<Variable>[] Freeze(List<Variable>?[] lists)
+    private static IReadOnlyList<DagVariable>[] Freeze(List<DagVariable>?[] lists)
     {
-        return Array.ConvertAll<List<Variable>?, IReadOnlyList<Variable>>(lists, list => list is null ? [] : [.. list]);
+        return Array.ConvertAll<List<DagVariable>?, IReadOnlyList<DagVariable>>(lists,
+            list => list is null ? [] : [.. list]);
     }
 
     // Kahn's algorithm (https://doi.org/10.1145/368996.369025). Use the output as the queue of ready variables.
-    private IReadOnlyList<Variable> Sort(IReadOnlyList<Variable>[] parents, IReadOnlyList<Variable>[] children,
+    private IReadOnlyList<DagVariable> Sort(IReadOnlyList<DagVariable>[] parents, IReadOnlyList<DagVariable>[] children,
         List<DagFault> errors)
     {
         var remaining = Array.ConvertAll(parents, list => list.Count);
-        List<Variable> order = [.. _variables.Where(variable => remaining[variable.Index] == 0)];
+        List<DagVariable> order = [.. _variables.Where(variable => remaining[variable.Index] == 0)];
         for (var i = 0; i < order.Count; i++)
         {
             foreach (var child in children[order[i].Index])
@@ -161,12 +162,12 @@ public sealed class DagBuilder
         return [.. order];
     }
 
-    private IReadOnlyList<Variable> FindCycle(IReadOnlyList<Variable>[] children, int[] remaining)
+    private IReadOnlyList<DagVariable> FindCycle(IReadOnlyList<DagVariable>[] children, int[] remaining)
     {
         // A positive depth records a variable on the current DFS path. Zero remaining parents also marks a
         // completed search, so a branch leading out of a cycle is visited only once.
         var depth = new int[_variables.Count];
-        List<Variable> path = [];
+        List<DagVariable> path = [];
         var next = new int[_variables.Count];
         foreach (var root in _variables)
         {

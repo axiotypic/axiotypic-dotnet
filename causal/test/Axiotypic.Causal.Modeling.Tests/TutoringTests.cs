@@ -47,7 +47,7 @@ public sealed class TutoringTests
         Assert.Null(check.Formula);
         Assert.False(graph.CheckMechanism(passed, spec, mode: MechanismMode.Review).Passed);
 
-        void Check(TermSet terms, ModelCode[] failures, Variable[] omissions, Variable? unexpected = null)
+        void Check(TermSet terms, ModelCode[] failures, DagVariable[] omissions, DagVariable? unexpected = null)
         {
             var spec = Formula.Bernoulli("passed").On(terms).Bind(students);
             var effect = question.CheckOutcome(spec);

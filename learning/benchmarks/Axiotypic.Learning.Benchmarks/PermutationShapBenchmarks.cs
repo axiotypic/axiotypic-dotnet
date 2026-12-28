@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Learning.Explainability;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Learning.Benchmarks;

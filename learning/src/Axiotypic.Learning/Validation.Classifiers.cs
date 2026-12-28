@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
 
@@ -14,9 +14,9 @@ public static partial class Validation
     // then still means a regressor. The priorities are for C#, where null or new() as the fifth argument means the
     // options, and for the preview version of F#.
     //
-    // RS0026 keeps a call from matching two overloads if a later release adds an optional parameter to one of them.
+    // RS0026 and RS0027 keep a call from matching two overloads if a later release adds a parameter to one of them.
     // The types of the plan and the features tell these apart, and so does the required metric.
-#pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
+#pragma warning disable RS0026, RS0027 // Overloads with optional parameters
 
     /// <summary>Fits and tests a classifier on each fold of a split, and scores its probabilities with root mean
     /// squared error.</summary>
@@ -115,7 +115,7 @@ public static partial class Validation
         return RunClassifier(plan.LabelRule, targets, split, metric, run, FoldFitOf(plan, features, targets, cancellationToken),
             cancellationToken);
     }
-#pragma warning restore RS0026
+#pragma warning restore RS0026, RS0027
 
     // Fits each fold to the labels themselves, in place of the 1 and 0 that the metric gets.
     private static FoldFit<TModel> FoldFitOf<TModel>(IBinaryClassifier<TModel> plan, Tensor<double> features,

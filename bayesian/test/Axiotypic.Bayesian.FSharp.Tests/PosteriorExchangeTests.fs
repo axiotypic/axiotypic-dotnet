@@ -12,6 +12,7 @@ open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
 open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Numerics.GaussianProcesses
 open Xunit
 open type Axiotypic.Modeling.Formulas.SeriesFormula

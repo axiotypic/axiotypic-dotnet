@@ -9,14 +9,14 @@ namespace Axiotypic.Causal.Plot;
 // A view changes the annotation and visibility of the original graph, never the graph used for placement.
 internal sealed record DiagramView
 {
-    internal Variable? Treatment { get; init; }
-    internal Variable? Outcome { get; init; }
-    internal ImmutableHashSet<Variable> Adjusted { get; init; } = [];
+    internal DagVariable? Treatment { get; init; }
+    internal DagVariable? Outcome { get; init; }
+    internal ImmutableHashSet<DagVariable> Adjusted { get; init; } = [];
     internal string? Decision { get; init; }
-    internal IReadOnlyList<Variable> Path { get; init; } = [];
+    internal IReadOnlyList<DagVariable> Path { get; init; } = [];
     internal AdjustmentCode? PathCode { get; init; }
     internal string? Caption { get; init; }
-    internal ImmutableHashSet<(Variable From, Variable To)> Hidden { get; init; } = [];
+    internal ImmutableHashSet<(DagVariable From, DagVariable To)> Hidden { get; init; } = [];
 
     internal static DiagramView From(AdjustmentCheck report, AdjustmentDiagnostic? diagnostic = null)
     {
@@ -35,7 +35,7 @@ internal sealed record DiagramView
         var question = report.Question;
         // A declared set can disagree with the actual design. Groups, offsets and trial counts are not predictors.
         var predictors = report.Mapping.Where(s => s.Role is SourceRole.Predictor or SourceRole.VaryingPredictor)
-            .Select(s => s.Variable).OfType<Variable>();
+            .Select(s => s.Variable).OfType<DagVariable>();
         var view = new DiagramView
         {
             Treatment = question?.Treatment,

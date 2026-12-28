@@ -102,7 +102,7 @@ long, and an error of 100 failed with no divergences. Finite differences are the
   binomial and Poisson data.
 - Simulate parameters and data in the test, not with `SamplePrior`. Otherwise an error shared by the prior and the
   density would cancel.
-- Give each dataset its own [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs) stream. In the trial,
+- Give each dataset its own [Philox](../numerics/src/Axiotypic.Numerics/RandomNumbers/Philox.cs) stream. In the trial,
   `System.Random` with consecutive seeds failed the check for the population slope for both seed ranges tried.
   Philox streams with the same model and sampler seeds passed.
 - Thin the draws before ranking, because uniform ranks assume independent draws. The slope scale had a median of 0.36

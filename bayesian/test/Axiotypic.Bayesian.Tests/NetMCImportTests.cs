@@ -7,7 +7,7 @@ using System.Numerics.Tensors;
 using System.Text;
 using System.Text.Json.Nodes;
 using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Bayesian.SavedPosteriorTests;
 

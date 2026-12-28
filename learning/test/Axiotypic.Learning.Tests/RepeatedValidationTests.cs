@@ -3,7 +3,8 @@
 
 using System.Collections.Concurrent;
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
 
@@ -259,11 +260,43 @@ public sealed class RepeatedValidationTests
         Assert.Throws<ArgumentOutOfRangeException>("repetition", () => fixedRows.Draw(4, 42, 1));
         Assert.Throws<ArgumentOutOfRangeException>("repetitions", () => Splits.Repeat(Splits.KFold(2), 0));
         Assert.Throws<ArgumentOutOfRangeException>("repetitions", () => Splits.Repeat(Splits.KFold(2), int.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>("rowCount", () => Splits.Repeat(Splits.KFold(2), 1).Draw(int.MaxValue, 42));
         Assert.Throws<ArgumentException>("split", () => Validation.CrossValidateRepeated(Regressors.Mean(), Dense,
             s_values, fixedRows, cancellationToken: Token));
-        var tooMany = Splits.Repeat(Splits.KFold(2), Array.MaxLength / 2);
-        Assert.Throws<ArgumentException>("split", () => Validation.CrossValidateRepeated(Regressors.Mean(), Dense,
-            s_values, tooMany, cancellationToken: Token));
+    }
+
+    [Fact]
+    public void FixedTestCountsThatExceedTheResultLimitFailBeforeTheFirstFit()
+    {
+        int[] groups = [0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5];
+        int[] classes = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1];
+        ValidationSplit[] rules = [Splits.KFold(2), Splits.Holdout(0.5), Splits.StratifiedHoldout(0.5, classes),
+            Splits.StratifiedGroupKFold(2, groups, classes)];
+        foreach (var rule in rules)
+        {
+            // The splits fit in a list, but the predictions do not.
+            var sequence = Splits.Repeat(rule, Array.MaxLength / 2);
+            Assert.Throws<ArgumentException>("split", () => Validation.CrossValidateRepeated(new UnexpectedFit(), Dense,
+                s_values, sequence, options: s_options, cancellationToken: Token));
+        }
+    }
+
+    [Fact]
+    public void GroupHoldoutCountsTheRowsOfEachDraw()
+    {
+        int[] groups = [0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3];
+        var sequence = Splits.Repeat(Splits.GroupHoldout(0.5, groups), 12);
+        var result = Validation.CrossValidateRepeated(Regressors.Mean(), Dense, s_values, sequence,
+            options: s_options, cancellationToken: Token);
+        var sizes = result.Repetitions.Select(run => Assert.Single(run.Splits).TestRows.Count).ToArray();
+        Assert.True(sizes.Min() < sizes.Max());
+        Assert.Equal(sizes, result.Predictions.GroupBy(p => p.Repetition).Select(group => group.Count()));
+    }
+
+    private sealed class UnexpectedFit : IRegressor<MeanRegressionModel>
+    {
+        public MeanRegressionModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
+            CancellationToken cancellationToken = default) => throw new InvalidOperationException("Unexpected fit.");
     }
 
     private static void AssertBits(double expected, double actual) =>

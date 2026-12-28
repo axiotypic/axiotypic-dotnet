@@ -40,7 +40,7 @@ internal static class DiagramText
         return text.ToString();
     }
 
-    private static void AppendVariables(StringBuilder text, IReadOnlyList<Variable> variables)
+    private static void AppendVariables(StringBuilder text, IReadOnlyList<DagVariable> variables)
     {
         foreach (var variable in variables)
         {

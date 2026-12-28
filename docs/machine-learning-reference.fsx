@@ -7,6 +7,7 @@
 open System
 open System.Numerics.Tensors
 open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 
 let check label expected actual =
     if not (Double.IsFinite actual) || abs (actual - expected) > 1e-12 then

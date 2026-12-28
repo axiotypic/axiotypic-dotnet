@@ -11,7 +11,7 @@ public sealed partial class Dag
     /// </summary>
     /// <exception cref="ArgumentNullException">An endpoint is null.</exception>
     /// <exception cref="ArgumentException">An endpoint is foreign or the two endpoints coincide.</exception>
-    public TotalEffectQuestion TotalEffect(Variable treatment, Variable outcome)
+    public TotalEffectQuestion TotalEffect(DagVariable treatment, DagVariable outcome)
     {
         IndexOf(treatment);
         IndexOf(outcome);
@@ -25,15 +25,15 @@ public sealed partial class Dag
 
     // Hide only the first arrow of each causal path. The remaining lists and the topological order
     // are immutable and can be shared with the original snapshot.
-    internal Dag WithoutCausalArrows(Variable treatment, Variable?[] toOutcome)
+    internal Dag WithoutCausalArrows(DagVariable treatment, DagVariable?[] toOutcome)
     {
         if (toOutcome[treatment.Index] is null)
         {
             return this;
         }
 
-        var parents = (IReadOnlyList<Variable>[])_parents.Clone();
-        var children = (IReadOnlyList<Variable>[])_children.Clone();
+        var parents = (IReadOnlyList<DagVariable>[])_parents.Clone();
+        var children = (IReadOnlyList<DagVariable>[])_children.Clone();
         foreach (var child in Children(treatment))
         {
             if (toOutcome[child.Index] is not null)
