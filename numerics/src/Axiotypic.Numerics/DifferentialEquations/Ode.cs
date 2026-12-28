@@ -63,17 +63,13 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(finalTime), "The time and interval length must be finite.");
         }
 
-        if (initialState.IsEmpty || !VectorKernels.AllFinite(initialState))
+        var initial = initialState.ToArray();
+        if (initial.Length == 0 || !VectorKernels.AllFinite(initial))
         {
             throw new ArgumentException("Supply at least one component and only finite values.", nameof(initialState));
         }
 
-        options ??= s_default;
-        Validate(options, initialState.Length);
-        if (!options.AbsoluteTolerances.IsEmpty)
-        {
-            options = options with { AbsoluteTolerances = options.AbsoluteTolerances.ToArray() };
-        }
+        options = Validate(options ?? s_default, initial.Length, out var events);
 
         // Two states, scratch, seven stages and one interpolation block per component.
         var size = checked((10 + OdeInterpolation.Width) * initialState.Length);
@@ -81,7 +77,7 @@ public static partial class Ode
         Span<double> work = size <= 256 ? stackalloc double[size] : (rented = ArrayPool<double>.Shared.Rent(size));
         try
         {
-            return new Solver(function, initialTime, initialState.ToArray(), finalTime, options).Run(work[..size]);
+            return new Solver(function, initialTime, initial, finalTime, options, events).Run(work[..size]);
         }
         finally
         {
@@ -92,7 +88,7 @@ public static partial class Ode
         }
     }
 
-    private static void Validate(OdeOptions options, int dimension)
+    private static OdeOptions Validate(OdeOptions options, int dimension, out OdeEvent[] events)
     {
         if (options.Method is < OdeMethod.Euler or > OdeMethod.RK45)
         {
@@ -124,6 +120,12 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(options), "Tolerances must be finite and non-negative.");
         }
 
+        // Validate the same snapshots the solver will use, even for caller-backed memory or lists.
+        if (!options.AbsoluteTolerances.IsEmpty)
+        {
+            options = options with { AbsoluteTolerances = options.AbsoluteTolerances.ToArray() };
+        }
+
         for (var i = 0; i < dimension; i++)
         {
             var absolute = AbsoluteTolerance(options, i);
@@ -134,14 +136,17 @@ public static partial class Ode
             }
         }
 
-        ArgumentNullException.ThrowIfNull(options.Events);
-        foreach (var item in options.Events)
+        ArgumentNullException.ThrowIfNull(options.Events, nameof(options));
+        events = options.Events.ToArray();
+        foreach (var item in events)
         {
             if (item?.Function is null || item.Direction is < OdeEventDirection.Any or > OdeEventDirection.Falling)
             {
                 throw new ArgumentException("Supply an event function and a valid direction.", nameof(options));
             }
         }
+
+        return options;
     }
 
     private static double AbsoluteTolerance(OdeOptions options, int i) =>
@@ -266,11 +271,11 @@ public static partial class Ode
         return VectorKernels.AllFinite(derivative);
     }
 
-    private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options)
+    private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options,
+        OdeEvent[] events)
     {
         private readonly OdeHistory? _history = options.DenseOutput ? new(start, initial.Length) : null;
-        private readonly OdeEventTracker? _events = options.Events.Count == 0
-            ? null : new([.. options.Events], initial.Length);
+        private readonly OdeEventTracker? _events = events.Length == 0 ? null : new(events, initial.Length);
         private int _accepted;
         private int _rejected;
         private int _evaluations;
