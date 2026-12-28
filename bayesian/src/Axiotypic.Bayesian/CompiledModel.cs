@@ -284,7 +284,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         {
             var result = workspace.Slice(step.Start, step.Node.Length);
             step.Forward(position, workspace, result);
-            if (step.Node.Process is { } process && !VectorKernels.AllFinite(result))
+            if (step.Node.Process is { } process && !Numerics.VectorKernels.AllFinite(result))
             {
                 throw new ArithmeticException($"{process.FailureMessage} Failed at chain {chain}, draw {draw}.");
             }
@@ -411,7 +411,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         }
 
         rejection = default;
-        if (!VectorKernels.AllFinite(gradient))
+        if (!Numerics.VectorKernels.AllFinite(gradient))
         {
             rejection = new Rejection(FiniteDensity: true, Process: null);
             return Reject(gradient);
@@ -454,7 +454,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
     private static bool IsAccepted(ReadOnlySpan<double> values, bool allowsLogOfZero)
     {
-        if (VectorKernels.AllFinite(values))
+        if (Numerics.VectorKernels.AllFinite(values))
         {
             return true;
         }
@@ -552,7 +552,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
         internal static void RefuseOverflow(Expr node, ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> output)
         {
             if (node.Operation is not (Operation.Add or Operation.Subtract or Operation.Sum or Operation.BinomialOfLog)
-                || VectorKernels.AllFinite(output))
+                || Numerics.VectorKernels.AllFinite(output))
             {
                 return;
             }

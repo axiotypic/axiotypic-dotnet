@@ -446,11 +446,7 @@ public sealed partial class VariableDraws
 
     internal ElementSummary Summary(int element, double level, RankWorkspace? workspace, SummaryInterval interval)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
-
+        SummaryOptions.CheckLevel(level);
         var values = workspace?.Values ?? new double[checked(Chains * DrawsPerChain)];
         CopyDrawsTo(element, new TensorSpan<double>(values, [Chains, DrawsPerChain]));
         var matrix = new ReadOnlyTensorSpan<double>(values, [Chains, DrawsPerChain]);

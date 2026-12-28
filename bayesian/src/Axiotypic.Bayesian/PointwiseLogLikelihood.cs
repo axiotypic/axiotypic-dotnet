@@ -135,7 +135,7 @@ public sealed partial class PointwiseLogLikelihood
 
         var terms = new double[checked(source.Chains * source.Draws * units)];
         values.FlattenTo(terms);
-        if (!VectorKernels.AllFinite(terms) || (kind == LikelihoodKind.Probability && TensorPrimitives.Max(terms) > 0))
+        if (!Numerics.VectorKernels.AllFinite(terms) || (kind == LikelihoodKind.Probability && TensorPrimitives.Max(terms) > 0))
         {
             throw new ArgumentException("Supply finite terms. Log probabilities cannot be positive.", nameof(values));
         }
@@ -156,7 +156,7 @@ public sealed partial class PointwiseLogLikelihood
             throw new ArgumentOutOfRangeException(nameof(kind));
         }
 
-        if (observations.IsEmpty || !VectorKernels.AllFinite(observations))
+        if (observations.IsEmpty || !Numerics.VectorKernels.AllFinite(observations))
         {
             throw new ArgumentException("Supply finite responses in row order.", parameter);
         }
@@ -262,7 +262,7 @@ public sealed partial class PointwiseLogLikelihood
 
         // TwoSum can overflow when reconstructing a large addend even if the sum is finite.
         // Retry with the magnitude-ordered scalar formula before reporting an overflow.
-        if (!VectorKernels.AllFinite(result.AsSpan(0, processed * keys.Length)))
+        if (!Numerics.VectorKernels.AllFinite(result.AsSpan(0, processed * keys.Length)))
         {
             processed = 0;
         }

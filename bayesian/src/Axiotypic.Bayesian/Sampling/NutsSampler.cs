@@ -239,7 +239,7 @@ public static class NutsSampler
         for (var i = 0; i < initialPositions.Count; i++)
         {
             var position = initialPositions[i];
-            if (position is null || position.Length != coordinates || !VectorKernels.AllFinite(position))
+            if (position is null || position.Length != coordinates || !Numerics.VectorKernels.AllFinite(position))
             {
                 throw new ArgumentException($"Chain {i} needs a finite starting value for each of the {coordinates} coordinates.",
                     nameof(initialPositions));

@@ -106,7 +106,7 @@ internal static class PoissonKernels
         VectorKernels.Multiply(counts, logs, output);
         VectorKernels.Subtract(output, rates, output);
         VectorKernels.Subtract(output, logFactorials, output);
-        if (VectorKernels.AllFinite(output))
+        if (Numerics.VectorKernels.AllFinite(output))
         {
             return;
         }

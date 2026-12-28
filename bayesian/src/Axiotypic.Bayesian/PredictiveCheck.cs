@@ -155,11 +155,7 @@ public sealed class PredictiveCheck
     /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
     public IReadOnlyList<CredibleInterval> Intervals(double level = 0.9, CancellationToken cancellationToken = default)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
-
+        SummaryOptions.CheckLevel(level);
         cancellationToken.ThrowIfCancellationRequested();
         var response = Response;
         var tail = (1 - level) / 2;

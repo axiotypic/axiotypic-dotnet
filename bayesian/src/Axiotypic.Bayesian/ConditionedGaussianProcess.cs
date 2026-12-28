@@ -20,8 +20,8 @@ public sealed class ConditionedGaussianProcess
     internal ConditionedGaussianProcess(ReadOnlySpan<double> inputs, ReadOnlySpan<double> residual,
         StationaryCovariance covariance, double noiseVariance, double jitter, double mean)
     {
-        if (inputs.IsEmpty || inputs.Length != residual.Length || !VectorKernels.AllFinite(inputs) ||
-            !VectorKernels.AllFinite(residual))
+        if (inputs.IsEmpty || inputs.Length != residual.Length || !Numerics.VectorKernels.AllFinite(inputs) ||
+            !Numerics.VectorKernels.AllFinite(residual))
         {
             throw new ArgumentException("Supply finite inputs and residuals with one value per training row.");
         }
@@ -58,7 +58,7 @@ public sealed class ConditionedGaussianProcess
         GaussianProcessFactor.SolveLower(_lower, residual, _alpha);
         LogMarginalLikelihood = GaussianProcessFactor.LogLikelihood(_lower, _alpha);
         GaussianProcessFactor.SolveTranspose(_lower, _alpha);
-        if (!double.IsFinite(LogMarginalLikelihood) || !VectorKernels.AllFinite(_alpha))
+        if (!double.IsFinite(LogMarginalLikelihood) || !Numerics.VectorKernels.AllFinite(_alpha))
         {
             throw new ArithmeticException("The Gaussian process training solution is not finite.");
         }
@@ -351,7 +351,7 @@ public sealed class ConditionedGaussianProcess
 
     private static void CheckQuery(ReadOnlySpan<double> query)
     {
-        if (query.IsEmpty || !VectorKernels.AllFinite(query))
+        if (query.IsEmpty || !Numerics.VectorKernels.AllFinite(query))
         {
             throw new ArgumentException("Supply one or more finite query points.", nameof(query));
         }

@@ -175,7 +175,7 @@ public sealed partial class CompiledModel
             {
                 var output = workspace.AsSpan(step.Start, step.Node.Length);
                 step.Forward(position, workspace, output);
-                if (step.Node.Process is { } process && !VectorKernels.AllFinite(output))
+                if (step.Node.Process is { } process && !Numerics.VectorKernels.AllFinite(output))
                 {
                     throw CannotFactor(process, chain, draw);
                 }

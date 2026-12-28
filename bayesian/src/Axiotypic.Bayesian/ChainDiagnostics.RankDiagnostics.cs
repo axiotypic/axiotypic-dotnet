@@ -62,7 +62,7 @@ public static partial class ChainDiagnostics
         var sorted = workspace.Sorted;
         var indices = workspace.Indices;
         chains.FlattenTo(sorted);
-        if (!VectorKernels.AllFinite(sorted))
+        if (!Numerics.VectorKernels.AllFinite(sorted))
         {
             return RankDiagnostics.Undefined;
         }

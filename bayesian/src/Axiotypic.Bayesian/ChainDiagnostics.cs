@@ -88,7 +88,7 @@ public static partial class ChainDiagnostics
         }
 
         var values = Flatten(chains, checked(count * draws));
-        if (!VectorKernels.AllFinite(values))
+        if (!Numerics.VectorKernels.AllFinite(values))
         {
             return (double.NaN, double.NaN);
         }

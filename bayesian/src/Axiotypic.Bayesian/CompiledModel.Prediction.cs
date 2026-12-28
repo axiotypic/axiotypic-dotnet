@@ -422,7 +422,7 @@ public sealed partial class CompiledModel
             var inputs = new double[distribution.Inputs.Length];
             for (var j = 0; j < inputs.Length; j++)
             {
-                if (!VectorKernels.AllFinite(workspace.Slice(offsets[j], distribution.Inputs[j].Length)))
+                if (!Numerics.VectorKernels.AllFinite(workspace.Slice(offsets[j], distribution.Inputs[j].Length)))
                 {
                     throw new ArithmeticException($"Invalid '{observed.Name}' at chain {chain}, draw {draw}.");
                 }
