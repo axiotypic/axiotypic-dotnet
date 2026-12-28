@@ -41,6 +41,8 @@ public abstract class TableAxis
 
     internal abstract bool SameKeys(TableAxis other);
 
+    internal abstract void Encode(FrameColumnIndex frame, int stride, int[] cells);
+
     private sealed class Ordered<T>(string name, T[] levels, string? label) : TableAxis(name, label, levels.Length)
         where T : notnull, IEquatable<T>
     {
@@ -48,5 +50,33 @@ public abstract class TableAxis
 
         internal override bool SameKeys(TableAxis other) =>
             other is Ordered<T> typed && (this == other || Lookup.Keys.SequenceEqual(typed.Lookup.Keys));
+
+        internal override void Encode(FrameColumnIndex frame, int stride, int[] cells)
+        {
+            var column = frame.Typed(new ColumnRef<T>(Name));
+            if (column.IsCategorical)
+            {
+                if (column.Categories is not IReadOnlyCategorySet<T> categories || !UsesDefaultKeys(categories))
+                    throw new ArgumentException($"Column '{Name}' requires unambiguous default key equality.", nameof(frame));
+            }
+
+            var values = FrameSeries<T>.Values(column, nameof(frame));
+            for (var row = 0; row < values.Length; row++)
+            {
+                if (CategorySet.IsMissing(values[row]))
+                    throw new ArgumentException($"Missing key for '{Name}' at row {row}.", nameof(frame));
+                var level = Lookup.IndexOf(values[row]);
+                if (level < 0)
+                    throw new ArgumentException($"Unknown key for '{Name}' at row {row}.", nameof(frame));
+                cells[row] = checked(cells[row] + level * stride);
+            }
+        }
+
+        private static bool UsesDefaultKeys(IReadOnlyCategorySet<T> categories)
+        {
+            var rules = CategorySet.GetComparers(categories);
+            return rules.Equality == EqualityComparer<T>.Default || rules.Equality is SeededEqualityComparer<T>
+                || ReferenceEquals(rules.Equality, StringComparer.Ordinal) || ReferenceEquals(rules.Sort, StringComparer.Ordinal);
+        }
     }
 }

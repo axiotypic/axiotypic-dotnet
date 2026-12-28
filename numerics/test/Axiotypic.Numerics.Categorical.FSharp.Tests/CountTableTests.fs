@@ -5,6 +5,7 @@ module Axiotypic.Numerics.Categorical.FSharp.Tests.CountTableTests
 
 open System
 open Axiotypic.Modeling.Tables
+open Axiotypic.Numerics
 open Xunit
 
 [<Fact>]
@@ -34,3 +35,23 @@ let ``empty fixed profiles keep their positions but supply no active cells`` () 
     Assert.True(sample.IsEmptyStratum(0))
     Assert.Equal<int>([| 2; 3 |], sample.ActiveCells.ToArray())
     Assert.Equal<int64>([| 0L; 3L |], sample.FixedTotals.ToArray())
+
+[<Fact>]
+let ``frame rows add only for observations and survive reordering`` () =
+    let a = TableAxis.Create("a", [| 1; 2 |])
+    let b = TableAxis.Create("b", [| 3; 4 |])
+    let axes = [| a; b |]
+
+    let frame =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create<int>([| 2; 1; 2 |], "a"),
+            ReadOnlySeries.Create<int>([| 3; 4; 3 |], "b"),
+            ReadOnlySeries.Create<int64>([| 5L; 6L; 7L |], "n")
+        )
+
+    let counts = CountTable.FromFrame(frame, axes)
+    let moved = counts.Reorder(b, a)
+    Assert.Equal<int64>([| 2L; 1L |], moved.Margin(b))
+    Assert.Equal<int>([| 1; 0; 1 |], moved.Project(a).SourceRowMap.ToArray())
+
+    Assert.Throws<ArgumentException>(fun () -> CountTable.FromCells(frame, axes, countColumn = "n") |> ignore) |> ignore

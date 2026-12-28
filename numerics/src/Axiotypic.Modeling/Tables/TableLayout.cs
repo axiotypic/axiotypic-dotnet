@@ -60,6 +60,7 @@ internal sealed class TableLayout
         for (var i = 0; i < axes.Count; i++)
         {
             var axis = axes[i];
+            ArgumentNullException.ThrowIfNull(axis, parameter);
             if (!positions.Remove(axis.Name, out var position) || !axis.SameKeys(Axes[position]))
                 throw new ArgumentException($"Axis '{axis.Name}' must occur once with the same ordered keys.", parameter);
             result[i] = position;
