@@ -1,0 +1,9 @@
+#nullable enable
+Axiotypic.Bayesian.Plot.BayesPlots
+static Axiotypic.Bayesian.Plot.BayesPlots.Compare(Axiotypic.Bayesian.ModelRanking! ranking) -> Axiotypic.Plot.Figure!
+static Axiotypic.Bayesian.Plot.BayesPlots.Densities(Axiotypic.Bayesian.PredictiveCheck! check, int count = 50, Axiotypic.Numerics.Statistics.KernelDensityOptions? options = null) -> Axiotypic.Plot.Figure!
+static Axiotypic.Bayesian.Plot.BayesPlots.Forest(System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, Axiotypic.Bayesian.SummaryOptions? options = null) -> Axiotypic.Plot.Figure!
+static Axiotypic.Bayesian.Plot.BayesPlots.Pit(Axiotypic.Bayesian.PredictiveCheck! check, ulong seed) -> Axiotypic.Plot.Figure!
+static Axiotypic.Bayesian.Plot.BayesPlots.Pit(System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>! values, int draws, System.ReadOnlySpan<double> uniforms) -> Axiotypic.Plot.Figure!
+static Axiotypic.Bayesian.Plot.BayesPlots.Pit(System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.LooPitValue>! values, int draws, ulong seed) -> Axiotypic.Plot.Figure!
+static Axiotypic.Bayesian.Plot.BayesPlots.Rank(System.Collections.Generic.IEnumerable<Axiotypic.Bayesian.ElementDraws!>! quantities, Axiotypic.Numerics.Statistics.RankBand? band = null, ulong seed = 0) -> Axiotypic.Plot.Figure!
