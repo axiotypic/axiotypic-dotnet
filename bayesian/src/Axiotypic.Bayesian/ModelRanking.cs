@@ -89,22 +89,21 @@ public sealed partial class ModelRanking : IContentSource
     public RichContent ToContent(ContentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var numbers = ContentNumbers.Format(options);
         var units = Models[0].Score.Pointwise.Count;
-        string[][] rows = [.. Models.Select(model => (string[])
+        RichText[][] rows = [.. Models.Select(model => (RichText[])
             [
                 model.Name,
                 Number(model.Score.Elpd),
                 Number(model.Comparison.ElpdDifference),
                 Number(model.Comparison.StandardError),
-                model.Weight.ToString("F2", numbers),
-                model.Score.WarningCount.ToString(numbers),
+                ContentNumbers.Show(model.Weight, "F2", options),
+                options.Text($"{model.Score.WarningCount:D}"),
             ])];
         string[] columns = ["ELPD", "Difference", "Paired SE", "Weight", "Warnings"];
         var criterion = Criterion == PredictiveCriterion.Waic ? "WAIC" : "PSIS-LOO";
         var table = new TableBlock(
             [new TableHeading("Model"), .. columns.Select(name => new TableHeading(name, CellAlignment.End))],
-            rows.Select(row => row.Select(RichText.FromString)))
+            rows)
         {
             Title = options.Text($"Models ranked by {criterion} on {units} {(units == 1 ? "unit" : "units")}, best first."),
             Notes = ContentNumbers.NeedNote(rows) ? [ContentNumbers.UnavailableNote] : [],
@@ -117,7 +116,7 @@ public sealed partial class ModelRanking : IContentSource
         ]);
 
         // Two decimals suit a log score. A very large one would fill the line.
-        string Number(double value) => ContentNumbers.Show(value, Math.Abs(value) < 1e10 ? "F2" : "G6", numbers);
+        RichText Number(double value) => ContentNumbers.Show(value, Math.Abs(value) < 1e10 ? "F2" : "G6", options);
     }
 
     /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>

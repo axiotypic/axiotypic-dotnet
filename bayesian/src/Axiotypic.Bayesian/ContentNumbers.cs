@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using System.Runtime.CompilerServices;
 using Axiotypic.Content;
 
 namespace Axiotypic.Bayesian;
@@ -9,22 +9,22 @@ namespace Axiotypic.Bayesian;
 /// <summary>Numbers in the cells of a table whose digits do not follow <see cref="ContentOptions.MaxDigits"/>.</summary>
 internal static class ContentNumbers
 {
-    /// <summary>What a cell shows for a number that is not available.</summary>
-    public const string Unavailable = "-";
-
-    /// <summary>The note below a table that has such a cell.</summary>
+    /// <summary>The note below a table that has a number that is not available.</summary>
     public const string UnavailableNote = "- means unavailable.";
 
-    /// <summary>
-    /// The number format of a report. Without this, a provider that has none would give that of the machine.
-    /// </summary>
-    public static NumberFormatInfo Format(ContentOptions options) =>
-        options.FormatProvider.GetFormat(typeof(NumberFormatInfo)) as NumberFormatInfo ?? NumberFormatInfo.InvariantInfo;
+    /// <summary>What a cell shows for such a number. A name can be a dash too, but it is another object.</summary>
+    private static readonly RichText s_unavailable = "-";
 
     /// <summary>A number, or a dash for NaN.</summary>
-    public static string Show(double value, string format, NumberFormatInfo numbers) =>
-        double.IsNaN(value) ? Unavailable : value.ToString(format, numbers);
+    /// <remarks>
+    /// The options format the number, because a writer treats a direction mark in a string as text from somebody else. Some
+    /// cultures, such as Hebrew, put one before a minus sign.
+    /// </remarks>
+    public static RichText Show(double value, string format, ContentOptions options) => double.IsNaN(value)
+        ? s_unavailable
+        : options.Format(FormattableStringFactory.Create("{0:" + format + "}", value));
 
-    /// <summary>The note, if a cell after the first column needs it. The first holds a name, which can be a dash.</summary>
-    public static bool NeedNote(IEnumerable<string[]> rows) => rows.Any(row => row.AsSpan(1).Contains(Unavailable));
+    /// <summary>Whether a cell shows a number that is not available, so that the table needs the note.</summary>
+    public static bool NeedNote(IEnumerable<RichText[]> rows) =>
+        rows.Any(row => row.Any(cell => ReferenceEquals(cell, s_unavailable)));
 }
