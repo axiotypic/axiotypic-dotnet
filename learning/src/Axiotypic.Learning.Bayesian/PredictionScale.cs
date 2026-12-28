@@ -58,7 +58,8 @@ internal sealed class PredictionScale
 
     internal FormulaShapOutput Output { get; }
 
-    internal bool SharedBase => _offsets is null && _exposure is null && _trials is null;
+    // Unit rates have the same reference predictions for every query, even with different exposures.
+    internal bool SharedBase => Output == FormulaShapOutput.Rate || (_offsets is null && _exposure is null && _trials is null);
 
     internal Offset? BatchOffset(int query, int length)
     {
@@ -81,18 +82,28 @@ internal sealed class PredictionScale
 
     internal double[] Predict(DesignMatrix design, CoefficientVector coefficients, Offset? offset, int query)
     {
-        if (Output == FormulaShapOutput.LinearPredictor)
+        if (_trials is null)
         {
-            return _spec.LinearPredictor(design, coefficients, offset);
+            return Output == FormulaShapOutput.LinearPredictor
+                ? _spec.LinearPredictor(design, coefficients, offset)
+                : _spec.PredictMean(design, coefficients, offset);
         }
 
-        // PredictMean gives a probability for one trial, regardless of the training denominators.
-        var scores = _spec.PredictMean(design, coefficients, offset);
-        if (_trials is not null)
+        var trials = _trials[query];
+        var scores = _spec.LinearPredictor(design, coefficients, offset);
+        for (var i = 0; i < scores.Length; i++)
         {
-            for (var i = 0; i < scores.Length; i++)
+            var probability = _spec.InverseLink(scores[i]);
+            if (trials > 1 && !double.IsNormal(probability))
             {
-                scores[i] *= _trials[query];
+                // In the far negative tail the logistic denominator rounds to one. Multiply by
+                // the trial count before the exponential can underflow to zero.
+                var half = Math.Exp(scores[i] / 2);
+                scores[i] = (trials * half) * half;
+            }
+            else
+            {
+                scores[i] = trials * probability;
             }
         }
 
