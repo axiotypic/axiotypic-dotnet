@@ -287,6 +287,9 @@ let struct (low, high) = robust.GetCoefficientTest(1).GetConfidenceInterval(leve
 let table = line.WithErrors(ErrorMethod.Groups schools).ToDataFrame()
 ```
 
+Run the [StandardErrors sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/StandardErrors)
+in C# or F# to compare all three intervals for the same slope.
+
 The result also has `Covariance`, `Estimate`, `TTest` and `WaldTest`, and `GetConfidenceIntervals` for the means of a
 Gaussian fit. It takes the errors and the degrees of freedom from one method, so the two cannot be mixed. The fit itself
 never changes its errors. There are no prediction intervals, because these methods do not say how much a new row varies.
