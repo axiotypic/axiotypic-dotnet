@@ -166,6 +166,25 @@ public sealed class SavedRunTests
     }
 
     [Fact]
+    public void AReplayChecksTheRowCountAndBothFingerprints()
+    {
+        Check(Plan(), OriginalRequest, OriginalCells, ReplicationCells);
+        Check(ReplayTests.WithoutAGrid(), RunRequest.Original(1), "\"rows\":9", "\"rows\":8");
+
+        static void Check(AnalysisPlan plan, RunRequest request, string old, string replacement)
+        {
+            var data = Data(Original);
+            var original = Finish(plan.Bind(data, request));
+            // The file alone cannot show that this value disagrees with the rows.
+            var content = Content(Bytes(original)).Replace(old, replacement, StringComparison.Ordinal);
+            var changed = Load(Build(content, PlanText(plan)));
+            var issue = Assert.Single(plan.Check(data, RunRequest.Replay(changed)).Issues);
+            Assert.Equal(RunIssueCode.ReplayRowsChanged, issue.Code);
+            Assert.Throws<ArgumentException>("replay", () => ReplayComparison.Compare(original, changed));
+        }
+    }
+
+    [Fact]
     public void ALoadedRecordKeepsTheSystemThatMadeIt()
     {
         // The words of a later system can be new to this version.

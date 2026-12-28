@@ -19,6 +19,7 @@ internal sealed class PlanBinder
     private readonly AnalysisPlan _plan;
     private readonly StudyData _data;
     private readonly RunRequest _request;
+    private readonly Lazy<StudyFingerprint> _fingerprint;
     private readonly List<RunIssue> _issues = [];
 
     // The columns that the plan uses and the study has with the right type. A count or a level can have a mark in place of a
@@ -34,7 +35,13 @@ internal sealed class PlanBinder
     // Every estimand asks about the same rows, and the factors take most of the time.
     private RowSpace? _rowSpace;
 
-    private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request) => (_plan, _data, _request) = (plan, data, request);
+    private PlanBinder(AnalysisPlan plan, StudyData data, RunRequest request)
+    {
+        _plan = plan;
+        _data = data;
+        _request = request;
+        _fingerprint = StudyFingerprint.For(plan, data);
+    }
 
     private PlanFormula Formula => _plan.Description;
 
@@ -84,7 +91,7 @@ internal sealed class PlanBinder
         }
 
         CheckReuse();
-        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, population, [.. _issues]);
+        return new BoundAnalysis(_plan, _data, _request, specification, [.. _keys!.Select(key => key!)], estimands, population, [.. _issues], _fingerprint);
     }
 
     private void CheckPlan()
@@ -204,11 +211,11 @@ internal sealed class PlanBinder
     /// <summary>Compares the rows with those of the run that a replay repeats. Each column has passed its checks.</summary>
     private void CheckReplayedRows()
     {
-        if (_request.Replayed is { } replayed && StudyFingerprint.OfRows(_plan, _data) != replayed.RowFingerprint)
+        if (_request.Replayed is { } replayed && _fingerprint.Value != replayed.Fingerprint)
         {
-            var hasSameCells = replayed.ObservedCellFingerprint is { } cells && StudyFingerprint.OfObservedCells(_plan, _data) == cells;
+            var hasSameCells = replayed.Fingerprint.ObservedCells is { } cells && _fingerprint.Value.ObservedCells == cells;
             Add(new RunIssue(RunIssueCode.ReplayRowsChanged, hasSameCells
-                ? "The study has the counts in the record, with other row keys or in another order. A replay needs the same keys in the same order."
+                ? "The grid counts match. Check for rows with other row keys, a different order or changes outside the grid."
                 : "The rows are not those in the record. A replay needs the same values and row keys in the same order."));
         }
     }
@@ -221,7 +228,7 @@ internal sealed class PlanBinder
             return;
         }
 
-        switch (parent.FindReuse(StudyFingerprint.OfRows(_plan, _data), StudyFingerprint.OfObservedCells(_plan, _data),
+        switch (parent.FindReuse(_fingerprint.Value.Rows, _fingerprint.Value.ObservedCells,
             ParentRun.CanCompareCells(_plan, _planDifferences)))
         {
             case RunIssueCode.SuspectedReuse:

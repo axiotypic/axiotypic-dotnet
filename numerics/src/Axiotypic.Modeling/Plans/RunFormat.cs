@@ -248,6 +248,7 @@ internal static class RunFormat
         }
 
         var cellFingerprint = cellField is { } cells ? ReadFingerprint(cells, isRows: false) : null;
+        var fingerprint = new StudyFingerprint(rows, rowFingerprint, cellFingerprint);
         var studyIdField = study.Required("id");
         var studyId = studyIdField.NonblankText();
         if (studyId == request.Parent?.StudyId)
@@ -259,7 +260,7 @@ internal static class RunFormat
         if (requestField.Optional("replay") is { } replayField)
         {
             // The two runs have the same plan, study and rows, so the file has what a new check needs.
-            request = replayField.Boolean() ? request.AsReplay(new ReplayedRun(plan, studyId, revision, rowFingerprint, cellFingerprint))
+            request = replayField.Boolean() ? request.AsReplay(new ReplayedRun(plan, studyId, revision, fingerprint))
                 : throw replayField.Invalid("true, or no field for a run that is not a replay");
         }
 
@@ -275,8 +276,7 @@ internal static class RunFormat
 
         var position = 0;
         var outcomes = outcomesField.Items(field => ReadOutcome(field, plan.Methods[position++], request.Seed, blocked));
-        return new RunRecord(plan, studyId, revision, rows, request,
-            rowFingerprint, cellFingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
+        return new RunRecord(plan, studyId, revision, request, fingerprint, ReadEnvironment(root.Required("environment")), notes, outcomes);
     }
 
     /// <summary>Reads text and a number that only describe a system, so a later one can have values that are new here.</summary>

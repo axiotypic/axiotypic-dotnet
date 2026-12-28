@@ -13,16 +13,14 @@ namespace Axiotypic.Modeling.Plans;
 /// </remarks>
 public sealed class RunRecord
 {
-    internal RunRecord(AnalysisPlan plan, string studyId, string revision, int rowCount, RunRequest request, string rowFingerprint,
-        string? observedCellFingerprint, RunEnvironment environment, RunIssue[] notes, MethodOutcome[] outcomes)
+    internal RunRecord(AnalysisPlan plan, string studyId, string revision, RunRequest request, StudyFingerprint fingerprint,
+        RunEnvironment environment, RunIssue[] notes, MethodOutcome[] outcomes)
     {
         Plan = plan;
         StudyId = studyId;
         Revision = revision;
-        RowCount = rowCount;
         Request = request;
-        RowFingerprint = rowFingerprint;
-        ObservedCellFingerprint = observedCellFingerprint;
+        Fingerprint = fingerprint;
         Environment = environment;
         Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
         Outcomes = ImmutableCollectionsMarshal.AsImmutableArray(outcomes);
@@ -38,7 +36,7 @@ public sealed class RunRecord
     public string Revision { get; }
 
     /// <summary>Gets the number of rows in the study.</summary>
-    public int RowCount { get; }
+    public int RowCount => Fingerprint.RowCount;
 
     /// <summary>Gets the request, with the seed, any expected grid and any earlier run.</summary>
     public RunRequest Request { get; }
@@ -48,7 +46,7 @@ public sealed class RunRecord
     /// It covers the columns that the plan uses. Two studies under one plan have the same value only if they have the same
     /// rows and keys in the same order. It keeps every digit of a whole number or a decimal, even if a design would round it.
     /// </remarks>
-    public string RowFingerprint { get; }
+    public string RowFingerprint => Fingerprint.Rows;
 
     /// <summary>Gets a hash of the group, number, trials and successes of every row, or null if the plan has no grid.</summary>
     /// <remarks>
@@ -56,7 +54,9 @@ public sealed class RunRecord
     /// independent studies can also have the same counts by chance. Different values do not show that two studies are
     /// independent. The hash has each number as a double, because the check compares those with the grid.
     /// </remarks>
-    public string? ObservedCellFingerprint { get; }
+    public string? ObservedCellFingerprint => Fingerprint.ObservedCells;
+
+    internal StudyFingerprint Fingerprint { get; }
 
     /// <summary>Gets the version of the library and the system of the program that made the record.</summary>
     /// <remarks>
