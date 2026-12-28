@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -39,6 +40,8 @@ internal sealed partial class FigureLayout
     // The room for each interval at first, as a multiple of the height of a line.
     private const double LinesPerInterval = 4;
 
+    // What the size belongs to, for messages: the page, or a panel when several share the page.
+    private readonly string _place;
     private readonly string? _title;
     private readonly PreparedPanel _panel;
     private readonly SizeD _size;
@@ -54,8 +57,10 @@ internal sealed partial class FigureLayout
     private readonly double _xTitleStrip;
     private readonly double _yTitleStrip;
 
-    private FigureLayout(string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
+    private FigureLayout(
+        string place, string? title, PreparedPanel panel, SizeD size, TextMeasurer text, ImmutableArray<LegendEntry> legend)
     {
+        _place = place;
         _title = title;
         _panel = panel;
         _size = size;
@@ -84,7 +89,7 @@ internal sealed partial class FigureLayout
             return CreateGrid(figure, size, text, out faults, cancellationToken);
         }
 
-        var panel = CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
+        var panel = CreatePanel("page", figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
             cancellationToken);
         return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
@@ -93,7 +98,8 @@ internal sealed partial class FigureLayout
         Picture Picture, PanelLayout Panel, ImmutableArray<PlacedLabel> Labels, ImmutableArray<PlotDiagnostic> Diagnostics);
 
     private static DrawnPanel? CreatePanel(
-        string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults,
+        string place, string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme,
+        out ImmutableArray<PlotDiagnostic> faults,
         CancellationToken cancellationToken, bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -109,11 +115,11 @@ internal sealed partial class FigureLayout
 
         // The first pass measures the tick labels. A font can put ink outside its usual line height.
         var size = new SizeD(bounds.Width, bounds.Height);
-        var layout = aligned?.Layout ?? new FigureLayout(title, panel, size, text, legend);
+        var layout = aligned?.Layout ?? new FigureLayout(place, title, panel, size, text, legend);
         var margins = aligned?.Margins ?? layout.ChooseMargins();
         if (aligned is null && layout._lineHeight != text.Ascent + text.Descent)
         {
-            layout = new FigureLayout(title, panel, size, text, legend);
+            layout = new FigureLayout(place, title, panel, size, text, legend);
             margins = layout.ChooseMargins();
         }
 
@@ -261,7 +267,10 @@ internal sealed partial class FigureLayout
             ? UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse()
             : Ticks.ListSparse(domain, kind).Select(Localize);
 
-    /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third is the last resort.</summary>
+    /// <summary>
+    /// Lays an axis out with fewer ticks each time until the labels fit. A numeric axis has at most three attempts, and a time axis
+    /// tries each of its choices. The last attempt has the ticks that need the least room.
+    /// </summary>
     /// <param name="scale">The scale, possibly without limits.</param>
     /// <param name="length">About how long the axis will be.</param>
     /// <param name="arrange">Finds the length of the axis and the length that some ticks need.</param>
@@ -412,7 +421,7 @@ internal sealed partial class FigureLayout
                     ? $" The title is the name of a column. Replace it with {nameof(Axis)}.{nameof(Axis.WithTitle)}, or hide it with an empty title."
                     : "";
                 Report(
-                    channel, $"The {name}, '{Preparation.Shorten(title)}',", _text.Measure(title), direction, room, advice);
+                    channel, $"The {name}, '{MessageText.Describe(title)}',", _text.Measure(title), direction, room, advice);
             }
         }
 
@@ -432,7 +441,7 @@ internal sealed partial class FigureLayout
                 PlotDiagnosticCode.NotEnoughSpace,
                 string.Create(
                     CultureInfo.InvariantCulture,
-                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the page of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
+                    $"{subject} needs {Math.Ceiling(need):G6} {(need > 1 ? "units" : "unit")} of {what}, but the {_place} of {_size.Width:G6} by {_size.Height:G6} leaves {Math.Max(Math.Floor(room), 0):G6}. Use a larger page or smaller text.{advice}"),
                 channel is null ? null : _panel.Key,
                 null,
                 channel));
@@ -466,7 +475,7 @@ internal sealed partial class FigureLayout
         foreach (var label in labels)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _text.Draw(builder, label, theme == PlotTheme.Light ? Colors.Black : Colors.White);
+            _text.Draw(builder, label, PanelPainter.Ink(theme));
         }
 
         for (var i = 0; i < _legend.Length; i++)
@@ -503,7 +512,7 @@ internal sealed partial class FigureLayout
             {
                 problems.Add(new(
                     PlotDiagnosticCode.IndistinctSeries,
-                    $"The series '{Preparation.Shorten(layer.Title!)}' looks like '{Preparation.Shorten(seen[look].Title!)}' without color. "
+                    $"The series '{MessageText.Describe(layer.Title!)}' looks like '{MessageText.Describe(seen[look].Title!)}' without color. "
                         + (onlyBands || seen[look].Kind == MarkKind.Band
                             ? "Pair a solid band with a line or points to distinguish it."
                             : "Only the first six series have styles of their own."),
@@ -571,7 +580,7 @@ internal sealed partial class FigureLayout
                                             ? "A nonzero bar rounds to its baseline."
                                             : "A positive cumulative probability rounds to zero.";
                                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, message,
-                                            panel.Key, layer.Key, name, row));
+                                            panel.Key, layer.Key, name, layer.FindSourceRow(row)));
                                         return;
                                     }
 
@@ -597,7 +606,7 @@ internal sealed partial class FigureLayout
                         && previous.Column.ReadExact(previous.Row) != current.Column.ReadExact(current.Row))
                     {
                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
-                            panel.Key, current.Layer.Key, name, current.SourceRow));
+                            panel.Key, current.Layer.Key, name, current.Layer.FindSourceRow(current.Row)));
                         return;
                     }
                 }
@@ -650,10 +659,7 @@ internal sealed partial class FigureLayout
         return true;
     }
 
-    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer)
-    {
-        public int SourceRow => Layer.Source is QuantileSource ? Layer.Table!.SourceRows[Row][0] : Row;
-    }
+    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer);
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {

@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.Numerics;
@@ -64,7 +65,8 @@ public class CrossValidationResult : IContentSource
     /// <summary>Shows held-out scores by fold, followed by the mean of the folds and the pooled score.</summary>
     /// <remarks>
     /// Named measures appear in request order. <see cref="ContentOptions.MaxRows"/> limits the number of folds
-    /// shown. Both summaries still cover every fold.
+    /// shown. Both summaries still cover every fold, and so do the notes about undefined scores. A terminal that is
+    /// too narrow leaves out measures from the middle and says how many.
     /// </remarks>
     public RichContent ToContent(ContentOptions options) => DescribeScores(options, null);
 
@@ -93,6 +95,11 @@ public class CrossValidationResult : IContentSource
         {
             columns.Add(new("Plan", row => row < 0 ? null : selections[row].BestIndex));
             notes.Add("Plan is the zero-based index chosen for each outer fold.");
+            if (selections.Any(selection => selection.LabelRule is not null))
+            {
+                columns.Add(new("Threshold", row => row < 0 ? null : selections[row].LabelRule?.Threshold));
+                notes.Add("Threshold is the probability cutoff chosen for each outer fold.");
+            }
         }
 
         if (Metrics.Count == 0)
@@ -104,6 +111,7 @@ public class CrossValidationResult : IContentSource
                 PooledRow => PooledScore,
                 _ => FoldScores[row],
             }));
+            notes.AddRange(DescribeUndefined("Score", [.. FoldScores.Append(PooledScore).Select(score => (score, (string?)null))]));
         }
 
         foreach (var metric in Metrics)
@@ -115,20 +123,50 @@ public class CrossValidationResult : IContentSource
                 _ => metric.FoldScores[row].Value,
             }));
 
-            var reasons = metric.FoldScores.Append(metric.PooledScore)
-                .Select(score => score.UndefinedReason).OfType<string>().Distinct(StringComparer.Ordinal);
-            foreach (var reason in reasons)
-            {
-                notes.Add(options.Text($"{metric.Score.Name} is undefined for some scores. {reason}"));
-            }
+            notes.AddRange(DescribeUndefined(metric.Score.Name,
+                [.. metric.FoldScores.Append(metric.PooledScore).Select(score => (score.Value, score.UndefinedReason))]));
         }
 
-        notes.Add("Fold scores are not independent. Their spread is not a standard error.");
+        if (FoldScores.Any(double.IsNaN) || Metrics.Any(metric => metric.FoldScores.Any(score => double.IsNaN(score.Value))))
+        {
+            notes.Add("If a fold is undefined, so is the mean.");
+        }
+
+        // A single fold has no spread to misread.
+        if (count > 1)
+        {
+            notes.Add("Fold scores are not independent. Their spread is not a standard error.");
+        }
+
         return RichContent.Create(new TableBlock(TableBlock.Create(options, rows, [.. columns]))
         {
             Title = selections is null ? "Cross-validation" : "Nested cross-validation",
             Notes = [.. notes],
             Omitted = shown < count ? new OmittedRows(first, count - shown) : null,
+            CanDropColumns = true,
         });
+    }
+
+    // Says where a measure has no score, with a note for each reason. The pooled score comes after the folds.
+    private static IEnumerable<RichText> DescribeUndefined(string name, (double Value, string? Reason)[] scores)
+    {
+        // Leaving out one row at a time makes a fold for each row, so a note cannot name them all.
+        const int MostNamed = 10;
+        var pooled = scores.Length - 1;
+        foreach (var group in Enumerable.Range(0, scores.Length).Where(i => double.IsNaN(scores[i].Value))
+            .GroupBy(i => scores[i].Reason))
+        {
+            int[] folds = [.. group.Where(i => i != pooled)];
+            var numbers = string.Join(", ", folds.Take(MostNamed).Select(fold => fold.ToString(CultureInfo.InvariantCulture)));
+            var more = folds.Length > MostNamed
+                ? string.Create(CultureInfo.InvariantCulture, $" and {folds.Length - MostNamed} more")
+                : "";
+            string[] places =
+            [
+                .. folds.Length == 0 ? [] : (string[])[$"{(folds.Length == 1 ? "fold" : "folds")} {numbers}{more}"],
+                .. group.Contains(pooled) ? (string[])["the pooled score"] : [],
+            ];
+            yield return $"{name} is undefined for {string.Join(" and for ", places)}. {group.Key}".TrimEnd();
+        }
     }
 }

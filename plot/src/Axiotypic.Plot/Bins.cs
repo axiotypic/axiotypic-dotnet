@@ -8,9 +8,16 @@ namespace Axiotypic.Plot;
 /// <summary>Explicit histogram intervals. Each includes its left edge. Only the last includes its right edge.</summary>
 public sealed class Bins
 {
+    // The edges in each short form that all of them have. Comparing two of a kind is exact and far faster than comparing
+    // fractions.
+    private readonly double[]? _doubles;
+    private readonly Int128[]? _counts;
+
     private Bins(ImmutableArray<ExactNumber> limits, bool fromDouble, PreparedColumn lower, PreparedColumn upper)
     {
         Limits = limits;
+        _doubles = ToArray(limits, static limit => limit.Double);
+        _counts = ToArray(limits, static limit => limit.Trillionths);
         FromDouble = fromDouble;
         Lower = lower;
         Upper = upper;
@@ -46,6 +53,36 @@ public sealed class Bins
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(Lower, Upper);
+
+    /// <summary>
+    /// Finds the edge that a finite value is equal to, or else the complement of the index of the next larger edge, as
+    /// <see cref="ImmutableArray.BinarySearch{T}(ImmutableArray{T}, T)"/> does.
+    /// </summary>
+    internal int Find<T>(T value, NumberReader<T> reader)
+        where T : notnull
+    {
+        var number = reader.ToShort(value);
+        return _doubles is not null && number.Double is { } rounded ? Array.BinarySearch(_doubles, rounded)
+            : _counts is not null && number.Trillionths is { } count ? Array.BinarySearch(_counts, count)
+            : Limits.BinarySearch(reader.ToExact(value));
+    }
+
+    private static TShort[]? ToArray<TShort>(ImmutableArray<ExactNumber> limits, Func<ShortNumber, TShort?> read)
+        where TShort : struct
+    {
+        var values = new TShort[limits.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (read(limits[i].ToShort()) is not { } value)
+            {
+                return null;
+            }
+
+            values[i] = value;
+        }
+
+        return values;
+    }
 
     private static Bins Create<T>(ReadOnlySpan<T> edges)
         where T : notnull

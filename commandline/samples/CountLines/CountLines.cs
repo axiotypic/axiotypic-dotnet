@@ -7,12 +7,14 @@ using System.CommandLine;
 using Axiotypic.CommandLine;
 
 var file = new Argument<string>("file") { Description = "The file to read." };
-var count = new Command("count", "Count the lines of a file.") { file };
+var counter = new ResultWriter<long> { Content = (lines, options) => options.GetContent(lines) };
+var output = counter.CreateOption(OutputFormat.Text);
+var count = new Command("count", "Count the lines of a file.") { file, output };
 count.SetAction(async (parsed, cancellationToken) =>
 {
     var input = File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken);
     var lines = await input.LongCountAsync(cancellationToken).ConfigureAwait(false);
-    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}".AsMemory(), cancellationToken).ConfigureAwait(false);
+    await counter.WriteAsync(lines, parsed.GetRequiredValue(output), parsed.InvocationConfiguration.Output, cancellationToken).ConfigureAwait(false);
     return lines > 0 ? 0 : 1;
 });
 

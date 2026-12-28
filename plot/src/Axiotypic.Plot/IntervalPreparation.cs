@@ -106,8 +106,7 @@ internal sealed partial class PanelPreparation
                     continue;
                 }
 
-                var exact = reader.ToExact(value);
-                var index = edges.BinarySearch(exact);
+                var index = data.Bins.Find(value, reader);
                 if (index == -1)
                 {
                     below.Add(i);

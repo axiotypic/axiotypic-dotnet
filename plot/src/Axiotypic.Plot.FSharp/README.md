@@ -83,7 +83,7 @@ F# removes units when it compiles. The finished panel has none, so nothing check
 
 ## Design
 
-See the [API design][plotting-api] for the proposed calls in both languages.
+See the [API design][plotting-api] for the reasons behind the calls and for those that are still proposals.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function

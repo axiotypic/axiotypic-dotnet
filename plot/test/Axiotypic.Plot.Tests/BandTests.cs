@@ -157,7 +157,7 @@ public class BandTests
     [Fact]
     public void BandsRequireThreeEquallyLongNumericColumnsAndHaveNoStroke()
     {
-        Assert.Throws<ArgumentException>(() => Mark.Band([1, 2], [1], [2, 3]));
+        Assert.Throws<ArgumentException>("lower", () => Mark.Band([1, 2], [1], [2, 3]));
         Assert.Throws<InvalidOperationException>(() => BrokenBand().WithLineWidth(2));
         var band = Mark.Band(["a", "b"], [1, 2], [3, 4]);
         Assert.False(Figure.Single(Panel.Create(band)).TryPrepare(out _, out var diagnostics));

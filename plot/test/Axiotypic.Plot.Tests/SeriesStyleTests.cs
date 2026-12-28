@@ -7,6 +7,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Numerics;
+using Axiotypic.Plot.Raster;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -62,6 +65,63 @@ public partial class SeriesStyleTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void ABitmapOfManyBoxesHasThePatternOfOneBox(int style)
+    {
+        // The lines go on from one box to the next, so boxes that touch must look like the one box that covers them. The page
+        // puts the edge of each of the 40 boxes on a whole pixel, where no sample of a pixel can fall on the wrong side.
+        var starts = Enumerable.Range(0, 40).ToArray();
+        int[] ends = [.. starts.Select(start => start + 1)];
+        using var many = Draw(Mark.Rectangles(starts, ends, new int[40], [.. Enumerable.Repeat(1, 40)]));
+        using var one = Draw(Mark.Rectangles([0], [40], [0], [1]));
+
+        Assert.Equal(Read(one), Read(many));
+
+        static byte[] Read(RasterBitmap bitmap)
+        {
+            var pixels = new byte[bitmap.Width * bitmap.Height * 4];
+            bitmap.CopyPixelsTo(pixels, bitmap.Width * 4);
+            return pixels;
+        }
+
+        RasterBitmap Draw(Layer boxes)
+        {
+            var panel = Panel.Create([.. Enumerable.Range(0, style).Select(i => Mark.RuleX(-1 - i)), boxes])
+                .WithX(Axis.Linear(new Range<int>(0, 40)))
+                .WithY(Axis.Linear(new Range<int>(0, 1)));
+            var prepared = Figure.Single(panel).Prepare();
+            var size = new SizeD(400, 300);
+            var area = Create(size).Panels[0].PlotArea;
+            Assert.True(double.IsInteger(area.X) && double.IsInteger(area.Y));
+
+            var layout = Create(new(size.Width + 320 - area.Width, size.Height + 200 - area.Height));
+            Assert.Equal((320, 200), (layout.Panels[0].PlotArea.Width, layout.Panels[0].PlotArea.Height));
+            return layout.ToBitmap(cancellationToken: Token);
+
+            PlotLayout Create(SizeD page) => FigureLayout.Create(prepared, page, new FixedTextMeasurer(), out _, Token)!;
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void AHistogramWithManyBinsDrawsAsABitmap(int style)
+    {
+        var edges = Bins.Edges<int>([.. Enumerable.Range(0, 301)]);
+        var values = Enumerable.Range(0, 300).SelectMany(bin => Enumerable.Repeat(bin, 1 + (bin % 40))).ToArray();
+        var histogram = Mark.Histogram(Column.Copy(values), edges, HistogramScale.Count);
+        var layout = Layout(Panel.Create([.. Enumerable.Range(0, style).Select(_ => Mark.RuleY(0)), histogram]));
+
+        using var bitmap = layout.ToBitmap(2, Token);
+        Assert.Equal(2 * _size.Width, bitmap.Width);
+    }
+
     [Fact]
     public void ASeventhTitledSeriesOfTheSameKindIsReported()
     {
@@ -98,7 +158,7 @@ public partial class SeriesStyleTests
     {
         var bytes = Encoding.UTF8.GetBytes(SvgFile.Write(Layout(Styled()).Picture));
 
-        Assert.Equal("DCD2788F2CF32BFE4BE454334462AB4C1FD89F23AA72295BCE1431881A56A495", Convert.ToHexString(SHA256.HashData(bytes)));
+        Assert.Equal("C1A9F13A00A3CB9B4D6A2423C475BD66565958F75AC2440445F6A8974666EA8B", Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     [Fact]

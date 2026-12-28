@@ -570,7 +570,11 @@ let markdown = Axiotypic.Content.MarkdownContentWriter.Render(report)
 ```
 
 A nested result also shows the zero-based index of the plan chosen in each outer fold. Folds reuse observations,
-so their scores are not independent. Their spread is not a standard error.
+so their scores are not independent. Their spread is not a standard error. After `EvaluateThreshold`, a `Threshold`
+column shows the cutoff that each fold chose.
+
+An undefined score prints as `NaN`. A note names its folds and gives the reason, if the result holds one. On a terminal
+that is too narrow for every measure, `ConsoleContentWriter` leaves out measures from the middle and says how many.
 
 By default the table shows up to 20 folds. It keeps the first and last folds and counts those it skips. Both summaries
 use all folds. Pass `ContentOptions` to the writer to change `MaxRows`, `MaxDigits` or the culture.

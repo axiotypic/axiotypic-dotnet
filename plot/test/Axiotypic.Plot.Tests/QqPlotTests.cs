@@ -55,7 +55,7 @@ public class QqPlotTests
         var table = prepared.GetTable("layer-1");
         Assert.Equal([first, first + 1], table.Values<long>("observed"));
         Assert.Equal([1], table.SourceRows[0]);
-        var y = Layout(prepared).Panels[0].Y!;
+        var y = FixedTextLayout.Create(prepared).Panels[0].Y!;
         Assert.True(y.ToPosition(first) > y.ToPosition(first + 1));
     }
 
@@ -83,9 +83,9 @@ public class QqPlotTests
         var normal = new NormalDistribution(3, 2);
         var singleton = Figure.Single(Plots.QqPlot([9], normal)).Prepare();
         Assert.Equal([3.0], singleton.GetTable("layer-1").Values<double>("theoretical"));
-        Assert.Single(SvgFile.Read(Layout(singleton).Picture).Points);
+        Assert.Single(SvgFile.Read(FixedTextLayout.Create(singleton).Picture).Points);
         var repeated = Figure.Single(Plots.QqPlot([9, 9, 9], normal)).Prepare();
-        var points = SvgFile.Read(Layout(repeated).Picture).Points;
+        var points = SvgFile.Read(FixedTextLayout.Create(repeated).Picture).Points;
         Assert.Equal(3, points.Length);
         Assert.All(points, point => Assert.Equal(points[0].Y, point.Y));
         Assert.True(points[0].X < points[1].X && points[1].X < points[2].X);
@@ -99,7 +99,7 @@ public class QqPlotTests
             .WithY(Axis.Linear(new Range<int>(0, 10)).Reverse());
         var prepared = Figure.Single(panel).Prepare();
         Assert.Equal(4, prepared.GetTable("layer-1").SourceRows.Length);
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         var axes = layout.Panels[0];
         var points = SvgFile.Read(layout.Picture).Points;
         Assert.Equal(2, points.Length);
@@ -146,14 +146,5 @@ public class QqPlotTests
             Assert.Equal(row, fault.Row);
             Assert.Equal(PlotDiagnosticCode.InvalidData, fault.Code);
         }
-    }
-
-    private static PlotLayout Layout(PreparedFigure prepared)
-    {
-        var layout = FigureLayout.Create(prepared, new(1200, 800), new FixedTextMeasurer(), out var faults,
-            TestContext.Current.CancellationToken);
-        Assert.Empty(faults);
-        Assert.NotNull(layout);
-        return layout;
     }
 }

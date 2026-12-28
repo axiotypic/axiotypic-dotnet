@@ -6,6 +6,7 @@ module Axiotypic.Plot.FSharp.Tests.CompositionTests
 open System
 open Axiotypic
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
@@ -121,6 +122,61 @@ let ``The functions give the same figure as the C# methods`` () =
     // Each language changes the figure that the other made.
     Assert.Equal(responsePlot().ReplaceLayer("fit", points), figure |> Figure.replaceLayer "fit" points)
     Assert.Equal(responsePlot().WithTitle "New", figure |> Figure.withTitle "New")
+
+[<Fact>]
+let ``Each function passes its arguments to the C# method in the right order`` () =
+    let positions, lower, upper = [| 1; 2; 3 |], [| 4.; 5.; 6. |], [| 7.; 8.; 9. |]
+    let keys, values = [| "a"; "b"; "a" |], [| 1.; 3.; 2. |]
+    let p, l, u = Column.ofArray positions, Column.ofArray lower, Column.ofArray upper
+    let k, v = Column.ofArray keys, Column.ofArray values
+    let omit = MissingValues.Omit
+    let normal = NormalDistribution(0., 1.)
+    let bins = Bins.edges [| 0.; 2.; 4. |]
+    let positive = Range<int>(1, 100)
+
+    for expected, actual in
+        [
+            Mark.Band(positions, lower, upper), Mark.band positions lower upper
+            Mark.Band(p, l, u), Mark.bandColumns p l u
+            Mark.RangeX(positions, lower, upper, true), Mark.rangeX true positions lower upper
+            Mark.RangeX(p, l, u, true), Mark.rangeXColumns true p l u
+            Mark.RangeY(positions, lower, upper, true), Mark.rangeY true positions lower upper
+            Mark.RangeY(p, l, u, true), Mark.rangeYColumns true p l u
+            Mark.Rectangles(lower, upper, values, positions |> Array.map float),
+            Mark.rectangles lower upper values (positions |> Array.map float)
+            Mark.Histogram(values, bins, HistogramScale.Density), Mark.histogram bins HistogramScale.Density values
+            Mark.Histogram(v, bins, HistogramScale.Density, omit),
+            Mark.histogramColumn bins HistogramScale.Density omit v
+            Mark.Ecdf values, Mark.ecdf values
+            Mark.Ecdf(v, omit), Mark.ecdfColumn omit v
+            Mark.QqPlot(values, normal), Mark.qqPlot normal values
+            Mark.QqPlot(v, normal, omit), Mark.qqPlotColumn normal omit v
+            Mark.BoxPlot values, Mark.boxPlot values
+            Mark.BoxPlot(v, omit), Mark.boxPlotColumn omit v
+            Mark.BoxPlot(keys, values), Mark.boxPlotBy keys values
+            Mark.BoxPlot(k, v, omit), Mark.boxPlotByColumns omit k v
+        ] do
+        Assert.Equal(expected, actual)
+
+    for expected, actual in
+        [
+            Plots.Ecdf values, Plots.ecdf values
+            Plots.Ecdf(v, omit), Plots.ecdfColumn omit v
+            Plots.QqPlot(values, normal), Plots.qqPlot normal values
+            Plots.QqPlot(v, normal, omit), Plots.qqPlotColumn normal omit v
+            Plots.BoxPlot values, Plots.boxPlot values
+            Plots.BoxPlot(v, omit), Plots.boxPlotColumn omit v
+            Plots.BoxPlot(keys, values), Plots.boxPlotBy keys values
+            Plots.BoxPlot(k, v, omit), Plots.boxPlotByColumns omit k v
+        ] do
+        Assert.Equal(expected, actual)
+
+    Assert.Equal(Axis.Log10 positive, Axis.log10Between positive)
+    Assert.Equal(Axis.SquareRoot(), Axis.squareRoot)
+    Assert.Equal(Axis.SquareRoot positive, Axis.squareRootBetween positive)
+
+    let grid = Figure.grid 1 2 [ Some(Panel.single line); Some(Panel.single line) ]
+    Assert.Equal(grid.ReplaceLayer("panel-2", "fit", points), Figure.replaceLayerIn "panel-2" "fit" points grid)
 
 [<Fact>]
 let ``Replacing a layer leaves the first figure unchanged`` () =

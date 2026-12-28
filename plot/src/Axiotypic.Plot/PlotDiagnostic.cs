@@ -37,6 +37,10 @@ public sealed class PlotDiagnostic
     public string? Channel { get; }
 
     /// <summary>Gets the row in the source, counted from zero.</summary>
+    /// <remarks>
+    /// For a step of an empirical distribution it is the first row with that value. It is null for a mark that summarizes several
+    /// rows, such as a box, a bin or a fitted line, and for a sampled function, which has no rows.
+    /// </remarks>
     public int? Row { get; }
 
     /// <summary>Gets the original label when the problem is with text.</summary>

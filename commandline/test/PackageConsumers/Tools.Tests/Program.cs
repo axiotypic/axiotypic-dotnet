@@ -19,12 +19,14 @@ if (RuntimeFeature.IsDynamicCodeSupported)
 
 // The two tools in the package's README as one, with a command that waits.
 var file = new Argument<string>("file") { Description = "The file to read." };
-var count = new Command("count", "Count the lines of a file.") { file };
+var counter = new ResultWriter<long> { Content = (lines, options) => options.GetContent(lines) };
+var output = counter.CreateOption(OutputFormat.Text);
+var count = new Command("count", "Count the lines of a file.") { file, output };
 count.SetAction(async (parsed, cancellationToken) =>
 {
     var input = File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken);
     var lines = await input.LongCountAsync(cancellationToken);
-    await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}".AsMemory(), cancellationToken);
+    await counter.WriteAsync(lines, parsed.GetRequiredValue(output), parsed.InvocationConfiguration.Output, cancellationToken);
     return lines > 0 ? 0 : 1;
 });
 
@@ -84,6 +86,8 @@ try
     await RequireAsync(["count", path], 1, "0", "");
     await File.WriteAllTextAsync(path, "one\ntwo\n");
     await RequireAsync(["count", path], 0, "2", "");
+    await RequireAsync(["count", path, "-o", "markdown"], 0, "2", "");
+    await RequireAsync(["count", path, "--output", "html"], 0, "*<p>2</p>*", "");
     await RequireAsync(["list", path, "--output", "text"], 0, $"{path} has 2 lines", "");
     await RequireAsync(["list", path, "-o", "json"], 0, $$"""[{"file":{{JsonSerializer.Serialize(path, CounterJson.Default.String)}},"lines":2}]""", "");
     await RequireAsync(["list", path], 0, string.Join(

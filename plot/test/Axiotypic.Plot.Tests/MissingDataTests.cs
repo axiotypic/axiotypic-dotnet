@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
 
@@ -108,6 +109,24 @@ public class MissingDataTests
         object[] values = new string[] { "a", "b" };
 
         Assert.Equal(Column.Copy<object>(["a", "b"], [true, false]), Column.Copy(values, [true, false]));
+    }
+
+    [Fact]
+    public void ABoxedMissingValueIsMissing()
+    {
+        object[] missing =
+        [
+            double.NaN, float.NaN, Half.NaN, BFloat16.NaN, NFloat.NaN, Decimal32.NaN, Decimal64.NaN, Decimal128.NaN,
+            NaInt<long>.Na, NaFloat<double>.Na, NaValue<string>.Na, NaValue<Guid>.Na,
+        ];
+        var column = Column.Copy<object>([.. missing, 1.0, "a", (NaInt<long>)2]);
+
+        Assert.Equal(Enumerable.Range(0, 15).Select(row => row >= missing.Length), Enumerable.Range(0, 15).Select(column.IsValid));
+        Assert.Equal(
+            [1, 1, 1],
+            Figure.Single(Panel.Create(Mark.Counts(column, MissingValues.Omit))).Prepare().GetTable("layer-1").Values<int>("count"));
+        Assert.False(Figure.Single(Panel.Create(Mark.Counts(column))).TryPrepare(out _, out var faults));
+        Assert.Equal(Enumerable.Range(0, missing.Length), faults.Select(fault => fault.Row!.Value));
     }
 
     [Fact]

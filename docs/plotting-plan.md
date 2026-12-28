@@ -2,8 +2,8 @@
 
 **Accepted on 22 December 2026.** Start a `plot/` family, with packages and namespaces named `Axiotypic.Plot`, for
 statistical graphics and application charts. Give C# and F# callers one immutable figure model, with idiomatic ways to
-construct it in each language. Calculate statistics once in .NET. Render the figure as SVG first. A bitmap in memory and
-a PNG stream follow from the same recorded picture in the next increment.
+construct it in each language. Calculate statistics once in .NET. Render the figure as SVG, a bitmap in memory or a PNG
+stream from the same recorded picture.
 
 [Drawing and Typography](drawing-typography-plan.md) are independent libraries. Plot supplies
 the first use cases and consumes their public APIs.
@@ -15,7 +15,7 @@ framework's `ZLibStream` is in scope for PNG. No package-supplied native librari
 graphics calls, browser processes or system font services. The same assemblies run as ordinary IL in
 a Blazor WebAssembly app, with no workload or native relink. The [reasons and measurements](drawing-typography-plan.md#reconsidered-in-december-2026)
 are recorded with the dependency boundary. A Windows application that already uses
-WinUI can consume a prepared figure and bind it to Chart. The application owns that integration.
+WinUI could bind a prepared figure to Chart once Plot makes prepared panels public. The application owns that integration.
 
 Start with two figures that make different demands on the design.
 
@@ -42,11 +42,10 @@ It looks like the second example but needs the first example's continuous x scal
 
 ## Check the inputs today
 
-The [C# file-based app](plotting-reference.cs) and [F# script](plotting-reference.fsx) use today's Numerics
-APIs. They check the inputs to a future renderer. The [bitmap reference](plotting-bitmap-reference.cs) draws
-directly into RGBA rows, writes PNG with the framework's zlib stream and compares byte counts with a compact SVG
-path, raw and gzip-compressed. None needs a chart package or a window. From the repository root with the SDK in
-[global.json](../global.json), run
+The [C# file-based app](plotting-reference.cs) and [F# script](plotting-reference.fsx) use today's Numerics APIs. They
+check the inputs to the renderer. The [bitmap reference](plotting-bitmap-reference.cs) draws directly into RGBA rows,
+writes PNG with the framework's zlib stream and compares byte counts with a compact SVG path, raw and gzip-compressed.
+None needs a chart package or a window. From the repository root with the SDK in [global.json](../global.json), run
 
 ```shell
 dotnet build Axiotypic.slnx --configuration Release
@@ -127,12 +126,10 @@ See the [managed package review](drawing-typography-plan.md#managed-package-revi
 drawing and font decisions. [Plotly.NET](https://plotly.net/) remains a useful language API
 reference. A host can translate prepared data without a new dependency in Plot.
 
-Ship SVG first and add bitmap output in the next increment. The first release writes labels as glyph outlines, so a
-figure looks the same in every viewer and in the later PNG. Use SVG for scalable figures and PNG for dense plots at
-a known display or print size. In a [size comparison](plotting-rendering.md#bitmap-and-vector-export) the smaller
-format changed with point count and compression. Let the caller choose once both exist. Follow with mixed output that
-rasterizes selected layers within an SVG. Keep a raster prototype running from the second end-to-end change, so the
-recorded picture is tested against pixels before its contract is published.
+Plot writes labels as glyph outlines, so a figure looks the same in every viewer and in a PNG. Use SVG for scalable
+figures and PNG for dense plots at a known display or print size. In a [size
+comparison](plotting-rendering.md#bitmap-and-vector-export) the smaller format changed with point count and compression.
+The caller chooses. Follow with mixed output that rasterizes selected layers within an SVG.
 
 ## Feature priorities
 
@@ -266,7 +263,7 @@ Moving bitmaps to the next increment takes 4 to 8 weeks out of the first release
 ## Packaging and release
 
 Follow the [family layout](development.md#layout-of-a-family). `Axiotypic.Plot` references `Axiotypic.Numerics`,
-`Axiotypic.Drawing`, `Axiotypic.Typography`, `Axiotypic.Drawing.Text` and the default face package.
+`Axiotypic.Drawing`, `Axiotypic.Typography`, `Axiotypic.Drawing.Text` and the two default face packages.
 `Axiotypic.Plot.FSharp` references Plot. C# callers need no F# runtime. For bitmap and PNG export, applications
 add `Axiotypic.Plot.Raster`, which references Plot and `Axiotypic.Drawing.Raster`. Both writers use the same picture. A
 later `Axiotypic.Plot.Measurements` can reference Plot and Measurements.Numerics. Keep future Bayesian and

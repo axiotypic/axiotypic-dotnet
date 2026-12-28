@@ -12,6 +12,18 @@ public class UtcAxisTests
     private static readonly TextStyle _style = new(DejaVuSans.Regular, 12);
     private static readonly DateTimeOffset _february = new(2024, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
+    [Fact]
+    public void WeeksStartOnMonday()
+    {
+        // 3 January 2024 was a Wednesday.
+        var start = new DateTimeOffset(2024, 1, 3, 0, 0, 0, TimeSpan.Zero);
+        var domain = new PreparedDomain(ExactNumber.FromInteger(start.Ticks), ExactNumber.FromInteger(start.AddDays(35).Ticks));
+
+        var weeks = UtcTicks.Choices(domain, 5, CultureInfo.InvariantCulture).First();
+        Assert.Equal(["8 Jan 2024", "15 Jan 2024", "22 Jan 2024", "29 Jan 2024", "5 Feb 2024"], weeks.Select(tick => tick.Label));
+        Assert.All(weeks.Select((tick, i) => (tick.Fraction, (5 + (7 * i)) / 35.0)), pair => Assert.Equal(pair.Item2, pair.Item1, 1e-15));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

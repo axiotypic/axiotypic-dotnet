@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text;
+using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine;
 

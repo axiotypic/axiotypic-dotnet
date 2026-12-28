@@ -78,6 +78,8 @@ Dose  Response
 - **In an F# script, put `use` inside `do` or a function.** At the top level of a script, F# treats `use` as `let`. The
   end of your text is then missing.
 - **A long frame shows its first and last rows,** 20 in all. The table says how many it leaves out.
+- **A wide frame shows its first and last columns,** 100 in all. The table says how many it leaves out.
+  [Choose the culture and the limits](#choose-the-culture-and-the-limits) says how to change both numbers.
 
 `ConsoleContentWriter` fits the text to the terminal:
 
@@ -85,7 +87,7 @@ Dose  Response
   is no color.
 - **Width.** Long text wraps, and so do the widest columns of a table. No column gets narrower than 10 characters, and a
   number never breaks across lines, so a table with many columns can still be too wide. The table of a data frame then
-  leaves out columns from the middle and says how many.
+  leaves out more columns from the middle and says how many.
 - **Other output.** If the output is redirected, or is not `Console.Out`, there are no styles and nothing wraps. If a
   console on Windows refuses escape sequences, which are the codes for styles, the lines still wrap but have no styles.
 - **A browser** has no terminal. The compiler reports a call to this writer from code for the browser.
@@ -432,8 +434,8 @@ Some numbers are rounded to 6 significant digits or to a whole number.
   changed a number, the table says so. Set `Format` on the column to choose. A number in a sentence keeps all its digits
   unless you give a format, because a sentence has no place for the note.
 - **Empty cells.** A `null` leaves the cell empty.
-- **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to let a narrow terminal leave
-  some out, as it does for a data frame.
+- **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
+  data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.
 
 ## Describe a type that you do not own
 
@@ -560,10 +562,11 @@ Every writer takes a `ContentOptions` after its output. `Render` takes one after
 | --- | --- | --- |
 | `FormatProvider` | The invariant culture | Chooses the form of numbers and dates. The culture of the machine never matters |
 | `MaxRows` | 20 | The most rows to show of a data frame. It does not limit a table that you make yourself |
+| `MaxColumns` | 100 | The most columns to show of a data frame, or of another table that has `CanDropColumns` |
 | `MaxDigits` | 6 | The most significant digits of a floating-point number in a table |
 | `Formatters` | None | [Describes types that you do not own](#describe-a-type-that-you-do-not-own) |
 
-Set either limit to `null` to remove it.
+Set a limit to `null` to remove it.
 
 **Give the writer the number, and not text from `ToString`.** `ToString` uses the culture of the machine, so your report
 could differ on another computer. Some cultures also put an invisible direction mark in a number or a date, such as
