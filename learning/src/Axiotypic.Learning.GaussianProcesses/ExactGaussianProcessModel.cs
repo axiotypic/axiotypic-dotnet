@@ -242,6 +242,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
     /// <summary>
     /// Returns latent means and their full symmetric covariance in query order.
     /// The covariance may be singular, for example when query rows repeat.
+    /// If a variance rounds to zero, the corresponding row and column are zero too.
     /// </summary>
     /// <exception cref="ArgumentException">The features have another width than the training rows, or a value is not
     /// finite.</exception>
@@ -306,7 +307,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             for (var j = i + 1; j < count; j++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                // A function value with zero posterior variance is deterministic.
+                // Keep the row consistent with the reported variance, even if a positive variance rounded to zero.
                 var value = covariance[i * count + i] == 0 || covariance[j * count + j] == 0
                     ? 0 : PosteriorCovariance(queries, i, j, covariance[j * count + i],
                         PinnedPrimitives.Dot(row, solved.AsSpan(j * n, n)), projections,

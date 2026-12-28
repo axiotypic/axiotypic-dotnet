@@ -15,6 +15,21 @@ internal static class DenseMatrix
     private const string NonFiniteEntries = "All entries must be finite.";
     private const string ComplexEntries = "All entries must be real. At least one has an imaginary part.";
 
+    // A zero factor cannot lose range in multiplication. Return zero if there are no nonzero factors.
+    public static double SmallestNonzero(ReadOnlySpan<double> values)
+    {
+        var smallest = double.PositiveInfinity;
+        foreach (var value in values)
+        {
+            if (value != 0)
+            {
+                smallest = Math.Min(smallest, Math.Abs(value));
+            }
+        }
+
+        return double.IsPositiveInfinity(smallest) ? 0 : smallest;
+    }
+
     // A view also holds its shape. These methods take it by reference, because copies of it slow down small matrices.
     public static (int Rows, int Columns) Shape<T>(in ReadOnlyTensorSpan<T> matrix, bool square = false,
         [CallerArgumentExpression(nameof(matrix))] string? name = null)

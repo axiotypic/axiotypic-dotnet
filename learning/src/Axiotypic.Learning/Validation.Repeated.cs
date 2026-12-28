@@ -158,7 +158,7 @@ public static partial class Validation
             scoring.Scores!.Progress?.Begin(FoldCount, candidates, nested);
         }
 
-        private (ulong Seed, IReadOnlyList<RowSplit> Rows) Draw(int repetition, bool keepPredictions = true)
+        internal (ulong Seed, IReadOnlyList<RowSplit> Rows) Draw(int repetition, bool keepPredictions = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (repetition < _draws.Count)
@@ -326,7 +326,8 @@ public static partial class Validation
         double[] targets, Scoring scoring, FitOptions run, FoldFit<TModel> fit, PredictionHistory? history,
         int? plan, int? search, RepeatedFoldSelection[]? selections, CancellationToken cancellationToken)
     {
-        var details = new ScoreRun(scoring.Scores!, rows.Count, comparing: plan.HasValue);
+        var details = new ScoreRun(scoring.Scores!, rows.Count, comparing: plan.HasValue && !scoring.IsCurve,
+            curve: scoring.IsCurve);
         var models = scoring.KeepModels && search is null ? new TModel[rows.Count] : null;
         var tests = new int[rows.Count][];
         var estimates = new double[rows.Count][];

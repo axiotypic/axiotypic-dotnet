@@ -70,6 +70,17 @@ public sealed class Standardizer
         static ReadOnlySpan<double> OrNone(ReadOnlySpan<double> weights) => weights.ContainsAnyExcept(1) ? weights : [];
     }
 
+    internal (FittedStandardizer Transform, double[] Data) FitAndTransformValidated(in ReadOnlyTensorSpan<double> features,
+        ReadOnlySpan<double> weights, CancellationToken cancellationToken)
+    {
+        var length = checked((int)features.FlattenedLength);
+        var transform = FitValidated(features, weights);
+        cancellationToken.ThrowIfCancellationRequested();
+        var data = new double[length];
+        transform.TransformValidated(features, data);
+        return (transform, data);
+    }
+
     // The same configuration object is usable on its own and as a step in a pipeline. The weights are all above 0, or
     // the span is empty and every row counts once.
 #pragma warning disable CA1822

@@ -102,7 +102,7 @@ public static partial class Validation
             ?? throw new InvalidOperationException("The inner split builder returned null.");
 
     // The candidates of one search, on data that are already checked. Every kind of plan follows the same rules here.
-    private sealed class PlanSearch<TModel>(Scoring scoring, double[] targets, LabelRule? rule,
+    private sealed partial class PlanSearch<TModel>(Scoring scoring, double[] targets, LabelRule? rule,
         FoldFit<TModel>[] fits, Func<int, FitOptions, TModel> refit, CancellationToken cancellationToken)
     {
         internal PlanSelection<TModel> Select(ValidationSplit split, FitOptions? options)

@@ -58,15 +58,20 @@ $$ x_k = \frac{1}{u_{kk}} \Bigl( y_k - \sum_{j > k} u_{kj}\, x_j \Bigr) , \qquad
 
 `Triangular` solves any triangular system in this way, or a system with its transpose.
 
-`GetInverse` solves the same two systems for the columns of the identity matrix, 32 at a time. That step follows from
-the definition of an inverse, so it needs no source.
+`Solve` can carry a separate binary exponent for each component through both triangular systems. An entry of $y$ can
+overflow even when every entry of $x$ fits in a `double`. A tiny component that rounds to zero can also make a
+difference in a later equation.
+
+`SolveMany` processes up to 32 columns at a time. If an intermediate underflows, it repeats that column with separate
+exponents. An overflow interrupts the calculation, so it repeats the whole group. `GetInverse` uses the same method
+with the columns of the identity matrix.
 
 ## Departures
 
 | Difference | Reason |
 | --- | --- |
 | If every entry from row $k$ down in column $k$ is zero, the code goes on to the next column. It sets `HasZeroPivot`, and later calls to `Solve` throw. @eq-lu-step would divide by zero. | A singular matrix still has factors. LAPACK's `dgetrf` also completes them. |
-| Each product and its subtraction are rounded once, by a fused multiply-add. | The result is then the same with and without blocks, and for vectors of every width. |
+| During elimination each product and its subtraction are rounded once, by a fused multiply-add. | The factors are then the same with and without blocks, and for vectors of every width. |
 | `Solve` finds some components again in exact whole-number arithmetic, and rounds each one once. It does this if the sum or the quotient in @eq-lu-back is outside the normal range of a `double`, or is zero after cancellation. | Two huge products can cancel and leave a small one. No single scale for the row can hold all three. |
 
 : Differences from Higham {tbl-colwidths="[60,40]"}

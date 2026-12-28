@@ -18,6 +18,14 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
     private bool _rejected;
     private bool _truncated;
 
+    internal int Count => _accepted;
+
+    internal static void ValidateBatchSize(int batchSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchSize);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(batchSize, Array.MaxLength);
+    }
+
     internal void BeginRecord(long? startLine = null)
     {
         if (_record >= options.MaxRows)
@@ -79,6 +87,8 @@ internal sealed class ImportSession(ColumnBuffer[] columns, FrameImportOptions o
             result[i] = columns[i].Freeze(_accepted);
         }
 
+        // Only the column positions restart. Limits and diagnostics still count from the start of the input.
+        _accepted = 0;
         return ReadOnlyDataFrame.Create(result);
     }
 

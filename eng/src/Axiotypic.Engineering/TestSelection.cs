@@ -80,6 +80,14 @@ internal static partial class TestSelection
         return FindReferences(ReadProjects(checkout), project);
     }
 
+    /// <summary>Package consumers can link test data from another family, even though they are outside the solution.</summary>
+    public static bool ConsumerReads(Checkout checkout, string project, IReadOnlyCollection<string> paths)
+    {
+        var relative = Path.GetRelativePath(checkout.Root, project).Replace('\\', '/');
+        var consumer = Project.Read(checkout, relative, isConsumer: true);
+        return paths.Any(consumer.Reads);
+    }
+
     private static bool IsTest(string project)
     {
         return Path.GetFileNameWithoutExtension(project).EndsWith(".Tests", StringComparison.Ordinal);
@@ -145,17 +153,22 @@ internal static partial class TestSelection
         /// <exception cref="CheckFailedException">
         /// A path outside the project's directory starts with a property, which this cannot read.
         /// </exception>
-        public static Project Read(Checkout checkout, string path)
+        public static Project Read(Checkout checkout, string path, bool isConsumer = false)
         {
             List<string> references = [];
             List<string> links = [];
             var directory = checkout.PathTo(ParentOf(path));
-            foreach (var named in XDocument.Load(checkout.PathTo(path)).Descendants().Attributes()
+            foreach (var include in XDocument.Load(checkout.PathTo(path)).Descendants().Attributes()
                 .Where(attribute => attribute.Name.LocalName is "Include" or "Project")
                 .SelectMany(attribute => attribute.Value.Replace('\\', '/').Split(
                     ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                 .Where(named => named.Contains("../", StringComparison.Ordinal)))
             {
+                // Some consumers anchor paths at the directory of their project. Solution projects use ../ directly.
+                const string prefix = "$(MSBuildThisFileDirectory)";
+                var named = isConsumer && include.StartsWith(prefix, StringComparison.Ordinal)
+                    ? include[prefix.Length..]
+                    : include;
                 if (!named.StartsWith("../", StringComparison.Ordinal) || named.Contains('$', StringComparison.Ordinal))
                 {
                     throw new CheckFailedException(

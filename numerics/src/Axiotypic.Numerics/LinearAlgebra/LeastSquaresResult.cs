@@ -16,6 +16,7 @@ public class LeastSquaresResult
             solution.Estimates.Coefficients.Length, solution.ResidualNorm)
     {
         IsComplete = solution.IsComplete;
+        ExceptionalResiduals = solution.ExceptionalResiduals;
     }
 
     internal LeastSquaresResult(double[] coefficients, double[] fitted, double[] residuals,
@@ -51,6 +52,9 @@ public class LeastSquaresResult
     // Whether the residuals hold what the caller removed from each response by rounding it.
     internal bool IsComplete { get; init; }
 
+    // Only a nonzero residual outside the normal range has a separate exponent.
+    internal Scaled[]? ExceptionalResiduals { get; init; }
+
     // The state behind the residual properties, for saving. ResidualNorm can round or leave the range of a double.
     internal Scaled ScaledResidualNorm => _norm;
 
@@ -69,6 +73,7 @@ public class LeastSquaresResult
 
     /// <summary>Returns ‖other residuals − residuals‖ / ‖residuals‖ for two fits with aligned observations.</summary>
     /// <remarks>The ratio is infinite when only this fit is exact, and NaN when both are.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     /// <exception cref="ArgumentException">The fits have different numbers of observations.</exception>
     public double RelativeResidualDifference(LeastSquaresResult other)
     {
@@ -81,6 +86,12 @@ public class LeastSquaresResult
         var difference = new ScaledNorm();
         for (var i = 0; i < ObservationCount; i++)
         {
+            if (ExceptionalResiduals is not null || other.ExceptionalResiduals is not null)
+            {
+                difference.Add(other.Residual(i).Subtract(Residual(i)).Normalize());
+                continue;
+            }
+
             var a = other.Residuals[i];
             var b = Residuals[i];
             var delta = a - b;
@@ -92,6 +103,9 @@ public class LeastSquaresResult
 
         return difference.Length.Ratio(_norm);
     }
+
+    private Scaled Residual(int index) => ExceptionalResiduals?[index] is { Value: not 0 } scaled
+        ? scaled : new Scaled(_residuals[index], 0);
 
     /// <summary>Residual sum of squares.</summary>
     public double ResidualSumOfSquares { get; }

@@ -1,14 +1,13 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
-
 namespace Axiotypic.Numerics.Optimization;
 
 /// <summary>Limited-memory BFGS with lower and upper bounds on individual parameters.</summary>
+/// <remarks>Based on <see href="https://doi.org/10.1137/0916069">Byrd et al. (1995)</see>.</remarks>
 public static partial class LbfgsB
 {
-    /// <summary>Finds a local minimum of a differentiable objective inside a closed box.</summary>
+    /// <summary>Seeks a local minimum of a differentiable objective inside a closed box.</summary>
     /// <param name="objective">Return the value and write all partial derivatives, including fixed coordinates.</param>
     /// <param name="initialPoint">A non-empty finite vector, copied and projected before the first call.</param>
     /// <param name="lowerBounds">One lower bound per coordinate. Use negative infinity for no lower bound.</param>
@@ -16,8 +15,9 @@ public static partial class LbfgsB
     /// <param name="options">Work limits and tolerance on the infinity norm of x − project(x − gradient).</param>
     /// <returns>The final feasible point, objective and convergence diagnostics.</returns>
     /// <remarks>
-    /// Equal finite endpoints fix a coordinate. The solver finds the generalized Cauchy point of
-    /// the quadratic model, minimizes in its free subspace and searches along a feasible segment.
+    /// Equal finite endpoints fix a coordinate. The solver copies the bounds before calling the objective.
+    /// It finds the generalized Cauchy point of the quadratic model, minimizes in its free subspace
+    /// and searches along a feasible segment.
     /// The strong Wolfe tests use sufficient decrease 1e-4 and curvature 0.9. A step that reaches the
     /// first bound may also be accepted with a negative slope. Within rounding error, halving the
     /// projected gradient norm can satisfy the decrease test. Non-finite trials cause backtracking.
@@ -41,7 +41,8 @@ public static partial class LbfgsB
 
         if (lowerBounds.Length != n || upperBounds.Length != n)
         {
-            throw new ArgumentException("Supply one lower and one upper bound for each parameter.");
+            throw new ArgumentException("Supply one lower and one upper bound for each parameter.",
+                lowerBounds.Length != n ? nameof(lowerBounds) : nameof(upperBounds));
         }
 
         var bounded = false;
@@ -49,9 +50,14 @@ public static partial class LbfgsB
         {
             var lower = lowerBounds[i];
             var upper = upperBounds[i];
-            if (!(lower <= upper) || double.IsPositiveInfinity(lower) || double.IsNegativeInfinity(upper))
+            if (double.IsNaN(lower) || double.IsPositiveInfinity(lower))
             {
-                throw new ArgumentException("Bounds must be ordered and admit a finite value for each parameter.");
+                throw new ArgumentException("Use a finite lower bound or negative infinity.", nameof(lowerBounds));
+            }
+
+            if (!(lower <= upper) || double.IsNegativeInfinity(upper))
+            {
+                throw new ArgumentException("Supply an upper bound that admits a finite value.", nameof(upperBounds));
             }
 
             bounded |= double.IsFinite(lower) || double.IsFinite(upper);
@@ -65,24 +71,16 @@ public static partial class LbfgsB
         }
 
         options = Lbfgs.Check(options);
-        var capacity = Math.Min(options.HistorySize, Math.Min(options.MaxIterations, options.MaxEvaluations));
-        if (capacity > (Array.MaxLength - 12L * n) / (4L * n + 5))
+        var capacity = options.Capacity;
+        if (capacity > (Array.MaxLength - 14L * n) / (4L * n + 5))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The L-BFGS-B workspace is too large.");
         }
 
-        var storage = ArrayPool<double>.Shared.Rent(12 * n + capacity * (4 * n + 5));
-        var order = ArrayPool<int>.Shared.Rent(n);
-        try
-        {
-            var search = new Search(lowerBounds, upperBounds, storage, order.AsSpan(0, n), capacity);
-            return search.Run(objective, initialPoint.ToArray(), options);
-        }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(order);
-            ArrayPool<double>.Shared.Return(storage);
-        }
+        using var storage = new PooledBuffer<double>(14 * n + capacity * (4 * n + 5));
+        using var order = new PooledBuffer<int>(n);
+        var search = new Search(lowerBounds, upperBounds, storage.Values, order.Values, capacity);
+        return search.Run(objective, initialPoint.ToArray(), options);
     }
 
     private ref partial struct Search
@@ -114,10 +112,14 @@ public static partial class LbfgsB
         public Search(ReadOnlySpan<double> lower, ReadOnlySpan<double> upper, Span<double> storage,
             Span<int> order, int capacity)
         {
-            _lower = lower;
-            _upper = upper;
-            _order = order;
             var n = lower.Length;
+            // Keep the validated box fixed even if the callback reuses the caller's arrays.
+            lower.CopyTo(storage);
+            upper.CopyTo(storage[n..]);
+            _lower = storage[..n];
+            _upper = storage.Slice(n, n);
+            storage = storage[(2 * n)..];
+            _order = order;
             _gradient = storage[..n];
             _trial = storage.Slice(n, n);
             _trialGradient = storage.Slice(2 * n, n);
@@ -147,28 +149,15 @@ public static partial class LbfgsB
                 point[i] = Math.Clamp(point[i], _lower[i], _upper[i]);
             }
 
-            _gradient.Fill(double.NaN);
-            var value = objective(point, _gradient);
+            var value = Lbfgs.Evaluate(objective, point, _gradient);
             var norm = ProjectedNorm(point, _gradient);
             var iterations = 0;
             var evaluations = 1;
-            var status = SolverStatus.NonFiniteValue;
-            while (double.IsFinite(value) && double.IsFinite(norm))
+            var status = double.IsFinite(value) && double.IsFinite(norm)
+                ? options.Stop(norm, iterations, evaluations)
+                : SolverStatus.NonFiniteValue;
+            while (status is null)
             {
-                if (norm <= options.GradientTolerance)
-                {
-                    status = SolverStatus.Converged;
-                    break;
-                }
-
-                if (iterations == options.MaxIterations || evaluations == options.MaxEvaluations)
-                {
-                    status = iterations == options.MaxIterations
-                        ? SolverStatus.IterationLimit
-                        : SolverStatus.EvaluationLimit;
-                    break;
-                }
-
                 if (!BuildTarget(point))
                 {
                     if (_count == 0)
@@ -181,29 +170,35 @@ public static partial class LbfgsB
                     continue;
                 }
 
-                status = LineSearch(objective, options, point, value, norm, ref evaluations,
+                var search = LineSearch(objective, options, point, value, norm, ref evaluations,
                     out var nextValue, out var nextNorm);
-                if (status != SolverStatus.Converged)
+                if (search != SolverStatus.Converged)
                 {
-                    if (_count > 0 && status != SolverStatus.EvaluationLimit)
+                    if (_count > 0 && search != SolverStatus.EvaluationLimit)
                     {
                         // Retry an unsuccessful quasi-Newton direction once with a diagonal model.
                         _count = _next = 0;
                         continue;
                     }
 
+                    status = search;
                     break;
                 }
 
-                AddCorrection(point);
+                iterations++;
+                status = options.Stop(nextNorm, iterations, evaluations);
+                if (status is null)
+                {
+                    AddCorrection(point);
+                    _trialGradient.CopyTo(_gradient);
+                }
+
                 _trial.CopyTo(point);
-                _trialGradient.CopyTo(_gradient);
                 value = nextValue;
                 norm = nextNorm;
-                iterations++;
             }
 
-            return new(point, value, norm, iterations, evaluations, status);
+            return new(point, value, norm, iterations, evaluations, status.Value);
         }
 
         private readonly double ProjectedNorm(ReadOnlySpan<double> point, ReadOnlySpan<double> gradient)

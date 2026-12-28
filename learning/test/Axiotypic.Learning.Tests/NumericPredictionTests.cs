@@ -93,6 +93,51 @@ public sealed class NumericPredictionTests
     }
 
     [Fact]
+    public void NumericFitsRejectValuesOutsideTheDoubleRangeEvenIfTheyRoundBackIntoIt()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var largest = new BigInteger(double.MaxValue);
+        var plan = Regressors.Mean();
+        var features = Tensor.Create<BigInteger>([-largest, largest], [2, 1]);
+        BigInteger[] targets = [-largest, largest];
+        Assert.Equal(0, plan.FitNumeric(features, targets, cancellationToken: token).Mean);
+
+        features[1, 0]++;
+        var error = Assert.Throws<ArgumentException>("features",
+            () => plan.FitNumeric(features, targets, cancellationToken: token));
+        Assert.Contains("row 1, column 0", error.Message, StringComparison.Ordinal);
+
+        features[1, 0] = largest;
+        targets[0]--;
+        error = Assert.Throws<ArgumentException>("targets",
+            () => plan.FitNumeric(features, targets, cancellationToken: token));
+        Assert.Contains("row 0", error.Message, StringComparison.Ordinal);
+
+        var classifier = Classifiers.PositiveShare(new LabelRule(double.MaxValue, double.MinValue));
+        Assert.Throws<ArgumentException>("targets",
+            () => classifier.FitNumeric(features, targets, cancellationToken: token));
+        Assert.Throws<ArgumentException>("targets", () => classifier.LabelRule.EncodeTargets(targets));
+    }
+
+    [Fact]
+    public void NumericFitsReportFailedConversionsWithTheirArgumentAndRow()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var plan = Regressors.Mean();
+        var features = Tensor.Create<UnconvertibleNumber>([new(2)], [1, 1]);
+        var error = Assert.Throws<ArgumentException>("features",
+            () => plan.FitNumeric(features, new int[1], cancellationToken: token));
+        Assert.IsType<OverflowException>(error.InnerException);
+        Assert.Contains("row 0, column 0", error.Message, StringComparison.Ordinal);
+
+        UnconvertibleNumber[] targets = [new(3)];
+        error = Assert.Throws<ArgumentException>("targets",
+            () => plan.FitNumeric(Tensor.Create<int>([1], [1, 1]), targets, cancellationToken: token));
+        Assert.IsType<NotSupportedException>(error.InnerException);
+        Assert.Contains("row 0", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void APredictionFollowsANumericFit()
     {
         var token = TestContext.Current.CancellationToken;

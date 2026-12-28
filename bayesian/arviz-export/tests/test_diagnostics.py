@@ -1,6 +1,6 @@
 """Compares the diagnostics of ArviZ with those of .NET, and shows the cause of every difference.
 
-The functions below follow the rules in the Bayesian README with NumPy and SciPy. Where ArviZ and .NET use different
+The functions below follow the rules in bayesian/Convergence.md with NumPy and SciPy. Where ArviZ and .NET use different
 rules, a test shows that the .NET rule gives the .NET result, so nothing else causes the difference.
 """
 

@@ -19,6 +19,7 @@ public sealed class QrFactorization
     private readonly double[] _packed;
     private readonly double[] _tau;
     private readonly int[] _permutation;
+    private readonly double _smallestReflectorEntry = 1;
 
     private QrFactorization(double[] packed, int rows, int columns, bool pivotColumns)
     {
@@ -37,6 +38,17 @@ public sealed class QrFactorization
 
             var column = Column(k)[k..];
             _tau[k] = MakeReflector(column);
+            // Each solve can check for underflow in a tail update without scanning the tail again.
+            // The last reflector's tail does not contribute to the coefficients.
+            if (_tau[k] != 0 && k + 1 < _tau.Length)
+            {
+                var smallest = DenseMatrix.SmallestNonzero(column[1..]);
+                if (smallest != 0)
+                {
+                    _smallestReflectorEntry = Math.Min(_smallestReflectorEntry, smallest);
+                }
+            }
+
             for (var j = k + 1; j < columns; j++)
             {
                 Reflect(column[1..], _tau[k], Column(j)[k..]);
@@ -57,6 +69,7 @@ public sealed class QrFactorization
     /// Factors a nonempty, real, finite matrix in double precision. With pivoting, each step selects
     /// the remaining column with the largest residual norm, keeping the first on ties.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The input is not a nonempty matrix of finite real numbers.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static QrFactorization Create<T>(in ReadOnlyTensorSpan<T> matrix, bool pivotColumns = false)
         where T : struct, INumberBase<T>
@@ -135,6 +148,9 @@ public sealed class QrFactorization
     /// Multiplies a vector of length m by the full Q or its transpose without materializing Q.
     /// The destination may overlap the input.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The vector has the wrong length or a nonfinite entry,
+    /// or the destination is too short.</exception>
+    /// <exception cref="OverflowException">An entry of the transformed vector exceeds the range of double precision.</exception>
     public void ApplyQ(ReadOnlySpan<double> vector, Span<double> destination, bool transpose = false)
     {
         DenseMatrix.CheckVectors(vector, RowCount, destination, RowCount);
@@ -146,6 +162,7 @@ public sealed class QrFactorization
     /// Solves a square system or minimizes the residual for a tall full-column-rank system.
     /// Returns n coefficients in the original column order for a right-hand side of length m.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The right-hand side has the wrong length or a nonfinite entry.</exception>
     /// <exception cref="InvalidOperationException">The system is wide or numerically rank deficient.</exception>
     /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public double[] Solve(ReadOnlySpan<double> rightHandSide)
@@ -212,6 +229,8 @@ public sealed class QrFactorization
     /// Writes the solution in original column order. The destination may overlap the right-hand side.
     /// A diagonal of R within max(m,n) times machine precision of the largest diagonal is treated as zero.
     /// </summary>
+    /// <exception cref="NumericsArgumentException">The right-hand side has the wrong length or a nonfinite entry,
+    /// or the destination is too short.</exception>
     /// <exception cref="InvalidOperationException">The system is wide or numerically rank deficient.</exception>
     /// <exception cref="OverflowException">An entry of the solution exceeds the range of double precision.</exception>
     public void Solve(ReadOnlySpan<double> rightHandSide, Span<double> destination)
@@ -312,13 +331,12 @@ public sealed class QrFactorization
         }
     }
 
-    // A component of Qᵀb may overflow even when division by R gives a finite solution.
+    // A component of Qᵀb may overflow or lose digits before division by R.
     private bool TryTransformForSolve(Span<double> work)
     {
         try
         {
-            Transform(work, transpose: true);
-            return true;
+            return Transform(work, transpose: true, forSolve: true);
         }
         catch (OverflowException)
         {
@@ -370,16 +388,22 @@ public sealed class QrFactorization
 
     private Span<double> Column(int index) => _packed.AsSpan(index * RowCount, RowCount);
 
-    private void Transform(Span<double> vector, bool transpose)
+    private bool Transform(Span<double> vector, bool transpose, bool forSolve = false)
     {
         // Q = H_0 H_1 ... H_(k-1). Each reflector is symmetric.
         for (var i = 0; i < _tau.Length; i++)
         {
-            Apply(transpose ? i : _tau.Length - 1 - i, vector);
+            if (!Apply(transpose ? i : _tau.Length - 1 - i, vector, forSolve))
+            {
+                return false;
+            }
         }
+
+        return true;
     }
 
-    private void Apply(int k, Span<double> vector) => Reflect(Column(k)[(k + 1)..], _tau[k], vector[k..]);
+    private bool Apply(int k, Span<double> vector, bool forSolve = false) =>
+        Reflect(Column(k)[(k + 1)..], _tau[k], vector[k..], forSolve);
 
     private void Pivot(int k)
     {
@@ -424,11 +448,12 @@ public sealed class QrFactorization
         return tau;
     }
 
-    private static void Reflect(ReadOnlySpan<double> tail, double tau, Span<double> x)
+    // Only a solve can postpone rounding a small result until after division by R.
+    private bool Reflect(ReadOnlySpan<double> tail, double tau, Span<double> x, bool forSolve = false)
     {
         if (tau == 0)
         {
-            return;
+            return true;
         }
 
         // Bring tiny vectors into the normal range before computing the projection.
@@ -436,10 +461,23 @@ public sealed class QrFactorization
         var exponent = maximum > 0 && maximum < 1e-280 ? Math.ILogB(maximum) : 0;
         if (exponent != 0)
         {
+            if (forSolve)
+            {
+                return false;
+            }
+
             Scale(x, -exponent);
         }
 
         var projection = tau * (x[0] + CompensatedLanes.Dot(tail, x[1..]));
+        var first = x[0] - projection;
+        if (forSolve && (double.IsSubnormal(first) ||
+            (projection != 0 && Math.Abs(projection) * _smallestReflectorEntry < DoubleConstants.SmallestNormal) ||
+            (first == 0 && (double.IsSubnormal(x[0]) || HasTinyProduct(tail, x[1..])))))
+        {
+            return false;
+        }
+
         if (maximum > 1e280)
         {
             // Scaling the entire vector down could erase small, unrelated coordinates.
@@ -465,15 +503,32 @@ public sealed class QrFactorization
                 x[i + 1] = DenseMatrix.CheckResult(Math.FusedMultiplyAdd(-multiplier * tail[i], projection, x[i + 1]));
             }
 
-            return;
+            return true;
         }
 
-        x[0] -= projection;
+        x[0] = first;
         PinnedPrimitives.FusedMultiplyAdd(tail, -projection, x[1..], x[1..]);
         if (exponent != 0)
         {
             Scale(x, exponent);
         }
+
+        return true;
+    }
+
+    // A zero projection can hide a product that rounded to zero. Skip pairs with an actual zero,
+    // which are common when the response and reflector have disjoint nonzero entries.
+    private static bool HasTinyProduct(ReadOnlySpan<double> tail, ReadOnlySpan<double> values)
+    {
+        for (var i = 0; i < tail.Length; i++)
+        {
+            if (tail[i] != 0 && values[i] != 0 && !double.IsNormal(tail[i] * values[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void Scale(Span<double> vector, int exponent)

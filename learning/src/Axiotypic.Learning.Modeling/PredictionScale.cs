@@ -1,28 +1,26 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Learning.Modeling;
 using Axiotypic.Modeling;
 
-namespace Axiotypic.Learning.Bayesian;
+namespace Axiotypic.Learning.Modeling;
 
-/// <summary>Applies one query's known measurements to all draws and all its comparisons.</summary>
+/// <summary>Applies the same query measurements to fitted and posterior formula comparisons.</summary>
 internal sealed class PredictionScale
 {
-    private readonly RegressionSpec _spec;
     private readonly double[]? _offsets;
     private readonly double[]? _exposure;
     private readonly int[]? _trials;
 
-    internal PredictionScale(RegressionSpec spec, FormulaShapOutput output, int count,
+    internal PredictionScale(Family family, FormulaShapOutput output, int count,
         double[]? offsets, double[]? exposure, int[]? trials)
     {
         var valid = output switch
         {
-            FormulaShapOutput.Mean => spec.Response.Family == Family.Gaussian,
-            FormulaShapOutput.Probability or FormulaShapOutput.ExpectedSuccesses => spec.Response.Family == Family.Binomial,
-            FormulaShapOutput.ExpectedCount => spec.Response.Family == Family.Poisson,
-            FormulaShapOutput.Rate => spec.Offset?.IsLogExposure == true,
+            FormulaShapOutput.Mean => family == Family.Gaussian,
+            FormulaShapOutput.Probability or FormulaShapOutput.ExpectedSuccesses => family == Family.Binomial,
+            FormulaShapOutput.ExpectedCount => family == Family.Poisson,
+            FormulaShapOutput.Rate => family == Family.Poisson && exposure is not null,
             FormulaShapOutput.LinearPredictor => true,
             _ => false,
         };
@@ -31,16 +29,14 @@ internal sealed class PredictionScale
             throw new ArgumentException("Choose a scale for this response family. Rates require exposure.", nameof(output));
         }
 
-        if ((spec.Offset?.IsLogExposure == false) != (offsets is not null) ||
-            (offsets is not null && (offsets.Length != count || offsets.Any(x => !double.IsFinite(x)))))
+        if (offsets is not null && (offsets.Length != count || exposure is not null || offsets.Any(x => !double.IsFinite(x))))
         {
-            throw new ArgumentException("Supply one finite offset per query only for a fixed offset.", nameof(offsets));
+            throw new ArgumentException("Supply one finite offset per query and no exposure.", nameof(offsets));
         }
 
-        if ((spec.Offset?.IsLogExposure == true) != (exposure is not null) ||
-            (exposure is not null && (exposure.Length != count || exposure.Any(x => !double.IsFinite(x) || x <= 0))))
+        if (exposure is not null && (exposure.Length != count || exposure.Any(x => !double.IsFinite(x) || x <= 0)))
         {
-            throw new ArgumentException("Supply one positive finite exposure per query only for log exposure.", nameof(exposure));
+            throw new ArgumentException("Supply one positive finite exposure per query.", nameof(exposure));
         }
 
         if ((output == FormulaShapOutput.ExpectedSuccesses) != (trials is not null) ||
@@ -49,7 +45,6 @@ internal sealed class PredictionScale
             throw new ArgumentException("Supply one nonnegative trial count per query for expected successes only.", nameof(trials));
         }
 
-        _spec = spec;
         _offsets = offsets;
         _exposure = exposure;
         _trials = trials;
@@ -58,7 +53,8 @@ internal sealed class PredictionScale
 
     internal FormulaShapOutput Output { get; }
 
-    internal bool SharedBase => _offsets is null && _exposure is null && _trials is null;
+    // A rate always compares at unit exposure, even when the query exposures differ.
+    internal bool SharedBase => Output == FormulaShapOutput.Rate || (_offsets is null && _exposure is null && _trials is null);
 
     internal Offset? BatchOffset(int query, int length)
     {
@@ -79,15 +75,9 @@ internal sealed class PredictionScale
         return null;
     }
 
-    internal double[] Predict(DesignMatrix design, CoefficientVector coefficients, Offset? offset, int query)
+    // PredictMean gives a probability for one trial, regardless of the training denominators.
+    internal double[] ApplyTrials(double[] scores, int query)
     {
-        if (Output == FormulaShapOutput.LinearPredictor)
-        {
-            return _spec.LinearPredictor(design, coefficients, offset);
-        }
-
-        // PredictMean gives a probability for one trial, regardless of the training denominators.
-        var scores = _spec.PredictMean(design, coefficients, offset);
         if (_trials is not null)
         {
             for (var i = 0; i < scores.Length; i++)

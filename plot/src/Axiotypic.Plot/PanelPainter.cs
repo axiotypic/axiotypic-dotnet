@@ -285,6 +285,14 @@ internal static partial class PanelPainter
         }
 
         var channels = layer.Channels;
+        var bars = layer.Kind == MarkKind.Bars;
+        var (lower, upper) = layer.Kind switch
+        {
+            MarkKind.Bars when layer.IsStacked => (channels[1], channels[2]),
+            MarkKind.Bars => (null, channels[1]),
+            _ => (channels[2], channels[3]),
+        };
+
         foreach (var run in layer.Runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
@@ -296,11 +304,10 @@ internal static partial class PanelPainter
                     first += offset;
                 }
 
-                var bars = layer.Kind == MarkKind.Bars;
                 var a = x.Clamped(bars ? first - halfWidth : first);
                 var b = x.Clamped(bars ? first + halfWidth : channels[1].ReadExact(row));
-                var c = y.Clamped(bars ? ExactNumber.FromInteger(0) : channels[2].ReadExact(row));
-                var d = y.Clamped(channels[bars ? 1 : 3].ReadExact(row));
+                var c = y.Clamped(lower?.ReadExact(row) ?? ExactNumber.FromInteger(0));
+                var d = y.Clamped(upper.ReadExact(row));
                 if (a == b || c == d)
                 {
                     continue;

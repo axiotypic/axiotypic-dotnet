@@ -106,7 +106,7 @@ The middle column describes code in the repository. The last column gives recomm
 
 ### 1. Let one check explain several fits
 
-Use the [grouped check](../bayesian/src/Axiotypic.Bayesian/README.md#check-a-statistic-within-and-across-groups)
+Use the [grouped check](../bayesian/Predictions.md#check-a-statistic-within-and-across-groups)
 with the same batch keys on every fit. Each example simulates once on prior draws and once on posterior draws
 that passed the sampling checks. The two statistics use the same replications.
 
@@ -121,11 +121,10 @@ that passed the sampling checks. The two statistics use the same replications.
   use [fresh effects][groups] shared by rows of that process. For a count reported as a range, the same reporting
   rule must apply to the simulations.
 
-Keep the joint draws of each statistic, the weights and both tail probabilities for further comparisons.
-The prior check uses [`CheckStatistics`](../bayesian/src/Axiotypic.Bayesian/README.md#keep-only-the-statistics)
-to discard each replicated dataset after calculating the spread and totals. The posterior check retains the
-counts for intervals and PIT. The [memory comparison](../bayesian/benchmarks/PredictiveMemory/README.md)
-repeats the calculation with up to 5,000 batches.
+Keep the joint draws of each statistic, the weights and both tail probabilities for further comparisons. The prior check
+uses [`CheckStatistics`](../bayesian/Predictions.md#keep-only-the-statistics) to discard each replicated dataset after
+calculating the spread and totals. The posterior check retains the counts for intervals and PIT. The
+[memory comparison](../bayesian/benchmarks/PredictiveMemory/README.md) repeats the calculation with up to 5,000 batches.
 
 ### 2. Show where the answer changed
 
@@ -224,7 +223,7 @@ processes. This gives a reason to change the model.
 explain some observations by completing extra orbits. Pair a trace of an intermediate `Deterministic` quantity with
 `PredictExpectedResponse` by chain and mark divergent transitions. Show the [recorded starts and tuning][record]
 separately. For draws selected by importance sampling, respect the [restrictions on time order][order]. Use
-[`fit.Trace`](../bayesian/src/Axiotypic.Bayesian/README.md#match-a-prediction-to-its-transition) on the
+[`fit.Trace`](../bayesian/Convergence.md#match-a-prediction-to-its-transition) on the
 original fit. For a reported effect choose a scalar from `fit.Quantities`. For an expected response choose
 one from the predictions made with that same fit.
 
@@ -242,7 +241,7 @@ A short fit can expose trouble early. The [Laplace trials](bayesian-laplace.md) 
 needs checking on the actual quantity, especially a tail probability. For the final fit, complement
 `CheckSampling` with Monte Carlo error for that quantity. Use `MeetsMeanTolerance` for the mean.
 For a probability, quantile or standard deviation, check [the precision of the statistic you
-report](../bayesian/src/Axiotypic.Bayesian/README.md#check-the-precision-of-a-reported-statistic).
+report](../bayesian/Convergence.md#check-the-precision-of-a-reported-statistic).
 An unresolved tail cannot meet a tolerance even if no sampled draw exceeded the threshold.
 
 **The data reveal a missing assumption.** In the [putting example](https://arxiv.org/pdf/2011.01808#page=49), new
@@ -300,7 +299,7 @@ check the scores and paired standard errors.
 
 ### Verify the study before pairing scores
 
-The [keyed comparison](../bayesian/src/Axiotypic.Bayesian/README.md#explain-a-score-difference-by-unit)
+The [keyed comparison](../bayesian/Model-comparison.md#explain-a-score-difference-by-unit)
 checks the declared question and ordered observations. It cannot establish which study supplied them. For
 [replication phase 3](statistical-replication-plan.md#phase-3-ship-the-independent-replication-workflow), verify
 the private binding, observations and scoring target first. Take the row keys and specification from the same
@@ -310,27 +309,27 @@ With unkeyed scores the adapter must verify ordered membership itself. Keep thes
 Saved likelihoods omit the observations and row keys. Rebind the verified inputs and recompute the scores before
 comparing. A list of keys supplied after a reload cannot recover the original correspondence.
 
-[compare]: ../bayesian/src/Axiotypic.Bayesian/README.md#compare-predictive-accuracy
+[compare]: ../bayesian/Model-comparison.md#compare-predictive-accuracy
 [plan]: ../numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies
 [scope]: ../bayesian/src/Axiotypic.Bayesian/ModelScope.cs
 [fragments]: ../bayesian/src/Axiotypic.Bayesian.FSharp/README.md#compose-model-fragments
-[simulate]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-means-and-simulate-outcomes
-[record]: ../bayesian/src/Axiotypic.Bayesian/README.md#record-starts-and-tuning
-[diagnose]: ../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
+[simulate]: ../bayesian/Predictions.md#predict-means-and-simulate-outcomes
+[record]: ../bayesian/Sampling.md#record-starts-and-tuning
+[diagnose]: ../bayesian/Convergence.md
 [calibration]: numerical-validation.md#1-simulation-based-calibration
-[pit]: ../bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
-[sensitivity]: ../bayesian/src/Axiotypic.Bayesian/README.md#how-much-does-the-prior-matter
+[pit]: ../bayesian/Held-out-data.md#check-calibration-with-loo
+[sensitivity]: ../bayesian/Priors.md#how-much-does-the-prior-matter
 [comparison]: ../bayesian/src/Axiotypic.Bayesian/ModelComparison.cs
-[update]: ../bayesian/src/Axiotypic.Bayesian/README.md#update-a-posterior-with-new-evidence
-[save]: ../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
-[streams]: ../bayesian/src/Axiotypic.Bayesian/README.md#random-streams
+[update]: ../bayesian/Updates.md
+[save]: ../bayesian/Saved-draws.md
+[streams]: ../bayesian/Sampling.md#random-streams
 [replay]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
 [bound]: ../numerics/src/Axiotypic.Modeling/Plans/BoundAnalysis.cs
-[groups]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups
-[heldout]: ../bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
+[groups]: ../bayesian/Groups.md#predict-for-previously-unseen-groups
+[heldout]: ../bayesian/Held-out-data.md#score-an-entire-new-group
 [forecast]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
 [learn]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
 [tests]: ../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs
 [order]: bayesian-exploration.md#respect-weights-and-the-order-of-the-draws
-[gp]: ../bayesian/src/Axiotypic.Bayesian/README.md#integrate-out-a-gaussian-curve
-[rates]: ../bayesian/src/Axiotypic.Bayesian/README.md#average-over-a-reference-population
+[gp]: ../bayesian/Curves.md#integrate-out-a-gaussian-curve
+[rates]: ../bayesian/Groups.md#average-over-a-reference-population

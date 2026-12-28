@@ -12,7 +12,29 @@ case number identifies the method being exercised. Each comparison to original m
 | C29 | In four binary dimensions exclude cells 3 and 11. The remaining 14 include legal zeros. Dropping the first dimension merges the two exclusions. Dropping the next one admits a legal contributor. | [SamplingPlanTests](SamplingPlanTests.cs) and [TableProjectionTests](TableProjectionTests.cs) |
 
 [TableFrameTests](TableFrameTests.cs) compares row keys to dense positions independently of row order. The
-unequal-length example uses strides 12, 4 and 1, then 6, 3 and 1 after moving the last axis first.
+[unequal-length example](TableProjectionTests.cs) uses strides 12, 4 and 1, then 6, 3 and 1 after moving the last
+axis first.
+
+## Symbolic models
+
+[TableHierarchyTests](TableHierarchyTests.cs), [TableDesignTests](TableDesignTests.cs) and
+[TableReductionTests](TableReductionTests.cs) use synthetic data. For these cases compare keys, terms, widths,
+mappings, integer products and counts exactly. Match the log offset to the same binary64 transformation of 2.
+The column-space check uses integer row operations on matrices whose entries are −1, 0 or 1. Check the rank of
+each coding and of their concatenation against the same expected dimension. This is a test of the space spanned
+by the candidate columns, independent of any numerical fitter.
+
+| Method | Reference for compilation |
+| --- | --- |
+| C09 | The intercept, A, B, C, AB, AC and BC have positive-level totals 234, 116, 128, 94, 65, 56 and 66. Conditioning on AB protects four terms. |
+| C11 | For four binary factors, partial sums of the binomial coefficients give widths 5, 11, 15 and 16. Check every signed product by parity. |
+| C15 | For sizes 2, 2, 3 and 6, the RSA margin uses 24 columns. For all 15 rows in the [model grid](../../../docs/categorical-models-checks.md#worked-model-grids), compare the width with 72 minus the listed residual degrees of freedom. |
+| C29 | In a 2 by 2 by 4 table, exclude positions 3 and 7. The last H level implies the second S level. Keep both equal active columns, giving 13 candidates, 14 active cells and exact rank 12. |
+| C35 | Compare additive and saturated 3 by 4 spaces of dimensions 6 and 12, and all-pair and saturated 2 by 3 by 2 spaces of dimensions 10 and 12. Check the off-diagonal log offset in a triangular table after excluding an empty profile. |
+
+For C15 with RSO and OA, cross each of the two outcome contrasts with the four RS indicators and the five
+contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
+leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
 ## Outstanding source comparisons
 
@@ -24,7 +46,9 @@ two independent readings by key and have another reviewer check the measurements
 - C01 needs the original joint and marginal frequencies from Table 1.1.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
+- C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
+- C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
 
-Model ranks, fitted means and inference require the later fitting and inference work. These tests cover table inputs
-and transformations only.
+Production rank selection, fitted means and inference require the later fitting and inference work.

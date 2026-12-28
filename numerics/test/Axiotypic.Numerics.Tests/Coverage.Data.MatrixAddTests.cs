@@ -107,9 +107,7 @@ public class CoverageDataMatrixAddTests
         var x = new NumericMatrix<int>(2, 2);
         var destination = new NumericMatrix<int>(rows, columns);
 
-        var ex = Assert.Throws<ArgumentException>(() => Matrix.Add(x, 1, destination));
-
-        Assert.Equal("Span2Ds must have the same dimensions.", ex.Message);
+        Assert.Throws<ArgumentException>("destination", () => Matrix.Add(x, 1, destination));
     }
 
     [Theory]
@@ -127,9 +125,10 @@ public class CoverageDataMatrixAddTests
         var y = new NumericMatrix<int>(yRows, yColumns);
         var destination = new NumericMatrix<int>(destinationRows, destinationColumns);
 
-        var ex = Assert.Throws<ArgumentException>(() => Matrix.Add(x, y, destination));
-
-        Assert.Equal("Span2Ds must have the same dimensions.", ex.Message);
+        var parameter = yRows == 2 && yColumns == 2 ? "destination" : "y";
+        Assert.Throws<ArgumentException>(parameter, () => Matrix.Add(x, y, destination));
+        Assert.Throws<ArgumentException>(parameter,
+            () => NumericMatrixPrimitives.Multiply<int>(x.Span, y.Span, destination.Span));
     }
 
     [Theory]
@@ -140,9 +139,7 @@ public class CoverageDataMatrixAddTests
         var x = Matrix.Create([1, 2, 3, 4], 2, 2);
         var y = new NumericMatrix<int>(rows, columns);
 
-        var ex = Assert.Throws<ArgumentException>(() => Matrix.AddInPlace(x, y));
-
-        Assert.Equal("Span2Ds must have the same dimensions.", ex.Message);
+        Assert.Throws<ArgumentException>("y", () => Matrix.AddInPlace(x, y));
         Assert.Equal([1, 2, 3, 4], x.ToArray().Cast<int>());
     }
 

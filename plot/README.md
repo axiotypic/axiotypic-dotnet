@@ -13,7 +13,7 @@ On macOS and Linux you can also run either file directly, for example `./plot/sa
 | Intervals | [Rules and rectangles](samples/RulesAndRectangles/), [Estimates and ranges](samples/EstimatesAndRanges/), [Band with a missing bound](samples/BandWithAMissingBound/), [Uncertainty band](samples/UncertaintyBand/), [Filled area](samples/FilledArea/) |
 | Missing values | [Mask and option](samples/MaskAndOption/), [Complete pairs from records](samples/RecordSelectorsKeepOnlyCompletePairs/), [No complete rows](samples/NoCompleteRows/) |
 | Data sources | [Frame and tensor](samples/FrameAndTensor/) |
-| Category bars | [Grouped bars](samples/GroupedBars/) |
+| Category bars | [Grouped bars](samples/GroupedBars/), [Stacked bars](samples/StackedBars/) |
 | Lines and legends | [Step line](samples/StepLine/), [Styled lines](samples/StyledLines/), [Shared legend](samples/SharedLegend/) |
 | Grids | [Independent panels](samples/IndependentPanels/), [Shared panels](samples/SharedPanels/) |
 
@@ -33,6 +33,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `FittedLine` | `fit` | Fixed limits and a fitted line after changing the arrays | [Text](test/Axiotypic.Plot.Tests/ExpectedText/fitted-line.txt) |
 | `OrderedCounts` | `stages` | An ordered series with an unused middle category | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stages.txt) |
 | `GroupedBars` | `groupedBars` | Morning and evening orders side by side for each day | [Text](test/Axiotypic.Plot.Tests/ExpectedText/groupedBars.txt) |
+| `StackedBars` | `stackedBars` | Gains and losses at two warehouses | [Text](test/Axiotypic.Plot.Tests/ExpectedText/stackedBars.txt) |
 | `Histogram` | `histogram` | Unequal widths and exact densities | [Text](test/Axiotypic.Plot.Tests/ExpectedText/histogram.txt) |
 | `FunctionCurve` | `density` | A triangular density over a histogram on the same scale | [Text](test/Axiotypic.Plot.Tests/ExpectedText/density.txt) |
 | `Ecdf` | `ecdf` | Tied readings, cumulative probabilities and both tails | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ecdf.txt) |

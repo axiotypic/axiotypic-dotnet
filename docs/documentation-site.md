@@ -75,10 +75,10 @@ Use a Quarto book, not a plain Quarto website. In a trial with Quarto 1.11.10, a
 equation in another chapter and a website did not. A book is
 [a website with chapter numbers](https://quarto.org/docs/books/), so it keeps the navigation and search.
 
-Package READMEs stay in place because NuGet shows them. Shorten the longest, such as those of
-[Numerics](../numerics/src/Axiotypic.Numerics/README.md) and [Bayesian](../bayesian/src/Axiotypic.Bayesian/README.md),
-to an introduction and links once their content is on the site. The plans and proposals in `docs/` stay in the
-repository and are not published on the site.
+Package READMEs stay in place because NuGet shows them. Shorten the longest, such as that of
+[Numerics](../numerics/src/Axiotypic.Numerics/README.md), to an introduction and links once their content is on the site.
+The [Bayesian README](../bayesian/src/Axiotypic.Bayesian/README.md) links to guides beside the family. The plans and
+proposals in `docs/` stay in the repository and are not published on the site.
 
 Version 0.22.0 and earlier have no package for Bayesian. Say so in a notice on each of its pages.
 

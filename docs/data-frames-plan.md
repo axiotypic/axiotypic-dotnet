@@ -39,9 +39,10 @@ methods. This keeps Numerics independent of both consumers and avoids implicit c
 | 8. Fit and validate a predictor | 7 | Ridge regression over frames and independent fits per split | A held-out extreme cannot change a training mean, scale or coefficient. |
 | 9. Save the fitted predictor | 8 | Versioned prediction file and load method | Reload in another process and language with identical predictions. |
 | 10. Combine and reshape frames | 3, 6 | Checked joins, append, pivots and row mappings | A repeated lookup key fails before multiplying visits. |
+| 11. Stream batches | 4, 5, 8 for prediction | Owned frames from asynchronous records, a result set or CSV | A fitted predictor gives the same scores across batch sizes. |
 
 Changes 1 and 2 are independent. Build 3 and 4 against the same field definitions. Changes 1 to 6 cover the first
-release and 7 to 9 cover the second. Schedule 10 according to demand from analyses. Split any row of this table
+release and 7 to 9 cover the second. Schedule 10 and 11 according to demand from analyses. Split any row of this table
 into smaller pull requests when its tests can stand alone.
 
 ## Stage 1. Bind and select data
@@ -182,11 +183,19 @@ limit. Return both source positions on request. Test unmatched keys, missing key
 overlapping column names and repeated right keys. Require an explicit resolution for each collision. Verify an
 append preserves the selected order and that a long-to-wide-to-long round trip preserves unique observations.
 
+**11. Stream batches.** Bind once per enumeration and yield owned frames through
+`IAsyncEnumerable<ReadOnlyDataFrame>`. Stop at the first error. Keep limits and source positions relative to
+the entire input. Test cancellation before reading, within a batch and between batches. Stop early, retain
+the first frame while reading the next and check that the caller still owns the reader or stream.
+
+Measure peak live memory with a consumer that releases each batch. It should follow batch size for a fixed
+schema and bounded field sizes. Fit a predictor once on separate training data. Compare predictions across
+batch sizes, including a final batch where an entire predictor column is missing.
+
 Use the following questions to decide which further changes to make.
 
 | Need | Next experiment | Condition for adding it |
 | --- | --- | --- |
-| Stream a large result | Yield owned frames through `IAsyncEnumerable<ReadOnlyDataFrame>`. Cancel between batches and retain one while reading the next. | Peak working memory for an incremental consumer follows batch size. A fitted transform scores every batch with identical rules. |
 | Read Arrow or Parquet | Compare a typed column reader with the row builder. Check integer ranges, validity, decimal precision, time zones and buffer lifetimes. | It preserves the schema or reports each incompatible field. Shared memory must outlive the frame. |
 | Read JSON records | Compare a streaming object reader with mapping typed records. Test missing properties, repeated names and explicit null. | A consumer needs record input that tagged frame JSON and record selectors do not cover. |
 | Use sparse categories or text | Compare encoded columns with a small dense reference and [Learning's sparse input][sparse]. | The user explicitly chooses sparse output. Combining branches cannot silently allocate a dense result. |

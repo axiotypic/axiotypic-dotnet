@@ -33,6 +33,37 @@ public sealed class LevenbergMarquardtTests
         }
     }
 
+    [Theory]
+    [InlineData(double.MaxValue)]
+    [InlineData(double.MinValue)]
+    public void AProbeOutsideTheFiniteRangeNeedsNoEvaluation(double start)
+    {
+        var calls = 0;
+        var fit = LevenbergMarquardt.Minimize((x, r) =>
+        {
+            Assert.True(double.IsFinite(x[0]));
+            calls++;
+            r[0] = 1;
+        }, [start], 1, new() { MaxEvaluations = 2 });
+
+        Assert.True(fit.Converged);
+        Assert.Equal(2, calls);
+        Assert.Equal(calls, fit.Evaluations);
+    }
+
+    [Theory]
+    [InlineData(1e308)]
+    [InlineData(-1e308)]
+    public void NumericalJacobianUsesAFiniteProbeEvenWhenTheOffsetOverflows(double start)
+    {
+        // The displacement 2 * |x| overflows, but the probe on the opposite side of zero is exactly -x.
+        var options = new LevenbergMarquardtOptions { DifferenceStep = 2 };
+        var fit = LevenbergMarquardt.Minimize((x, r) => r[0] = x[0] / start - 0.5, [start], 1, options);
+
+        Assert.True(fit.Converged);
+        Assert.Equal(0.5, fit.Point.Span[0] / start, 1e-14);
+    }
+
     [Fact]
     public void NonzeroResidualOrthogonalToJacobianStopsWithoutTakingAStep()
     {

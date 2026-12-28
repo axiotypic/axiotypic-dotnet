@@ -273,6 +273,78 @@ let ``each forward search matches an explicit loop inside its own five time poin
             Assert.Equal(expected[j], estimate.Outer.Predictions[2 * i + j].Value)
 
 [<Theory>]
+[<InlineData(1, false)>]
+[<InlineData(3, true)>]
+let ``the validation and learning points match C# with or without timings`` (workers: int) (timings: bool) =
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError, IncludeTimings = timings)
+    let split = Splits.Repeat(Splits.KFold(2, shuffle = false), 1)
+    let options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = workers)
+    let x = column (Array.zeroCreate 8)
+    let y = [| 1. .. 8. |]
+    let penalties = SearchSpace.Grid [ 1.; 2.; 6. ]
+    let ridge p = Regressors.Ridge(p, penalizeIntercept = true) :> IRegressor<RidgeRegressionModel>
+    let curve = Validation.ValidationCurve(scores, penalties, ridge, x, y, split, options)
+    Assert.Equal(42UL, curve.Seed)
+    Assert.Equal<double>([| 1.; 2.; 6. |], curve.Points |> Seq.map _.Setting)
+    for point in curve.Points do
+        let draw = point.Repetitions[0]
+        Assert.Equal((if timings then 2 else 0), draw.Timings.Count)
+        for fold in 0..1 do
+            let intercept = (if fold = 0 then 26. else 10.) / (4. + point.Setting)
+            let error start = y[start .. start + 3] |> Array.averageBy (fun t -> abs (t - intercept))
+            let start = 4 * fold
+            Assert.Equal(error (4 - start), draw.Metrics[0].TrainingScores[fold].Value, 12)
+            Assert.Equal(error start, draw.Metrics[0].FoldScores[fold].Value, 12)
+
+    let sizes = [ 0.25; 0.5; 1. ]
+    let learning = Validation.LearningCurve(scores, sizes, Regressors.Mean(), x, y, split, options)
+    Assert.Equal<double>(sizes, learning.Points |> Seq.map _.Setting)
+    let points = learning.Points |> Seq.map (fun p -> p.Repetitions[0].Metrics[0])
+    let training = points |> Seq.collect _.TrainingScores |> Seq.map _.Value
+    let held = points |> Seq.collect _.FoldScores |> Seq.map _.Value
+    Assert.Equal<double>([| 0.; 0.; 0.5; 0.5; 1.; 1. |], training)
+    Assert.Equal<double>([| 4.5; 2.5; 4.; 3.; 4.; 4. |], held)
+    let first = learning.Points[1].Repetitions[0].Splits[0]
+    Assert.Equal<int>([| 5; 6 |], first.TrainingRows)
+    Assert.Equal(2, first.TrainingGroupCount)
+    Assert.Equal(4, first.TestGroupCount)
+
+[<Fact>]
+let ``both curves accept sparse features, documents and binary plans`` () =
+    let options = FitOptions(Seed = 42UL)
+    let scores = ValidationScores(ValidationScore.MeanAbsoluteError)
+    let binary = ValidationScores(ValidationScore.BrierScore)
+    let split = Splits.Repeat(Splits.KFold(3, shuffle = false), 1)
+    let grid = SearchSpace.Grid [ 0.25; 0.75 ]
+    let sizes = [ 0.75; 1. ]
+    let y = Array.init 12 (fun i -> float (i % 2))
+    let x = column y
+    let dense = x.AsReadOnlyTensorSpan()
+    let sparse = SparseMatrix.FromDense &dense
+    let docs = Array.init 12 (fun i -> if i % 2 = 0 then "red apple" else "green pear")
+    let text p = TextPipeline.Start(Transforms.CountWords()).Then(Regressors.SparseRidge p)
+    let ridge p = Regressors.SparseRidge p :> ISparseRegressor<SparseRidgeRegressionModel>
+    let share t = Classifiers.PositiveShare(LabelRule(threshold = t))
+    let classify t = share t :> IBinaryClassifier<PositiveShareClassificationModel>
+    let classifySparse t = share t :> ISparseBinaryClassifier<PositiveShareClassificationModel>
+    let values (curve: CurveResult<double, 'Model>) =
+        curve.Points |> Seq.map (fun p -> p.Repetitions[0].PooledScore) |> Seq.toArray
+    let denseValidation = Validation.ValidationCurve(binary, grid, classify, x, y, split, options)
+    let sparseValidation = Validation.ValidationCurve(binary, grid, classifySparse, sparse, y, split, options)
+    Assert.Equal<double>(values denseValidation, values sparseValidation)
+    let denseLearning = Validation.LearningCurve(binary, sizes, classify 0.25, x, y, split, options)
+    let sparseLearning = Validation.LearningCurve(binary, sizes, classifySparse 0.25, sparse, y, split, options)
+    Assert.Equal<double>(values denseLearning, values sparseLearning)
+    let check (a: CurveResult<double, 'Model>) (b: CurveResult<double, 'Model>) =
+        Assert.Equal((values a)[0], (values b)[1])
+    check
+        (Validation.ValidationCurve(scores, grid, ridge, sparse, y, split, options))
+        (Validation.LearningCurve(scores, sizes, ridge 0.25, sparse, y, split, options))
+    check
+        (Validation.ValidationCurve(scores, grid, text, docs, y, split, options))
+        (Validation.LearningCurve(scores, sizes, text 0.25, docs, y, split, options))
+
+[<Theory>]
 [<InlineData(1)>]
 [<InlineData(4)>]
 let ``the trial penalties and winner match C# for either worker count`` (workers: int) =

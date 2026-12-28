@@ -99,8 +99,9 @@ public abstract class BinaryClassifier<TModel> : IWeightedBinaryClassifier<TMode
     }
 
     /// <summary>Copies numeric inputs to double precision with checked conversion. Values can round.</summary>
-    /// <exception cref="ArgumentException">The data have the wrong shape, a feature is not valid, a target is not one of
-    /// the two labels, or all the targets have the same label.</exception>
+    /// <exception cref="ArgumentException">The data have the wrong shape, a feature or target cannot be converted
+    /// to a finite double, a missing feature is not supported, a target is outside the two labels, or only one
+    /// label occurs.</exception>
     public TModel FitNumeric<TFeature, TTarget>(Tensor<TFeature> features, TTarget[] targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TFeature : struct, INumberBase<TFeature> where TTarget : struct, INumberBase<TTarget>

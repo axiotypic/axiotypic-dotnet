@@ -599,6 +599,27 @@ public sealed class MatrixProductTests
     }
 
     [Fact]
+    public void OversizedDimensionsNameTheOperandBeforeWriting()
+    {
+        Assert.SkipUnless(nint.Size == 8, "A 32-bit process cannot describe a dimension this long.");
+
+        nint length = int.MaxValue;
+        length++;
+        double[] data = [7];
+        double[] output = [11];
+        ReadOnlyTensorSpan<double> Wide() => new(data, [1, length], [0, 0]);
+        ReadOnlyTensorSpan<double> Tall() => new(data, [length, 1], [0, 0]);
+        TensorSpan<double> Result() => new(output, [1, 1]);
+
+        Assert.Throws<NumericsArgumentException>("left", () => Matrix.Multiply(Wide(), Tall(), Result()));
+        Assert.Throws<NumericsArgumentException>("right", () =>
+            Matrix.Multiply(new ReadOnlyTensorSpan<double>(data, [1, 1]), Wide(), Result()));
+        Assert.Throws<NumericsArgumentException>("matrix", () => Matrix.MultiplyVector(Wide(), data, output));
+        Assert.Throws<NumericsArgumentException>("matrix", () => Matrix.Gram(Tall(), Result()));
+        Assert.Equal(11, output[0]);
+    }
+
+    [Fact]
     public void InvalidRanksShapesLengthsAndBroadcastOutputsFailBeforeWriting()
     {
         double[] data = [1, 2, 3, 4];

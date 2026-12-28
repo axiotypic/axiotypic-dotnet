@@ -121,6 +121,18 @@ public sealed class DistributionFromIntervalTests
     }
 
     [Fact]
+    public void FromInterval_DividesBeforeRoundingASubnormalHalfWidth()
+    {
+        // The width and the level are equal. At this scale the density is constant across the interval,
+        // so its peak must be one. The normal peak is 1 / (σ √(2π)) and the Cauchy peak is 1 / (π σ).
+        var normal = NormalDistribution.FromInterval(0.0, double.Epsilon, double.Epsilon);
+        var cauchy = StudentTDistribution.FromInterval(1.0, 0.0, double.Epsilon, double.Epsilon);
+
+        Assert.Equal(1.0 / Math.Sqrt(2.0 * Math.PI), normal.StandardDeviation, 1e-15);
+        Assert.Equal(1.0 / Math.PI, cauchy.Scale, 1e-15);
+    }
+
+    [Fact]
     public void RangesAtTheEndsOfADouble_DoNotOverflow()
     {
         var wide = NormalDistribution.FromInterval(-1.7e308, 1.7e308, 0.9);

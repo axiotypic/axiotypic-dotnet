@@ -17,7 +17,7 @@ public sealed class BetaDistribution : ContinuousDistribution
 {
     private readonly BetaFunction _function;
 
-    // Only quantiles need this.
+    // Quantiles alone need the mirror distribution and the tails at 0.5.
     private Halves? _halves;
 
     /// <summary>Initializes a beta distribution from its two shapes.</summary>
@@ -69,7 +69,7 @@ public sealed class BetaDistribution : ContinuousDistribution
 
         var tail = 0.5 * (1.0 - level);
 
-        // The log odds are close to normal, with a mean of ln(α / β) and a variance of 1 / α + 1 / β.
+        // For large shapes the log odds are approximately normal with mean ln(α / β) and variance 1 / α + 1 / β.
         var (lowerLogit, upperLogit) = (GetLogit(lower), GetLogit(upper));
         var spread = IntervalFit.GetSpread(upperLogit - lowerLogit, level);
         var odds = Math.Exp(0.5 * (lowerLogit + upperLogit));
@@ -165,13 +165,13 @@ public sealed class BetaDistribution : ContinuousDistribution
             return upper ? 1.0 : 0.0;
         }
 
-        // The log odds are close to normal, as for the F distribution.
+        // For large shapes the log odds are approximately normal, as is the logarithm of an F value.
         var p = 0.5 / Alpha;
         var q = 0.5 / Beta;
         var z = NormalFunctions.UpperQuantile(probability);
         var logit = Math.Log(Alpha / Beta) + q - p + ((upper ? z : -z) * Math.Sqrt(2.0 * (p + q)));
 
-        // Close to 1, a double can not hold a value as finely as its distance from 1. So solve for the smaller of the two.
+        // Close to 1, the distance from 1 has more precision than the value. Solve for the smaller of the two.
         var halves = _halves ??= new Halves(this);
         var isAboveHalf = upper ? probability < halves.Tails.Upper : probability > halves.Tails.Lower;
         return isAboveHalf

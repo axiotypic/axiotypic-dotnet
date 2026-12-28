@@ -1,17 +1,17 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.Optimization;
 
 /// <summary>Unconstrained local minimization by limited-memory BFGS.</summary>
+/// <remarks>Based on <see href="https://doi.org/10.1007/bf01589116">Liu and Nocedal (1989)</see>.</remarks>
 public static partial class Lbfgs
 {
     private static readonly LbfgsOptions s_default = new();
 
-    /// <summary>Minimizes a smooth objective using its first derivatives and a strong Wolfe line search.</summary>
+    /// <summary>Seeks a local minimum using first derivatives and a strong Wolfe line search.</summary>
     /// <param name="objective">A deterministic function supplying the value and gradient together.</param>
     /// <param name="initialPoint">Non-empty finite parameter vector. The search takes its own copy.</param>
     /// <param name="options">Optional work limits and absolute gradient tolerance.</param>
@@ -41,21 +41,14 @@ public static partial class Lbfgs
 
         options = Check(options);
         var n = initialPoint.Length;
-        var capacity = Math.Min(options.HistorySize, Math.Min(options.MaxIterations, options.MaxEvaluations));
+        var capacity = options.Capacity;
         if (capacity > (Array.MaxLength - 4L * n) / (2L * n + 2))
         {
             throw new ArgumentOutOfRangeException(nameof(options), "The requested L-BFGS workspace is too large.");
         }
 
-        var storage = ArrayPool<double>.Shared.Rent(4 * n + 2 * capacity * (n + 1));
-        try
-        {
-            return Solve(objective, initialPoint.ToArray(), options, capacity, storage);
-        }
-        finally
-        {
-            ArrayPool<double>.Shared.Return(storage);
-        }
+        using var storage = new PooledBuffer<double>(4 * n + 2 * capacity * (n + 1));
+        return Solve(objective, initialPoint.ToArray(), options, capacity, storage.Values);
     }
 
     private static LbfgsResult Solve(ObjectiveGradient objective, double[] point, LbfgsOptions options,
@@ -68,64 +61,57 @@ public static partial class Lbfgs
         var trialGradient = storage.Slice(3 * n, n);
         var history = new History(n, capacity, storage[(4 * n)..]);
 
-        gradient.Fill(double.NaN);
-        var value = objective(point, gradient);
+        var value = Evaluate(objective, point, gradient);
         var norm = Norm(gradient);
         var evaluations = 1;
         var iterations = 0;
-        var status = SolverStatus.NonFiniteValue;
-        if (double.IsFinite(value) && double.IsFinite(norm))
+        var status = double.IsFinite(value) && double.IsFinite(norm)
+            ? options.Stop(norm, iterations, evaluations)
+            : SolverStatus.NonFiniteValue;
+        while (status is null)
         {
-            while (true)
+            var slope = history.Direction(point, gradient, norm, direction, out var step);
+            if (!double.IsFinite(slope))
             {
-                if (norm <= options.GradientTolerance)
-                {
-                    status = SolverStatus.Converged;
-                    break;
-                }
-
-                if (iterations == options.MaxIterations)
-                {
-                    status = SolverStatus.IterationLimit;
-                    break;
-                }
-
-                if (evaluations == options.MaxEvaluations)
-                {
-                    status = SolverStatus.EvaluationLimit;
-                    break;
-                }
-
-                var slope = history.Direction(point, gradient, norm, direction, out var step);
-                if (!double.IsFinite(slope))
-                {
-                    status = SolverStatus.NonFiniteValue;
-                    break;
-                }
-
-                status = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
-                    ref evaluations, out var trialValue, out var trialNorm);
-                if (status != SolverStatus.Converged)
-                {
-                    if (status != SolverStatus.EvaluationLimit && history.Clear())
-                    {
-                        // Retry an unsuccessful quasi-Newton direction once by steepest descent.
-                        continue;
-                    }
-
-                    break;
-                }
-
-                history.Add(point, gradient, trial, trialGradient);
-                trial.CopyTo(point);
-                trialGradient.CopyTo(gradient);
-                value = trialValue;
-                norm = trialNorm;
-                iterations++;
+                status = SolverStatus.NonFiniteValue;
+                break;
             }
+
+            var search = Search(objective, options, point, value, norm, direction, slope, step, trial, trialGradient,
+                ref evaluations, out var trialValue, out var trialNorm);
+            if (search != SolverStatus.Converged)
+            {
+                if (search != SolverStatus.EvaluationLimit && history.Clear())
+                {
+                    // Retry once by steepest descent from the same point.
+                    continue;
+                }
+
+                status = search;
+                break;
+            }
+
+            iterations++;
+            status = options.Stop(trialNorm, iterations, evaluations);
+            if (status is null)
+            {
+                history.Add(point, gradient, trial, trialGradient);
+                trialGradient.CopyTo(gradient);
+            }
+
+            trial.CopyTo(point);
+            value = trialValue;
+            norm = trialNorm;
         }
 
-        return new(point, value, norm, iterations, evaluations, status);
+        return new(point, value, norm, iterations, evaluations, status.Value);
+    }
+
+    internal static double Evaluate(ObjectiveGradient objective, ReadOnlySpan<double> point, Span<double> gradient)
+    {
+        // A partially written gradient must never reuse a derivative from the pool or a previous trial.
+        gradient.Fill(double.NaN);
+        return objective(point, gradient);
     }
 
     internal static LbfgsOptions Check(LbfgsOptions? options)

@@ -25,6 +25,9 @@ says what that means for you.
 
 ## Fit and predict in C#
 
+Run [GaussianProcess](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/GaussianProcess)
+to check the mean and both variances.
+
 ```csharp
 using Axiotypic.Learning.GaussianProcesses;
 using Axiotypic.Numerics.GaussianProcesses;

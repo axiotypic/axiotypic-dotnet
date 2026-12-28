@@ -67,6 +67,20 @@ public sealed class WordCounterTests
     }
 
     [Fact]
+    public void LearningTheVocabularyDoesNotStoreEveryDocumentWordPair()
+    {
+        var plan = Transforms.CountWords(minDocuments: 2);
+        string[] documents = [.. Enumerable.Repeat("a b c d e f g h", 4096)];
+        var before = AllocationCounter.Start();
+        var fitted = plan.Fit(documents);
+        var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(8, fitted.FeatureCount);
+        // Even a single int per document and word would take 128 KiB.
+        Assert.True(bytes < 64 * 1024, $"Fitting eight words allocated {bytes} bytes.");
+    }
+
+    [Fact]
     public void TheOrderOfTheDocumentsDoesNotChangeTheColumns()
     {
         var words = Transforms.CountWords().Fit(s_cats).Words;

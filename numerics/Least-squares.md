@@ -25,7 +25,9 @@ and transposed designs are read in logical row and column order.
 
 The coefficients minimize the Euclidean norm of the residual vector. `Residuals` contains observed minus fitted
 responses, in observation order. Compensated arithmetic can preserve residuals that would be lost by subtracting rounded
-fitted values. `ResidualNorm` can remain finite when `ResidualSumOfSquares` overflows.
+fitted values. `ResidualNorm` can remain finite when `ResidualSumOfSquares` overflows. A fit also keeps the scale of
+any residual that would overflow or lose digits in the subnormal range. `RelativeResidualDifference(other)` uses that
+scale to compare two fits with aligned rows, even if individual entries of `Residuals` round to zero or infinity.
 
 ## Minimum-norm solutions
 
@@ -97,8 +99,7 @@ For a design schema, Gaussian response, fixed offsets or term tests, use the
 Use `EstimateLinearCombination(weights)` to include an arbitrary intercept weight in a linear
 function of the coefficients. The solver applies that weight to both the predictor translations and
 the response origin. This avoids cancellation in the rounded intercept for large predictor origins.
-`LogResidualNorm` and `RelativeResidualDifference(other)` use scaled norms so that a finite logarithm
-or ratio can survive overflow of the norm itself. Supply fits with aligned rows for the ratio.
+`LogResidualNorm` uses the scaled norm, so the logarithm can stay finite when the norm overflows.
 
 `ApplyCovarianceFactor(weights, destination)` transforms a row of coefficient weights into scaled QR coordinates,
 including the estimated residual standard deviation. Supply one element per fitted coefficient in both spans. The
@@ -176,7 +177,9 @@ variance the F statistic is infinite and its upper-tail probability is zero.
   root of the penalty for each column to account for proportional features. After the rank check, ridge estimates the
   1-norm condition number of the scaled R. It solves Rᵀx = s, choosing each sign in s to maximize the magnitude of
   the next entry of x. The estimate ‖R‖₁ ‖x‖∞ captures growth from off-diagonal entries and can underestimate the true
-  condition number. An estimate of at least 2²⁶ triggers higher-precision refinement of all slopes.
+  condition number. An estimate of at least 2²⁶ triggers higher-precision refinement of all slopes. A weighted fit with
+  fewer than 32 groups of varying predictors uses 2¹⁰ instead, because multiplying the rows by the square roots of
+  the weights rounds the entries.
 - Very ill-conditioned designs can lose precision even at full numerical rank.
   Rescale predictors or choose a better-conditioned basis where possible.
 

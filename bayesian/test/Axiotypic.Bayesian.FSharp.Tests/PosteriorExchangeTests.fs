@@ -211,6 +211,7 @@ let private checkPopulation folder =
     Assert.Equal(0.575, rate.Summary().Mean, 1e-12)
 
 let private saveAll folder =
+    ReplicationTests.savePrecision folder
     using (File.Create(Path.Combine(folder, "population.plan.json"))) (fun file -> (populationPlan ()).Save file)
 
     let save name (results: 'Draws -> byte array) (draws: 'Draws :> ParameterDraws) =
@@ -258,7 +259,7 @@ let private check<'Draws when 'Draws :> ParameterDraws> folder name results =
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(19, Directory.GetFiles(folder).Length))
+        Assert.Equal(25, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =
@@ -266,6 +267,7 @@ let Load () =
         if (sharedFolder ()).IsNone then saveAll folder
 
         checkPopulation folder
+        ReplicationTests.checkPrecision folder
         check<Posterior> folder "process" (predictCurve (declareProcess ()))
         check<Posterior> folder "scored" scores
         check<PriorDraws> folder "prior" results

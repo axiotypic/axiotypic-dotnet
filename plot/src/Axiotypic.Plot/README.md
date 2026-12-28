@@ -551,7 +551,7 @@ let writeReport () =
 - **Problems.** `page.Write(figure)` prepares the figure first, so a figure with a problem throws a `PlotException` before
   the page gets any of it. Labels that do not fit throw too, but only from a writer that needs the image.
 - **Tables.** The `Data` of the image holds the table behind each fit, statistic, sampled function, residual plot, range
-  and band. Grouped bars also have tables. Plain points, lines and overlay bars have none.
+  and band. Grouped and stacked bars also have tables. Plain points, lines and overlay bars have none.
   `MaxRows` limits each table. The outliers of a box plot have a table of their own.
 
 `figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
@@ -678,9 +678,9 @@ appearance of each value. Blank or repeated category labels give `InvalidData`. 
 values. To omit them, pass a column and `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists
 them in `OmittedRows`.
 
-Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
-height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
-two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
+Use `Mark.Bars` for one numeric height per category. Unless stacked, bars start at zero on a linear or square-root
+axis. If a nonzero height rounds to the same position as its baseline, the layout reports `PrecisionLoss`.
+Use `Mark.Rectangles` for two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
 ## Group bars by category
 
@@ -720,6 +720,40 @@ Without declared levels, the categories must appear in the same order among the 
 Read `category` and `height` from the prepared table for each grouped bar layer. The columns keep their
 original types. `SourceRows` identifies the complete pairs and `OmittedRows` lists the gaps. For a count
 layer, read `count` and the source rows that contributed to each category.
+
+## Stack bars by category
+
+Use `BarLayout.Stacked` to add contributions within each category. On Monday both warehouses
+gained stock. On Wednesday the gain of four and the loss of one appear on opposite sides of zero.
+
+```csharp
+using Axiotypic.Plot;
+
+string[] days = ["Mon", "Tue", "Wed"];
+var north = Mark.Bars(days, [3, -2, 4]).WithTitle("North");
+var south = Mark.Bars(days, [2, -4, -1]).WithTitle("South");
+var panel = Panel.Create(north, south).WithBarLayout(BarLayout.Stacked);
+var figure = Figure.Single(panel).WithTitle("Change in stock");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let days = [| "Mon"; "Tue"; "Wed" |]
+let north = Mark.bars days [| 3; -2; 4 |] |> Mark.withTitle "North"
+let south = Mark.bars days [| 2; -4; -1 |] |> Mark.withTitle "South"
+
+let figure =
+    Panel.create [ north; south ]
+    |> Panel.withBarLayout BarLayout.Stacked
+    |> Figure.single
+    |> Figure.withTitle "Change in stock"
+```
+
+Positive and negative values accumulate separately in layer order. A missing pair changes neither total.
+Each table keeps the height or count. Read the segment bounds with `table.ExactValues("start")` and
+`table.ExactValues("end")`. On Monday the south warehouse adds 2, starting at 3 and ending at 5.
 
 ## Draw a step line
 

@@ -100,9 +100,7 @@ public static class DataViews
         int batchRows = DataViewBatchReader.DefaultBatchRows, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(model);
-        using var reader = new DataViewBatchReader(view, features, batchRows: batchRows,
-            cancellationToken: cancellationToken);
-        CheckWidth(model, reader.FeatureCount, features);
+        using var reader = new DataViewBatchReader(view, features, null, batchRows, model, cancellationToken);
         var scores = new List<double>();
         while (reader.Read())
         {

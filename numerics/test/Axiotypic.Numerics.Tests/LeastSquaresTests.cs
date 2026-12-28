@@ -9,6 +9,46 @@ namespace Axiotypic.Numerics;
 
 public sealed class LeastSquaresTests
 {
+    [Fact]
+    public void MinimumNormKeepsResidualsSmallerThanTheLeastSubnormal()
+    {
+        // The coefficient rounds to 1/2. The residual of the second observation is then -2⁻¹⁰⁷⁵.
+        var design = new ReadOnlyTensorSpan<double>([1, double.Epsilon], [2, 1]);
+        var first = LeastSquares.SolveMinimumNorm(design, new[] { 0.5, 0 });
+        var second = LeastSquares.SolveMinimumNorm(design, new[] { -0.5, 0 });
+        Assert.Equal(0.5, first.Coefficients[0]);
+        Assert.Equal(0, first.ResidualNorm);
+        Assert.Equal(-1075 * Math.Log(2), first.LogResidualNorm, 1e-12);
+        Assert.Equal(2, first.RelativeResidualDifference(second), 1e-15);
+    }
+
+    [Fact]
+    public void RelativeDifferenceKeepsResidualsThatRoundToZero()
+    {
+        // Each residual is half the smallest positive double. The two residual vectors are opposites.
+        var solver = LeastSquares.Create(new ReadOnlyTensorSpan<double>([1, 1], [2, 1]));
+        var first = solver.Solve<double>([double.Epsilon, 0]);
+        var second = solver.Solve<double>([0, double.Epsilon]);
+        var exact = solver.Solve<double>([0, 0]);
+        Assert.Equal(0, first.Residuals[0]);
+        Assert.Equal(2, first.RelativeResidualDifference(second), 1e-15);
+        Assert.Equal(1, first.RelativeResidualDifference(exact), 1e-15);
+        Assert.Equal(double.PositiveInfinity, exact.RelativeResidualDifference(first));
+        Assert.True(double.IsNaN(exact.RelativeResidualDifference(exact)));
+    }
+
+    [Fact]
+    public void RelativeDifferenceKeepsResidualsThatRoundToInfinity()
+    {
+        const double Large = 1.5e308;
+        var solver = LeastSquares.Create(new ReadOnlyTensorSpan<double>([1, 1, 1], [3, 1]));
+        var first = solver.Solve<double>([Large, Large, -Large]);
+        var second = solver.Solve<double>([-Large, -Large, Large]);
+        Assert.Equal(double.NegativeInfinity, first.Residuals[2]);
+        Assert.Equal(2, first.RelativeResidualDifference(second), 1e-15);
+        Assert.Equal(0, first.RelativeResidualDifference(first));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
