@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using Axiotypic.Content;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics;
@@ -14,7 +15,7 @@ namespace Axiotypic.Numerics;
 /// Optionally named, labeled or categorized for use with a <see cref="DataFrame"/>.
 /// </summary>
 [JsonConverter(typeof(SeriesJsonConverter))]
-public abstract partial class Series : SeriesBase, ISeries
+public abstract partial class Series : SeriesBase, ISeries, IContentSource
 {
     /// <summary>
     /// Initializes a series with the metadata of its storage and an optional name.
@@ -39,6 +40,22 @@ public abstract partial class Series : SeriesBase, ISeries
     /// integer is boxed.
     /// </summary>
     public abstract SeriesValue GetValue(int index);
+
+    /// <summary>
+    /// Describes the series as a table of its first and last values, with the number of values. It reads only the values that it
+    /// shows.
+    /// </summary>
+    /// <param name="options">The culture, the formatters, and the most values and digits to show.</param>
+    /// <returns>A table with one column.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
+    public RichContent ToContent(ContentOptions options) => DataContent.Describe(this, options);
+
+    /// <summary>
+    /// Returns the content of the series as text, in the invariant culture. It shows at most 20 values and
+    /// rounds floating-point numbers to 6 significant digits. For other limits or another culture, use
+    /// <see cref="TextContentWriter.Render"/>.
+    /// </summary>
+    public override string ToString() => TextContentWriter.Render(this);
 
     /// <summary>
     /// Returns a read-only view of this series. Implemented by derived types to

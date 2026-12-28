@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Globalization;
 using System.Text;
 
@@ -50,6 +51,41 @@ internal static class DisplayText
     /// lines.
     /// </summary>
     public static string Message(Encoding encoding, string message) => In(encoding, Escape(message, keepsLines: true));
+
+    /// <summary>
+    /// The marks that .NET puts in numbers and dates in some cultures, such as before the minus sign in Hebrew. They keep a sign
+    /// on its side of the number. They do not reverse text, as the characters from U+202A to U+202E can.
+    /// </summary>
+    public static SearchValues<char> DirectionMarks { get; } = SearchValues.Create("\u061C\u200E\u200F");
+
+    /// <summary>
+    /// A piece of text as an output with this encoding shows it. A direction mark of a number or a date stays, or is left out if
+    /// the encoding lacks it.
+    /// </summary>
+    public static string Of(TextRun run, Encoding encoding) =>
+        Join(run, text => In(encoding, Escape(text)), mark => HasEveryCharacter(encoding) || Written(encoding, mark) == mark);
+
+    /// <summary>The same for an output that can write every character, whatever its encoding is.</summary>
+    public static string Of(TextRun run) => Join(run, Escape, _ => true);
+
+    private static string Join(TextRun run, Func<string, string> show, Func<string, bool> keeps)
+    {
+        if (run.Marks.IsEmpty)
+        {
+            return show(run.Text);
+        }
+
+        var shown = new StringBuilder(run.Text.Length);
+        var start = 0;
+        foreach (var index in run.Marks)
+        {
+            var mark = run.Text[index].ToString();
+            _ = shown.Append(show(run.Text[start..index])).Append(keeps(mark) ? mark : "");
+            start = index + 1;
+        }
+
+        return shown.Append(show(run.Text[start..])).ToString();
+    }
 
     /// <summary>Replaces each character that could act on a terminal with an escape that shows it.</summary>
     public static string Escape(string text) => Escape(text, keepsLines: false);

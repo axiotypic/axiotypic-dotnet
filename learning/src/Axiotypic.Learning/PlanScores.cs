@@ -6,6 +6,15 @@ namespace Axiotypic.Learning;
 /// <summary>The scores of one of the plans that were compared.</summary>
 public sealed class PlanScores
 {
+    internal PlanScores(IReadOnlyList<MetricScores> metrics, IReadOnlyList<FoldTiming> timings)
+    {
+        Metrics = metrics;
+        Timings = timings;
+        FoldScores = Array.AsReadOnly<double>([.. metrics[0].FoldScores.Select(score => score.Value)]);
+        MeanFoldScore = metrics[0].MeanFoldScore;
+        PooledScore = metrics[0].PooledScore.Value;
+    }
+
     internal PlanScores(CrossValidationResult report)
     {
         FoldScores = report.FoldScores;

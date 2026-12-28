@@ -1,7 +1,8 @@
 # Causal graphs
 
 `Axiotypic.Causal` builds a directed acyclic graph, checks conditional independence and finds adjustment sets for a
-total effect. It uses only the base .NET libraries. The library is in development and has no package yet.
+total effect. It depends only on [`Axiotypic.Content`](../../../content/src/Axiotypic.Content/README.md), which writes a
+graph or a report as text, Markdown or HTML. The library is in development and has no package yet.
 
 ## Ask what the graph implies
 
@@ -172,11 +173,60 @@ If exactly ten sets exist, a limit of ten gives `IsComplete = true`. If the sear
 returns the first ten with `IsComplete = false`. Cancellation throws `OperationCanceledException` with the
 caller's token in either search. It returns no partial list. You can repeat the call on the same question.
 
+## Show a graph or a report
+
+Print a graph for a list of its arrows. In Markdown it is a [Mermaid](https://mermaid.js.org/) diagram, which GitHub
+draws, so a pull request needs no image file.
+
+```csharp
+Console.Write(dag);
+Console.Write(selection.Report);
+var markdown = Axiotypic.Content.MarkdownContentWriter.Render(dag);
+```
+
+```fsharp
+System.Console.Write dag
+System.Console.Write selection.Report
+let markdown = Axiotypic.Content.MarkdownContentWriter.Render dag
+```
+
+The graph of the invitation above gives this list. Variables with no arrows come last.
+
+```text
+- invitation -> reply
+- interest (latent) -> reply
+- reply -> follow-up
+```
+
+The same graph gives this diagram:
+
+```mermaid
+flowchart LR
+    v0["invitation"]
+    v1["interest#32;#40;latent#41;"]:::latent
+    v2["reply"]
+    v3["follow-up"]
+    v0 --> v2
+    v1 --> v2
+    v2 --> v3
+    classDef latent stroke-dasharray: 5 5
+```
+
+- **A report** starts with `Passed` or `Failed`. Each failure is then a warning, and each advisory is a note, with its
+  code, variables and path. The report of a question passes before you check any adjustment set.
+- **An ID shows as text.** It cannot add markup, and a control character shows as an escape such as `\u001B`. In the
+  source of a diagram, most characters other than ASCII letters and digits are numbers, such as `#233;` for é.
+- **A large graph** is a list in Markdown too, because Mermaid refuses it. The limits are 500 arrows and 50,000
+  characters of diagram.
+- **The list has every arrow.** `MaxRows` in the options does not shorten it.
+
+[`Axiotypic.Causal.Plot`](../Axiotypic.Causal.Plot/README.md) draws an image, where you choose the layout.
+
 ## Build and edit
 
-A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a`
-can both occur. Both `Id` and `ToString()` return the original text. Escape untrusted IDs before writing them to
-logs or terminals. An optional integer `time` orders measurements. An arrow cannot go backward when both endpoints
+A variable belongs to its declaration. Keep the returned handle for queries. IDs compare ordinally, so `A` and `a` can
+both occur. Both `Id` and `ToString()` of a variable return the original text. Escape untrusted IDs before writing them
+to logs or terminals. An optional integer `time` orders measurements. An arrow cannot go backward when both endpoints
 have a time. Equal times are allowed.
 
 `TryBuild(out var dag, out var faults)` returns false and a null graph on failure. Inspect each fault's `Code` and

@@ -2,12 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 
 namespace Axiotypic.Learning.Explainability;
 
 /// <summary>Predictions and their signed contributions, in the order of the query rows.</summary>
 /// <remarks>The result owns its arrays. It retains neither the model nor the caller's data.</remarks>
-public sealed class ShapResult
+public sealed class ShapResult : IContentSource
 {
     private readonly int[] _columns;
     private readonly int[] _offsets;
@@ -110,4 +111,40 @@ public sealed class ShapResult
 
     /// <summary>Number of calls to the model's batch predictor. A direct tree traversal makes none.</summary>
     public long BatchCount { get; }
+
+    /// <summary>Ranks inputs by their mean absolute contribution across the explained rows, largest first.</summary>
+    /// <remarks>
+    /// Input numbers are zero-based. Ties keep input order. <see cref="ContentOptions.MaxRows"/> limits how
+    /// many inputs appear. Each mean includes every query row, even when only one input is shown.
+    /// </remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var rows = _predictions.Length;
+        var totals = new CompensatedTotal[InputCount];
+        for (var row = 0; row < rows; row++)
+        {
+            var values = GetValues(row);
+            for (var input = 0; input < values.Length; input++)
+            {
+                totals[input].Add(Math.Abs(values[input]));
+            }
+        }
+
+        var shown = Math.Min(InputCount, options.MaxRows ?? InputCount);
+        var ranked = totals.Select((total, input) => (Input: input, Mean: total.DivideBy(rows)))
+            .OrderByDescending(item => item.Mean)
+            .Take(shown);
+        var table = TableBlock.Create(options, ranked,
+            new("Input", item => item.Input),
+            new("Mean absolute SHAP", item => item.Mean));
+        return RichContent.Create(new TableBlock(table)
+        {
+            Notes = [options.Text($"{Method} SHAP for {rows} {(rows == 1 ? "row" : "rows")}. The base value is {BaseValue}.")],
+            Omitted = shown < InputCount ? new OmittedRows(shown, InputCount - shown) : null,
+        });
+    }
+
+    /// <summary>Writes the ranking as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

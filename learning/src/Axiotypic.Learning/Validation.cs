@@ -152,7 +152,7 @@ public static partial class Validation
         Tensor.Create(DenseData.CopyRows(features.AsReadOnlyTensorSpan(), rows, cancellationToken),
             [rows.Length, features.Lengths[1]]);
 
-    // Fits to the training rows and returns one prediction for each test row. Both sets of rows are in source order.
+    // Fits to the training rows and returns one prediction per test row, in the order supplied by the split.
     internal delegate (TModel, double[]) FoldFit<TModel>(int fold, int[] trainRows, double[] trainTargets, int[] testRows,
         FitOptions fitOptions, FoldMeasurements? measurements);
 

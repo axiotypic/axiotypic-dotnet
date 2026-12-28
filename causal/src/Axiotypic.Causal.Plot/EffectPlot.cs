@@ -1,0 +1,166 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+using Axiotypic.Drawing;
+using Axiotypic.Numerics;
+using Axiotypic.Plot;
+using Axiotypic.Typography;
+
+namespace Axiotypic.Causal.Plot;
+
+/// <summary>The standardized probabilities and their paired differences, with the data behind the figure.</summary>
+public sealed class EffectPlot
+{
+    internal EffectPlot(IReadOnlyList<EffectRow>[] estimates)
+    {
+        if (estimates.Length == 0)
+        {
+            throw new ArgumentException("Supply at least one completed estimate.", nameof(estimates));
+        }
+
+        var rows = ImmutableArray.CreateBuilder<EffectRow>();
+        foreach (var estimate in estimates)
+        {
+            if (estimate is not [
+                { Measure: EffectMeasure.ControlProbability, Interval: EffectInterval.None } control,
+                { Measure: EffectMeasure.TreatedProbability, Interval: EffectInterval.None } treated,
+                { Measure: EffectMeasure.ProbabilityDifference } difference])
+            {
+                throw new ArgumentException("Supply both point probabilities and their difference in summary order.", nameof(estimates));
+            }
+
+            rows.Add(control);
+            rows.Add(treated);
+            rows.Add(difference);
+        }
+
+        Rows = rows.ToImmutable();
+        var first = Rows[0];
+        if (first.Control == first.Treated || Rows.Any(row =>
+            row.Control != first.Control || row.Treated != first.Treated || row.Target != first.Target))
+        {
+            throw new ArgumentException("Use two distinct interventions in the same order and one target throughout.", nameof(estimates));
+        }
+
+        string target = DiagramText.Escape(first.Target);
+        string controlLabel = DiagramText.Escape(first.Control);
+        string treatedLabel = DiagramText.Escape(first.Treated);
+        string direction = $"{treatedLabel} minus {controlLabel}";
+        var controls = Rows.Where(row => row.Measure == EffectMeasure.ControlProbability).Select(row => row.Value).ToArray();
+        var treatments = Rows.Where(row => row.Measure == EffectMeasure.TreatedProbability).Select(row => row.Value).ToArray();
+        var changes = Rows.Where(row => row.Measure == EffectMeasure.ProbabilityDifference).ToArray();
+        var methods = new string[changes.Length];
+        var intervals = new string[changes.Length];
+        var counts = changes.CountBy(change => change.Interval).ToDictionary();
+        var text = new StringBuilder(target).Append(". Standardized probabilities and their difference, ")
+            .Append(direction).Append(". The zero line means no change.");
+        for (int i = 0; i < changes.Length; i++)
+        {
+            var change = changes[i];
+            (string method, string interval) = change.Interval switch
+            {
+                EffectInterval.Confidence => ("Frequentist", "Confidence interval"),
+                EffectInterval.Credible => ("Bayesian", "Credible interval"),
+                _ => ("Estimate", "Point estimate")
+            };
+            // Category labels are also the positions. Keep repeated kinds of estimates at distinct positions.
+            string suffix = counts[change.Interval] > 1
+                ? FormattableString.Invariant($" {i + 1}") : "";
+            methods[i] = method + suffix;
+            intervals[i] = interval + suffix;
+            text.Append(CultureInfo.InvariantCulture,
+                $" {methods[i]} probabilities are {controls[i]:G6} under {controlLabel} and {treatments[i]:G6} under {treatedLabel}.");
+            text.Append(CultureInfo.InvariantCulture, $" The probability difference is {change.Value:G6}.");
+            if (change.Interval != EffectInterval.None)
+            {
+                text.Append(CultureInfo.InvariantCulture, $" {interval} from {change.Lower:G6} to {change.Upper:G6}.");
+            }
+        }
+
+        Summary = text.ToString();
+        var positions = Column.Copy(methods);
+        var probabilities = Panel.Create(
+                Mark.Points(positions, Column.Copy(controls)).WithKey("control").WithTitle(controlLabel),
+                Mark.Points(positions, Column.Copy(treatments)).WithKey("treated").WithTitle(treatedLabel))
+            .WithX(Axis.Category().WithTitle("Estimation method"))
+            .WithY(Axis.Linear(new Range<double>(0, 1)).WithTitle("Probability (0 to 1)"));
+        Figure = Figure.Grid(1, 2, probabilities, Differences(changes, intervals, direction))
+            .WithSharedLegend().WithTitle(target).WithDescription(Summary);
+    }
+
+    /// <summary>Gets the probability and difference panels, with a zero reference for the differences.</summary>
+    public Figure Figure { get; }
+
+    /// <summary>Gets the original rows in input order, three per estimate, with no conversion of units.</summary>
+    public ImmutableArray<EffectRow> Rows { get; }
+
+    /// <summary>Gets the figure description with interventions, target, estimates and interval kinds.</summary>
+    public string Summary { get; }
+
+    /// <summary>Places a diagram on the left and the figure on the right without rescaling either picture.</summary>
+    /// <param name="diagram">A diagram already laid out at its own size.</param>
+    /// <param name="plotSize">The page size for the figure alone.</param>
+    /// <param name="textStyle">The font and size for the figure labels.</param>
+    /// <exception cref="ArgumentNullException">The diagram or text style is null.</exception>
+    /// <exception cref="PlotException">The figure cannot be laid out at this size or with this font.</exception>
+    public Picture Compose(DiagramLayout diagram, SizeD plotSize, TextStyle textStyle)
+    {
+        ArgumentNullException.ThrowIfNull(diagram);
+        ArgumentNullException.ThrowIfNull(textStyle);
+        var plot = Figure.Layout(plotSize, textStyle, CultureInfo.InvariantCulture).Picture;
+        var graph = diagram.Picture;
+        double height = Math.Max(graph.Size.Height, plotSize.Height);
+        double left = graph.Size.Width + textStyle.Size;
+        var page = new PictureBuilder(new(left + plotSize.Width, height));
+        page.DrawPicture(graph, Affine2D.Translation(0, (height - graph.Size.Height) / 2));
+        page.DrawPicture(plot, Affine2D.Translation(left, (height - plotSize.Height) / 2));
+        return page.Build();
+    }
+
+    /// <summary>Writes the two pictures and their descriptions as one SVG. Leaves the stream open.</summary>
+    /// <param name="stream">The destination for the SVG.</param>
+    /// <param name="diagram">A diagram already laid out at its own size.</param>
+    /// <param name="plotSize">The page size for the figure alone.</param>
+    /// <param name="textStyle">The font and size for the figure labels.</param>
+    /// <exception cref="ArgumentNullException">The stream, diagram or text style is null.</exception>
+    /// <exception cref="PlotException">The figure cannot be laid out at this size or with this font.</exception>
+    public void WriteSvg(Stream stream, DiagramLayout diagram, SizeD plotSize, TextStyle textStyle)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        var picture = Compose(diagram, plotSize, textStyle);
+        SvgWriter.Write(picture, stream, new()
+        {
+            Title = "Causal graph and standardized probabilities",
+            Description = diagram.Summary + "\n" + Summary
+        });
+    }
+
+    private static Panel Differences(EffectRow[] changes, string[] intervals, string direction)
+    {
+        // Both layers need the full category order even when a point has no interval.
+        var levels = CategorySet.CreateOrdered<string>(intervals);
+        var positions = Column.FromSeries(new Series<string>(intervals).WithCategories(levels));
+        var panel = Panel.Create(Mark.RuleY(0d).WithKey("zero").WithColor(new Rgba32(95, 108, 122, 255)).WithLineWidth(1));
+        if (changes.Any(row => row.Interval != EffectInterval.None))
+        {
+            var lower = changes.Select(row => row.Lower ?? double.NaN).ToArray();
+            var upper = changes.Select(row => row.Upper ?? double.NaN).ToArray();
+            panel = panel.Add(Mark.RangeY(positions, Column.Copy(lower), Column.Copy(upper), caps: true)
+                .WithKey("intervals").WithColor(new Rgba32(0, 122, 125, 255)));
+        }
+
+        var values = changes.Select(row => row.Value).ToArray();
+        // Leave room beyond the caps and zero line even when every difference has the same sign.
+        double low = Math.Min(0, changes.Min(row => Math.Min(row.Value, row.Lower ?? row.Value)));
+        double high = Math.Max(0, changes.Max(row => Math.Max(row.Value, row.Upper ?? row.Value)));
+        double margin = low == high ? 1 : (high / 16) - (low / 16);
+        var limits = new Range<double>(Math.Max(double.MinValue, low - margin), Math.Min(double.MaxValue, high + margin));
+        return panel.Add(Mark.Points(positions, Column.Copy(values))
+                .WithKey("difference").WithColor(new Rgba32(25, 46, 65, 255)))
+            .WithX(Axis.Category().WithTitle(direction))
+            .WithY(Axis.Linear(limits).WithTitle("Probability difference"));
+    }
+}

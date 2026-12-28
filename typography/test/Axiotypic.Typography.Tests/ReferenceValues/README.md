@@ -8,8 +8,8 @@ Python or HarfBuzz.
 | --- | --- |
 | `shaping-cases.json` | 64 short texts in five fonts, with the glyphs that each one gives. Most are difficult inputs, such as combining marks and joiners. |
 | `feature-cases.json` | 50 texts in four fonts, with chosen languages and font features. |
-| `glyphs.json` | The advance and a digest of the outline of all 15,690 glyphs in the six fonts, and a digest of the glyph for each character. |
-| `outlines.json` | Ten outlines in full, to help find out why a digest differs. |
+| `glyphs.json` | The advance and a digest of the outline of all 20,704 glyphs in the seven fonts, and a digest of the glyph for each character. |
+| `outlines.json` | Eleven outlines in full, to help find out why a digest differs. |
 
 A glyph in the two case files is a row of glyph ID, start in the UTF-16 text, x advance, x offset and y offset. All
 lengths in the case files and all advances are in design units of the font.

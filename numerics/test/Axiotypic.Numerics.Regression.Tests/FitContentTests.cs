@@ -152,6 +152,7 @@ public sealed class FitContentTests
         var warning = Assert.Single(Warnings(fit));
         Assert.Contains("'group'", warning, StringComparison.Ordinal);
         Assert.Contains("no tests or intervals", warning, StringComparison.Ordinal);
+        Assert.Contains("Use KenwardRoger", warning, StringComparison.Ordinal);
         Assert.Equal(["Term", "Estimate", "Std. error"], Headings(Table(fit)));
     }
 

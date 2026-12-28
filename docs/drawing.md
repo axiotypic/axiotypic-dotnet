@@ -174,8 +174,9 @@ before recording the picture.
 Name the definitions `symbol1`, `clip1` and `picture1`, and count up. Each picture comes before the pictures inside it,
 and the symbols and clips follow the order of the pictures that use them. Two files can use the same names, so a web
 page that holds both should give each its own `img` element. That element hides the title and description in the file,
-so the page needs its own `alt` text. An option for a prefix can come with the first caller that puts several files
-straight into one page.
+so the page needs its own `alt` text. To put several files straight into one page, give each a different
+`SvgOptions.IdPrefix`. The writer puts it in front of every name and changes nothing else. It accepts only ASCII letters,
+digits, hyphens and underscores, with a letter first, so that no reference needs an escape.
 
 Write numbers in the invariant culture with `TryFormat`, by these rules.
 

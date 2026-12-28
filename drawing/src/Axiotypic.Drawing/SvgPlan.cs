@@ -15,9 +15,11 @@ internal sealed class SvgPlan
     private readonly Dictionary<Picture, Part> _pictures = [];
     private readonly Dictionary<Path2D, Part> _symbols = [];
     private readonly Dictionary<PictureCommand.Nested, string> _clipIds = new(ReferenceEqualityComparer.Instance);
+    private readonly string? _idPrefix;
 
-    internal SvgPlan(Picture root)
+    internal SvgPlan(Picture root, string? idPrefix)
     {
+        _idPrefix = idPrefix;
         var order = new List<Picture>();
         AddWithChildren(root, order);
         order.Reverse();
@@ -53,7 +55,7 @@ internal sealed class SvgPlan
             if (part.Uses > 1)
             {
                 Shared.Add(picture);
-                part.Id = $"picture{Shared.Count}";
+                part.Id = $"{idPrefix}picture{Shared.Count}";
             }
 
             foreach (var command in picture.Commands)
@@ -68,7 +70,7 @@ internal sealed class SvgPlan
                 var shape = ClipOf(nested.Picture, clip);
                 if (!ids.TryGetValue(shape, out var id))
                 {
-                    id = $"clip{Clips.Count + 1}";
+                    id = $"{idPrefix}clip{Clips.Count + 1}";
                     ids.Add(shape, id);
                     Clips.Add((shape, id));
                 }
@@ -242,7 +244,7 @@ internal sealed class SvgPlan
         if (!_symbols.TryGetValue(symbols.Symbol, out var part))
         {
             Symbols.Add(symbols.Symbol);
-            part = new Part { Id = $"symbol{Symbols.Count}" };
+            part = new Part { Id = $"{_idPrefix}symbol{Symbols.Count}" };
             _symbols.Add(symbols.Symbol, part);
         }
 

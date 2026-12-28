@@ -75,96 +75,43 @@ public sealed partial class PredictiveScore
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
         var attempts = new RefitAttempt[indices.Length];
+        var jobs = new RefitJob[indices.Length];
         for (var slot = 0; slot < attempts.Length; slot++)
         {
             var index = indices[slot];
-            var seed = checked(options.Seed + (ulong)index);
-            if (seed == Target.FitSeed)
-            {
-                throw new ArgumentException("The refit streams overlap the original fit. Choose a different seed range.", nameof(options));
-            }
-
-            attempts[slot] = new RefitAttempt(Pointwise[index], options with { Seed = seed, MaxDegreeOfParallelism = 1 });
+            var original = Pointwise[index];
+            jobs[slot] = new RefitJob(original.Unit, options, index, Target.FitSeed);
+            attempts[slot] = new RefitAttempt(original, jobs[slot]);
         }
 
-        var gate = new Lock();
-        var completed = 0;
-        Parallel.For(0, attempts.Length, new ParallelOptions { MaxDegreeOfParallelism = workers }, (slot, loop) =>
+        RefitJob.Run(jobs, workers, checks, progress,
+            estimate is null ? RefitStatus.Scoring : RefitStatus.Estimating, Prepare, cancellationToken);
+        return attempts;
+
+        (CompiledModel, Action<Posterior>) Prepare(int slot)
         {
-            if (cancellationToken.IsCancellationRequested)
+            var split = new RefitSplit(this, indices[slot]);
+            var model = rebuild(split);
+            if (model?.Split != split)
             {
-                loop.Stop();
-                return;
+                throw new InvalidOperationException("Build the refit from the supplied split.");
             }
 
-            var attempt = attempts[slot];
-            Report(attempt, RefitStatus.Running);
-            try
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var split = new RefitSplit(this, indices[slot]);
-                var model = rebuild(split);
-                if (model?.Split != split)
-                {
-                    throw new InvalidOperationException("Build the refit from the supplied split.");
-                }
+            return (model.Training, Finish);
 
-                cancellationToken.ThrowIfCancellationRequested();
-                var fit = model.Training.Sample(attempt.Options, cancellationToken: cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                attempt.Check = fit.CheckSampling(checks);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!attempt.Check.Passed)
+            void Finish(Posterior fit)
+            {
+                if (estimate is null)
                 {
-                    attempt.Status = RefitStatus.CheckFailed;
-                }
-                else if (estimate is null)
-                {
-                    Report(attempt, RefitStatus.Scoring);
                     var score = model.LogPredictiveDensity(fit, cancellationToken);
                     cancellationToken.ThrowIfCancellationRequested();
-                    attempt.Elpd = score;
-                    attempt.Status = RefitStatus.Succeeded;
+                    attempts[slot].Elpd = score;
                 }
                 else
                 {
-                    Report(attempt, RefitStatus.Estimating);
-                    cancellationToken.ThrowIfCancellationRequested();
                     var summary = estimate(fit);
                     cancellationToken.ThrowIfCancellationRequested();
-                    attempt.Estimate = summary;
-                    attempt.Status = RefitStatus.Succeeded;
-                }
-            }
-            catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested)
-            {
-                attempt.Status = RefitStatus.Canceled;
-                attempt.Failure = error;
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                // An arbitrary caller-supplied rebuild can fail. Preserve the error and the other units' results.
-                attempt.Status = RefitStatus.Failed;
-                attempt.Failure = error;
-            }
-
-            Report(attempt, attempt.Status, finished: true);
-        });
-
-        return attempts;
-
-        void Report(RefitAttempt attempt, RefitStatus status, bool finished = false)
-        {
-            if (progress is not null)
-            {
-                lock (gate)
-                {
-                    if (finished)
-                    {
-                        completed++;
-                    }
-
-                    progress(new RefitProgress(attempt, status, completed, attempts.Length));
+                    attempts[slot].Estimate = summary;
                 }
             }
         }

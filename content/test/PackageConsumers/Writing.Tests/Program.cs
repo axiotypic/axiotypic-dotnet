@@ -114,6 +114,34 @@ if (!OperatingSystem.IsBrowser())
         throw new InvalidOperationException($"The text for a terminal is different:\n{terminal}");
     }
 
+    // The text is redirected, so a figure is saved only on request.
+    using var saved = new StringWriter { NewLine = "\n" };
+    var figures = Directory.CreateTempSubdirectory("axiotypic-content-").FullName;
+    try
+    {
+        var figure = new ImageBlock("Points rise.", ImageSource.Svg(stream => stream.Write("<svg/>"u8))) { Title = "Dose" };
+        using (var page = new ConsoleContentWriter(saved) { FileDirectory = figures })
+        {
+            page.Write(figure);
+        }
+
+        using (var page = new ConsoleContentWriter(saved) { FileDirectory = figures, Files = SavedFiles.Always })
+        {
+            page.Write(figure);
+        }
+
+        var path = Path.Combine(figures, "dose.html");
+        Check($"Dose\nPoints rise.\nDose\nPoints rise.\n{path}\n", saved.ToString());
+        if (!File.ReadAllText(path).Contains("<h1>Dose</h1>", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("The page of the figure has no title.");
+        }
+    }
+    finally
+    {
+        Directory.Delete(figures, recursive: true);
+    }
+
     // The checks compare what the program prints in and out of the browser, so this prints nothing.
     var settings = TerminalSettings.For(Console.Out);
     if (Console.IsOutputRedirected && (settings.Width is not null || settings.UsesEscapes))

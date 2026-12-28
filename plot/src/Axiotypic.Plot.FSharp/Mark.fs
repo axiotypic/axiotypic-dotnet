@@ -6,6 +6,7 @@ namespace Axiotypic.Plot.FSharp
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 
@@ -17,6 +18,11 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let qqPlot (distribution: ContinuousDistribution) (values: 'T array) : Layer = Mark.QqPlot(values, distribution)
+
+    let qqPlotColumn (distribution: ContinuousDistribution) (missing: MissingValues) (values: Column<'T>) : Layer =
+        Mark.QqPlot(values, distribution, missing)
+
     let ecdf (values: 'T array) : Layer = Mark.Ecdf<'T>(values)
 
     let ecdfColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Ecdf(values, missing)

@@ -15,7 +15,8 @@ Fit once, then draw the observations and the fitted line. Both examples keep the
 give the line a finite domain and write the same figure to a caller-owned `Stream`. A call with no style uses the
 [default face](typography.md#a-default-face) and a logical size of 640 × 480. For a different page, call
 `Layout` with a size and a `TextStyle` built from your own [font face](typography.md#first-independent-use).
-Both forms of `WriteSvg` pass the figure's title and description to the [Drawing](drawing.md) SVG writer.
+Both forms of `WriteSvg` pass the figure's title and description to the [Drawing](drawing.md) SVG writer. Pass an
+`idPrefix` to keep the names in one figure apart from those in another when a page holds both inline.
 
 ```csharp
 using Axiotypic;
@@ -320,6 +321,16 @@ The [prepared table](../plot/src/Axiotypic.Plot/README.md#draw-box-plots) gives 
 Inspect the five positions with `ExactValues`. Read the quantile method from `Values<QuantileMethod>("method")`.
 Each entry of `OutlierRows` is a subset of the corresponding `SourceRows` entry, in original row order.
 Fixed limits can hide an outlier on the page. The table and summary still include it.
+
+### Sample and theoretical quantiles
+
+Use `Plots.QqPlot(values, distribution)` in C# or `Plots.qqPlot distribution values` in F# to compare a sample
+with a continuous distribution from Numerics. The [normal quantile example](../plot/samples/QqPlot/) keeps
+one point for each score, even when two scores agree. The `Mark` functions let you add those points to a panel.
+
+Read `probability` with `ExactValues` for the midpoint probability, `theoretical` with `Values<double>` for the
+horizontal coordinate and `observed` with `Values<T>` for the original value. Each entry in `SourceRows` gives
+the original index. The [ordering and tail rules](plotting-rendering.md#statistical-recipes) apply before clipping.
 
 ### Ranges and error bars
 

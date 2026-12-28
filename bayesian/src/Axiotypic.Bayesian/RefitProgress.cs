@@ -6,10 +6,10 @@ namespace Axiotypic.Bayesian;
 /// <summary>A snapshot of one refit's progress. Event order does not change the final report order.</summary>
 public sealed class RefitProgress
 {
-    internal RefitProgress(RefitAttempt attempt, RefitStatus status, int completed, int scheduled) =>
-        (Unit, Seed, Status, Completed, Scheduled) = (attempt.Original.Unit, attempt.Options.Seed, status, completed, scheduled);
+    internal RefitProgress(RefitJob attempt, RefitStatus status, int completed, int scheduled) =>
+        (Unit, Seed, Status, Completed, Scheduled) = (attempt.Key, attempt.Options.Seed, status, completed, scheduled);
 
-    /// <summary>Gets the original row number or group key.</summary>
+    /// <summary>Gets the original unit key, or the fold key during cross-validation.</summary>
     public int Unit { get; }
     /// <summary>Gets the assigned fit seed.</summary>
     public ulong Seed { get; }
@@ -17,6 +17,6 @@ public sealed class RefitProgress
     public RefitStatus Status { get; }
     /// <summary>Gets the number of finished attempts, including failures and interruptions.</summary>
     public int Completed { get; }
-    /// <summary>Gets the number of units scheduled before starting.</summary>
+    /// <summary>Gets the number of refits scheduled before starting.</summary>
     public int Scheduled { get; }
 }

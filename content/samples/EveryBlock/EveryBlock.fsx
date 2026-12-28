@@ -80,8 +80,22 @@ do
     page.WriteBlock(CalloutBlock(CalloutKind.Note, "A value cannot act on the terminal: \027[31mthis is not red."))
     page.WriteBlock(CalloutBlock(CalloutKind.Warning, "The sample is small."))
 
+    let data =
+        TableBlock(
+            [ TableHeading("Dose", CellAlignment.End); TableHeading("Response", CellAlignment.End) ],
+            [
+                [ RichText.FromString "5"; RichText.FromString "5" ]
+                [ RichText.FromString "95"; RichText.FromString "45" ]
+            ]
+        )
+
     page.WriteBlock(
-        ImageBlock("The response rises with the dose.", ImageSource.Svg writeFigure, Title = "Response by dose")
+        ImageBlock(
+            "The response rises with the dose.",
+            ImageSource.Svg writeFigure,
+            Title = "Response by dose",
+            Data = RichContent.Create data
+        )
     )
 
     page.WriteBlock(

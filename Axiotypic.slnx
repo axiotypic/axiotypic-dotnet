@@ -188,6 +188,7 @@
     <Project Path="typography/benchmarks/Axiotypic.Typography.Benchmarks/Axiotypic.Typography.Benchmarks.csproj" />
     <Project Path="typography/src/Axiotypic.Typography/Axiotypic.Typography.csproj" />
     <Project Path="typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
+    <Project Path="typography/src/Axiotypic.Typography.Fonts.NotoSansMath/Axiotypic.Typography.Fonts.NotoSansMath.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.Tests/Axiotypic.Typography.Tests.csproj" />
     <Project Path="typography/test/Axiotypic.Typography.FSharp.Tests/Axiotypic.Typography.FSharp.Tests.fsproj" />
   </Folder>

@@ -10,7 +10,11 @@ namespace Axiotypic.Content;
 /// The layout of text, for plain text and for a terminal. A terminal can add styles and a width. Without them the two are the
 /// same.
 /// </summary>
-internal sealed class TextLayout(TextWriter output, ContentOptions options, TerminalSettings terminal)
+/// <param name="output">Gets the text.</param>
+/// <param name="options">The culture and the limits.</param>
+/// <param name="terminal">What the output can show.</param>
+/// <param name="figures">Saves each figure, or <see langword="null"/> to write only its title and description.</param>
+internal sealed class TextLayout(TextWriter output, ContentOptions options, TerminalSettings terminal, FigureFiles? figures = null)
 {
     private const string CodeIndent = "    ";
     private const int TabStop = 8;
@@ -51,13 +55,7 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
                 WriteTable(table);
                 break;
             case ImageBlock image:
-                StartBlock();
-                if (image.Title is { } name)
-                {
-                    WriteText(RichText.Strong(name));
-                }
-
-                WriteText(image.Description);
+                WriteImage(image);
                 break;
             case RawBlock raw:
                 foreach (var other in raw.Otherwise.Blocks)
@@ -101,6 +99,43 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
             var width = Math.Min(title.Width, terminal.Width ?? int.MaxValue);
             output.WriteLine(new string(heading.Level is 1 ? '=' : '-', width));
         }
+    }
+
+    private void WriteImage(ImageBlock image)
+    {
+        // The figure can fail, so save it before the output gets any part of its block.
+        string? path = null, problem = null;
+        _ = figures?.TrySave(image, out path, out problem);
+        StartBlock();
+        if (image.Title is { } name)
+        {
+            WriteText(RichText.Strong(name));
+        }
+
+        WriteText(image.Description);
+        if (path is not null)
+        {
+            WritePath(path);
+        }
+        else if (problem is not null)
+        {
+            WriteText($"The figure could not be saved. {problem}");
+        }
+    }
+
+    /// <summary>
+    /// Writes the path of a saved file on one line, also if the line is too long. A line break would become part of a copy of the
+    /// path. The path is the text of the link, because a program cannot find out whether the terminal shows links.
+    /// </summary>
+    private void WritePath(string path)
+    {
+        var shown = Show(path);
+
+        // The sequence for a link: https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda. The address is ASCII and
+        // has no control character.
+        output.WriteLine(terminal.UsesEscapes && LinkAddress.OfSavedFile(path, OperatingSystem.IsWindows()) is { } address
+            ? $"\e]8;;{address}\e\\{shown}\e]8;;\e\\"
+            : shown);
     }
 
     private void WriteList(ListBlock list)
@@ -187,15 +222,15 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
     {
         if (!terminal.UsesEscapes || (style is TerminalStyles.None && text.Runs.All(run => Style(run) is TerminalStyles.None)))
         {
-            return Show(string.Concat(text.Runs.Select(run => run.Text + Address(run))));
+            return string.Concat(text.Runs.Select(run => DisplayText.Of(run, Encoding) + Show(Address(run))));
         }
 
         var shown = new StringBuilder();
         var parts = new List<(int Length, TerminalStyles Style)>();
         foreach (var run in text.Runs)
         {
-            Add(run.Text, style | Style(run));
-            Add(Address(run), style);
+            Add(DisplayText.Of(run, Encoding), style | Style(run));
+            Add(Show(Address(run)), style);
         }
 
         return new StyledText(shown.ToString(), [.. parts]);
@@ -204,7 +239,6 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
         {
             if (part.Length > 0)
             {
-                part = Show(part);
                 _ = shown.Append(part);
                 parts.Add((part.Length, partStyle));
             }

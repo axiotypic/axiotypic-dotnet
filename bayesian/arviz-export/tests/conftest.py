@@ -11,6 +11,10 @@ FILES = Path(__file__).parent / "files"
 EXPECTED = json.loads((FILES / "expected.json").read_text(encoding="utf-8"))
 
 
+def pytest_addoption(parser):
+    parser.addoption("--sampling-grid", help="Directory written by SamplingWarnings.cs --grid")
+
+
 class SavedFile:
     """The parts of a file. This is separate from the code under test, and it checks nothing."""
 

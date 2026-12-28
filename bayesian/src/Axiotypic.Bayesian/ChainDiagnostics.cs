@@ -25,11 +25,10 @@ public static partial class ChainDiagnostics
     /// <summary>Estimates the effective number of draws for the mean of one quantity.</summary>
     public static double EffectiveSampleSize(ReadOnlyTensorSpan<double> chains) => Evaluate(chains).EffectiveSampleSize;
 
-    // Use the same finite-sample truncation as the tail indicators. If the split chains have
-    // no variation within them, between-chain differences alone cannot establish precision.
+    // Between-chain differences alone cannot establish precision when no split chain varies.
     internal static double PrecisionSize(ReadOnlyTensorSpan<double> chains)
     {
-        var (rHat, size) = Calculate(chains, true, rankEstimate: true);
+        var (rHat, size) = Calculate(chains, true, Truncation.ArviZ);
         return double.IsFinite(rHat) ? size : double.NaN;
     }
 
@@ -72,7 +71,10 @@ public static partial class ChainDiagnostics
         return (checked((int)chains.Lengths[0]), checked((int)chains.Lengths[1]));
     }
 
-    private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize, bool rankEstimate = false)
+    private enum Truncation { Classic, Posterior, ArviZ }
+
+    private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize,
+        Truncation truncation = Truncation.Classic)
     {
         var (count, draws) = Shape(chains);
         var n = draws / 2;
@@ -122,7 +124,7 @@ public static partial class ChainDiagnostics
         var w = sumSquares / halves / (n - 1);
         var variance = sumSquares / data.Length + Stats.Variance<double>(means);
         var rHat = Math.Sqrt(variance / w);
-        return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, rankEstimate) : double.NaN);
+        return (rHat, includeSize && variance > 0 ? Size(data, n, w, variance, truncation) : double.NaN);
     }
 
     // Borrows the draws with one chain after the other, or copies them if the tensor has another layout.
@@ -152,7 +154,7 @@ public static partial class ChainDiagnostics
         TensorPrimitives.Multiply(values, Math.ScaleB(1, shift), destination);
     }
 
-    private static double Size(double[] data, int n, double within, double variance, bool rankEstimate)
+    private static double Size(double[] data, int n, double within, double variance, Truncation truncation)
     {
         // Truncate at the first non-positive pair and monotonize the retained
         // sequence. Keep one positive even lag at the truncation boundary.
@@ -180,21 +182,23 @@ public static partial class ChainDiagnostics
             return 1 - (within - products / data.Length) / variance;
         }
 
-        if (rankEstimate && n < 3)
+        if (truncation != Truncation.Classic && n < 3)
         {
             return double.NaN;
         }
 
+        // With odd half-chain lengths and positive pairs throughout, ArviZ Stats 1.4.0 keeps one more
+        // pair than R posterior. Keep the existing posterior convention for bulk and tail ESS.
+        var last = n - (truncation == Truncation.ArviZ ? 4 : 5);
         var tau = -1.0;
         var bound = double.PositiveInfinity;
         for (var lag = 0; lag < n - 1; lag += 2)
         {
             var rho = Rho(lag);
             var pair = rho + Rho(lag + 1);
-            // Match posterior's finite-sample truncation for bulk and tail ESS.
             // Leave the last pair out of the monotone sequence and count its
             // even lag once. With no complete pairs the estimate uses tau = 2.
-            if (rankEstimate && (lag >= n - 5 || pair <= 0))
+            if (truncation != Truncation.Classic && (lag >= last || pair <= 0))
             {
                 tau = lag == 0 ? 2 : tau + (pair >= 0 ? rho : Math.Max(0, rho));
                 break;

@@ -193,8 +193,8 @@ public sealed class Figure
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
-    /// breaks a line. Counts, histograms, empirical distributions and box plots reject missing values unless you request
-    /// <see cref="MissingValues.Omit"/>.
+    /// breaks a line. Counts, histograms, empirical distributions, box plots and Q–Q plots reject missing values
+    /// unless you request <see cref="MissingValues.Omit"/>.
     /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>
     /// </remarks>
@@ -216,7 +216,21 @@ public sealed class Figure
         return prepared is not null;
     }
 
-    /// <summary>Prepares and draws a 640 by 480 page with DejaVu Sans at 12 logical units and invariant tick labels.</summary>
+    /// <summary>The style of a figure that is drawn without one, at any size.</summary>
+    /// <remarks>
+    /// The font is DejaVu Sans. Noto Sans Math supplies mathematical symbols that DejaVu Sans lacks, such as the script
+    /// letter in <c>𝒩(μ, σ²)</c>.
+    /// </remarks>
+    /// <param name="size">The em size, in logical units. It is positive and finite.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not positive and finite.</exception>
+    public static TextStyle DefaultTextStyle(double size = 12)
+    {
+        return new(DejaVuSans.Regular, size) { FallbackFaces = [NotoSansMath.Regular] };
+    }
+
+    /// <summary>
+    /// Prepares and draws a 640 by 480 page with <see cref="DefaultTextStyle"/> at 12 logical units and invariant tick labels.
+    /// </summary>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public PlotLayout Layout()
     {
@@ -230,7 +244,7 @@ public sealed class Figure
     public PlotLayout Layout(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Prepare().Layout(new(640, 480), new(DejaVuSans.Regular, 12), CultureInfo.InvariantCulture, cancellationToken);
+        return Prepare().Layout(new(640, 480), DefaultTextStyle(), CultureInfo.InvariantCulture, cancellationToken);
     }
 
     /// <summary>Prepares and draws the figure at the given size and style with invariant tick labels.</summary>
@@ -255,14 +269,40 @@ public sealed class Figure
     /// <summary>Writes the default 640 by 480 layout as SVG and leaves the stream open.</summary>
     /// <remarks>
     /// Preparation and layout finish before the first byte is written. For another size, style or culture,
-    /// call <see cref="Layout(SizeD, TextStyle, CultureInfo)"/> and then <see cref="PlotLayout.WriteSvg"/>.
+    /// call <see cref="Layout(SizeD, TextStyle, CultureInfo)"/> and then <see cref="PlotLayout.WriteSvg(Stream)"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
     public void WriteSvg(Stream stream)
     {
+        WriteSvg(stream, "");
+    }
+
+    /// <summary>
+    /// Writes the default 640 by 480 layout as SVG that can share an HTML page with other inline SVG. Leaves the stream
+    /// open.
+    /// </summary>
+    /// <remarks>
+    /// Give each figure in the page a different prefix. The rest of the file is the same as from
+    /// <see cref="WriteSvg(Stream)"/>.
+    /// </remarks>
+    /// <param name="stream">Where to write the SVG, in UTF-8.</param>
+    /// <param name="idPrefix">
+    /// The text that starts each identifier in the file, such as <c>dose-</c>. An empty prefix counts as none. See
+    /// <see cref="SvgOptions.IdPrefix"/>.
+    /// </param>
+    /// <exception cref="ArgumentNullException">The stream or prefix is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The prefix does not start with an ASCII letter, or holds anything other than ASCII letters, digits, hyphens and
+    /// underscores.
+    /// </exception>
+    /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>
+    public void WriteSvg(Stream stream, string idPrefix)
+    {
         ArgumentNullException.ThrowIfNull(stream);
-        Layout().WriteSvg(stream);
+        ArgumentNullException.ThrowIfNull(idPrefix);
+        SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
+        Layout().WriteSvg(stream, idPrefix);
     }
 
     /// <summary>Says whether another figure has the same cells, panels, sharing, title, description and theme.</summary>

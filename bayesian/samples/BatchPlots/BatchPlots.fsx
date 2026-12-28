@@ -13,7 +13,6 @@
 #r "Axiotypic.Bayesian.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
-#r "Axiotypic.Typography.Fonts.DejaVuSans.dll"
 #r "Axiotypic.Plot.dll"
 #r "Axiotypic.Bayesian.Plot.dll"
 
@@ -25,8 +24,6 @@ open Axiotypic.Bayesian.Plot
 open Axiotypic.Drawing
 open Axiotypic.Modeling
 open Axiotypic.Plot
-open Axiotypic.Typography
-open Axiotypic.Typography.Fonts
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let directory = fsi.CommandLineArgs |> Array.tryItem 1 |> Option.defaultValue "artifacts/batches"
@@ -81,7 +78,7 @@ let draw assignment column =
     let save suffix (figure: Figure) =
         use stream = File.Create(path + suffix + ".svg")
         let titled = figure.WithTitle($"Separate minus varying with {assignment} labels")
-        let layout = titled.Layout(SizeD(864., 510.), TextStyle(DejaVuSans.Regular, 14.), CultureInfo.InvariantCulture)
+        let layout = titled.Layout(SizeD(864., 510.), Figure.DefaultTextStyle(14.), CultureInfo.InvariantCulture)
         layout.WriteSvg stream
 
     let processes = comparison.ByUnit<string> labels

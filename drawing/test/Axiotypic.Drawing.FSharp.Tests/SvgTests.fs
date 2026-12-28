@@ -69,5 +69,18 @@ let ``A title is optional`` () =
     Assert.Equal(Some "20", root |> attribute "height")
 
 [<Fact>]
+let ``A prefix starts the names in the file`` () =
+    let disc = PathBuilder()
+    disc.AddEllipse(PointD(0., 0.), 1., 1.)
+    let page = PictureBuilder(SizeD(10., 20.))
+    page.DrawSymbols(disc.Build(), [| PointD(1., 1.) |], Colors.Red)
+    use stream = new MemoryStream()
+    SvgWriter.Write(page.Build(), stream, SvgOptions(IdPrefix = "bars-"))
+    let ids = (parse stream).Descendants() |> Seq.choose (attribute "id") |> Seq.toList
+
+    Assert.Equal<string list>([ "bars-symbol1" ], ids)
+    Assert.Throws<ArgumentException>("value", fun () -> SvgOptions(IdPrefix = "a b") |> ignore) |> ignore
+
+[<Fact>]
 let ``A control character in the title is rejected`` () =
     Assert.Throws<ArgumentException>("value", fun () -> SvgOptions(Title = "a\u0001b") |> ignore) |> ignore

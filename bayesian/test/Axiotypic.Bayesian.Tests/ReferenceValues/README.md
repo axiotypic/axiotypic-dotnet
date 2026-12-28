@@ -298,9 +298,11 @@ the data that the models use.
 | `radon_mn` | Home radon measurements in Minnesota, from [survey files](https://github.com/stan-dev/posteriordb/tree/91027f9cdd13b7e76283fec3f2898f59d4b83ec4/posterior_database/data/data-raw/radon) that posteriordb holds. |
 | `wells_data` | A [survey](https://github.com/stan-dev/rstanarm/blob/master/R/doc-datasets.R) of households in Bangladesh. |
 | `nes_logit_data` | The [1992 American National Election Study](https://electionstudies.org/data-center/1992-time-series-study/). |
+| `gp_pois_regr` | Simulated for Stan's [benchmarks](https://github.com/stan-dev/stat_comp_benchmarks/tree/master/benchmarks/gp_pois_regr): 11 inputs, with a continuous response for one model and a count for the other. |
+| `low_dim_gauss_mix` | Simulated for Stan's [benchmarks](https://github.com/stan-dev/stat_comp_benchmarks/tree/master/benchmarks/low_dim_gauss_mix): 1,000 values from two normal distributions that lie well apart. |
 
-For the last four, posteriordb cites Gelman and Hill, *Data Analysis Using Regression and Multilevel/Hierarchical
-Models*.
+For `kidiq`, `radon_mn`, `wells_data` and `nes_logit_data`, posteriordb cites Gelman and Hill, *Data Analysis Using
+Regression and Multilevel/Hierarchical Models*.
 
 ## NIST posteriors
 
@@ -333,10 +335,19 @@ chains mixed. The digits have two decimals, because whole digits would allow up 
 
 ## Monte Carlo precision
 
-`precision.py` generates two sets of four synthetic chains with NumPy seed 720. The first has 128 independent
+`precision.py` generates the first two sets of four synthetic chains with NumPy seed 720. The first has 128 independent
 draws per chain. The second has 129 draws, adding 0.65 times the previous draw to each new standard normal.
 The file stores the inputs as integers to divide by 10,000. It records the versions of NumPy, SciPy and
 [ArviZ Stats](https://python.arviz.org/projects/stats/en/stable/api/generated/arviz_stats.mcse.html).
+
+Two more cases check the boundaries of the calculation.
+
+- In two chains of 25 draws, each 10% tail has exactly five expected draws. Both tails have enough effective
+  observations. Comparing the requested probability with the limits 0.1 and 0.9 avoids rounding the upper count
+  below five. Moving one representable number farther into either tail must give `UnresolvedQuantile`.
+- In twelve chains of 15 draws, the first six draws of each chain exceed 0.5. The split halves have seven draws
+  each and the lag pairs stay positive. ArviZ Stats retains one more pair here than R posterior. The event ESS
+  is 28.32776909. The separate bulk and tail diagnostics retain the R convention.
 
 Each triple gives the estimate, effective sample size (ESS) and Monte Carlo standard error. For the probability
 above 0.5, ArviZ uses the mean of the event indicators. The other rows use the 10th percentile, median, 90th

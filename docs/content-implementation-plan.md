@@ -215,8 +215,8 @@ public sealed record HtmlPage(string Title)
 public sealed class ConsoleContentWriter : ContentWriter
 {
     public TerminalSettings Terminal { get; init; } // from the output, unless the caller sets it
-    public SavedFiles Files { get; init; }
-    public string? FileDirectory { get; init; }
+    public SavedFiles Files { get; init; } // AtTerminal
+    public string? FileDirectory { get; init; } // null for a temporary directory
 }
 
 public sealed record TerminalSettings
@@ -232,10 +232,13 @@ public enum SavedFiles { AtTerminal, Always, Never }
 ```
 
 `TerminalSettings` is separate so that CommandLine can read it from the real output and give it to a writer that writes
-to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take. `For`
-gives one less than the terminal has, because some terminals move to the next line as soon as a line is full. `Encoding`
-can be `null`, so that a caller who sets only a width still has each character replaced that the output lacks. Stage 4
-adds `SavedFiles`, `Files` and `FileDirectory`.
+to memory. A test can also describe a terminal without having one. `Width` is the most columns that a line can take.
+`For` gives one less than the terminal has, because some terminals move to the next line as soon as a line is full.
+`Encoding` can be `null`, so that a caller who sets only a width still has each character replaced that the output
+lacks.
+
+`Files` says when to save a figure and `FileDirectory` says where. For `AtTerminal`, settings with a width or escape
+sequences are a terminal. So a tool that writes to memory with the settings of the real output still saves its figures.
 
 ## Stage 1. Print a value
 
@@ -292,8 +295,16 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
   Bayesian, Learning, Measurements and Plot.
 - **Read only the rows that the table shows.** Printing a frame of a million rows must cost the same as printing one of
   a thousand. The note about rounding covers the rows that are shown, because the others were not read.
-- **Give `SeriesValue` an internal method that takes a format and a provider.** Do not implement `IFormattable`, because
-  that [changes what programs print today](content-plan.md#types-to-support-first).
+- **Give `SeriesValue` an internal method that returns the number, date or text inside it.** `TableBlock.Create` then
+  rounds and formats it. The first plan was a method that takes a format and a provider, but that would have repeated the
+  rules for rounding and dates. Do not implement `IFormattable`, because that
+  [changes what programs print today](content-plan.md#types-to-support-first).
+- **A frame with very many columns gives very long text.** A frame of 10,000 columns and 1,000 rows gave 1.5 MB of
+  text with small integers and 2.8 MB with `double` values, on lines of up to 129,000 characters. With 100 columns it
+  gave 11 KB and 25 KB. **Proposal:** add `MaxColumns` to `ContentOptions`, with a default of 100, for tables that
+  have `CanDropColumns`. Each writer would leave out columns from the middle and say how many, as a terminal does.
+  This changes the [rule that other destinations show every column](content-plan.md#6-never-hide-what-is-left-out), so
+  it needs a decision first.
 - **Regression.** `RegressionFit`, `RobustInference` and `MixedModelFit`. One table has the coefficients, with the
   columns of `RobustInference.ToDataFrame` apart from the method, which a note names. Other notes give the number of rows,
   the residual degrees of freedom and the level of the intervals. A mixed model has no residual degrees of freedom to
@@ -370,7 +381,7 @@ comparison that leaves a sample test is named beside the library test that now m
 - At a terminal, save a figure as an HTML page, with its description and the tables behind it. Use one temporary
   directory for each writer, and make it only when the first file needs it. Follow
   [the rules for saved files](content-plan.md#5-save-what-a-terminal-cannot-show), including the ones for a failure.
-- Show the full path as the text of the link.
+- Show the full path as the text of the link, on one line.
 
 ### A check by hand
 
@@ -405,11 +416,15 @@ the link and the path work.
   until a writer asks for the image, because a text writer never does.
 - `ToString()` on a figure never throws. It calls `TryPrepare` and writes the problems if there are any.
 - **Causal graphs.** `Dag` gives a Mermaid diagram in Markdown and a list of arrows elsewhere. `AdjustmentReport` gives
-  its verdict and a callout for each diagnostic. `Axiotypic.Causal` has no dependencies today, and this adds its first.
-  The owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) must agree to that.
+  its verdict and a callout for each diagnostic. `Axiotypic.Content` is the first dependency of `Axiotypic.Causal`. The
+  owner of the [causal stream](https://github.com/axiotypic/axiotypic-dotnet/issues/577) agreed to that.
+- **Large graphs.** Mermaid 11 refuses a diagram of more than 500 arrows or 50,000 characters, so a larger graph is a list
+  in Markdown too. `MaxRows` does not shorten the list, because a graph without some of its arrows makes other assumptions.
 - **Names in a diagram come from data.** Give each variable an identifier that we make, such as `v0`, and put its name
   in a quoted label. Escape the quotation mark, the backtick, `<`, `>`, `&`, `#` and line breaks. A name of three
-  backticks must not end the code block.
+  backticks must not end the code block. That list is too short for Mermaid 11, which also reads settings such as
+  `%%{init: ...}%%` inside a label, and Markdown such as `1. age`. So write the number of every character except ASCII
+  letters and digits, and a space, hyphen or underscore between two of them.
 
 **Exit test.** A limit of 1.2 appears as `1.2`, a limit of 4/15 stays `4/15`, and the `long` 1152921504606846976 keeps
 every digit. For each limit from a `double`, the text reads back as the same `double`, over 100,000 random values.
@@ -468,5 +483,5 @@ Spectre.Console through `TableWriter`, as the guide does today.
 | A sample test loses a strict check when the sample prints fewer digits | Each such check moves to a library test first |
 | A release has escape sequences that show as text on an old console | Tests cover the switch. The check by hand follows, and the fix ships in the next release |
 | A private figure stays in a temporary directory | Files are saved only at a terminal by default. The path is shown and the guide says that the file stays |
-| A frame with thousands of columns gives very long text in a log or a debugger | Stage 2 measures a frame of 10,000 columns and proposes a limit if it needs one |
+| A frame with thousands of columns gives very long text in a log or a debugger | Stage 2 measured 1.5 to 2.8 MB for 10,000 columns, and [proposes a limit](#stage-2-let-results-describe-themselves) |
 | Moving layout out of CommandLine changes the output of a tool | Its existing tests must pass unchanged |

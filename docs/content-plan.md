@@ -54,7 +54,7 @@ use page = new MarkdownContentWriter(new StreamWriter("report.md"), CloseOutput 
   allows for characters that take two columns, wraps long values or handles a console that is not Unicode.
 - **Two escapers.** `DisplayText` in CommandLine escapes characters that reverse the direction of text. `PlanText` in
   [Modeling](../numerics/src/Axiotypic.Modeling/PlanText.cs) does not.
-- **Types with no output.** `Console.WriteLine(frame)` prints `Axiotypic.Numerics.DataFrame`.
+- **Types with no output.** `Console.WriteLine(figure)` prints `Axiotypic.Plot.Figure`.
 - **Two default cultures.** `SummaryTable` prints invariant numbers. `ModelRanking` and `BacktestReport` use the current
   culture.
 - **No Markdown or HTML.** Nothing can write a result for a pull request, a README or the
@@ -270,16 +270,19 @@ X from 0 to 5.5. Y from 1.2 to 5.3. layer-1 (Points), 12 rows.
 - **Always show the path.** Terminals use an escape sequence,
   [OSC 8](https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda), for links. A program cannot find out
   whether the terminal supports it, and the link does not work over SSH or from a container. The path is the visible
-  text of the link.
+  text of the link. It stays on one line, even if that is wider than the terminal, because a line break would become
+  part of a copy of the path.
 - **Never open the browser.** The reader decides.
 - **Save files only for a person at a terminal.** If the output is redirected, write the description alone. A pipeline
-  should not leave files behind. A setting can turn files on or off in both cases.
+  should not leave files behind. A setting can turn files on or off in both cases. The directory that a caller chooses
+  says where to save, and only that setting says when. So a directory alone saves nothing from redirected output.
 - **Say that the file stays.** A figure can hold private data. The link must work after the program ends, so the program
   cannot delete the file. `Directory.CreateTempSubdirectory` makes a directory that only the user can read on Linux and
   macOS. The caller can choose another directory.
 - **Carry on if the file cannot be saved.** The disk can be full or read-only, and nobody asked for the file. Write the
   description and the reason that there is no file, and remove any part of it. If the caller chose the directory, throw
-  the error instead.
+  the error instead. An error while the figure is made is not about the file, so it always reaches the caller, as it
+  does from the Markdown and HTML writers.
 
 Markdown puts each image in a directory that the caller names and links to it. The writer has only a `TextWriter`, so it
 cannot tell where the document is. The caller also gives the path to put in the links. For `docs/report.md` with images
@@ -306,6 +309,9 @@ asks.
   own form.
 - **Missing values.** Write `NA` for a missing value, `NaN` for a number that is not one and `NULL` for a null string,
   as `SeriesValue` does. The three differ in Numerics.
+- **Value labels.** A column with value labels shows the stored values. A filter, a formula and a saved file all use
+  those, and a value need not have a label. The numbers also stay aligned. A program that wants the labels can make a
+  column of them.
 
 ## Adapt the CLI library
 
@@ -345,23 +351,26 @@ These rules of the library stay:
 
 | Type | Content |
 | --- | --- |
-| `IReadOnlyDataFrame` and series | Table, with the number of rows and columns |
+| `DataFrame`, `ReadOnlyDataFrame` and series | Table, with the number of rows and columns |
 | `DescriptiveStatistics<T>` | One row for each statistic |
 | `Figure`, `Panel` and `PlotLayout` | Image, with the description from `WithDescription`, or else `PreparedFigure.Summary` |
 | `SummaryTable`, `ModelRanking` and `CalibrationReport` | The tables and sentences that `ToString()` writes today, with warnings as callouts |
 | `SamplingCheck` | A callout for each finding and each check that could not run. A new layout, because only its parts have a `ToString()` today |
 | `BacktestReport` | Three tables, and its cautions as callouts |
 | Regression fits | Coefficients with their errors, tests and intervals. A mixed model adds the standard deviations between groups, and a callout if it is singular |
-| `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
+| `Dag` | A Mermaid diagram in Markdown, a list of arrows elsewhere |
+| `AdjustmentReport` | The verdict, and a callout for each finding |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
 figure calls `TryPrepare`, and writes the problems as text if it has any.
 
 Four points in the libraries need attention first:
 
-- **`SeriesValue` writes every digit.** It has no method that takes a format, so a frame cannot round a column. Add an
-  internal one. Do not implement `IFormattable`. `Console.WriteLine(value)` passes the current culture to a value that
-  has it. In a test with the German culture, a type that wrote `1.234` then wrote `1,234`.
+- **`SeriesValue` writes every digit.** So a frame gives the table the number or date inside the value, through an
+  internal method. The table then rounds it, writes it in the culture of the options and applies a formatter for its
+  type, as for any other table. `SeriesValue` must not implement `IFormattable`. `Console.WriteLine(value)` passes the
+  current culture to a value that has it. In a test with the German culture, a type that wrote `1.234` then wrote
+  `1,234`.
 - **`PreparedFigure.Summary` writes the exact value of each limit.** A limit of 1.2 appears as
   `1.1999999999999999555910790149937383830547332763671875`. That text is also the description inside each SVG file,
   which a screen reader reads aloud. For a limit that came from a `double`, write the shortest text that reads back as
@@ -403,8 +412,9 @@ that are not Unicode, nested headings, Windows or macOS, and nobody clicked a li
 Most values come from data that somebody else may have written. Follow the
 [coding standards](coding-standards.md#input-from-outside).
 
-- **Terminal.** Escape control characters and characters that reverse the direction of text, as `DisplayText` does. The
-  one exception is a line break in text given to `Write`.
+- **Terminal.** Escape control characters and characters that reverse the direction of text, as `DisplayText` does. There
+  are two exceptions. A line break stays in text given to `Write`. An invisible direction mark (U+061C, U+200E or
+  U+200F) stays where .NET puts it in a number or a date, as it does in Arabic, Hebrew, Persian and Urdu.
 - **Markdown.** Escape every character that CommonMark, GitHub or Pandoc gives a meaning. Two spaces, a pipe or a line
   break in a value must not change the table around it. The trial also escaped characters that did not need it, such as
   the colon. The page looks right, but its source is harder to read, so stage 4 should escape those only where they
@@ -415,7 +425,8 @@ Most values come from data that somebody else may have written. Follow the
   content security policy that stops scripts and loads nothing from another address.
 - **Links.** Accept `http`, `https` and `mailto` from a caller, and refuse others such as `javascript`. Only the writer
   makes `file` links, and only to files that it saved. On Windows, a link to `file://server/share` can make the computer
-  [try to sign in](https://learn.microsoft.com/windows-server/storage/file-server/smb-ntlm-blocking) to that server.
+  [try to sign in](https://learn.microsoft.com/windows-server/storage/file-server/smb-ntlm-blocking) to that server. So
+  a file there gets no link, only its path.
 - **File names.** Make them from the title, with only letters, digits and hyphens, and at most 60 characters. Use
   `figure` if that leaves nothing, and avoid names that Windows reserves, such as `con`. Add a number if the same
   document has used the name. Replace a file from an earlier run, so that a report does not leave more images each time.

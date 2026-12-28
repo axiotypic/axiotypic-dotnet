@@ -15,7 +15,7 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 | --- | --- |
 | GaussianProcesses.Tests | Each kernel matches known values in C# |
 | GaussianProcesses.FSharp.Tests | The same kernels and expected values in F# |
-| Modeling.Tests | Bind named columns, then compare the builder and formulas for the same columns, matrix, counts and predictions in C# |
+| Modeling.Tests | Bind named columns, then compare the builder and formulas for the same columns, matrix, counts and predictions in C#. Print the frame. |
 | Modeling.FSharp.Tests | The same models and expected values in F# |
 | Regression.Tests | The Regression half of the [shared Gaussian test][gaussian] in C# |
 | Regression.FSharp.Tests | The same test in F#, and the mean response from Numerics.FSharp |

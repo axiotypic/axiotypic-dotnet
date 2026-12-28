@@ -25,6 +25,10 @@ Axiotypic.Content.CodeBlock.Language.get -> string?
 Axiotypic.Content.CodeBlock.Text.get -> string!
 Axiotypic.Content.ConsoleContentWriter
 Axiotypic.Content.ConsoleContentWriter.ConsoleContentWriter(System.IO.TextWriter! output, Axiotypic.Content.ContentOptions? options = null) -> void
+Axiotypic.Content.ConsoleContentWriter.FileDirectory.get -> string?
+Axiotypic.Content.ConsoleContentWriter.FileDirectory.init -> void
+Axiotypic.Content.ConsoleContentWriter.Files.get -> Axiotypic.Content.SavedFiles
+Axiotypic.Content.ConsoleContentWriter.Files.init -> void
 Axiotypic.Content.ConsoleContentWriter.Terminal.get -> Axiotypic.Content.TerminalSettings!
 Axiotypic.Content.ConsoleContentWriter.Terminal.init -> void
 Axiotypic.Content.ContentColumn<TRow>
@@ -165,6 +169,10 @@ Axiotypic.Content.RunStyle.Code = 3 -> Axiotypic.Content.RunStyle
 Axiotypic.Content.RunStyle.Emphasis = 2 -> Axiotypic.Content.RunStyle
 Axiotypic.Content.RunStyle.Plain = 0 -> Axiotypic.Content.RunStyle
 Axiotypic.Content.RunStyle.Strong = 1 -> Axiotypic.Content.RunStyle
+Axiotypic.Content.SavedFiles
+Axiotypic.Content.SavedFiles.Always = 1 -> Axiotypic.Content.SavedFiles
+Axiotypic.Content.SavedFiles.AtTerminal = 0 -> Axiotypic.Content.SavedFiles
+Axiotypic.Content.SavedFiles.Never = 2 -> Axiotypic.Content.SavedFiles
 Axiotypic.Content.TableBlock
 Axiotypic.Content.TableBlock.CanDropColumns.get -> bool
 Axiotypic.Content.TableBlock.CanDropColumns.init -> void
