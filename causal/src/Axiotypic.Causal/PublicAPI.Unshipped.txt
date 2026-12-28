@@ -30,6 +30,7 @@ Axiotypic.Causal.AdjustmentFormula.Variables.get -> System.Collections.Generic.I
 Axiotypic.Causal.AdjustmentReport
 Axiotypic.Causal.AdjustmentReport.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.AdjustmentDiagnostic!>!
 Axiotypic.Causal.AdjustmentReport.Passed.get -> bool
+Axiotypic.Causal.AdjustmentReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.AdjustmentSets
 Axiotypic.Causal.AdjustmentSets.HasAdjustmentSet.get -> bool
 Axiotypic.Causal.AdjustmentSets.IsComplete.get -> bool
@@ -44,6 +45,7 @@ Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic
 Axiotypic.Causal.Dag.IsDSeparated(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! given, out Axiotypic.Causal.OpenTrail? trail) -> bool
 Axiotypic.Causal.Dag.Parents(Axiotypic.Causal.DagVariable! variable) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.Dag.SimplePaths(Axiotypic.Causal.DagVariable! first, Axiotypic.Causal.DagVariable! second, int limit) -> System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!>!
+Axiotypic.Causal.Dag.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Dag.TopologicalOrder.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
 Axiotypic.Causal.Dag.TotalEffect(Axiotypic.Causal.DagVariable! treatment, Axiotypic.Causal.DagVariable! outcome) -> Axiotypic.Causal.TotalEffectQuestion!
 Axiotypic.Causal.Dag.Variables.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.DagVariable!>!
@@ -106,4 +108,6 @@ Axiotypic.Causal.TotalEffectQuestion.OptimalAdjustmentSet() -> Axiotypic.Causal.
 Axiotypic.Causal.TotalEffectQuestion.Outcome.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.TotalEffectQuestion.Report.get -> Axiotypic.Causal.AdjustmentReport!
 Axiotypic.Causal.TotalEffectQuestion.Treatment.get -> Axiotypic.Causal.DagVariable!
+override Axiotypic.Causal.AdjustmentReport.ToString() -> string!
+override Axiotypic.Causal.Dag.ToString() -> string!
 override Axiotypic.Causal.DagVariable.ToString() -> string!
