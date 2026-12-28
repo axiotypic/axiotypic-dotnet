@@ -30,9 +30,7 @@ internal static class RunFormat
 
         SavedArray CreateArray(string name, AnalysisPlan plan)
         {
-            using var text = new MemoryStream();
-            plan.Save(text, limits);
-            var bytes = text.ToArray();
+            var bytes = PlanFormat.Encode(plan, limits);
             return SavedArray.Create<byte>(name, bytes, bytes.Length);
         }
     }
