@@ -101,9 +101,9 @@ public sealed class GalleryTests
             var fsharp = Path.Combine(root.FullName, "fsharp");
             using var output = new StringWriter { NewLine = "\n" };
             GalleryFigures.Write(csharp, output, TestContext.Current.CancellationToken);
-            var printed = output.ToString().TrimEnd();
+            var printed = output.ToString();
             var script = await RunScript(Path.Combine(samples, "Gallery", "Gallery.fsx"), fsharp).ConfigureAwait(true);
-            Assert.Equal(printed.Replace(csharp, fsharp, StringComparison.Ordinal), script.ReplaceLineEndings("\n").TrimEnd());
+            Assert.Equal(printed.Replace(csharp, fsharp, StringComparison.Ordinal).TrimEnd(), script.TrimEnd());
             Check("rank", "Chain ranks", "4 chains of 250 draws");
             Check("forest", "Means and credible intervals", "50 rows");
             Check("compare", "Model ranking by WAIC", "3 models, best first");

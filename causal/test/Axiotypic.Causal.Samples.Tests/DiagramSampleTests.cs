@@ -67,7 +67,8 @@ public sealed class DiagramSampleTests
                 Assert.Equal(title, diagram.Element(svg + "title")!.Value);
                 Assert.Contains(detail, diagram.Element(svg + "desc")!.Value, StringComparison.Ordinal);
                 Assert.Contains(label, diagram.Descendants(svg + "title").Select(node => node.Value));
-                var description = diagram.Element(svg + "desc")!.Value.TrimEnd();
+                // The file adds the labels in the drawing below the description.
+                var description = diagram.Element(svg + "desc")!.Value.Split("\n\n")[0];
                 Assert.Contains($"\n{name}\n\n{description}\n", csharp + "\n", StringComparison.Ordinal);
                 return diagram;
             }
