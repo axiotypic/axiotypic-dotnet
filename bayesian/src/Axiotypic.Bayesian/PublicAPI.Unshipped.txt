@@ -42,6 +42,7 @@ Axiotypic.Bayesian.PitContribution.Contribution.get -> double
 Axiotypic.Bayesian.PitContribution.Pit.get -> double
 Axiotypic.Bayesian.PitContribution.Position.get -> int
 Axiotypic.Bayesian.PredictiveCheck.CheckCalibration(ulong seed, double level = 0.05, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.CalibrationReport!
+Axiotypic.Bayesian.CalibrationReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Bayesian.Sampling.ChainPhase
 Axiotypic.Bayesian.Sampling.ChainPhase.Completed = 3 -> Axiotypic.Bayesian.Sampling.ChainPhase
 Axiotypic.Bayesian.Sampling.ChainPhase.Sampling = 2 -> Axiotypic.Bayesian.Sampling.ChainPhase
@@ -160,6 +161,7 @@ Axiotypic.Bayesian.ParameterDraws.CheckSampling(Axiotypic.Bayesian.SamplingCheck
 Axiotypic.Bayesian.SamplingCheck
 Axiotypic.Bayesian.SamplingCheck.Findings.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.SamplingFinding!>!
 Axiotypic.Bayesian.SamplingCheck.Passed.get -> bool
+Axiotypic.Bayesian.SamplingCheck.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Bayesian.SamplingCheck.Unavailable.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.UnavailableSamplingCheck!>!
 Axiotypic.Bayesian.SamplingCheckOptions
 Axiotypic.Bayesian.SamplingCheckOptions.MaxDepthHitsPerChain.get -> int
@@ -186,6 +188,7 @@ Axiotypic.Bayesian.UnavailableSamplingCheck
 Axiotypic.Bayesian.UnavailableSamplingCheck.Diagnostic.get -> Axiotypic.Bayesian.SamplingDiagnostic
 Axiotypic.Bayesian.UnavailableSamplingCheck.Reason.get -> string!
 override Axiotypic.Bayesian.SamplingFinding.ToString() -> string!
+override Axiotypic.Bayesian.SamplingCheck.ToString() -> string!
 override Axiotypic.Bayesian.UnavailableSamplingCheck.ToString() -> string!
 Axiotypic.Bayesian.ElementSummary.MeetsMeanTolerance(double tolerance) -> bool
 Axiotypic.Bayesian.ParameterDraws.Trace(Axiotypic.Bayesian.ElementDraws! quantity, Axiotypic.Bayesian.SamplingCheckOptions? options = null) -> Axiotypic.Bayesian.SamplingTrace!
@@ -226,6 +229,7 @@ Axiotypic.Bayesian.SummaryTable.Count.get -> int
 Axiotypic.Bayesian.SummaryTable.GetEnumerator() -> System.Collections.Generic.IEnumerator<Axiotypic.Bayesian.ElementSummary!>!
 Axiotypic.Bayesian.SummaryTable.Options.get -> Axiotypic.Bayesian.SummaryOptions!
 Axiotypic.Bayesian.SummaryTable.this[int index].get -> Axiotypic.Bayesian.ElementSummary!
+Axiotypic.Bayesian.SummaryTable.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Bayesian.SummaryTable.ToDataFrame() -> Axiotypic.Numerics.DataFrame!
 Axiotypic.Bayesian.VariableDraws.Summaries(Axiotypic.Bayesian.SummaryOptions! options) -> Axiotypic.Bayesian.SummaryTable!
 Axiotypic.Bayesian.VariableDraws.Summaries() -> Axiotypic.Bayesian.SummaryTable!
@@ -267,6 +271,7 @@ Axiotypic.Bayesian.ModelRanking.Criterion.get -> Axiotypic.Bayesian.PredictiveCr
 Axiotypic.Bayesian.ModelRanking.HasClearBest.get -> bool
 Axiotypic.Bayesian.ModelRanking.MixPredictions(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Axiotypic.Bayesian.Predictions!>>! predictions, ulong seed, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.MixedPredictions!
 Axiotypic.Bayesian.ModelRanking.Models.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Bayesian.RankedModel!>!
+Axiotypic.Bayesian.ModelRanking.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Bayesian.ModelRanking.ToString(System.IFormatProvider? provider) -> string!
 Axiotypic.Bayesian.ModelScope.IdentifyObservations(Axiotypic.Bayesian.ObservationTarget! target) -> void
 Axiotypic.Bayesian.ObservationTarget

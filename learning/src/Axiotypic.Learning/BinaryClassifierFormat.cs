@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Buffers;
 using System.Text.Json;
 using Axiotypic.Numerics.Serialization;
 
@@ -48,7 +47,7 @@ internal static class BinaryClassifierFormat
     {
         var (transform, model) = Load(source, limits);
         return transform is FittedStandardizer standardizer
-            ? new FittedClassificationPipeline<TModel>(standardizer, As<TModel>(model))
+            ? new FittedClassificationPipeline<TModel>(standardizer, PipelineFormat.As<TModel>(model))
             : throw OtherMethod(transform);
     }
 
@@ -57,7 +56,7 @@ internal static class BinaryClassifierFormat
     {
         var (transform, model) = Load(source, limits);
         return transform is FittedSparseScaler scaler
-            ? new FittedSparseClassificationPipeline<TModel>(scaler, As<TModel>(model))
+            ? new FittedSparseClassificationPipeline<TModel>(scaler, PipelineFormat.As<TModel>(model))
             : throw OtherMethod(transform);
     }
 
@@ -84,31 +83,8 @@ internal static class BinaryClassifierFormat
             throw SavedFileError.Save(SavedFileError.DimensionMismatch, "The steps have different numbers of features.");
         }
 
-        var content = new ArrayBufferWriter<byte>();
-        var arrays = new List<SavedArray>();
-        using (var json = new Utf8JsonWriter(content, SavedJson.Options))
-        {
-            var writer = new StepWriter(json, arrays);
-            json.WriteStartObject();
-            PipelineFormat.WriteStart(json, s_format, features);
-            Write(json, rule ?? model.LabelRule);
-            json.WriteStartArray("steps");
-            if (writeTransform is not null)
-            {
-                json.WriteStartObject();
-                writeTransform(writer);
-                json.WriteEndObject();
-            }
-
-            json.WriteStartObject();
-            Write(writer, model);
-            json.WriteEndObject();
-            json.WriteEndArray();
-            json.WriteEndObject();
-        }
-
-        SavedFile.Write(destination, s_format, SavedTrainingData.None, writer => writer.WriteRawValue(content.WrittenSpan),
-            arrays, limits);
+        PipelineFormat.WriteFile(destination, s_format, SavedTrainingData.None, limits, features,
+            json => Write(json, rule ?? model.LabelRule), writeTransform, writer => Write(writer, model));
     }
 
     // The transform is a FittedStandardizer, a FittedSparseScaler or null. Without one, the model is always logistic.
@@ -141,11 +117,6 @@ internal static class BinaryClassifierFormat
         PipelineFormat.CheckTrainingData(file, SavedTrainingData.None);
         return (transform, model);
     }
-
-    private static TModel As<TModel>(BinaryClassificationModel model) => model is TModel typed
-        ? typed
-        : throw SavedFileError.Load(SavedFileError.UnsupportedContent,
-            $"The file holds a '{model.GetType().Name}', not a '{typeof(TModel).Name}'.");
 
     private static FormatException OtherMethod(object? transform) => SavedFileError.Load(SavedFileError.UnsupportedContent,
         transform switch

@@ -5,6 +5,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Learning;
@@ -26,6 +27,17 @@ internal static class SavedFiles
 
     public static byte[] Wrap(string trainingData, string content, SavedArray[] arrays) =>
         Raw($$"""{"trainingData":"{{trainingData}}","content":{{content}}}""", arrays);
+
+    // Changes some bytes at or after a position, but not the checksum, which then fits the new bytes.
+    public static void Change(byte[] bytes, int start, int count, Philox random)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            bytes[start + (int)(random.NextDouble() * (bytes.Length - start - 32))] = (byte)(random.NextDouble() * 256);
+        }
+
+        SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32), bytes.AsSpan(bytes.Length - 32));
+    }
 
     // Writes a file without any check of the manifest.
     public static byte[] Raw(string manifest, SavedArray[] arrays)

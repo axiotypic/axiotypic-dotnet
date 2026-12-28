@@ -27,6 +27,8 @@ public abstract class Regressor<TModel> : IWeightedRegressor<TModel> where TMode
     }
 
     /// <summary>Fits from a borrowed, possibly strided matrix and a span of target values.</summary>
+    /// <exception cref="ArgumentException">The data have the wrong shape, or a feature or target is not
+    /// valid.</exception>
     public TModel FitSpan(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -51,6 +53,8 @@ public abstract class Regressor<TModel> : IWeightedRegressor<TModel> where TMode
     /// <summary>Fits with weights from a borrowed, possibly strided matrix and spans of targets and weights.</summary>
     /// <remarks>Every row must be valid, including a row with weight 0.</remarks>
     /// <exception cref="NotSupportedException"><see cref="AcceptsWeights"/> is false.</exception>
+    /// <exception cref="ArgumentException">The data have the wrong shape, or a feature, target or weight is not
+    /// valid.</exception>
     public TModel FitWeightedSpan(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
         ReadOnlySpan<double> weights, FitOptions? options = null, CancellationToken cancellationToken = default)
     {
@@ -86,6 +90,8 @@ public abstract class Regressor<TModel> : IWeightedRegressor<TModel> where TMode
     }
 
     /// <summary>Copies numeric inputs to double precision with checked conversion. Values can round.</summary>
+    /// <exception cref="ArgumentException">The data have the wrong shape, or a feature or target is not
+    /// valid.</exception>
     public TModel FitNumeric<TFeature, TTarget>(Tensor<TFeature> features, TTarget[] targets,
         FitOptions? options = null, CancellationToken cancellationToken = default)
         where TFeature : struct, INumberBase<TFeature> where TTarget : struct, INumberBase<TTarget>

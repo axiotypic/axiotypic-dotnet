@@ -1,11 +1,12 @@
 # Contracts between Typography, Drawing and Plot
 
-These signatures are what the three families need from each other, written as C# and F# that compiles. They are
-the agreed copy for C2 in the [implementation plan](../plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks).
-Most members throw. The F# functions in [Plot.fs](FSharp/Plot.fs) have bodies, because they show that one family can use
-another through its public types.
+The three families are Typography, Drawing and Plot. Their owner approved the types that pass between them before the
+libraries had them, for C2 in the [implementation plan](../plotting-implementation-plan.md#stage-1-contracts-1-to-2-weeks).
+The libraries now have all of those types. This directory holds what is left.
 
-A member appears here only if an example or another family calls it. Each family will add more.
+* **The check.** It compiles the examples on the design pages against the real libraries.
+* **Stubs.** `Figure.FacetColumns`, `Layer.GroupBy`, `Layer.ColorBy` and the enum `SharedScale` are approved but not yet
+  written. Their C# bodies throw. The F# functions in [Plot.fs](FSharp/Plot.fs) call them, to show that F# can.
 
 ## Check the examples
 
@@ -24,8 +25,8 @@ Open a code block on those pages with `csharp`, `fsharp` or `text` straight afte
 line. The script stops at any other form, so it cannot skip an example unnoticed.
 
 The check shows that names, types and overloads fit together in both languages. It runs nothing, so it says nothing
-about behavior. It leaves out the two C# blocks on the [rendering page](../plotting-rendering.md). One sketches types
-that stay internal, and the other needs the Windows App SDK.
+about behavior. It leaves out the code on the [rendering page](../plotting-rendering.md), where the WinUI example needs
+the Windows App SDK.
 
 ## Shared types
 
@@ -48,93 +49,7 @@ Plot also takes `Range<T>` from Core, and `LinearRegressionResult`, `DataPoint<T
 ## Choices made while writing the signatures
 
 The plan records [nineteen accepted choices](../plotting-implementation-plan.md#contract-points-to-settle-in-c2).
-Writing the signatures raised the points below, which no page had settled. All nine choices were accepted on
-22 December 2026.
-
-The geometry, transform and path types came with D1, in pull request
-[11](https://github.com/axiotypic/axiotypic-dotnet/pull/11). The color, pen and picture types came with D2, in pull
-request [23](https://github.com/axiotypic/axiotypic-dotnet/pull/23). The SVG writer came with D3, in pull request
-[28](https://github.com/axiotypic/axiotypic-dotnet/pull/28). The font, outline and diagnostic types came with T5, in
-pull request [185](https://github.com/axiotypic/axiotypic-dotnet/pull/185). `DejaVuSans` came with B1, in pull request
-[201](https://github.com/axiotypic/axiotypic-dotnet/pull/201). The style and feature types came with T7, and the line
-with its runs, glyphs and bounds with T8. None of them has a stub here, and the check uses the real libraries. D1 chose
-`first.Then(second)`, angles in degrees and a fill rule given to the `PathBuilder` constructor, and the examples here
-use all three.
-
-D2 also added to the approved signatures. Each `PictureBuilder` method that takes a span now has an overload that takes
-an array, because F# does not convert an array written inside a call to a span. The owner approved this on
-22 December 2026.
-
-The text bridge came with B2, with the approved signatures of `DrawText` and `ToRectD`. The stub gave each size of a glyph
-its own path. The library keeps glyphs in font units and scales the picture around them, so that a file defines each glyph
-once. It holds the original text in an internal type of Drawing.
-
-`Column<T>` and the `Copy`, `Share` and `FromSeries` factories came with P1. The check uses the real library for those.
-`Copy` also has an overload that takes an array, for the same reason as in D2.
-
-T7 added `TextStyle.Language`, `TextStyle.Features` and the record `FontFeature`. A language is a BCP 47 tag, and a
-feature is an OpenType tag with a whole number. T7 also added the codes `UnsupportedLanguage`, `UnsupportedFeature` and
-`UnsupportedLookup` to `TextDiagnosticCode`.
-
-T8 kept the approved signatures of `TextLayout`, `TextLine`, `TextBounds`, `GlyphRun` and `PositionedGlyph`. It added
-three members that they lacked:
-
-| Addition | Reason |
-| --- | --- |
-| `GlyphRun.TextRanges` and the record `TextRange` | A caller could not find the text of a glyph, such as the three letters of a ligature. The ranges are beside the glyphs, so `PositionedGlyph` keeps its six values. |
-| `TextDiagnostic.Faces` | The error for a script or a character must give the faces tried, and a `FontFace` has no name to put in the message. |
-| The code `LineBreak` | No code fitted a line break. `InvalidText` means text that is not valid UTF-16. |
-
-`Layer`, `Mark`, `Axis`, `Panel`, `Figure` and `Plot` came with P2, with their F# modules. The members that later changes
-add stay here as extensions of the real types. P2 also added to the approved signatures:
-
-| Addition | Reason |
-| --- | --- |
-| `Layer.Key`, `Panel.Layers` and `Figure.Panels` | The [API page](../plotting-api.md#small-public-surface) asks for read-only access to layers. |
-| `ReplaceLayer` on `Panel` and on `Figure` | It asks for a way to replace a layer by its key. |
-| `Equals` on each of these types and on `Column<T>` | A short call and an explicit composition must give equal figures. |
-| `Panel.create` and `Mark.pointsColumns` in F# | F# cannot pass several layers to `Panel.Create`, and had no way to make a layer of points. |
-
-`Figure.Prepare` and `Figure.TryPrepare` came with P3, with `PreparedFigure`, `PreparedTable`, `PlotDiagnostic`,
-`PlotDiagnosticCode`, `PlotException` and the F# functions `Figure.prepare` and `Figure.tryPrepare`. P3 added nothing to
-the approved signatures.
-
-`Layout` and `TryLayout` on `PreparedFigure` came with P4, with `PlotLayout`, the code `NotEnoughSpace` and the F# function
-`Figure.tryLayout`. P4 also added the transforms, which had no approved signature:
-
-| Addition | Reason |
-| --- | --- |
-| `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too. Grids can then add panels without a change to this type. |
-| `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
-| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. `FromPosition<T>` gives the value at a position. |
-
-`Source` and `Column.FromTensor` came with P9, with the F# modules `Source` and `MeasuredPlot`, the type
-`MeasuredPanel` and the function `Column.ofTensor`. P9 also added to the approved signatures:
-
-| Addition | Reason |
-| --- | --- |
-| `Source.Column<T>(int)`, and `Source.columnAt` in F# | The [API page](../plotting-api.md#typed-input-paths) asks for columns by name or position. Two columns can share a name. |
-| `MeasuredPlot.points` and `MeasuredPlot.withXLimits` | A scatter plot and the horizontal axis have units too. |
-| `lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` in `MeasuredPlot` | The [API page](../plotting-api.md#units-and-measurement-scales) asks for a decimal path. |
-
-An axis with no title takes the name that its columns share, because the
-[frame example](../plotting-api.md#two-columns-from-a-frame) asks for it. If two columns on the axis have different
-names, the axis has no title.
-
-`Column.FromNullable` and the F# function `Column.ofValueOptions` came with P8. P8 also added to the approved signatures:
-
-| Addition | Reason |
-| --- | --- |
-| `Column.FromNullable` for an array | F# does not convert an array to a span of nullable values. |
-| `Column.Copy(values, present)`, and `Column.ofMasked` in F# | The [rendering page](../plotting-rendering.md#missing-values-and-alignment) treats a false flag as a missing value. The name `present` is the one that `MeasuredColumn.Project` uses. |
-| `Column.ofOptions` in F# | The [API page](../plotting-api.md#make-the-language-boundary-deliberate) asks for `option` as well as `voption`. |
-| `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
-
-The examples use the library for `WriteSvg`, `PlotDiagnostic.Label`, `PlotDiagnostic.Text`, `UnsupportedLabel`,
-`Bins.Edges`, `HistogramScale`, `Mark.Histogram` and `Plots.Counts`. The overloads of `Layout` and `TryLayout`
-that take a culture apply it only to the tick labels. The mapping to glyphs uses the supplied style.
-
-These are the nine choices that the owner accepted with the first signatures.
+Writing the signatures raised nine more, which no page had settled. The owner accepted them on 22 December 2026.
 
 | Point | Accepted choice | Reason |
 | --- | --- | --- |
@@ -148,9 +63,34 @@ These are the nine choices that the owner accepted with the first signatures.
 | What builder methods return | Nothing. | The F# examples put one call on each line. If a call returned the builder, F# would report a discarded result (FS0020). |
 | Optional parameters | None on a method that has overloads. `DrawSymbols` has overloads with an outline and without. | The package rules reject two overloads that both have optional parameters (RS0026), and `DrawSymbols` will gain more overloads for color and size. |
 
-## Left for later changes
+## Additions since the approval
 
-* **Several faces in one style.** T11 adds the ordered set of fallback faces.
+The libraries needed members that the approved signatures lacked.
+
+| Addition | Reason |
+| --- | --- |
+| An overload with an array for each method of `PictureBuilder` and `Column.Copy` that takes a span, and for `Column.FromNullable` | F# does not convert an array written inside a call to a span. |
+| `TextStyle.Language`, `TextStyle.Features`, `FontFeature` and the codes `UnsupportedLanguage`, `UnsupportedFeature` and `UnsupportedLookup` | A language is a BCP 47 tag, and a feature is an OpenType tag with a whole number. |
+| `GlyphRun.TextRanges` and the record `TextRange` | A caller could not find the text of a glyph, such as the three letters of a ligature. The ranges are beside the glyphs, so `PositionedGlyph` keeps its six values. |
+| `TextDiagnostic.Faces` | The error for a script or a character must give the faces tried, and a `FontFace` has no name to put in the message. |
+| The code `LineBreak` | No code fitted a line break. `InvalidText` means text that is not valid UTF-16. |
+| `Layer.Key`, `Panel.Layers` and `Figure.Panels` | The [API page](../plotting-api.md#small-public-surface) asks for read-only access to layers. |
+| `ReplaceLayer` on `Panel` and on `Figure` | It asks for a way to replace a layer by its key. |
+| `Equals` on `Layer`, `Panel`, `Figure`, `Axis` and `Column<T>` | A short call and an explicit composition must give equal figures. |
+| `Panel.create` and `Mark.pointsColumns` in F# | F# cannot pass several layers to `Panel.Create`, and had no way to make a layer of points. |
+| `PlotLayout.Panels`, a list of `PanelLayout` | `Figure.Panels` is a list too, so a grid needs no other type. |
+| `Key`, `PlotArea`, `X` and `Y` on `PanelLayout` | `PlotArea` places things relative to the panel. A scale is null when its axis has no limits. |
+| `PlotScale.ToPosition` | It turns a value of any number type into a position on the page. `FromPosition<T>` gives the value at a position. |
+| `Source.Column<T>(int)`, and `Source.columnAt` in F# | The [API page](../plotting-api.md#typed-input-paths) asks for columns by name or position. Two columns can share a name. |
+| `MeasuredPlot.points` and `MeasuredPlot.withXLimits` | A scatter plot and the horizontal axis have units too. |
+| `lineDecimal`, `pointsDecimal`, `withXLimitsDecimal` and `withYLimitsDecimal` in `MeasuredPlot` | The [API page](../plotting-api.md#units-and-measurement-scales) asks for a decimal path. |
+| `Column.Copy(values, present)`, and `Column.ofMasked` in F# | The [rendering page](../plotting-rendering.md#missing-values-and-alignment) treats a false flag as a missing value. The name `present` is the one that `MeasuredColumn.Project` uses. |
+| `Column.ofOptions` in F# | The [API page](../plotting-api.md#make-the-language-boundary-deliberate) asks for `option` as well as `voption`. |
+| `PreparedFigure.IsEmpty` | An axis with fixed limits has a scale, so a caller could not tell that a figure has no data. |
+
+An axis with no title takes the name that its columns share, because the
+[frame example](../plotting-api.md#two-columns-from-a-frame) asks for it. If two columns on the axis have different
+names, the axis has no title.
 
 ## When a real type arrives
 

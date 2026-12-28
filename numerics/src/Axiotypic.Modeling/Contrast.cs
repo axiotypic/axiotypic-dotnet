@@ -11,7 +11,8 @@ public sealed class Contrast
 {
     private readonly double[] _weights;
 
-    // The two rows that a difference came from, or null. The array itself is null if no row is a difference.
+    // For each row, the two encoded rows that it is the difference of, or null for another kind of row. The array is null if
+    // no row can be a difference.
     private readonly (double[] First, double[] Second)?[]? _sources;
 
     private Contrast(DesignSchema schema, double[] weights, string[] labels, (double[] First, double[] Second)?[]? sources = null)
@@ -83,6 +84,8 @@ public sealed class Contrast
     public static Contrast Difference(DesignMatrix rows, int first, int second, string? label = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        CheckRow(first, nameof(first));
+        CheckRow(second, nameof(second));
         var a = rows.RowSpan(first);
         var b = rows.RowSpan(second);
         var weights = new double[a.Length];
@@ -98,6 +101,12 @@ public sealed class Contrast
         label ??= $"Row {first} minus row {second}";
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         return new Contrast(rows.Schema, weights, [label], [(a.ToArray(), b.ToArray())]);
+
+        void CheckRow(int row, string parameter)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(row, parameter);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, rows.RowCount, parameter);
+        }
     }
 
     /// <summary>Copies one finite weight per coefficient, including any intercept.</summary>
@@ -162,6 +171,8 @@ public sealed class Contrast
 
     /// <summary>Writes L V Lᵀ from a finite coefficient covariance matrix V in schema order.</summary>
     /// <remarks>Both views can be strided. The caller supplies a valid covariance matrix.</remarks>
+    /// <exception cref="ArgumentException">The shapes do not fit, or an entry is not finite. Nothing is written.</exception>
+    /// <exception cref="OverflowException">A result is too large. The destination can then hold part of the results.</exception>
     public void TransformCovariance(ReadOnlyTensorSpan<double> covariance, TensorSpan<double> destination)
     {
         if (covariance.Rank != 2 || covariance.Lengths[0] != ColumnCount || covariance.Lengths[1] != ColumnCount)

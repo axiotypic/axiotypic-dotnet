@@ -106,10 +106,10 @@ public sealed class MethodOutcome
         ArgumentNullException.ThrowIfNull(bound);
         ArgumentNullException.ThrowIfNull(methodId);
         var method = bound.Plan.FindMethod(methodId)
-            ?? throw new ArgumentException($"The plan has no method '{methodId}'.", nameof(methodId));
+            ?? throw new ArgumentException($"The plan has no method {PlanText.Show(methodId)}.", nameof(methodId));
         if (status != MethodStatus.Blocked && bound.IsBlocked(methodId))
         {
-            throw new ArgumentException($"The check blocked '{methodId}' for this study, so it must not run. Record it with Blocked.",
+            throw new ArgumentException($"The check blocked {PlanText.Show(methodId)} for this study, so it must not run. Record it with Blocked.",
                 nameof(methodId));
         }
 
@@ -125,13 +125,13 @@ public sealed class MethodOutcome
             ArgumentNullException.ThrowIfNull(effect, nameof(effects));
             if (!found.TryAdd(effect.EstimandId, effect))
             {
-                throw new ArgumentException($"There are two estimates for '{effect.EstimandId}'.", nameof(effects));
+                throw new ArgumentException($"There are two estimates for {PlanText.Show(effect.EstimandId)}.", nameof(effects));
             }
         }
 
         var ordered = method.EstimandIds.Select(id => found.GetValueOrDefault(id)
-            ?? throw new ArgumentException($"The method '{method.Id}' has no estimate for '{id}'.", nameof(effects))).ToImmutableArray();
+            ?? throw new ArgumentException($"The method {PlanText.Show(method.Id)} has no estimate for {PlanText.Show(id)}.", nameof(effects))).ToImmutableArray();
         return ordered.Length == effects.Length ? ordered
-            : throw new ArgumentException($"There is an estimate that the plan does not ask '{method.Id}' for.", nameof(effects));
+            : throw new ArgumentException($"There is an estimate that the plan does not ask {PlanText.Show(method.Id)} for.", nameof(effects));
     }
 }

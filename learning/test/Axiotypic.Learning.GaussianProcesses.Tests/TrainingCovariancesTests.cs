@@ -22,7 +22,7 @@ public sealed class TrainingCovariancesTests
     public void SingleQueryStopsInsideItsFirstCorrection(bool meanOnly)
     {
         // With less noise the mean alone needs refinement. Otherwise the variance needs it first.
-        var model = Fit(Kernels.SquaredExponential(1, 0.3), meanOnly ? 1e-10 : 1e-6);
+        var model = Fit(Kernels.SquaredExponential(1, 0.3), meanOnly ? 1e-10 : 1e-8);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         model.Covariances.Evaluating = pair =>
         {
@@ -53,7 +53,7 @@ public sealed class TrainingCovariancesTests
     [Fact]
     public void ANewPredictionCanReuseBothBuffersAfterCancellation()
     {
-        var model = Fit(Kernels.SquaredExponential(1, 0.3), 1e-6);
+        var model = Fit(Kernels.SquaredExponential(1, 0.3), 1e-8);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var query = Column(0.31, 0.52);
         double[] means = [double.NaN, double.NaN];
@@ -77,9 +77,9 @@ public sealed class TrainingCovariancesTests
     public async Task CancelingOneJointPredictionLeavesTheCacheUsableByAnother()
     {
         var kernel = Kernels.SquaredExponential(1, 0.3);
-        var model = Fit(kernel, 1e-6);
+        var model = Fit(kernel, 1e-8);
         var query = Column(0.31, 0.52);
-        var expected = Fit(kernel, 1e-6).PredictJointLatent(query, Token);
+        var expected = Fit(kernel, 1e-8).PredictJointLatent(query, Token);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var resume = new ManualResetEventSlim();
@@ -118,6 +118,22 @@ public sealed class TrainingCovariancesTests
                 }
             }
         }
+    }
+
+    [Theory]
+    [InlineData(1e-4, 2.4862461550993277e-05, 2.4624320725159535e-05, 4.475669176965933e-05)]
+    [InlineData(1e-6, 3.1102359445327497e-07, 2.9637835600262954e-07, 5.245536696054911e-07)]
+    public void NoiseThatLimitsRoundingErrorsMakesExactVariancesUnnecessary(double noise, double first, double second,
+        double third)
+    {
+        // The expected variances were solved with 300 bits in python-flint. No mean is close to zero, so none needs
+        // the training covariances either.
+        var model = Fit(Kernels.SquaredExponential(1, 0.3), noise);
+        var variances = model.PredictLatent(Column(0.31, 0.6, 0.98), Token).Variance;
+        Assert.Equal(0, model.Covariances.Evaluations);
+        Assert.Equal(first, variances[0], first * 1e-8);
+        Assert.Equal(second, variances[1], second * 1e-8);
+        Assert.Equal(third, variances[2], third * 1e-8);
     }
 
     [Fact]

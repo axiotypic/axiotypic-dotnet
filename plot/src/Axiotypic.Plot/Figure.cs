@@ -7,6 +7,7 @@ using System.Globalization;
 using System.Xml;
 using Axiotypic.Content;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -171,7 +172,7 @@ public sealed class Figure : IContentSource
         }
 
         return index < 0
-            ? throw new ArgumentException($"The figure has no layer with the key '{key}'.", nameof(key))
+            ? throw new ArgumentException($"The figure has no layer with the key '{MessageText.Describe(key)}'.", nameof(key))
             : ReplaceLayer(PanelKeys[index], key, layer);
     }
 

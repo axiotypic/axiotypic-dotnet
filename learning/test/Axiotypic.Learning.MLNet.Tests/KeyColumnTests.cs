@@ -99,7 +99,8 @@ public sealed class KeyColumnTests
         var unlabeled = new ArrayDataView(1, [ArrayColumn.Create("Key", new KeyDataViewType(typeof(uint), 2),
             (int _, ref uint value) => value = 1)]);
 
-        Assert.Throws<ArgumentException>(() => KeyColumn.Read(unlabeled, "Key", Token));
+        Assert.Throws<ArgumentException>("column", () => KeyColumn.Read(unlabeled, "Key", Token));
+        Assert.Throws<ArgumentException>("column", () => KeyColumn.Read(unlabeled, "Absent", Token));
         Assert.Throws<ArgumentException>(() => KeyColumn.Read(DataViews.FromMatrix(Example.Matrix), "Features", Token));
         Assert.Throws<ArgumentException>(() => new KeyColumn([], []));
         Assert.Throws<ArgumentException>(() => new KeyColumn(["a", "a"], [0]));

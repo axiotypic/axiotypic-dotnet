@@ -2,13 +2,14 @@
 
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Runs a System.CommandLine tool with the tool's own exit codes. Reports errors in one place, tells Ctrl+C from other cancellations, writes results as text, tables and JSON, and lets a test run a whole command line in memory.</Description>
-    <PackageTags>command-line;cli;system-commandline;exit-code;json;table;dotnet-tool</PackageTags>
+    <Description>Runs a System.CommandLine tool with the tool's own exit codes. Reports errors in one place, tells Ctrl+C from other cancellations, writes results as text, tables, Markdown, HTML and JSON, and lets a test run a whole command line in memory.</Description>
+    <PackageTags>command-line;cli;system-commandline;exit-code;json;table;markdown;html;dotnet-tool</PackageTags>
     <!-- A browser has no command line. The library waits on another thread and reads the width of the console. -->
     <CheckBrowserCalls>false</CheckBrowserCalls>
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <PackageReference Include="System.CommandLine" />
   </ItemGroup>
 

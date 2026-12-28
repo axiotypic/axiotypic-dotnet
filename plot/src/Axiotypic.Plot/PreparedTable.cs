@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -63,7 +64,7 @@ public sealed class PreparedTable
             return (ImmutableArray<T>)(object)ImmutableArray.CreateRange(fractions.Values, value => value.ToDouble());
         }
 
-        throw new ArgumentException($"Column '{name}' does not contain {typeof(T).Name} values.", nameof(name));
+        throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
     /// <summary>Gets exact values as invariant decimals or fractions, with NaN for gaps in a sampled function.</summary>
@@ -84,7 +85,7 @@ public sealed class PreparedTable
     {
         ArgumentNullException.ThrowIfNull(name);
         return Columns.FirstOrDefault(column => column.Name == name)
-            ?? throw new ArgumentException($"The table has no column named '{name}'.", nameof(name));
+            ?? throw new ArgumentException($"The table has no column named '{MessageText.Describe(name)}'.", nameof(name));
     }
 
     /// <summary>Gets the columns. They have equal lengths.</summary>

@@ -7,6 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
     <ProjectReference Include="../../src/Axiotypic.CommandLine/Axiotypic.CommandLine.csproj" />
     <ProjectReference Include="../Axiotypic.CommandLine.TestProgram/Axiotypic.CommandLine.TestProgram.csproj" />
   </ItemGroup>

@@ -62,9 +62,9 @@ public sealed class BoostedTreesRegressionModel : RegressionModel
     public EarlyStoppingReport? EarlyStopping { get; }
 
     /// <summary>Gets what a saved file of this model keeps from the training rows.</summary>
-    /// <remarks>It is <see cref="SavedTrainingData.Derived"/>, unless the model has no trees. The file holds the cuts that the
-    /// trees use. Each lies halfway between two neighboring training values of a column, or equals one. A leaf with few
-    /// rows can also reveal their targets.</remarks>
+    /// <remarks>It is <see cref="SavedTrainingData.Derived"/>, unless the model has no trees. The file holds the cuts
+    /// that the trees use. Each comes from the training values of a column: it lies halfway between two of them, equals
+    /// one, or is the next double below one. A leaf with few rows can also reveal their targets.</remarks>
     public SavedTrainingData TrainingData => _nodes.Length > 0 ? SavedTrainingData.Derived : SavedTrainingData.None;
 
     /// <inheritdoc/>

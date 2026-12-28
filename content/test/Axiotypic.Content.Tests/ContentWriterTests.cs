@@ -52,6 +52,33 @@ public sealed class ContentWriterTests
     }
 
     [Fact]
+    public void WriteTableUsesTheOptionsOfTheWriter()
+    {
+        var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxDigits = 3 };
+        (string Drug, double Mean)[] doses = [("Aspirin", 12.345), ("Codeine", 9)];
+
+        var text = Written(page =>
+        {
+            page.Write("Doses:");
+            page.WriteTable(doses, new("Drug", dose => dose.Drug), new("Mean", dose => dose.Mean));
+        }, options);
+
+        var table = TableBlock.Create(options, doses, new("Drug", dose => dose.Drug), new("Mean", dose => dose.Mean));
+        Assert.Equal("Doses:\n\n" + Written(page => page.WriteBlock(table), options), text);
+        Assert.Contains("Aspirin  12,3\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WriteTableWritesNothingIfTheTableCannotBeMade()
+    {
+        Assert.Equal("Doses\n", Written(page =>
+        {
+            page.Write("Doses");
+            Assert.Throws<ArgumentException>("columns", () => page.WriteTable([1]));
+        }));
+    }
+
+    [Fact]
     public void ALineBreakInsideAValueDoesNotStartALine()
     {
         var name = "a\nb";

@@ -190,6 +190,99 @@ public sealed partial class ConsoleContentWriterTests
         Assert.Equal(TextContentWriter.Render(table), Write(RichContent.Create(table), new()));
     }
 
+    [Theory]
+    [InlineData(1, "1 ...", "5 of 6 columns are not shown.")]
+    [InlineData(2, "1 ... 6", "4 of 6 columns are not shown.")]
+    [InlineData(5, "1 2 3 ... 5 6", "1 of 6 columns is not shown.")]
+    [InlineData(6, "1 2 3 4 5 6", null)]
+    [InlineData(null, "1 2 3 4 5 6", null)]
+    public void EveryWriterKeepsToTheMostColumns(int? most, string headings, string? note)
+    {
+        ArgumentNullException.ThrowIfNull(headings);
+        var options = new ContentOptions { MaxColumns = most };
+        var table = Numbered(6);
+
+        var text = TextContentWriter.Render(table, options);
+
+        var lines = text.Split('\n');
+        Assert.Equal(headings, string.Join(' ', lines[0].Split(' ', StringSplitOptions.RemoveEmptyEntries)));
+        Assert.Equal(note ?? "", lines[^2] is var last && last.EndsWith("shown.", StringComparison.Ordinal) ? last : "");
+        Assert.Equal(text, Write(RichContent.Create(table), new() { Width = 200 }, options));
+
+        var markdown = Markup(table, output => new MarkdownContentWriter(output, options)).Replace("\\", "", StringComparison.Ordinal);
+        var html = Markup(table, output => new HtmlContentWriter(output, options));
+        Assert.StartsWith($"| {headings.Replace(" ", " | ", StringComparison.Ordinal)} |\n", markdown, StringComparison.Ordinal);
+        Assert.Equal(headings.Split(' ').Length, html.Split("<th ").Length - 1);
+        Assert.Equal(note is { }, markdown.Contains("not shown", StringComparison.Ordinal));
+        Assert.Equal(note is { }, html.Contains(note ?? "not shown", StringComparison.Ordinal));
+
+        // A table without the mark keeps every column.
+        var all = TextContentWriter.Render(new TableBlock(table) { CanDropColumns = false }, options);
+        Assert.Equal(TextContentWriter.Render(table, new() { MaxColumns = null }), all);
+    }
+
+    [Theory]
+    [InlineData(100, 200, "100 of 200 columns are not shown.")]
+    [InlineData(40, 200, "do not fit and are not shown.")]
+    public void ATerminalAppliesTheLimitAndItsWidthInOneNote(int most, int columns, string note)
+    {
+        // The headings of 100 columns take fewer than 600 characters, and those of 40 take more than 60.
+        var text = Write(RichContent.Create(Numbered(columns)), new() { Width = most is 100 ? 600 : 60 }, new() { MaxColumns = most });
+
+        Assert.Contains(note, text.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Single(text.Split("not shown."), part => part.Contains("...", StringComparison.Ordinal));
+        AssertFits(most is 100 ? 600 : 60, text);
+    }
+
+    [Fact]
+    public void EveryWriterGivesTheSameNotesInTheSameOrder()
+    {
+        var table = new TableBlock(Numbered(6)) { Title = "Wide", Notes = ["A note"], RoundedDigits = 6, Omitted = new OmittedRows(1, 2) };
+        var options = new ContentOptions { MaxColumns = 2 };
+        string[] parts = ["Wide", "...", "2 rows not shown", "A note", "Some numbers are rounded", "4 of 6 columns are not shown"];
+
+        foreach (var text in new[]
+        {
+            TextContentWriter.Render(table, options),
+            Markup(table, output => new MarkdownContentWriter(output, options)).Replace("\\", "", StringComparison.Ordinal),
+            Markup(table, output => new HtmlContentWriter(output, options)),
+        })
+        {
+            var places = parts.Select(part => text.IndexOf(part, StringComparison.Ordinal)).ToArray();
+            Assert.DoesNotContain(-1, places);
+            Assert.Equal(places.Order(), places);
+        }
+    }
+
+    [Fact]
+    public void ATableThatShowsOnlyItsEmptyTextHasNoNoteAboutColumns()
+    {
+        var table = new TableBlock(Numbered(6).Columns, []) { CanDropColumns = true, EmptyText = "Nothing" };
+        var options = new ContentOptions { MaxColumns = 2 };
+
+        Assert.Equal("Nothing\n", TextContentWriter.Render(table, options));
+        Assert.Equal("Nothing\n", Markup(table, output => new MarkdownContentWriter(output, options)));
+        Assert.DoesNotContain("not shown", Markup(table, output => new HtmlContentWriter(output, options)), StringComparison.Ordinal);
+    }
+
+    private static string Markup(TableBlock table, Func<TextWriter, ContentWriter> create)
+    {
+        using var output = new StringWriter { NewLine = "\n" };
+        using (var page = create(output))
+        {
+            page.Write(table);
+        }
+
+        return output.ToString();
+    }
+
+    private static TableBlock Numbered(int columns) => new(
+        Enumerable.Range(1, columns).Select(number => new TableHeading($"{number}")),
+        [Enumerable.Range(1, columns).Select(number => (RichText)$"{number}")])
+    {
+        CanDropColumns = true,
+    };
+
     [Trait("Tier", "Slow")]
     [Fact]
     public void NoEscapeCharacterOfAValueReachesTheTerminal()
@@ -306,10 +399,10 @@ public sealed partial class ConsoleContentWriterTests
     public void AMissingTerminalIsRefused() =>
         Assert.Throws<ArgumentNullException>("value", () => new ConsoleContentWriter(TextWriter.Null) { Terminal = null! });
 
-    private static string Write(RichContent content, TerminalSettings terminal)
+    private static string Write(RichContent content, TerminalSettings terminal, ContentOptions? options = null)
     {
         using var output = new StringWriter { NewLine = "\n" };
-        using (var page = new ConsoleContentWriter(output) { Terminal = terminal, Files = SavedFiles.Never })
+        using (var page = new ConsoleContentWriter(output, options) { Terminal = terminal, Files = SavedFiles.Never })
         {
             page.Write(content);
         }

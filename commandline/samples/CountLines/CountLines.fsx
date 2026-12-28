@@ -15,15 +15,26 @@ open Axiotypic.CommandLine
 
 let count =
     let file = Argument<string>("file", Description = "The file to read.")
+    let counter = ResultWriter<int64>(Content = (fun lines options -> options.GetContent lines))
+    let output = counter.CreateOption OutputFormat.Text
     let command = Command("count", "Count the lines of a file.")
     command.Add file
+    command.Add output
 
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
                 let input = File.ReadLinesAsync(parsed.GetRequiredValue file, cancellationToken)
                 let! lines = input.LongCountAsync(cancellationToken)
-                do! parsed.InvocationConfiguration.Output.WriteLineAsync((string lines).AsMemory(), cancellationToken)
+
+                do!
+                    counter.WriteAsync(
+                        lines,
+                        parsed.GetRequiredValue output,
+                        parsed.InvocationConfiguration.Output,
+                        cancellationToken
+                    )
+
                 return if lines > 0L then 0 else 1
             })
     )

@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -30,7 +31,7 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
         if (shared && (layer.Title != first.Layer.Title || layer.Style != first.Layer.Style))
         {
             faults.Add(new(PlotDiagnosticCode.InvalidData,
-                $"Series '{Preparation.Shorten(key)}' in panels '{first.Panel}' and '{panel}' needs the same title and style for a shared legend.",
+                $"Series '{MessageText.Describe(key)}' in panels '{first.Panel}' and '{panel}' needs the same title and style for a shared legend.",
                 panel, layer.Key, "legend"));
         }
 

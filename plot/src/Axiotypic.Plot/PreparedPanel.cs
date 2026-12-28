@@ -101,6 +101,12 @@ internal sealed record PreparedLayer(
     SourceMap Source,
     PreparedTable? Table)
 {
+    /// <summary>
+    /// How many values a run of a box plot has before its outliers: the lower whisker, lower quartile, median, upper quartile and
+    /// upper whisker.
+    /// </summary>
+    public const int BoxSummaryLength = 5;
+
     public int Series { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
@@ -114,6 +120,33 @@ internal sealed record PreparedLayer(
     public bool UsesPoints => Kind == MarkKind.Points || (Kind == MarkKind.BoxPlot && Table!.OutlierRows.Any(rows => !rows.IsEmpty));
 
     public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.Ecdf or MarkKind.RuleX or MarkKind.RuleY or MarkKind.BoxPlot;
+
+    /// <summary>
+    /// Finds the caller's row for a row of the channels. It returns the first of several rows with an equal value, and null for a
+    /// calculated value such as a quartile, a count or an end of a fitted line.
+    /// </summary>
+    public int? FindSourceRow(int row)
+    {
+        return (Source, Kind) switch
+        {
+            (RowSource or ResidualSource, _) => row,
+            (QuantileSource, _) or (_, MarkKind.Ecdf) => Table!.SourceRows[row][0],
+            (_, MarkKind.BoxPlot) => FindOutlier(),
+            _ => null,
+        };
+
+        int? FindOutlier()
+        {
+            var box = 0;
+            while (row >= Runs[box].Start + Runs[box].Length)
+            {
+                box++;
+            }
+
+            var outlier = row - Runs[box].Start - BoxSummaryLength;
+            return outlier < 0 ? null : Table!.OutlierRows[box][outlier];
+        }
+    }
 }
 
 /// <summary>Neighboring rows of a layer.</summary>

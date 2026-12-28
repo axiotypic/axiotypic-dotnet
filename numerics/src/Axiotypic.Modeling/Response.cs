@@ -33,13 +33,13 @@ public closed partial class Response
 
     /// <summary>Converts observations to doubles after identifying missing values in the source type.</summary>
     public static GaussianResponse Gaussian<T>(ReadOnlySpan<T> values) where T : struct, INumberBase<T> =>
-        new("response", NumericInput.Copy("response", values));
+        new("response", NumericInput.Copy("response", values), nameof(values));
 
     /// <summary>Snapshots a numeric series and its name.</summary>
     public static GaussianResponse Gaussian<T>(IReadOnlySeries<T> series) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
         var name = series.Name ?? "response";
-        return new GaussianResponse(name, NumericInput.Copy(name, series));
+        return new GaussianResponse(name, NumericInput.Copy(name, series), nameof(series));
     }
 }

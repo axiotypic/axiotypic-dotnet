@@ -1,8 +1,12 @@
 # Replicating a statistical analysis in Axiotypic
 
-**API proposal.** Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting,
-bind it independently to each cohort, and record what each method actually did in an `AnalysisRun`. Keep the existing
-fit and posterior files available for prediction and inspection.
+**Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in `Axiotypic.Modeling.Plans`,
+and `WaldLogit` exists in Regression. The [Modeling guide](../numerics/src/Axiotypic.Modeling/README.md) says how to use
+them. `BayesianLogit`, `NutsRecipe`, `CoefficientPrior`, `FrequentistComparison` and `BayesianComparison` are proposals.
+
+Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it
+independently to each cohort, and record what each method actually did in an `AnalysisRun`. Keep the existing fit and
+posterior files available for prediction and inspection.
 
 Start with one complete example. Estimate the B versus A log odds ratio at age 12 in two independent synthetic cohorts,
 using a binomial regression and a Bayesian model. The original 95% Wald confidence interval includes zero and the second
@@ -12,9 +16,9 @@ A useful replication report shows both the agreement in the point estimates and 
 **Decision for the first release.** Support one end-to-end workflow across C# and F#, including failure cases, before
 generalizing to every model. Preserve existing defaults, saved formats and random streams. Make analysis capture opt-in.
 
-This proposal builds on the [shared statistical model](statistical-modelling.md#one-question-two-analyses) and the
+This design builds on the [shared statistical model](statistical-modelling.md#one-question-two-analyses) and the
 [saved-file rules](saved-files.md). The [implementation plan](statistical-replication-plan.md) describes dependencies
-and release checks. Section 4 illustrates the proposed C# and F# APIs. Section 9 gives
+and release checks. Section 4 illustrates the C# and F# APIs, with the proposed methods. Section 9 gives
 [equivalent calculations with existing APIs](#9-equivalent-calculations-with-the-current-api) at a pinned source
 revision.
 
@@ -184,7 +188,7 @@ bound. Keep it separate from the Monte Carlo error estimated by the
 description beside their current binding delegates. Use the same builder, formula binder and design encoding for every
 execution. A second formula language would create a second set of semantics to test.
 
-| Owner | Proposed public types | Responsibility |
+| Owner | Public types | Responsibility |
 | --- | --- | --- |
 | Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
 | Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
@@ -201,7 +205,7 @@ F# otherwise needs spans or generic numeric conversions. No process-wide registr
 
 ### Contract sketch
 
-These are proposed member signatures grouped by declaring type. Existing types such as `RegressionFormula`,
+These are member signatures in Modeling, grouped by declaring type. Existing types such as `RegressionFormula`,
 `RegressionSpec`, `Contrast`, `Posterior` and `IReadOnlyDataFrame` keep their roles. The two method adapters in the
 examples are the first built-in implementations.
 
@@ -324,7 +328,6 @@ static MethodOutcome Canceled(BoundAnalysis bound, string methodId);
 MethodStatus Status { get; }
 string? Reason { get; }
 PhiloxStreamRange? Streams { get; }
-IReadOnlyList<RunIssue> Issues { get; }
 
 // ReportedEffect
 static ReportedEffect Create(
@@ -358,8 +361,8 @@ previous bytes. A local save alone cannot prove preregistration.
 
 `MethodSpec` holds a stable method ID, a versioned method kind, bounded data-only settings and the estimand IDs to
 evaluate. The method factory produces the settings and its own adapter reads them. The shared layer checks the envelope.
-An unrecognized method can be listed for inspection, but execution fails with `UnsupportedMethod` until the correct
-adapter validates its version and required fields. Loading never runs arbitrary code.
+An unrecognized method can be listed for inspection. Its adapter throws `NotSupportedException` for a version or a
+setting that it does not know. Loading never runs arbitrary code.
 
 For randomized methods the shared envelope includes a versioned description of how to map the request seed to streams.
 `Check` and `Bind` can resolve the assignments without running the engine. The adapter verifies them against its actual
@@ -393,7 +396,7 @@ declared estimand once. Neither adapter references the other assembly.
 
 `WaldLogit.Run` exposes the original `RecordedFit<BinomialFit>` where fitting was attempted. `BayesianLogit.Run` exposes
 the `SamplingRecord` if sampling started and the `Posterior` if it completed. Blocked and canceled runs produce no
-partial draws. Each outcome includes binding ID, method ID, status, issues and any resolved controls and effects.
+partial draws. Each outcome has the method ID, status, reason, streams, details and effects.
 Reserve exceptions for invalid calls and corrupted input. Preserve engine diagnostics for attempted fits.
 
 A `ReportedEffect` includes quantity ID, scale, unit, point statistic, estimate and interval kind, level and bounds. Its
@@ -455,10 +458,10 @@ independent-study formulas even if rows differ.
 
 ## 4. A study that crosses languages
 
-The next listings describe the proposed API. The C# program declares the plan once, saves it, fits the original study
-and records both results. The F# program reads that exact plan and fits a new cohort. It never needs to translate a
-formula or retype a prior. Both programs run locally with the same working directory for this example. Use fresh paths
-for each revision in a real project.
+The next listings use the proposed `BayesianLogit` beside the types that exist. The C# program declares the plan once,
+saves it, fits the original study and records both results. The F# program reads that exact plan and fits a new cohort.
+It never needs to translate a formula or retype a prior. Both programs run locally with the same working directory for
+this example. Use fresh paths for each revision in a real project.
 
 ### C# — Define the question and run the original study
 
@@ -535,8 +538,7 @@ run.Record(WaldLogit.Run(bound, "wald").Outcome);
 var bayes = BayesianLogit.Run(bound, "nuts");
 run.Record(bayes.Outcome); // Record a blocked method without starting NUTS.
 if (bayes.Outcome.Status == MethodStatus.Blocked)
-    foreach (var issue in bayes.Outcome.Issues)
-        Console.WriteLine($"NUTS blocked by {issue.Code}");
+    Console.WriteLine($"NUTS blocked. {bayes.Outcome.Reason}");
 var record = run.Finish();
 
 // Keep the observed-cell fingerprint in the private run record.
@@ -616,8 +618,7 @@ run.Record(WaldLogit.Run(bound, "wald").Outcome)
 let bayes = BayesianLogit.Run(bound, "nuts")
 run.Record(bayes.Outcome)
 if bayes.Outcome.Status = MethodStatus.Blocked then
-    for issue in bayes.Outcome.Issues do
-        printfn "NUTS blocked by %A" issue.Code
+    printfn "NUTS blocked. %s" bayes.Outcome.Reason
 let replication = run.Finish()
 
 let saveRecord () =
@@ -667,15 +668,15 @@ direction with F# as producer and C# as consumer.
 
 ### Binding rules
 
-Treat transform policy as part of the plan and the numeric value as part of the run. `Fixed(value)` never learns.
-`LearnPerStudy` recomputes from eligible observations. `LearnOnce` first resolves on the designated derivation cohort
-and writes a separate immutable calibration artifact. A replication must explicitly name that artifact. Never silently
-replace a missing value with a new estimate.
+Treat transform policy as part of the plan and the numeric value as part of the run. `Center.At` never learns.
+`Center.Mean` recomputes from each study. A later policy could learn once, on a designated derivation cohort, and write
+a separate immutable calibration artifact. A replication would have to name that artifact. Never silently replace a
+missing value with a new estimate.
 
 | Condition | Independent replication | Exact replay |
 | --- | --- | --- |
 | Study ID or data revision changes | Require a new study identity and evidence for independence | Reject |
-| Missing, repeated or extra pair, or wrong trials per pair | Reject against the new cohort’s declared grid | Require the original grid and its digest |
+| Missing, repeated or extra pair, or wrong trials per pair | Reject against the new cohort’s declared grid | Require the original grid |
 | Overlapping or unverifiable NUTS streams | Block NUTS only. Keep a valid Wald comparison available. | Require the recorded NUTS streams for exact sampling replay. |
 | Order changes but keyed rows align | Rebind and record the order | Reject unless restored to the saved order |
 | New units or category keys | Require an approved conversion or a new plan revision | Reject |
@@ -694,7 +695,7 @@ analyzed counts and reasons by stage. When exclusion is supported, apply one dec
 models. A different analysis sample requires explicit labeling. Preserve step order to distinguish a predictor centered
 before filtering from one centered afterwards.
 
-Use structured issues such as `UnitMismatch`, `UnexpectedLevel`, `RowAlignmentUnknown`, `PriorScaleChanged` and
+Use structured issues such as `UnitMismatch`, `UnexpectedLevel`, `TransformLearned`, `StreamIdentityUnknown` and
 `EstimandUnsupported`. Each has a code, a scope and whether it blocks. It gives the column, the row and the estimand as
 separate values where they apply, so that a program does not read them from the text. The message says what was expected,
 what was found and, where it is not obvious, what to do. It gives the row of a repeated key or of an unknown category,

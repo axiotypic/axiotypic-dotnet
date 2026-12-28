@@ -64,26 +64,21 @@ var fit = model.Sample(new NutsOptions(1));
 
 ```csharp
 var check = fit.CheckSampling();
-foreach (var finding in check.Findings)
-{
-    Console.WriteLine(finding);
-}
-foreach (var missing in check.Unavailable)
-{
-    Console.WriteLine(missing);
-}
+Console.WriteLine(check);
 
 var chosen = fit.Quantities.Where(q => q.Variable.Name is "mu" or "tau" or "theta");
 Console.WriteLine(chosen.Summary());
 ```
 
 [`CheckSampling`](../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) reports
-warnings and checks it could not run. Read both lists. Use `Quantities` to choose the rows of the summary table.
-This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
+problems and checks it could not run, and prints a warning for each. Use `Quantities` to choose the rows of the summary
+table. This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
 
 ```text
 90% central interval
+
 name      mean     sd       5%    95%   mcse  ess bulk  ess tail   rhat
+--------  ----  -----  -------  -----  -----  --------  --------  -----
 mu        4.39  3.299  -0.9704   9.94  0.044      5479      2475  1.001
 tau       3.33  2.514   0.2815   8.11  0.045      2438      1605  1.001
 theta[A]  5.84  5.084   -1.667  14.74  0.074      4870      3530  1.001
@@ -209,8 +204,7 @@ let named names (draws: DrawSet) =
 
 // Check the sampler and summarize.
 let check = fit.CheckSampling()
-check.Findings |> Seq.iter (printfn "%O")
-check.Unavailable |> Seq.iter (printfn "%O")
+printfn "%O" check
 
 let chosen = fit |> named [ "mu"; "tau"; "theta" ]
 printfn $"{chosen.Summary()}"

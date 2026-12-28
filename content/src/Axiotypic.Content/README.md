@@ -59,8 +59,8 @@ page.Write summary
   is no color.
 - **Width.** Each line fits the terminal. Long text wraps, and so do the widest columns of a table. No column gets
   narrower than 10 characters, and a number never breaks across lines, so a table with many columns can still be too wide.
-- **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out columns from the middle and
-  says how many.
+- **Columns.** If a table that has `CanDropColumns` is still too wide, the writer leaves out more columns from the
+  middle and says how many.
 - **Figures** become [files that you can open](#open-a-figure).
 - **Other output.** If the output is redirected, or is not `Console.Out`, the text is the same as from
   `TextContentWriter`. If a console on Windows refuses escape sequences, the lines still wrap but have no styles.
@@ -222,6 +222,16 @@ error says to use `options.Text`.
 ## Make a table
 
 ```csharp
+page.WriteTable(doses, new("Drug", dose => dose.Drug), new("Mean", dose => dose.Mean));
+```
+
+```fsharp
+page.WriteTable(doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean))
+```
+
+For a title or notes, or for a table inside your own content, make the block first:
+
+```csharp
 var table = TableBlock.Create(options, doses,
     new("Drug", dose => dose.Drug),
     new("Mean", dose => dose.Mean));
@@ -230,12 +240,7 @@ page.Write(new TableBlock(table) { Title = "Doses" });
 
 ```fsharp
 let table =
-    TableBlock.Create(
-        options,
-        doses,
-        ContentColumn("Drug", (fun dose -> box dose.Drug)),
-        ContentColumn("Mean", (fun dose -> box dose.Mean))
-    )
+    TableBlock.Create(options, doses, ContentColumn("Drug", _.Drug), ContentColumn("Mean", _.Mean))
 
 page.Write(TableBlock(table, Title = "Doses"))
 ```
@@ -245,6 +250,9 @@ page.Write(TableBlock(table, Title = "Doses"))
   changed a number, the table says so. Set `Format` on a column, or `MaxDigits` in the options, to choose. A number in a
   sentence keeps all its digits unless you give a format, because a sentence has no place for the note.
 - **Empty cells.** A `null` leaves the cell empty.
+- **Many columns.** Every column shows, unless you set `CanDropColumns` on the table. A writer then shows at most 100,
+  leaves out the others from the middle and says how many. `MaxColumns` in the options changes the limit, and `null`
+  removes it. The table of a data frame has `CanDropColumns`.
 
 ## Change how a type looks
 

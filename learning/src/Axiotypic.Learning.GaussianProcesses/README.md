@@ -89,13 +89,18 @@ double[] variances = new double[1];
 model.PredictLatentInto(query, means, variances); // 4.25 and 19/12
 ```
 
-In F#, pass the address of a view of the features.
+In F#, pass the address of a view of the features. Create the view inside a function, because F# does not allow one at
+the top level.
 
 ```fsharp
-let view = query.AsReadOnlyTensorSpan()
 let means = Array.zeroCreate<float> 1
 let variances = Array.zeroCreate<float> 1
-model.PredictLatentInto(&view, means, variances) |> ignore // 4.25 and 19/12
+
+let predictInto () =
+    let view = query.AsReadOnlyTensorSpan()
+    model.PredictLatentInto(&view, means, variances)
+
+predictInto () |> ignore // 4.25 and 19/12
 ```
 
 Every variance is a variance, not a standard deviation. Take the square root for a standard deviation. Also square a
@@ -185,9 +190,10 @@ of doubles takes about 763 MiB, and a fit needs two. `GaussianProcessRegressors.
 memory before you start.
 
 Little noise makes the matrix close to singular, which means that rounding errors grow. The model then recalculates the
-affected results at higher precision. That can take seconds for a few hundred rows. The first such prediction is the
-slowest, because the model keeps up to 64 MiB of intermediate values for the next ones. The [guide][conditioning] says
-when this happens, and the [measurements][timings] show the cost.
+affected results at higher precision. With noise below about 10⁻⁸ of the kernel variance, the fit needs this too. In one
+test, such a fit took 2.5 seconds with 300 rows and 32 seconds with 1,000. The model keeps up to 64 MiB of intermediate
+values, so later predictions can take less time. The [guide][conditioning] says when this happens, and the
+[measurements][timings] show the cost.
 
 `Fit` adds nothing to the diagonal except your noise. It throws `InvalidOperationException` if the matrix is singular to
 working precision, for example with a repeated row and no noise. It also throws if positive noise is too small relative

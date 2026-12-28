@@ -145,11 +145,11 @@ internal static class FigureContent
         var category = table.Columns[0];
         var values = layer.Channels[1];
 
-        // In the channels of a box plot, the outliers of a box come after its five positions.
+        // In the channels of a box plot, the outliers of a box come after its summary.
         var points = new List<(int Box, int Row, int Place)>();
         for (var box = 0; box < table.OutlierRows.Length; box++)
         {
-            var first = layer.Runs[box].Start + BoxPositions;
+            var first = layer.Runs[box].Start + PreparedLayer.BoxSummaryLength;
             points.AddRange(table.OutlierRows[box].Select((row, index) => (box, row, first + index)));
         }
 
@@ -161,8 +161,6 @@ internal static class FigureContent
             ],
             []);
     }
-
-    private const int BoxPositions = 5;
 
     /// <summary>Makes a table of the first and last rows, up to the limit in the options.</summary>
     private static TableBlock Limited(

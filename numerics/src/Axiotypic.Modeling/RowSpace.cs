@@ -6,12 +6,12 @@ using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Modeling;
 
-/// <summary>Decides whether the rows of a design determine a linear function of its coefficients.</summary>
+/// <summary>Decides whether some rows of a design determine a linear function of its coefficients.</summary>
 /// <remarks>
 /// They do exactly when the weights of the function are a combination of the rows. Regression makes the same decision for a
 /// fit, with factors that it already has. This library cannot use that code, so its tests compare the two.
 /// </remarks>
-internal static class RowSpace
+internal sealed class RowSpace
 {
     // Singular values below this share of the largest are rounding. DesignRank in Regression uses the same figure.
     private const double RankTolerance = 1e-13;
@@ -22,45 +22,93 @@ internal static class RowSpace
     private const double Rounding = 1e-14;
     private const double LargestMismatch = 0.01;
 
-    /// <summary>Whether a contrast from <see cref="Contrast.Difference"/> is a combination of some rows of a design.</summary>
+    private readonly int _rowCount;
+    private readonly bool[] _isZero;
+    private readonly double[] _scales;
+    private readonly double[] _equations;
+    private readonly double _norm;
+    private readonly SvdFactorization? _factors;
+
+    /// <summary>Factors the rows once, for any number of contrasts.</summary>
+    /// <remarks>
+    /// If there are more rows than columns, the factor R of X = QR stands for the rows. It has one row for each column of the
+    /// design, and its rows have the same combinations. A question then takes the same time for any number of rows, and the
+    /// rounding of a sum over many rows does not enter the answer.
+    /// </remarks>
     /// <param name="design">The design, with no missing values.</param>
     /// <param name="rows">The positions of the rows to use.</param>
-    /// <param name="contrast">A contrast with one row. A row of zeros is not determined, because it states no difference.</param>
-    public static bool Contains(DesignMatrix design, ReadOnlySpan<int> rows, Contrast contrast)
+    public RowSpace(DesignMatrix design, ReadOnlySpan<int> rows)
     {
-        // Solve Xᵀa = c, so that each column of X is an equation. Divide each equation by its largest entry, so that the
-        // units of an input do not matter.
+        // To find a combination a of the rows of X, solve Xᵀa = c. Each column of X is then an equation. Divide each equation
+        // by its largest entry, so that the units of an input do not matter.
         var width = design.ColumnCount;
-        if (rows.IsEmpty)
-        {
-            return false;
-        }
-
-        var scales = new double[width];
+        _isZero = new bool[width];
+        _scales = new double[width];
         foreach (var row in rows)
         {
             var values = design.RowSpan(row);
             for (var j = 0; j < width; j++)
             {
-                scales[j] = Math.Max(scales[j], Math.Abs(values[j]));
+                _scales[j] = Math.Max(_scales[j], Math.Abs(values[j]));
             }
         }
 
-        var target = contrast.RowSpan(0).ToArray();
         for (var j = 0; j < width; j++)
         {
-            if (scales[j] == 0)
+            if (_scales[j] == 0)
             {
-                // The column is zero in every row, so the rows say nothing about its coefficient.
-                if (target[j] != 0)
-                {
-                    return false;
-                }
+                _isZero[j] = true;
+                _scales[j] = 1;
+            }
+        }
 
-                scales[j] = 1;
+        var scaled = new double[checked(width * rows.Length)];
+        for (var i = 0; i < rows.Length; i++)
+        {
+            TensorPrimitives.Divide(design.RowSpan(rows[i]), _scales, scaled.AsSpan(i * width, width));
+        }
+
+        _rowCount = rows.Length;
+        if (rows.Length > width)
+        {
+            scaled = QrFactorization.Create(new ReadOnlyTensorSpan<double>(scaled, [rows.Length, width])).CopyR();
+            _rowCount = width;
+        }
+
+        _equations = new double[scaled.Length];
+        for (var i = 0; i < _rowCount; i++)
+        {
+            for (var j = 0; j < width; j++)
+            {
+                _equations[(j * _rowCount) + i] = scaled[(i * width) + j];
+            }
+        }
+
+        _norm = TensorPrimitives.Norm<double>(_equations);
+        _factors = rows.IsEmpty ? null : SvdFactorization.Create(Equations);
+    }
+
+    private ReadOnlyTensorSpan<double> Equations => new(_equations, [_scales.Length, _rowCount]);
+
+    /// <summary>Whether a contrast is a combination of the rows.</summary>
+    /// <param name="contrast">A contrast with one row. A row of zeros is not determined, because it states no difference.</param>
+    public bool Contains(Contrast contrast)
+    {
+        if (_factors is null)
+        {
+            return false;
+        }
+
+        var target = contrast.RowSpan(0).ToArray();
+        for (var j = 0; j < target.Length; j++)
+        {
+            // If a column is zero in every row, the rows say nothing about its coefficient.
+            if (_isZero[j] && target[j] != 0)
+            {
+                return false;
             }
 
-            target[j] /= scales[j];
+            target[j] /= _scales[j];
         }
 
         var size = TensorPrimitives.Norm<double>(target);
@@ -69,34 +117,23 @@ internal static class RowSpace
             return false;
         }
 
-        var equations = new double[checked(width * rows.Length)];
-        for (var i = 0; i < rows.Length; i++)
-        {
-            var values = design.RowSpan(rows[i]);
-            for (var j = 0; j < width; j++)
-            {
-                equations[(j * rows.Length) + i] = values[j] / scales[j];
-            }
-        }
-
-        var solution = LeastSquares.SolveMinimumNorm<double, double>(
-            new ReadOnlyTensorSpan<double>(equations, [width, rows.Length]), target, RankTolerance);
+        var solution = LeastSquares.SolveMinimumNorm(Equations, _factors, _factors.GetRank(RankTolerance), target);
 
         // A row of the design has a rounding error in proportion to its entries, and the combination multiplies it. The
         // two profiles have errors of their own, which can be large next to a small difference.
-        var entries = TensorPrimitives.Norm<double>(equations) * TensorPrimitives.Norm(solution.Coefficients);
+        var entries = _norm * TensorPrimitives.Norm(solution.Coefficients);
         if (contrast.TryGetSourceRows(0, out var first, out var second))
         {
-            entries += ScaledNorm(first, scales) + ScaledNorm(second, scales);
+            entries += ScaledNorm(first) + ScaledNorm(second);
         }
 
         return solution.ResidualNorm <= Math.Min(Rounding * (size + entries), LargestMismatch * size);
     }
 
-    private static double ScaledNorm(ReadOnlySpan<double> row, double[] scales)
+    private double ScaledNorm(ReadOnlySpan<double> row)
     {
         var values = new double[row.Length];
-        TensorPrimitives.Divide(row, scales, values);
+        TensorPrimitives.Divide(row, _scales, values);
         return TensorPrimitives.Norm<double>(values);
     }
 }

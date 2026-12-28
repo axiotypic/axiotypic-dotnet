@@ -9,12 +9,9 @@ namespace Axiotypic.Learning.Trees;
 /// <remarks>
 /// <para>Create a plan with <see cref="BoostedTreesRegressor.StopEarly"/>. The fitted model reports the scores in
 /// <see cref="BoostedTreesRegressionModel.EarlyStopping"/>.</para>
-/// <para>In cross-validation, each fit holds out part of its own training rows. A split with labels, such as
-/// <see cref="Splits.GroupHoldout"/>, has one label for each row that it was made for, so it cannot divide the smaller number
-/// of rows in a fold. Use <see cref="Splits.Holdout"/> there, or fit each fold yourself.
-/// In nested validation, <c>Validation.EvaluateSelection</c> selects the corresponding labels for each fit from
-/// a holdout made for the original rows.</para>
-/// <para>A pipeline leaves out the rows of weight 0 before it calls this plan, so a split with labels fails there too. Leave
+/// <para>In cross-validation, each fit holds out part of its own training rows. Make a split with labels, such as
+/// <see cref="Splits.GroupHoldout"/>, for every row of the full data. Each fit then uses the labels of its own rows.</para>
+/// <para>A pipeline leaves out the rows of weight 0 before it calls this plan, so a split with labels fails there. Leave
 /// out those rows and their labels yourself.</para>
 /// </remarks>
 public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegressionModel>,
@@ -104,8 +101,8 @@ public sealed class EarlyStoppingRegressor : IWeightedRegressor<BoostedTreesRegr
 
         if (Holdout.RowCount is { } expected && expected != rows)
         {
-            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}. Cross-validation fits part of " +
-                "the rows, and a pipeline leaves out those of weight 0.", nameof(features));
+            throw new ArgumentException($"The split is for {expected} rows, but the data have {rows}. If the rows have weights, " +
+                "a pipeline leaves out those of weight 0.", nameof(features));
         }
 
         // Labels belong to every row. Without them, a row of weight 0 must not take a place in the holdout.

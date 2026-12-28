@@ -10,7 +10,8 @@ namespace Axiotypic.Content;
 /// <remarks>
 /// A blank line comes between two blocks. Nothing wraps, because the output has no width. A character that could act on a
 /// terminal, or that reverses the direction of the text, shows as an escape such as <c>\u001B</c>. An image shows its title and
-/// description, and a link shows its address after its text.
+/// description, and a link shows its address after its text. A table that has <see cref="TableBlock.CanDropColumns"/> shows at
+/// most <see cref="ContentOptions.MaxColumns"/> columns.
 /// </remarks>
 public sealed class TextContentWriter : ContentWriter
 {

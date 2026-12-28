@@ -70,7 +70,16 @@ public sealed class RegressionSpec
         Varying = varying ?? [];
         foreach (var block in Varying)
         {
-            block.ValidateNames(response, offset);
+            var name = block.Uses(response.Name) ? response.Name : counts?.TrialsName;
+            if (name is not null && block.Uses(name))
+            {
+                throw new ArgumentException($"Duplicate input '{name}'.", nameof(response));
+            }
+
+            if (offset is not null && block.Uses(offset.Name))
+            {
+                throw new ArgumentException($"Duplicate input '{offset.Name}'.", nameof(offset));
+            }
         }
 
         if (originalMissing is not null)
@@ -128,9 +137,8 @@ public sealed class RegressionSpec
             throw new ArgumentOutOfRangeException(nameof(covariance));
         }
 
-        var block = new VaryingBlock(groups, design, covariance);
-        block.Validate(this);
-        var blocks = CopyBlocks().Append(block).ToImmutableArray();
+        VaryingBlock.Validate(this, groups, design);
+        var blocks = CopyBlocks().Append(new VaryingBlock(groups, design, covariance)).ToImmutableArray();
         var missing = Missing.Concat(design.Missing).Distinct().ToImmutableArray();
         return new RegressionSpec(Design, Response, Link, Offset, FullColumnIndices.ToArray(), missing, blocks);
     }
@@ -173,9 +181,15 @@ public sealed class RegressionSpec
     public double InverseLink(double linearPredictor) => Mean(Link, linearPredictor);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on the training rows with their original offsets.</summary>
+    /// <exception cref="ArgumentException">The coefficients belong to another schema.</exception>
+    /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
+    /// <exception cref="OverflowException">The predictor or the expected count overflows for a row with complete inputs.</exception>
     public double[] PredictMean(CoefficientVector coefficients) => PredictMean(Design, coefficients, Offset);
 
     /// <summary>Evaluates the response mean (probability per trial for binomial data) on new rows. Supply new offsets when the model uses them.</summary>
+    /// <exception cref="ArgumentException">The schema or offsets do not match the specification or rows.</exception>
+    /// <exception cref="InvalidOperationException">The specification requires group effects.</exception>
+    /// <exception cref="OverflowException">The predictor or the expected count overflows for a row with complete inputs.</exception>
     public double[] PredictMean(DesignMatrix rows, CoefficientVector coefficients, Offset? offset = null) =>
         EvaluateRows(rows, coefficients, offset, Link);
 
@@ -296,7 +310,7 @@ public sealed class RegressionSpec
 
         Response response = Response switch
         {
-            GaussianResponse y => new GaussianResponse(y.Name, NumericInput.SelectRows(y.Values, indices)),
+            GaussianResponse y => new GaussianResponse(y.Name, NumericInput.SelectRows(y.Values, indices), nameof(indices)),
             PoissonResponse y => new PoissonResponse(SelectCounts(y.Name, y.Counts, indices)),
             BinomialResponse y when y.TrialsName is null =>
                 new BinomialResponse(SelectCounts(y.Name, y.Successes, indices), y.Trials[0]),
@@ -347,7 +361,9 @@ public sealed class RegressionSpec
             }
         }
 
-        var missing = Design.Missing.Where(item => schema.Inputs.Any(input => input.Name == item.Input)).ToList();
+        // Only a main effect takes its input with it.
+        var removed = term.Inputs.Count == 1 ? term.Inputs[0].Name : null;
+        var missing = Design.Missing.Where(item => item.Input != removed).ToList();
         var projected = new DesignMatrix(schema, Design.RowCount, values, missing);
         var indices = retained.Select(i => FullColumnIndices[i]).ToArray();
         return new RegressionSpec(projected, Response, Link, Offset, indices, Missing, CopyBlocks().ToImmutableArray());

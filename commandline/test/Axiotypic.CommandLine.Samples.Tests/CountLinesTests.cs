@@ -24,6 +24,14 @@ public sealed class CountLinesTests
             Assert.Equal("3", counted.StandardOutput);
             Assert.Empty(counted.StandardError);
 
+            var markdown = await SampleProgram.RunSampleAsync(sample, s_limit, "count", path, "-o", "markdown");
+            markdown.EnsureSuccess();
+            Assert.Equal("3", markdown.StandardOutput);
+
+            var html = await SampleProgram.RunSampleAsync(sample, s_limit, "count", path, "--output", "html");
+            html.EnsureSuccess();
+            Assert.Contains("<p>3</p>", html.StandardOutput, StringComparison.Ordinal);
+
             await File.WriteAllTextAsync(path, "", token);
             var empty = await SampleProgram.RunSampleAsync(sample, s_limit, "count", path);
             Assert.Equal(1, empty.ExitCode);

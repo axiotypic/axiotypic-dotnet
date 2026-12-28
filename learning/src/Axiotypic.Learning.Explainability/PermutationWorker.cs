@@ -96,14 +96,8 @@ internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, 
         {
             token.ThrowIfCancellationRequested();
             var length = Math.Min((int)reference.Lengths[0] - first, _scores.Length);
-            for (var row = 0; row < length; row++)
-            {
-                for (var column = 0; column < width; column++)
-                {
-                    _features[row * width + column] = reference[first + row, column];
-                }
-            }
-
+            var mixed = _features.AsSpan(0, length * width);
+            MixedRows.Copy(reference, first, length, width, mixed);
             var features = _features.AsReadOnlyTensorSpan([length, width]);
             var scores = _scores.AsSpan(0, length);
             for (var step = 0; step < _order.Length - 1; step++)
@@ -114,11 +108,7 @@ internal sealed class PermutationWorker(ShapPredictor predictor, int[] columns, 
                 for (var i = offsets[input]; i < offsets[input + 1]; i++)
                 {
                     var column = columns[i];
-                    var value = rows[query, column];
-                    for (var row = 0; row < length; row++)
-                    {
-                        _features[row * width + column] = value;
-                    }
+                    MixedRows.SetColumn(mixed, width, column, rows[query, column]);
                 }
 
                 predictor.Score(features, scores, first, query, null, token, new PermutationStep(pair, reverse, step));

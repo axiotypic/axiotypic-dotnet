@@ -9,7 +9,7 @@ namespace Axiotypic.Content;
 /// <summary>How to turn values into content: the culture, the limits, and formatters for some types.</summary>
 public sealed record ContentOptions
 {
-    /// <summary>The invariant culture, no formatters, 20 rows and 6 digits.</summary>
+    /// <summary>The invariant culture, no formatters, 20 rows, 100 columns and 6 digits.</summary>
     public static ContentOptions Default { get; } = new();
 
     /// <summary>
@@ -51,6 +51,22 @@ public sealed record ContentOptions
             field = value;
         }
     } = 20;
+
+    /// <summary>
+    /// The most columns to show of a table that has <see cref="TableBlock.CanDropColumns"/>, such as that of a data frame. The
+    /// writer leaves out the others from the middle and says how many. The default is 100, and <see langword="null"/> removes the
+    /// limit. It does not apply to any other table.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The number is less than 1.</exception>
+    public int? MaxColumns
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value ?? 1, 1, nameof(value));
+            field = value;
+        }
+    } = 100;
 
     /// <summary>
     /// The most significant digits to show of a floating-point number in a table, if its column has no format. Digits before the
