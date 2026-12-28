@@ -71,7 +71,7 @@ try
         page.Write(figure);
     }
 
-    Check("1\\. \\<b> & www\\.example.com\n\n**Dose**\n\n![Points rise.](images/dose.svg)\n", markdown.ToString());
+    Check("1\\. \\<b> & www<!-- -->\\.example.com\n\n**Dose**\n\n![Points rise.](images/dose.svg)\n", markdown.ToString());
     Check("<svg/>", File.ReadAllText(Path.Combine(directory, "dose.svg")));
 
     using var html = new StringWriter { NewLine = "\n" };
