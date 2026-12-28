@@ -296,6 +296,7 @@ public sealed class LeastSquares
         var coefficients = new double[n];
         svd.SolveWithRank(fitted, coefficients, rank);
         var residuals = new double[m];
+        Scaled[]? exceptional = null;
         using var rows = new MatrixLanes<TX>(design, reread: false);
         using var pooledRow = new PooledBuffer<double>(n);
         var row = pooledRow.Values;
@@ -308,14 +309,18 @@ public sealed class LeastSquares
                 row[j] = DenseMatrix.Read(entries[j], nameof(design));
             }
 
-            residuals[i] = SpectralProduct.Difference(fitted[i], row, coefficients);
+            residuals[i] = SpectralProduct.Difference(fitted[i], row, coefficients, out var residual);
+            KeepResidual(residuals, i, residual, ref exceptional);
             // Subtract from zero, because a negated zero would be -0.
-            fitted[i] = 0.0 - SpectralProduct.Difference(0, row, coefficients);
+            fitted[i] = 0.0 - SpectralProduct.Difference(0, row, coefficients, out _);
             // Keep the norm scaled so successive subnormal terms can accumulate.
-            norm.Add(new Scaled(residuals[i], 0).Normalize());
+            norm.Add(residual.Normalize());
         }
 
-        return new LeastSquaresResult(coefficients, fitted, residuals, rank, norm.Length);
+        return new LeastSquaresResult(coefficients, fitted, residuals, rank, norm.Length)
+        {
+            ExceptionalResiduals = exceptional,
+        };
     }
 
     /// <summary>Computes a minimum-norm solution with a rank-one response, including a strided view.</summary>
@@ -424,6 +429,7 @@ public sealed class LeastSquares
             centered.ScaledResidualNorm)
         {
             IsComplete = true,
+            ExceptionalResiduals = centered.ExceptionalResiduals,
         };
     }
 
@@ -631,7 +637,7 @@ public sealed class LeastSquares
         double ResponseOrigin, int ResponseExponent);
 
     internal readonly record struct Solution(Estimates Estimates, double[] Fitted, double[] Residuals,
-        Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm, bool IsComplete = false);
+        Scaled ResidualNorm, Scaled ModelNorm, Scaled TotalNorm, Scaled[]? ExceptionalResiduals, bool IsComplete = false);
 
     private (Estimates Estimates, double[] Response, double[]? SmallResponse, double Mean) SolveCoefficients<T>(
         ReadOnlySpan<T> response, ReadOnlySpan<double> removed = default) where T : struct, INumberBase<T>
@@ -745,6 +751,7 @@ public sealed class LeastSquares
         }
 
         var residuals = new double[RowCount];
+        Scaled[]? exceptional = null;
         // The vector kernel evaluates the main solution for the leading rows before any is overwritten.
         var evaluated = ArrayPool<double>.Shared.Rent(checked(2 * RowCount));
         try
@@ -770,16 +777,27 @@ public sealed class LeastSquares
                 var residual = new Scaled(main.Residual, exponent).AddSmall(extra.Residual);
                 residualNorm.Add(residual);
                 residuals[i] = residual.Restore();
+                KeepResidual(residuals, i, residual, ref exceptional);
                 // The fitted value is a negated sum. Adding zero turns -0 into 0.
                 fitted[i] = new Scaled(main.Fitted, exponent).AddSmall(extra.Fitted).Restore() + 0.0;
             }
 
             return new Solution(estimates, fitted, residuals,
-                residualNorm.Length, modelNorm.Length, totalNorm.Length);
+                residualNorm.Length, modelNorm.Length, totalNorm.Length, exceptional);
         }
         finally
         {
             ArrayPool<double>.Shared.Return(evaluated);
+        }
+    }
+
+    // A comparison of fits needs the individual residuals at the precision used by the norm.
+    private static void KeepResidual(double[] rounded, int index, Scaled residual, ref Scaled[]? exceptional)
+    {
+        if (!double.IsNormal(rounded[index]) && residual.Value != 0)
+        {
+            exceptional ??= new Scaled[rounded.Length];
+            exceptional[index] = residual;
         }
     }
 

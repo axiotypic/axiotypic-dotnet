@@ -144,9 +144,11 @@ Their mean is 4. At `(4, 0)`, the first column adds `2 × (4 - 1) = 6` and the s
 The prediction is `4 + 6 + 3 = 13`.
 
 The calculation transforms both matrices and keeps the part of each mean that rounding would lose. It averages
-the model's predictions for the starting value. On the probability scale, a column's effect can depend on other
-columns. Use `ExactBinary` or `PermutationBinary` for probabilities. The linear methods reject unsupported models
-and scales before scoring.
+the model's predictions for the starting value. If large effects cancel within a group, the ridge calculation
+can recover the group's contribution from the unrounded slopes.
+
+On the probability scale, a column's effect can depend on other columns. Use `ExactBinary` or `PermutationBinary`
+for probabilities. The linear methods reject unsupported models and scales before scoring.
 
 ## Sample orders for a wide or nonlinear model
 

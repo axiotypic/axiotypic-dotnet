@@ -296,6 +296,12 @@ public sealed class RunRecordTests
         // An encoder would replace both halves with the same character.
         Assert.NotEqual(With("\ud800"), With("\ud801"));
 
+        // A key can span several buffers. Both its first and last code units count.
+        var middle = new string('x', 1024);
+        var first = With("\ud800" + middle + "\ud800");
+        Assert.NotEqual(first, With("\ud801" + middle + "\ud800"));
+        Assert.NotEqual(first, With("\ud800" + middle + "\ud801"));
+
         static string With(string key)
         {
             var cells = Original;

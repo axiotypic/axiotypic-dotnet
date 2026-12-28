@@ -21,7 +21,8 @@ $$ P = \Pr( T \ge t_0 \mid \hat\theta_0 ) . $$ {#eq-pb-definition}
 There is rarely a formula for this probability, so the test simulates. It draws many sets of responses from the fitted
 smaller model, and counts how often $T$ reaches $t_0$ or more.
 
-The test also covers *mixed models*. In these, each group of rows, such as the pupils of one school, has its own
+The test also covers mixed models, both [linear](mixed-models.qmd) and [logistic or
+Poisson](logistic-poisson-mixed-models.qmd). In these, each group of rows, such as the pupils of one school, has its own
 deviations from the common coefficients. They are called *random effects*. They have a normal distribution, with a
 covariance matrix that the fit estimates.
 

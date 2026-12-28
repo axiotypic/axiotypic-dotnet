@@ -29,39 +29,43 @@ internal static class ExactContributions
         {
             var bit = 1 << input;
             var total = new CompensatedTotal();
-            for (var mask = 0; mask < means.Length; mask++)
+            var correction = 0.0;
+            // Set the input bit before incrementing to skip its block, then clear it for the next pair.
+            for (var mask = 0; mask < means.Length; mask = ((mask | bit) + 1) & ~bit)
             {
                 if ((mask & 4095) == 0)
                 {
                     token.ThrowIfCancellationRequested();
                 }
 
-                if ((mask & bit) == 0)
+                var weight = weights[BitOperations.PopCount((uint)mask)];
+                var before = means[mask];
+                var after = means[mask | bit];
+                var change = after - before;
+                // TwoSum recovers the part of the endpoints lost to subtraction. The large changes
+                // can cancel later, leaving only that part. See https://doi.org/10.1137/030601818.
+                var difference = change - after;
+                if (double.IsFinite(difference))
                 {
-                    var weight = weights[BitOperations.PopCount((uint)mask)];
-                    var before = means[mask];
-                    var after = means[mask | bit];
-                    var change = after - before;
-                    // Opposite extremes may overflow before weighting even when their contribution fits.
-                    if (double.IsFinite(change))
-                    {
-                        total.Add(change * weight);
-                    }
-                    else
-                    {
-                        total.Add(after * weight);
-                        total.Add(-before * weight);
-                    }
+                    total.Add(change * weight);
+                    var error = (after - (change - difference)) - (before + difference);
+                    correction += error * weight;
+                }
+                else
+                {
+                    // Either subtraction can overflow before weighting, even if the average fits.
+                    total.Add(after * weight);
+                    total.Add(-before * weight);
+                }
 
-                    // Nearby means can round to the same double. Subtract the low parts separately
-                    // so a small change (including its sign) survives that rounding.
-                    if (!remainders.IsEmpty)
-                    {
-                        total.Add((remainders[mask | bit] - remainders[mask]) * weight);
-                    }
+                // Two nearby subset means can round to the same double before subtraction.
+                if (!remainders.IsEmpty)
+                {
+                    total.Add((remainders[mask | bit] - remainders[mask]) * weight);
                 }
             }
 
+            total.Add(correction);
             contributions[input] = total.DivideBy(contributions.Length);
             if (!double.IsFinite(contributions[input]))
             {

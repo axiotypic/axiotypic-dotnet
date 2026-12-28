@@ -225,6 +225,8 @@ public sealed class ForecastValidationTests
         Assert.Throws<ArgumentOutOfRangeException>(() => model.ValidateForecasts("y", 1, 2, Short,
             minimumEffectiveSampleSize: double.NaN, cancellationToken: Token));
         Assert.Throws<OverflowException>(() => model.ValidateForecasts("y", 1, 2, Short with { Seed = ulong.MaxValue }, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>("options.Draws",
+            () => model.ValidateForecasts("y", 1, 2, Short with { Draws = 0 }, cancellationToken: Token));
         var unkeyed = new Model();
         var mu = unkeyed.Parameter("mu", new Normal(0, 1));
         unkeyed.Observe("y", new Normal(mu, 1), y);

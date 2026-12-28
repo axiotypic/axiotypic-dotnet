@@ -205,7 +205,7 @@ scale. Commit the inputs, generator and expected values. The .NET build and test
 [permutation]: https://shap.readthedocs.io/en/latest/generated/shap.PermutationExplainer.html
 [streams]: machine-learning-execution.md#random-streams
 [integration]: machine-learning-execution.md#dependency-direction
-[bayes]: ../bayesian/src/Axiotypic.Bayesian/README.md#predict-at-new-rows
+[bayes]: ../bayesian/Predictions.md#predict-at-new-rows
 [package]: ../learning/eng/README.md
 [validation]: numerical-validation.md#rules-for-every-reference
 [masker]: https://shap.readthedocs.io/en/latest/generated/shap.maskers.Independent.html

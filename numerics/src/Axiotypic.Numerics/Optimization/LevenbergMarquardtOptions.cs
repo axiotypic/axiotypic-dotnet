@@ -4,7 +4,10 @@
 namespace Axiotypic.Numerics.Optimization;
 
 /// <summary>Stopping tolerances and work limits for nonlinear least squares.</summary>
-/// <remarks>Set an individual tolerance to zero to disable it. Keep at least one positive.</remarks>
+/// <remarks>
+/// Zero disables the function or step test. A zero gradient tolerance requires an exact zero
+/// for the gradient test to pass. Keep at least one tolerance positive.
+/// </remarks>
 public sealed record LevenbergMarquardtOptions
 {
     /// <summary>Maximum absolute cosine between the residual vector and each Jacobian column. Defaults to 1e-10.</summary>

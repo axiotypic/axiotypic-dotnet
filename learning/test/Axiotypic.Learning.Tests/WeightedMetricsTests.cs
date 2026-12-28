@@ -503,6 +503,32 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void SmallCutsKeepTheirRequestedWeightAndThePrecisionOfTheFirstTie()
+    {
+        var heavy = Math.ScaleB(1, 1000);
+        var ranking = Metrics.Rank([1, 0], [2, 2], [heavy, heavy]);
+        var top = ranking.TopWeight(1);
+        Assert.Equal(new RankedRows(2, 2, 2, 2, 0.5, 0.5, Math.ScaleB(1, -1001), 2) { Weight = 1 }, top);
+        Assert.Equal(top, ranking.TopShare(Math.ScaleB(1, -1001)));
+
+        // The requested weight is 2^-73, even though the share has only one significant bit.
+        var tiny = ranking.TopShare(double.Epsilon);
+        Assert.Equal(Math.ScaleB(1, -73), tiny.Weight);
+        Assert.Equal(Math.ScaleB(1, -74), tiny.Positives);
+        Assert.Equal(double.Epsilon, tiny.Recall);
+
+        // Even if the number of positives rounds to zero, precision is the share of the tie.
+        var plain = Metrics.Rank([1, 0], [2, 2]).TopWeight(double.Epsilon);
+        Assert.Equal(new RankedRows(1, 2, 2, 2, 0, 0.5, 0, 2) { Weight = double.Epsilon }, plain);
+
+        // The product of the cut and a row weight underflows, but the ratio is one half.
+        var light = Math.ScaleB(1, -400);
+        var cut = Math.ScaleB(1, -800);
+        top = Metrics.Rank([1, 0, 0], [2, 2, 1], [light, light, 1]).TopWeight(cut);
+        Assert.Equal(new RankedRows(2, 2, 2, 2, cut / 2, 0.5, light / 2, 2) { Weight = cut }, top);
+    }
+
+    [Fact]
     public void WeightsCanAddUpToLessThanOne()
     {
         var ranking = Metrics.Rank([1, 0], [2, 1], [0.25, 0.5]);

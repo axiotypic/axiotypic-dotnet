@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
@@ -65,7 +66,10 @@ internal sealed class RefitJob
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         var gate = new Lock();
         var completed = 0;
-        Parallel.For(0, attempts.Length, new ParallelOptions { MaxDegreeOfParallelism = workers }, (slot, loop) =>
+        // Refits are long and differ in cost. Hand out one at a time, because a worker that takes several keeps the
+        // later ones waiting while other workers are idle.
+        var slots = Partitioner.Create(Enumerable.Range(0, attempts.Length), EnumerablePartitionerOptions.NoBuffering);
+        Parallel.ForEach(slots, new ParallelOptions { MaxDegreeOfParallelism = workers }, (slot, loop) =>
         {
             if (cancellationToken.IsCancellationRequested)
             {

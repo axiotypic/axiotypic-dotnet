@@ -5,6 +5,54 @@ namespace Axiotypic.Numerics.Optimization;
 
 public sealed class LbfgsTests
 {
+    [Fact]
+    public void SubnormalLinearSlopeCannotPassTheCurvatureTest()
+    {
+        var fit = Lbfgs.Minimize(Linear, [0], new() { GradientTolerance = 0, MaxLineSearchEvaluations = 3 });
+        Assert.Equal(SolverStatus.LineSearchFailed, fit.Status);
+        Assert.Equal(0, fit.Iterations);
+        Assert.Equal(4, fit.Evaluations);
+
+        static double Linear(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            gradient[0] = -double.Epsilon;
+            return -double.Epsilon * point[0];
+        }
+    }
+
+    [Fact]
+    public void TinyNegativeSlopeKeepsTheOvershootAsTheFarEndOfTheBracket()
+    {
+        const double slope = -1e-300;
+        const double overshoot = 1e-60;
+        var bracket = new WolfeBracket(0, slope, -slope, 1, double.PositiveInfinity, overshoot);
+        Assert.Null(bracket.Advance(double.PositiveInfinity, double.NaN, double.NaN));
+        var low = bracket.Step;
+
+        // The derivative still points toward the overshoot even though its
+        // product with the remaining distance rounds to negative zero.
+        Assert.Null(bracket.Advance(0, slope, -slope));
+        Assert.True(low < bracket.Step && bracket.Step < overshoot);
+    }
+
+    [Fact]
+    public void LargeStepPreservesTheRequiredDecreaseForATinySlope()
+    {
+        // At x = 0 the gradient vanishes, but the two endpoints have the same loss.
+        // The minimum of t²(t - 1) on [0, 1] is at 2/3.
+        var start = Math.ScaleB(1, 1020);
+        var fit = Lbfgs.Minimize(Loss, [start], new() { GradientTolerance = 0, MaxLineSearchEvaluations = 1 });
+        Assert.Equal(SolverStatus.LineSearchFailed, fit.Status);
+        Assert.Equal(start, fit.Point.Span[0]);
+
+        double Loss(ReadOnlySpan<double> point, Span<double> gradient)
+        {
+            var t = point[0] / start;
+            gradient[0] = double.Epsilon * (t * (3 * t - 2));
+            return (double.Epsilon * start) * (t * t * (t - 1));
+        }
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1e-6)]

@@ -13,7 +13,7 @@ public sealed class LeapfrogTests
     [Fact]
     public void OneStepUsesTwoHalfMomentumUpdatesAndOneNewTargetEvaluation()
     {
-        var target = new Oscillator(2);
+        var target = new StandardNormalDensity(2);
         double[] weights = [0.5, 2];
         double[] q = [1, -2];
         double[] p = [0.5, 1];
@@ -46,7 +46,7 @@ public sealed class LeapfrogTests
     {
         // With p = 3/2 and inverse mass (3/2) × 2^1023, the velocity overflows.
         // The kinetic energy is (27/16) × 2^1023 and the displacement at h = 2^-1022 is 9/2.
-        var integrator = new LeapfrogIntegrator(new Oscillator(1), [Math.ScaleB(1.5, 1023)]);
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity(1), [Math.ScaleB(1.5, 1023)]);
         var state = integrator.CreateState([0], [1.5]);
         Assert.Equal(Math.ScaleB(27.0 / 16, 1023), state.KineticEnergy);
         var start = state.Copy();
@@ -60,7 +60,7 @@ public sealed class LeapfrogTests
     [Fact]
     public void RefreshingMomentumReusesTheEndpointAndRecomputesOnlyTheEnergies()
     {
-        var target = new Oscillator(2);
+        var target = new StandardNormalDensity(2);
         var integrator = new LeapfrogIntegrator(target, [0.5, 2]);
         var start = integrator.CreateState([1, -2], [0.5, 1]);
         var saved = start.Copy();
@@ -85,7 +85,7 @@ public sealed class LeapfrogTests
     [Fact]
     public void HalvingTheStepAtFixedTimeReducesGlobalErrorByFour()
     {
-        var integrator = new LeapfrogIntegrator(new Oscillator(1));
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity(1));
         var coarse = ErrorAtOne(8);
         var fine = ErrorAtOne(16);
         Assert.InRange(coarse / fine, 3.95, 4.05);
@@ -180,8 +180,8 @@ public sealed class LeapfrogTests
     [Fact]
     public void InvalidInputsAndOverflowCannotDamageTheState()
     {
-        var target = new Oscillator(1);
-        Assert.Throws<ArgumentOutOfRangeException>(() => new LeapfrogIntegrator(new Oscillator(0)));
+        var target = new StandardNormalDensity(1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new LeapfrogIntegrator(new StandardNormalDensity(0)));
         Assert.Throws<ArgumentException>(() => new LeapfrogIntegrator(target, [1, 2]));
         var integrator = new LeapfrogIntegrator(target);
         var state = integrator.CreateState([1], [2]);
@@ -211,25 +211,6 @@ public sealed class LeapfrogTests
         Assert.Equal(expected.LogDensity, actual.LogDensity);
         Assert.Equal(expected.KineticEnergy, actual.KineticEnergy);
         Assert.Equal(expected.Hamiltonian, actual.Hamiltonian);
-    }
-
-    private sealed class Oscillator(int coordinateCount) : ILogDensity
-    {
-        public int CoordinateCount => coordinateCount;
-        internal int Calls { get; private set; }
-
-        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        {
-            Calls++;
-            var value = 0.0;
-            for (var i = 0; i < position.Length; i++)
-            {
-                gradient[i] = -position[i];
-                value -= 0.5 * position[i] * position[i];
-            }
-
-            return value;
-        }
     }
 
     private sealed class BrokenEndpoint : ILogDensity

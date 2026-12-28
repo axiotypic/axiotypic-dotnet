@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Numerics.Tensors;
 using Axiotypic.Content;
 using Axiotypic.Numerics;
@@ -17,13 +18,13 @@ public class CrossValidationResult : IContentSource
         double pooledScore, MetricScores[]? metrics = null, FoldTiming[]? timings = null)
     {
         Seed = seed;
-        FoldAssignments = Array.AsReadOnly(assignments);
-        Predictions = Array.AsReadOnly(predictions);
-        FoldScores = Array.AsReadOnly(foldScores);
+        FoldAssignments = ImmutableCollectionsMarshal.AsImmutableArray(assignments);
+        Predictions = ImmutableCollectionsMarshal.AsImmutableArray(predictions);
+        FoldScores = ImmutableCollectionsMarshal.AsImmutableArray(foldScores);
         MeanFoldScore = Mean(foldScores);
         PooledScore = pooledScore;
-        Metrics = metrics is null ? [] : Array.AsReadOnly(metrics);
-        Timings = timings is null ? [] : Array.AsReadOnly(timings);
+        Metrics = metrics is null ? [] : ImmutableCollectionsMarshal.AsImmutableArray(metrics);
+        Timings = timings is null ? [] : ImmutableCollectionsMarshal.AsImmutableArray(timings);
     }
 
     // TrainingMean recovers small terms after severe cancellation. Preserve NaN and infinities too.

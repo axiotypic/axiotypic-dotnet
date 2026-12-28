@@ -15,7 +15,7 @@ public sealed class SavedAttendanceSampleTests
         try
         {
             var path = Path.Combine(root.FullName, "visits.frame");
-            var limit = TimeSpan.FromMinutes(2);
+            var limit = SampleProgram.DefaultLimit;
             var original = await SampleProgram.RunSampleAsync(writer, limit, "save", path);
             original.EnsureSuccess();
             var reloaded = await SampleProgram.RunSampleAsync(reader, limit, "load", path);

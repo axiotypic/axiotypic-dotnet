@@ -1,9 +1,9 @@
 # Multiple correlated varying slopes
 
-**Available from source.** The [Bayesian graph](../bayesian/src/Axiotypic.Bayesian/Model.CorrelationPrior.cs)
-supports multiple slopes, including prior simulation and saved pairwise correlations. Numerics has the
-[transform, its inverse, the density and a sampler](../numerics/src/Axiotypic.Numerics/README.md#priors-for-correlation-matrices)
-as separate operations. The graph does not call them.
+The [Bayesian graph](../bayesian/src/Axiotypic.Bayesian/Model.CorrelationPrior.cs) supports multiple slopes, including
+prior simulation and saved pairwise correlations. Numerics has the [transform, its inverse, the density and a
+sampler](../numerics/src/Axiotypic.Numerics/README.md#priors-for-correlation-matrices) as separate operations. The graph
+does not call them.
 
 Keep the [correlated pair API](bayesian-correlated-effects.md). A varying block determines its dimension from the number
 of encoded local columns. Give it one prior per scale and one LKJ prior for the whole correlation matrix. The same
@@ -111,7 +111,7 @@ identical in the example. Add the contributions of multiple blocks before applyi
 A custom component can use `scope.CorrelationMatrix("correlation", q, prior).Cholesky` or the F# `correlationMatrix`
 step, allocate one vector of standard normals per local column on the same group dimension, and compute each effect
 vector with a triangular sum. For column *i* the sum uses `L[i,j] * z[j]` for `j = 0..i`, multiplied by `scale[i]`. The
-formula adapter should compile to these operations. Neither implementation needs an inverse or a dense indicator matrix.
+formula adapter builds the same operations. Neither implementation needs an inverse or a dense indicator matrix.
 
 ## Implement the LKJ prior
 
@@ -260,24 +260,13 @@ computes probabilities and does not directly supply this log normalizer.
 `double`. A smaller entry would have lost digits. `Unconstrain` and `LogDensityOfFactor` accept rows whose length is
 within 1e-12 of one, or within *q* × 2⁻⁵¹ if that is larger.
 
-### Delivery sequence
+### A specialized factor
 
-The graph covers the first two steps, and Numerics the third.
-
-1. **Test the mathematics.** Establish independent scalar answers before optimizing graph operations.
-   Compare the transformed-beta target with the factor density plus Jacobian, including η below one.
-2. **Build the graph from existing operations.** A scalar beta per partial correlation and a vector
-   per standard-normal coefficient suffice. Exercise the pair and the three-column fixture in both
-   languages. Keep auxiliary partials out of the public correlation draws.
-3. **Add numerical kernels.** Implement the forward transform, inverse, normalized densities and `IRandomSource`
-   sampler. Draw independent symmetric beta values by column shape using the assigned simulation stream. For independent
-   gamma draws with shape α and equal rate, their log difference gives the logit directly. Keep the draws in log space
-   to avoid rounding to a beta endpoint. Verify the prior moments and permutation symmetry of Ω.
-4. **Measure before fusing.** Benchmark time, allocations and gradient accuracy against the graph of
-   scalar operations. A specialized factor node can reuse per-evaluator work buffers. Target
-   O(q² + Gq² + Nq) work per block for *N* observations, excluding posterior export. Avoid building
-   Ω during density evaluation unless another graph operation needs it. Test padded and transposed
-   destinations, extreme inputs, malformed factors and independent parallel evaluations.
+The graph builds the factor from scalar beta draws and existing operations. Before you replace them with one
+specialized node, benchmark time, allocations and gradient accuracy against that graph. Such a node can reuse per-
+evaluator work buffers. Target O(q² + Gq² + Nq) work per block for *N* observations, excluding posterior export. Avoid
+building Ω during density evaluation unless another graph operation needs it. Test padded and transposed destinations,
+extreme inputs, malformed factors and independent parallel evaluations.
 
 ### Posterior and prediction
 
@@ -294,7 +283,7 @@ posterior means would lose dependence.
 
 From the repository root with the pinned SDK, build the Numerics filter and run [lkj-reference.fsx](lkj-reference.fsx).
 
-```powershell
+```shell
 dotnet build numerics/numerics.slnf -c Release
 dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 ```
@@ -303,7 +292,7 @@ The script uses the current [Student's t distribution](../numerics/src/Axiotypic
 as a reference. For `ν = 2α`, `sqrt(ν) f_T(0) = 1/B(1/2, α)`. Drawing `x` from that t distribution and
 setting `t = 2 asinh(x/√ν)` gives the required logit because `x / sqrt(ν + x²)` has the partial
 correlation density. This reference inherits the current distribution's degrees-of-freedom limits.
-The general LKJ implementation should use its own positive-shape validation.
+The LKJ density in Numerics checks its shape itself.
 
 ### Known answers for three coefficients
 

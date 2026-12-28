@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The scores of one candidate across repetitions. Each repetition has equal weight.</summary>
@@ -8,7 +10,7 @@ public sealed class RepeatedPlanScores
 {
     internal RepeatedPlanScores(PlanScores[] repetitions, double? meanPooledScore, double? meanFoldScore)
     {
-        Repetitions = Array.AsReadOnly(repetitions);
+        Repetitions = ImmutableCollectionsMarshal.AsImmutableArray(repetitions);
         MeanPooledScore = meanPooledScore ?? CrossValidationResult.Mean(Array.ConvertAll(repetitions, r => r.PooledScore));
         MeanFoldScore = meanFoldScore ?? CrossValidationResult.Mean(Array.ConvertAll(repetitions, r => r.MeanFoldScore));
     }

@@ -12,6 +12,7 @@ namespace Axiotypic.Learning.Bayesian;
 internal sealed class PosteriorBatch
 {
     private readonly FormulaRows _data;
+    private readonly RegressionSpec _spec;
     private readonly PredictionScale _scale;
     private readonly int _rows;
     private readonly int _subsets;
@@ -19,9 +20,11 @@ internal sealed class PosteriorBatch
     private readonly double[] _remainders;
     private readonly CompensatedTotal[] _totals;
 
-    private PosteriorBatch(FormulaRows data, PredictionScale scale, int rows, int draws, int subsets, bool keepRemainders)
+    private PosteriorBatch(FormulaRows data, PredictionScale scale, RegressionSpec spec,
+        int rows, int draws, int subsets, bool keepRemainders)
     {
         _data = data;
+        _spec = spec;
         _scale = scale;
         _rows = rows;
         _subsets = subsets;
@@ -37,10 +40,11 @@ internal sealed class PosteriorBatch
         _remainders.Length == 0 ? default : _remainders.AsSpan(draw * _subsets, _subsets);
 
     internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, PredictionScale scale,
-        DesignSchema schema, ShapLimits limits)
+        RegressionSpec spec, ShapLimits limits)
     {
         limits.CheckPositive(nameof(limits));
 
+        var schema = spec.Design.Schema;
         var inputs = schema.Inputs.Count;
         var subsets = 1 << inputs;
         var n = data.QueryCount;
@@ -74,7 +78,7 @@ internal sealed class PosteriorBatch
 
         var capacity = (long)((limits.MaxBytes - result - fixedBytes) / drawBytes);
         var draws = Math.Min(Math.Min(count, capacity), Math.Min(limits.MaxBatchRows, Array.MaxLength / subsets));
-        return new PosteriorBatch(data, scale, rows, (int)draws, subsets, keepRemainders);
+        return new PosteriorBatch(data, scale, spec, rows, (int)draws, subsets, keepRemainders);
     }
 
     internal void Calculate(int query, ReadOnlySpan<CoefficientVector?> vectors, CancellationToken token)
@@ -96,7 +100,10 @@ internal sealed class PosteriorBatch
                     token.ThrowIfCancellationRequested();
                     if (vectors[i] is { } coefficients)
                     {
-                        var scores = _scale.Predict(design, coefficients, offset, query);
+                        var scores = _scale.Output == FormulaShapOutput.LinearPredictor
+                            ? _spec.LinearPredictor(design, coefficients, offset)
+                            : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query,
+                                design, coefficients, offset);
                         foreach (var score in scores)
                         {
                             if (!double.IsFinite(score))

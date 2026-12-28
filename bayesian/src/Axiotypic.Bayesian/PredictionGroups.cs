@@ -54,7 +54,7 @@ public sealed class PredictionGroups
         };
     }
 
-    internal void Validate(ObservationTarget? target, string name)
+    internal void Validate(ObservationTarget? target, string name, string parameter)
     {
         if (target is null)
         {
@@ -63,7 +63,7 @@ public sealed class PredictionGroups
 
         if (ObservationKeys.Mismatch(target.RowKeys, RowKeys) is { } mismatch)
         {
-            throw new ArgumentException($"Cannot group '{name}'. {mismatch}");
+            throw new ArgumentException($"Cannot group '{name}'. {mismatch}", parameter);
         }
     }
 }

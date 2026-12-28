@@ -97,13 +97,66 @@ public static partial class Validation
         }
 
         internal bool KeepModels => Scores?.KeepModels == true;
+
+        // A curve reports each score, even if it is undefined. It never ranks candidates.
+        internal bool IsCurve { get; init; }
+
+        // Describe settings only on failure. ForRows keeps the same candidate order and description.
+        internal Func<int, string>? DescribeSettings { get; init; }
+
+        internal string DescribePlan(int index)
+        {
+            var position = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (DescribeSettings is null)
+            {
+                return position;
+            }
+
+            try
+            {
+                return $"{position} (settings {DescribeSettings(index)})";
+            }
+#pragma warning disable CA1031 // A caller's ToString can throw anything. Preserve the original failure.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return position;
+            }
+        }
+
+        // Scores some rows. If the run compares several plans, a failure or a score of NaN names the plan.
+        internal double Score(int? planIndex, string place, Func<double> score, CancellationToken cancellationToken)
+        {
+            if (planIndex is not { } plan)
+            {
+                return score();
+            }
+
+            var value = NameFailure(plan, place, score, cancellationToken);
+            return IsCurve ? value : CheckScore(plan, place, value);
+        }
+
+        internal double CheckScore(int plan, string place, double score) => !double.IsNaN(score) ? score
+            : throw new InvalidOperationException($"The score of the plan at index {DescribePlan(plan)} is not a number {place}.");
+
+        internal T NameFailure<T>(int plan, string place, Func<T> action, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException($"The plan at index {DescribePlan(plan)} failed {place}: {error.Message}", error);
+            }
+        }
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.
-    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing)
+    internal sealed class ScoreRun(ValidationScores scores, int folds, bool comparing, bool curve = false)
     {
         private readonly ScoreValue[][] _heldOut = new ScoreValue[folds][];
-        private readonly ScoreValue[][]? _training = scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
+        private readonly ScoreValue[][]? _training = curve || scores.IncludeTrainingScores ? new ScoreValue[folds][] : null;
         private ScoreValue[]? _pooled;
 
         internal FoldTiming[]? Timings { get; } = scores.IncludeTimings ? new FoldTiming[folds] : null;

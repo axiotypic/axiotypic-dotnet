@@ -42,6 +42,30 @@ public sealed class PosteriorPredictionTests
     }
 
     [Fact]
+    public void ThePosteriorMeanKeepsTheDifferenceBetweenOpposingDraws()
+    {
+        // The next double above 1e20 differs by 16384. The two equally weighted
+        // intercepts leave half that difference in the mean.
+        var beta = Tensor.Create<double>([-1e20, 0, Math.BitIncrement(1e20), 0], [1, 2, 2]);
+        var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), beta, Rows(0), Rows(1),
+            FormulaShapOutput.Mean, offsets: [0], cancellationToken: Token);
+        Assert.Equal(8192, result.SummarizeBaseValue(0).Mean);
+        Assert.Equal(8192, result.SummarizePrediction(0).Mean);
+    }
+
+    [Theory]
+    [InlineData(double.Epsilon)]
+    [InlineData(double.MaxValue)]
+    public void UnequalWeightsKeepTheMeanInRangeAtBothExtremes(double scale)
+    {
+        var beta = Tensor.Create<double>([-scale, 0, scale, 0], [1, 2, 2]);
+        var weights = Tensor.Create<double>([1, 7], [1, 2]);
+        var result = PosteriorShap.ExactFromCoefficients(GaussianSpec(), beta, Rows(0), Rows(1),
+            FormulaShapOutput.Mean, weights, offsets: [0], cancellationToken: Token);
+        Assert.Equal(0.75 * scale, result.SummarizePrediction(0).Mean);
+    }
+
+    [Fact]
     public void ExposureScalesExpectedCountsAndLeavesUnitRatesUnchanged()
     {
         var x = Series.Create([0d, 1, 2], name: "x");
@@ -110,10 +134,10 @@ public sealed class PosteriorPredictionTests
     {
         var x = Series.Create([0d, 1, 2], name: "x");
         var hits = Series.Create([1, 2, 3], name: "hits");
-        var spec = Binomial(hits, 10).On(Intercept + x);
-        var beta = Tensor.Create<double>([-750, 1], [1, 1, 2]);
+        var spec = Binomial(hits, 10).On(Intercept + x, offset: Offset.Fixed([1d, 0, 3]));
+        var beta = Tensor.Create<double>([-740, 1], [1, 1, 2]);
         var result = PosteriorShap.ExactFromCoefficients(spec, beta, Rows(-1), Rows(0),
-            FormulaShapOutput.ExpectedSuccesses, trials: [1 << 30], cancellationToken: Token);
+            FormulaShapOutput.ExpectedSuccesses, offsets: [-10], trials: [1 << 30], cancellationToken: Token);
 
         // The denominator rounds to one. Combine the trial count and the odds on the log scale.
         var expected = Math.Exp(-750 + 30 * Math.Log(2));

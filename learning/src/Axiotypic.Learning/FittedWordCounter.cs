@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
@@ -17,7 +18,7 @@ public sealed class FittedWordCounter
     {
         _words = words;
         UnicodeVersion = unicodeVersion;
-        Words = Array.AsReadOnly(words);
+        Words = ImmutableCollectionsMarshal.AsImmutableArray(words);
         _columns = new Dictionary<string, int>(words.Length, StringComparer.Ordinal);
         for (var column = 0; column < words.Length; column++)
         {

@@ -4,6 +4,7 @@
     <Description>F# computation expressions for the Axiotypic Bayesian graph.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Arguments.fs" />
     <Compile Include="Bayes.fsi" />
     <Compile Include="Bayes.fs" />
     <Compile Include="Curves.fsi" />

@@ -2,7 +2,7 @@
 
 [ArviZ](https://www.arviz.org/) is the Python library that people use to check, summarize and plot Bayesian models. This
 page records the comparison used to design the [proposal](bayesian-exploration.md) and the
-[plan](bayesian-exploration-plan.md). The counts reflect the libraries at the time of the review. See the
+[plan](bayesian-exploration-plan.md). The counts describe the [versions below](#what-we-compared). See the
 [Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md) for the current API.
 
 **Result.** ArviZ 1.4.0 has 59 functions for statistics and 38 for plots.
@@ -17,7 +17,7 @@ page records the comparison used to design the [proposal](bayesian-exploration.m
 | Leave it out | 1 | 0 |
 | **Total** | **59** | **38** |
 
-The .NET libraries have no figure made for a Bayesian model. But Plot can already draw the shapes that 24 of the 38
+The .NET versions compared have no figure made for a Bayesian model. But their Plot can draw the shapes that 24 of the 38
 need.
 
 ## What we compared
@@ -41,7 +41,7 @@ A script checked that the tables name each of the 97 functions exactly once, and
 ## Statistics
 
 "On request" means that the function is worth adding when a user needs it, and that the plan reserves no time for it.
-The last column gives the task in the [plan](bayesian-exploration-plan.md).
+The last column gives the task in the [plan](bayesian-exploration-plan.md). The plan no longer lists a finished task.
 
 | Group | Number | ArviZ functions | In .NET | Task |
 | --- | ---: | --- | --- | --- |
@@ -50,7 +50,7 @@ The last column gives the task in the [plan](bayesian-exploration-plan.md).
 | | | `mcse`, `ess` | Add errors for a quantile, a probability, the median and the standard deviation, and the ESS that they need | 1.2 |
 | | | `hdi` | `ShortestInterval` gives one interval. Add the version that can give several, for a posterior with more than one peak. | 2.4 |
 | | | `compare` | `ModelComparison` takes two models. `ModelRanking` takes any number, with weights. | 4.1 |
-| | | `reloo` | `RefitFlagged`. Today the caller refits and passes the scores to `WithExactRefits`. | 4.2 |
+| | | `reloo` | `RefitFlagged` | 4.2 |
 | **Add** | 24 | `diagnose` | `CheckSampling` | 1.4 |
 | | | `kde`, `mode` | Numerics. It has the most frequent value now, which suits whole numbers and not continuous draws. | 2.1 |
 | | | `histogram`, `ecdf`, `qds`, `mad`, `iqr` | Numerics. It has the quantiles that `iqr` needs. | 2.2 |
@@ -58,7 +58,7 @@ The last column gives the task in the [plan](bayesian-exploration-plan.md).
 | | | `metrics`, `loo_metrics`, `loo_score`, `loo_expectations`, `bayesian_r2`, `residual_r2`, `loo_r2` | Methods on `PredictiveCheck` and on the LOO result. Learning has the plain errors of point predictions. | 3.4 |
 | | | `kaplan_meier`, `generate_survival_curves` | A survival curve in Numerics, applied to the observed and the simulated data | 3.5 |
 | | | `loo_kfold` | `CrossValidate` | 4.3 |
-| | | `lfo_cv`, `lfo_score` | A method that predicts later rows from earlier ones | 4.4 |
+| | | `lfo_cv`, `lfo_score` | `ValidateForecasts` | 4.4 |
 | | | `loo_moment_match` | An option of `RefitFlagged` that repairs a score without a new fit where it can | 4.5 |
 | | | `weight_predictions` | A mix of predictions by the weights of a `ModelRanking` | 4.1 |
 | **On request** | 15 | `loo_subsample`, `update_subsample`, `loo_approximate_posterior`, `log_lik_nonfactorized` | For very large data, approximate fits and dependent outcomes | |

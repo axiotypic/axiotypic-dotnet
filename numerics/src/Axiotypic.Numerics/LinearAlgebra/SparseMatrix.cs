@@ -3,7 +3,6 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
-using System.Runtime.CompilerServices;
 
 namespace Axiotypic.Numerics.LinearAlgebra;
 
@@ -176,25 +175,30 @@ public static class SparseMatrix
     public static SparseMatrix<T> FromDense<T>(in ReadOnlyTensorSpan<T> matrix)
         where T : struct, IFloatingPointIeee754<T>
     {
-        var (rows, columns) = Dimensions(matrix);
+        var (rows, columns) = Matrix.Dimensions(matrix);
         if (rows >= Array.MaxLength || (rows > 0 && columns > Array.MaxLength))
         {
             throw new NumericsArgumentException("The matrix has too many rows or columns.", nameof(matrix));
         }
 
-        var offsets = new int[rows + 1];
         if (rows == 0 || columns == 0)
         {
-            return new SparseMatrix<T>(columns, offsets, [], []);
+            return new SparseMatrix<T>(columns, new int[rows + 1], [], []);
         }
 
+        // A zero row stride repeats one row. Limit its entries so that all the copies will fit.
+        var repeatRow = rows > 1 && matrix.Strides[0] == 0;
+        var rowsToRead = repeatRow ? 1 : rows;
+        var limit = repeatRow ? Array.MaxLength / rows : Array.MaxLength;
+        var offsets = new int[rowsToRead + 1];
+
         // A zero column stride repeats one value across a row, so counting it needs neither a copy nor a scan.
-        var repeated = matrix.Strides[1] == 0;
-        using var lanes = repeated ? default : new MatrixLanes<T>(matrix, reread: false);
+        var repeatedValue = matrix.Strides[1] == 0;
+        using var lanes = repeatedValue ? default : new MatrixLanes<T>(matrix, reread: false);
         var count = 0L;
-        for (var i = 0; i < rows; i++)
+        for (var i = 0; i < rowsToRead; i++)
         {
-            if (repeated)
+            if (repeatedValue)
             {
                 count += matrix[i, 0] != T.Zero ? columns : 0;
             }
@@ -206,7 +210,7 @@ public static class SparseMatrix
                 }
             }
 
-            if (count > Array.MaxLength)
+            if (count > limit)
             {
                 throw new NumericsArgumentException("The matrix has too many nonzero elements.", nameof(matrix));
             }
@@ -214,9 +218,10 @@ public static class SparseMatrix
             offsets[i + 1] = (int)count;
         }
 
-        var columnIndices = new int[count];
-        var values = new T[count];
-        for (var i = 0; i < rows; i++)
+        var stored = repeatRow ? count * rows : count;
+        var columnIndices = new int[stored];
+        var values = new T[stored];
+        for (var i = 0; i < rowsToRead; i++)
         {
             var next = offsets[i];
             if (next == offsets[i + 1])
@@ -224,7 +229,7 @@ public static class SparseMatrix
                 continue;
             }
 
-            if (repeated)
+            if (repeatedValue)
             {
                 values.AsSpan(next, columns).Fill(matrix[i, 0]);
                 for (var j = 0; j < columns; j++)
@@ -246,20 +251,32 @@ public static class SparseMatrix
             }
         }
 
+        if (repeatRow)
+        {
+            offsets = RepeatRow(rows, offsets[1], columnIndices, values);
+        }
+
         return new SparseMatrix<T>(columns, offsets, columnIndices, values);
     }
 
-    // A tensor can have more rows or columns than an int can count, even without the storage for them if a stride is
-    // zero. Check before the conversion, which would throw an OverflowException that does not name the argument.
-    internal static (int Rows, int Columns) Dimensions<T>(in ReadOnlyTensorSpan<T> matrix,
-        [CallerArgumentExpression(nameof(matrix))] string? name = null)
+    // Copy the first compressed row directly within the final arrays.
+    private static int[] RepeatRow<T>(int rows, int entries, int[] columnIndices, T[] values)
     {
-        if (matrix.Rank == 2 && (matrix.Lengths[0] > int.MaxValue || matrix.Lengths[1] > int.MaxValue))
+        var offsets = new int[rows + 1];
+        if (entries == 0)
         {
-            throw new NumericsArgumentException("The matrix has too many rows or columns.", name);
+            return offsets;
         }
 
-        return TensorViews.Dimensions(matrix, name);
+        offsets[1] = entries;
+        for (var i = 1; i < rows; i++)
+        {
+            columnIndices.AsSpan(0, entries).CopyTo(columnIndices.AsSpan(offsets[i]));
+            values.AsSpan(0, entries).CopyTo(values.AsSpan(offsets[i]));
+            offsets[i + 1] = offsets[i] + entries;
+        }
+
+        return offsets;
     }
 
     private static void ValidateShape(int rowCount, int columnCount)

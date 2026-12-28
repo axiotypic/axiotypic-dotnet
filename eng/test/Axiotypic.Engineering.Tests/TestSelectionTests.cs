@@ -100,6 +100,8 @@ public sealed class TestSelectionTests : IDisposable
     [InlineData("eng/Version.props")]
     [InlineData("eng/test/Axiotypic.Engineering.Tests/TestSelectionTests.cs")]
     [InlineData(".github/workflows/build.yml")]
+    [InlineData(".github/workflows/full.yml")]
+    [InlineData(".github/workflows/samples.yml")]
     public void SelectsEveryTestIfItCannotTell(string path)
     {
         Assert.Equal(TestSelection.List(_checkout), TestSelection.SelectChanged(_checkout, ["docs/a.fsx", path]));
@@ -210,6 +212,37 @@ public sealed class TestSelectionTests : IDisposable
         }
 
         Assert.Contains(EngineeringTests, compared);
+    }
+
+    /// <summary>Both the clean runs and the staged programs depend on selecting the family's sample tests.</summary>
+    [Fact]
+    public void SampleTestsCoverTheLibrariesThatBothLanguagesUse()
+    {
+        var checkout = TemporaryDirectory.Source;
+        var tests = TestSelection.List(checkout);
+        var scripts = checkout.Match("*", "samples", "*", "*.fsx");
+        Assert.NotEmpty(scripts);
+        foreach (var family in scripts.GroupBy(script => Path.GetRelativePath(checkout.Root, script)
+            .Split(Path.DirectorySeparatorChar)[0]))
+        {
+            var project = Assert.Single(tests, test => test.StartsWith($"{family.Key}/", StringComparison.Ordinal)
+                && test.EndsWith(".Samples.Tests.csproj", StringComparison.Ordinal));
+            var references = TestSelection.FindReferences(checkout, project)
+                .Select(Path.GetFileNameWithoutExtension).ToHashSet(StringComparer.Ordinal);
+
+            // F# scripts also load shared references from the parent directory.
+            var fsharp = family.Concat(checkout.Match(family.Key, "samples", "*.fsx")).SelectMany(File.ReadLines);
+            foreach (var line in fsharp.Where(line => line.StartsWith("#r \"Axiotypic.", StringComparison.Ordinal)))
+            {
+                Assert.Contains(Path.GetFileNameWithoutExtension(line.Split('"')[1]), references);
+            }
+
+            var csharp = family.SelectMany(script => File.ReadLines(Path.ChangeExtension(script, ".cs")));
+            foreach (var line in csharp.Where(line => line.StartsWith("#:project ", StringComparison.Ordinal)))
+            {
+                Assert.Contains(Path.GetFileNameWithoutExtension(line["#:project ".Length..]), references);
+            }
+        }
     }
 
     /// <summary>The CI workflow compares before it installs the SDK, so it cannot ask this code what prose is.</summary>

@@ -174,3 +174,42 @@ let ``canceling a nullable selector prevents the converter from running`` () =
                 mapping.ReadWithReportAsync([ 90 ].ToAsyncEnumerable(), cts.Token))
         Assert.Equal(0, calls)
     }
+
+[<Fact>]
+let ``async records and a reader give the same batches and retain the first decimal column`` () =
+    task {
+        let ct = TestContext.Current.CancellationToken
+        let fee = Col.Named<NaValue<decimal>>("fee")
+        let mapping =
+            FrameRows
+                .For<Attendance>()
+                .Column(
+                    fee,
+                    fun row ->
+                        match row.Fee with
+                        | Some amount -> NaValue<decimal>.op_Implicit(amount)
+                        | None -> NaValue<decimal>.Na
+                )
+
+        let! batches = mapping.ReadBatchesAsync(records.ToAsyncEnumerable(), 2, ct).ToArrayAsync(ct)
+        Assert.Equal<int>([| 2; 2; 1 |], batches |> Array.map _.RowCount)
+        Assert.Equal(0M, (batches[0].Column(fee)[0]).Value)
+        Assert.Equal(12.50M, (batches[0].Column(fee)[1]).Value)
+        Assert.True((batches[1].Column(fee)[0]).IsNa)
+
+        use table = new DataTable(Locale = CultureInfo.InvariantCulture)
+        table.Columns.Add("fee", typeof<decimal>) |> ignore
+        for row in records do
+            let value = row.Fee |> Option.map box |> Option.defaultValue (box DBNull.Value)
+            table.Rows.Add([| value |]) |> ignore
+
+        use reader = table.CreateDataReader()
+        let limits = FrameImportOptions(MaxRows = records.Length)
+        let! imported = reader.ReadBatchesAsync(FrameSchema.Create(fee), 2, limits, ct).ToArrayAsync(ct)
+        Assert.False(reader.IsClosed)
+        Array.iter2
+            (fun (a: ReadOnlyDataFrame) (b: ReadOnlyDataFrame) ->
+                Assert.Equal<NaValue<decimal>>(a.Column(fee), b.Column(fee)))
+            batches
+            imported
+    }

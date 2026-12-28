@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+using Axiotypic.Collections.Generic;
+
 namespace Axiotypic.Learning;
 
 /// <summary>All test predictions and scores from one or more repetitions of a validation rule.</summary>
@@ -13,9 +16,9 @@ public sealed class RepeatedValidationResult<TModel>
         List<TestPrediction> predictions, int[] testCounts)
     {
         Seed = seed;
-        Repetitions = Array.AsReadOnly(repetitions);
-        Predictions = predictions.AsReadOnly();
-        TestCounts = Array.AsReadOnly(testCounts);
+        Repetitions = ImmutableCollectionsMarshal.AsImmutableArray(repetitions);
+        Predictions = ReadOnlyListCollection.CreateUnsafe(predictions);
+        TestCounts = ImmutableCollectionsMarshal.AsImmutableArray(testCounts);
         MeanPooledScore = CrossValidationResult.Mean(Array.ConvertAll(repetitions, run => run.PooledScore));
         MeanFoldScore = CrossValidationResult.Mean(Array.ConvertAll(repetitions, run => run.MeanFoldScore));
     }

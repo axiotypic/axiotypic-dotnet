@@ -47,28 +47,10 @@ public static partial class Matrix
         ArgumentNullException.ThrowIfNull(matrix);
         var (rows, inner) = transpose
             ? (matrix.ColumnCount, matrix.RowCount) : (matrix.RowCount, matrix.ColumnCount);
-        if (vector.Length != inner)
+        destination = VectorOutput(rows, inner, vector, destination);
+        if (rows == 0 || inner == 0 || alpha == T.Zero)
         {
-            throw new NumericsArgumentException("The input length must equal the inner dimension.", nameof(vector));
-        }
-
-        if (destination.Length < rows)
-        {
-            throw new NumericsArgumentException("The destination is too short.", nameof(destination));
-        }
-
-        destination = destination[..rows];
-        if (vector.Overlaps(destination))
-        {
-            throw new NumericsArgumentException("The output must not overlap the vector.", nameof(destination));
-        }
-
-        if (inner == 0 || alpha == T.Zero)
-        {
-            foreach (ref var output in destination)
-            {
-                output = beta == T.Zero ? T.Zero : beta * output;
-            }
+            ScaleOutput(destination, beta);
         }
         else if (!transpose)
         {
@@ -166,7 +148,7 @@ public static partial class Matrix
         ArgumentNullException.ThrowIfNull(left);
         var (rows, inner) = transposeLeft
             ? (left.ColumnCount, left.RowCount) : (left.RowCount, left.ColumnCount);
-        var (other, columns) = SparseMatrix.Dimensions(right);
+        var (other, columns) = Dimensions(right);
         if (inner != other)
         {
             throw new NumericsArgumentException("The inner dimensions must agree.", nameof(right));
@@ -181,13 +163,7 @@ public static partial class Matrix
 
         if (inner == 0 || alpha == T.Zero)
         {
-            for (var i = 0; i < rows; i++)
-            {
-                for (var j = 0; j < columns; j++)
-                {
-                    destination[i, j] = beta == T.Zero ? T.Zero : beta * destination[i, j];
-                }
-            }
+            ScaleOutput(destination, beta);
         }
         else if (transposeLeft)
         {

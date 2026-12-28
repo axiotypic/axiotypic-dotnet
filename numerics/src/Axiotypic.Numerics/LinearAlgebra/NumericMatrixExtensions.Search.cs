@@ -32,10 +32,7 @@ public static partial class MatrixExtensions
         return MatrixSearch.Contains(matrix.Span, value);
     }
 
-    /// <summary>
-    /// Searches for an occurrence of any of the specified values anywhere in the matrix and
-    /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
-    /// </summary>
+    /// <summary>Returns whether any entry matches one of the specified values.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ContainsAny<T>(this NumericMatrix<T> matrix, ReadOnlySpan<T> values)
         where T : struct, INumber<T>
@@ -43,10 +40,7 @@ public static partial class MatrixExtensions
         return MatrixSearch.ContainsAny(matrix.Span, values);
     }
 
-    /// <summary>
-    /// Searches for an occurrence of any of the specified values anywhere in the matrix and
-    /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
-    /// </summary>
+    /// <summary>Returns whether any entry matches one of the specified values.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ContainsAny<T>(this ReadOnlyNumericMatrix<T> matrix, ReadOnlySpan<T> values)
         where T : struct, INumber<T>
@@ -54,10 +48,8 @@ public static partial class MatrixExtensions
         return MatrixSearch.ContainsAny(matrix.Span, values);
     }
 
-    /// <summary>
-    /// Searches for an occurrence of any of the specified values anywhere in the matrix and
-    /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
-    /// </summary>
+    /// <summary>Returns whether any entry matches one of the specified values.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ContainsAny<T>(this NumericMatrix<T> matrix, SearchValues<T> values)
         where T : struct, INumber<T>
@@ -65,10 +57,8 @@ public static partial class MatrixExtensions
         return MatrixSearch.ContainsAny(matrix.Span, values);
     }
 
-    /// <summary>
-    /// Searches for an occurrence of any of the specified values anywhere in the matrix and
-    /// returns <see langword="true"/> if found. If not found, returns <see langword="false"/>.
-    /// </summary>
+    /// <summary>Returns whether any entry matches one of the specified values.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ContainsAny<T>(this ReadOnlyNumericMatrix<T> matrix, SearchValues<T> values)
         where T : struct, INumber<T>
@@ -146,6 +136,7 @@ public static partial class MatrixExtensions
     /// Searches for the first index of any of the specified values in each row of the matrix. The column is -1 for
     /// a row with none of them.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<MatrixIndex> RowIndexesOfAny<T>(this NumericMatrix<T> matrix, SearchValues<T> values)
         where T : struct, INumber<T>
@@ -157,6 +148,7 @@ public static partial class MatrixExtensions
     /// Searches for the first index of any of the specified values in each row of the matrix. The column is -1 for
     /// a row with none of them.
     /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="values"/> is null.</exception>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static ReadOnlySpan<MatrixIndex> RowIndexesOfAny<T>(this ReadOnlyNumericMatrix<T> matrix, SearchValues<T> values)
         where T : struct, INumber<T>

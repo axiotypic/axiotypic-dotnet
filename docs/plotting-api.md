@@ -260,6 +260,27 @@ let figure =
 `SourceRows[1]` is empty for code 10. Value labels such as Started, Practicing and Complete change only the display.
 `Bars(categories, heights)` takes one height per category. Aggregate repeated categories before calling it.
 
+### Grouped bars
+
+To [compare series within a category](../plot/samples/GroupedBars/), use one layer per series.
+Apply `WithBarLayout(BarLayout.Grouped)` to the panel in C# or pipe it to `Panel.withBarLayout BarLayout.Grouped`
+in F#. The default is `BarLayout.Overlay`. Both layouts require matching category keys, labels and order.
+Use the same declared levels on each series when some pairs are missing. An empty layer keeps its place.
+
+Each grouped bar table retains the original `category` and `height` columns for complete pairs, with
+`SourceRows` and `OmittedRows`. Counts keep their frequencies and group membership. The summary gives
+the position of each series in the group.
+
+### Stacked bars
+
+Choose `BarLayout.Stacked` to [add the contributions within each category](../plot/samples/StackedBars/).
+The same category rules apply as for grouped bars. The layers accumulate in paint order from zero,
+with separate totals for positive and negative values. Missing pairs contribute nothing.
+
+Each bar or count table also gives the exact `start` and `end` of each segment. Read them with
+`ExactValues` even when a cumulative sum exceeds the range of the original type. The original height
+or count, category and source rows remain available. The summary reports segments and omissions.
+
 ### A histogram that remains inspectable
 
 ```csharp

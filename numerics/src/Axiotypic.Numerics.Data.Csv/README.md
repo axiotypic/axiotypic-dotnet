@@ -121,6 +121,19 @@ field and 32 saved issues. The reader discards excess field text while scanning 
 overlong data field rejects its row even in an unselected column. An overlong header or a row, column or byte
 limit violation stops the read. When issue samples run out, `CountsByReason` still counts every error.
 
+## Read in batches
+
+Use `Csv.ReadBatchesAsync(stream, schema, 1024, options, ct)` to read up to 1,024 rows at a time.
+The [C# and F# examples](../../../learning/samples/ScoreBatches/README.md) apply one fitted predictor
+to every batch. Each frame owns its arrays. A header with no data yields no frames. A missing header fails.
+
+The parser reads the header once. Byte and row limits, record indices and line numbers span the entire file.
+The first invalid record stops enumeration. An error or cancellation discards the unfinished batch.
+Previously returned frames stay valid. To skip bad records and inspect issues, use `ReadWithReportAsync`.
+
+The caller owns the stream. The parser can buffer bytes beyond the last row returned. Continue with the
+same enumerator to read the next batch. After an early stop, the stream position may be inside a later row.
+
 ## Write a file that can be read back
 
 `Write` and `WriteAsync` emit the selected fields in schema order with unique headers, CRLF and UTF-8 without a

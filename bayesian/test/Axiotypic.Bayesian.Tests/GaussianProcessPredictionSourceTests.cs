@@ -1,7 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using static Axiotypic.Bayesian.SavedPosteriorTests;
+using static Axiotypic.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Bayesian;
 

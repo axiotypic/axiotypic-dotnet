@@ -237,28 +237,60 @@ internal sealed class RidgeCoefficients
             ? result : _exactRetry.Value.PredictRefined(row, ref workspace);
     }
 
-    // Two terms with different denominators need a common one, and long denominators make that slow. Add the terms of
-    // each denominator first, so that only the totals need it. The sum is exact, so the order cannot change it.
+    // When large effects cancel within one group, neither the rounded slopes nor rounded feature
+    // differences suffice. Use the same fractions and summation as a refined prediction, without the intercept.
+    internal double GroupEffect(in ReadOnlyTensorSpan<double> features, int row, ReadOnlySpan<int> columns,
+        ReadOnlySpan<(double Center, double Remainder)> means)
+    {
+        var solution = _retry?.Value ?? this;
+        if (solution._exactRetry is { Pending: null } exact)
+        {
+            solution = exact.Value;
+        }
+
+        var workspace = new ExactWorkspace(columns.Length);
+        var denominators = solution._denominatorOf ??= FindDenominators(solution._fractions!);
+        var count = 0;
+        foreach (var column in columns)
+        {
+            var (center, remainder) = means[column];
+            var delta = ExactProductSum.Difference(features[row, column], center);
+            delta.AddProduct(-1, remainder);
+            var (term, denominator) = solution._fractions![column + 1];
+            term.Multiply(delta);
+            workspace.Add(term, denominator, denominators[column + 1], ref count);
+        }
+
+        var (sum, divisor) = SumTerms(workspace, count);
+        var divisorSum = ExactProductSum.FromFixedPoint(divisor, 0);
+        if (solution._exactRetry is null)
+        {
+            return sum.GetSum(divisorSum);
+        }
+
+        return RidgeNormalEquations.TryRoundPrediction(sum, divisorSum, out var result)
+            ? result : solution._exactRetry.Value.GroupEffect(features, row, columns, means);
+    }
+
     private (ExactProductSum Sum, BigInteger Divisor) ExactTotal(ReadOnlySpan<double> row, ExactWorkspace workspace)
     {
-        var (terms, keys) = (workspace.Terms, workspace.Keys);
         var denominators = _denominatorOf ??= FindDenominators(_fractions!);
         var count = 0;
         for (var j = 0; j < row.Length; j++)
         {
             var (term, denominator) = _fractions![j];
             term.Multiply(row[j]);
-            if (term.Sign == 0)
-            {
-                continue;
-            }
-
-            var (sum, divisor) = (new ExactProductSum(), BigInteger.One);
-            sum.AddQuotient(term, denominator, ref divisor);
-            terms[count] = (sum, divisor);
-            keys[count++] = (denominators[j], sum.MagnitudeExponent);
+            workspace.Add(term, denominator, denominators[j], ref count);
         }
 
+        return SumTerms(workspace, count);
+    }
+
+    // Two terms with different denominators need a common one, and long denominators make that slow. Add the terms of
+    // each denominator first, so that only the totals need it. The sum is exact, so the order cannot change it.
+    private static (ExactProductSum Sum, BigInteger Divisor) SumTerms(ExactWorkspace workspace, int count)
+    {
+        var (terms, keys) = (workspace.Terms, workspace.Keys);
         Array.Sort(keys, terms, 0, count);
         var totals = 0;
         for (var start = 0; start < count;)
@@ -335,6 +367,17 @@ internal sealed class RidgeCoefficients
     {
         internal (ExactProductSum Sum, BigInteger Divisor)[] Terms { get; } = new (ExactProductSum, BigInteger)[width];
         internal (int Denominator, int Size)[] Keys { get; } = new (int, int)[width];
+
+        internal void Add(in ExactProductSum term, in ExactProductSum denominator, int key, ref int count)
+        {
+            if (term.Sign != 0)
+            {
+                var (sum, divisor) = (new ExactProductSum(), BigInteger.One);
+                sum.AddQuotient(term, denominator, ref divisor);
+                Terms[count] = (sum, divisor);
+                Keys[count++] = (key, sum.MagnitudeExponent);
+            }
+        }
     }
 
     // Concurrent queries share each solve. Only a solve that has not finished keeps the statistics.

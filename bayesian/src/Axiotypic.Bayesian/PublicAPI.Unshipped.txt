@@ -447,3 +447,30 @@ Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Samplin
 Axiotypic.Bayesian.Sampling.SamplingRecord.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 static Axiotypic.Bayesian.RegressionExpressions.PopulationMean(this Axiotypic.Modeling.Plans.BoundPopulation! population, Axiotypic.Bayesian.CoefficientExpr! coefficients, Axiotypic.Bayesian.Expr? newGroupEffect = null, Axiotypic.Bayesian.Expr? freshEffects = null) -> Axiotypic.Bayesian.Expr!
 static Axiotypic.Bayesian.RegressionExpressions.PopulationMeanFromLogits(this Axiotypic.Modeling.Plans.BoundPopulation! population, Axiotypic.Bayesian.Expr! logits, Axiotypic.Bayesian.Expr? newGroupEffect = null, Axiotypic.Bayesian.Expr? freshEffects = null) -> Axiotypic.Bayesian.Expr!
+Axiotypic.Bayesian.PrecisionFailure.DrawMismatch = 9 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.EstimateUnavailable = 11 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.StreamIdentityUnknown = 8 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.StreamOverlap = 7 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.PrecisionFailure.StudyMismatch = 10 -> Axiotypic.Bayesian.PrecisionFailure
+Axiotypic.Bayesian.StudyError
+Axiotypic.Bayesian.StudyError.Estimate.get -> double
+Axiotypic.Bayesian.StudyError.Failure.get -> Axiotypic.Bayesian.PrecisionFailure?
+Axiotypic.Bayesian.StudyError.MeetsTolerance.get -> bool
+Axiotypic.Bayesian.StudyError.MonteCarloStandardError.get -> double
+Axiotypic.Bayesian.StudyError.Tolerance.get -> double
+Axiotypic.Bayesian.StudyError.Unit.get -> string!
+Axiotypic.Bayesian.StudyPrecision
+Axiotypic.Bayesian.StudyPrecision.Effect.get -> Axiotypic.Modeling.Plans.ReportedEffect?
+Axiotypic.Bayesian.StudyPrecision.Estimator.get -> string!
+Axiotypic.Bayesian.StudyPrecision.Lower.get -> Axiotypic.Bayesian.StudyError!
+Axiotypic.Bayesian.StudyPrecision.MeetsTolerances.get -> bool
+Axiotypic.Bayesian.StudyPrecision.Positive.get -> Axiotypic.Bayesian.StudyError!
+Axiotypic.Bayesian.StudyPrecision.Restriction.get -> Axiotypic.Bayesian.PrecisionFailure?
+Axiotypic.Bayesian.StudyPrecision.Upper.get -> Axiotypic.Bayesian.StudyError!
+Axiotypic.Bayesian.StudyPrecisionFit
+Axiotypic.Bayesian.StudyPrecisionFit.Draws.get -> Axiotypic.Bayesian.Posterior?
+Axiotypic.Bayesian.StudyPrecisionFit.Outcome.get -> Axiotypic.Modeling.Plans.MethodOutcome!
+Axiotypic.Bayesian.StudyPrecisionFit.Precision.get -> Axiotypic.Bayesian.StudyPrecision?
+static Axiotypic.Bayesian.StudyPrecision.Independent(Axiotypic.Modeling.Plans.RunRecord! original, Axiotypic.Bayesian.ParameterDraws? originalDraws, Axiotypic.Modeling.Plans.RunRecord! replication, Axiotypic.Bayesian.ParameterDraws? replicationDraws, string! methodId) -> Axiotypic.Bayesian.StudyPrecision!
+static Axiotypic.Bayesian.StudyPrecision.Plan(string! id, string! estimandId, double probabilityTolerance, double endpointTolerance, double tail = 0.025, int chains = 4, int warmup = 1000, int draws = 2000) -> Axiotypic.Modeling.Plans.MethodSpec!
+static Axiotypic.Bayesian.StudyPrecision.Run(Axiotypic.Modeling.Plans.BoundAnalysis! bound, string! methodId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Bayesian.StudyPrecisionFit!

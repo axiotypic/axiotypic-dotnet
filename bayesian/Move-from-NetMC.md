@@ -1,8 +1,8 @@
 # Move from NetMC to Axiotypic.Bayesian
 
 This guide gives the replacement for each call of [NetMC](https://github.com/frankbuckley/netmc). It is for people who
-have a program or saved draws from that library. The examples work with version 0.23.0 of `Axiotypic.Bayesian`. The
-guide says where you need a later version.
+have a program or saved draws from that library. The examples work with version 0.24.0 of `Axiotypic.Bayesian`. The
+guide says where a later version differs.
 
 Both libraries fit the same models and sample them with NUTS. [All the conditions for the move](#what-was-checked) pass
 from the published packages, so no kind of model has to stay on NetMC. Only an
@@ -23,10 +23,13 @@ The examples need these namespaces. Most programs need only the first two.
 using Axiotypic.Bayesian;
 using Axiotypic.Modeling;                   // The numbers of successes and trials
 using Axiotypic.Bayesian.Sampling;          // ILogDensity and NutsTermination
-using Axiotypic.Numerics;                   // The import of a NetMC file
+using Axiotypic.Numerics;                   // The import of a NetMC file, up to version 0.24.0
 using Axiotypic.Numerics.GaussianProcesses; // Curves
 using System.Numerics.Tensors;              // Curves and matrices
 ```
+
+After version 0.24.0, `PhiloxStreams` is in `Axiotypic.Numerics.RandomNumbers`. Import that namespace instead for the
+example that reads a file from NetMC.
 
 To compare both libraries in one program, use an alias for the old one, such as `using Old = NetMC;`. Many types have the
 same name in both.
@@ -100,22 +103,17 @@ needed its own.
 
 ### Beta-binomial counts
 
-NetMC takes the mean probability and the concentration. Version 0.23.0 takes the two shapes of the beta distribution,
-which are mean × concentration and (1 − mean) × concentration. In the model above, this replaces `Observe`:
+NetMC takes the mean probability and the concentration. The constructor `new BetaBinomial(alpha, beta)` takes the two
+shapes of the beta distribution instead, which are mean × concentration and (1 − mean) × concentration. Use
+`FromMeanAndConcentration` to pass the same two values as before. In the model above, this replaces `Observe`:
 
 ```csharp
-Expr logOdds = average + (spread * deviation);
 var concentration = model.Parameter("concentration", new LogNormal(Math.Log(10), 1));
-var counts = new BetaBinomial(
-    Functions.Logistic(logOdds) * concentration,
-    Functions.Logistic(-logOdds) * concentration);
+var counts = BetaBinomial.FromMeanAndConcentration(rate, concentration);
 model.Observe("successes", counts, Response.Binomial(successes, trials));
 ```
 
-Write 1 − mean as `Functions.Logistic(-logOdds)`, as in the example. If you subtract the mean from 1 instead, a mean that
-rounds to 1 gives a shape of zero, and the log density is minus infinity. That happens at log odds of about 37. NetMC
-handled that case itself, and so does `BetaBinomial.FromMeanAndConcentration(mean, concentration)` in versions after
-0.23.0. The same versions have `Beta.FromMeanAndConcentration`.
+`Beta.FromMeanAndConcentration` does the same for a prior.
 
 ## Write expressions
 
@@ -144,13 +142,13 @@ the same way.
 | `Sample()` without a seed | None. Choose a seed, for example with `Random.Shared`. |
 | `posterior["x"]`, `Draws(i)`, `ByChain(i)`, `Summary(i)` | The same. The variable is a `VariableDraws`. |
 | `posterior.Summary()` | The same. Each row also has the Monte Carlo standard error, and R-hat and sample sizes from ranks. |
-| `Console.WriteLine(posterior)` | None. Print the rows of `Summary()`. |
+| `Console.WriteLine(posterior)` | `Console.WriteLine(fit.Summary())` after version 0.24.0. Before that, print the rows of `Summary()`. |
 | `Chains`, `Draws`, `Seed`, `Variables` | The same |
 | `Divergences` | The same for a fit. After an update, use `Sampler!.Divergences`. |
 | `Statistics(chain)` | The same for a fit. After an update, use `Sampler!.Statistics(chain)`. For a file from NetMC, use `Import!.Statistics(chain)`. |
 | `AcceptanceProbability`, `TreeDepth`, `Diverged` | `MeanAcceptance`, `Depth`, `Termination == NutsTermination.Divergence` |
 | `LogDensity`, `LeapfrogSteps` | The same |
-| `StepSize` | None in 0.23.0. In later versions, [record the tuning][tuning]. |
+| `StepSize` | None for each draw. [Record the tuning][tuning] to keep the step size of each chain. |
 | `Keep("a", "b")` | The same. A repeated name is an error. |
 | `Weights()` | The same |
 | `IsWeighted`, `ParetoK`, `Moves` | See [uneven weights](#uneven-weights) |
@@ -293,7 +291,7 @@ store.Position = 0;
 var atEight = ParameterDraws.Load<Posterior>(store).PredictCurve("trend", [8])["trend"];
 ```
 
-In an update, call `FittedCurve` on the reloaded draws. Version 0.23.0 cannot save a curve.
+In an update, call `FittedCurve` on the reloaded draws.
 
 ## Save and load
 
@@ -304,9 +302,9 @@ In an update, call `FittedCurve` on the reloaded draws. Version 0.23.0 cannot sa
 | `Posterior.Load("fit.json")`, for a file from NetMC | `ImportedPosterior.FromNetMC(stream, PhiloxStreams.Scheme)` |
 | `InvalidDataException` for a damaged file | `FormatException` |
 
-An imported file keeps the draws, raw weights, seed, number of updates and moves, and the statistics of the original run.
-You can update it straight away, and save it in the new format. [Import a fit from NetMC][import] has an example. It also
-lists what the file does not say.
+An imported file keeps the draws, raw weights, seed, number of updates and moves, and the statistics of the original
+run. You can update it straight away, and save it in the new format. The [next section](#import-a-fit-from-netmc) has an
+example, and lists what the file does not say.
 
 **A curve in a file from NetMC.** The import keeps the interval, so `CurveBasis` gives the functions. The file holds
 standard normal values, which still need their scale. With a length scale ℓ and a height a, this takes the place of
@@ -336,13 +334,108 @@ static Expr CurveAt(HilbertSpaceBasis basis, double[] inputs, Expr coefficients)
 Pass `imported["trend weights"].CurveBasis!` as the basis. Take the length scale and height from `Fitted`, or pass the
 number if the old model had a constant there. If you keep `trend weights` in the update, keep both of those too.
 
+## Import a fit from NetMC
+
+NetMC saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
+it with a call of its own and save the result to a new file:
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
+ImportedPosterior imported;
+using (var netmc = File.OpenRead("fit.json"))
+{
+    imported = ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme);
+}
+
+using (var file = new FileStream("fit.axiotypic", FileMode.CreateNew))
+{
+    imported.Save(file);
+}
+
+var next = imported.BeginUpdate();
+next.Observe("hits", new Binomial(next.Retain("p")), Response.Binomial([7], 10));
+var updated = next.Update();
+```
+
+```fsharp
+open Axiotypic.Numerics.RandomNumbers
+
+let imported =
+    using (File.OpenRead "fit.json") (fun netmc -> ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme))
+
+using (new FileStream("fit.axiotypic", FileMode.CreateNew)) imported.Save
+
+let next = imported.BeginUpdate()
+next.Observe("hits", Binomial(next.Retain "p"), Response.Binomial([| 7 |], 10))
+let updated = next.Update()
+```
+
+The import only reads the original file. `FileMode.CreateNew` fails if the new file exists, so it cannot replace
+anything. Keep the original, because only NetMC can repeat its own steps from it.
+
+**Random numbers.** The second argument is the scheme for every later step, and `PhiloxStreams.Scheme` is the only one.
+You have to name it because NetMC uses another generator, xoshiro256++. The same seed therefore gives other draws here
+than in NetMC. The old seed alone cannot reproduce what NetMC would have drawn next. The import keeps the seed and the
+number of updates. A later step uses them with the new scheme, unless you give another seed. An update of the imported
+draws and the same update of the converted file give the same bits.
+
+**What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
+`imported.Import` has the statistics and the number of divergences, updates and moves.
+
+**What the file does not say.** The library does not guess:
+
+- **The role of a variable.** Each one has `IsImported`, and no dimension, design or group keys. The file does not say
+  which ones are parameters, so `Model.PredictExpectedResponse` and similar methods throw. Read the variables by name in
+  `BeginUpdate`.
+- **The settings, energies and warm-up of the sampler.** `Sampler` is null.
+- **Earlier updates.** The file describes only the last one. If there were more, `Import.HasUnknownUpdates` is true. An
+  earlier update can then have failed its weight check and moved the draws.
+- **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
+
+**Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. As with
+[`ResampleAndMove`](Updates.md#resample-and-move) here, each chain selects from its own draws. The file says less about
+it:
+
+| | Imported draws that moved | Draws of `ResampleAndMove` |
+| --- | --- | --- |
+| Selection | Within each chain | Within each chain |
+| R-hat | Yes, with two or more chains | The same, unless the source went through `Resample` |
+| Effective sample size | NaN | NaN |
+| `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
+
+Check R-hat for every variable before you use such draws. A high value means that the chains disagree. The moves can be
+too few, the original fit can be too short, or the new data can favor values that it seldom drew. More moves help only
+with the first. NetMC also gives an effective sample size. The import does not, because copies of one draw need not be
+neighbors, and the estimate could then be too high.
+
+The file does not say which rows are copies of one draw. A later update therefore counts each row as separate, and its
+weight check can look better than it should.
+
+**Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
+`CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
+`CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
+file does not hold either one if it was a constant in the model.
+
+**Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, both libraries
+round the Pareto tail length down. NetMC divides the weighted variance by 1 − Σw², where w are the normalized
+weights. This corrects the bias of a small sample. Axiotypic omits that correction, so its standard deviation is lower.
+
+**What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
+fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
+
 ## Use a distribution of your own
 
-NetMC let you derive from `Distribution`. Here that class has no counterpart, because the library must also draw from
-each distribution and score each observation. [Issue 72][custom] tracks this. Add the log density to the model instead.
+NetMC let you derive from `Distribution`. After version 0.24.0, [`CustomDistribution`][custom] takes its place. You give
+it a formula for the log density of one value, and it works for data and for priors. It can also simulate, if you supply
+a function that draws a value. In version 0.24.0, add the log density to the model instead, as in the rest of this
+section.
 
-**For data.** Waiting times with an exponential distribution have the log density log(rate) − rate × time. Versions after
-0.23.0 include `Exponential`, so take this as a pattern for other distributions:
+**For data.** Waiting times with an exponential distribution have the log density log(rate) − rate × time. The library
+includes `Exponential`, so take this as a pattern for other distributions:
 
 ```csharp
 double[] waits = [0.4, 1.7, 0.2];
@@ -371,19 +464,19 @@ queue.AddLogDensity(Math.Log(2) - (2 * effort) + u);
 ```
 
 A model with `AddLogDensity` cannot draw from its prior, and the library cannot simulate such data. It also cannot score
-each observation by itself. In versions after 0.23.0, you can calculate the scores and pass them to
-`PointwiseLogLikelihood.FromValues`. NetMC could not do any of this.
+each observation by itself. You can calculate the scores and pass them to `PointwiseLogLikelihood.FromValues`. NetMC
+could not do any of this.
 
 ## What has no replacement
 
 | NetMC | Closest option |
 | --- | --- |
-| A class derived from `Distribution`, and `Support` | [Add its log density](#use-a-distribution-of-your-own) |
+| A class derived from `Distribution`, and `Support`, in version 0.24.0 | [Add its log density](#use-a-distribution-of-your-own) |
 | `ParetoSmoothing.Smooth`, `ParetoSmoothing.Threshold` and `SmoothedWeights` | [`ReweightLogRatios`][ratios] smooths the weights of draws. `WeightCheck` then has `ParetoK` and `Threshold`. |
 | `Hsgp.ForDomain` | [The same rule, written out](#fit-a-curve) |
 | Moves that start by themselves | [A check and a second call](#uneven-weights) |
-| `Posterior.ToString()` | [A loop over the summary](#fit-and-read-the-draws) |
-| `StepSize` for each draw | [A record of the tuning][tuning], after version 0.23.0 |
+| `Posterior.ToString()`, in version 0.24.0 | [A loop over the summary](#fit-and-read-the-draws) |
+| `StepSize` for each draw | [A record of the tuning][tuning] |
 | A random seed when you give none | Choose one yourself |
 
 ## Every NetMC type
@@ -397,7 +490,7 @@ each observation by itself. In versions after 0.23.0, you can calculate the scor
 | `Matrix` | `ReadOnlyTensorSpan<double>`, or a `DesignMatrix` |
 | `Normal`, `HalfNormal`, `LogNormal`, `Beta` | The same names |
 | `Binomial`, `BetaBinomial` | The same names, with the trials in `Response.Binomial` |
-| `Distribution`, `Support` | [None](#use-a-distribution-of-your-own) |
+| `Distribution`, `Support` | [`CustomDistribution` and `DistributionSupport`](#use-a-distribution-of-your-own), after version 0.24.0 |
 | `Hsgp` | `HilbertSpaceBasis` in `Axiotypic.Numerics.GaussianProcesses` |
 | `GaussianProcess` | `ApproximateGaussianProcess` |
 | `ILogDensity` | `ILogDensity` in `Axiotypic.Bayesian.Sampling` |
@@ -439,11 +532,11 @@ No condition failed, so no model has to stay. Keep NetMC and the original files 
 draw by draw. NetMC uses the generator xoshiro256++, and this library uses Philox. A seed from the old program therefore
 gives other draws here, from the same distribution.
 
-[custom]: https://github.com/axiotypic/axiotypic-dotnet/issues/72
+[custom]: Custom-models.md#define-a-distribution
 [design]: ../numerics/src/Axiotypic.Modeling/README.md
-[import]: src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc
-[interval]: src/Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions
-[moves]: src/Axiotypic.Bayesian/README.md#resample-and-move
-[predict]: src/Axiotypic.Bayesian/README.md#predict-before-and-after-an-update
-[ratios]: src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
-[tuning]: src/Axiotypic.Bayesian/README.md#record-starts-and-tuning
+[interval]: Curves.md#choose-the-interval-and-the-number-of-functions
+[moves]: Updates.md#resample-and-move
+[predict]: Updates.md#predict-before-and-after-an-update
+[ratios]: Updates.md#supply-log-importance-ratios-directly
+[tuning]: Sampling.md#record-starts-and-tuning
+[saved-errors]: ../docs/saved-files.md#errors

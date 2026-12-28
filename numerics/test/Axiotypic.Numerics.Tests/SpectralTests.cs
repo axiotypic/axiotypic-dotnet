@@ -10,6 +10,33 @@ namespace Axiotypic.Numerics;
 
 public sealed class SpectralTests
 {
+    [Fact]
+    public void PseudoInverseDoesNotAllocateAMatrixForAnIncompleteVector()
+    {
+        const int Rows = 129, Columns = 16;
+        var rng = new Pcg64Dxsm(321);
+        var data = new double[Rows * Columns];
+        for (var i = 0; i < data.Length; i++)
+        {
+            data[i] = rng.NextDouble() - 0.5;
+        }
+
+        var svd = SvdFactorization.Create(new ReadOnlyTensorSpan<double>(data, [Rows, Columns]));
+        var bytes = AllocationCounter.Allocated(() => svd.GetPseudoInverse());
+        const int ResultBytes = sizeof(double) * Rows * Columns;
+        Assert.InRange(bytes, ResultBytes, ResultBytes + ResultBytes / 2);
+
+        // The last column always falls outside a complete vector. It solves for the last coordinate vector.
+        var inverse = svd.GetPseudoInverse();
+        var rhs = new double[Rows];
+        rhs[^1] = 1;
+        var expected = svd.Solve(rhs);
+        for (var i = 0; i < Columns; i++)
+        {
+            Assert.Equal(expected[i], inverse[i, Rows - 1]);
+        }
+    }
+
     [Theory]
     [InlineData(5, 3)]
     [InlineData(19, 2)]
@@ -190,6 +217,10 @@ public sealed class SpectralTests
         Assert.Equal(0, svd.GetRank(1));
         Assert.Equal<double[]>([1, 0], svd.Solve([8, 2], 0.25));
         Assert.Equal<double[]>([0.125, 0, 0, 0], svd.GetPseudoInverse(0.25).ToRowMajor());
+        Assert.Equal<double[]>([0, 0, 0, 0], svd.GetPseudoInverse(1).ToRowMajor());
+        double[] overlapping = [8, 2, 9];
+        svd.Solve(overlapping.AsSpan(0, 2), overlapping, 1);
+        Assert.Equal<double[]>([0, 0, 9], overlapping);
         var fit = LeastSquares.SolveMinimumNorm(matrix, new[] { 3, 4 }, double.MaxValue);
         Assert.Equal(0, fit.Rank);
         Assert.Equal(2, fit.DegreesOfFreedom);

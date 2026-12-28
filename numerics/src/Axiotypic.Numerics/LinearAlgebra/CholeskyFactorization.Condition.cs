@@ -17,16 +17,16 @@ public sealed partial class CholeskyFactorization
     /// </para>
     /// <para>
     /// A large result does not show that a solution is accurate. The method tries a few directions, and can miss one in
-    /// which the matrix is nearly singular. It is not below the true value, except by rounding, and is seldom more than
-    /// three times as large.
+    /// which the matrix is nearly singular. In exact arithmetic the result is an upper bound on the true value. In
+    /// practice it is seldom more than three times as large.
     /// </para>
     /// <para>
     /// The result depends on the units of the rows and columns, so a system with very different units can have a small
     /// value and an accurate solution. <see cref="Solve(ReadOnlySpan{double})"/> therefore does not check it.
     /// </para>
     /// <para>
-    /// The result is zero if the condition number exceeds the range of double precision. If ‖A‖₁ is below 1e-270, it can
-    /// also be zero for a condition number above 1e250.
+    /// The result is zero if the estimated condition number exceeds the range of double precision. If ‖A‖₁ is below
+    /// 1e-270, it can also be zero for a condition number above 1e250.
     /// </para>
     /// <para>The method takes as long as several solves with one right-hand side, and does not keep the result.</para>
     /// <para>

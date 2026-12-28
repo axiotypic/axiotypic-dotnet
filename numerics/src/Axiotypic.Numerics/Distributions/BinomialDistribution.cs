@@ -7,8 +7,8 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Numerics.Distributions;
 
 /// <summary>
-/// The binomial distribution, which the number of successes in a fixed number of trials follows when the trials are
-/// independent and each succeeds with the same probability.
+/// The distribution of the number of successes in a fixed number of independent trials, each with the same
+/// probability of success.
 /// </summary>
 public sealed class BinomialDistribution : DiscreteDistribution
 {
@@ -204,8 +204,10 @@ public sealed class BinomialDistribution : DiscreteDistribution
         var rest = 4.0 * SuccessProbability * FailureProbability;
         var (difference, smaller) = new BetaFunction(0.5, half).Tails(
             square, rest, (half * square) - (0.5 * rest), TailScale);
-        var small = 0.5 * (smaller / TailScale);
-        var large = 0.5 + (0.5 * (difference / TailScale));
+
+        // Halving after removing the scale would round a subnormal tail twice and could move a quantile.
+        var small = smaller / (2.0 * TailScale);
+        var large = 0.5 + (difference / (2.0 * TailScale));
         return lean <= 0.0 ? (large, small) : (small, large);
     }
 

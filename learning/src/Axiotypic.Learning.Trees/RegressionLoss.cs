@@ -74,21 +74,47 @@ public sealed class RegressionLoss
 
         DenseData.CheckTargets(targets);
         var distances = new double[targets.Length];
-        PinnedPrimitives.Subtract(targets, Stats.Median(targets), distances);
+        var center = Stats.Median(targets);
+        PinnedPrimitives.Subtract(targets, center, distances);
         PinnedPrimitives.Abs(distances, distances);
         var median = Stats.Median<double>(distances);
         var usesMean = median == 0;
         var threshold = usesMean
-            ? TuningConstant * TrainingMean.Compute(distances).Mean
+            ? MeanThreshold(targets, center, distances)
             : TuningConstant * DeviationToSigma * median;
-        if (threshold == 0)
+        if (threshold == 0 && !targets.ContainsAnyExcept(center))
         {
             throw new ArgumentException("The targets do not vary, so they give no threshold.", nameof(targets));
         }
 
-        return double.IsFinite(threshold)
+        return threshold > 0 && double.IsFinite(threshold)
             ? new HuberThreshold(threshold, usesMean)
             : throw new OverflowException("The threshold is outside the finite double range.");
+    }
+
+    private static double MeanThreshold(ReadOnlySpan<double> targets, double center, double[] distances)
+    {
+        if (TensorPrimitives.IsFiniteAll<double>(distances))
+        {
+            var mean = TrainingMean.Compute(distances).Mean;
+            if (double.IsNormal(mean))
+            {
+                return TuningConstant * mean;
+            }
+        }
+
+        // A distance can overflow, or the mean can round to zero before multiplying by the tuning constant.
+        var sum = new ExactProductSum();
+        foreach (var target in targets)
+        {
+            if (target != center)
+            {
+                sum.AddMagnitude(ExactProductSum.Difference(target, center));
+            }
+        }
+
+        sum.Multiply(TuningConstant);
+        return sum.GetSum(targets.Length);
     }
 
     /// <summary>
@@ -105,12 +131,12 @@ public sealed class RegressionLoss
     {
         if (UsesMedian)
         {
-            return Metrics.MeanAbsoluteError(targets, predictions, weights);
+            return CheckScore(Metrics.MeanAbsoluteError(targets, predictions, weights));
         }
 
         if (Threshold is not { } threshold)
         {
-            return Metrics.RootMeanSquaredError(targets, predictions, weights);
+            return CheckScore(Metrics.RootMeanSquaredError(targets, predictions, weights));
         }
 
         if (predictions.Length != targets.Length)
@@ -125,36 +151,67 @@ public sealed class RegressionLoss
         }
 
         RowWeights.Check(weights, targets.Length);
-        var scaled = RowWeights.Scale(weights);
-
-        // The sum of the losses can overflow although their mean fits. Each scaled weight is below 1, so dividing it by a
-        // power of two above the number of rows keeps the sum in range. Do that only for such a sum, because it can round
-        // the smallest losses to zero.
-        foreach (var share in (ReadOnlySpan<double>)[1, Math.ScaleB(1, -1 - Math.ILogB(targets.Length))])
+        var (sum, total) = (0.0, 0.0);
+        for (var i = 0; i < targets.Length; i++)
         {
-            var (sum, total) = (0.0, 0.0);
-            for (var i = 0; i < targets.Length; i++)
+            var weight = weights[i];
+            total += weight;
+            if (weight == 0 || targets[i] == predictions[i])
             {
-                if (scaled[i] == 0)
-                {
-                    // The loss can be infinite, and 0 times infinity is NaN.
-                    continue;
-                }
-
-                var weight = scaled[i] * share;
-                var error = Math.Abs(targets[i] - predictions[i]);
-                sum += weight * (error <= threshold ? 0.5 * error * error : threshold * (error - (0.5 * threshold)));
-                total += weight;
+                continue;
             }
 
-            if (double.IsFinite(sum))
+            var error = Math.Abs(targets[i] - predictions[i]);
+            var loss = error <= threshold ? 0.5 * error * error : threshold * (error - (0.5 * threshold));
+            var term = weight * loss;
+            if (!double.IsNormal(loss) || !double.IsNormal(term))
             {
-                return sum / total;
+                return ExactHuberScore(targets, predictions, weights, threshold);
             }
+
+            sum += term;
         }
 
-        throw new OverflowException("The Huber loss is outside the finite double range.");
+        var score = sum / total;
+        return double.IsFinite(total) && score < double.MaxValue / 2
+            ? score : ExactHuberScore(targets, predictions, weights, threshold);
     }
+
+    // A single loss can overflow, or its share of the weight can round to zero. In either case, round only
+    // after dividing the weighted sum by the total weight.
+    private static double ExactHuberScore(ReadOnlySpan<double> targets, ReadOnlySpan<double> predictions,
+        ReadOnlySpan<double> weights, double threshold)
+    {
+        var sum = new ExactProductSum();
+        for (var i = 0; i < targets.Length; i++)
+        {
+            if (weights[i] == 0 || targets[i] == predictions[i])
+            {
+                continue;
+            }
+
+            var loss = ExactProductSum.Difference(targets[i], predictions[i]);
+            if (Math.Abs(targets[i] - predictions[i]) <= threshold)
+            {
+                loss.Multiply(loss);
+                loss.Multiply(weights[i], -1);
+            }
+            else
+            {
+                loss.Multiply(loss.Sign);
+                loss.AddProduct(-threshold, 1, -1);
+                loss.Multiply(threshold);
+                loss.Multiply(weights[i]);
+            }
+
+            sum.Add(loss);
+        }
+
+        return CheckScore(sum.GetSum(ExactDotProduct.Sum(weights, CancellationToken.None)));
+    }
+
+    private static double CheckScore(double score) => double.IsFinite(score)
+        ? score : throw new OverflowException("The score is outside the finite double range.");
 
     // The mean or median of values with positive weights, or of values that all count once.
     internal double GetCenter(ReadOnlySpan<double> values, ReadOnlySpan<double> weights) => (UsesMedian, weights.IsEmpty) switch

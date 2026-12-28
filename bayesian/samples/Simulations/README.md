@@ -78,8 +78,9 @@ Rows keep the job, options, diagnostics and any failure reason. The report lists
 unavailable checks. They still contribute if their estimates are defined. An empty tutoring cell blocks both fits.
 A missing required result leaves the aggregate unresolved.
 
-Cancel with Ctrl+C to see which jobs stopped and which never started. A warning or incomplete row includes
-the arguments to replay that fit. Keep the original report alongside any follow-up.
+Cancel with Ctrl+C to see which jobs stopped and which never started. The program returns 1 if a job failed or did not
+finish. A warning or incomplete row includes the arguments to replay that fit. Keep the original report alongside any
+follow-up.
 
 ## Replay one fit or try a new stream
 

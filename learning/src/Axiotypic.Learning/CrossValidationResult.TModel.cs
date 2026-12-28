@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The predictions, scores and fitted models from a complete validation run.</summary>
@@ -11,7 +13,7 @@ public sealed class CrossValidationResult<TModel> : CrossValidationResult
         double pooledScore, TModel[] foldModels, MetricScores[]? metrics = null, FoldTiming[]? timings = null)
         : base(seed, assignments, predictions, foldScores, pooledScore, metrics, timings)
     {
-        FoldModels = Array.AsReadOnly(foldModels);
+        FoldModels = ImmutableCollectionsMarshal.AsImmutableArray(foldModels);
     }
 
     /// <summary>Gets the models used for prediction, in the same order as <see cref="CrossValidationResult.FoldScores"/>.</summary>

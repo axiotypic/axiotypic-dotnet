@@ -337,15 +337,26 @@ public sealed class NutsSamplerTests
         var token = TestContext.Current.CancellationToken;
         var target = Target();
         var options = new NutsOptions(9) { Chains = 1 };
-        foreach (var invalid in new[] { options with { Chains = 0 }, options with { Draws = -1 },
-            options with { Warmup = 0 }, options with { TargetAcceptance = 1 }, options with { MaxDepth = 0 },
-            options with { MaxDegreeOfParallelism = 0 }, options with { InitialStepSize = double.NaN },
-            options with { MaxEnergyIncrease = double.PositiveInfinity } })
+        foreach (var (name, invalid) in new[]
         {
-            Assert.Throws<ArgumentOutOfRangeException>(() => NutsSampler.Sample(target, invalid, cancellationToken: token));
+            (nameof(NutsOptions.Chains), options with { Chains = 0 }),
+            (nameof(NutsOptions.Draws), options with { Draws = -1 }),
+            (nameof(NutsOptions.Draws), options with { Draws = int.MaxValue }),
+            (nameof(NutsOptions.Warmup), options with { Warmup = 0 }),
+            (nameof(NutsOptions.TargetAcceptance), options with { TargetAcceptance = 1 }),
+            (nameof(NutsOptions.TargetAcceptance), options with { TargetAcceptance = double.NaN }),
+            (nameof(NutsOptions.MaxDepth), options with { MaxDepth = 0 }),
+            (nameof(NutsOptions.MaxDepth), options with { MaxDepth = 31 }),
+            (nameof(NutsOptions.MaxDegreeOfParallelism), options with { MaxDegreeOfParallelism = 0 }),
+            (nameof(NutsOptions.InitialStepSize), options with { InitialStepSize = double.NaN }),
+            (nameof(NutsOptions.MaxEnergyIncrease), options with { MaxEnergyIncrease = double.PositiveInfinity }),
+        })
+        {
+            // The error names the option, and not a parameter of the class that uses it.
+            Assert.Throws<ArgumentOutOfRangeException>($"options.{name}",
+                () => NutsSampler.Sample(target, invalid, cancellationToken: token));
         }
 
-        // The trajectory rejects these settings, so its message must make sense to a caller who set an option.
         var step = Assert.Throws<ArgumentOutOfRangeException>(() =>
             NutsSampler.Sample(target, options with { InitialStepSize = 0 }, cancellationToken: token));
         Assert.StartsWith("The step size must be positive and finite.", step.Message, StringComparison.Ordinal);
@@ -358,6 +369,64 @@ public sealed class NutsSamplerTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         stop.Cancel();
         Assert.Throws<OperationCanceledException>(() => NutsSampler.Sample(target, options, cancellationToken: stop.Token));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryStartIsCheckedBeforeTheFirstEvaluationAndNamesItsChain(bool recorded)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var target = new RecordingTarget(new DelegateTarget(gradient =>
+        {
+            gradient[0] = 0;
+            return 0;
+        }), limit: 100);
+        var options = new NutsOptions(9) { Chains = 2, MaxDegreeOfParallelism = 1 };
+        foreach (var second in new double[]?[] { null, [], [1, 2], [double.NaN] })
+        {
+            IReadOnlyList<double[]> starts = [[0], second!];
+            var error = Assert.Throws<ArgumentException>("initialPositions", () => recorded
+                ? NutsSampler.SampleRecorded(target, options, starts, token).Sample
+                : NutsSampler.Sample(target, options, starts, token));
+            Assert.StartsWith("Chain 1 needs a finite starting value", error.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Empty(target.Positions);
+    }
+
+    [Fact]
+    public void ARejectedStartNamesItsChain()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        model.AddLogDensity(Functions.Log(x) - 0.5 * x * x);
+        var target = model.Compile();
+        var options = new NutsOptions(9) { Chains = 2 };
+        var error = Assert.Throws<ArgumentException>("initialPositions",
+            () => NutsSampler.Sample(target, options, [[1], [-1]], token));
+        Assert.StartsWith("Chain 1 cannot start at the supplied position.", error.Message, StringComparison.Ordinal);
+        var recorded = NutsSampler.SampleRecorded(target, options, [[1], [-1]], token);
+        Assert.Equal(error.Message, recorded.Failure?.Message);
+    }
+
+    // The first call checks a start and the last one is in a chain. The caller has canceled nothing.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(20)]
+    public void ATargetThatCancelsItsOwnWorkFailsTheRun(int at)
+    {
+        var calls = 0;
+        var target = new DelegateTarget(gradient =>
+        {
+            gradient[0] = 0;
+            return ++calls == at ? throw new OperationCanceledException("The target stopped.") : 0;
+        });
+        var run = NutsSampler.SampleRecorded(target, new NutsOptions(9) { Chains = 1 },
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.False(run.Succeeded);
+        Assert.Contains("The target stopped.", run.Failure!.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

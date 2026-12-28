@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The results for one named measure on one plan or selection procedure.</summary>
@@ -9,10 +11,10 @@ public sealed class MetricScores
     internal MetricScores(ValidationScore score, ScoreValue[] folds, ScoreValue pooled, ScoreValue[] training)
     {
         Score = score;
-        FoldScores = Array.AsReadOnly(folds);
+        FoldScores = ImmutableCollectionsMarshal.AsImmutableArray(folds);
         PooledScore = pooled;
         MeanFoldScore = CrossValidationResult.Mean(Array.ConvertAll(folds, fold => fold.Value));
-        TrainingScores = Array.AsReadOnly(training);
+        TrainingScores = ImmutableCollectionsMarshal.AsImmutableArray(training);
     }
 
     /// <summary>Gets the measure and its comparison rule.</summary>

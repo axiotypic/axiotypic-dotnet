@@ -9,7 +9,7 @@ apis:
 ## Definition
 
 A symmetric matrix $A$ is *positive definite* if $x^\top A x > 0$ for every vector $x$ other than zero. A covariance
-matrix is an example, if no variable is a linear combination of the others. Such a matrix has exactly one factorization
+matrix is an example if the centered variables are linearly independent. Such a matrix has exactly one factorization
 
 $$ A = L L^\top , $$ {#eq-cholesky-factors}
 
@@ -65,29 +65,31 @@ ratio is the fraction of the variance of variable $i$ that the variables already
 This is the same as complete pivoting after every variable is divided by its standard deviation. That division makes
 each diagonal entry 1, and turns $s_i$ into $s_i / a_{ii}$.
 
-From order 72, the code works on 48 columns at a time. It updates the diagonal after each column, because the next pivot
-depends on it, and the rest of the matrix after each block. This is Algorithm 5.1 of @lucas2004 with another rule for
-the pivot. The blocks do not change the pivots or the factor.
+From order 72 on processors with vector instructions, the first block takes 48 to 71 columns and the rest take 48 or
+fewer. The code updates the diagonal after each column, because the next pivot depends on it, and the rest of the
+matrix after each block. This is Algorithm 5.1 of @lucas2004 with another rule for the pivot. The blocks do not change
+the pivots or the factor.
 
 ### Solving, determinant and inverse
 
 The code solves $L y = b$ and then $L^\top x = y$ [@higham2009, section "Computation"], in the way that
-[the page on LU](lu.qmd) describes. Two other methods follow from the definition and need no source:
+[the page on LU](lu.qmd#solving) describes. If an intermediate overflows or underflows, both solves can use a separate
+power of two for each entry.
 
 - `LogDeterminant` returns $\log \det A = 2 \sum_i \log l_{ii}$. It sums the logarithms, because the product of the
   diagonal entries can be too large or too small for a `double`.
 - `GetInverse` solves for the columns of the identity matrix, 32 at a time. It calculates one triangle and copies it to
   the other.
 
-`SolveScaled` returns the solution with a separate power of two for each entry, so that an entry outside the range of a
-`double` can still take part in a dot product. This changes only how the numbers are stored, so it needs no source.
+`Solve` and `SolveMany` return entries as `double` values. `SolveScaled` keeps the powers of two so that an entry
+outside that range can still take part in a dot product.
 
 ## Departures
 
 | Difference | Reason |
 | --- | --- |
 | The pivot has the largest $s_i / a_{ii}$ and not the largest $s_i$. | The choice does not depend on the units of the variables. |
-| `CreatePivoted` throws if no ratio exceeds `relativeTolerance`, which the caller chooses. @lucas2004 [equation 3.5] compares $s_i$ with $n u$ times the largest diagonal entry, stops there and reports a rank. | Not recorded in the source code. |
+| `CreatePivoted` throws if no ratio exceeds `relativeTolerance`, which the caller chooses. @lucas2004 [equation 3.5] compares $s_i$ with $n u$ times the largest diagonal entry, stops there and reports a rank. | The solver requires a full factor with positive pivots. The tolerance lets callers reject nearly dependent variables. |
 | If a diagonal entry is below $10^{-302}$, the code multiplies its row and column by a power of two, and divides the row of $L$ at the end. | Products below about $2 \times 10^{-308}$ have fewer correct digits, which can change the sign of a pivot. |
 | By default the code reads both triangles, and rejects a matrix whose triangles differ at all. Both sources read one triangle. | It finds mistakes, such as the wrong matrix. A caller can name one triangle to read instead. |
 

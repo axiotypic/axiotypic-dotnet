@@ -6,7 +6,7 @@ either direction. For a definite integral of a known function, see [numerical in
 
 ## Choose a method
 
-| `OdeMethod` | Step and solution order | Dense polynomial | Derivative calls per attempt |
+| `OdeMethod` | Step and solution order | Dense polynomial | Derivative calls per complete attempt |
 | --- | --- | --- | ---: |
 | `Euler` | Fixed, first | Linear | 1 |
 | `Midpoint` | Fixed, second | Quadratic | 2 |
@@ -15,8 +15,8 @@ either direction. For a definite integral of a known function, see [numerical in
 | `RK45` (default) | Adaptive, Dormand–Prince 5(4) | Quartic | 6 |
 
 Start with RK45 for a smooth problem. RK23 costs less per step but usually needs more steps for tight tolerances. The
-adaptive methods also call the derivative once at the start and once more to choose an automatic initial step. They
-reuse the final derivative of an accepted step and keep the starting derivative when retrying a rejected step.
+adaptive methods also call the derivative at the start and at most once more to choose an automatic initial step.
+They reuse the final derivative of an accepted step and keep the starting derivative when retrying a rejected step.
 
 For a fixed grid set `InitialStep` to a positive magnitude or supply a finite `MaxStep`. The last step can be shorter to
 reach the requested time exactly. Halve the step and compare solutions to check accuracy. Fixed methods have no embedded
@@ -42,8 +42,8 @@ double[] values = new double[3];
 solution.Evaluate([10, 0, 3], values);
 ```
 
-The time arguments are the initial time, followed by the initial value and the target time. To integrate backwards
-supply a target earlier than the initial time. A zero-length interval requires no derivative evaluations.
+Pass the initial time, initial value and target time in that order. To integrate backward, supply a target earlier than
+the initial time. A zero-length interval requires no derivative evaluations.
 
 ## Systems and events
 
@@ -89,7 +89,8 @@ Use continuous event functions. The solver checks the endpoints of each accepted
 dense polynomial using [Brent's method](Optimization.md#scalar-searches). This calls the event function without
 repeating derivative evaluations. A step can capture at most one crossing per function. Several crossings inside one
 step or an interior zero without a sign change can go undetected. Limit `MaxStep` to separate crossings. Event accuracy
-depends on the interpolated solution.
+depends on the interpolated solution. The solver checks the full trial endpoint and can evaluate events beyond the
+first terminal time in that step. A non-finite event value anywhere in the search discards the step and its crossings.
 
 ## Error control and stopping
 
@@ -103,15 +104,15 @@ when the root mean square of the scaled errors is at most one. The higher-order 
 | `AbsoluteTolerance` | 1e-9 | Absolute tolerance in state units |
 | `AbsoluteTolerances` | Empty | One absolute tolerance per component, overriding the scalar setting |
 | `InitialStep` | 0 | Automatic for adaptive methods, otherwise use `MaxStep` |
-| `MinStep` | 0 | Lower bound except for the last step to the target |
+| `MinStep` | 0 | Lower bound except when reaching the target or a terminal event |
 | `MaxStep` | Infinity | Upper bound on the proposed step magnitude |
 | `MaxSteps` | 100,000 | Total attempts including rejected steps |
-| `MaxEvaluations` | 1,000,000 | Total derivative calls, including initialization |
+| `MaxEvaluations` | 1,000,000 | Total derivative calls, including initialization but excluding events |
 | `DenseOutput` | True | Retain accepted step times and interpolation data |
 
 The bounds apply to the difference between successive representable times. For example, near 1e16 the spacing is 2. A
 requested step of 3 can round to 2 or 4. If neither fits the bounds, the solver returns `StepSizeUnderflow` at the last
-accepted time. The final step can be shorter than `MinStep` to reach the target.
+accepted time. The final step can be shorter than `MinStep` to reach the target or stop at a terminal event.
 
 Fixed steps end on a grid anchored at the initial time. To keep rounding from shifting the grid, the solver allows a
 step to fall outside the bounds by about one part in a billion of the step size. It also allows one spacing of doubles
@@ -129,12 +130,13 @@ state during event location. `EventLocationFailed` indicates that root refinemen
 
 A trial stage can leave the domain of an equation, such as one with a square root or logarithm, while the solution
 stays inside. An adaptive method rejects that trial and shortens the step. It stops with `NonFiniteDerivative` if the
-derivative at the initial point or the last permitted trial fails, or if trials keep failing while the time hardly
-advances. That happens when the solution itself reaches the end of the domain. A solution that only touches the end can
-occasionally stop there too. A fixed-step method cannot shorten a step, so it stops at the first failure.
+initial derivative is non-finite, a failed trial cannot be shortened further, or trials keep failing while time hardly
+advances. This can happen when the solution reaches or just touches the edge of the domain. A work limit can stop
+retries earlier. Fixed-step methods stop at the first failure.
 
-The result retains the last accepted time and state. Invalid inputs throw
-before solving and exceptions from user callbacks propagate.
+The result retains the last accepted time and state. The solver copies the initial state, per-component tolerances and
+event list before calling any derivative or event function. Invalid inputs throw before those calls. Exceptions from
+callbacks propagate to the caller.
 
 ## Stiff problems
 
@@ -160,7 +162,7 @@ OdeFunction reactions = (t, y, dy) =>
 };
 var tight = new OdeOptions { RelativeTolerance = 1e-8, AbsoluteTolerance = 1e-11 };
 var usual = Ode.Solve(reactions, 0, [1, 0, 0], 40);          // about 40,500 attempted steps
-var tighter = Ode.Solve(reactions, 0, [1, 0, 0], 40, tight); // about 40,300, so the problem is stiff
+var tighter = Ode.Solve(reactions, 0, [1, 0, 0], 40, tight); // about 40,300, consistent with stiffness
 var ratio = (double)(tighter.AcceptedSteps + tighter.RejectedSteps) / (usual.AcceptedSteps + usual.RejectedSteps);
 ```
 

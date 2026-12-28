@@ -12,6 +12,8 @@ namespace Axiotypic.Plot;
 /// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
 /// a position and two bounds per complete row. An empirical distribution has one row per distinct observation.
 /// A Q–Q plot has one row per observation at probability (i + 0.5) / n, with zero-based rank i and included count n.
+/// Grouped bars keep the category and height of each complete pair. Counts retain their category and count columns.
+/// Stacked bars and counts add start and end. Use ExactValues to read these cumulative positions without rounding.
 /// A step line keeps x and y for each complete observation. Its corners add no rows.
 /// A residual plot keeps the fitted value and signed residual of each complete pair, in input order.
 /// An area has x, y and the baseline for each complete row.

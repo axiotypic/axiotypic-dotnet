@@ -42,12 +42,16 @@ public abstract class TableAxis
 
     internal abstract bool SameKeys(TableAxis other);
 
+    internal abstract int IndexOfKey(object key);
+
     internal abstract int[] Encode(FrameColumnIndex frame, int stride, int[] cells);
 
     private sealed class Ordered<T>(string name, T[] levels, string? label) : TableAxis(name, label, levels.Length)
         where T : notnull, IEquatable<T>
     {
         internal CategoryLookup<T> Lookup { get; } = DesignMatrixBuilder.Lookup<T>(name, levels, null, null);
+
+        internal override int IndexOfKey(object key) => key is T value ? Lookup.IndexOf(value) : -1;
 
         internal override bool SameKeys(TableAxis other) =>
             other is Ordered<T> typed && (this == other || Lookup.Keys.SequenceEqual(typed.Lookup.Keys));

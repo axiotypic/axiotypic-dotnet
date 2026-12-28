@@ -34,7 +34,7 @@ public sealed partial class Model
                 throw new ArgumentException($"Mismatched model or block at position {i}.", nameof(varying));
             }
 
-            effects[i] = mapping.Bind(layout, varying[..i]);
+            effects[i] = mapping.Bind(layout, varying[..i], nameof(varying));
         }
 
         RegressionOutcome(name, spec, rows, coefficients, offset, trials, standardDeviation, null, effects, useDrawStream: true);

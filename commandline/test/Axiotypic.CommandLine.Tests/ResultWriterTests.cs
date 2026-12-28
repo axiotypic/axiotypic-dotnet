@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.Content;
+using Spectre.Console;
 
 namespace Axiotypic.CommandLine.Tests;
 
@@ -20,25 +21,18 @@ public sealed class ResultWriterTests : IDisposable
 
     private static ResultWriter<Place[]> EveryFormat => new()
     {
-        Text = static (places, text) =>
-        {
-            foreach (var place in places)
-            {
-                text.WriteLine($"{place.Name} is {place.Distance} km away");
-            }
-        },
-        Table = static places => new Table<Place>(places, new("Name", place => place.Name), new("Distance", place => place.Distance)),
+        Content = static (places, options) => RichContent.Create(
+            TableBlock.Create(options, places, new("Name", place => place.Name), new("Distance", place => place.Distance) { Alignment = CellAlignment.Start })),
         Json = PlaceJson.Default.PlaceArray,
     };
 
     [Theory]
     [InlineData("list", "Name  Distance\n----  --------\nÅbo   1234.5\nRome  7\n")]
-    [InlineData("list --output table", "Name  Distance\n----  --------\nÅbo   1234.5\nRome  7\n")]
-    [InlineData("list --output text", "Åbo is 1234.5 km away\nRome is 7 km away\n")]
+    [InlineData("list --output text", "Name  Distance\n----  --------\nÅbo   1234.5\nRome  7\n")]
     [InlineData("list -o json", """[{"Name":"\u00C5bo","Distance":1234.5,"Seen":"2026-03-04T05:06:07+00:00"},{"Name":"Rome","Distance":7,"Seen":null}]""" + "\n")]
     public async Task The_option_chooses_the_format(string arguments, string expected)
     {
-        Assert.Equal(0, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Table), arguments));
+        Assert.Equal(0, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Text), arguments));
 
         Assert.Equal(expected, _output.ToString());
         Assert.Empty(_error.ToString());
@@ -50,13 +44,13 @@ public sealed class ResultWriterTests : IDisposable
     [InlineData("1")]
     public async Task The_parser_refuses_a_format_that_the_command_does_not_support(string format)
     {
-        var results = new ResultWriter<Place[]> { Text = (_, _) => Assert.Fail("The command ran."), Json = PlaceJson.Default.PlaceArray };
+        var results = new ResultWriter<Place[]> { Json = PlaceJson.Default.PlaceArray };
 
-        Assert.Equal(64, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), $"list --output {format}"));
+        Assert.Equal(64, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Json), $"list --output {format}"));
 
         Assert.Empty(_output.ToString());
         Assert.Equal(
-            ["Argument '" + format + "' not recognized. Must be one of:", "'text'", "'json'"],
+            ["Argument '" + format + "' not recognized. Must be one of:", "'json'"],
             _error.ToString().Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
     }
 
@@ -65,7 +59,7 @@ public sealed class ResultWriterTests : IDisposable
     [InlineData("list --output text --output json")]
     public async Task The_option_takes_one_format(string arguments)
     {
-        Assert.Equal(64, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Table), arguments));
+        Assert.Equal(64, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Text), arguments));
 
         Assert.Empty(_output.ToString());
         Assert.Contains("--output", _error.ToString().TrimEnd(), StringComparison.Ordinal);
@@ -80,9 +74,9 @@ public sealed class ResultWriterTests : IDisposable
         var list = new Command("list") { format };
         list.Validators.Add(result =>
         {
-            if (result.GetValue(format) == OutputFormat.Table)
+            if (result.GetValue(format) == OutputFormat.Markdown)
             {
-                result.AddError("Not a table.");
+                result.AddError("No Markdown.");
             }
         });
         list.SetAction((_, _) => Task.CompletedTask);
@@ -90,20 +84,20 @@ public sealed class ResultWriterTests : IDisposable
 
         Assert.Equal(64, await tool.RunAsync(["list", "-o", "csv"], _output, _error, TestContext.Current.CancellationToken));
         Assert.StartsWith("Argument 'csv' not recognized. Must be one of:", _error.ToString(), StringComparison.Ordinal);
-        Assert.Equal(64, await tool.RunAsync(["list", "-o", "table"], _output, _error, TestContext.Current.CancellationToken));
-        Assert.EndsWith("Not a table.", _error.ToString().TrimEnd(), StringComparison.Ordinal);
+        Assert.Equal(64, await tool.RunAsync(["list", "-o", "markdown"], _output, _error, TestContext.Current.CancellationToken));
+        Assert.EndsWith("No Markdown.", _error.ToString().TrimEnd(), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Help_and_completion_list_only_the_formats_of_the_command()
     {
-        var results = new ResultWriter<Place[]> { Table = EveryFormat.Table, Json = PlaceJson.Default.PlaceArray };
+        var results = new ResultWriter<Place[]> { Json = PlaceJson.Default.PlaceArray };
 
         Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Json), "list --help"));
 
-        Assert.Contains("-o, --output <json|table>  How to write the result. [default: json]", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("-o, --output <json>  How to write the result. [default: json]", _output.ToString(), StringComparison.Ordinal);
         var root = new RootCommand { new Command("list") { results.CreateOption(OutputFormat.Json) } };
-        Assert.Equal(["json", "table"], root.Parse("list --output ").GetCompletions().Select(completion => completion.Label));
+        Assert.Equal(["json"], root.Parse("list --output ").GetCompletions().Select(completion => completion.Label));
     }
 
     [Theory]
@@ -121,38 +115,40 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Contains($"--output <{formats}>", _output.ToString(), StringComparison.Ordinal);
         var root = new RootCommand { new Command("list") { results.CreateOption(OutputFormat.Html) } };
         Assert.Equal(formats, string.Join('|', root.Parse("list --output ").GetCompletions().Select(completion => completion.Label)));
-        Assert.Throws<ArgumentException>(() => results.CreateOption(OutputFormat.Table));
+        Assert.Equal(64, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), "list -o table"));
     }
 
-    [Theory]
-    [InlineData("text", "Two lines\n")]
-    [InlineData("markdown", "## Count\n\n2\n")]
-    public async Task Text_overrides_only_the_plain_text_of_content(string format, string expected)
+    [Fact]
+    public async Task A_command_can_write_consecutive_lines_without_treating_a_name_as_another_line()
     {
-        var results = new ResultWriter<int>
+        var results = new ResultWriter<Place[]>
         {
-            Content = (count, options) => RichContent.Create(new HeadingBlock(2, "Count")).Add(options.GetContent(count)),
-            Text = (_, text) => text.WriteLine($"Two lines"),
+            Content = (places, options) => ResultContent.Lines(places.Select(place => options.Text($"{place.Name} is {place.Distance} km away"))),
         };
-
-        Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), $"list -o {format}", 2));
-        Assert.Equal(expected, _output.ToString());
+        await results.WriteAsync([s_places[0], new("a\nb", 7, null)], OutputFormat.Text, _output, TestContext.Current.CancellationToken);
+        Assert.Equal("Åbo is 1234.5 km away\na\\nb is 7 km away\n", _output.ToString());
+        Assert.Empty(ResultContent.Lines([]).Blocks);
+        Assert.Throws<ArgumentException>("lines", () => ResultContent.Lines([null!]));
     }
 
     [Fact]
     public async Task A_tool_can_give_the_option_another_name()
     {
-        Assert.Equal(0, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Text, "--format", "-f"), "list -f table"));
+        Assert.Equal(0, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Text, "--format", "-f"), "list -f text"));
 
         Assert.StartsWith("Name", _output.ToString(), StringComparison.Ordinal);
-        Assert.Equal(64, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Text, "--format"), "list -o table"));
+        Assert.Equal(64, await RunAsync(EveryFormat, results => results.CreateOption(OutputFormat.Text, "--format"), "list -o text"));
     }
 
     [Fact]
     public async Task A_tool_keeps_its_own_switch_exit_codes_and_JSON()
     {
         // Another shape, another naming policy, characters as they are, and lines: all of it is the tool's own.
-        var results = new ResultWriter<Report> { Text = (report, text) => text.WriteLine($"{report.AllPlaces.Count} places"), Json = ReportJson.Default.Report };
+        var results = new ResultWriter<Report>
+        {
+            Content = (report, options) => options.GetContent(options.Text($"{report.AllPlaces.Count} places")),
+            Json = ReportJson.Default.Report,
+        };
         var json = new Option<bool>("--json");
         var command = new Command("report") { json };
         command.SetAction(async (parsed, cancellationToken) =>
@@ -192,14 +188,14 @@ public sealed class ResultWriterTests : IDisposable
 
     [Theory]
     [InlineData("text")]
-    [InlineData("table")]
+    [InlineData("markdown")]
+    [InlineData("html")]
     [InlineData("json")]
     public async Task A_result_that_fails_part_way_writes_nothing(string format)
     {
         var results = new ResultWriter<Broken[]>
         {
-            Text = (items, text) => Array.ForEach(items, item => text.WriteLine($"{item.Name}")),
-            Table = items => new Table<Broken>(items, new TableColumn<Broken>("Name", item => item.Name)),
+            Content = (items, options) => RichContent.Create(TableBlock.Create(options, items, new ContentColumn<Broken>("Name", item => item.Name))),
             Json = PlaceJson.Default.BrokenArray,
         };
 
@@ -215,10 +211,10 @@ public sealed class ResultWriterTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         var results = new ResultWriter<Place[]>
         {
-            Text = (_, text) =>
+            Content = (_, options) =>
             {
-                text.WriteLine($"one");
                 cancellation.Cancel();
+                return options.GetContent("one");
             },
         };
 
@@ -233,43 +229,40 @@ public sealed class ResultWriterTests : IDisposable
         using var cancellation = new CancellationTokenSource();
         var results = new ResultWriter<Place[]>
         {
-            Table = places =>
+            Content = (places, options) =>
             {
                 cancellation.Cancel();
-                return EveryFormat.Table!(places);
+                return EveryFormat.Content!(places, options);
             },
             TableWriter = (_, _) => Assert.Fail("The writer ran."),
         };
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(s_places, OutputFormat.Table, _output, cancellation.Token));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(s_places, OutputFormat.Text, _output, cancellation.Token));
         Assert.Empty(_output.ToString());
     }
 
     [Fact]
-    public async Task A_cancellation_after_the_tool_has_written_its_own_table_comes_too_late()
+    public async Task Cancellation_in_the_custom_writer_discards_the_buffered_table()
     {
         using var cancellation = new CancellationTokenSource();
         var results = new ResultWriter<Place[]>
         {
-            Table = EveryFormat.Table,
+            Content = EveryFormat.Content,
             TableWriter = (table, output) =>
             {
-                output.WriteLine(table.Rows.Count);
+                output.WriteLine(table.Rows.Length);
                 cancellation.Cancel();
             },
         };
 
-        await results.WriteAsync(s_places, OutputFormat.Table, _output, cancellation.Token);
-
-        Assert.Equal("2\n", _output.ToString());
-        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(s_places, OutputFormat.Table, _output, cancellation.Token));
-        Assert.Equal("2\n", _output.ToString());
+        await Assert.ThrowsAsync<OperationCanceledException>(() => results.WriteAsync(s_places, OutputFormat.Text, _output, cancellation.Token));
+        Assert.Empty(_output.ToString());
     }
 
     [Fact]
     public async Task Text_escapes_directional_marks_in_values()
     {
-        var results = new ResultWriter<string> { Text = (value, text) => text.WriteLine($"{value}") };
+        var results = new ResultWriter<string> { Content = (value, options) => options.GetContent(options.Text(value)) };
 
         await results.WriteAsync("a\u061C\u200E\u200Fb", OutputFormat.Text, _output, TestContext.Current.CancellationToken);
 
@@ -286,15 +279,17 @@ public sealed class ResultWriterTests : IDisposable
     {
         var results = new ResultWriter<double>
         {
-            Text = (value, text) => text.WriteLine($"{value}|{"\u200E-1.5"}|{value,6:F1}"),
-            Table = value => new Table<double>(
-                [value], new("n", item => item) { Alignment = TableAlignment.Right }, new("s", item => "\u200E-1.5"), new("date", item => new DateOnly(2026, 12, 8))),
+            Content = (value, options) => RichContent.Create(
+                new ParagraphBlock(options.Text($"{value}|{"\u200E-1.5"}|{value,6:F1}")),
+                TableBlock.Create(options, [value], new("n", item => item), new("s", item => "\u200E-1.5"),
+                    new("date", item => new DateOnly(2026, 12, 8)) { Format = "d" })),
             Culture = CultureInfo.GetCultureInfo("he-IL"),
         };
 
-        // .NET adds the spaces after this library has made the text.
-        Assert.Equal($"{number}|\\u200E-1.5|{number,6}\n", await EncodeAsync(results, -1.5, OutputFormat.Text, codePage));
-        Assert.EndsWith($"\n{number}  \\u200E-1.5  8.12.2026\n", await EncodeAsync(results, -1.5, OutputFormat.Table, codePage), StringComparison.Ordinal);
+        // Alignment counts the mark in the number before a code page can drop it.
+        var text = await EncodeAsync(results, -1.5, OutputFormat.Text, codePage);
+        Assert.StartsWith($"{number}|\\u200E-1.5| {number}\n", text, StringComparison.Ordinal);
+        Assert.EndsWith($"\n{number}  \\u200E-1.5  8.12.2026\n", text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -302,24 +297,31 @@ public sealed class ResultWriterTests : IDisposable
     {
         var results = new ResultWriter<double>
         {
-            Table = value => new Table<double>([value], new("n", item => item), new("s", item => "\u200E")),
+            Content = (value, options) => RichContent.Create(TableBlock.Create(options, [value], new("n", item => item), new("s", item => "\u200E"))),
             TableWriter = (table, output) => output.Write(string.Join('|', table.Rows[0])),
             Culture = CultureInfo.GetCultureInfo("he-IL"),
         };
 
-        Assert.Equal("\u200E-1.5|\\u200E", await EncodeAsync(results, -1.5, OutputFormat.Table, 65001));
-        Assert.Equal("-1.5|\\u200E", await EncodeAsync(results, -1.5, OutputFormat.Table, 437));
+        Assert.Equal("\u200E-1.5|\\u200E", await EncodeAsync(results, -1.5, OutputFormat.Text, 65001));
+        Assert.Equal("-1.5|\\u200E", await EncodeAsync(results, -1.5, OutputFormat.Text, 437));
     }
 
     [Fact]
-    public async Task Text_escapes_control_characters_in_values_but_not_in_the_text_around_them()
+    public async Task A_code_block_can_indent_escaped_values_with_a_tab()
     {
-        var results = new ResultWriter<string> { Text = (value, text) => text.WriteLine($"\t{value}|{'\a'}|{value.Length:D3}") };
+        var results = new ResultWriter<string>
+        {
+            Content = (value, options) =>
+            {
+                var line = options.Text($"{value}|{'\a'}|{value.Length:D3}");
+                return RichContent.Create(new CodeBlock("\t" + TextContentWriter.Render(line, options)));
+            },
+        };
 
         await results.WriteAsync("red\e[31m\r\n\tC:\\new\u0085\u202Etxt\u2028é", OutputFormat.Text, _output, TestContext.Current.CancellationToken);
 
         Assert.Equal("""red\u001B[31m\r\n\tC:\new\u0085\u202Etxt\u2028é|\u0007|024""", _output.ToString().Trim());
-        Assert.StartsWith("\t", _output.ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("    \t", _output.ToString(), StringComparison.Ordinal);
     }
 
     // The code pages of a Windows console, such as the first four, write an arrow or a note as a control character.
@@ -333,21 +335,21 @@ public sealed class ResultWriterTests : IDisposable
     public async Task No_character_of_a_value_becomes_a_control_character_in_the_encoding_of_the_output(int codePage)
     {
         var value = string.Concat(Enumerable.Range(0, 0x10000).Select(number => (char)number).Where(character => !char.IsSurrogate(character))) + "🏛";
-        var results = new ResultWriter<string>
+        var results = new ResultWriter<string> { Content = (item, options) => options.GetContent(options.Text(item)) };
+        var tables = new ResultWriter<string>
         {
-            Text = (item, text) => text.WriteLine($"{item}"),
-            Table = item => new Table<string>([item], new TableColumn<string>(item, cell => cell)) { Title = item, Notes = [item], EmptyMessage = item },
+            Content = (item, _) => RichContent.Create(new TableBlock([new(item)], [[item]]) { Title = item, Notes = [item], EmptyText = item }),
         };
         var own = new ResultWriter<string>
         {
-            Table = results.Table,
-            TableWriter = (table, output) => output.Write($"{table.Title}{table.EmptyMessage}{table.Notes[0]}{table.Columns[0].Heading}{table.Rows[0][0]}"),
+            Content = tables.Content,
+            TableWriter = (table, output) => output.Write($"{table.Title}{table.EmptyText}{table.Notes[0]}{table.Columns[0].Text}{table.Rows[0][0]}"),
         };
 
         // A table has a title, a heading, dashes, a row, a note and two empty lines.
-        foreach (var (writer, format, lines) in new[] { (results, OutputFormat.Text, 1), (results, OutputFormat.Table, 7), (own, OutputFormat.Table, 0) })
+        foreach (var (writer, lines) in new[] { (results, 1), (tables, 7), (own, 0) })
         {
-            var text = await EncodeAsync(writer, value, format, codePage);
+            var text = await EncodeAsync(writer, value, OutputFormat.Text, codePage);
             Assert.Equal(Enumerable.Repeat('\n', lines), text.Where(char.IsControl));
         }
 
@@ -360,7 +362,7 @@ public sealed class ResultWriterTests : IDisposable
     [Fact]
     public async Task A_character_that_would_become_a_control_character_is_shown_as_an_escape_and_others_as_the_encoding_has_them()
     {
-        var results = new ResultWriter<string> { Text = (value, text) => text.WriteLine($"Name: {value}") };
+        var results = new ResultWriter<string> { Content = (value, options) => options.GetContent(options.Text($"Name: {value}")) };
 
         Assert.Equal("Name: \\u2190[31mé\\u266A Ω ??\n", await EncodeAsync(results, "←[31mé♪ Ω 東京", OutputFormat.Text, 437));
         Assert.Equal("Name: ←[31mé♪ Ω 東京\n", await EncodeAsync(results, "←[31mé♪ Ω 東京", OutputFormat.Text, 65001));
@@ -369,22 +371,19 @@ public sealed class ResultWriterTests : IDisposable
     [Fact]
     public async Task Numbers_and_dates_use_the_invariant_culture_unless_the_tool_chooses_another()
     {
-        var invariant = new ResultWriter<Place[]> { Text = Write, Table = Make };
-        var german = new ResultWriter<Place[]> { Text = Write, Table = Make, Culture = CultureInfo.GetCultureInfo("de-DE") };
+        var invariant = new ResultWriter<Place[]> { Content = Describe };
+        var german = new ResultWriter<Place[]> { Content = Describe, Culture = CultureInfo.GetCultureInfo("de-DE") };
         var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
         try
         {
             foreach (var (results, number, date) in new[] { (invariant, "1,234.5", "03/04/2026"), (german, "1.234,5", "04.03.2026") })
             {
-                foreach (var format in new[] { OutputFormat.Text, OutputFormat.Table })
-                {
-                    await results.WriteAsync(s_places, format, _output, TestContext.Current.CancellationToken);
-                    Assert.Contains($"\n{number} ", _output.ToString(), StringComparison.Ordinal);
-                    Assert.Contains($" {date}\n", _output.ToString(), StringComparison.Ordinal);
-                    Assert.Contains($"Farthest: {number}\n", _output.ToString(), StringComparison.Ordinal);
-                    _ = _output.GetStringBuilder().Clear();
-                }
+                await results.WriteAsync(s_places, OutputFormat.Text, _output, TestContext.Current.CancellationToken);
+                var text = _output.ToString();
+                Assert.StartsWith($"Farthest: {number}\n{number}  {date}\n\n", text, StringComparison.Ordinal);
+                Assert.Contains($"\n{number}  {date}\n", text, StringComparison.Ordinal);
+                _ = _output.GetStringBuilder().Clear();
             }
 
             Assert.Equal("fr-FR", CultureInfo.CurrentCulture.Name);
@@ -394,21 +393,17 @@ public sealed class ResultWriterTests : IDisposable
             CultureInfo.CurrentCulture = previous;
         }
 
-        static void Write(Place[] places, LineWriter text)
+        static RichContent Describe(Place[] places, ContentOptions options)
         {
             // C# formats the inner string by itself, in the current culture.
             var farthest = $"{places[0].Distance:N1}";
-            text.WriteLine($"Farthest: {farthest}");
-            text.WriteLine($"{places[0].Distance:N1}  {places[0].Seen:d}");
+            return ResultContent.Lines([
+                options.Text($"Farthest: {farthest}"),
+                options.Text($"{places[0].Distance:N1}  {places[0].Seen:d}"),
+            ]).Add(TableBlock.Create(options, places,
+                new("Distance", place => place.Distance) { Format = "N1" },
+                new("Seen", place => place.Seen) { Format = "d" }));
         }
-
-        static Table<Place> Make(Place[] places) => new(
-            places,
-            new("Distance", place => place.Distance) { Format = "N1" },
-            new("Seen", place => place.Seen) { Format = "d" })
-        {
-            Title = $"Farthest: {places[0].Distance:N1}",
-        };
     }
 
     [Fact]
@@ -416,14 +411,15 @@ public sealed class ResultWriterTests : IDisposable
     {
         var results = new ResultWriter<Place[]>
         {
-            Table = places => new Table<Place>(places, new("Name\t", place => place.Name), new("Distance", place => place.Distance) { Alignment = TableAlignment.Right })
+            Content = (places, options) => RichContent.Create(new TableBlock(
+                TableBlock.Create(options, places, new("Name\t", place => place.Name), new("Distance", place => place.Distance)))
             {
                 Title = "Places\a",
-            },
+            }),
             TableWriter = (table, output) =>
             {
                 output.WriteLine($"# {table.Title}");
-                output.WriteLine(string.Join('|', table.Columns.Select(column => $"{column.Heading}:{column.Alignment}")));
+                output.WriteLine(string.Join('|', table.Columns.Select(column => $"{column.Text}:{column.Alignment}")));
                 foreach (var row in table.Rows)
                 {
                     output.WriteLine(string.Join('|', row));
@@ -431,19 +427,66 @@ public sealed class ResultWriterTests : IDisposable
             },
         };
 
-        await results.WriteAsync([new("a\nb", 1.5, null)], OutputFormat.Table, _output, TestContext.Current.CancellationToken);
+        await results.WriteAsync([new("a\nb", 1.5, null)], OutputFormat.Text, _output, TestContext.Current.CancellationToken);
 
-        Assert.Equal("# Places\\u0007\nName\\t:Left|Distance:Right\na\\nb|1.5\n", _output.ToString());
+        Assert.Equal("# Places\\u0007\nName\\t:Start|Distance:End\na\\nb|1.5\n", _output.ToString());
     }
 
+    [Fact]
+    public async Task A_tool_can_write_each_text_table_with_Spectre_Console()
+    {
+        var results = new ResultWriter<string>
+        {
+            Content = (value, _) =>
+            {
+                var table = new TableBlock([new("Place")], [[value]]);
+                return RichContent.Create(new ParagraphBlock("Before"), table, new RawBlock("text/html", "<hr>", RichContent.Create(table)), new ParagraphBlock("After"));
+            },
+            TableWriter = DrawTable,
+        };
+        Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), "list", "[red]a\nb"));
+        var text = _output.ToString().ReplaceLineEndings("\n");
+        Assert.StartsWith("Before\n\n", text, StringComparison.Ordinal);
+        Assert.Equal(3, text.Split(@"[red]a\nb", StringSplitOptions.None).Length);
+        Assert.EndsWith("\n\nAfter\n", text, StringComparison.Ordinal);
+        _ = _output.GetStringBuilder().Clear();
+        Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), "list -o markdown", "Rome"));
+        Assert.Contains("| Rome |", _output.ToString(), StringComparison.Ordinal);
+        _ = _output.GetStringBuilder().Clear();
+        Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), "list -o html", "Rome"));
+        Assert.Contains("<td>Rome</td>", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("<hr>", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    private static void DrawTable(TableBlock table, TextWriter output)
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Out = new AnsiConsoleOutput(output),
+            Ansi = AnsiSupport.No,
+            ColorSystem = ColorSystemSupport.NoColors,
+        });
+        var view = new Table();
+        foreach (var column in table.Columns)
+        {
+            view.AddColumn(new TableColumn(new Spectre.Console.Text(column.Text.ToString())));
+        }
+
+        foreach (var row in table.Rows)
+        {
+            view.AddRow(row.Select(cell => new Spectre.Console.Text(cell.ToString())));
+        }
+
+        console.Write(view);
+    }
     [Fact]
     public async Task A_format_that_is_not_set_cannot_be_the_default_or_be_written()
     {
         var results = new ResultWriter<Place[]> { Json = PlaceJson.Default.PlaceArray };
 
         Assert.Equal("defaultFormat", Assert.Throws<ArgumentException>(() => results.CreateOption(OutputFormat.Text)).ParamName);
-        var problem = await Assert.ThrowsAsync<ArgumentException>(() => results.WriteAsync([], OutputFormat.Table, _output, TestContext.Current.CancellationToken));
-        Assert.StartsWith("This result cannot be written as table.", problem.Message, StringComparison.Ordinal);
+        var problem = await Assert.ThrowsAsync<ArgumentException>(() => results.WriteAsync([], OutputFormat.Html, _output, TestContext.Current.CancellationToken));
+        Assert.StartsWith("This result cannot be written as html.", problem.Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ResultWriter<int> { TableWidth = 0 });
     }
 

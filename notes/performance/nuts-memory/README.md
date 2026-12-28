@@ -1,9 +1,12 @@
 # Speed and memory in four-chain NUTS fits
 
+**Outcome.** The sampler keeps up to 16 states within 16 MiB per chain and reuses them across transitions. The
+experiment below led to that change. Its tables compare revision `6774d256`, which they label "current", with a
+prototype. That revision is not the sampler in the repository today.
+
 The [16-state comparison](Allowance.md) measures the implementation against a 1 MiB limit per chain before and
 after the [integrator ownership fix](Allowance.md#integrator-ownership). Earlier experiments
-[varied the limit](Limits.md) and [compared 1 MiB with the original sampler](Bounded.md). The experiment below
-compares the sampler at `6774d256` (labeled "current" in the tables) with an earlier prototype.
+[varied the limit](Limits.md) and [compared 1 MiB with the original sampler](Bounded.md).
 
 To [repeat the comparison on a second machine](Allowance.md#replicate-on-another-machine), use
 [`Replicate.cs`](Replicate.cs). It builds the four variants, runs the trials and compares them with the original data.
@@ -49,12 +52,11 @@ changing the sampler.
 
 ## Checks on the draws
 
-The [diagnostics](../../../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) help
-separate faster computation from a loss of precision. R-hat compares variation within and between chains. Effective
-sample size (ESS) estimates how many independent draws would give similar precision near the center (bulk) or the
-ends (tails) of the distribution. For the 256-coordinate model, the current sampler delivered a median of 2,443
-effective samples per second with one worker and 6,396 with four. These rates use the smallest bulk ESS over all
-coordinates divided by the median fit time for that seed, including warm-up.
+The [diagnostics](../../../bayesian/Convergence.md) help separate faster computation from a loss of precision. R-hat
+compares variation within and between chains. Effective sample size (ESS) estimates how many independent draws would
+give similar precision near the center (bulk) or the ends (tails) of the distribution. For the 256-coordinate model, the
+current sampler delivered a median of 2,443 effective samples per second with one worker and 6,396 with four. These
+rates use the smallest bulk ESS over all coordinates divided by the median fit time for that seed, including warm-up.
 
 For each model and seed, all four configurations gave identical checksums for the draws, tuning and diagnostics.
 Across the 12 distinct fits, the largest rank-normalized split R-hat was 1.0088, the lowest bulk ESS was 866 and
@@ -115,17 +117,16 @@ this model. It does not implement arbitrary parameter transforms or named output
 
 A [leapfrog state](../../../bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogState.cs) holds the current and trial
 position, momentum and gradient. The two buffers together hold six doubles per coordinate, or 48P bytes per state.
-The [current sampler](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs) already recycles states
-inside a transition as it joins branches of the trajectory. It starts a new stack on the next transition.
+The sampler at `6774d256` recycled states inside a transition as it joined branches of the trajectory. It started a new
+stack on the next transition.
 
 The [experimental patch](reuse.patch) keeps those spare states for one chain. It copies the last selected position and
 gradient into a fresh state with new momentum before it reuses any buffers. Each change of mass matrix starts a new
 pool, as does the end of warm-up. Direct callers of `NutsTrajectory.Transition` still get independent states.
 
 This keeps enough buffers for the largest tree seen so far in a given window, even if the next few trees are small.
-It also takes work to refill the stack. At 256 coordinates each extra state holds 12 KiB of doubles. Before adopting
-this change, test deeper trees and cases where one state is large enough to put pressure on memory. A cap on the
-number of bytes each chain keeps would limit that cost.
+It also takes work to refill the stack. At 256 coordinates each extra state holds 12 KiB of doubles. The cap of 16
+states and 16 MiB per chain limits that cost.
 
 ## How to repeat the comparison
 

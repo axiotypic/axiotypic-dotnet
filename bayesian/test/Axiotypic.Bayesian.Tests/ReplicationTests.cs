@@ -180,10 +180,7 @@ public sealed class ReplicationTests(ITestOutputHelper output)
         Assert.NotEqual(random["theta"].Draws(), supplied["theta"].Draws());
         foreach (var fit in new[] { random, supplied })
         {
-            using var stream = new MemoryStream();
-            fit.Save(stream);
-            stream.Position = 0;
-            var loaded = ParameterDraws.Load<Posterior>(stream);
+            var loaded = SavedPosteriorFiles.Reload(fit);
             Assert.Equal(OriginalSeed, loaded.Seed);
             Assert.Equal(fit["theta"].Draws(), loaded["theta"].Draws());
             Assert.Equal(fit.Statistics(0).ToArray(), loaded.Statistics(0).ToArray());

@@ -25,10 +25,10 @@ internal static partial class NormalFunctions
     private const double NearTailEnd = 4.0;
 
     /// <summary>
-    /// Gets the probability that a standard normal value is greater than <paramref name="y"/>, which is not negative,
-    /// plus a <paramref name="remainder"/> too small to change it.
+    /// Gets the upper tail at a nonnegative <paramref name="y"/> plus a <paramref name="remainder"/> too small
+    /// to change it. A weight of two combines both tails before either can round to zero.
     /// </summary>
-    public static double Tail(double y, double remainder = 0.0)
+    public static double Tail(double y, double remainder = 0.0, double weight = 1.0)
     {
         // The smallest subnormal number is about exp(-38.6² / 2).
         if (y > 40.0)
@@ -37,7 +37,12 @@ internal static partial class NormalFunctions
         }
 
         var (exponent, correction) = HalfSquare(y);
-        return Math.Exp(exponent) * correction * (ScaledTail(y) - (remainder / SqrtTwoPi));
+        var scaled = weight * (ScaledTail(y) - (remainder / SqrtTwoPi));
+
+        // Below about -708 the exponential itself loses digits. Round only once, after applying the weight.
+        return exponent < -700.0
+            ? GammaFunctions.ScaledExp(exponent, correction * scaled, 1.0)
+            : Math.Exp(exponent) * correction * scaled;
     }
 
     /// <summary>
@@ -49,9 +54,9 @@ internal static partial class NormalFunctions
     }
 
     /// <summary>
-    /// Gets <c>exp(-y² / 2) / √(2π)</c> over a scale, which can be small enough to bring a result back into range.
+    /// Gets <c>weight exp(-y² / 2) / (scale √(2π))</c>. The scale can bring the result back into range.
     /// </summary>
-    public static double Density(double y, double scale)
+    public static double Density(double y, double scale, double weight = 1.0)
     {
         // Beyond this even the smallest scale leaves nothing.
         if (Math.Abs(y) > 60.0)
@@ -60,7 +65,7 @@ internal static partial class NormalFunctions
         }
 
         var (exponent, correction) = HalfSquare(y);
-        return GammaFunctions.ScaledExp(exponent, correction / SqrtTwoPi, scale);
+        return GammaFunctions.ScaledExp(exponent, weight * correction / SqrtTwoPi, scale);
     }
 
     /// <summary>
@@ -121,7 +126,7 @@ internal static partial class NormalFunctions
     {
         if (y > 0.7)
         {
-            var beyond = 2.0 * Tail(y) * whole;
+            var beyond = Tail(y, weight: 2.0 * whole);
             return (whole - beyond, beyond);
         }
 

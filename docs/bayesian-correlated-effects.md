@@ -1,8 +1,8 @@
 # Correlated varying intercepts and slopes
 
-**Available from source.** The [core graph and formula API](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
-work in C# and F#. The [F# computation expression](bayesian-fsharp-api.md) is available from source.
-Draws can be [saved and reloaded](../bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws).
+The [core graph and formula API](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models) work in C# and
+F#. F# also has a [computation expression](bayesian-fsharp-api.md). Draws can be
+[saved and reloaded](../bayesian/Saved-draws.md).
 
 Use the [hierarchical formula](hierarchical-formulas.md#one-line-per-school) to declare a pair of coefficients that
 vary together. Give `GaussianGroupPrior.Correlated` two standard-deviation priors and one prior for their correlation

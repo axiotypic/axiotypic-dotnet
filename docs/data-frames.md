@@ -193,6 +193,25 @@ For arrays already held by the caller, use `ReadOnlySeries.Create` and `ReadOnly
 shares storage. The span overload copies values. A columnar adapter should fill whole buffers directly. Never force
 a columnar source through one object per cell.
 
+### Read and score one batch at a time
+
+For a large result, choose a positive batch size and use `ReadBatchesAsync` on a record mapping, a database
+reader or `Csv`. Each call returns an `IAsyncEnumerable<ReadOnlyDataFrame>`. The importer checks the schema
+once per enumeration. The last frame may have fewer rows. Empty input with a valid schema yields no frames.
+Each frame owns its columns, so keeping one while reading the next is safe.
+
+The [C# and F# programs](../learning/samples/ScoreBatches/README.md) fit one predictor on the five training
+visits and score three new visits from CSV. With two rows per batch, the last batch has no observed hours.
+The fitted predictor still uses the training mean of one hour. Fitting a fresh model or computing a mean
+on each batch would change the analysis.
+
+Process and release each batch to bound the memory used by the importer. Collecting every frame keeps all
+its values in memory. Sorting or grouping a batch only considers its rows. A group may span several batches.
+
+See the [record and query examples](../numerics/src/Axiotypic.Numerics.Data/README.md#read-in-batches)
+and the [CSV rules](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md#read-in-batches) for cancellation,
+error positions and ownership.
+
 ### Missing fields, bad fields and failed reads
 
 | Input | Rule |
