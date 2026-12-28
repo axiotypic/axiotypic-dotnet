@@ -93,3 +93,22 @@ let AnUnseenSiteFailsTheWholeRun () =
 
     Assert.Contains("site", error.Message)
     Assert.Contains("row 2", error.Message)
+
+[<Fact>]
+let PredictionPreservesTheDestinationOnOverflowAndRejectsAliasing () =
+    let plan = Features.Combine(hours.ImputeMean()).Then(Regressors.Ridge 1.)
+    let fitted = plan.Fit(visits [| -1.; 1. |] [| -3.; 3. |], score)
+    let values = [| 1.; Double.MaxValue |]
+    let data = visits values [| 0.; 0. |]
+    let output = [| 7.; 8. |]
+
+    Assert.Throws<OverflowException>(fun () -> fitted.PredictInto(data, Span output)) |> ignore
+
+    Assert.Equal<float>([| 7.; 8. |], output)
+
+    Assert.Throws<ArgumentException>("destination", fun () -> fitted.PredictInto(data, Span values)) |> ignore
+
+    Assert.Equal<float>([| 1.; Double.MaxValue |], values)
+    let empty = data.SliceRows(0, 0)
+    Assert.Empty(fitted.Predict(empty))
+    fitted.PredictInto(empty, Span<float>.Empty)

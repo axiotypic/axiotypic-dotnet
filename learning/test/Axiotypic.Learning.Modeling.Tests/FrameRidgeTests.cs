@@ -346,6 +346,110 @@ public sealed class FrameRidgeTests
         Assert.Equal(6.25, result.Predictions[4], 1e-12);
     }
 
+    [Fact]
+    public void PredictionChecksShapeBeforeReadingValues()
+    {
+        var fitted = Numeric.Fit(Fixture, Score, cancellationToken: TestContext.Current.CancellationToken);
+        var invalid = Visits([1, double.PositiveInfinity], [0, 0]);
+        double[] output = [77];
+        Assert.Throws<ArgumentException>("destination", () => fitted.PredictInto(invalid, output));
+        Assert.Equal(77, output[0]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void PredictionCannotOverwriteTheInputColumn(int offset)
+    {
+        var fitted = Numeric.Fit(Fixture, Score, cancellationToken: TestContext.Current.CancellationToken);
+        double[] shared = [1, 2, 3, 4];
+        ReadOnlyDataFrame data = [ReadOnlySeries.Create<double>(shared.AsMemory(0, 3), "hours")];
+        Assert.Throws<ArgumentException>("destination", () => fitted.PredictInto(data, shared.AsSpan(offset, 3)));
+        Assert.Equal([1d, 2, 3, 4], shared);
+    }
+
+    [Fact]
+    public void AFailedPredictionLeavesTheWholeBufferUntouched()
+    {
+        var plan = Features.Combine(Hours.ImputeMean()).Then(Regressors.Ridge(1));
+        var fitted = plan.Fit(Visits([-1, 1], [-3, 3]), Score, cancellationToken: TestContext.Current.CancellationToken);
+        // The slope is 2. The first prediction fits but twice the largest finite double does not.
+        double[] output = [7, 8];
+        var query = Visits([1, double.MaxValue], [0, 0]);
+        Assert.Throws<OverflowException>(() => fitted.PredictInto(query, output));
+        Assert.Equal([7d, 8], output);
+    }
+
+    [Fact]
+    public void PredictionOverflowIdentifiesTheOriginalTestRow()
+    {
+        var plan = Features.Combine(Hours.ImputeMean()).Then(Regressors.Ridge(1));
+        var data = Visits([1, -1, double.MaxValue, 0], [3, -3, 0, 0]);
+        var split = Splits.FromRows([new RowSplit(4, [1, 0], [3, 2])]);
+        var error = Assert.Throws<InvalidOperationException>(() => FrameValidation.CrossValidateRepeated(
+            plan, data, Score, split, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Contains("Fold 0", error.Message, StringComparison.Ordinal);
+        Assert.Contains("row 2", error.Message, StringComparison.Ordinal);
+        Assert.IsType<OverflowException>(error.InnerException);
+    }
+
+    [Fact]
+    public void EmptyPredictionStillChecksTheSchema()
+    {
+        var fitted = Attendance().Fit(Fixture, Score, cancellationToken: TestContext.Current.CancellationToken);
+        var empty = Fixture.SliceRows(0, 0);
+        Assert.Empty(fitted.Predict(empty));
+        fitted.PredictInto(empty, []);
+        Assert.Throws<ArgumentException>(() => fitted.Predict(empty.SelectColumns(Hours)));
+        Assert.Throws<ArgumentException>(() => fitted.PredictInto(empty, new double[1]));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Attendance().Fit(empty, Score, cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("training")]
+    [InlineData("test")]
+    [InlineData("split")]
+    public void InspectingAnExplicitSplitCannotChangeWhichRowsAreHeldOut(string list)
+    {
+        var sequence = Splits.FromRows([new RowSplit(3, [0, 1], [2])]);
+        var rows = sequence.Draw(3, 0);
+        switch (list)
+        {
+            case "training":
+                TryReplaceFirst(rows[0].TrainingRows, 2);
+                break;
+            case "test":
+                TryReplaceFirst(rows[0].TestRows, 0);
+                break;
+            case "split":
+                TryReplaceFirst(rows, new RowSplit(3, [0, 2], [1]));
+                break;
+        }
+
+        var scores = new ValidationScores(ValidationScore.RootMeanSquaredError) { KeepModels = true };
+        var result = FrameValidation.CrossValidateRepeated(Numeric, Visits([0, 2, 1000], [5, 7, 6]), Score,
+            sequence, scores, cancellationToken: TestContext.Current.CancellationToken);
+        var fitted = Assert.Single(Assert.Single(result.Repetitions).FoldModels);
+        Assert.Equal(1, Assert.IsType<FittedNumericFeature>(fitted.Encoder.Features[0]).FillValue);
+        Assert.Equal(2, Assert.Single(result.Predictions).Row);
+
+        static void TryReplaceFirst<T>(IReadOnlyList<T> items, T replacement)
+        {
+            try
+            {
+                if (items is System.Collections.ICollection { SyncRoot: T[] storage })
+                {
+                    storage[0] = replacement;
+                }
+            }
+            catch (NotSupportedException)
+            {
+                // An immutable list can decline to expose a synchronization object.
+            }
+        }
+    }
+
     private sealed class CountingFrame(IReadOnlyDataFrame data) : IReadOnlyDataFrame
     {
         public int Reads { get; private set; }

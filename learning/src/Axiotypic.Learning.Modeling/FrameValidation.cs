@@ -81,12 +81,12 @@ public static class FrameValidation
                 measurements?.StartPrediction();
                 cancellationToken.ThrowIfCancellationRequested();
                 step = "predicting";
-                var predictions = fitted.Predict(fitted.Encoder.Transform(predictors.TakeRows(testRows), testRows));
+                var predictions = fitted.Predict(predictors.TakeRows(testRows), testRows);
                 measurements?.EndPrediction();
                 if (measurements is { IncludeTraining: true })
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    measurements.TrainingPredictions = fitted.Predict(matrix);
+                    measurements.TrainingPredictions = fitted.Predict(matrix, new double[trainRows.Length], trainRows);
                 }
 
                 return (fitted, predictions);

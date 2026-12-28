@@ -17,7 +17,7 @@ public sealed class FittedTreatmentFeature : FittedFeature
     /// <summary>Gets the reserved key for unseen values, or null if they fail.</summary>
     public string? UnknownLevel { get; }
 
-    internal override double[] Prepare(FrameColumnIndex frame, int[]? sourceRows)
+    internal override double[] Prepare(FrameColumnIndex frame, int[]? sourceRows, ReadOnlySpan<double> destination)
     {
         var series = frame.Typed((ColumnRef<string>)Source);
         var rules = FrameKeys.Rules(FrameSeries<string>.Categories(series, nameof(frame)), nameof(frame));

@@ -133,8 +133,10 @@ in F#. The resulting plan supports unweighted regression on dense columns.
 - `plan.Fit(train, score)` learns the encoder and fits the coefficients. The frame must include the finite
   double response `score`. Inspect `fitted.Encoder.Schema.Columns` in the order of `fitted.Model.Slopes`.
   Ridge fits its own intercept. The default penalty applies to the slopes alone.
-- `fitted.Predict(visits)` returns one prediction per row. `PredictInto` takes a destination of that length.
-  Only the predictors are required. The fitted plan applies the same rules to each row regardless of its neighbors.
+- `fitted.Predict(visits)` returns one prediction per row. Only the predictors are required. An empty frame
+  with the right columns gives an empty result. Each prediction is independent of the other rows in the batch.
+- `PredictInto` takes a destination with one element per row. Keep it separate from the predictor columns.
+  The method leaves the destination unchanged if a check or prediction fails.
 - `FrameValidation.CrossValidate` learns a fresh encoder and fits a fresh model per fold. It returns held-out
   predictions in source order. Rows used only for training have a prediction of NaN and do not enter the score.
   `CrossValidateWithModels` also keeps the fitted plans. For a tested row, use its `FoldAssignments` entry to
