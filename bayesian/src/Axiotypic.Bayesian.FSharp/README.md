@@ -100,7 +100,7 @@ for sd in [ 10.; 0.1 ] do
 Check all four weights before interpreting the scores. With a standard deviation of 10 the prior score should
 exceed 0.05 and the likelihood score should be below 0.01. With 0.1 the scores switch places. If both are high,
 check whether the prior and the data disagree. See the
-[C# example and interpretation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#how-much-does-the-prior-matter).
+[C# example and interpretation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#how-much-does-the-prior-matter).
 
 Use `let logs = model.LogPrior(fit)` to get the log densities on the declared scale. For the first draw of the first
 chain, set `let index = System.ReadOnlySpan<nativeint>([| 0n; 0n |])` and read `logs.Total[index]` or `logs["mu"][index]`.
@@ -131,7 +131,7 @@ let model =
 
 `observeMultivariateNormal` copies the matrix when it creates the step. `LogLikelihood` gives one value per row.
 `Simulate` draws complete rows, with both measurements of the first person followed by both of the second and so on.
-For a factor model use [loadings and residual variances](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-several-measurements-together).
+For a factor model use [loadings and residual variances](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-several-measurements-together).
 
 ## Simulate a mediator and an outcome
 
@@ -489,7 +489,7 @@ for chain in 0 .. posterior.Chains - 1 do
 ```
 
 The core README says
-[what to try](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-that-the-chains-reach-the-edges).
+[what to try](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md#check-that-the-chains-reach-the-edges).
 
 ## Reweight draws
 
@@ -595,12 +595,12 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 
 [core]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md
 [core-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-the-next-nine-tosses
-[core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#choose-a-target-acceptance
-[core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
+[core-target]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Sampling.md#choose-a-target-acceptance
+[core-convergence]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Convergence.md
 [globe-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/GlobeTests.fs
 [quickstart]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/QuickStart/QuickStart.fsx
-[group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
-[reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#average-over-a-reference-population
+[group-rates]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#which-group-does-the-rate-describe
+[reference-population]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Groups.md#average-over-a-reference-population
 [growth-curve]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/GrowthCurve/GrowthCurve.fsx
 [updating]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Updating/Updating.fsx
 [mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Mediation/Mediation.fsx
@@ -609,26 +609,26 @@ let predict (build: unit -> Model) (loaded: Posterior) =
 [custom-guide]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/CustomDistribution/README.md#read-the-output
 [change-year]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/ChangeYear/ChangeYear.fsx
 [normal-mixture]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/NormalMixture/NormalMixture.fsx
-[core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#simulate-a-mediator-and-an-outcome
-[core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data
-[core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types
-[core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#name-the-elements-in-a-summary
-[core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#pair-the-inputs-of-a-distribution
-[core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#define-a-distribution
-[core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors
-[core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial
-[core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories
-[core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability
+[core-mediation]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Predictions.md#simulate-a-mediator-and-an-outcome
+[core-continuous]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-continuous-data
+[core-numbers]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#pass-other-number-types
+[core-names]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Posterior-draws.md#name-the-elements-in-a-summary
+[core-pairs]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#pair-the-inputs-of-a-distribution
+[core-custom]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Custom-models.md#define-a-distribution
+[core-priors]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Priors.md#use-log-normal-and-beta-priors
+[core-beta-binomial]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial
+[core-categories]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#divide-a-total-among-categories
+[core-probability]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-probability
 [modeling]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md
-[core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate
-[core-curve-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#predict-and-update-from-a-fitted-curve
-[core-basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions
+[core-rate]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Likelihoods.md#fit-counts-with-any-rate
+[core-curve-update]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#predict-and-update-from-a-fitted-curve
+[core-basis]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Curves.md#choose-the-interval-and-the-number-of-functions
 [schools]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-fsharp-api.md
 [signatures]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi
 [tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
-[core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-log-likelihoods-for-loo-and-waic
-[core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
-[core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#score-an-entire-new-group
-[core-ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#rank-several-models
-[core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo
-[core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#save-and-reload-draws
+[core-scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md#save-log-likelihoods-for-loo-and-waic
+[core-weights]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Updates.md#supply-log-importance-ratios-directly
+[core-groups]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md#score-an-entire-new-group
+[core-ranking]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Model-comparison.md#rank-several-models
+[core-pit]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Held-out-data.md#check-calibration-with-loo
+[core-saving]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/Saved-draws.md

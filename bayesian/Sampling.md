@@ -1,0 +1,346 @@
+# Control the sampler
+
+## Choose a target acceptance
+
+`NutsOptions.TargetAcceptance`, `NutsWarmup.Run` and `NutsWarmup.RunAdaptive` default to **0.9**. This is a target
+for adapting the step size. The mean acceptance of the retained draws can differ. At the default 500 warm-up
+transitions, diagonal mass adaptation ends after transition 450. The last 50 adjust only the step size.
+
+Start with 0.9 and [check the retained draws](Convergence.md). If a transition diverges,
+try 0.95. Smaller steps can help, but usually cost more gradient evaluations and may hit the depth limit more often.
+For a consistently reliable fit, try 0.8 if speed matters. Change just the target for each comparison.
+
+```csharp
+var baseline = new NutsOptions(Seed: 412) { TargetAcceptance = 0.9 };
+var original = model.Sample(baseline);
+var trial = model.Sample(baseline with { TargetAcceptance = 0.95 });
+var before = original.CheckSampling();
+var after = trial.CheckSampling();
+```
+
+Repeat with several seeds, matching the seed, starts, warm-up and draw counts within each pair. Inspect both
+`Findings` and `Unavailable`. Look for fewer divergences without new depth, energy, R-hat or ESS warnings.
+Compare estimates and tail probabilities against a reference when available, allowing for Monte Carlo error.
+Compare bulk and tail ESS per second for the quantities you report on reliable fits.
+
+If chains disagree, tails move substantially or trajectories keep hitting the depth limit, check the model.
+Center and scale predictors with very different units. For weakly informed groups, try a standard normal deviation
+multiplied by the group scale. In the [comparison across datasets][acceptance-study], changing to this noncentered
+form helped more than raising the target. Even a fit with zero divergences can miss a tail.
+
+Set the target yourself in an analysis that you will repeat. Changing it can change the draws for the same seed. Saved
+fits keep their recorded target.
+
+## Record starts and tuning
+
+Use `NutsSampler.SampleRecorded` in `Axiotypic.Bayesian.Sampling` to keep initialization attempts and warm-up diagnostics.
+The record contains private unconstrained coordinates, including rejected points. Store it separately from the posterior.
+
+```csharp
+var run = NutsSampler.SampleRecorded(compiled, options);
+run.Record.Save(destination);
+if (run.Succeeded)
+{
+    var posterior = run.Sample.ToPosterior();
+}
+else
+{
+    Console.Error.WriteLine(run.Failure.Message);
+}
+```
+
+```fsharp
+let run = NutsSampler.SampleRecorded(compiled, options)
+run.Record.Save(destination)
+let result =
+    if run.Succeeded then Ok ((nonNull run.Sample).ToPosterior())
+    else Error (nonNull run.Failure)
+```
+
+Exactly one of `Sample` and `Failure` is present. The saved flag `run.Record.Succeeded` agrees with `run.Succeeded`.
+Success means all chains finished. Check the diagnostics before you use the draws. Cancellation throws without returning
+partial draws.
+
+`SamplingRecord.Load(source).Replay(compiled)` requires the same target. It regenerates random starts so that warm-up
+continues at the same point in the stream. It copies supplied positions without drawing any random numbers for them.
+Use `first.Streams.Intersect(second.Streams)` on two records to find shared children. Changing the worker limit or the
+starting positions leaves the assignment unchanged.
+
+## Follow a recorded fit
+
+Give `NutsSampler.SampleRecorded` a fresh `SamplingProgress` for each run. The call stays synchronous. If your
+application needs to stay responsive, queue the call once and read the monitor on a display timer. The overload
+requires all five arguments. Pass `null` for random starts and `CancellationToken.None` if you do not need to stop.
+
+Here `starts` is an array of vectors, one per chain. Copy both levels before queuing if the caller may change them
+while the job waits. The sampler takes its own copy when the call starts. Keep the compiled model available until
+the task ends. A custom target must support concurrent evaluation if several workers can run.
+
+```csharp
+var progress = new SamplingProgress(options.Chains);
+var owned = Array.ConvertAll(starts, row => (double[])row.Clone());
+var work = Task.Run(() => NutsSampler.SampleRecorded(compiled, options, owned, progress, token),
+    CancellationToken.None);
+var snapshot = progress.Read(); // A display timer can repeat this call.
+var run = await work;
+```
+
+In an F# task expression:
+
+```fsharp
+let progress = SamplingProgress(options.Chains)
+let owned = Array.map Array.copy starts
+let sample () = NutsSampler.SampleRecorded(compiled, options, owned, progress, token)
+let work = Task.Run(sample, CancellationToken.None)
+let snapshot = progress.Read() // A display timer can repeat this call.
+let! run = work
+```
+
+The examples pass the caller's `token` to the sampler. They let the queue start the call even if the caller has
+already requested a stop. Otherwise the queue could skip the call and leave the monitor in `Waiting`. To stop,
+cancel the source of `token` and await the original task. A target evaluation already in progress can delay the stop.
+
+`snapshot.Chains[i]` gives the latest `Phase`, completed `Warmup` transitions and `Retained` draws for chain `i`.
+Chains start in `Waiting`, then report `Warmup`, `Sampling` and `Completed`. They publish in batches. Reads can miss
+updates and counts can lag a stop. A count tells you neither whether the chains have converged nor when they will
+finish. The monitor keeps no draws or starting positions and stays out of the record and replay.
+
+`snapshot.Status` describes the whole run. It changes from `Waiting` to `Running` during setup. The sampler waits
+for all workers before reporting `Completed`, `Failed` or `Canceled`. A rejected start or an exception from the target
+returns a failed run. Cancellation throws `OperationCanceledException` with the caller's token. The last counts remain
+readable in either case. Reusing the monitor throws `InvalidOperationException`.
+
+## Take a leapfrog step
+
+This section and the next three use the parts of the sampler directly. They are in the namespace
+`Axiotypic.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step. For a model,
+call [`Model.Sample`](Posterior-draws.md#inspect-named-posterior-draws). It and `NutsOptions` are in `Axiotypic.Bayesian`.
+
+[LeapfrogIntegrator][leapfrog] advances a position and momentum for any
+[ILogDensity][log-density]. It uses the two half momentum updates and full position update in
+[Neal, MCMC Using Hamiltonian Dynamics, equations 2.28–2.30](https://arxiv.org/abs/1206.1901). The example uses the
+compiled regression above with a diagonal inverse mass. Omitting the second constructor argument gives unit mass.
+
+```csharp
+using Axiotypic.Bayesian.Sampling;
+
+var integrator = new LeapfrogIntegrator(target, [0.25, 1.0 / 3]);
+var start = integrator.CreateState([1, 2], [0.5, -1]);
+var endpoint = start.Copy();
+bool advanced = integrator.TryStep(endpoint, stepSize: 0.05);
+double energyChange = (endpoint.KineticEnergy - start.KineticEnergy) - (endpoint.LogDensity - start.LogDensity);
+```
+
+For position q, momentum p and inverse mass W, the Hamiltonian is ½ pᵀ W p − log π(q). The gradient is that of the log
+density. The momentum updates therefore add half the signed step times this gradient. Position advances by the full
+step times W p using the intermediate momentum. The example estimates the energy change from the two components. The
+Hamiltonians can round to the same value at a large offset, and the changes in the components can also round to the same
+value. NUTS keeps the rounding error of each Hamiltonian to handle both cases. In a custom target, omit constants large
+enough to hide changes in the log density itself.
+
+- `CreateState` copies the coordinates and evaluates the initial density and gradient once. Inverse masses must be
+  finite and positive. Position, momentum and inverse mass have the target's unconstrained dimension.
+- `TryStep` accepts either direction. Each completed step uses one new target evaluation. A non-finite
+  proposal returns false and leaves the previous state intact. Invalid arguments and target exceptions
+  propagate. During a sampling trajectory, treat `false` as a divergence and stop. Choosing a smaller
+  step in response to a failure can break reversibility. Retry only outside the sampling trajectory,
+  for example when searching for an initial step size during warm-up.
+- State views are borrowed until the next step. Use `Copy()` to retain or branch from an endpoint. Start a new
+  trajectory with `endpoint.Copy(newMomentum)` to reuse the position, gradient and log density. Only the kinetic energy
+  and Hamiltonian need recalculation. Keep each mutable state on one trajectory. Independent states can share the
+  integrator if the target supports concurrent evaluation.
+
+## Build a No-U-Turn trajectory
+
+Use the same integrator for successive [NUTS transitions][trajectory]. The starting state
+owns a cached evaluation of the Gaussian target above. Each `Transition` samples fresh Gaussian
+momentum with covariance equal to the mass, then reuses that evaluation.
+
+```csharp
+var nuts = new NutsTrajectory(integrator, stepSize: 0.4, maxDepth: 8);
+var rng = new Axiotypic.Numerics.RandomNumbers.Philox(17);
+var draw = nuts.Transition(start, rng);
+var next = nuts.Transition(draw.State, rng);
+var position = next.State.Position.ToArray();
+```
+
+For a caller that has already drawn the initial momentum, `nuts.Build(start, rng)` uses it directly.
+Both methods preserve their input, including on divergence. Keep one generator per independent chain
+and advance it across transitions. Use the selected position, log density and gradient together.
+The state owns its buffers. Copy a span if its contents must survive later in-place leapfrog steps.
+
+Each doubling chooses a direction and attempts 1, 2, 4, … new steps. Inside each proposed half the
+algorithm selects a state in proportion to exp(H₀ − H). When appending a complete half, it replaces
+the current selection with probability min(1, new weight / old weight). The computation uses log
+weights relative to the initial energy. See [Betancourt, Appendix A.3](https://arxiv.org/abs/1701.02434)
+and [Hoffman and Gelman, Algorithm 3](https://jmlr.org/papers/v15/hoffman14a.html).
+
+| Termination | What happens to the selection |
+| --- | --- |
+| `Turning` | Stop when the displacement from left to right has a nonpositive dot product with either endpoint momentum. Each join is checked end to end, then from each end to the nearest state of the other half. A turn inside the new half discards that half. A turn of the full joined tree retains the completed doubling. |
+| `Divergence` | Discard the proposed half on a failed step, non-finite energy change or increase above `maxEnergyIncrease` (default 1000). Stop immediately. |
+| `MaximumDepth` | Keep the selection after `maxDepth` complete doublings, at most 2^maxDepth − 1 steps. The default depth is 10. |
+
+Keep the default energy limit. It detects numerical failure and is measured from the start of each
+trajectory, so where a trajectory stops depends on where it starts. At 1000 the effect is negligible.
+A limit near one biases the draws, even for a standard normal target.
+
+`Depth` counts incorporated doublings. `LeapfrogSteps` and `MeanAcceptance` include attempts in discarded
+subtrees. A failed step contributes zero acceptance and an infinite `MaximumEnergyIncrease`.
+Warm-up uses this mean to adjust the next step size. There is no additional accept/reject draw.
+
+## Adapt the step size during warm-up
+
+For a new chain, start from a finite state and use a fresh generator. Continue that same stream
+for sampling. The returned trajectory already uses the **smoothed** step size.
+
+```csharp
+var stream = new Axiotypic.Numerics.RandomNumbers.Philox(412);
+var warm = NutsWarmup.Run(start, stream, iterations: 500);
+double stepSize = warm.Trajectory.StepSize;
+var first = warm.Trajectory.Transition(warm.State, stream);
+var second = warm.Trajectory.Transition(first.State, stream);
+```
+
+[Warm-up][warmup] leaves the caller's state and diagonal mass unchanged. It retains only
+the last endpoint and aggregate diagnostics. Exclude that endpoint and all adaptation transitions
+from posterior summaries. To skip adaptation entirely, construct a fixed-step trajectory directly.
+
+- Unless you pass `initialStepSize`, draw momentum once and try one leapfrog step of size 1. Double or halve the step
+  until acceptance crosses 0.5. Every trial reuses the initial position and momentum. A non-finite proposal triggers a
+  smaller step. The search fails if the step leaves the representable range before finding a crossing.
+- During warm-up each transition gets fresh momentum. One update uses its `MeanAcceptance`, giving each trajectory
+  equal weight regardless of the number of leapfrog steps attempted. Dual averaging uses γ = 0.05, t₀ = 10, κ = 0.75
+  and center log(10 ε₀). See [Hoffman and Gelman, Algorithms 4 and 6](https://jmlr.org/papers/v15/hoffman14a.html).
+- `InitialStepSize` records the first step size. `Divergences`, `MaximumDepthHits`, `LeapfrogSteps` and `MeanAcceptance`
+  cover only the requested warm-up iterations. Inspect these diagnostics and monitor sampling transitions separately. A
+  completed warm-up alone cannot establish convergence. Check scaling and the starting point when divergences persist.
+  Cancellation takes effect before the next leapfrog step.
+
+## Adapt the diagonal mass and run independent chains
+
+```csharp
+var settings = new NutsOptions(Seed: 412)
+{
+    Chains = 4, Warmup = 500, Draws = 1000, MaxDegreeOfParallelism = 2
+};
+var sample = NutsSampler.Sample(target, settings);
+var chain = sample.Chains[0];
+double firstCoordinate = chain.Positions[0, 0];
+var firstTransition = chain.Diagnostics[0];
+var buffer = new double[settings.Chains * settings.Draws * sample.CoordinateCount];
+sample.CopyDrawsTo(new System.Numerics.Tensors.TensorSpan<double>(
+    buffer, [settings.Chains, settings.Draws, sample.CoordinateCount]));
+```
+
+A [chain][sample] owns the retained unconstrained positions. Its read-only tensor view has axes
+`[draw, coordinate]`. Use `Parameters` of the compiled model to interpret coordinates, including any transformations.
+`CopyDrawsTo` writes a caller-owned `[chain, draw, coordinate]` tensor, including the final axis for a scalar. Every
+retained transition has a log density, energy, termination reason, depth, leapfrog count, mean acceptance and maximum
+energy increase. Inspect divergences and depth limits separately during warm-up and sampling. These diagnostics
+alone cannot establish convergence.
+
+[NutsSampler][sampler] starts each chain at its own random point, so that R-hat can show when chains
+disagree. It draws every unconstrained coordinate uniformly between −2 and 2. If the log density or its gradient is not
+finite there, the chain tries another point. After 100 tries, sampling stops with an error that names the chain and says
+which of the two was not finite. To choose the starting points yourself, pass one finite vector per chain as
+`initialPositions`. They are used exactly as given. Do so when the posterior lies far outside this range on the
+unconstrained scale. A compiled model supports concurrent evaluation. Use a worker limit of one for a custom target that
+requires serial evaluation. The seed and chain index determine each Philox stream. One stream per chain supplies its
+random start, its warm-up and its draws, in that order. Each chain takes one worker. If the limit is higher than the
+number of running chains, a compiled model with many rows shares the other workers between the chains and uses them
+inside each evaluation. By default the scheduler decides how many chains run at once, which can be more than the number
+of processors. The number of processors then sets how many workers the rows can use. Set a positive limit to cap both.
+Changing the worker limit preserves chain ordering and results for a deterministic target on the same runtime and
+hardware. Pass a cancellation token to stop between leapfrog steps. A canceled run returns no partial sample. An
+exception thrown while a chain runs stops the other chains and arrives inside an `AggregateException`.
+
+During warm-up and sampling, each active chain can reuse up to 16 states between transitions. Each state needs
+48 bytes per unconstrained coordinate for numeric buffers. The sampler allocates states as needed and keeps only
+whole states whose buffers fit within 16 MiB per chain. At 4,096 coordinates, all 16 fit in 3 MiB. At 32,768
+coordinates, ten fit in 15 MiB. Changing the mass matrix starts a fresh set.
+
+The limit applies only to buffers kept for reuse. A trajectory can need extra states while it runs. The model,
+stored draws, diagnostics and named outputs also take space. Reducing `MaxDegreeOfParallelism` can reduce temporary
+memory use. It leaves the number of stored draws unchanged.
+
+`NutsWarmup.RunAdaptive` exposes the same warm-up on one starting state. It estimates the diagonal
+**inverse mass** from the marginal variances of unconstrained positions. A wider coordinate gets a
+larger entry. The schedule follows the [Stan warm-up description](https://mc-stan.org/docs/reference-manual/mcmc.html).
+
+- At 150 or more iterations, reserve 75 initial and 50 final transitions for step-size adaptation
+  alone. Start with a 25-transition window, double its length and combine the remainder into the
+  last window when another doubling would overrun the final buffer. From 151 to 199 iterations this
+  gives one window. Stan ends the first after 25 transitions and uses the few that remain as a second.
+- From 20 to 149 transitions, reserve 15% initially and 10% at the end, rounding down. Use one
+  window in between. Shorter runs keep the initial mass. Use `AdaptMass = false` for fixed unit
+  mass throughout the chain driver, or `NutsWarmup.Run` to keep a supplied diagonal mass.
+- Within each window, update the mean and sum of squared deviations online. For a window of n
+  positions, shrink each sample variance v to `(n v + 0.005) / (n + 5)` as in
+  [Stan's variance adaptation](https://github.com/stan-dev/stan/blob/develop/src/stan/mcmc/var_adaptation.hpp).
+  Reset the moments, bracket a new step size and restart dual averaging at the same position.
+  The terminal buffer adapts the step size to the final mass. Both stay fixed during sampling.
+
+## Random streams
+
+[InferenceStreams][streams] constructs a fresh Numerics Philox generator for each logical
+stream. Record the scheme `philox4x64-10-v1` and the four fields below. Bits are numbered from the
+least significant bit. Pack the fields numerically, independent of machine byte order.
+
+| Field | Location | Meaning |
+| --- | --- | --- |
+| Seed | Bits 0–63 | Unsigned 64-bit user seed |
+| Update | Bits 64–95 | Zero for the original fit, then the cumulative update number |
+| Operation | Bits 96–127 | Fit 1, update 2, move 3, prior 4, prediction 5, resample 6, update prediction 7, new groups 8, new group observations 9, Gaussian process prediction 10 |
+| Stream | Philox child index | Unsigned 32-bit zero-based chain or joint draw index |
+
+A chain's fit stream, operation 1, supplies its random starting point before its warm-up. Each try takes one
+64-bit word u per unconstrained coordinate, in position order, and gives 4(u >> 11)/2⁵³ − 2. A rejected point uses up
+its words. Chains with given `initialPositions` take no words for a start, so warm-up begins at the first word.
+Record the library version, or the commit if you build from source, with the scheme and the seed. The scheme does not
+identify the rule for starting points, and a change to that rule changes the draws.
+
+Prior draws and the new parameters of an update take their words in declaration order, then element order. A normal,
+half-normal or log-normal element takes one normal value. A `Uniform` element takes one uniform value, redrawing zero.
+
+A beta element takes one gamma value for α and then one for β. A Student t or half-Student t element takes a normal
+value and then a gamma value of shape ν/2. An exponential element takes a gamma value of shape one.
+
+Each gamma value uses [Marsaglia and Tsang's method](https://doi.org/10.1145/358407.358414). Every try takes a normal
+value and then a uniform one. A shape below 1 takes one more uniform value after the accepted try. A uniform value of 0
+is drawn again.
+
+A correlation prior draws one logit per partial correlation in element order. Each logit takes two uniform values per
+try and one more for its sign after the accepted try. A continuous outcome uses the same draws per row as its prior.
+A beta-binomial outcome takes a beta draw and then a binomial count for each row. A negative binomial outcome with a
+positive mean takes a gamma draw and then a Poisson count. A multivariate normal row takes one normal value per
+measurement, in column order. A Dirichlet-multinomial row takes one beta-binomial draw for each category except the
+last, with the trials that are left. A custom distribution takes the values that its draw function reads.
+
+`ResampleAndMove` gives the recorded sweeps of chain c the child index c of operation 3. Tuning uses the next index,
+which is the number of chains. It takes one value to pick its starts, then the values of its transitions.
+
+Global resampling uses child zero of operation 6. For moves, chain c uses child c. `MixPredictions` uses child zero of
+operation 6 with update zero, which no resampling uses. Update prediction uses the declaring batch's update number. For
+`OutcomeWithNewGroups`, operations 8 and 9 use a separate stream per joint draw, with child index
+`chain * drawsPerChain + draw`. Allocate deviations in outcome declaration order, then block order, first occurrence of
+the new key and local column order. Matching keys in the same block reuse the original slots. Operation 8 supplies only
+new deviations. Operation 9 supplies observation noise for all rows of these outcomes, including fitted keys.
+
+For `PredictGaussianProcess`, operation 10 uses the same joint draw index. Advance the Philox counter by the zero-based
+observation declaration index times 2¹²⁸ blocks before drawing the curve and its observation noise. This separates
+processes under a common seed and makes predictions independent of call order.
+
+Generate once per stream and pass the generator through successive samples. Creating it again with the
+same tuple replays the words from the start. Reject unknown operations and indices outside the unsigned
+32-bit range. For exact replay of runs made with NetMC's xoshiro256++ generator, use
+[NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
+
+[acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
+[leapfrog]: src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
+[log-density]: src/Axiotypic.Bayesian/Sampling/ILogDensity.cs
+[trajectory]: src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
+[warmup]: src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
+[sample]: src/Axiotypic.Bayesian/Sampling/NutsChain.cs
+[sampler]: src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+[streams]: src/Axiotypic.Bayesian/InferenceStreams.cs

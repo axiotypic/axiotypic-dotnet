@@ -1,0 +1,169 @@
+# Save and reload draws
+
+Save draws to a stream and load them later in C# or F#. The type argument says which kind of draws to expect.
+
+```csharp
+using (var file = File.Create("schools.axiotypic"))
+{
+    fit.Save(file);
+}
+
+using var saved = File.OpenRead("schools.axiotypic");
+var loaded = ParameterDraws.Load<Posterior>(saved);
+```
+
+To replace a file, save to a new one and then move it over the old one. `File.Create` empties an old file before `Save`
+can [report an error][saved-errors].
+
+Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
+`ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
+simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
+The library writes version 2 of the posterior format and reads versions 1 and 2. Package version 0.23.0 reads only
+version 1. Newer releases can read files from every earlier stable release.
+
+**Predict without the model.** Start from the fitted values. The file holds the design schema and the group keys, so new
+rows get the same columns and each school keeps its own effect:
+
+```csharp
+var design = loaded["beta"].Schema!.Transform(newRows);
+var slope = loaded["school.slope.effect"];
+var varying = slope.EffectSchema!.Transform(newRows);
+var schools = ((GroupIndex<string>)slope.Dimension!.Groups!).Map(["B", "C", "B"]);
+
+var next = loaded.BeginUpdate();
+var eta = Functions.Dot(design, next.FittedCoefficients("beta"))
+    + Functions.ByRow(schools, next.Fitted("school.intercept.effect"))
+    + Functions.ByRow(schools, next.Fitted("school.slope.effect")) * Functions.DesignColumn(varying, slope.EffectColumn!);
+next.Deterministic("eta", eta);
+var predictions = next.PredictExpectedResponse(loaded);
+```
+
+`EffectSchema` is the design of the varying block, and `EffectColumn` is the column that the effect multiplies. They
+give new rows the training center and scale even if a predictor is only in the varying block.
+`Map` accepts the keys in any order. It throws for a missing key and for a key that the fit did not have.
+
+**Predict with the model.** Declare the model again in the same way, and use it with the reloaded draws. This is the
+only way to use `PredictGaussianProcess`, because that needs the training data:
+
+```csharp
+var model = new Model();
+model.ObserveGaussianProcess("y", x, y, model.Parameter("length", new HalfNormal(1)),
+    model.Parameter("variance", new HalfNormal(1)), model.Parameter("noise", new HalfNormal(0.5)));
+var curve = model.PredictGaussianProcess("y", loaded, [0.25, 3], seed: 5);
+```
+
+If you call `Keep` before you save, keep every parameter, every group effect such as `school.slope.effect`, every
+latent curve and the coefficients of every approximate curve, such as `trend.coefficients`. Draws in memory need only
+the parameters. After a reload the model also needs the others, to check that it matches the file.
+
+`PredictExpectedResponse`, `Simulate`, `PredictExpectedResponseWithNewGroups` and `PredictGaussianProcess` compare
+the model with the file. A mismatch in any of the following causes an `ArgumentException`.
+
+- the order, names, lengths, transforms, bounds or dimensions of the parameters
+- the columns, centers or scales of a design, including the design of a varying block
+- the keys of a group, or their order
+- the element names of a parameter, or their order, if both the model and the file have names
+- the interval or the number of functions of an approximate curve
+- the values of a latent curve or the coefficients of an approximate one, which the model calculates again for every
+  draw except those permanently excluded by a log weight of minus infinity
+
+These methods do not compare the element names of a calculation, because the model calculates its values again. If a
+calculation has the same elements as a parameter, use one named dimension for both. Another order then gives an error.
+
+If the file holds updated draws, a model that lacks the last parameters gives no error. The file does not say which
+parameters the update added.
+
+`PredictGaussianProcess` also calculates the log density again for every draw of the original run. Another value
+means that the priors, the likelihood or the training data are not the same. This check needs draws from `Sample` or
+`Update`. It is not possible for prior or resampled draws. The log density is one total for the whole model. If two
+processes share all their parameters, the check cannot show that their names were swapped.
+
+Both calculations allow for rounding on another processor. The allowance is one part in a million, and more if the
+covariance of a process is nearly singular. A small change to such a model can pass the check. So can a small change to
+a process in a model with thousands of other rows, because the allowance follows the total log density.
+These methods throw `ArithmeticException` if rounding makes the covariance impossible to factor, or if it can explain a
+difference that is too large to accept. The second error does not show whether the model is the same. Fit such a model
+again with a larger `jitter`.
+
+**Check the training data yourself.** The log density can be the same for other data. It does not change if you add 100
+to every training input, because the kernel uses only the distances between inputs. With a mean of zero it also does not
+change if you reverse the sign of every response. Both changes pass the check and give wrong predictions.
+
+The other methods do not compare priors, data or formulas, except those of the curves above. Any other changed formula
+gives other predictions without an error. Keep the code that declares the model with the file.
+
+**What a file does not hold:**
+
+- **The model and its data.** `Model.LogLikelihood` throws an exception that starts with `TrainingDataRequired`. To use
+  LOO or WAIC after a reload, [save the log likelihoods](#save-log-likelihoods-for-loo-and-waic).
+- **The original draws of an update.** `OriginalFit` is null after a reload. `Sampler` still gives the settings and
+  transitions of the original run.
+- **The identities of applied batches.** After loading or importing draws,
+  [begin a new batch](Updates.md#predict-before-and-after-an-update) to predict from them. Add only new evidence. The same
+  checks apply to updates made after loading.
+- **An open update.** `ResampleAndMove` needs the direct result of the `UpdateModel` that made the draws. Finish that
+  step before you save, or repeat the update from its original input draws.
+
+**Privacy.** `TrainingData` says whether a file holds values computed from the training rows. `None` does not mean
+anonymous, because group keys and element names can be names of people. The `Values` of a curve count, under any name.
+The coefficients of an approximate curve do not, but an interval that you chose from the data shows roughly its range.
+The library cannot check your own calculations or a curve from `At`. If one has a value for each training row, leave it
+out with `Keep` before you save. `PriorDraws` has no `Keep`, so leave the calculation out of the model that you use for
+`SamplePrior`.
+
+`Keep` does not remove the group keys or the element names of a parameter. The file lists every parameter of the model
+with its dimension, even one that you did not keep. If the names must stay private, use codes in the model.
+
+## Open saved draws in ArviZ
+
+A Python script opens a saved file in [ArviZ](https://python.arviz.org/), to plot and check the draws. It needs
+[uv](https://docs.astral.sh/uv/) and a copy of this repository. Run it from `bayesian/arviz-export`:
+
+```shell
+uv run --locked saved_draws.py schools.axiotypic --netcdf schools.nc
+```
+
+The tree has the group keys, column names and element names as labels. If you
+[save log likelihoods](#save-log-likelihoods-for-loo-and-waic), the script includes them for `az.loo` and `az.compare`.
+They can reveal the responses. Use `--no-log-likelihood` to leave them out. The
+[guide](arviz-export/README.md) shows how to supply
+predictions and observed values in Python for a posterior predictive check and explains differences from .NET.
+
+The script refuses weighted draws, because ArviZ would ignore the weights. Call `Resample()` first and save the result.
+The script does not read draws that began with an import from NetMC, even after `Resample()`.
+
+## Save log likelihoods for LOO and WAIC
+
+[LOO and WAIC](Model-comparison.md#compare-predictive-accuracy) need the log likelihood of each observation, which needs
+the training data. Add the values to the draws before you save them:
+
+```csharp
+var scored = fit.WithLogLikelihoods(model.LogLikelihood(fit, "y"));
+using (var file = File.Create("scored.axiotypic"))
+{
+    scored.Save(file);
+}
+
+using var saved = File.OpenRead("scored.axiotypic");
+var score = ParameterDraws.Load<Posterior>(saved).LogLikelihood("y").Loo();
+```
+
+The scores are the same as before the save. Add one log likelihood for each response that you need. `ByGroup` also works
+after a reload. The draws need no other change, so you can leave variables out with `Keep` first. `Keep` leaves the log
+likelihoods out too, so call it before `WithLogLikelihoods`. Updates also leave them out.
+
+**The file does not hold the responses, but it can reveal them.** A reader who knows the model can often work out each
+response from its log likelihoods and the parameters. `TrainingData` is therefore `Derived`. If you call `ByGroup` first,
+the file holds one total for each group, and the group keys.
+
+**A reloaded score cannot be compared.** `ModelComparison.Compare` and `ModelRanking.Create` check that the models have
+the same responses. The file does not hold them, so both throw an exception that starts with `TrainingDataRequired`.
+Compare the models before you save. If you know that both files have the same rows in the same order, `Pointwise` gives
+the values to compare yourself.
+
+`Save` and `Load` take optional `SavedFileLimits`. Saving copies the draws, so it needs about twice their memory. A
+damaged or unknown file throws `FormatException` with a word for the reason. The [file layout][saved-fields] describes
+every field.
+
+[saved-fields]: ../docs/saved-files.md#the-fields-of-a-posterior
+[saved-errors]: ../docs/saved-files.md#errors

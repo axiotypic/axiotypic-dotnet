@@ -69,7 +69,7 @@ var chosen = fit.Quantities.Where(q => q.Variable.Name is "mu" or "tau" or "thet
 Console.WriteLine(chosen.Summary());
 ```
 
-[`CheckSampling`](../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) reports
+[`CheckSampling`](../bayesian/Convergence.md) reports
 problems and checks it could not run, and prints a warning for each. Use `Quantities` to choose the rows of the summary
 table. This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
 
@@ -309,7 +309,7 @@ A `PredictiveCheck` holds the observed values beside the simulated ones.
 - `Pit` gives the PIT values. For counts, it picks a random point inside each step, so it takes a seed.
 
 A posterior check uses the same data twice, to fit the model and to test it. That makes a model look better calibrated
-than it is. [`LooPit`](../bayesian/src/Axiotypic.Bayesian/README.md#check-calibration-with-loo) reduces the problem. The
+than it is. [`LooPit`](../bayesian/Held-out-data.md#check-calibration-with-loo) reduces the problem. The
 guide should lead readers from one to the other.
 
 ### Report problems in the result

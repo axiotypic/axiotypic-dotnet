@@ -334,6 +334,100 @@ static Expr CurveAt(HilbertSpaceBasis basis, double[] inputs, Expr coefficients)
 Pass `imported["trend weights"].CurveBasis!` as the basis. Take the length scale and height from `Fitted`, or pass the
 number if the old model had a constant there. If you keep `trend weights` in the update, keep both of those too.
 
+## Import a fit from NetMC
+
+To convert a program, see the [guide to moving from NetMC](#move-from-netmc-to-axiotypicbayesian).
+[NetMC](https://github.com/frankbuckley/netmc) saves draws as JSON. `ParameterDraws.Load` rejects such a file, so import
+it with a call of its own and save the result to a new file:
+
+```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
+ImportedPosterior imported;
+using (var netmc = File.OpenRead("fit.json"))
+{
+    imported = ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme);
+}
+
+using (var file = new FileStream("fit.axiotypic", FileMode.CreateNew))
+{
+    imported.Save(file);
+}
+
+var next = imported.BeginUpdate();
+next.Observe("hits", new Binomial(next.Retain("p")), Response.Binomial([7], 10));
+var updated = next.Update();
+```
+
+```fsharp
+open Axiotypic.Numerics.RandomNumbers
+
+let imported =
+    using (File.OpenRead "fit.json") (fun netmc -> ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme))
+
+using (new FileStream("fit.axiotypic", FileMode.CreateNew)) imported.Save
+
+let next = imported.BeginUpdate()
+next.Observe("hits", Binomial(next.Retain "p"), Response.Binomial([| 7 |], 10))
+let updated = next.Update()
+```
+
+The import only reads the original file. `FileMode.CreateNew` fails if the new file exists, so it cannot replace
+anything. Keep the original, because only NetMC can repeat its own steps from it.
+
+**Random numbers.** The second argument is the scheme for every later step, and `PhiloxStreams.Scheme` is the only one.
+You have to name it because NetMC uses another generator, xoshiro256++. The same seed therefore gives other draws here
+than in NetMC. The old seed alone cannot reproduce what NetMC would have drawn next. The import keeps the seed and the
+number of updates. A later step uses them with the new scheme, unless you give another seed. An update of the imported
+draws and the same update of the converted file give the same bits.
+
+**What the file says.** The import keeps the draws, the raw log weights and the statistics of the original run.
+`imported.Import` has the statistics and the number of divergences, updates and moves.
+
+**What the file does not say.** The library does not guess:
+
+- **The role of a variable.** Each one has `IsImported`, and no dimension, design or group keys. The file does not say
+  which ones are parameters, so `Model.PredictExpectedResponse` and similar methods throw. Read the variables by name in
+  `BeginUpdate`.
+- **The settings, energies and warm-up of the sampler.** `Sampler` is null.
+- **Earlier updates.** The file describes only the last one. If there were more, `Import.HasUnknownUpdates` is true. An
+  earlier update can then have failed its weight check and moved the draws.
+- **Whether a variable has a value for each training row.** `TrainingData` is therefore `Derived`.
+
+**Moved draws.** If the weights of an update are too uneven, NetMC selects draws by weight and moves them. The draws
+then have equal weights, and `Import.MoveCount` says how often the update moved each one. As with
+[`ResampleAndMove`](Updates.md#resample-and-move) here, each chain selects from its own draws. The file says less about
+it:
+
+| | Imported draws that moved | Draws of `ResampleAndMove` |
+| --- | --- | --- |
+| Selection | Within each chain | Within each chain |
+| R-hat | Yes, with two or more chains | The same, unless the source went through `Resample` |
+| Effective sample size | NaN | NaN |
+| `MoveDiagnostics` | None. The file has only the number of moves. | Step size, acceptance, divergences and more |
+
+Check R-hat for every variable before you use such draws. A high value means that the chains disagree. The moves can be
+too few, the original fit can be too short, or the new data can favor values that it seldom drew. More moves help only
+with the first. NetMC also gives an effective sample size. The import does not, because copies of one draw need not be
+neighbors, and the estimate could then be too high.
+
+The file does not say which rows are copies of one draw. A later update therefore counts each row as separate, and its
+weight check can look better than it should.
+
+**Curves.** NetMC approximates a curve with basis functions, and saves one standard normal value for each function.
+`CurveBasis` gives the functions. The curve is the sum of value × weight × function, with the weights from
+`CurveBasis.Weights`. That method needs the length scale and the variance, which is the square of NetMC's amplitude. The
+file does not hold either one if it was a constant in the model.
+
+**Compare the summaries.** Without weights, the mean, standard deviation, interval, R-hat and effective sample size are
+the same as in NetMC, apart from rounding and the missing sample size of moved draws. With weights, both libraries
+round the Pareto tail length down. NetMC divides the weighted variance by 1 − Σw², where w are the normalized
+weights. This corrects the bias of a small sample. Axiotypic omits that correction, so its standard deviation is lower.
+
+**What fails.** A damaged file, another version or an unknown field gives a `FormatException` that starts with the same
+fixed words as for [other saved files][saved-errors]. The largest file is 256 MiB unless you pass
+other `SavedFileLimits`.
+
 ## Use a distribution of your own
 
 NetMC let you derive from `Distribution`. After version 0.24.0, [`CustomDistribution`][custom] takes its place. You give
@@ -439,11 +533,12 @@ No condition failed, so no model has to stay. Keep NetMC and the original files 
 draw by draw. NetMC uses the generator xoshiro256++, and this library uses Philox. A seed from the old program therefore
 gives other draws here, from the same distribution.
 
-[custom]: src/Axiotypic.Bayesian/README.md#define-a-distribution
+[custom]: Custom-models.md#define-a-distribution
 [design]: ../numerics/src/Axiotypic.Modeling/README.md
-[import]: src/Axiotypic.Bayesian/README.md#import-a-fit-from-netmc
-[interval]: src/Axiotypic.Bayesian/README.md#choose-the-interval-and-the-number-of-functions
-[moves]: src/Axiotypic.Bayesian/README.md#resample-and-move
-[predict]: src/Axiotypic.Bayesian/README.md#predict-before-and-after-an-update
-[ratios]: src/Axiotypic.Bayesian/README.md#supply-log-importance-ratios-directly
-[tuning]: src/Axiotypic.Bayesian/README.md#record-starts-and-tuning
+[import]: #import-a-fit-from-netmc
+[interval]: Curves.md#choose-the-interval-and-the-number-of-functions
+[moves]: Updates.md#resample-and-move
+[predict]: Updates.md#predict-before-and-after-an-update
+[ratios]: Updates.md#supply-log-importance-ratios-directly
+[tuning]: Sampling.md#record-starts-and-tuning
+[saved-errors]: ../docs/saved-files.md#errors

@@ -1,0 +1,348 @@
+# Choose and check priors
+
+## Choose a prior
+
+`Parameter` takes any continuous distribution. The sampler moves along the whole real line, so the model chooses a
+coordinate from the values that the distribution allows. It adds the change of variables to the density.
+
+| Distribution | Values | Coordinate |
+| --- | --- | --- |
+| `Normal` | Any real number | The value |
+| `StudentT` | Any real number | The value |
+| `HalfNormal` | Positive | Logarithm |
+| `HalfStudentT` | Positive | Logarithm |
+| `Gamma`, `Exponential` | Positive | Logarithm |
+| `LogNormal` | Positive | Logarithm |
+| `Beta` | Between 0 and 1 | Log odds |
+| `Uniform(a, b)` | Between fixed bounds a and b | Log odds of (x − a)/(b − a) |
+
+```csharp
+var priors = new Model();
+var shift = priors.Parameter("shift", new Normal(0, 1));
+var width = priors.Parameter("width", new HalfNormal(2));
+var share = priors.Parameter("share", new Beta(2, 8), new Dimension("clinic", 3));
+```
+
+```fsharp
+let priors =
+    bayes {
+        let! shift = parameter "shift" (Normal(0., 1.))
+        let! width = parameter "width" (HalfNormal 2.)
+        let! share = parameterOn "share" (Dimension("clinic", 3)) (Beta(2., 8.))
+        return shift, width, share
+    }
+```
+
+`Binomial`, `BetaBinomial`, `DirichletMultinomial`, `Poisson` and `NegativeBinomial` describe counts, so they cannot be
+priors. To give a coefficient vector a prior, use `Coefficients`, which takes the same distributions as `Parameter`.
+A positive prior such as `LogNormal` makes every coefficient positive, including the intercept.
+
+## Choose a rate or a scale
+
+`Gamma(shape, rate)` has mean `shape / rate` and variance `shape / rate²`. The rate is the reciprocal of the scale.
+`Exponential(rate)` uses the same calculation and random draws as `Gamma(1, rate)`. At rate 2, the mean waiting time
+is 1/2 and the chance of waiting longer than one time unit is exp(−2).
+
+`StudentT(degreesOfFreedom, location, scale)` puts more probability far from its center than a normal distribution
+does. A distant observation then has less influence on the fitted location. With ν degrees of freedom and scale s,
+the mean is the location for ν > 1 and the variance is s² ν / (ν − 2) for ν > 2. `HalfStudentT` takes the absolute
+value of a Student t centered at zero. Use one degree of freedom for a Cauchy or half-Cauchy. Both allow simulation,
+but `PredictExpectedResponse` throws `ArithmeticException` if any row has ν ≤ 1.
+
+```csharp
+var errors = new Model();
+var rate = errors.Parameter("rate", new Exponential(rate: 2));
+var scale = errors.Parameter("scale", new Gamma(2, rate));
+var width = errors.Parameter("width", new HalfStudentT(1, 5));
+var center = errors.Parameter("center", new Normal(0, width));
+errors.Observe("y", new StudentT(4, center, scale), [0.1, 0.4, -0.5, 8.2]);
+```
+
+```fsharp
+let errors =
+    bayes {
+        let! rate = parameter "rate" (Exponential(rate = 2.))
+        let! scale = parameter "scale" (Gamma(2., rate))
+        let! width = parameter "width" (HalfStudentT(1., 5.))
+        let! center = parameter "center" (Normal(0., width))
+        do! observeValues "y" (StudentT(4., center, scale)) [| 0.1; 0.4; -0.5; 8.2 |]
+    }
+    |> build
+```
+
+## Use a uniform prior
+
+For a height model with a known mean of 160 cm, suppose the standard deviation is between 0 and 50 cm. Give the
+scale its own name and bounds.
+
+```csharp
+var heights = new Model();
+var sigma = heights.Parameter("sigma", new Uniform(0, 50));
+heights.Observe("height", new Normal(160, sigma), [151, 165]);
+```
+
+```fsharp
+let heights =
+    bayes {
+        let! sigma = parameter "sigma" (Uniform(0., 50.))
+        do! observeValues "height" (Normal(160., sigma)) [| 151.; 165. |]
+    }
+    |> build
+```
+
+`Uniform(lower, upper)` takes two finite numbers a < b shared by all elements. The mean is (a + b)/2 and the variance
+is (b − a)²/12. A group scale can start at zero. Its lower bound cannot be negative.
+
+This gives the same prior as `a + (b - a) * u` with `u` drawn from `Beta(1, 1)`. The model stores the draws of
+`sigma` directly. As in [Stan's bounded transform](https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/reference-manual/transforms.qmd#L216-L291),
+the sampler uses a coordinate z with u = logistic(z). The Jacobian (b − a)u(1 − u) cancels the width in the density
+1/(b − a), leaving log u + log(1 − u). At z = 0 the value is the midpoint and the prior contributes −log(4).
+
+The value can round to either endpoint. The model keeps z, so the prior stays finite in both tails. For bounds 0 and 1
+the transform is `Logit`, as for a beta prior. Otherwise it is `ScaledLogit`, and the parameter's `LowerBound` and
+`UpperBound` give the interval.
+
+## Use log-normal and beta priors
+
+A `LogNormal` value is positive. A `Beta` value is between 0 and 1. In this example each of three clinics
+has its own rate. The clinics share a mean rate and a concentration, which says how close their rates are.
+
+```csharp
+var clinics = new Model();
+var clinic = new Dimension("clinic", 3);
+var mean = clinics.Parameter("mean", new Beta(2, 2));
+var concentration = clinics.Parameter("concentration", new LogNormal(logMean: 2, logStandardDeviation: 1));
+var rates = clinics.Parameter("rate", Beta.FromMeanAndConcentration(mean, concentration), clinic);
+```
+
+| Prior | Inputs | Mean | Variance | Coordinate |
+| --- | --- | --- | --- | --- |
+| `LogNormal` | μ = `logMean` and σ = `logStandardDeviation`, the mean and standard deviation of the logarithm | exp(μ + σ²/2) | (exp(σ²) − 1) exp(2μ + σ²) | ln x |
+| `Beta` | Shapes α = `alpha` and β = `beta` | α/(α + β) | αβ/((α + β)²(α + β + 1)) | Log odds, ln(x/(1 − x)) |
+
+- The median of a log-normal value is exp(μ). `logMean` is not the logarithm of the mean.
+- `Beta.FromMeanAndConcentration(m, k)` takes a mean strictly between 0 and 1 and a positive concentration k = α + β.
+  It gives shapes m k and (1 − m) k. For example, `Beta.FromMeanAndConcentration(0.25, 8)` gives `new Beta(2, 6)`.
+  The constructor `new Beta(0.25, 8)` takes two shapes and gives a mean of 1/33.
+- With known counts, a Beta(α, β) prior becomes Beta(α + successes, β + failures).
+- Each log density includes every constant and the change of variables to the coordinate in the table.
+- Each input can have one value for all elements or one per element, and it can depend on earlier parameters.
+- σ, α and β must be positive and finite. A constant that is not throws `ArgumentException` or a subclass before the
+  name is reserved. If an expression gives a value that is not positive, the density rejects that position. A prior
+  draw or an update throws `ArithmeticException`.
+- A beta draw can round to 0 or 1. The model keeps the log odds, so `Functions.Log(p)` and `Functions.Log(1 - p)`
+  stay finite for a beta parameter, including one read with `batch.Fitted("rate")`. You can take the logarithm
+  before or after a lookup with `Functions.Gather` or `Functions.ByRow`. For example, use
+  `Functions.Log(1 - Functions.ByRow(groups, p))` for the log probability of failure in each row.
+- `1 - p` rounds to 0 for log odds above about 36.7. Both `FromMeanAndConcentration` methods use the log odds of a
+  beta parameter or a `Functions.Logistic` expression to compute each shape directly. This also works through a
+  complement or a lookup. If a shape itself rounds to zero, constant inputs throw `ArgumentOutOfRangeException`.
+  For expressions, the fit rejects the position and a draw or update throws `ArithmeticException`.
+- A log-normal value that rounds to 0 or overflows throws `ArithmeticException`.
+- `Functions.LogGamma` gives ln Γ(z) for your own densities. Its derivative is the digamma function. A z that is not
+  positive makes the density reject the position.
+
+## Estimate the scale of several positive values
+
+Pass an expression as the scale to estimate it. Pass a `Dimension` to declare one value per element.
+Here three sites have their own positive spread, and the sites share one estimated scale.
+
+```csharp
+var sites = new Model();
+var site = new Dimension("site", 3);
+var common = sites.Parameter("common", new HalfNormal(1));
+var spread = sites.Parameter("spread", new HalfNormal(common), site);
+sites.Observe("y", new Normal(0, spread), [0.4, -1.2, 2.5]);
+var draws = sites.SamplePrior(draws: 100, seed: 7); // draws common first, then the three spreads
+```
+
+- A scale with one value applies to every element. A scale with one value per element pairs with
+  them in order. Any other length is an error. If both have names, the names must be [in the same
+  order](#pair-the-inputs-of-a-distribution).
+- A constant scale must be positive and finite in every element, or the call throws. If an expression gives a
+  scale that is not positive, the density rejects that position and a prior draw throws `ArithmeticException`.
+  `Normal` treats its standard deviation in the same way.
+- The posterior keeps the dimension. Use `Dimension.ForGroups` to declare one value per fitted group.
+- `ModelScope` and `UpdateModel` accept the same arguments. In an update the scale can be a fitted
+  value, such as `batch.Fitted("common")`.
+
+## Pair the inputs of a distribution
+
+An input with one value for each element pairs with the elements by position. If the input and the new parameter have the
+same element names in different orders, `Parameter` throws an `ArgumentException` and the model does not change. Use
+`Functions.Gather` to change the order of an input.
+
+```csharp
+var towns = new Model();
+var town = new Dimension("town", ["Leeds", "York", "Hull"]);
+var byName = new Dimension("town", ["Hull", "Leeds", "York"]);
+var level = towns.Parameter("level", new Normal(0, 1), town);
+// towns.Parameter("next", new Normal(level, 0.1), byName) throws, because next[Hull] would use level[Leeds].
+var next = towns.Parameter("next", new Normal(Functions.Gather(level, [2, 0, 1]), 0.1), byName);
+```
+
+```fsharp
+let towns =
+    bayes {
+        let town = Dimension("town", [| "Leeds"; "York"; "Hull" |])
+        let byName = Dimension("town", [| "Hull"; "Leeds"; "York" |])
+        let! level = parameterOn "level" town (Normal(0., 1.))
+        // parameterOn "next" byName (Normal(level, Expr.FromDouble 0.1)) throws when the model is built.
+        let sorted = Functions.Gather(level, ReadOnlySpan [| 2; 0; 1 |])
+        return! parameterOn "next" byName (Normal(sorted, Expr.FromDouble 0.1))
+    }
+```
+
+- Group keys count as names. An input with group keys can be out of order with a parameter that has names, and the
+  other way round.
+- Two inputs of one distribution, such as a mean and a standard deviation, also need the same order. This applies to
+  `Observe` and `Outcome` too. Observed values have no names, so check yourself that they are in the order of the inputs.
+- A calculation keeps the names of the parameters in it. If you give it names of its own with `Deterministic`, the
+  expression that `Deterministic` returns has those too. The expression that you passed does not, so use the returned one
+  as the input. A result of `Functions.Gather` has no names.
+- Names that differ, or that only overlap, pair by position. So do elements without names.
+- Arithmetic such as `level + other` pairs by position and compares no names. If it combines two orders of the same names,
+  the result has no order of its own, so it is not compared with another input. `new Normal(sum, sum)` and
+  `new Normal(sum, Functions.Exp(sum))` are therefore accepted. A new parameter with those names still needs every
+  parameter in the calculation to have its order.
+
+`Coefficients` pairs each input with the columns of the design by position and never compares names. A column name is
+only a label for display. If the names of an input are in another order, nothing throws, and each coefficient can get the
+prior of another column. Compare the order with `Schema.Columns`, and change it with `Functions.Gather`.
+
+```csharp
+var patients = new DesignMatrixBuilder().Continuous<double>("age", [-1, 0, 1]).Continuous<double>("dose", [2, 1, 4]).Build();
+var doses = new Model();
+var widths = doses.Parameter("widths", new HalfNormal(1), new Dimension("column", ["dose", "age"]));
+// The columns are age and then dose. Without Gather, the coefficient of age would use widths[dose].
+var slopes = doses.Coefficients("slopes", patients.Schema, new Normal(0, Functions.Gather(widths, [1, 0])));
+```
+
+```fsharp
+let doses =
+    bayes {
+        let! widths = parameterOn "widths" (Dimension("column", [| "dose"; "age" |])) (HalfNormal 1.)
+        let sorted = Functions.Gather(widths, ReadOnlySpan [| 1; 0 |])
+        return! coefficients "slopes" patients.Schema (Normal(Expr.FromDouble 0., sorted))
+    }
+```
+
+## Check the prior for a new group
+
+Before fitting the [QuickStart model][quickstart-csharp], how often would one new group have zero or ten successes in
+ten trials? Draw the average, the spread and a fresh deviation for the group. Then draw its ten trials. The chance of
+either extreme is about 18.8% with the example's `HalfNormal(1)` and 21.1% with `Exponential(1)`. The exponential prior
+gives more weight to large spreads. The 1 is a normal standard deviation in the first case and a rate in the second.
+
+```csharp
+static double ExtremeFraction(RealDistribution prior)
+{
+    var model = new Model();
+    var average = model.Parameter("average", new Normal(0, 1.5));
+    var spread = model.Parameter("spread", prior);
+    var deviation = model.Parameter("newGroup", new Normal(0, 1));
+    var p = Functions.Logistic(average + (spread * deviation));
+    model.Outcome("successes", new Binomial(p), [10]);
+    var counts = model.Simulate(model.SamplePrior(50_000, 31), 32)["successes"].Draws();
+    return counts.Count(k => k is 0 or 10) / (double)counts.Length;
+}
+
+var halfNormal = ExtremeFraction(new HalfNormal(1));
+var exponential = ExtremeFraction(new Exponential(rate: 1));
+```
+
+```fsharp
+let extremeFraction (prior: RealDistribution) =
+    let model =
+        bayes {
+            let! average = parameter "average" (Normal(0., 1.5))
+            let! spread = parameter "spread" prior
+            let! deviation = parameter "newGroup" (Normal(0., 1.))
+            let p = Functions.Logistic(average + spread * deviation)
+            do! outcomeSuccesses "successes" (Binomial p) [| 10 |]
+        }
+        |> build
+    let counts = model.Simulate(model.SamplePrior(50_000, 31UL), 32UL).["successes"].Draws()
+    counts |> Array.averageBy (fun k -> if k = 0. || k = 10. then 1. else 0.)
+
+let halfNormal = extremeFraction (HalfNormal 1.)
+let exponential = extremeFraction (Exponential(rate = 1.))
+```
+
+To give the intercept a normal prior and a slope a log-normal prior, use
+[`CoefficientsByColumn`](../docs/statistical-modelling.md#assign-a-prior-to-a-design-column). It pairs scalar priors
+with columns from the design schema in any order. Assign each column once or supply a default for the remaining columns.
+
+## How much does the prior matter?
+
+Suppose a measurement is zero and the prior on its mean is standard normal. With a measurement standard deviation
+of 10, the prior supplies almost all the precision. With a standard deviation of 0.1, the measurement does. The
+posterior mean is zero in both cases. A check of the whole distribution can pick up a change in spread.
+
+```csharp
+using Axiotypic.Bayesian;
+
+foreach (var sd in new[] { 10.0, 0.1 })
+{
+    var model = new Model();
+    var mu = model.Parameter("mu", new Normal(0, 1));
+    model.Observe("y", new Normal(mu, sd), [0.0]);
+    var fit = model.Sample(new NutsOptions(435) { Chains = 2, Warmup = 250, Draws = 200 });
+    var result = model.Sensitivity(fit, priorNames: ["mu"]);
+    foreach (var changed in new[] { result.WeakerPrior, result.StrongerPrior,
+                                   result.WeakerLikelihood, result.StrongerLikelihood })
+    {
+        var check = changed.UpdateDiagnostics.WeightCheck;
+        Console.WriteLine($"Pareto k = {check.ParetoK:F2}, passed = {check.Passed}");
+    }
+
+    foreach (var row in result.Quantities)
+        Console.WriteLine($"{row.Name}  prior {row.Prior:F3}  likelihood {row.Likelihood:F3}");
+}
+```
+
+After [checking the chains](Convergence.md), check all four sets of weights. If any
+fail, the draws may miss important regions of the changed distribution. Refit at the powers of interest before
+drawing conclusions. Each result also gives the reweighted draws. For example, compare
+`result.StrongerPrior["mu"].Summary().Mean` with `fit["mu"].Summary().Mean` to see the direction of a shift.
+
+Here is one run with the seed above. All four weight checks passed for each fit.
+
+| Measurement standard deviation | Prior sensitivity | Likelihood sensitivity | Largest Pareto k |
+| ---: | ---: | ---: | ---: |
+| 10 | 0.080 | 0.001 | -0.07 |
+| 0.1 | 0.001 | 0.113 | 0.18 |
+
+The scores vary with the seed. Over seeds 1 to 40, the prior score in the first row ranged from 0.061 to 0.149, and the
+likelihood score in the second from 0.054 to 0.208.
+
+Use 0.05 as a guide for deciding what to investigate. These scores do not test a hypothesis.
+
+- **High prior, low likelihood.** The prior may be doing most of the work. Check whether it represents what you know.
+- **Low prior, high likelihood.** The observations inform this quantity more strongly than the selected priors do.
+- **Both high.** Check for tension between the prior and the data. Both can be informative even when they agree.
+- **Both low.** These small changes have little effect on the marginal. A different prior family could still matter.
+
+`Sensitivity` uses the [power scaling method of Kallioinen and others](https://doi.org/10.1007/s11222-023-10366-5).
+It raises the selected prior factors together, then the likelihood alone, to powers 0.99 and 1.01. It reweights the
+original fit each time. The likelihood sums the same terms as `LogLikelihood` over every observed response. The
+score averages the cumulative Jensen-Shannon distances per unit change in log base 2 of the power, taking the larger
+distance for each quantity and its negative. A constant quantity scores zero. The scores can differ slightly from
+ArviZ Stats 1.4.0 because `Reweight` estimates the tail length from the effective sample size of the ratios, while
+ArviZ uses the tail effective sample size of the log densities.
+
+Omit `priorNames` to scale every prior. In the [school model](src/Axiotypic.Bayesian/README.md#fit-hierarchical-models),
+use `["beta", "school.intercept.scale", "school.slope.scale", "school.correlation"]` to leave the standard normal priors
+on `school.intercept.z` and `school.slope.z` unchanged. The result lists the factors in `PriorNames` and reports
+sensitivities for every retained parameter and calculation, including the school effects.
+
+To examine the inputs, call `var logs = model.LogPrior(fit);`. Both `logs.Total[chain, draw]` and
+`logs["mu"][chain, draw]` use the declared scale. Each name in `logs.Names` gives a conditional log density summed
+over a parameter's elements. A free parameter contributes zero. An LKJ prior uses the joint density of the
+correlation matrix. The sampler's changes of variables stay at power one.
+
+Use the original fit with all parameters retained. Both calls decline a model with `AddLogDensity` because it does
+not identify a prior or a likelihood. For a different question, what observations the model can generate before
+seeing the data, use [prior predictive simulation](Predictions.md#predict-means-and-simulate-outcomes).
+
+[quickstart-csharp]: samples/QuickStart/QuickStart.cs

@@ -62,5 +62,5 @@ We chose an error tolerance of 0.01. The estimated Monte Carlo standard error (M
 and effective sample sizes (ESS). The SD of 0.1370 describes the spread of plausible water probabilities.
 The much smaller MCSE of 0.0016 describes the sampling error in that SD.
 
-Check the [precision guide](../../src/Axiotypic.Bayesian/README.md#check-the-precision-of-a-reported-statistic)
+Check the [precision guide](../../Convergence.md#check-the-precision-of-a-reported-statistic)
 for the methods and the reasons an error can be unavailable. Each program prints the reason if that happens.

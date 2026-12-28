@@ -1,0 +1,291 @@
+# Check convergence and sampling precision
+
+Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up.
+
+```csharp
+var check = posterior.CheckSampling();
+Console.WriteLine(check);
+```
+
+```fsharp
+let check = posterior.CheckSampling()
+printfn "%O" check
+```
+
+The first line says whether the check passed. A warning follows for each problem and for each check that could not run,
+so a missing record does not look like a clean run. With more than 20 problems, the text shows the first 20 and counts
+the others. `Findings` and `Unavailable` hold them all. To show them all,
+[write the result](Posterior-draws.md#write-results-with-other-options) with `MaxRows` set to `null`.
+
+`Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
+every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
+
+| For each | The default check warns when |
+| --- | --- |
+| Chain | Any transition diverges or stops at the depth limit |
+| Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
+| Quantity | Rank-normalized split R-hat is above 1.01 |
+| Quantity | Bulk or tail ESS is below 100 times the number of chains, so below 400 for four chains |
+
+A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
+element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
+For example, constant energy gives an E-BFMI of `NaN`. To change a limit for one call, use
+`posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
+`posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
+
+Each check that lacks data appears in `Unavailable` with its `Reason`. For example, a NetMC file records divergences
+but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
+Check the original fit before an importance update. Weights change the target, and selection by importance loses the
+time order of the draws. Both make the checks unavailable.
+
+## How often good chains raise a warning
+
+Rank R-hat compares variation between half chains with variation within them. It checks the ranks of both the draws
+and their distances from the median, so a difference in location or spread can raise a warning. A value above 1.01
+calls for investigation. It does not say how far your estimate is from the truth.
+
+If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
+and tail probabilities before and after. If disagreement persists, check the starts, scales and parameterization.
+Investigate divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode.
+Use bulk and tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
+
+Each additional quantity gives another chance to warn. In a [simulation with 1,000 normal quantities][rhat-study],
+R-hat warned in 12 of 12 runs with independent quantities and 1 of 12 with correlation 0.9. These small counts
+illustrate how dependence matters. They cannot predict the warning rate for your model.
+
+**Keep the [default of 1.01][rhat-decision] for routine use.** Among [256 NUTS controls][rhat-study], raising
+the limit to 1.02 cleared warnings on six accurate fits. It also let five more inaccurate fits pass all checks.
+
+A tighter limit can help when small differences between chains matter. For an exploratory comparison, a second check
+at 1.02 shows which larger discrepancies remain. Choose a limit in advance, justify it against the precision you need
+and keep the default findings visible.
+
+```csharp
+var sensitivity = posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.02));
+```
+
+```fsharp
+let sensitivity = posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.02))
+```
+
+The [seeded simulation](samples/SamplingWarnings.cs)
+starts four chains of 1,000 draws in the standard normal distribution. Each draw has correlation `r` with the previous
+one in a Gaussian AR(1) process. The first column is the approximate ESS of the mean, `4000 × (1 − r) / (1 + r)`.
+The first row uses independent draws. The last reaches the default minimum ESS.
+
+| Mean ESS | Warnings in 20,000 trials | 1 quantity | Any of 100 | Any of 1,000 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,000 | 0 | 0% | 0% | 0% |
+| 1,333 | 12 | 0.060% | 5.83% | 45.13% |
+| 1,000 | 184 | 0.920% | 60.32% | 99.99% |
+| 706 | 1,119 | 5.595% | 99.68% | >99.99% |
+| 444 | 7,610 | 38.050% | >99.99% | >99.99% |
+| 400 | 11,919 | 59.595% | >99.99% | >99.99% |
+
+Each trial counts once if rank R-hat, bulk ESS or tail ESS warns. The simulation has no NUTS transitions or energies.
+For a measured rate `p`, the chance of at least one warning among `m` independent quantities is estimated by
+`1 − (1 − p)^m`. Zero means none observed. Rare warnings are hard to estimate, and quantities in a model often move
+together. The last two columns illustrate the effect of checking many quantities under independence.
+
+Run the simulation from the repository root.
+
+```shell
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release --
+```
+
+## Match a prediction to its transition
+
+Choose one scalar from `fit.Quantities` or the expected responses computed from that exact fit. Here `y` is
+the response in the [four-site example](samples/Troubleshooting).
+Inspect all divergent transitions, then look up a draw by its zero-based chain and draw indices.
+
+```csharp
+var predictions = model.PredictExpectedResponse(fit);
+var first = predictions.Quantities.First(q => q.Variable.Name == "y");
+var trace = fit.Trace(first);
+foreach (var row in trace.Rows.Where(r => r.Diverged))
+{
+    Console.WriteLine($"{row.Chain} {row.Draw} {row.Value} {row.LogDensity} {row.LeapfrogSteps}");
+}
+var initial = trace[0, 0];
+var precise = first.Variable.Summary(first.Element).MeetsMeanTolerance(0.03);
+```
+
+```fsharp
+let predictions = model.PredictExpectedResponse fit
+let first = predictions.Quantities |> Seq.find (fun q -> q.Variable.Name = "y")
+let trace = fit.Trace first
+for row in trace.Rows |> Seq.filter _.Diverged do
+    printfn "%d %d %g %g %d" row.Chain row.Draw row.Value row.LogDensity row.LeapfrogSteps
+let initial = trace[0, 0]
+let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
+```
+
+`trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](Sampling.md#record-starts-and-tuning)
+separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
+The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
+
+`trace.Check` checks the whole fit and the chosen prediction. Its findings identify a chain or a quantity.
+Use the row's `Diverged` flag to locate a particular transition. Equal seeds, names and dimensions cannot
+establish identity. Select from the same fit object, even after `Keep` or a reload. Use the original fit
+before reweighting or importance selection. Simulated observations add noise to the expected response and
+are excluded. Expected responses for new groups still depend on their group seed.
+
+Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
+error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
+
+## Check the precision of a reported statistic
+
+Suppose six of nine tosses of a globe landed on water. In the [Globe sample][precision-globe] the probability of
+water is `p`. To report the posterior probability that water covers more than half the globe, set an absolute
+Monte Carlo error tolerance of one percentage point before fitting.
+
+```csharp
+var pDraws = fit["p"];
+var aboveHalf = pDraws.ProbabilityPrecision(draw => draw > 0.5);
+var median = pDraws.QuantilePrecision(0.5);
+var upper = pDraws.QuantilePrecision(0.95);
+var spread = pDraws.StandardDeviationPrecision();
+var preciseEnough = aboveHalf.MeetsTolerance(0.01);
+```
+
+```fsharp
+let pDraws = fit["p"]
+let aboveHalf = pDraws.ProbabilityPrecision(fun draw -> draw > 0.5)
+let median = pDraws.QuantilePrecision 0.5
+let upper = pDraws.QuantilePrecision 0.95
+let spread = pDraws.StandardDeviationPrecision()
+let preciseEnough = aboveHalf.MeetsTolerance 0.01
+```
+
+Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its own `EffectiveSampleSize` (ESS).
+For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
+much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
+
+For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+[Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
+meet its tolerance while an interval endpoint from the same fit needs a longer run.
+
+```csharp
+var selected = fit.Quantities.Single(q => q.Name == "p");
+var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
+```
+
+```fsharp
+let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
+```
+
+| Statistic | Values used to estimate ESS | How to read the error |
+| --- | --- | --- |
+| Probability | One for each draw satisfying the predicate, zero otherwise | Standard deviation of the indicators divided by the square root of their ESS |
+| Quantile | One at or below the estimated quantile, zero above | Half the distance between nearby order statistics in the units of the variable |
+| Standard deviation | Squared deviations from the pooled mean | Approximate the error of the square root using the slope at the estimated variance |
+
+The calculations split each ordered chain in half for ESS, omitting the middle draw of an odd chain. The point
+estimate uses every draw. For a quantile at probability `q`, find the quantiles of Beta(1 + ESS × q, 1 + ESS × (1 − q))
+at 0.1586553 and 0.8413447. Convert them to ranks among all draws and round outward.
+This local approximation assumes a continuous distribution near the quantile.
+
+Check `Failure` for an unavailable result. The error and ESS are then NaN and `MeetsTolerance` returns false.
+Use at least two unweighted chains with twelve or more draws each. Reweighting and selecting particles are
+unsupported. For an event, require five observed and five effective occurrences of each outcome. For a quantile,
+require the same minimum expected counts in each tail and enough distinct values to resolve the interval.
+Zero observed events or a flat stretch of tied values can hide uncertainty.
+
+The [repeated-fit check][precision-check] compares these errors with the spread across fits. Divide that spread by
+the square root of the number of fits only for their average. A product of two posteriors needs a separate error
+calculation.
+
+## Inspect one quantity
+
+```csharp
+var values = new double[posterior.Chains * posterior.Draws];
+var chains = new System.Numerics.Tensors.TensorSpan<double>(
+    values, [posterior.Chains, posterior.Draws]);
+coefficients.CopyDrawsTo(1, chains);
+var (rHat, ess) = ChainDiagnostics.Evaluate(chains);
+var (rankRHat, bulkEss, tailEss) = ChainDiagnostics.EvaluateRanks(chains);
+```
+
+[ChainDiagnostics][chain-diagnostics] takes one scalar quantity across chains. A single chain's `[draw, element]`
+view has a different meaning. The methods accept strided `[chain, draw]` views. `SplitRHat` and `EffectiveSampleSize`
+also accept equal-length arrays. Unweighted summaries use sample standard deviation, linearly interpolated equal-tailed
+bounds (90% by default) and Monte Carlo standard error of the mean.
+
+`Evaluate` works on the original scale of the draws. It splits each chain in two, omitting the central draw for odd
+lengths. Split R-hat compares pooled and within-chain variation. The
+[ESS calculation](https://mc-stan.org/docs/2_31/reference-manual/effective-sample-size.html) uses paired
+autocorrelations with Geyer's initial monotone sequence. Anticorrelation can give ESS above the draw count. The cap is N
+log₁₀ N for N draws after splitting. The weighted overload estimates precision for a self-normalized weighted mean using
+[Owen's importance sampling analysis](https://artowen.su.domains/mc/), section 9.2.
+
+Fewer than four draws per chain, non-finite draws or no variation give undefined unweighted diagnostics. Chains stuck
+at different constants have infinite R-hat. A single split chain can show drift but cannot demonstrate agreement between
+independent starts. Check divergences, depth limits and several parameters together.
+
+[Rank diagnostics][rank-diagnostics] follow [Vehtari et al. (2021)](https://doi.org/10.1214/20-BA1221).
+Use `EvaluateRanks` for all three together, or request each by name. They also appear
+on each unweighted chain summary. Weighted draws and particles resampled across chains report
+`NaN` for all three. After [resampling and moving](Updates.md#compare-chains-after-moves) or
+[importing moved draws](Move-from-NetMC.md#import-a-fit-from-netmc), rank-normalized R-hat is available
+if the chains stayed separate. The Monte Carlo standard error of the mean uses mean ESS.
+
+- `RankNormalizedRHat` takes the larger split R-hat from normal scores of the draws and of absolute deviations from the
+  pooled median. Folding helps detect differences in scale even when chain means agree.
+- `BulkEffectiveSampleSize` uses the normal scores of the split draws.
+- `TailEffectiveSampleSize` takes the smaller ESS for draws at or below the pooled
+  5th percentile and at or above the 95th percentile.
+
+The median and quantiles use every draw. Ranks use the retained halves, with ties assigned their average rank.
+Both ESS estimates require at least six draws per chain and use the finite-sample autocorrelation truncation of
+R's [posterior](https://mc-stan.org/posterior/reference/ess_bulk.html) package. When all folded scores coincide,
+`RankNormalizedRHat` uses the unfolded scores alone. This differs from R's `posterior` 1.8.1, which returns `NA`
+in this case. It preserves evidence of disagreement for balanced binary outcomes, including infinite R-hat for
+chains stuck at different constants. If all retained draws are identical, R-hat is `NaN`. Check that R-hat is finite
+before using any convergence threshold.
+
+## Check that the chains reach the edges
+
+R-hat and the effective sample sizes can look good when the chains rarely visit the edges of a posterior. The energy
+shows this problem. NUTS gives each draw a random push. The energy of a draw is the kinetic energy of that push, at the
+selected state, minus the log density. If the energy changes little from one draw to the next compared with how much it
+varies overall, the chain reaches the edges slowly.
+
+`Ebfmi` gives the energy-based fraction of missing information (E-BFMI) of one chain:
+
+```csharp
+for (var chain = 0; chain < posterior.Chains; chain++)
+{
+    Console.WriteLine($"Chain {chain}: E-BFMI = {posterior.Ebfmi(chain):F2}");
+}
+```
+
+It is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances from the
+mean energy. The method is from [Betancourt (2016)](https://arxiv.org/abs/1604.00695). Independent normal parameters give
+about 1. Following the rule of thumb from [ArviZ](https://python.arviz.org/), `CheckSampling()` warns by default if
+E-BFMI is below 0.3. With only one draw the check is unavailable. With constant energy it reports an undefined value.
+In both cases `Ebfmi(chain)` returns `NaN`.
+
+If a value is low:
+
+- **Look for normal effects that share a scale.** For effects with a `Normal(mu, scale)` prior, try drawing `z` from a
+  standard normal and using `mu + scale * z`. The prior stays the same. The example in
+  [Compose a varying intercept](Groups.md#compose-a-varying-intercept) uses `mu = 0`. `GroupEffects` already works this
+  way.
+- **Look for very long tails.** If a prior allows values that make no sense, choose one with shorter tails, such as a
+  normal or half-normal prior.
+- **Use more warm-up** if the step size or the mass had too little time to adapt. More draws make every estimate more
+  precise, but they do not remove the cause.
+
+After an update or a resampling step, `Sampler.Ebfmi(chain)` still describes the original run. The new rows have no
+energies. `Sampler` is null for draws that began with the prior. A [saved file](Saved-draws.md) keeps the energies.
+
+[rhat-study]: ../docs/bayesian-rhat/README.md
+[rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
+[precision-globe]: samples/Globe/README.md
+[precision-sample]: samples/Precision/README.md
+[precision-check]: test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
+[chain-diagnostics]: src/Axiotypic.Bayesian/ChainDiagnostics.cs
+[rank-diagnostics]: src/Axiotypic.Bayesian/RankDiagnostics.cs

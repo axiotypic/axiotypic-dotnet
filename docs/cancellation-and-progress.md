@@ -252,7 +252,7 @@ progress and that the final report keeps its original order.
 [comparison]: ../bayesian/benchmarks/NutsComparison/Completion.md
 [monitor]: ../bayesian/benchmarks/NutsComparison/Progress.md
 [recorded]: ../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
-[sampling-progress]: ../bayesian/src/Axiotypic.Bayesian/README.md#follow-a-recorded-fit
+[sampling-progress]: ../bayesian/Sampling.md#follow-a-recorded-fit
 [validation]: ../learning/src/Axiotypic.Learning/README.md#follow-validation-progress
 [trees]: ../learning/src/Axiotypic.Learning.Trees/README.md#follow-a-boosted-tree-fit
 [shap]: ../learning/src/Axiotypic.Learning.Explainability/README.md#track-progress-and-cancel-a-call
