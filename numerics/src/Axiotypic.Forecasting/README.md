@@ -157,20 +157,22 @@ The C# program prints this, and then a table of the error for each number of mon
 Test on past data: 24 starting points, 12 periods ahead, season of 12.
 
 Single periods    Error  Scaled error  Held by 90% range
+----------------  -----  ------------  -----------------
 Straight line     46.34        0.9517                  -
 Last value        65.79         1.352                98%
 Last season (12)  13.66        0.2789                77%
 
 Total of 12       Error  Scaled error  Held by 90% range
+----------------  -----  ------------  -----------------
 Straight line     138.4         2.857                  -
 Last value        558.7         11.48               100%
 Last season (12)  116.7         2.369                38%
 ```
 
-It ends by comparing the errors in words. Here the straight line does not beat repeating last year, for single months or
-for the total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give the same answers to a program. Each is true
-only if the figure under **Error** is smaller for the method than for both simple forecasts. If you test one of those two
-as the method, it ties with itself, so the answer is false.
+It ends by comparing the errors in words, and then says what to be careful about. Here the straight line does not beat
+repeating last year, for single months or for the total. `BeatsSimpleForecasts` and `BeatsSimpleForecastsOnTotal` give
+the same answers to a program. Each is true only if the figure under **Error** is smaller for the method than for both
+simple forecasts. If you test one of those two as the method, it ties with itself, so the answer is false.
 
 - **Error** is how far the forecasts missed on average, in the unit of the series, counting misses up and down alike.
 - **Scaled error** divides each miss by the usual change from one month to the next before that starting point. It has no
@@ -187,6 +189,27 @@ may not be better next year.
 **Use a new instance of a method that remembers.** The test gives a method only the past, but it cannot erase what the
 method saw before. If your own class keeps data from an earlier fit, and you fitted it to the whole series first, it
 already knows the outcomes and its score means nothing. The two simple forecasts remember nothing.
+
+**Change the culture, or add the report to a page.** The text above is the same on every machine. For the numbers of
+your own culture, call `report.ToString(CultureInfo.CurrentCulture)`. A report also describes itself to the writers of
+[`Axiotypic.Content`](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md),
+so it can be part of a longer page. Each caution is a callout there.
+
+```csharp
+using Axiotypic.Content;
+
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteHeading(1, "Income");
+page.Write(report);
+```
+
+```fsharp
+open Axiotypic.Content
+
+use page = new ConsoleContentWriter(Console.Out)
+page.WriteHeading(1, "Income")
+page.Write report
+```
 
 Each figure is also a property. `report.Method`, `report.LastValue` and `report.LastSeason` each have scores for
 `Overall`, `Total` and each entry in `Periods`. Every score lists its `Predictions`.
