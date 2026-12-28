@@ -8,7 +8,10 @@ namespace Axiotypic.Modeling.Tables;
 public sealed partial class CountTable
 {
     /// <summary>Counts one observation per frame row. Repeated keys add one each.</summary>
-    /// <remarks>Axis names select columns. Keys must be present, typed and declared. Unseen combinations have count zero.</remarks>
+    /// <remarks>
+    /// Axis names select columns. Keys must be present, typed and declared. Unseen combinations have count zero.
+    /// The source row map needs one Int32 per observation, independently of the cell limit.
+    /// </remarks>
     public static CountTable FromFrame(IReadOnlyDataFrame frame, TableAxis[] axes, CellMask? support = null,
         int maxCells = DefaultMaxCells) => ReadFrame(frame, axes, null, support, maxCells);
 
@@ -29,13 +32,20 @@ public sealed partial class CountTable
         var layout = new TableLayout(axes, maxCells);
         var mask = CheckSupport(layout, support);
         var columns = new FrameColumnIndex(frame);
-        var rows = new int[columns.RowCount];
+        if (columns.RowCount > Array.MaxLength)
+            throw new ArgumentException(
+                $"The row map needs {columns.RowCount} entries. The limit is {Array.MaxLength}.", nameof(frame));
+        if (countColumn is not null && columns.RowCount > layout.Size)
+            throw new ArgumentException(
+                $"The frame has {columns.RowCount} rows for only {layout.Size} distinct cells.", nameof(frame));
+
+        int[] rows = [];
         for (var i = 0; i < layout.Axes.Count; i++)
         {
             var axis = layout.Axes[i];
             if (axis.Name == countColumn)
                 throw new ArgumentException("The count column cannot also identify a level.", nameof(countColumn));
-            axis.Encode(columns, layout.Strides[i], rows);
+            rows = axis.Encode(columns, layout.Strides[i], rows);
         }
 
         var counts = new long[layout.Size];
@@ -59,10 +69,12 @@ public sealed partial class CountTable
             var column = columns[match.First].Series;
             switch (column)
             {
-                case IReadOnlySeries<long> longs when !column.IsCategorical:
+                case IReadOnlySeries<long> longs
+                    when column.ItemType == typeof(long) && column.DataType == SeriesDataType.Int64:
                     ReadCounts(longs, rows, counts, mask, nameof(frame));
                     break;
-                case IReadOnlySeries<int> integers when !column.IsCategorical:
+                case IReadOnlySeries<int> integers
+                    when column.ItemType == typeof(int) && column.DataType == SeriesDataType.Int32:
                     ReadCounts(integers, rows, counts, mask, nameof(frame));
                     break;
                 default:
@@ -76,7 +88,13 @@ public sealed partial class CountTable
     private static void ReadCounts<T>(IReadOnlySeries<T> column, int[] rows, long[] counts, CellMask mask, string parameter)
         where T : struct, System.Numerics.IBinaryInteger<T>
     {
+        if (FrameSeries<T>.Categories(column, parameter) is { IsEmpty: false })
+            throw new ArgumentException($"Count column '{column.Name}' must be noncategorical.", parameter);
         var values = FrameSeries<T>.Values(column, parameter);
+        if (values.Length != rows.Length)
+            throw new ArgumentException(
+                $"Column '{column.Name}' supplies {values.Length} rows. Expected {rows.Length}.", parameter);
+
         var seen = new bool[counts.Length];
         for (var row = 0; row < rows.Length; row++)
         {

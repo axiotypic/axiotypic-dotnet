@@ -732,15 +732,17 @@ For individual observations use `CountTable.FromFrame(frame, axes)`. For counts 
 `CountTable.FromCells(frame, axes, "n")` with a noncategorical Int32 or Int64 column. Both read typed columns by
 ordinal name. The first counts repeated keys and the second rejects them. Missing or unknown keys fail with the row
 number. Omitted combinations have zero count. Level equality follows the key type's default rules, including ordinal
-string comparison. A label is only for display.
+string comparison. A categorical column must have compatible equality rules, and every key must still belong to its
+declared categories. A label is only for display.
 
 `Project` keeps the named axes in the requested order. A projected cell is possible whenever any contributing cell
-is possible. `Reorder` requires every axis. After either operation, `OriginalCellMap[i]` gives the current position of
-original cell `i`, and `SourceRowMap[r]` gives the current cell of input row `r`. These maps include positions whose
-count is zero. Dense input has no source rows.
+is possible. `Reorder` requires every axis. Both keep the table's labels even if the selector has a different label.
+After either operation, `OriginalCellMap[i]` gives the new position of original cell `i`, and `SourceRowMap[r]` gives
+the current cell of input row `r`. Both maps include cells with count zero. Dense input has no source rows.
 
 The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a factory to change it for that operation.
-Products and totals must fit in Int64. These tables stay in memory. Sampling and cell support carry no offsets.
+Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
+observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
 
 ## Model event counts and exposure
 

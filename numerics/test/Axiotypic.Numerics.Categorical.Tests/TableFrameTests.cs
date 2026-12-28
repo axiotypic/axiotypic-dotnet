@@ -78,6 +78,68 @@ public sealed class TableFrameTests
     }
 
     [Fact]
+    public void OnlyIndividualObservationsCanOutnumberTheCells()
+    {
+        var axis = TableAxis.Create<int>("a", [1]);
+        var counts = new TestSeries("n");
+        var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([1, 1], "a"), counts);
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromCells(frame, [axis], "n", maxCells: 1));
+        Assert.False(counts.WasRead);
+        var observations = CountTable.FromFrame(frame, [axis], maxCells: 1);
+        Assert.Equal(2, observations.Total);
+        Assert.Equal([0, 0], observations.SourceRowMap.ToArray());
+    }
+
+    [Fact]
+    public void AKeyMustBelongToTheSeriesCategoriesEvenWhenTheAxisContainsIt()
+    {
+        string[] keys = ["red", "red"];
+        var column = ReadOnlySeries.Create(keys, "a", categories: ReadOnlyCategorySet.CreateOrdered<string>("red"));
+        var frame = ReadOnlyDataFrame.Create(column);
+        var axis = TableAxis.Create<string>("a", ["red", "blue"]);
+        keys[1] = "blue"; // The series shares this array. Its declared categories have not changed.
+        var error = Assert.Throws<ArgumentException>("frame", () => CountTable.FromFrame(frame, [axis]));
+        Assert.Contains("row 1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnImpossibleRowMapLengthIsRejectedBeforeReadingTheColumn()
+    {
+        var axis = TableAxis.Create<int>("a", [1, 2]);
+        var keys = new TestSeries("a") { ReportedLength = Array.MaxLength + 1 };
+        var frame = ReadOnlyDataFrame.Create(keys);
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromFrame(frame, [axis]));
+        Assert.False(keys.WasRead);
+    }
+
+    [Fact]
+    public void KeysAndCountsMustStillHaveTheBoundRowCountWhenRead()
+    {
+        var axis = TableAxis.Create<int>("a", [1, 2]);
+        var keys = ReadOnlyDataFrame.Create(new TestSeries("a") { ShrinkOnRead = true });
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromFrame(keys, [axis]));
+        var counts = ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create([1, 2], "a"), new TestSeries("n") { ShrinkOnRead = true });
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromCells(counts, [axis], "n"));
+    }
+
+    [Fact]
+    public void CountMetadataMustAgreeWithTheColumn()
+    {
+        var axis = TableAxis.Create<int>("a", [1, 2]);
+        var keys = ReadOnlySeries.Create([1, 2], "a");
+        var wrongType = ReadOnlyDataFrame.Create(keys, new TestSeries("n") { ReportedType = typeof(double) });
+        var wrongTag = ReadOnlyDataFrame.Create(keys, new TestSeries("n") { ReportedTag = SeriesDataType.Int64 });
+        var categories = ReadOnlyCategorySet.CreateOrdered<int>(1, 2);
+        var hiddenCategories = ReadOnlyDataFrame.Create(keys, new TestSeries("n", categories));
+        var categorical = ReadOnlyDataFrame.Create(keys, ReadOnlySeries.Create([1, 2], "n", categories: categories));
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromCells(wrongType, [axis], "n"));
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromCells(wrongTag, [axis], "n"));
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromCells(hiddenCategories, [axis], "n"));
+        Assert.Throws<ArgumentException>("frame", () => CountTable.FromCells(categorical, [axis], "n"));
+    }
+
+    [Fact]
     public void UnknownMissingAndAmbiguousKeysFailBeforeTheyCanBecomeZeroCells()
     {
         var a = TableAxis.Create<string>("a", ["red", "blue"]);
@@ -110,5 +172,27 @@ public sealed class TableFrameTests
         Assert.Throws<ArgumentException>(() => CountTable.FromCells(fractions, [a], "n"));
         var overflow = ReadOnlyDataFrame.Create(keys, ReadOnlySeries.Create([long.MaxValue, 1L], "n"));
         Assert.Throws<OverflowException>(() => CountTable.FromCells(overflow, [a], "n"));
+    }
+
+    // A custom column can supply inconsistent metadata even in a built-in frame.
+    private sealed class TestSeries(string name, ReadOnlyCategorySet<int>? categories = null)
+        : ReadOnlySeries<int>([1, 2], name, categories), IReadOnlySeries<int>
+    {
+        public int ReportedLength { get; init; } = 2;
+        public Type ReportedType { get; init; } = typeof(int);
+        public SeriesDataType ReportedTag { get; init; } = SeriesDataType.Int32;
+        public bool ShrinkOnRead { get; init; }
+        public bool WasRead { get; private set; }
+
+        int IReadOnlySeries.Length => WasRead && ShrinkOnRead ? 1 : ReportedLength;
+        Type IReadOnlySeries.ItemType => ReportedType;
+        SeriesDataType IReadOnlySeries.DataType => ReportedTag;
+        bool IReadOnlySeries.IsCategorical => false;
+
+        ReadOnlySpan<int> IReadOnlySeries<int>.AsReadOnlySpan()
+        {
+            WasRead = true;
+            return ShrinkOnRead ? AsReadOnlySpan()[..1] : AsReadOnlySpan();
+        }
     }
 }

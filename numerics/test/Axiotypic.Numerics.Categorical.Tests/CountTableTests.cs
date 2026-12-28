@@ -8,6 +8,17 @@ namespace Axiotypic.Numerics.Categorical.Tests;
 public sealed class CountTableTests
 {
     [Fact]
+    public void AxesCannotBeReplacedThroughTheCollection()
+    {
+        var axis = TableAxis.Create<int>("a", [0, 1]);
+        var table = CountTable.Create([axis], [1, 2]);
+        if (table.Axes is System.Collections.ICollection collection)
+            Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+        if (table.Axes is IList<TableAxis> list)
+            Assert.Throws<NotSupportedException>(() => list[0] = TableAxis.Create<int>("b", [0]));
+    }
+
+    [Fact]
     public void ATableOwnsItsLevelsCountsAndSupport()
     {
         string[] levels = ["yes", "no"];
@@ -49,8 +60,9 @@ public sealed class CountTableTests
         Assert.Throws<ArgumentException>(() => CountTable.Create([a, other], [1, 1]));
         Assert.Throws<ArgumentException>(() => CountTable.Create([a, null!], [1, 1]));
         Assert.Throws<ArgumentException>(() => TableAxis.Create<int>(" ", [1]));
-        Assert.Throws<ArgumentException>(() => TableAxis.Create<string>("a", ["x", "x"]));
-        Assert.Throws<ArgumentException>(() => TableAxis.Create<string>("a", ["x", null!]));
+        Assert.Throws<ArgumentException>("levels", () => TableAxis.Create<string>("a", ["x", "x"]));
+        Assert.Throws<ArgumentException>("levels", () => TableAxis.Create<string>("a", ["x", null!]));
+        Assert.Throws<ArgumentException>("levels", () => TableAxis.Create<double>("a", [double.NaN]));
         Assert.Throws<ArgumentOutOfRangeException>(() => TableAxis.Create<int>("a", []));
     }
 

@@ -35,6 +35,7 @@ let ``empty fixed profiles keep their positions but supply no active cells`` () 
     Assert.True(sample.IsEmptyStratum(0))
     Assert.Equal<int>([| 2; 3 |], sample.ActiveCells.ToArray())
     Assert.Equal<int64>([| 0L; 3L |], sample.FixedTotals.ToArray())
+    Assert.Throws<ArgumentException>(fun () -> SamplingPlan.FixedBy(group, group) |> ignore) |> ignore
 
 [<Fact>]
 let ``frame rows add only for observations and survive reordering`` () =
@@ -55,3 +56,14 @@ let ``frame rows add only for observations and survive reordering`` () =
     Assert.Equal<int>([| 1; 0; 1 |], moved.Project(a).SourceRowMap.ToArray())
 
     Assert.Throws<ArgumentException>(fun () -> CountTable.FromCells(frame, axes, countColumn = "n") |> ignore) |> ignore
+
+    let grouped =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create<int>([| 2; 1 |], "a"),
+            ReadOnlySeries.Create<int>([| 3; 4 |], "b"),
+            ReadOnlySeries.Create<int64>([| 12L; 6L |], "n")
+        )
+
+    let cells = CountTable.FromCells(grouped, axes, countColumn = "n")
+    Assert.Equal<int64>([| 0L; 6L; 12L; 0L |], cells.Counts.ToArray())
+    Assert.Equal<int>([| 1; 2 |], cells.Reorder(b, a).SourceRowMap.ToArray())

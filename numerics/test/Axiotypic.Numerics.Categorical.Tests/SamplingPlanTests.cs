@@ -8,6 +8,52 @@ namespace Axiotypic.Numerics.Categorical.Tests;
 public sealed class SamplingPlanTests
 {
     [Fact]
+    public void NeitherAPlanNorItsSampleExposesMutableAxes()
+    {
+        var a = TableAxis.Create<int>("a", [1, 2]);
+        var b = TableAxis.Create<int>("b", [3, 4]);
+        var plan = SamplingPlan.FixedBy(a);
+        var sample = plan.Apply(CountTable.Create([a, b], [1, 2, 3, 4]));
+        foreach (var axes in new[] { plan.FixedAxes, sample.FixedAxes })
+        {
+            if (axes is System.Collections.ICollection collection)
+                Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+            if (axes is IList<TableAxis> list)
+                Assert.Throws<NotSupportedException>(() => list[0] = b);
+        }
+    }
+
+    [Fact]
+    public void OneDeclaredProfileCanBeEmptyWithoutBecomingAFixedGrandTotal()
+    {
+        var group = TableAxis.Create<int>("group", [1]);
+        var outcome = TableAxis.Create<int>("outcome", [0, 1]);
+        var table = CountTable.Create([group, outcome], [0, 0]);
+        var sample = SamplingPlan.FixedBy(group).Apply(table);
+        Assert.True(sample.IsEmptyStratum(0));
+        Assert.True(sample.ActiveCells.IsEmpty);
+        Assert.Throws<ArgumentException>("table", () => SamplingPlan.FixedTotal.Apply(table));
+        Assert.Throws<ArgumentOutOfRangeException>("stratum", () => sample.IsEmptyStratum(-1));
+        Assert.Throws<ArgumentOutOfRangeException>("stratum", () => sample.IsEmptyStratum(1));
+        var poisson = SamplingPlan.Poisson.Apply(table);
+        Assert.Throws<ArgumentOutOfRangeException>("stratum", () => poisson.IsEmptyStratum(0));
+    }
+
+    [Fact]
+    public void SingletonAxesKeepTheirPlaceInTheJointMargin()
+    {
+        var a = TableAxis.Create<int>("a", [1, 2]);
+        var b = TableAxis.Create<int>("b", [1, 2, 3]);
+        var c = TableAxis.Create<int>("c", [1]);
+        var d = TableAxis.Create<int>("d", [1, 2]);
+        var table = CountTable.Create([a, b, c, d], [int.MaxValue, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        var sample = SamplingPlan.FixedBy(d, c, a).Apply(table);
+        Assert.Equal([a, c, d], sample.FixedAxes);
+        Assert.Equal([(long)int.MaxValue + 8, 12, 27, 30], sample.FixedTotals.ToArray());
+        Assert.Equal([0, 1, 0, 1, 0, 1, 2, 3, 2, 3, 2, 3], sample.StratumByCell.ToArray());
+    }
+
+    [Fact]
     public void C09FixedTotalsUseTheTableOrderAndTheOriginalTypedKeys()
     {
         var a = TableAxis.Create<string>("rollover", ["no", "yes"]);

@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Modeling.Tables;
 
 /// <summary>The support and conditioning information for one count table and sampling plan.</summary>
@@ -15,7 +17,8 @@ public sealed class TableSample
         Table = table;
         Kind = kind;
         var axes = Array.ConvertAll(positions, i => table.Axes[i]);
-        FixedAxes = Array.AsReadOnly(axes);
+        FixedAxes = ImmutableCollectionsMarshal.AsImmutableArray(axes);
+        var varying = table.Layout.Varying(positions);
         var size = kind == SamplingKind.Poisson ? 0 : 1;
         foreach (var axis in axes)
             size = checked(size * axis.LevelCount);
@@ -29,7 +32,7 @@ public sealed class TableSample
             if (size == 0 || !table.Support[cell])
                 continue;
 
-            var stratum = table.Layout.IndexOn(cell, positions);
+            var stratum = table.Layout.IndexOn(cell, varying);
             strata[cell] = stratum;
             possible[stratum] = true;
             totals[stratum] = checked(totals[stratum] + table.Counts[cell]);
@@ -64,5 +67,11 @@ public sealed class TableSample
     public ReadOnlySpan<int> ActiveCells => _active;
 
     /// <summary>Tests for an empty sample whose conditional probabilities are undefined.</summary>
-    public bool IsEmptyStratum(int stratum) => StratumSupport[stratum] && FixedTotals[stratum] == 0;
+    /// <exception cref="ArgumentOutOfRangeException">The stratum is outside the fixed totals. Poisson has none.</exception>
+    public bool IsEmptyStratum(int stratum)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(stratum);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(stratum, _totals.Length);
+        return StratumSupport[stratum] && _totals[stratum] == 0;
+    }
 }
