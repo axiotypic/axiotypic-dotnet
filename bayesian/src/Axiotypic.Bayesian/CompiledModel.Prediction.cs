@@ -36,7 +36,7 @@ public sealed partial class CompiledModel
         AllocateOutputs(Outputs, variables, Parameters.Count, 1, draws);
         var rng = InferenceStreams.Create(seed, InferenceOperation.Prior, 0, 0);
         var position = new double[CoordinateCount];
-        var workspace = new double[Math.Max(OutputWorkspaceLength, laws.Max(law => law.Size))];
+        var workspace = new double[Math.Max(OutputWorkspaceLength, PriorSampler.Compile(laws))];
         for (var draw = 0; draw < draws; draw++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -144,9 +144,13 @@ public sealed partial class CompiledModel
         var length = 0;
         for (var i = 0; i < laws.Length; i++)
         {
+            laws[i] = new Law(_outcomes[i], seed.HasValue);
+        }
+
+        size = Math.Max(size, Law.Compile(laws));
+        for (var i = 0; i < laws.Length; i++)
+        {
             var outcome = _outcomes[i];
-            laws[i] = new Law(outcome, seed.HasValue);
-            size = Math.Max(size, laws[i].Size);
             length = Math.Max(length, outcome.Length);
             // Observations are the subsequence of outcomes that contribute to the likelihood.
             var observed = observedIndex < _observations.Length && _observations[observedIndex].Name == outcome.Name;
@@ -224,8 +228,8 @@ public sealed partial class CompiledModel
                     continue;
                 }
 
-                // Each joint draw has its own streams. Appending an outcome or skipping a
-                // zero-weight draw cannot shift other rows or the existing observation stream.
+                // New groups and the outcomes that use them have streams of the joint draw. Appending an outcome or skipping
+                // a draw does not change their other values. All other outcomes share the stream of the chain.
                 var index = (long)chain * source.Draws + draw;
                 var future = drawNoise
                     ? InferenceStreams.Create(seed!.Value, InferenceOperation.NewGroupObservation, source.UpdateCount, index)
@@ -456,7 +460,9 @@ public sealed partial class CompiledModel
 
     private readonly record struct PriorSampler(Law? Law = null, double[]? Partials = null, Law[]? Columns = null)
     {
-        internal int Size => Law?.Size ?? Columns?.Max(column => column.Size) ?? 0;
+        // Gives all the priors one plan and returns the length of its workspace.
+        internal static int Compile(PriorSampler[] samplers) => CompiledModel.Law.Compile(
+            [.. samplers.SelectMany(sampler => sampler.Law is { } law ? [law] : sampler.Columns ?? [])]);
     }
 
     private static PriorSampler PriorLaw(ModelParameter block, ParameterPrior prior)
@@ -511,14 +517,18 @@ public sealed partial class CompiledModel
         variable.Store(chain, draw, values, block.Transform, block.Bounds);
     }
 
-    // A forward-only plan. It never evaluates the likelihood or allocates gradient storage.
+    // Draws one outcome, or gives its mean. It never evaluates the likelihood or allocates gradient storage.
     // For a continuous distribution the random values are unconstrained coordinates.
     private sealed class Law
     {
         private readonly OutcomeSpec _spec;
-        private readonly Step[] _plan;
-        private readonly int[] _offsets;
+        private readonly Expr[] _roots;
         private readonly double[] _inputs;
+
+        // Compile sets these fields.
+        private ArraySegment<Step> _plan;
+        private int[] _offsets = [];
+        private int _scratch;
 
         internal Law(OutcomeSpec spec, bool draws)
         {
@@ -546,22 +556,55 @@ public sealed partial class CompiledModel
                 inputs = [.. inputs, mean];
             }
 
-            _plan = CompileSteps(inputs, out var size, out _, out _offsets);
-            Size = checked(size + (spec.ProcessTerms?.Process?.WorkspaceLength ?? spec.Multivariate?.WorkspaceLength ?? 0));
-            foreach (var step in _plan)
-            {
-                if (step.Node.Operation == Operation.PredictiveNormal)
-                {
-                    GroupSlots = Math.Max(GroupSlots, step.Node.Indices!.Max() + 1);
-                }
-            }
+            _roots = inputs;
         }
 
-        internal int GroupSlots { get; }
-        internal int Size { get; }
+        /// <summary>The number of new-group values that the outcome can read, or zero if it reads none.</summary>
+        internal int GroupSlots { get; private set; }
 
         internal IEnumerable<int> InputOffsets =>
             _plan.Where(s => s.Node.Operation is Operation.Parameter or Operation.Fitted).Select(s => s.Node.Offset);
+
+        // Gives all the outcomes one plan and returns the length of its workspace. Each step belongs to the first outcome
+        // that needs it and runs just before that outcome. A shared calculation then runs once per draw, a prior reads
+        // only the parameters drawn before it. An error names the first outcome that needs the rejected value, even if only
+        // a later outcome has no use for it, such as the logarithm of zero.
+        internal static int Compile(Law[] laws)
+        {
+            // The plan calculates the last root first.
+            var roots = new List<Expr>();
+            foreach (var law in laws.Reverse())
+            {
+                roots.AddRange(law._roots);
+            }
+
+            var steps = CompileSteps([.. roots], out var size, out _, out var offsets);
+            var (first, end) = (0, offsets.Length);
+            foreach (var law in laws)
+            {
+                var start = end - law._roots.Length;
+                law._offsets = offsets[start..end];
+                end = start;
+
+                var last = law._offsets.DefaultIfEmpty(-1).Max();
+                var next = first;
+                while (next < steps.Length && steps[next].Start <= last)
+                {
+                    next++;
+                }
+
+                law._plan = new ArraySegment<Step>(steps, first, next - first);
+                first = next;
+                law._scratch = size;
+                // Each declaration of an outcome makes its own step for its new groups, so no earlier outcome can own it.
+                law.GroupSlots = law._plan.Where(step => step.Node.Operation == Operation.PredictiveNormal)
+                    .Select(step => step.Node.Indices!.Max() + 1).DefaultIfEmpty().Max();
+            }
+
+            return checked(size + laws.Select(law => law.ScratchLength).DefaultIfEmpty().Max());
+        }
+
+        private int ScratchLength => _spec.ProcessTerms?.Process?.WorkspaceLength ?? _spec.Multivariate?.WorkspaceLength ?? 0;
 
         internal void Generate(ReadOnlySpan<double> position, Span<double> workspace, Span<double> values,
             IRandomSource? rng, int chain, int draw, ReadOnlySpan<double> innovations = default)
@@ -592,7 +635,7 @@ public sealed partial class CompiledModel
             if (_spec.Multivariate is { } normal)
             {
                 if (!normal.Generate(workspace.Slice(_offsets[0], normal.Mean.Length),
-                    workspace.Slice(_offsets[1], normal.Parameters.Length), workspace[(Size - normal.WorkspaceLength)..Size],
+                    workspace.Slice(_offsets[1], normal.Parameters.Length), workspace.Slice(_scratch, normal.WorkspaceLength),
                     values, rng))
                 {
                     throw Refused("covariance", _spec.Name, chain, draw, 0);
@@ -615,7 +658,7 @@ public sealed partial class CompiledModel
 
                 if (rng is not null)
                 {
-                    process.Generate(workspace.Slice(_offsets[1], 3), workspace[(Size - process.WorkspaceLength)..Size],
+                    process.Generate(workspace.Slice(_offsets[1], 3), workspace.Slice(_scratch, process.WorkspaceLength),
                         values, rng, chain, draw);
                 }
 
