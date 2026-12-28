@@ -78,6 +78,29 @@ public class CoverageJsonDataPointTests
         }
     }
 
+    [Fact]
+    public void AWholeNumberBeyond128Bits_ThrowsJsonExceptionInBothDirections()
+    {
+        var options = new JsonSerializerOptions();
+        options.Converters.AddDataPointArrayJsonConverter<BigInteger>();
+        options.Converters.AddDataPoint3DArrayJsonConverter<BigInteger>();
+        var smallest = -BigInteger.Pow(2, 127);
+        var largest = BigInteger.Pow(2, 128) - 1;
+        var json = $"[{smallest},{largest}]";
+        Assert.Equal(json, JsonSerializer.Serialize(new DataPoint<BigInteger>(smallest, largest), options));
+        Assert.Equal(new(smallest, largest), JsonSerializer.Deserialize<DataPoint<BigInteger>>(json, options));
+
+        foreach (var value in new[] { smallest - 1, largest + 1, BigInteger.Pow(10, 50) })
+        {
+            _ = Assert.Throws<JsonException>(
+                () => JsonSerializer.Serialize(new DataPoint<BigInteger>(0, value), options));
+            _ = Assert.Throws<JsonException>(
+                () => JsonSerializer.Serialize(new DataPoint3D<BigInteger>(0, 0, value), options));
+            _ = Assert.Throws<JsonException>(
+                () => JsonSerializer.Deserialize<DataPoint<BigInteger>>($"[0,{value}]", options));
+        }
+    }
+
     [Theory]
     [InlineData(CoverageJson.Reflected)]
     [InlineData(CoverageJson.SourceGenerated)]
