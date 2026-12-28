@@ -310,7 +310,11 @@ internal sealed class PlanCategory<T>(SavedKeyType<T> type, CategoricalInput<T> 
         : typeof(T) == typeof(NaValue<string>) ? input.Levels.IndexOf((T)(object)(NaValue<string>)key)
         : -1;
 
-    public override string Show(int level) => PlanText.Show(input.Levels.Keys[level]);
+    public override string Show(int level)
+    {
+        var key = input.Levels.Keys[level];
+        return HasTextKeys ? PlanText.Show(PlanText.Shorten(key.ToString()!)) : PlanText.Show(key);
+    }
 
     public override int LevelOf(ProfileValue value) => input.Levels.IndexOf(((ProfileValue<T>)value).Value);
 
