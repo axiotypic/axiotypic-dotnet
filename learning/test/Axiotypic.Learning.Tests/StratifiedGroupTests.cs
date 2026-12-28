@@ -45,6 +45,50 @@ public sealed class StratifiedGroupTests
     }
 
     [Fact]
+    public void EqualIncreasesInClassImbalanceFavorTheSmallerFold()
+    {
+        // Five rows of each class. The last group's overlap is (2 × 1 + 1 × 3) / 25 or (2 × 2 + 1 × 1) / 25.
+        int[] groups = [0, 0, 0, 0, 1, 1, 1, 2, 2, 2];
+        int[] classes = [0, 1, 1, 1, 0, 0, 1, 0, 0, 1];
+        var draw = Splits.StratifiedGroupKFold(2, groups, classes, shuffle: false).Draw(42);
+        Assert.Equal([0, 0, 0, 0, 1, 1, 1, 1, 1, 1], draw.FoldAssignments);
+    }
+
+    [Fact]
+    public void AGroupThatLeavesTheHoldoutErrorUnchangedStaysInTraining()
+    {
+        // Out of seven rows per class, (1, 5) and (5, 6) are equally far from (3.5, 3.5).
+        // Skipping the second group lets the third bring the test counts closer, to (3, 6).
+        int[] groups = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2];
+        int[] classes = [0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1];
+        var draw = Splits.StratifiedGroupHoldout(0.5, groups, classes, shuffle: false).Draw(42);
+        Assert.Equal([3, 6], draw.Folds[0].TestClassCounts);
+        var larger = Splits.StratifiedGroupHoldout(0.500001, groups, classes, shuffle: false).Draw(42);
+        Assert.Equal([5, 6], larger.Folds[0].TestClassCounts);
+    }
+
+    [Fact]
+    public void AShareOneStepAboveTheMidpointCanImproveEveryClass()
+    {
+        int[] groups = [0, 0, 1, 1, 2, 2];
+        int[] classes = [0, 1, 0, 1, 0, 1];
+        var tied = Splits.StratifiedGroupHoldout(0.5, groups, classes, shuffle: false).Draw(42);
+        var above = Splits.StratifiedGroupHoldout(Math.BitIncrement(0.5), groups, classes, shuffle: false).Draw(42);
+        Assert.Equal(1, tied.Folds[0].TestGroups);
+        Assert.Equal(2, above.Folds[0].TestGroups);
+    }
+
+    [Fact]
+    public void EquallyGoodFallbackGroupsFollowVisitOrder()
+    {
+        // Each side loses one training class. Either side is equally far from half of each class.
+        int[] groups = [0, 0, 0, 0, 0, 1, 1];
+        int[] classes = [0, 1, 1, 1, 1, 2, 1];
+        var draw = Splits.StratifiedGroupHoldout(0.5, groups, classes, shuffle: false).Draw(42);
+        Assert.Equal([1, 4, 0], draw.Folds[0].TestClassCounts);
+    }
+
+    [Fact]
     public void KeepingBothTrainingLabelsTakesPriorityOverCloserClassShares()
     {
         // Placing the last group with the first would balance class 1 better but hold out all of class 0.
@@ -54,6 +98,22 @@ public sealed class StratifiedGroupTests
         AssertCounts(report, groups, classes);
         Assert.Equal([1, 9], report.Folds[0].TrainingClassCounts);
         Assert.Equal([6, 1], report.Folds[1].TrainingClassCounts);
+    }
+
+    [Fact]
+    public void APersonWithBothLabelsCanSupplyOneFoldWhenTwoOthersSupplyTheOther()
+    {
+        // The two largest groups each have one class. Putting them in separate folds leaves
+        // no place for the mixed group without removing a training class from one fold.
+        int[] groups = [0, 0, 0, 1, 1, 1, 2, 2];
+        double[] labels = [0, 0, 0, 1, 1, 1, 0, 1];
+        var split = Splits.StratifiedGroupKFold(2, groups, labels);
+        var x = Tensor.Create(new double[8], [8, 1]);
+        var result = Validation.CrossValidate(Classifiers.PositiveShare(), x, labels, split, s_options, Token);
+        var draw = split.Draw(42);
+        Assert.Equal(draw.FoldAssignments, result.FoldAssignments);
+        AssertCounts(draw, groups, Array.ConvertAll(labels, label => (int)label));
+        Assert.All(draw.Folds, fold => Assert.DoesNotContain(0, fold.TrainingClassCounts));
     }
 
     [Fact]

@@ -96,7 +96,7 @@ internal sealed class StratifiedGroups
         {
             var best = 0;
             var fewestLost = int.MaxValue;
-            var leastOverlap = double.PositiveInfinity;
+            var leastOverlap = 0.0;
             foreach (var (_, index) in smallest)
             {
                 var lost = 0;
@@ -115,7 +115,9 @@ internal sealed class StratifiedGroups
                     overlap += ((double)count / total) * ((double)heldOut / total);
                 }
 
-                if (lost < fewestLost || (lost == fewestLost && overlap < leastOverlap))
+                // Keep the smaller fold, then the lower index, when the two sums agree to roundoff.
+                var margin = Roundoff(_counts[group].Count, leastOverlap + overlap);
+                if (lost < fewestLost || (lost == fewestLost && leastOverlap - overlap > margin))
                 {
                     best = index;
                     fewestLost = lost;
@@ -125,6 +127,26 @@ internal sealed class StratifiedGroups
                         break;
                     }
                 }
+            }
+
+            if (fewestLost > 0 && Folds == 2 && _classes.Sizes.Length == 2)
+            {
+                // Each fold would take the last rows of a different class. This group must be
+                // the last one and contain both classes. All earlier groups together also
+                // contain both classes, so the two sides can each train a classifier.
+                for (var i = 0; i < assignment.Length; i++)
+                {
+                    if (assignment[i] == 1)
+                    {
+                        assignment[i] = 0;
+                        folds[0].AddGroup(_counts[i]);
+                    }
+                }
+
+                assignment[group] = 1;
+                folds[1] = new StratifiedGroupCounts(_counts.Length, Rows, _classes.Sizes);
+                folds[1].AddGroup(_counts[group]);
+                return;
             }
 
             assignment[group] = best;
@@ -139,11 +161,14 @@ internal sealed class StratifiedGroups
         Array.Fill(assignment, FoldAssignment.NotHeldOut);
         var fallback = -1;
         var fewestLost = int.MaxValue;
-        var bestChange = double.PositiveInfinity;
+        var bestChange = 0.0;
+        var bestMargin = 0.0;
         foreach (var group in order)
         {
             var lost = 0;
             var change = 0.0;
+            var scale = 0.0;
+            var anyWorse = false;
             foreach (var (code, count) in _counts[group])
             {
                 var total = _classes.Sizes[code];
@@ -154,21 +179,29 @@ internal sealed class StratifiedGroups
                 }
 
                 // Half the change in squared distance from the requested share of this class.
-                change += ((double)count / total) * ((heldOut + count * 0.5) / total - share);
+                var fraction = (double)count / total;
+                var midpoint = (heldOut + count * 0.5) / total;
+                change += fraction * (midpoint - share);
+                scale += fraction * (midpoint + share);
+                anyWorse |= midpoint > share;
             }
 
-            // Keep every training class if possible. If no group improves the score, use the
-            // best single group, preferring one that removes fewer classes from training.
-            if (lost == 0 && change < 0)
+            var margin = Roundoff(_counts[group].Count, scale);
+            // Opposing changes can cancel. When no class gets worse, even a share one step
+            // above the midpoint improves the score and needs no allowance for cancellation.
+            if (lost == 0 && change < (anyWorse ? -margin : 0))
             {
                 assignment[group] = 0;
                 fold.AddGroup(_counts[group]);
             }
-            else if (fold.TestGroups == 0 && (lost < fewestLost || (lost == fewestLost && change < bestChange)))
+            else if (fold.TestGroups == 0 && (lost < fewestLost
+                || (lost == fewestLost && bestChange - change > bestMargin + margin)))
             {
+                // If no group qualifies, take the best single group, first minimizing classes lost.
                 fallback = group;
                 fewestLost = lost;
                 bestChange = change;
+                bestMargin = margin;
             }
         }
 
@@ -178,4 +211,9 @@ internal sealed class StratifiedGroups
             fold.AddGroup(_counts[fallback]);
         }
     }
+
+    // Each term uses two divisions, at most one subtraction and a product. Summing n terms
+    // adds n - 1 more rounding steps. Use the magnitudes before any cancellation.
+    private static double Roundoff(int terms, double scale) =>
+        (terms + 3.0) * (Math.BitIncrement(1.0) - 1.0) * scale;
 }

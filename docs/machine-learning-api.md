@@ -511,10 +511,15 @@ remaining ties. With `shuffle` off, ties follow the order in which groups first 
 
 The target for each class is one divided by the number of folds, or the requested holdout share. The rule adds up
 the squared differences between each class's actual test fraction and its target. This gives a rare class as much
-weight as a common one. It makes one pass through the groups, so it can miss an exact balance even when one exists.
+weight as a common one. The rule can miss an exact balance even when one exists.
+
+Scores within the estimated rounding error count as ties. A holdout still takes a group for any gain that
+brings one class closer to its target, makes none worse and leaves all classes in training.
 
 * For K-fold, put the group in the fold that would remove the fewest classes from training. Then prefer the smallest
-  increase in the sum of squares, fewer test rows and finally the lower fold number.
+  increase in the sum of squares, fewer test rows and finally the lower fold number. With two folds and two classes,
+  each fold may hold a different class. If adding the last group to either fold would remove that fold's class
+  from training, put the last group alone in one fold and all earlier groups in the other.
 * For a holdout, take a group only if it reduces that sum and leaves every class in training. If none qualifies,
   take the single group that removes the fewest classes from training. Break ties by the smallest sum, then visit order.
 

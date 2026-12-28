@@ -9,7 +9,7 @@ namespace Axiotypic.Learning;
 /// <remarks>
 /// Groups with a larger share of any one class come first, then larger groups. Ties follow shuffled order or,
 /// without shuffling, first appearance. The split tries to minimize the sum of squared differences between the
-/// fraction of each class held out and the requested fraction. It makes one pass and need not find an exact balance.
+/// fraction of each class held out and the requested fraction. It need not find an exact balance.
 /// </remarks>
 public sealed class StratifiedGroupSplit : ValidationSplit
 {
