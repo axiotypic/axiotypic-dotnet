@@ -366,6 +366,18 @@ Axiotypic.Modeling.Tables.CountTable.Reorder(params Axiotypic.Modeling.Tables.Ta
 Axiotypic.Modeling.Tables.CountTable.SourceRowMap.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.Tables.CountTable.Support.get -> Axiotypic.Modeling.Tables.CellMask!
 Axiotypic.Modeling.Tables.CountTable.Total.get -> long
+Axiotypic.Modeling.Tables.Generator
+Axiotypic.Modeling.Tables.Generator.Axes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
+Axiotypic.Modeling.Tables.GeneratorSet
+Axiotypic.Modeling.Tables.GeneratorSet.Generators.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.Generator!>!
+Axiotypic.Modeling.Tables.LogLinearSpec
+Axiotypic.Modeling.Tables.LogLinearSpec.CandidateColumnCount.get -> int
+Axiotypic.Modeling.Tables.LogLinearSpec.MaxColumns.get -> int
+Axiotypic.Modeling.Tables.LogLinearSpec.MaxTerms.get -> int
+Axiotypic.Modeling.Tables.LogLinearSpec.Offset.get -> Axiotypic.Modeling.Offset?
+Axiotypic.Modeling.Tables.LogLinearSpec.Sample.get -> Axiotypic.Modeling.Tables.TableSample!
+Axiotypic.Modeling.Tables.LogLinearSpec.Table.get -> Axiotypic.Modeling.Tables.CountTable!
+Axiotypic.Modeling.Tables.LogLinearSpec.Terms.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableTerm!>!
 Axiotypic.Modeling.Tables.SamplingKind
 Axiotypic.Modeling.Tables.SamplingKind.Multinomial = 1 -> Axiotypic.Modeling.Tables.SamplingKind
 Axiotypic.Modeling.Tables.SamplingKind.Poisson = 0 -> Axiotypic.Modeling.Tables.SamplingKind
@@ -388,7 +400,15 @@ Axiotypic.Modeling.Tables.TableSample.Kind.get -> Axiotypic.Modeling.Tables.Samp
 Axiotypic.Modeling.Tables.TableSample.StratumByCell.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.Tables.TableSample.StratumSupport.get -> Axiotypic.Modeling.Tables.CellMask!
 Axiotypic.Modeling.Tables.TableSample.Table.get -> Axiotypic.Modeling.Tables.CountTable!
+Axiotypic.Modeling.Tables.TableTerm
+Axiotypic.Modeling.Tables.TableTerm.Axes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
+Axiotypic.Modeling.Tables.TableTerm.AxisIndices.get -> System.Collections.Generic.IReadOnlyList<int>!
+Axiotypic.Modeling.Tables.TableTerm.ColumnCount.get -> int
+Axiotypic.Modeling.Tables.TableTerm.IsIntercept.get -> bool
+Axiotypic.Modeling.Tables.TableTerm.IsProtected.get -> bool
 const Axiotypic.Modeling.Tables.CountTable.DefaultMaxCells = 1048576 -> int
+const Axiotypic.Modeling.Tables.LogLinearSpec.DefaultMaxColumns = 1024 -> int
+const Axiotypic.Modeling.Tables.LogLinearSpec.DefaultMaxTerms = 4096 -> int
 override Axiotypic.Modeling.Plans.MethodValues.ToString() -> string!
 override Axiotypic.Modeling.Plans.PlanDifference.ToString() -> string!
 override Axiotypic.Modeling.Plans.ReplayComparison.ToString() -> string!
@@ -419,6 +439,9 @@ static Axiotypic.Modeling.Tables.CellMask.Create(bool[]! allowed, int maxCells =
 static Axiotypic.Modeling.Tables.CountTable.Create(Axiotypic.Modeling.Tables.TableAxis![]! axes, long[]! counts, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
 static Axiotypic.Modeling.Tables.CountTable.FromCells(Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Modeling.Tables.TableAxis![]! axes, string! countColumn, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
 static Axiotypic.Modeling.Tables.CountTable.FromFrame(Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Modeling.Tables.TableAxis![]! axes, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
+static Axiotypic.Modeling.Tables.Generator.Of(params Axiotypic.Modeling.Tables.TableAxis![]! axes) -> Axiotypic.Modeling.Tables.Generator!
+static Axiotypic.Modeling.Tables.GeneratorSet.Maximal(params Axiotypic.Modeling.Tables.Generator![]! generators) -> Axiotypic.Modeling.Tables.GeneratorSet!
+static Axiotypic.Modeling.Tables.LogLinearSpec.Create(Axiotypic.Modeling.Tables.CountTable! table, Axiotypic.Modeling.Tables.GeneratorSet! terms, Axiotypic.Modeling.Tables.SamplingPlan! sampling, Axiotypic.Modeling.Offset? offset = null, int maxTerms = 4096, int maxColumns = 1024) -> Axiotypic.Modeling.Tables.LogLinearSpec!
 static Axiotypic.Modeling.Tables.SamplingPlan.FixedBy(params Axiotypic.Modeling.Tables.TableAxis![]! axes) -> Axiotypic.Modeling.Tables.SamplingPlan!
 static Axiotypic.Modeling.Tables.SamplingPlan.FixedTotal.get -> Axiotypic.Modeling.Tables.SamplingPlan!
 static Axiotypic.Modeling.Tables.SamplingPlan.Poisson.get -> Axiotypic.Modeling.Tables.SamplingPlan!
