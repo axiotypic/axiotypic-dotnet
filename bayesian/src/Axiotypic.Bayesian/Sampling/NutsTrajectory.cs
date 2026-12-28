@@ -60,17 +60,43 @@ public sealed class NutsTrajectory
 
     /// <summary>Refreshes momentum and checks for cancellation before each attempted leapfrog step.</summary>
     public NutsTransition Transition(LeapfrogState previous, IRandomSource rng, CancellationToken cancellationToken)
+        => Transition(previous, rng, null, cancellationToken);
+
+    // Only chain loops may borrow a result until the next transition. Public results stay independent.
+    internal NutsTransition Transition(LeapfrogState previous, IRandomSource rng, NutsWorkspace? workspace,
+        CancellationToken cancellationToken)
     {
-        Validate(previous, rng);
-        cancellationToken.ThrowIfCancellationRequested();
-        return new Expansion(this, rng, RefreshMomentum(previous, rng), cancellationToken).Run();
+        var start = RefreshMomentum(previous, rng, workspace, cancellationToken);
+        try
+        {
+            return new Expansion(this, rng, start, cancellationToken, workspace).Run();
+        }
+        finally
+        {
+            // Drop overflow states and avoid handing out the same state from both the stack and a slot.
+            workspace?.Available.Clear();
+        }
     }
 
     internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
+        => RefreshMomentum(previous, rng, null, CancellationToken.None);
+
+    private LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng, NutsWorkspace? workspace,
+        CancellationToken cancellationToken)
     {
-        var momentum = NormalDistribution.Standard.Sample(Integrator.CoordinateCount, rng);
+        Validate(previous, rng);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (workspace is not null && workspace.Integrator != Integrator)
+        {
+            throw new ArgumentException("The workspace belongs to another integrator.", nameof(workspace));
+        }
+
+        // The selection can itself be slot zero. Its current buffer stays intact until commit.
+        var start = workspace?.Get(0) ?? new LeapfrogState(Integrator);
+        var momentum = start.TrialMomentum;
+        NormalDistribution.Standard.Sample(momentum, rng);
         Integrator.ScaleMomentum(momentum);
-        return previous.Copy(momentum);
+        return Integrator.WithMomentum(previous, momentum, start);
     }
 
     /// <summary>Builds from an already refreshed state, preserving the supplied momentum and input buffers.</summary>
@@ -139,10 +165,11 @@ public sealed class NutsTrajectory
         private bool Contains(LeapfrogState state) => state == Left || state == Right || state == Selected;
     }
 
-    // Scratch and counters belong to one transition. No state is shared between calls.
-    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
+    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start,
+        CancellationToken cancellationToken, NutsWorkspace? workspace = null)
     {
-        private readonly Stack<LeapfrogState> _available = new();
+        private readonly Stack<LeapfrogState> _available = workspace?.Available ?? new();
+        private int _nextSlot = 1;
         // The starting state itself can be recycled after a doubling.
         private readonly (double Total, double Remainder) _initialEnergy = start.Energy;
         private int _steps;
@@ -213,15 +240,12 @@ public sealed class NutsTrajectory
         private Tree? Step(LeapfrogState edge, bool forward)
         {
             _steps++;
-            if (_available.TryPop(out var next))
+            if (!_available.TryPop(out var next))
             {
-                edge.CopyTo(next);
-            }
-            else
-            {
-                next = edge.Copy();
+                next = workspace?.Get(_nextSlot++) ?? new LeapfrogState(settings.Integrator);
             }
 
+            edge.CopyTo(next);
             var size = forward ? settings.StepSize : -settings.StepSize;
             cancellationToken.ThrowIfCancellationRequested();
             var error = settings.Integrator.TryStep(next, size)

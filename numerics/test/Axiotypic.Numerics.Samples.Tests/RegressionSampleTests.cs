@@ -79,6 +79,31 @@ public sealed class RegressionSampleTests
         Assert.True(Number(interval[0]) < estimate && estimate < Number(interval[1]));
     }
 
+    [Fact]
+    public async Task StandardErrorsChangeTheIntervalForTheSameSlope()
+    {
+        var lines = await BothLanguagesAsync("StandardErrors");
+
+        // The centered sums of products and squares are 186.5 and 82.5. The 95% t intervals
+        // use eight degrees of freedom for the ten rows and four for the five schools.
+        Check(lines[1], "Usual", 0.217760536, 8, 2.306004135);
+        Check(lines[2], "HC3", 0.279899103, 8, 2.306004135);
+        Check(lines[3], "Groups", 0.273099240, 4, 2.776445105);
+
+        static void Check(string line, string method, double error, int degrees, double critical)
+        {
+            const double Slope = 186.5 / 82.5;
+            const double Tolerance = 0.0000005;
+            var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(method, fields[0]);
+            Assert.Equal(Slope, Number(fields[1]), Tolerance);
+            Assert.Equal(error, Number(fields[2]), Tolerance);
+            Assert.Equal(degrees, Number(fields[3]));
+            Assert.Equal(Slope - (critical * error), Number(fields[4]), Tolerance);
+            Assert.Equal(Slope + (critical * error), Number(fields[5]), Tolerance);
+        }
+    }
+
     private static async Task<string[]> BothLanguagesAsync(string name)
     {
         var lines = await SampleProgram.OutputAsync(name + ".cs");

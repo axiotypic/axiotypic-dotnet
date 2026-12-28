@@ -316,8 +316,12 @@ let figure =
 
 Use `DateTimeOffset`, a `DateTime` with `Kind` set to `Utc`, or `DateTime64` (Unix milliseconds).
 Resolve local and unspecified times before plotting. On a complete row they give `InvalidData`.
-Equal instants share a position. Lines follow row order and a missing instant breaks a line or band.
-A single instant gets one second on either side, clipped to years 1 through 9999.
+
+Lines follow row order and a missing instant breaks a line or band. A single instant gets one second
+on either side, clipped to years 1 through 9999.
+
+Equal instants share a position. Column equality also checks the original offset or `DateTime.Kind`
+because these can affect the table or determine whether a date is valid.
 
 For fixed inclusive limits use `Axis.Utc(start, end)` or `Axis.utcBetween start finish` with increasing instants.
 Use `Reverse()` or `Axis.reverse` to change direction. Call `ToPosition` with any supported instant type.

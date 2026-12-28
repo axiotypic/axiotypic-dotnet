@@ -89,6 +89,35 @@ public class UtcAxisTests
     }
 
     [Fact]
+    public void EqualPositionsDoNotHideChangesToTheSourceTable()
+    {
+        var shifted = _february.ToOffset(TimeSpan.FromHours(2));
+        var original = Forecast(_february);
+        var changed = Forecast(shifted);
+        Assert.Equal(original, Forecast(_february));
+        Assert.NotEqual(original, changed);
+        Assert.Equal(original.Prepare().Summary, changed.Prepare().Summary);
+        Assert.True(shifted.EqualsExact(changed.Prepare().GetTable("layer-1").Values<DateTimeOffset>("position")[0]));
+
+        static Figure Forecast(DateTimeOffset value) =>
+            Figure.Single(Panel.Create(Mark.RangeY([value], [1], [3], caps: false)).WithX(Axis.Utc()));
+    }
+
+    [Fact]
+    public void AChangeOfKindCanInvalidateBothAPointAndARule()
+    {
+        var utc = _february.UtcDateTime;
+        var wall = DateTime.SpecifyKind(utc, DateTimeKind.Unspecified);
+        Assert.NotEqual(Mark.RuleX(utc), Mark.RuleX(wall));
+        Assert.NotEqual(Mark.RuleY(utc), Mark.RuleY(wall));
+        var valid = Figure.Single(Plots.Points([utc], [1]).WithX(Axis.Utc()));
+        var invalid = Figure.Single(Plots.Points([wall], [1]).WithX(Axis.Utc()));
+        Assert.True(valid.TryPrepare(out _, out _));
+        Assert.False(invalid.TryPrepare(out _, out _));
+        Assert.NotEqual(valid, invalid);
+    }
+
+    [Fact]
     public void TypesAndLimitsMustMatchTheAxis()
     {
         Assert.Throws<ArgumentException>(() => Axis.Utc(1, 2));

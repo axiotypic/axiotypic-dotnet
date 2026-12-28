@@ -11,20 +11,27 @@ internal static class Comparison
     internal const string Measurements = "ms1,ms2,ms3,cpuMs,allocatedBytes,gen0,gen1,gen2," +
         "rawBytes,projectionBytes,projectedRss,steps,warmDiv,div,depth,minBfmi,maxRhat,minBulk,minTail,digest";
 
-    internal static void Run(string current, string alternate, string output, int seeds, bool sizes = false)
+    internal static void Run(string current, string alternate, string output, string study)
     {
         if (File.ReadAllBytes(Library(current)).AsSpan().SequenceEqual(File.ReadAllBytes(Library(alternate))))
         {
             throw new ArgumentException("Both builds use the same sampler.", nameof(alternate));
         }
 
-        string[] models = sizes
-            ? ["normal-1", "grid", "normal-8", "groups", "schools", "normal-32", "normal-128", "normal-256",
-                "normal-512", "normal-1024", "normal-2048", "normal-4096", "normal-8192", "normal-21846"]
-            : ["groups", "wide", "grid"];
-        (string Build, string Assembly, int Workers)[] configurations = sizes
-            ? [("baseline", current, 4), ("bounded", alternate, 4)]
-            : [("current", current, 1), ("reuse", alternate, 1), ("reuse", alternate, 4), ("current", current, 4)];
+        var seeds = study switch { "smoke" => 1, "sizes" => 2, _ => 4 };
+        string[] models = study switch
+        {
+            "allowance" => [.. Limits.Models, "normal-32768"],
+            "sizes" => ["normal-1", "grid", "normal-8", "groups", "schools", "normal-32", "normal-128", "normal-256",
+                "normal-512", "normal-1024", "normal-2048", "normal-4096", "normal-8192", "normal-21846"],
+            _ => ["groups", "wide", "grid"],
+        };
+        (string Build, string Assembly, int Workers)[] configurations = study switch
+        {
+            "allowance" => [("oneMiB", current, 4), ("sixteenStates", alternate, 4)],
+            "sizes" => [("baseline", current, 4), ("bounded", alternate, 4)],
+            _ => [("current", current, 1), ("reuse", alternate, 1), ("reuse", alternate, 4), ("current", current, 4)],
+        };
         using var log = new StreamWriter(File.Open(output, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
         log.WriteLine("model,seed,order,build,workers,peakBytes," + Measurements);
         for (var seed = 1; seed <= seeds; seed++)

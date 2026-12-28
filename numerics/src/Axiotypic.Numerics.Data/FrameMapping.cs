@@ -1,0 +1,156 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+
+namespace Axiotypic.Numerics.Data;
+
+/// <summary>A reusable mapping. Each column call returns a new mapping. Each read owns its buffers.</summary>
+/// <remarks>Selector and enumeration failures stop the read, including in reporting mode.</remarks>
+public sealed class FrameMapping<TRow>
+{
+    private readonly ImmutableList<Func<int, RecordColumn>> _factories;
+    private readonly ImmutableHashSet<string> _names;
+
+    internal FrameMapping() : this([], ImmutableHashSet.Create<string>(StringComparer.Ordinal))
+    {
+    }
+
+    private FrameMapping(ImmutableList<Func<int, RecordColumn>> factories, ImmutableHashSet<string> names)
+    {
+        _factories = factories;
+        _names = names;
+    }
+
+    /// <summary>Selects a value of the column's type once per record.</summary>
+    public FrameMapping<TRow> Column<T>(ColumnRef<T> column, Func<TRow, T?> selector) where T : IEquatable<T>
+        => Column(column.Import(), selector);
+
+    /// <summary>Applies the field rules after calling the selector once per record.</summary>
+    public FrameMapping<TRow> Column<TSource, T>(ImportField<TSource, T> field, Func<TRow, TSource?> selector) where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(selector);
+        return Add(field.Name, maxLength =>
+        {
+            var input = field.CreateInput(maxLength);
+            return new(input.Buffer, (row, token) => input.Stage(selector(row), token));
+        });
+    }
+
+    /// <summary>Applies the field's null rule when the selected nullable value is absent.</summary>
+    public FrameMapping<TRow> NullableColumn<TSource, T>(ImportField<TSource, T> field, Func<TRow, TSource?> selector)
+        where TSource : struct where T : IEquatable<T>
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        ArgumentNullException.ThrowIfNull(selector);
+        return Add(field.Name, maxLength =>
+        {
+            var input = field.CreateInput(maxLength);
+            return new(input.Buffer, (row, token) =>
+            {
+                var selected = selector(row);
+                if (selected is { } value)
+                {
+                    return input.Stage(value, token);
+                }
+
+                token.ThrowIfCancellationRequested();
+                return input.Buffer.Missing();
+            });
+        });
+    }
+
+    /// <summary>Stops at the first invalid field in a single pass through the source.</summary>
+    public ReadOnlyDataFrame Read(IEnumerable<TRow> records, FrameImportOptions? options = null)
+        => Collect(records, options ?? FrameImportOptions.Default, report: false).Freeze();
+
+    /// <summary>Skips invalid records and reports field errors in a single pass through the source.</summary>
+    public FrameImportResult ReadWithReport(IEnumerable<TRow> records, FrameImportOptions? options = null)
+        => Collect(records, options ?? FrameImportOptions.Default, report: true).Report();
+
+    /// <summary>Stops at the first invalid field in a single pass through the source.</summary>
+    public async Task<ReadOnlyDataFrame> ReadAsync(IAsyncEnumerable<TRow> records, CancellationToken cancellationToken)
+        => (await CollectAsync(records, FrameImportOptions.Default, report: false, cancellationToken).ConfigureAwait(false)).Freeze();
+
+    /// <summary>Stops at the first invalid field in a single pass through the source.</summary>
+    public async Task<ReadOnlyDataFrame> ReadAsync(IAsyncEnumerable<TRow> records, FrameImportOptions? options, CancellationToken cancellationToken)
+        => (await CollectAsync(records, options ?? FrameImportOptions.Default, report: false, cancellationToken).ConfigureAwait(false)).Freeze();
+
+    /// <summary>Skips invalid records and reports field errors in a single pass through the source.</summary>
+    public async Task<FrameImportResult> ReadWithReportAsync(IAsyncEnumerable<TRow> records, CancellationToken cancellationToken)
+        => (await CollectAsync(records, FrameImportOptions.Default, report: true, cancellationToken).ConfigureAwait(false)).Report();
+
+    /// <summary>Skips invalid records and reports field errors in a single pass through the source.</summary>
+    public async Task<FrameImportResult> ReadWithReportAsync(IAsyncEnumerable<TRow> records, FrameImportOptions? options, CancellationToken cancellationToken)
+        => (await CollectAsync(records, options ?? FrameImportOptions.Default, report: true, cancellationToken).ConfigureAwait(false)).Report();
+
+    private FrameMapping<TRow> Add(string name, Func<int, RecordColumn> factory)
+    {
+        if (_names.Contains(name))
+        {
+            throw new ArgumentException($"Repeated destination column '{name}'.", nameof(name));
+        }
+
+        return new(_factories.Add(factory), _names.Add(name));
+    }
+
+    private ImportSession Collect(IEnumerable<TRow> records, FrameImportOptions options, bool report)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        var (session, columns) = Bind(options, report);
+        // In strict mode a successful read retains every row. The count is only a hint.
+        if (!report && records.TryGetNonEnumeratedCount(out int count) && count > 0 && count <= options.MaxRows)
+        {
+            foreach (var column in columns)
+            {
+                column.Buffer.Reserve(count);
+            }
+        }
+
+        foreach (var row in records)
+        {
+            StageRow(row, session, columns);
+        }
+
+        return session;
+    }
+
+    private async Task<ImportSession> CollectAsync(IAsyncEnumerable<TRow> records, FrameImportOptions options,
+        bool report, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        cancellationToken.ThrowIfCancellationRequested();
+        var (session, columns) = Bind(options, report);
+        await foreach (var row in records.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            StageRow(row, session, columns, cancellationToken);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return session;
+    }
+
+    private (ImportSession Session, RecordColumn[] Columns) Bind(FrameImportOptions options, bool report)
+    {
+        options.Validate(_factories.Count);
+        var columns = _factories.Select(create => create(options.MaxFieldLength)).ToArray();
+        return (new(columns.Select(column => column.Buffer).ToArray(), options, "records", report), columns);
+    }
+
+    private static void StageRow(TRow row, ImportSession session, RecordColumn[] columns, CancellationToken cancellationToken = default)
+    {
+        session.BeginRecord();
+        foreach (var column in columns)
+        {
+            var error = column.Stage(row, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            session.Check(column.Buffer, error);
+        }
+
+        session.Commit();
+    }
+
+    private sealed record RecordColumn(ColumnBuffer Buffer, Func<TRow, CancellationToken, FrameImportReason?> Stage);
+}

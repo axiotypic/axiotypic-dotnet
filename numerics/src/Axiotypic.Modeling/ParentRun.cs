@@ -13,7 +13,7 @@ namespace Axiotypic.Modeling;
 /// </remarks>
 public sealed class ParentRun
 {
-    private readonly MethodSpec[] _randomized;
+    private readonly MethodSpec[] _started;
 
     /// <param name="plan">The plan of the earlier run.</param>
     /// <param name="studyId">The name of its study.</param>
@@ -21,11 +21,11 @@ public sealed class ParentRun
     /// <param name="seed">Its seed.</param>
     /// <param name="rowFingerprint">The hash of its rows.</param>
     /// <param name="observedCellFingerprint">The hash of its cells, or null if the plan has no grid.</param>
-    /// <param name="randomized">The methods that started and draw random numbers, in the order of the plan.</param>
+    /// <param name="started">The methods that started, in the order of the plan.</param>
     /// <param name="evidence">Why the two studies are independent.</param>
     /// <param name="planChange">Why the later study has another plan, or null.</param>
     internal ParentRun(AnalysisPlan plan, string studyId, string revision, ulong seed, string rowFingerprint,
-        string? observedCellFingerprint, MethodSpec[] randomized, string evidence, PlanChange? planChange)
+        string? observedCellFingerprint, MethodSpec[] started, string evidence, PlanChange? planChange)
     {
         Plan = plan;
         StudyId = studyId;
@@ -35,8 +35,8 @@ public sealed class ParentRun
         ObservedCellFingerprint = observedCellFingerprint;
         Evidence = PlanText.Escape(evidence);
         PlanChange = planChange;
-        Streams = ImmutableCollectionsMarshal.AsImmutableArray(randomized.Select(method => method.FindStreams(seed)!).ToArray());
-        _randomized = randomized;
+        Streams = ImmutableCollectionsMarshal.AsImmutableArray(started.Select(method => method.FindStreams(seed)).OfType<PhiloxStreamRange>().ToArray());
+        _started = started;
     }
 
     /// <summary>Gets the name of the earlier study.</summary>
@@ -55,6 +55,7 @@ public sealed class ParentRun
     public string? ObservedCellFingerprint { get; }
 
     /// <summary>Gets the random streams of each method that started, in the order of <see cref="Plan"/>.</summary>
+    /// <remarks>It leaves out a method that draws no random numbers, and one whose streams are unknown.</remarks>
     public IReadOnlyList<PhiloxStreamRange> Streams { get; }
 
     /// <summary>Gets why the two studies are independent, in the words of the person who made the request.</summary>
@@ -67,32 +68,47 @@ public sealed class ParentRun
     /// <summary>Gets why the later study has another plan, or null if it has the same one.</summary>
     public PlanChange? PlanChange { get; }
 
-    /// <summary>Gets the names of the methods in <see cref="Streams"/>.</summary>
-    internal IEnumerable<string> RandomizedMethodIds => _randomized.Select(method => method.Id);
+    /// <summary>Gets the names of the methods that started, in the order of <see cref="Plan"/>.</summary>
+    internal IEnumerable<string> StartedMethodIds => _started.Select(method => method.Id);
 
-    /// <summary>Finds each method that would draw some of the same random numbers as a method of the earlier run.</summary>
-    internal IEnumerable<(MethodSpec Method, MethodSpec Earlier)> FindOverlaps(AnalysisPlan plan, ulong seed)
+    /// <summary>Finds each method that would draw some of the same random numbers as a method of the earlier run, or that could.</summary>
+    /// <returns>One item at most for each method of the later plan, in its order: the method, the earlier one, and the issue.</returns>
+    internal IEnumerable<(MethodSpec Method, MethodSpec Earlier, RunIssueCode Code)> FindStreamIssues(AnalysisPlan plan, ulong seed)
     {
-        if (seed != Seed)
-        {
-            yield break;
-        }
-
-        // Every method uses run 0 from job 0, so the first one with the same operation is a match. A file can name many methods.
-        var earlier = _randomized.ToLookup(method => method.Streams!.Operation);
+        // A file can name many methods, so look each one up. Every method uses run 0 from job 0, so the first one with the same
+        // operation is a match.
+        var byOperation = _started.Where(method => method.Streams is not null).ToLookup(method => method.Streams!.Operation);
+        var byId = _started.ToDictionary(method => method.Id, StringComparer.Ordinal);
+        var firstRandomized = _started.FirstOrDefault(method => method.IsRandomized);
+        var firstUnknown = _started.FirstOrDefault(method => method is { IsRandomized: true, Streams: null });
         foreach (var method in plan.Methods)
         {
-            if (method.FindStreams(seed) is { } streams &&
-                earlier[streams.Operation].FirstOrDefault(other => other.FindStreams(Seed)!.Intersect(streams) is not null) is { } match)
+            if (seed == Seed && method.FindStreams(seed) is { } streams &&
+                byOperation[streams.Operation].FirstOrDefault(other => other.FindStreams(Seed)!.Intersect(streams) is not null) is { } match)
             {
-                yield return (method, match);
+                yield return (method, match, RunIssueCode.StreamOverlap);
+                continue;
+            }
+
+            // Unknown streams can be those of any seed, so another seed does not help.
+            var earlier = !method.IsRandomized ? null : method.Streams is null ? firstRandomized : firstUnknown;
+
+            // One of the two plans must be wrong about a method that is random in only one of them.
+            if (earlier is null && byId.TryGetValue(method.Id, out var same) && same.Kind == method.Kind && same.IsRandomized != method.IsRandomized)
+            {
+                earlier = same;
+            }
+
+            if (earlier is not null)
+            {
+                yield return (method, earlier, RunIssueCode.StreamIdentityUnknown);
             }
         }
     }
 
     /// <summary>Copies the earlier run with a reason for another plan.</summary>
     internal ParentRun With(PlanChange change) =>
-        new(Plan, StudyId, Revision, Seed, RowFingerprint, ObservedCellFingerprint, _randomized, Evidence, change);
+        new(Plan, StudyId, Revision, Seed, RowFingerprint, ObservedCellFingerprint, _started, Evidence, change);
 
     /// <summary>Whether a copy of the earlier study would have the same fingerprint of its cells under a later plan.</summary>
     /// <param name="plan">The later plan.</param>

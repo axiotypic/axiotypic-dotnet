@@ -65,6 +65,26 @@ public sealed class SavedPlanTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALoadedPlanAppliesItsPermissionToExtrapolate(bool isAllowed)
+    {
+        // The estimand is at age 12. Ages 8 and 10 determine it, and it lies outside them. Age 10 alone does not determine it.
+        var effect = ReplicationStudy.Plan().Estimands[0];
+        var plan = Load(Text(ReplicationStudy.Plan(effect: isAllowed ? effect.AllowExtrapolation() : effect)));
+        Assert.Equal(isAllowed, plan.Estimands[0].AllowsExtrapolation);
+
+        var issues = Check(8, 10);
+        Assert.NotEmpty(issues);
+        Assert.All(issues, issue => Assert.Equal((RunIssueCode.OutsideObservedRange, !isAllowed), (issue.Code, issue.IsBlocking)));
+        Assert.Contains(Check(10), issue => issue is { Code: RunIssueCode.EstimandUnsupported, IsBlocking: true });
+        Assert.Empty(Check(8, 10, 12));
+
+        IReadOnlyList<RunIssue> Check(params double[] ages) => plan.Check(
+            ReplicationStudy.Data([.. ReplicationStudy.Original.Where(cell => ages.Contains(cell.Age))]), ReplicationStudy.Request(1, ages, 10)).Issues;
+    }
+
     public static TheoryData<string> Examples => [.. s_examples.Keys];
 
     private static readonly Dictionary<string, Func<AnalysisPlan>> s_examples = new(StringComparer.Ordinal)
@@ -90,7 +110,8 @@ public sealed class SavedPlanTests
             .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With("x", 1d), Profile.Empty.With("x", 0d)))
             .WithMethod(MethodSpec.Create("m\u00e9 \"", "k", int.MaxValue, "e").WithSettings(MethodValues.Empty.With("array", "\u03b1\n").With("b", true)
                 .With("c", false).With("d", double.MaxValue).With("e", double.Epsilon).With("f", -0.0).With("g", 9007199254740992)))
-            .WithMethod(MethodSpec.Create("n", "k", 1, "e").WithStreams(RandomStreamOperation.RegressionPairsBootstrap, 1L << 32)),
+            .WithMethod(MethodSpec.Create("n", "k", 1, "e").WithStreams(RandomStreamOperation.RegressionPairsBootstrap, 1L << 32))
+            .WithMethod(MethodSpec.Create("u", "k", 1, "e").WithUnknownStreams()),
         ["large keys"] = () => AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept +
             Formula.Categorical("k", levels: [ulong.MaxValue, 0UL]) + Formula.Categorical("m", levels: [long.MinValue, long.MaxValue])))
             .WithEstimand(Estimand.LogOddsRatio("e", Profile.Empty.With("k", ulong.MaxValue).With("m", long.MinValue),
@@ -107,6 +128,8 @@ public sealed class SavedPlanTests
         Assert.Equal(text, Text(loaded));
         Assert.Equal(plan.Id, loaded.Id);
         Assert.Equal(plan.Units, loaded.Units);
+        Assert.Equal(plan.Methods.Select(method => (method.IsRandomized, method.FindStreams(7))),
+            loaded.Methods.Select(method => (method.IsRandomized, method.FindStreams(7))));
         Assert.Equal(plan.Estimands.Select(estimand => estimand.First.ToString()), loaded.Estimands.Select(estimand => estimand.First.ToString()));
     }
 
@@ -271,6 +294,9 @@ public sealed class SavedPlanTests
     [InlineData("InvalidValue", "\"count\": 4", "\"count\": 0")]
     [InlineData("InvalidValue", "\"count\": 4", "\"count\": 4294967297")]
     [InlineData("MissingField", ",\n        \"count\": 4", "")]
+    [InlineData("UnknownType", PlanDifferenceTests.NutsStreams, "\"Unknown\"")]
+    [InlineData("InvalidValue", PlanDifferenceTests.NutsStreams, "true")]
+    [InlineData("InvalidValue", PlanDifferenceTests.NutsStreams, "null")]
     public void ADamagedFileIsRefused(string word, string old, string replacement)
     {
         ArgumentNullException.ThrowIfNull(old);

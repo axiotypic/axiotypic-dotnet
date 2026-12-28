@@ -123,10 +123,11 @@ public sealed class LeapfrogIntegrator
         return CommitIfFinite(state, logDensity);
     }
 
-    internal LeapfrogState WithMomentum(LeapfrogState source, ReadOnlySpan<double> momentum)
+    internal LeapfrogState WithMomentum(LeapfrogState source, ReadOnlySpan<double> momentum,
+        LeapfrogState? destination = null)
     {
         ValidateMomentum(momentum);
-        var copy = new LeapfrogState(this);
+        var copy = destination ?? new LeapfrogState(this);
         source.Position.CopyTo(copy.TrialPosition);
         source.Gradient.CopyTo(copy.TrialGradient);
         momentum.CopyTo(copy.TrialMomentum);

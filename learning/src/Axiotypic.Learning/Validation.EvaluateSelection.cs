@@ -209,7 +209,7 @@ public static partial class Validation
     {
         ArgumentNullException.ThrowIfNull(innerSplit);
         var run = FitOptions.Resolve(options);
-        var actual = rule is null ? targets : BinaryTargets.EncodeTraining(rule, targets);
+        var actual = rule is null ? targets : scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(outerSplit, targets.Length, run.Seed!.Value);
         if (rule is not null)
         {
