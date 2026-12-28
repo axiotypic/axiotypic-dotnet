@@ -6,6 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Bayesian.Plot/Axiotypic.Bayesian.Plot.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+    <Content Include="../Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json" Link="shifted.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../samples/Gallery/GalleryFigures.cs" Link="GalleryFigures.cs" />
     <Compile Include="../../samples/Workflow/Plots/BatchFigures.cs" Link="BatchFigures.cs" />
     <Content Include="../../samples/Workflow/Batches.csv" Link="programs/samples/Workflow/Batches.csv"

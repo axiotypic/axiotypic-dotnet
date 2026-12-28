@@ -20,6 +20,10 @@ module Axis =
 
     let squareRootBetween (domain: Range<'T>) : Axis = Axis.SquareRoot domain
 
+    let utc: Axis = Axis.Utc()
+
+    let utcBetween start finish : Axis = Axis.Utc(start, finish)
+
     let withTitle (title: string) (axis: Axis) : Axis = axis.WithTitle title
 
     let category: Axis = Axis.Category()

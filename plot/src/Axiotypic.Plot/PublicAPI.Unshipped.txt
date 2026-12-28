@@ -26,12 +26,17 @@ Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.PanelLayout.Bounds.get -> Axiotypic.Drawing.RectD
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream) -> void
+Axiotypic.Plot.PlotScale.FromPositionUtc(double position) -> System.DateTimeOffset
+Axiotypic.Plot.PlotScale.ToPosition(System.DateTime value) -> double
+Axiotypic.Plot.PlotScale.ToPosition(System.DateTimeOffset value) -> double
 Axiotypic.Plot.PreparedFigure.GetTable(string! panelKey, string! key) -> Axiotypic.Plot.PreparedTable!
 Axiotypic.Plot.PreparedFigure.TryGetTable(string! panelKey, string! key, out Axiotypic.Plot.PreparedTable? table) -> bool
 static Axiotypic.Plot.Axis.Log10() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Log10<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
+static Axiotypic.Plot.Axis.Utc() -> Axiotypic.Plot.Axis!
+static Axiotypic.Plot.Axis.Utc<TStart, TEnd>(TStart start, TEnd end) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!

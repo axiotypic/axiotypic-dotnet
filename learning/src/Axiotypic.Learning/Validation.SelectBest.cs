@@ -154,7 +154,7 @@ public static partial class Validation
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(),
             acceptsMissingFeatures: Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var rule = SharedLabels(candidates, plan => plan.LabelRule);
-        var encoded = BinaryTargets.EncodeTraining(rule, targets);
+        var encoded = scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFoldLabels(rule, encoded, assignments, split, scoring.FitWeights);
         return Select(candidates, assignments, split.Folds, encoded, scoring, run,
@@ -203,7 +203,7 @@ public static partial class Validation
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         var rule = SharedLabels(candidates, plan => plan.LabelRule);
-        var encoded = BinaryTargets.EncodeTraining(rule, targets);
+        var encoded = scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         CheckFoldLabels(rule, encoded, assignments, split, scoring.FitWeights);
         return Select(candidates, assignments, split.Folds, encoded, scoring, run,

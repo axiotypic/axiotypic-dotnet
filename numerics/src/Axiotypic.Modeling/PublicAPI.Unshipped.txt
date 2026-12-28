@@ -30,6 +30,7 @@ Axiotypic.Modeling.MethodSpec.Settings.get -> Axiotypic.Modeling.MethodValues!
 Axiotypic.Modeling.MethodSpec.Version.get -> int
 Axiotypic.Modeling.MethodSpec.WithSettings(Axiotypic.Modeling.MethodValues! settings) -> Axiotypic.Modeling.MethodSpec!
 Axiotypic.Modeling.MethodSpec.WithStreams(Axiotypic.Numerics.RandomStreamOperation operation, long count) -> Axiotypic.Modeling.MethodSpec!
+Axiotypic.Modeling.MethodSpec.WithUnknownStreams() -> Axiotypic.Modeling.MethodSpec!
 Axiotypic.Modeling.MethodStatus
 Axiotypic.Modeling.MethodStatus.Blocked = 3 -> Axiotypic.Modeling.MethodStatus
 Axiotypic.Modeling.MethodStatus.Canceled = 4 -> Axiotypic.Modeling.MethodStatus
@@ -125,6 +126,7 @@ Axiotypic.Modeling.RunIssueCode.ReplayRowsChanged = 27 -> Axiotypic.Modeling.Run
 Axiotypic.Modeling.RunIssueCode.ReplayStudyChanged = 26 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.ReuseNotChecked = 23 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.SameStudy = 21 -> Axiotypic.Modeling.RunIssueCode
+Axiotypic.Modeling.RunIssueCode.StreamIdentityUnknown = 28 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.StreamOverlap = 24 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunIssueCode.SuspectedReuse = 22 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunRecord

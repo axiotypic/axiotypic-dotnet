@@ -211,6 +211,20 @@ public sealed class WalnutsTrajectoryTests
     }
 
     [Fact]
+    public void TransitionRejectsAnotherIntegratorsStateBeforeDrawingMomentum()
+    {
+        var previous = new LeapfrogIntegrator(new Oscillator()).CreateState([1], [0]);
+        var integrator = new LeapfrogIntegrator(new Flat());
+        var kernel = new WalnutsTrajectory(new(integrator, 1, maxDepth: 1), 0.2, 0);
+        var rng = new Philox(303);
+        var work = new OrbitWork();
+
+        Assert.Throws<ArgumentException>(() => kernel.Transition(previous, rng, work, Token));
+        Assert.Equal(new Philox(303).NextUInt64(), rng.NextUInt64());
+        Assert.Equal(0, work.Microsteps);
+    }
+
+    [Fact]
     public void ATransitionPreservesIndependentStandardNormalInputs()
     {
         const int Count = 12000;

@@ -2,7 +2,8 @@
 
 **Accepted on 23 December 2026.** This plan adds independent evidence that Numerics, Regression and Bayesian give
 correct results. It names the datasets and reference software to use, puts them in order and says when each part is
-done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issues/37) shows which parts are done.
+done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issues/37) shows which parts are done. A
+[second round](#second-round) adds parts 6 to 10.
 
 ## What the tests cover today
 
@@ -11,10 +12,10 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Distributions, linear algebra, least squares | mpmath to 50 digits, NumPy, SciPy, all 11 NIST linear datasets | Ill-conditioned matrices with known factors |
 | Nonlinear least squares | All 27 NIST datasets | None that needs work now |
 | Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
-| Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems |
-| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
-| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, and closed-form balanced designs | Real datasets, and an engine other than `lme4`, which the other two packages use |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
+| Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems, starting with [root finding](#10-published-root-finding-problems) |
+| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | [One list of checks](#9-one-list-of-checks-for-every-regression-model) for every family, with and without groups |
+| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines | Small-sample tests of unbalanced data [from a program that does not use `lme4`](#7-a-second-program-for-kenward-roger) |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | Fits to [negative binomial, Student t and multivariate normal data](#6-calibration-for-more-kinds-of-data), and [published posteriors](#8-more-published-posteriors) for Gaussian processes and mixtures |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
 [Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
@@ -292,14 +293,150 @@ datasets whose fits agree with two engines.
 
 | Area | Source |
 | --- | --- |
-| Root finding | The problems of [Alefeld, Potra and Shi](https://doi.org/10.1145/210089.210111) and Chandrupatla in [SciPy's test utilities](https://github.com/scipy/scipy/blob/main/scipy/optimize/_tstutils.py) |
 | Optimizers | [Moré, Garbow and Hillstrom](https://doi.org/10.1145/355934.355936), and [Hock and Schittkowski](https://doi.org/10.1007/978-3-642-48320-2) problems with bounds only |
 | Differential equations | The nonstiff problems of [Enright and Pryce](https://people.math.sc.edu/Burkardt/f77_src/toms648_nsd/toms648_nsd.html) |
 | Linear algebra | Hilbert and graded matrices from mpmath, and small [SuiteSparse](https://sparse.tamu.edu/about) matrices |
 | Random streams | [Random123 known-answer vectors](https://github.com/DEShawResearch/random123/blob/main/tests/kat_vectors) for Philox |
-| Invariance | Generated cases with [CsCheck](https://github.com/AnthonyLloyd/CsCheck) or [FsCheck](https://github.com/fscheck/FsCheck): row order, units, category coding and offsets |
+| Invariance | More cases for [part 9](#9-one-list-of-checks-for-every-regression-model), generated with [CsCheck](https://github.com/AnthonyLloyd/CsCheck) or [FsCheck](https://github.com/fscheck/FsCheck), and category coding |
 
 More distribution tables and comparisons with Math.NET Numerics would add little to what the tests already cover.
+
+## Second round
+
+These parts were added on 28 December 2026. They follow a comparison with how SciPy, scikit-learn, Stan and R packages
+test their own code. Part 6 comes first because it covers models whose fitted results have no independent check today.
+Part 7 is next because, for unbalanced data, the small-sample tests rest on one group of related programs.
+
+Throwaway programs tried parts 8, 9 and 10 against the source in this repository, and part of 7. They are not in the
+repository. The first step of each of these parts is to reproduce its result from committed code.
+
+| Part | Trial | Result |
+| --- | --- | --- |
+| 6 | None | Not tried |
+| 7 | One experiment of 50 rows, against the `lmerTest` and SAS results stored in the tests of the Julia package | Degrees of freedom agree with `lmerTest` to a relative 2e-10 for Kenward-Roger, and with SAS to 1.4e-7 for Satterthwaite. The package itself was not run |
+| 8 | Three posteriors with 60,000 draws each | All 42 comparisons within 1.9 combined standard errors |
+| 9 | 28 checks on six small models | Largest relative difference 8e-10 |
+| 10 | 199 problems with two solvers | All solved with an absolute tolerance of 1e-14 |
+
+### 6. Calibration for more kinds of data
+
+The tests compare the negative binomial, Student t and multivariate normal densities and their gradients with reference
+values. They also fit models that use them, but no test compares such a fit with a known answer. Extend the
+[calibration](#1-simulation-based-calibration) to all three.
+
+| Data | Estimate | Error that must fail |
+| --- | --- | --- |
+| Negative binomial counts | Mean and precision | Fit the counts as Poisson |
+| Student t values | Location and scale, with the degrees of freedom fixed | Fit the values as normal |
+| Multivariate normal rows | Means, standard deviations and correlation | Ignore the correlation |
+
+- **Method.** Follow part 1. Simulate in the test, rank the log likelihood as well as the parameters, and fix the seeds
+  and thresholds in advance.
+- **Size.** Start with the present sizes, 500 datasets in every test run and 4,000 weekly. Time them on the CI runner
+  first. The weekly job stops after 30 minutes.
+- **Power.** Nobody has tried the three errors yet. If 500 datasets miss one, move that check to the weekly run.
+- **False alarms.** Each kind of data has a 0.001 chance of failing when the code is correct. With six kinds, about 6
+  weekly runs in 1,000 should fail by chance, instead of 3.
+- **A fixed answer.** Calibration tests many fits together and gives no expected value for any one of them. A negative
+  binomial model with only a mean and a precision has a posterior that numerical integration over two dimensions can give
+  to many digits. Calculate its means and mean squares in Python, and compare them as in part 2.
+
+**Done when** the correct models pass, each error in the table fails, and the integrated negative binomial posterior
+agrees with the draws.
+
+### 7. A second program for Kenward-Roger
+
+With few groups, the usual standard errors of a mixed model can be too small. The Kenward-Roger method adjusts them and
+the degrees of freedom. The tests compare it with exact results for balanced designs, and with `pbkrtest` and
+`lmerTest` for unbalanced ones. Both packages start from a fit by `lme4`, so for unbalanced data the evidence comes from
+one group of related programs.
+
+[MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl) is a separate implementation. It
+uses MixedModels.jl, which our Julia scripts already use. Its own tests compare it with SAS, JMP and `lmerTest`.
+
+- **Data.** Use the three synthetic models that already have `pbkrtest` values, and the
+  [NIST mass and resistivity data](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models).
+  Add `pbkrtest` values for the NIST data. The package accepts only REML fits, which rules out the resistance data.
+- **Why the synthetic models matter.** The resistivity data are balanced, and the method leaves their standard errors as
+  they were. The mass data have one coefficient, whose standard error rises by 1%. Neither tests the method closely.
+- **Offsets.** The synthetic models have one. Subtract it from the response before the Julia fit. For Gaussian data the
+  estimates are the same.
+- **Expected information.** The method needs the uncertainty of the estimated variances. It can come from the expected
+  curvature of the likelihood or from the curvature at the data. The library and `pbkrtest` use the expected one, so
+  pass `ExpectedFIM()`. The SAS results in the package use the other. In the trial that changed the degrees of freedom by
+  up to 0.09%, so do not treat a difference of that size from SAS as an error.
+- **Satterthwaite.** Record these degrees of freedom in the same run, with `ObservedFIM()`, which matches the library.
+
+**Done when** the library agrees with both `pbkrtest` and MixedModelsSmallSample.jl on standard errors, degrees of
+freedom and joint F tests for all five models. Set the limits from the differences between those two programs.
+
+### 8. More published posteriors
+
+Part 2 has no Gaussian process and no mixture. The present test of a fitted Gaussian process compares two methods in this
+library with each other. Three more posteriors in posteriordb fill that gap.
+
+| Posterior | What it exercises | Parameters |
+| --- | --- | ---: |
+| `gp_pois_regr-gp_regr` | A Gaussian process with the curve integrated out | 3 |
+| `gp_pois_regr-gp_pois_regr` | A Gaussian process as the logarithm of a Poisson rate | 13 |
+| `low_dim_gauss_mix-low_dim_gauss_mix` | A mixture of two normal distributions with ordered means | 5 |
+
+- **Threshold.** The nine posteriors make 94 comparisons. Sharing the same 0.001 between them raises the threshold from
+  4.27 to 4.40 combined standard errors.
+- **Depth limit.** In the trial, 8 of 60,000 trajectories for the second posterior reached the default limit of 10, which
+  part 2 forbids. With a limit of 12, none did. Set 12 for that model and keep the rule.
+- **Translation.** Stan's program for the first posterior adds `sigma`, not its square, to the diagonal of the
+  covariance. For the mixture, declare the lower mean and a positive gap, so that the means stay in order.
+- **Time.** On two threads the three fits took 3, 63 and 11 seconds. Time the second on the CI runner. It may belong only
+  in the full checks.
+- **Limits.** The reference draws come from Stan, which also uses NUTS. They test our models and our code, but a weakness
+  of the method itself could affect both programs. Both datasets are simulated. None of the 58 posteriors with
+  reference draws has negative binomial or Student t data, so they cannot replace part 6.
+
+**Done when** all nine posteriors pass the rules of part 2, with the depth limit of each fixed in advance.
+
+### 9. One list of checks for every regression model
+
+Some changes to the data have a known effect on a fit, whatever the correct answer is. Tests already check many of these,
+but one model at a time. Nothing shows which model lacks which check, so a new family or method can miss some.
+scikit-learn runs one [shared list](https://github.com/scikit-learn/scikit-learn/blob/main/sklearn/utils/estimator_checks.py)
+on every model instead.
+
+Run each check below on Gaussian, binomial and Poisson fits, with and without groups.
+
+| Change | What must follow |
+| --- | --- |
+| Reorder the rows | The coefficients and their variances stay the same |
+| Multiply a predictor by 1,000 | Its coefficient is divided by 1,000 |
+| Add 0.3 times a predictor to the offset | Its coefficient falls by 0.3 |
+| Repeat every row, or with groups, copy the data under new group names | The coefficients stay the same and their variances halve |
+| Split a binomial row into single trials, or a Poisson row into parts of its exposure | The coefficients and their variances stay the same |
+
+- **Exceptions.** Fit Gaussian models with groups by maximum likelihood for the fourth check, because REML does not give
+  exactly half. Without groups, allow for the residual degrees of freedom. The last check does not apply to Gaussian
+  data.
+- **Weights.** scikit-learn also checks that a weight of 2 equals a repeated row. Our regression models take no row
+  weights. Add that check if they ever do.
+- **Limits.** A model can pass every check and still be wrong, for example if all its variances are too large by the same
+  factor. The list adds to the reference values and does not replace them.
+
+**Done when** one test runs the list on every family, and adding a family without it fails a test.
+
+### 10. Published root-finding problems
+
+The tests compare 23 cases with the results of SciPy's solvers.
+[SciPy's test utilities](https://github.com/scipy/scipy/blob/main/scipy/optimize/_tstutils.py) also hold 154 problems of
+[Alefeld, Potra and Shi](https://doi.org/10.1145/210089.210111) and 45 of Chandrupatla. Each has a starting interval
+and a known root, so the expected value does not come from another solver.
+
+- **Roots.** Confirm each listed root with mpmath when the script writes it.
+- **Tolerance.** Use an absolute tolerance as well as a relative one. Near a root of zero, a relative tolerance alone
+  shrinks with the answer. With almost no absolute tolerance, 8 of the 398 trial runs stopped at the limit of 200 steps.
+  All eight had a root of zero.
+- **Flat functions.** Six problems use x exp(-1/x²), which rounds to exactly zero around its root. Accept any point where
+  the calculated function is zero.
+
+**Done when** `RootFinding.Brent` and `RootFinding.Bisection` both solve all 199 problems.
 
 ## Rules for every reference
 
@@ -318,6 +455,8 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
+| SciPy | BSD 3-Clause | Run it to make reference values. Keep the notice with any problem definitions that we copy |
+| MixedModelsSmallSample.jl | MIT | Run it to make reference values. Do not copy its data files |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
 | Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
 | `lme4`, `nlme`, `MASS` and `glmmTMB` | GPL or AGPL | Run them to make reference values. Do not copy their code or data files |

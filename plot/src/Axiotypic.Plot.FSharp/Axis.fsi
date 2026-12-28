@@ -28,6 +28,19 @@ module Axis =
     /// A square-root axis with fixed nonnegative limits.
     val squareRootBetween: domain: Range<'T> -> Axis when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
+    /// A UTC time axis for DateTimeOffset, UTC DateTime or DateTime64 observations.
+    val utc: Axis
+
+    /// A UTC time axis with two increasing instants as its limits.
+    val utcBetween:
+        start: 'Start -> finish: 'End -> Axis
+            when 'Start: struct
+            and 'Start: (new: unit -> 'Start)
+            and 'Start :> System.ValueType
+            and 'End: struct
+            and 'End: (new: unit -> 'End)
+            and 'End :> System.ValueType
+
     /// The axis with a title.
     val withTitle: title: string -> axis: Axis -> Axis
 

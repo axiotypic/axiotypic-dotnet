@@ -271,6 +271,7 @@ bool TryGetNumber(string name, out double value);   // Also TryGetBoolean and Tr
 static MethodSpec Create(string id, string kind, int version, params string[] estimandIds);
 MethodSpec WithSettings(MethodValues settings);
 MethodSpec WithStreams(RandomStreamOperation operation, long count);
+MethodSpec WithUnknownStreams();
 PhiloxStreamRange? FindStreams(ulong seed);
 
 // StudyData

@@ -39,14 +39,15 @@ switch (args)
         LimitSummary.Write(input, summary);
         break;
     case ["run" or "smoke", var alternate, var output]:
-        Comparison.Run(current, alternate, output, args[0] == "smoke" ? 1 : 4);
+        Comparison.Run(current, alternate, output, args[0]);
         break;
-    case ["sizes", var baseline, var results]:
-        Comparison.Run(baseline, current, results, seeds: 2, sizes: true);
+    case ["sizes" or "allowance", var baseline, var results]:
+        Comparison.Run(baseline, current, results, args[0]);
         break;
     default:
         Console.Error.WriteLine("Use path, grid <new.csv>, sizes <baseline.dll> <new.csv>, " +
-            "limits <new.csv>, summarize <limits.csv> <new.csv>, smoke <alternate.dll> <new.csv> " +
+            "allowance <baseline.dll> <new.csv>, limits <new.csv>, summarize <limits.csv> <new.csv>, " +
+            "smoke <alternate.dll> <new.csv> " +
             "or run <alternate.dll> <new.csv>.");
         return 1;
 }

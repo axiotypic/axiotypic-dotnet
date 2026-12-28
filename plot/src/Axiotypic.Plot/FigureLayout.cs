@@ -253,7 +253,9 @@ internal sealed partial class FigureLayout
     }
 
     private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, ScaleKind kind) =>
-        Ticks.ListSparse(domain, kind).Select(Localize);
+        kind == ScaleKind.Utc
+            ? UtcTicks.Choices(domain, MaxIntervals, _text.Culture).Reverse()
+            : Ticks.ListSparse(domain, kind).Select(Localize);
 
     /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third is the last resort.</summary>
     /// <param name="scale">The scale, possibly without limits.</param>
@@ -281,6 +283,20 @@ internal sealed partial class FigureLayout
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
         var wanted = length / (LinesPerInterval * _lineHeight);
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
+        if (scale.Kind == ScaleKind.Utc)
+        {
+            foreach (var ticks in UtcTicks.Choices(domain, intervals, _text.Culture))
+            {
+                var candidate = arrange(ticks);
+                if (candidate.Fits)
+                {
+                    return candidate;
+                }
+            }
+
+            return arrange(chooseLast(domain));
+        }
+
         var fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind)));
         for (var attempt = 2; attempt < MaxAttempts && !fit.Fits; attempt++)
         {

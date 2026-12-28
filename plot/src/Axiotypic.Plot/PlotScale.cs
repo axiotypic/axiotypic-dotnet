@@ -14,6 +14,7 @@ public sealed class PlotScale
     private readonly double _start;
     private readonly double _end;
     private readonly NonlinearScale? _nonlinear;
+    private readonly bool _utc;
 
     // The same limits in each short form that both have. They find the same shares, but far faster.
     private readonly Limits<double>? _doubles;
@@ -30,6 +31,7 @@ public sealed class PlotScale
         _width = domain.End - domain.Start;
         _start = start;
         _end = end;
+        _utc = kind == ScaleKind.Utc;
         if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
         {
             _nonlinear = new(domain, kind);
@@ -60,7 +62,7 @@ public sealed class PlotScale
     /// position rounds to it. A position therefore does not tell whether a point is drawn. Compare the value with the limits.
     /// </para>
     /// </remarks>
-    /// <typeparam name="T">A number type that a numeric axis takes.</typeparam>
+    /// <typeparam name="T">A supported number type, or <see cref="DateTime64"/> on a UTC axis.</typeparam>
     /// <exception cref="ArgumentException">
     /// <paramref name="value"/> is missing, infinite, of an unsupported type, nonpositive on a logarithmic axis
     /// or negative on a square-root axis.
@@ -70,6 +72,11 @@ public sealed class PlotScale
         where T : INumber<T>
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (_utc)
+        {
+            return PositionOfInstant(UtcInstant.Ticks(value, nameof(value)));
+        }
+
         if (NumberReader.Find<T>() is not { } reader)
         {
             throw new ArgumentException($"A numeric axis takes no {typeof(T).Name} values.", nameof(value));
@@ -88,6 +95,59 @@ public sealed class PlotScale
             : throw new OverflowException("The value is too far outside the limits of the axis to have a position.");
     }
 
+    /// <summary>Returns the position of an instant on a UTC axis. Its offset does not change its position.</summary>
+    /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
+    public double ToPosition(DateTimeOffset value) => PositionOfInstant(value.UtcTicks);
+
+    /// <summary>Returns the position of a UTC date and time.</summary>
+    /// <exception cref="ArgumentException">The date and time has local or unspecified kind.</exception>
+    /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
+    public double ToPosition(DateTime value) => PositionOfInstant(UtcInstant.Ticks(value, nameof(value)));
+
+    /// <summary>Returns the instant at a page position with offset zero, rounded to the nearest 100 ns with ties to even.</summary>
+    /// <exception cref="InvalidOperationException">The scale is not a UTC axis.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The position is not finite.</exception>
+    /// <exception cref="OverflowException">The position extrapolates outside the supported dates.</exception>
+    public DateTimeOffset FromPositionUtc(double position)
+    {
+        RequireUtc();
+        var ticks = (_domain.Start + (PageShare(position) * _width)).RoundToInteger();
+        if (ticks.Sign < 0 || ticks > DateTime.MaxValue.Ticks)
+        {
+            throw new OverflowException("The position maps outside the range of UTC instants.");
+        }
+
+        return new((long)ticks, TimeSpan.Zero);
+    }
+
+    private double PositionOfInstant(long ticks)
+    {
+        RequireUtc();
+        var position = ToPosition(ExactNumber.FromInteger(ticks));
+        return double.IsFinite(position)
+            ? position
+            : throw new OverflowException("The instant is too far outside the limits of the axis to have a position.");
+    }
+
+    private void RequireUtc()
+    {
+        if (!_utc)
+        {
+            throw new InvalidOperationException("Use a UTC axis for instants.");
+        }
+    }
+
+    private ExactNumber PageShare(double position)
+    {
+        if (!double.IsFinite(position))
+        {
+            throw new ArgumentOutOfRangeException(nameof(position));
+        }
+
+        var origin = ExactNumber.FromDouble(_start);
+        return (ExactNumber.FromDouble(position) - origin) / (ExactNumber.FromDouble(_end) - origin);
+    }
+
     /// <summary>Returns the value at a finite page position, extrapolating outside the axis.</summary>
     /// <remarks>
     /// The inverse uses the exact ratio of page distances. Logarithms and square roots use double precision.
@@ -102,14 +162,13 @@ public sealed class PlotScale
     public T FromPosition<T>(double position)
         where T : INumber<T>
     {
-        if (!double.IsFinite(position))
+        var share = PageShare(position);
+        if (_utc)
         {
-            throw new ArgumentOutOfRangeException(nameof(position));
+            throw new NotSupportedException("Use FromPositionUtc to read an instant.");
         }
 
         var reader = NumberReader.Find<T>() ?? throw new NotSupportedException($"No scale conversion to {typeof(T).Name}.");
-        var origin = ExactNumber.FromDouble(_start);
-        var share = (ExactNumber.FromDouble(position) - origin) / (ExactNumber.FromDouble(_end) - origin);
         if (share.Sign < 0 && _nonlinear is { IsSquareRoot: true })
         {
             // Compare in page units. Converting the rounded position of zero back to a fraction can

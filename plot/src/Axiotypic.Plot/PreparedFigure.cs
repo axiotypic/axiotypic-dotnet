@@ -103,6 +103,13 @@ public sealed class PreparedFigure
         static string Describe(PreparedScale scale, string name)
         {
             var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
+            if (scale.Kind == ScaleKind.Utc)
+            {
+                return scale.Domain is { } time
+                    ? $"{label} (UTC) from {UtcInstant.Describe(time.Start)} to {UtcInstant.Describe(time.End)}."
+                    : $"{label} (UTC) has no limits.";
+            }
+
             label += scale.Kind switch
             {
                 ScaleKind.Log10 => " (log10)",
@@ -255,7 +262,7 @@ public sealed class PreparedFigure
         return TryLayout(size, style, CultureInfo.InvariantCulture, out layout, out diagnostics);
     }
 
-    /// <summary>Draws with the given decimal separator and negative sign on numerical ticks.</summary>
+    /// <summary>Draws with the given culture for numeric and UTC tick labels.</summary>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">A label is unsupported or the page is too small.</exception>
     /// <exception cref="OverflowException">The page is so large that a double cannot hold a coordinate of the drawing.</exception>
@@ -276,7 +283,7 @@ public sealed class PreparedFigure
     {
         ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(culture);
-        layout = FigureLayout.Create(this, size, new LabelMeasurer(style, culture.NumberFormat), out diagnostics);
+        layout = FigureLayout.Create(this, size, new LabelMeasurer(style, culture), out diagnostics);
         return layout is not null;
     }
 }
