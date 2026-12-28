@@ -58,7 +58,9 @@ public static partial class BayesPlots
             description.Append(CultureInfo.InvariantCulture, $"Chain {chain} ");
             if (divergences.Count == 1)
             {
-                description.Append(CultureInfo.InvariantCulture, $"diverged at draw {divergences[0]}. ");
+                var draw = divergences[0];
+                description.Append(CultureInfo.InvariantCulture,
+                    $"diverged at draw {draw}, where {trace.Quantity.Name} was {values[draw]:R}. ");
             }
             else
             {
@@ -67,6 +69,13 @@ public static partial class BayesPlots
         }
 
         description.Append(trace.Check.Passed ? "Sampling checks passed." : "Sampling checks did not pass.");
+        var warnings = trace.Check.Findings.Count;
+        if (warnings > 0)
+        {
+            var noun = warnings == 1 ? "warning" : "warnings";
+            description.Append(CultureInfo.InvariantCulture, $" The checks raised {warnings} {noun}.");
+        }
+
         foreach (var missing in trace.Check.Unavailable)
         {
             description.Append(' ').Append(missing);
