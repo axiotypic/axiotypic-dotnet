@@ -99,5 +99,45 @@ public sealed class ReferencePopulationTests
         Assert.True(Logistic(1) - integral.Value > 0.03);
     }
 
+    [Fact]
+    public void EachAverageIsTheAverageOfTheRatesOfItsTrials()
+    {
+        // The study and the plan of QuickStart. These rules hold for any draws, so prior draws will do.
+        int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
+        (int Group, int Trials)[] study = [.. trials.Index()];
+        (int Group, int Trials)[] plan = [(2, 60), (4, 40), (8, 100)];
+        var model = new Model();
+        var average = model.Parameter("average", new Normal(0, 1.5));
+        var spread = model.Parameter("spread", new HalfNormal(1));
+        var deviation = model.Parameter("deviation", new Normal(0, 1), new Dimension("group", trials.Length));
+        model.Deterministic("rate", Functions.Logistic(average + (spread * deviation)));
+        var prediction = GroupPrediction.Predict(model.SamplePrior(1000, 173, TestContext.Current.CancellationToken));
+        var next = prediction.BeginUpdate();
+        var fitted = next.Fitted("rate");
+        next.Deterministic("studyRate", ReferencePopulation.RatePerTrial(fitted, study));
+        var planRate = ReferencePopulation.RatePerTrial(fitted, plan, next.Fitted("populationRate"));
+        next.Deterministic("planRate", planRate);
+        next.Deterministic("planCount", 200 * planRate);
+        var shared = ReferencePopulation.RatePerTrial(fitted, plan, next.Fitted("newRate"));
+        next.Deterministic("oneGroupRate", shared);
+        next.Deterministic("oneGroupCount", 200 * shared);
+        var result = next.Update(cancellationToken: TestContext.Current.CancellationToken);
+
+        var rates = prediction["rate"].Summaries();
+        Assert.Equal(trials.Select((n, group) => n / 296.0 * rates[group].Mean).Sum(), result["studyRate"].Summary().Mean, 1e-12);
+        var planned = (0.3 * rates[2].Mean) + (0.2 * rates[4].Mean);
+        Assert.Equal(planned + (0.5 * prediction["populationRate"].Summary().Mean), result["planRate"].Summary().Mean, 1e-12);
+        Assert.Equal(planned + (0.5 * prediction["newRate"].Summary().Mean), result["oneGroupRate"].Summary().Mean, 1e-12);
+        foreach (var name in new[] { "plan", "oneGroup" })
+        {
+            var rate = result[name + "Rate"].Summary();
+            var count = result[name + "Count"].Summary();
+            Assert.Equal(200 * rate.Mean, count.Mean, 1e-10);
+            Assert.Equal(200 * rate.StandardDeviation, count.StandardDeviation, 1e-10);
+            Assert.Equal(200 * rate.Lower, count.Lower, 1e-10);
+            Assert.Equal(200 * rate.Upper, count.Upper, 1e-10);
+        }
+    }
+
     private static double Logistic(double x) => 1 / (1 + Math.Exp(-x));
 }

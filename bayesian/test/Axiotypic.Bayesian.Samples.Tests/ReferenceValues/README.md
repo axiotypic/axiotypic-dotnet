@@ -229,13 +229,17 @@ Both samples must print these numbers to four decimal places.
 
 For the fitted model, the mean of a weighted average equals the weighted average of the means, because all the rows use
 the same draws. So `studyRate` must equal the sum of the printed means of the eight rates, each multiplied by its share
-of the 296 trials. `planRate` must equal 0.3 `rate[2]` + 0.2 `rate[4]` + 0.5 `populationRate`. Allow 0.0001: up to
-0.00005 for rounding the average, and as much for rounding the means. The checks above compare those means with NetMC
-and with quadrature.
+of the 296 trials. `planRate` must equal 0.3 `rate[2]` + 0.2 `rate[4]` + 0.5 `populationRate`. Allow half a unit in the
+last digit of each printed number for rounding. The checks above compare those means with NetMC and with quadrature.
 
 For `oneGroupRate`, replace `populationRate` with `newRate` at the same weight of 0.5. A fresh effect shared by
 100 trials widens the interval in this example. The mean, standard deviation and both quantiles of `planCount`
-and `oneGroupCount` must be 200 times those of their respective rates. Allow 200 × 0.00005 + 0.00005 for rounding.
+and `oneGroupCount` must be 200 times those of their respective rates. Allow for rounding in the same way.
+
+The table shows the mean only to the first digit of its Monte Carlo error. So the
+[library tests](../../Axiotypic.Bayesian.Tests/ReferencePopulationTests.cs) and their
+[F# version](../../Axiotypic.Bayesian.FSharp.Tests/ReferencePopulationTests.fs) check both rules on unrounded numbers, for
+the same study and the same plan. They use prior draws, because the rules hold for any draws.
 
 ### The program
 

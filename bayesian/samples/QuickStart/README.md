@@ -27,13 +27,18 @@ The [C#](ReferencePopulation.cs) and [F#](ReferencePopulation.fs) calculations f
 In the [two-draw example](../../src/Axiotypic.Bayesian/README.md#average-over-a-reference-population), the two
 results are 0.65 and 0.35. Equal draw weights give 0.5. Posterior weights of 3 and 1 give 0.575.
 
-The first table uses four decimal places to compare the rates and their averages. To see the fit directly, use
-`Console.WriteLine(fit.Summary())` in C# or `printfn "%O" (fit.Summary())` in F#. Both print a central 90% interval
-for each quantity.
+## Read the output
 
-Near the end, both programs print a second table for `allOrNone`, the probability of zero or ten successes in a new
-group of ten. It shows the shortest interval covering at least 90% of the posterior weight. A dash marks each rank
-diagnostic that is unavailable after the update.
+Each table shows a central 90% interval, except the last. The last digit of a mean has about the size of its Monte Carlo
+error, `mcse`. For the rows of the first table, look for an `rhat` close to 1. This is the rank-normalized R-hat, which can
+show that the chains differ in spread even when they have the same mean. `ess bulk` and `ess tail` are effective sample
+sizes. They estimate how many independent draws would be as precise, for the center and for the ends of the
+distribution. A dash marks each rank diagnostic that is unavailable after the update.
+
+If a sampling check finds a problem, a warning appears above the first table.
+
+The last table is for `allOrNone`, the probability of zero or ten successes in a new group of ten. It shows the shortest
+interval that covers at least 90% of the posterior weight.
 
 ## Run the sample
 

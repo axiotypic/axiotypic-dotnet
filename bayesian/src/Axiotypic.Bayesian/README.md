@@ -101,9 +101,8 @@ has mean zero. Classic split R-hat is 0.99. Ranking the distances from the media
 raises rank-normalized R-hat to 1.87.
 
 Effective sample size (ESS) estimates how many independent draws would give similar precision. Check bulk ESS for the
-center of the distribution and tail ESS for the ends of the interval. In the first table, the rows from `zeroRate`
-onward come from updates. They report ESS for the mean and show `NaN` for the
-[rank diagnostics](#check-convergence-and-sampling-precision).
+center of the distribution and tail ESS for the ends of the interval. The tables after the first one come from updates.
+They show a dash for each [rank diagnostic](#check-convergence-and-sampling-precision).
 
 To see how the choice of prior affects predictions before the model sees the data,
 [compare two priors for the spread](#check-the-prior-for-a-new-group).

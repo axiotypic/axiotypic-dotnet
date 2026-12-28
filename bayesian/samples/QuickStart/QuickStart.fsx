@@ -15,6 +15,7 @@ open System
 open System.IO
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Axiotypic.Modeling
 
 let trials = [| 12; 45; 8; 110; 30; 22; 64; 5 |]
@@ -72,8 +73,6 @@ let fit = model.Sample(NutsOptions(1UL, Chains = 4, Warmup = 1000, Draws = 1000,
 
 // Compare rate[0], which uses the first group's fitted deviation, with three rates based on average and spread.
 let prediction = predict fit
-let rates =
-    [ prediction["zeroRate"].Summary(); prediction["newRate"].Summary(); prediction["populationRate"].Summary() ]
 
 // Now choose a population of trials and average the rate over it within each draw. The study has the 296 trials above.
 // The plan has 200, half of them in new groups. Index 8 stands for every group that the model did not fit.
@@ -99,44 +98,15 @@ let averageRates (draws: UpdatedPosterior) =
 
 let populations = averageRates prediction
 
-// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
-// RHat is the classic split statistic on the original scale.
-printfn "variable           mean       sd       5%%      95%% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS"
-
-for row in rows fit @ rates @ rows populations do
-    printfn
-        "%-14s %8.4f %8.4f %8.4f %8.4f %21.3f %9.0f %9.0f %9.0f"
-        row.Name
-        row.Mean
-        row.StandardDeviation
-        row.Lower
-        row.Upper
-        row.RankNormalizedRHat
-        row.BulkEffectiveSampleSize
-        row.TailEffectiveSampleSize
-        row.EffectiveSampleSize
-
-printfn "NaN means the update has no rank diagnostics. ESS is effective sample size."
-printfn $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
-
 let unfitted = plan |> Array.filter (fun (group, _) -> group >= trials.Length) |> Array.sumBy snd
-printfn $"{unfitted} of the {planned} planned trials are in groups that the model did not fit"
 
 // Cell counts weight the groups within a draw. Draw weights then average the results across draws.
 let example = (ReferencePopulation.twoDraws [| 0, 1; 1, 3 |]).["average"]
-let draws = example.Draws()
-printfn "Cell counts 1 and 3 within each draw %.4f %.4f" draws[0] draws[1]
-printfn "Equal draw weights across draws %.4f" (Array.average draws)
-printfn "Draw weights 3 and 1 across draws %.4f" (example.Summary().Mean)
+let averages = example.Draws()
 
 // Summary takes the weighted mean across draws after predict has averaged over groups within each draw.
 let before = (predict prior).["allOrNone"].Summary().Mean
 let after = prediction["allOrNone"].Summaries(SummaryOptions(interval = SummaryInterval.Shortest))
-printfn "Probability of zero or ten successes in ten trials in one new group"
-printfn "prior %.4f" before
-printfn "posterior %.4f" after[0].Mean
-printfn "Uncertainty about this probability after fitting"
-printfn "%O" after
 
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 let loaded =
@@ -149,4 +119,30 @@ let loaded =
 
 let replay = predict loaded
 let same = rows loaded = rows fit && rows replay = rows prediction && rows (averageRates replay) = rows populations
-printfn $"Same answers from the saved file: {same}"
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteLineFormat $"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences"
+    page.Write(fit.CheckSampling())
+    page.Write(fit.Summary())
+
+    page.WriteHeading(1, "An average group, one new group and many new groups")
+    let rates = [ "zeroRate"; "newRate"; "populationRate" ]
+    page.Write((prediction.Quantities |> Seq.filter (fun quantity -> List.contains quantity.Name rates)).Summary())
+
+    page.WriteHeading(1, "Averages over a population of trials")
+    page.WriteLineFormat $"{unfitted} of the {planned} planned trials are in groups that the model did not fit."
+    page.Write(populations.Summary())
+
+    page.WriteHeading(1, "Cell counts and draw weights")
+    page.WriteLineFormat $"Cell counts 1 and 3 give averages of {averages[0]:F4} and {averages[1]:F4} in two draws."
+    page.WriteLineFormat
+        $"Across the draws, equal weights give {Array.average averages:F4}. Weights 3 and 1 give {example.Summary().Mean:F4}."
+
+    page.WriteHeading(1, "Zero or ten successes in ten trials in one new group")
+    page.WriteLineFormat
+        $"The probability is {before:F4} before fitting and {after[0].Mean:F4} after. The table shows how uncertain the second one is."
+    page.Write after
+
+    page.WriteHeading(1, "Saved draws")
+    page.WriteLineFormat $"Same answers from the saved file: {same}"

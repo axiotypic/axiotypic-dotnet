@@ -90,3 +90,38 @@ let ``A new group uses the rate that the caller gives`` () =
     |> Array.iteri (fun i actual ->
         let rate = 1. / (1. + exp (-deviations[i]))
         Assert.Equal((20. * fitted[i] + 60. * rate) / 80., actual, 1e-12))
+
+[<Fact>]
+let ``Each average is the average of the rates of its trials`` () =
+    // The study and the plan of QuickStart. These rules hold for any draws, so prior draws will do.
+    let trials = [| 12; 45; 8; 110; 30; 22; 64; 5 |]
+    let plan = [| 2, 60; 4, 40; 8, 100 |]
+    let model =
+        bayes {
+            let! x = parameterOn "x" (Dimension("group", trials.Length)) (Normal(0., 1.))
+            let! _ = deterministic "rate" (Functions.Logistic x)
+            return ()
+        }
+        |> build
+
+    let next = model.SamplePrior(1000, 173UL).BeginUpdate()
+    next.Retain "rate" |> ignore
+    let fitted = next.Fitted "rate"
+    let fresh = Functions.Logistic(next.Parameter("newDeviation", Normal(0., 1.)))
+    next.Deterministic("newRate", fresh) |> ignore
+    next.Deterministic("studyRate", ReferencePopulation.ratePerTrial fitted None (Array.indexed trials)) |> ignore
+    let planRate = ReferencePopulation.ratePerTrial fitted (Some fresh) plan
+    next.Deterministic("planRate", planRate) |> ignore
+    next.Deterministic("planCount", 200. * planRate) |> ignore
+    let result = next.Update()
+
+    let rates = result["rate"].Summaries() |> Seq.map _.Mean |> Array.ofSeq
+    let study = Array.map2 (fun n rate -> float n / 296. * rate) trials rates |> Array.sum
+    Assert.Equal(study, result["studyRate"].Summary().Mean, 1e-12)
+    let rate = result["planRate"].Summary()
+    let count = result["planCount"].Summary()
+    Assert.Equal(0.3 * rates[2] + 0.2 * rates[4] + 0.5 * result["newRate"].Summary().Mean, rate.Mean, 1e-12)
+    Assert.Equal(200. * rate.Mean, count.Mean, 1e-10)
+    Assert.Equal(200. * rate.StandardDeviation, count.StandardDeviation, 1e-10)
+    Assert.Equal(200. * rate.Lower, count.Lower, 1e-10)
+    Assert.Equal(200. * rate.Upper, count.Upper, 1e-10)
