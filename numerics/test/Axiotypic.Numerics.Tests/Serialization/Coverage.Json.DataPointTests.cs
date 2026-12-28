@@ -143,6 +143,43 @@ public class CoverageJsonDataPointTests
             JsonSerializer.Deserialize<DataPoint3D<float>>("[1,1e-3,-2.5E2]", s_options));
     }
 
+    // System.Text.Json writes the coordinates of the object form, so it chooses the exception. The README names both.
+    [Fact]
+    public void StrictOptions_NonFiniteCoordinate_ThrowsTheExceptionOfTheWriter()
+    {
+        var objects = new JsonSerializerOptions();
+        var arrays = new JsonSerializerOptions();
+        arrays.AddDefaultNumericsJsonConverters();
+
+        _ = Assert.Throws<ArgumentException>(
+            () => JsonSerializer.Serialize(new DataPoint<double>(1, double.NaN), objects));
+        _ = Assert.Throws<ArgumentException>(
+            () => JsonSerializer.Serialize(new DataPoint3D<float>(1, 2, float.NegativeInfinity), objects));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<DataPoint<double>>("""{"x":1,"y":"NaN"}""", objects));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Serialize(new DataPoint<NaFloat<double>>(1, double.NaN), objects));
+
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new DataPoint<double>(1, double.NaN), arrays));
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Serialize(new DataPoint3D<float>(1, 2, float.NegativeInfinity), arrays));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataPoint<double>>("""[1,"NaN"]""", arrays));
+    }
+
+    [Theory]
+    [InlineData(CoverageJson.Reflected)]
+    [InlineData(CoverageJson.SourceGenerated)]
+    public void DataPoint_FormOfTheOtherOptions_ThrowsJsonException(string optionsName)
+    {
+        var point = new DataPoint<double>(1, 2);
+        var objects = JsonSerializer.Serialize(point);
+
+        Assert.Equal("""{"x":1,"y":2}""", objects);
+        _ = Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<DataPoint<double>>(objects, CoverageJson.Options(optionsName)));
+        _ = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DataPoint<double>>("[1,2]"));
+    }
+
     [Theory]
     [InlineData("{}", "Expected the start of an array")]
     [InlineData("1", "Expected the start of an array")]

@@ -149,7 +149,7 @@ writes and the uv commands to run.
 ## Run benchmarks
 
 Run the Numerics benchmarks in Release mode from the repository root.
-See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of boxed cells and F# copies.
+See [decimal series measurements](../numerics/benchmarks/Decimal-series.md) for the cost of decimals and boxed cells.
 
 ```shell
 dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmarks -- --filter "*"

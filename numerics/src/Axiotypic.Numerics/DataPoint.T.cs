@@ -4,12 +4,15 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Text.Json.Serialization;
+using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Numerics;
 
 /// <summary>
 /// An immutable 2-D point with X and Y coordinates of type <typeparamref name="T"/>.
-/// JSON-serialized as <c>{ "x": …, "y": … }</c>.
+/// JSON-serialized as <c>{ "x": …, "y": … }</c>, or as <c>[x, y]</c> with a
+/// <see cref="DataPointArrayJsonConverter{T}"/>. <see cref="NumericsJsonSharedOptions"/> has these converters for the
+/// built-in number types, such as <see langword="int"/> and <see langword="double"/>.
 /// </summary>
 /// <typeparam name="T">The numeric type used for both coordinates.</typeparam>
 public readonly record struct DataPoint<T> : IDataPoint<T>
