@@ -120,6 +120,42 @@ likelihood alone cannot resolve such small changes in a variance.
   likelihood at Q = 0 exceeds the interior maximum by about 7.512e−12. Adding 1048576 to each reading
   leaves every difference unchanged. Both fits must select the same maximum.
 
+### Integrate over the level variances
+
+`LocalLevelWeightingTests` uses synthetic histories. Its short and long series use the same integer recurrence
+with seed 17 and gain 0.3. The independent calculation uses SciPy 1.16.3 in the locked LocalLevel environment.
+It works with differences between observed readings. This removes the flat starting level without a filter.
+
+1. Form the difference vector `d`, the diagonal matrix `G` of elapsed months and the tridiagonal matrix `C` with
+   diagonal 2 and both adjacent diagonals −1. Use `scipy.linalg.eigh(C, G)` to obtain eigenvalues `λ` and columns
+   `U`. Let `w = Uᵀd` and let `v` be the last row of `U`.
+2. Set `q = a²`, `r = 1 − a` and `z = q + rλ`. The covariance of differences at unit scale is `qG + rC`.
+   Its log determinant is `log det G + Σ log z` and the quadratic form is `B = Σ w²/z`. The conditional level
+   is the last reading minus `r Σ vw/z`. Its variance `P` is `r − r² Σ v²/z` plus `q` for every trailing gap.
+3. Use `scipy.special.roots_legendre` on the angle from 0 to π/2 with `a = sin²(angle)`. For the symmetric
+   beta prior of shape `α`, multiply the quadrature weights by `(a(1 − a))^(α − 1/2)` and by
+   `exp(−(log det G + Σ log z + m log B)/2)` in log space. Here `m` is the length of `d`. Normalize and use
+   `B/(m − 2)` for the conditional mean scale. For the two modes integrate separately up to gain 0.22075854,
+   the density minimum between the boundary and the interior maximum, and divide by the whole integral.
+4. For a total over `h` months the location is `h` times the level and the squared Student scale is
+   `(B/m)(h²P + q Σ j² + hr)`, with `j` from 1 through `h`. Average `scipy.special.stdtr` with `m` degrees of
+   freedom and solve for probabilities 0.05 and 0.95 with `scipy.optimize.brentq`. Use 512 quadrature points
+   and repeat with 256. The fixed mixture uses the same probability calculation with three degrees of freedom,
+   weights 1/4 and 3/4 and the two locations and scales in the test.
+
+Cross-check the moments and endpoint probabilities using adaptive integration with `scipy.integrate.quad_vec`.
+At each angle, factor `qG + rC` directly with `cholesky_banded`. Solve for the differences and for the last
+coordinate vector with `cho_solve_banded`. These give the quadratic form, the level adjustment and the last
+diagonal entry of the inverse for the conditional level variance.
+
+For the separate check of the proposal on the missing-month example, evaluate the difference likelihood at
+257 gains `sin²(πi/512)` for `i` from 0 to 256. Normalize its linear interpolant by trapezoidal integration,
+mix 80% of it with 20% uniform and invert its integral at each stratum midpoint. Divide the target by that
+full density. Recompute at 128, 256 and 512 points independently of the continuous reference.
+
+Use the [agreed limits](../../../../docs/forecasting-plan.md#average-over-settings) for all comparisons.
+For the additional concentration check use 2e−4 absolute on the standard deviation of gain.
+
 ## Simulations
 
 `simulations.json` holds reference values for the .NET simulations. The tests allow four standard errors plus 0.001
