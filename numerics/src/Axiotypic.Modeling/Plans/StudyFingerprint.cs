@@ -148,35 +148,47 @@ internal static class StudyFingerprint
     private sealed class Writer : IDisposable
     {
         private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        // Batch short fields and stream long keys without allocating a byte array for every row.
+        private readonly byte[] _buffer = new byte[512];
+        private int _used;
 
-        public void Add(int value)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(int)];
-            BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
-            _hash.AppendData(bytes);
-        }
+        public void Add(int value) => BinaryPrimitives.WriteInt32LittleEndian(Reserve(sizeof(int)), value);
 
-        public void Add(double value)
-        {
-            Span<byte> bytes = stackalloc byte[sizeof(double)];
-            BinaryPrimitives.WriteDoubleLittleEndian(bytes, value + 0.0);
-            _hash.AppendData(bytes);
-        }
+        public void Add(double value) => BinaryPrimitives.WriteDoubleLittleEndian(Reserve(sizeof(double)), value + 0.0);
 
         public void Add(string text)
         {
             // An encoder would replace half of a surrogate pair, and two keys could then look the same.
-            var bytes = new byte[sizeof(int) + (sizeof(char) * text.Length)];
-            BinaryPrimitives.WriteInt32LittleEndian(bytes, text.Length);
-            for (var i = 0; i < text.Length; i++)
+            Add(text.Length);
+            foreach (var character in text)
             {
-                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(sizeof(int) + (sizeof(char) * i)), text[i]);
+                BinaryPrimitives.WriteUInt16LittleEndian(Reserve(sizeof(char)), character);
             }
-
-            _hash.AppendData(bytes);
         }
 
-        public string Finish(string rule) => $"{rule}:{Convert.ToHexStringLower(_hash.GetHashAndReset())}";
+        public string Finish(string rule)
+        {
+            Flush();
+            return $"{rule}:{Convert.ToHexStringLower(_hash.GetHashAndReset())}";
+        }
+
+        private Span<byte> Reserve(int count)
+        {
+            if (_used + count > _buffer.Length)
+            {
+                Flush();
+            }
+
+            var bytes = _buffer.AsSpan(_used, count);
+            _used += count;
+            return bytes;
+        }
+
+        private void Flush()
+        {
+            _hash.AppendData(_buffer.AsSpan(0, _used));
+            _used = 0;
+        }
 
         public void Dispose() => _hash.Dispose();
     }
