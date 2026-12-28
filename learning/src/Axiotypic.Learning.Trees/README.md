@@ -257,10 +257,10 @@ Divide such weights by their mean, so that they add up to the number of rows.
 
 ### See which columns matter
 
-`TotalGains` adds up how much the splits on each column reduced the squared error of what the trees learned.
-`SplitCounts` counts those splits. Both describe the training rows, and neither shows cause and effect. A column with many
-different values has more cuts to try, so it can gain by chance. Two columns with the same information share their
-gains.
+`TotalGains` sums each column's reduction in penalized squared error before applying the learning rate. Each tree
+measures the error on the values it learns, such as clipped errors for the Huber loss. `SplitCounts` counts the
+splits on each column. Neither measure shows cause and effect. A column with many different values has more cuts to
+try, so it can gain by chance. Two columns with the same information share their gains.
 
 ### Save a model
 
@@ -274,8 +274,9 @@ same predictions. The file does not hold the training rows, but it holds numbers
 - **Leaf values.** A leaf with few rows can reveal their targets.
 - **Starting value.** It is the mean or the median of the training targets.
 
-So the file says `derived` under [training data](../../../docs/saved-files.md#training-data), and `TrainingData`
-reports it. Treat such a file with the care that the training data need. It leaves out the early stopping report.
+The [training data](../../../docs/saved-files.md#training-data) field and `TrainingData` report `derived` when the model
+has trees. If early stopping kept no trees, they report `none`, but the file still holds the starting value. Protect
+the file as you would the training data. It leaves out the early stopping report.
 
 ## Explain a prediction with TreeSHAP
 
