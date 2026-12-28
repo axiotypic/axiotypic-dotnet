@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
 

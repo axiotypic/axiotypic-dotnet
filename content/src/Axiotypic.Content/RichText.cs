@@ -89,6 +89,9 @@ public sealed class RichText
     /// <returns>The text.</returns>
     public override string ToString() => string.Concat(Runs.Select(run => run.Text));
 
+    /// <summary>The text with every part strong, apart from code, which has no second style.</summary>
+    internal RichText ToStrong() => Join(Runs.Select(run => run.Style is RunStyle.Code ? run : run with { Style = RunStyle.Strong }));
+
     internal static RichText Join(IEnumerable<TextRun> runs)
     {
         var joined = ImmutableArray.CreateBuilder<TextRun>();

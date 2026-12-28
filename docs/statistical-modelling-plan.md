@@ -177,7 +177,7 @@ accompany the original-scale diagnostics.
   [PCG64-DXSM and Philox](../numerics/src/Axiotypic.Numerics/README.md#random-numbers-and-sampling)
   with 32-bit child indices. NetMC puts the update number in the high 32 bits of its stream identifier.
   Narrowing that identifier would reuse the same stream on successive updates.
-- For new fits use a versioned `IRandomSource` scheme with [Philox](../numerics/src/Axiotypic.Numerics/Philox.cs).
+- For new fits use a versioned `IRandomSource` scheme with [Philox](../numerics/src/Axiotypic.Numerics/RandomNumbers/Philox.cs).
   Keep the 64-bit user seed in the low word of the 128-bit seed, the update index in the next 32 bits and a
   stable operation ID in the high 32 bits. Use the chain number as the child index. Assign different IDs to
   fitting, updating, moving, prior draws and prediction. Reject overflow. Record the generator and mapping

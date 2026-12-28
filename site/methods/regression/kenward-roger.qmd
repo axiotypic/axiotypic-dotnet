@@ -1,0 +1,205 @@
+---
+title: Kenward-Roger tests for mixed models
+description: Test coefficients of a Gaussian mixed model with a larger covariance matrix and a scaled F statistic.
+apis:
+  - Axiotypic.Numerics.Regression.KenwardRogerInference
+  - Axiotypic.Numerics.Regression.KenwardRogerTTest
+  - Axiotypic.Numerics.Regression.KenwardRogerFTest
+  - Axiotypic.Numerics.Regression.MixedModelFit.KenwardRoger
+---
+
+## Definition
+
+This test is for the same hypotheses $L \beta = d$, in the same Gaussian mixed models, as the [Satterthwaite
+test](satterthwaite.qmd). That page explains mixed models and the symbols used here. The covariance matrix $V(\theta)$
+of the $n$ responses depends on the variance parameters $\theta$, and the matrix $X$ holds the predictors.
+
+The fit must use restricted maximum likelihood (REML). It gives an estimate $\hat\theta$, an estimate $\hat\beta$ of the
+coefficients, and the matrix
+
+$$ C = \left( X^\top V(\hat\theta)^{-1} X \right)^{-1} . $$ {#eq-kr-covariance}
+
+The matrix $C$ is usually too small for the covariance matrix of $\hat\beta$, for two reasons [@halekoh2014, section
+4.2; @alnosaier2026, section 2]. It leaves out the uncertainty that $\hat\theta$ adds to $\hat\beta$. It is also a
+biased estimate of the covariance matrix that $\hat\beta$ would have if $\theta$ were known.
+
+The *Kenward-Roger method* makes two changes. It replaces $C$ by a larger matrix $C_A$ in the statistic for $q$ rows of
+$L$ [@halekoh2014, appendix A.1, item 10]:
+
+$$ F = \frac{1}{q} \, a^\top \left( L C_A L^\top \right)^{-1} a , \qquad a = L \hat\beta - d . $$ {#eq-kr-f}
+
+It then chooses a scaling $\lambda$ and a number $m$, so that $\lambda F$ has approximately an F distribution with $q$
+and $m$ degrees of freedom.
+
+The method comes from Kenward and Roger (1997), which we did not read. The code follows @halekoh2014 [appendix A.1], who
+describe it for models like these, and @alnosaier2026 [equation 12]. The second paper prints the constants of the
+method, and the first does not. Both credit the correction for the uncertainty of $\hat\theta$ to Kackar and Harville
+(1984), which we did not read either.
+
+## Algorithm
+
+### The larger covariance matrix
+
+The covariance matrix is a sum $V(\theta) = \sum_r \theta_r G_r$ of known matrices $G_r$ [@halekoh2014, equation 23].
+All matrices below are at $\hat\theta$. Let $T = V^{-1} X$ and $R = V^{-1} - T C T^\top$.
+
+1. Calculate the *expected information* of the variance parameters, and its inverse $W$, which estimates the covariance
+   matrix of $\hat\theta$:
+
+   $$ I_{rs} = \tfrac{1}{2} \mathrm{tr}(R G_r R G_s), \qquad W = I^{-1} . $$ {#eq-kr-information}
+
+2. For each pair of variance parameters, calculate
+
+   $$ \begin{gathered}
+   P_r = -T^\top G_r T, \\
+   Q_{rs} = T^\top G_r V^{-1} G_s T .
+   \end{gathered} $$ {#eq-kr-products}
+
+3. Calculate
+
+   $$ \begin{gathered}
+   D = \sum_{r,s} W_{rs} (Q_{rs} - P_r C P_s) , \\
+   C_A = C + 2 C D C .
+   \end{gathered} $$ {#eq-kr-adjusted}
+
+These are items 4 to 10 in appendix A.1 of @halekoh2014. Item 7 there writes the trace in @eq-kr-information in a longer
+form. The matrices $V$ and $G_r$ have $n$ rows and columns. The code calculates the same results without them, from
+matrices whose size depends on the numbers of groups and coefficients.
+
+### The scaling and the degrees of freedom
+
+1. Let $H = L^\top (L C L^\top)^{-1} L$ and $Z_r = H C P_r C$. Calculate
+
+   $$ \begin{aligned}
+   A_1 &= \sum_{r,s} W_{rs} \mathrm{tr}(Z_r) \mathrm{tr}(Z_s), \\
+   A_2 &= \sum_{r,s} W_{rs} \mathrm{tr}(Z_r Z_s) .
+   \end{aligned} $$ {#eq-kr-traces}
+
+2. Calculate the constants
+
+   $$ \begin{gathered}
+   B = \dfrac{A_1 + 6 A_2}{2 q}, \\
+   g = \dfrac{(q + 1) A_1 - (q + 4) A_2}{(q + 2) A_2}, \\
+   h = 3 q + 2 (1 - g), \\
+   c_1 = \dfrac{g}{h}, \quad c_2 = \dfrac{q - g}{h}, \\
+   c_3 = \dfrac{q + 2 - g}{h} .
+   \end{gathered} $$ {#eq-kr-constants}
+
+3. Approximate the mean $E$ and the variance $S$ of $F$:
+
+   $$ \begin{gathered}
+   E = \dfrac{1}{1 - A_2 / q}, \\
+   S = \dfrac{2}{q} \cdot \dfrac{1 + c_1 B}{(1 - c_2 B)^2 (1 - c_3 B)} .
+   \end{gathered} $$ {#eq-kr-moments}
+
+4. Choose $m$ and $\lambda$ so that $\lambda F$ has the mean and the variance of the F distribution:
+
+   $$ \begin{gathered}
+   \rho = \dfrac{S}{2 E^2}, \quad m = 4 + \dfrac{q + 2}{q \rho - 1}, \\
+   \lambda = \dfrac{m}{E (m - 2)} .
+   \end{gathered} $$ {#eq-kr-match}
+
+These are items 11 and 12 of @halekoh2014, with the constants of @alnosaier2026. The p-value comes from the F
+distribution with $q$ and $m$ degrees of freedom.
+
+If $A_1 = q A_2$, the result is $\lambda = 1$ and $m = 2 q / A_2$. The code then uses this short form, to avoid a
+division of zero by zero when $m$ is 2. It always holds for one row. The test is then a t test, with the standard error
+from $C_A$. Its degrees of freedom are those of the [Satterthwaite formula](satterthwaite.qmd#eq-sw-degrees) with $W$ in
+place of $A$.
+
+## Departures
+
+| Source | Code | Reason |
+| --- | --- | --- |
+| @halekoh2014 [equation 26] print $W = 2 I^{-1}$. | $W = I^{-1}$ | This looks like a misprint. Item 7 of the same list calculates $2 I$. @alnosaier2026 [section 2] and pbkrtest, the R package of the first paper, agree with the code. |
+| @halekoh2014 [appendix A.2] print $\rho$ with a factor of $1/2$. | The factor is $1/q$. | This looks like a misprint. Items (e) to (g) of appendix A.1 give $1/q$, and so does pbkrtest. |
+| @alnosaier2026 [section 2] use $C_A$ in place of $C$ in the definition of $H$. | $H$ uses $C$. | The code follows @halekoh2014 [appendix A.1, item 11]. |
+| @halekoh2014 [appendix A.2] divide $1 - A_2 / q$ by $1 - c_2 B$. They set the result to 1 if both are below $10^{-11}$. | The limit is $10^{-14}$. If $1 + c_1 B$ is below $10^{-10}$, the code sets it to 0. | pbkrtest 0.5.5 has the same two limits. |
+| $\lambda$ has the formula in @eq-kr-match. | $\lambda = 1$ if $m$ is within 0.01 of 2 | The formula divides by $m - 2$. pbkrtest has the same rule. |
+| @halekoh2014 [section 4.2] say that $m$ can be 2 or less, and that they do not address this. | The code needs a positive $\lambda$, and an $m$ from 0.01 to $10^{15}$. Otherwise it gives an error. | The library can use F tests in this range only. |
+| The sources have no check for rounding errors in $W$. | The code gives an error if rounding could change the results by more than about 1%. | If the data say almost nothing about a variance or a covariance, $W$ magnifies rounding errors. |
+| @halekoh2014 [section 7] have no clear answer for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. | The code gives an error. | Not recorded in the source code. |
+
+: Differences from the sources {tbl-colwidths="[38,30,32]"}
+
+## Accuracy and limits
+
+The F distribution is an approximation. It is exact for the usual F test of the means of several groups in a model
+without random effects, for Hotelling's test of a mean vector, and for many balanced designs with random effects
+[@alnosaier2026, section 1].
+
+We simulated groups of 3 to 8 rows, at the times -2, -1, 0, 1 and so on. Each group had its own intercept and its own
+slope over time, and the mean slope was zero. The standard deviation (SD) of the slopes was half of that of the
+intercepts, and the errors had an SD of 1. The table shows how often a test at a level of 5% rejected the true
+hypothesis that the mean slope is zero. The right answer is 5%.
+
+| Groups and SD | With a test | Satterthwaite | Kenward-Roger |
+| --- | --: | --: | --: |
+| 6, 1.0 | 59 | 1.4 | 0.8 |
+| 6, 0.3 | 14 | 0.2 | 0.0 |
+| 10, 1.0 | 87 | 4.1 | 3.4 |
+| 10, 0.3 | 24 | 1.2 | 0.5 |
+| 20, 1.0 | 99 | 5.1 | 4.7 |
+| 20, 0.3 | 42 | 3.0 | 2.0 |
+
+: Rejections of a true hypothesis about a slope, in percent {tbl-colwidths="[23,17,32,28]"}
+
+Each line comes from 20,000 data sets. The first column has the number of groups and the SD of the intercepts. The
+second is the share of the data sets that gave a test. The last two columns are for these data sets only, and their
+standard errors are at most 0.2 percentage points. This simulation is not one of the tests.
+
+- **Singular fits have no test.** They are common if each group has its own slope, and the groups are few or differ
+  little. The [parametric bootstrap](parametric-bootstrap.qmd) can compare two models with singular fits. It needs fits
+  by maximum likelihood.
+- **The test rejects too rarely** in the other data sets if there are few groups. For [two arms with the same
+  mean](satterthwaite.qmd#accuracy-and-limits), this test and the Satterthwaite test rejected equally often, to within
+  0.2 percentage points.
+- **Too little information.** The code gives an error if the data say almost nothing about a variance or a covariance.
+  An example is a model with a separate mean for each group. Nothing is then left to estimate the variance between
+  groups.
+- **The choice of rows does not matter.** If the rows of two matrices $L$ state the same hypothesis, both give the same
+  test. This is not so for the Satterthwaite test.
+- **Other models.** Fits by maximum likelihood, and logistic and Poisson mixed models, have no Kenward-Roger test.
+
+@halekoh2014 [table 1] simulated 24 people with their own intercepts and slopes, in 20,000 data sets. At a level of 5%,
+their program rejected 4.4% of the time for the intercept and 5.1% for the slope. These numbers include singular fits.
+The likelihood ratio test rejected 6.7% and 6.1% of the time. We repeated this simulation. In 21% of the data sets, the
+fit was singular and the code gave no test. In the others, the test rejected 3.3% and 4.2% of the time.
+
+The guide has [examples of both
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference).
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Tests of the harvesting and sowing times of sugar beets, with 1 and 4 rows | The results that @halekoh2014 [sections 3.3 and 6.1] print | Half a unit in the last printed digit |
+| 16 groups of unequal size with their own slopes, with a test of one row and one of two | pbkrtest 0.5.5 in R 4.6.2 | $2 \times 10^{-6}$ |
+| 16 groups with their own slopes, crossed with five readers, with tests of two and three rows | pbkrtest 0.5.5 in R 4.6.2 | $5 \times 10^{-6}$ in $\lambda F$ and $m$, $5 \times 10^{-7}$ in $\lambda$ and the p-value |
+| 19 scores from six schools, with times up to $1.75 \times 10^9$ | mpmath, 50 digits | $1 \times 10^{-6}$ to $7.3 \times 10^{-6}$, relative |
+| Five groups in three arms, where the exact test has 2 and 2 degrees of freedom | A calculation by hand | 9 decimal places in $m$ |
+| Twenty groups with the same design | The exact degrees of freedom, 19 | 6 decimal places |
+
+: Comparisons with other calculations {tbl-colwidths="[40,30,30]"}
+
+The paper with the sugar beets prints the sums of squares. The test uses a response that we made to have the same sums.
+The design is balanced, so the F tests depend on nothing else.
+
+Two more comparisons are not among the tests. The first is for a published example that is not balanced, for nitrogen in
+the Mississippi River [@halekoh2014, section 6.5]. The code gives the printed degrees of freedom (3.3195), scaling
+(0.99967) and p-value (0.07307). Its statistic is 6.3691, and the paper prints 6.3690. A separate calculation at the
+maximum of the likelihood also gives 6.3691.
+
+The second is for 323 random models with 3 to 12 groups, compared with a separate calculation in NumPy that uses the
+full matrix $V$. The largest relative differences were $4 \times 10^{-11}$ in $m$ and $\lambda$, and
+$1.5 \times 10^{-9}$ in the p-value. With $W = 2 I^{-1}$, or with $1/2$ in place of $1/q$ for three or four rows, the
+results did not agree.
+
+See the tests for [mixed
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+and for [times far from
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedRestrictionReferenceTests.cs),
+and the [R
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R).
+
+## References {.unnumbered}

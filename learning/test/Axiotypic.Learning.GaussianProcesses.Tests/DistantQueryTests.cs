@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning.GaussianProcesses;
 

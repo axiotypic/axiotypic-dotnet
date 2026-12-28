@@ -8,7 +8,7 @@ namespace Axiotypic.Causal.Modeling;
 /// <summary>One failure, limitation or advisory together with its supporting evidence.</summary>
 public sealed class ModelDiagnostic
 {
-    internal ModelDiagnostic(ModelCode code, string message, IReadOnlyList<Variable> variables,
+    internal ModelDiagnostic(ModelCode code, string message, IReadOnlyList<DagVariable> variables,
         ModelSeverity severity = ModelSeverity.Failure, string? sourceName = null, int? row = null,
         AdjustmentDiagnostic? adjustment = null, Term? term = null, Link? scale = null,
         IReadOnlyList<CoefficientReference>? references = null)
@@ -35,7 +35,7 @@ public sealed class ModelDiagnostic
     public string Message { get; }
 
     /// <summary>Gets the involved variables. For a set mismatch these are the differences in either direction.</summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 
     /// <summary>Gets the source name, if applicable, even when no variable matched it.</summary>
     public string? SourceName { get; }

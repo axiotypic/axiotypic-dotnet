@@ -4,6 +4,7 @@
 using Axiotypic.Bayesian;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace NutsAcceptance;
 

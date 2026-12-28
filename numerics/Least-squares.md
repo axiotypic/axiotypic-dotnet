@@ -7,7 +7,7 @@ observation in double precision.
 ## Reuse a design
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 double[] data = [1, 0, 1, 1, 1, 2, 1, 3];
@@ -34,7 +34,7 @@ same residual norm. Use [`SvdFactorization`](Linear-algebra.md#singular-value-de
 coefficient vector in the retained singular subspace.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var design = new ReadOnlyTensorSpan<int>([1, 2, 2, 4, 3, 6], [3, 2]);

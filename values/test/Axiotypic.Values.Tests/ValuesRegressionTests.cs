@@ -3,7 +3,6 @@
 
 using System.Text.Json;
 using Axiotypic.Values.TestValues;
-using Axiotypic.Values.Text;
 using Axiotypic.Values.Units;
 
 namespace Axiotypic.Values;
@@ -79,8 +78,8 @@ public class ValuesRegressionTests
         var invalid = AsciiString.Parse("a b", CultureInfo.InvariantCulture);
         _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new AlphaCode(invalid));
         _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new AlphaNumericCode(invalid));
-        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Web.Etag(invalid));
-        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Web.Etag("a b"));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Etag(invalid));
+        _ = Assert.Throws<ArgumentOutOfRangeException>("code", () => new Etag("a b"));
         _ = Assert.Throws<ArgumentOutOfRangeException>("label", () => new Label("a "));
         _ = Assert.Throws<ArgumentOutOfRangeException>("label", () => new Label("a ".AsSpan()));
     }

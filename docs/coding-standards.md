@@ -13,6 +13,7 @@ line, unless an issue asks for it.
 | --- | --- |
 | C# formatting, file headers and code style | [`.editorconfig`](../.editorconfig) |
 | At most one public top-level C# type per file | [AX0001](../eng/src/Axiotypic.Analyzers/OnePublicTypePerFileAnalyzer.cs) |
+| The namespace of a library type is its project and folder | IDE0130, in [`.editorconfig`](../.editorconfig) |
 | C# analyzer rules, including argument checks, `ConfigureAwait` and string comparison | [`eng/analyzers.globalconfig`](../eng/analyzers.globalconfig) |
 | Changes to the public API | [API baselines](../CONTRIBUTING.md#public-api-baselines) |
 | F# formatting, spelling, Markdown and scripts | [Lint](../CONTRIBUTING.md#check-spelling-and-lint) |
@@ -83,6 +84,19 @@ This applies to text, JSON, files and messages that a caller may have received f
 
 The [versioning policy](versioning.md#version-numbers) says which changes are breaking. Until 1.0.0 they are acceptable,
 but [document each one](versioning.md#breaking-changes-before-100).
+
+### Namespaces
+
+The build checks that a library type's namespace is the project's name followed by its folder. If a package's name
+should not be its namespace, set `RootNamespace` in the project, as
+[Axiotypic.Core](../core/src/Axiotypic.Core/Axiotypic.Core.csproj) does.
+
+- **Group types by use.** Add a namespace for types that callers can use without the rest of the parent. If most callers
+  need both, the split only adds an import, however many types the parent has.
+- **Do not reuse a type's name.** A namespace must not have the name of a type that its callers or our own code use.
+  Inside `Axiotypic.Numerics`, a namespace called `Random` would hide `System.Random`, so it is called `RandomNumbers`.
+- **Decide before the first release.** .NET cannot forward a type to a new namespace, so a later move breaks every
+  caller.
 
 ### Performance
 

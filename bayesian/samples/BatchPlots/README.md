@@ -23,22 +23,30 @@ two leave-one-out log scores, their difference and each model's Pareto k. The pr
 drawing the figures. Join on the batch key. Four batches have five successes, and their points overlap.
 
 The difference in expected log predictive density (ELPD) is **separate minus varying**, in nats per batch.
-Positive values favor separate rates. The table shows selected rows from one run, rounded to three decimals.
-Both programs estimate the scores by sampling, so your values may differ slightly.
+Positive values favor separate rates. The table shows selected rows from one run on Linux x64, rounded to three
+decimals. Your last digits may differ, for the reasons given below the table.
 
 | Batch | Successes | Original process | Difference | Balanced process | Difference |
 | --- | ---: | --- | ---: | --- | ---: |
-| 01 | 1 | A | +0.707 | A | −2.186 |
-| 09 | 5 | A | −0.481 | A | +0.645 |
-| 10 | 5 | A | −0.481 | B | +0.646 |
-| 11 | 5 | B | −0.472 | B | +0.646 |
-| 12 | 5 | B | −0.472 | A | +0.645 |
-| 20 | 9 | B | +0.707 | A | −2.204 |
+| 01 | 1 | A | +0.712 | A | −2.172 |
+| 09 | 5 | A | −0.481 | A | +0.648 |
+| 10 | 5 | A | −0.481 | B | +0.648 |
+| 11 | 5 | B | −0.474 | B | +0.648 |
+| 12 | 5 | B | −0.474 | A | +0.648 |
+| 20 | 9 | B | +0.704 | A | −2.192 |
 
-Sum the 20 differences **within** each assignment. The original labels give about +10.97 nats. Sixteen
+Sum the 20 differences **within** each assignment. The original labels give +10.98 nats in the same run. Sixteen
 batches favor separate rates. All four exceptions have five successes. Balancing the labels reverses the
-total to about −11.00 nats. The four batches with one or nine successes now cost separate rates about
-8.77 nats between them. Changing labels changes what we know about a new batch, so keep the comparisons separate.
+total to −10.87 nats. The four batches with one or nine successes now cost separate rates 8.72 nats
+between them. Changing labels changes what we know about a new batch, so keep the comparisons separate.
+
+The last digits depend on the system. A rounding difference in the last bit of one calculation can change every
+later draw of a chain. On Windows x64 the totals were +10.97 and −11.00. On Linux x64 with
+`DOTNET_EnableHWIntrinsic=0`, batch 01 gives +0.706 and batch 20 gives +0.710 under the original labels, and both
+totals stay the same to two decimals. The Arm64 runtime, run on Linux under emulation, gives the numbers in the table
+and the same totals. The [reference totals](../../test/Axiotypic.Bayesian.Samples.Tests/WorkflowReferenceTests.cs),
+calculated without sampling, are +10.976 and −10.934. Changing the seeds moves the totals by about 0.05 and 0.09 nats,
+the [standard deviations between runs](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#simulation-allowances).
 
 ## Inspect the figures
 

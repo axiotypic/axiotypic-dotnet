@@ -129,7 +129,7 @@ The number of starts reaching each one does not estimate its posterior mass.
   difference step `1e-5`. In general, scale the steps and check step sensitivity and symmetry. For `d` coordinates
   a dense matrix needs O(d²) storage, Cholesky costs O(d³) and each draw costs O(d²) before transforms and predictions.
 - **Diagnostics.** Report the differencing steps, asymmetry and estimated conditioning. Reject unstable or nonfinite
-  curvature and any precision that fails [Cholesky](../numerics/src/Axiotypic.Numerics/CholeskyFactorization.cs).
+  curvature and any precision that fails [Cholesky](../numerics/src/Axiotypic.Numerics/LinearAlgebra/CholeskyFactorization.cs).
   Name the failed check and return no draws. Never quietly add jitter or switch methods. Report distinct solutions
   across starts and withhold a single combined fit. Agreement cannot establish that the Gaussian covers the posterior.
 

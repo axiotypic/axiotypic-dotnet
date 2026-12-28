@@ -10,7 +10,7 @@ where each row starts. It cannot be changed, so several threads can read it at o
 ## Create a matrix
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 // Two documents and four words. Document 0 contains word 3 twice, so its two entries are added.
 int[] documents = [0, 1, 0, 0];
@@ -94,7 +94,7 @@ Wrap an array literal in `ReadOnlySpan`.
 
 ```fsharp
 open System
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 
 let counts =
     SparseMatrix.FromCoordinates(

@@ -7,7 +7,7 @@ open System
 open System.Numerics.Tensors
 open System.Threading
 open Axiotypic.Learning
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open Xunit
 
 let private column (data: double[]) = Tensor.Create(data, ReadOnlySpan<nativeint>([| nativeint data.Length; 1n |]))

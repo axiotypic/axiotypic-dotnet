@@ -3,9 +3,10 @@
 
 using System.Globalization;
 using System.Numerics;
+using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
+using static Axiotypic.Modeling.Plans.RunIssueCode;
 using static Axiotypic.Modeling.ReplicationStudy;
-using static Axiotypic.Modeling.RunIssueCode;
 
 namespace Axiotypic.Modeling;
 
