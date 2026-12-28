@@ -471,10 +471,12 @@ and tail probabilities. If disagreement persists, inspect the starts, scales and
 divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode. Check bulk and
 tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
 
-Keep 1.01 for routine use while the [decision][rhat-decision] is open. A tighter limit can help when small
-differences matter. The second call above shows which larger discrepancies remain at 1.02 for an exploratory
-comparison. Choose a limit in advance, justify it against the precision you need and keep the default findings
-visible. See the [study of warning rates][rhat-study].
+**Keep the [default of 1.01][rhat-decision] for routine use.** Among [256 NUTS controls][rhat-study], raising
+the limit to 1.02 cleared warnings on six accurate fits. It also let five more inaccurate fits pass all checks.
+
+A tighter limit can help when small differences between chains matter. For an exploratory comparison, the second
+call above shows which larger discrepancies remain at 1.02. Choose a limit in advance, justify it against the
+precision you need and keep the default findings visible.
 
 [rhat-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-rhat/README.md
 [rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949

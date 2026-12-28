@@ -2150,9 +2150,12 @@ Each additional quantity gives another chance to warn. In a [simulation with 1,0
 R-hat warned in 12 of 12 runs with independent quantities and 1 of 12 with correlation 0.9. These small counts
 illustrate how dependence matters. They cannot predict the warning rate for your model.
 
-Keep 1.01 for routine use while the [decision][rhat-decision] is open. A tighter limit can help when small differences
-between chains matter. For an exploratory comparison, a second check at 1.02 shows which larger discrepancies remain.
-Choose a limit in advance, justify it against the precision you need and keep the default findings visible.
+**Keep the [default of 1.01][rhat-decision] for routine use.** Among [256 NUTS controls][rhat-study], raising
+the limit to 1.02 cleared warnings on six accurate fits. It also let five more inaccurate fits pass all checks.
+
+A tighter limit can help when small differences between chains matter. For an exploratory comparison, a second check
+at 1.02 shows which larger discrepancies remain. Choose a limit in advance, justify it against the precision you need
+and keep the default findings visible.
 
 ```csharp
 var sensitivity = posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.02));
