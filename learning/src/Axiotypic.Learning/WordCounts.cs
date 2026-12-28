@@ -39,18 +39,6 @@ internal sealed class WordCounts
 
     public void EndDocument() => _offsets.Add(_words.Count);
 
-    /// <summary>Gets the number of documents that contain each word.</summary>
-    public int[] DocumentsWithEachWord()
-    {
-        var documents = new int[_last.Count];
-        foreach (var word in _words)
-        {
-            documents[word]++;
-        }
-
-        return documents;
-    }
-
     /// <summary>Makes a matrix with one row for each document.</summary>
     /// <param name="columnCount">The number of columns.</param>
     /// <param name="columnOf">The column of each word, or -1 to leave it out. If null, the number of a word is its
