@@ -12,6 +12,7 @@ open Axiotypic.Bayesian.FSharp
 open Axiotypic.Modeling
 open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
+open Axiotypic.Numerics.RandomNumbers
 open type Axiotypic.Bayesian.Functions
 
 // Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.

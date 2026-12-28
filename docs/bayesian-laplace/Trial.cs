@@ -8,6 +8,7 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using LaplaceTrial;
 
 namespace LogisticComparison;

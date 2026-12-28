@@ -361,6 +361,10 @@ comparison that leaves a sample test is named beside the library test that now m
   allows only its own styles and the images inside it. In Chromium, a page with
   `default-src 'none'; img-src data:; style-src 'unsafe-inline'` showed its figure and kept its alignment, and a script
   in the page did not run. This is a second barrier. Encoding the text is the first.
+- Compare the Markdown with GitHub's parser and Pandoc by hand when the escaping changes. Markdig does not show
+  everything that they do. GitHub ends a table cell at a pipe inside backticks, and Markdig does not. Pandoc drops the
+  last sign of a heading `C#` and makes a task of `\[x\]` in a list. GitHub's site also makes an emoji of `\:smile:` and
+  a link of `https\://`, which its open source parser does not, so look at the page there too.
 - Check Markdown with [Markdig](https://github.com/xoofx/markdig), a new package for tests only. It goes in
   `Directory.Packages.props`.
 

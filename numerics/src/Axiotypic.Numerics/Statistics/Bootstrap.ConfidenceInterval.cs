@@ -4,6 +4,7 @@
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Numerics.ExactDouble;
 
 namespace Axiotypic.Numerics.Statistics;

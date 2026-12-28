@@ -31,5 +31,10 @@ public sealed class RawBlock : Block
     /// <summary>What a writer for any other format writes.</summary>
     public RichContent Otherwise { get; }
 
+    /// <summary>Whether the markup has this format. The case does not matter, and nor does a parameter such as the character set.</summary>
+    internal bool IsOfType(string mediaType) =>
+        MediaType.AsSpan(0, MediaType.IndexOf(';', StringComparison.Ordinal) is >= 0 and var end ? end : MediaType.Length)
+            .Trim().Equals(mediaType, StringComparison.OrdinalIgnoreCase);
+
     internal override Block Nest(int level) => level is 0 ? this : new RawBlock(MediaType, Markup, Otherwise.Nest(level));
 }

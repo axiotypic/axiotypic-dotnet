@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
 

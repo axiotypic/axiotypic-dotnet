@@ -298,7 +298,7 @@ curve. For arbitrary new inputs after fitting a Gaussian likelihood use the marg
 var fit = GaussianProcess.Condition([0, 1], [1, -1],
     lengthScale: 1 / Math.Sqrt(2 * Math.Log(2)), variance: 1, noiseVariance: 0.5);
 var joint = fit.PredictJointLatent([0, 1]);
-var curve = joint.Sample(new Axiotypic.Numerics.Philox(81));
+var curve = joint.Sample(new Axiotypic.Numerics.RandomNumbers.Philox(81));
 ```
 
 This example has mean `[0.5, -0.5]`, latent variances `5/16`, covariance `1/16` and observation variances `13/16`.
@@ -1730,7 +1730,7 @@ momentum with covariance equal to the mass, then reuses that evaluation.
 
 ```csharp
 var nuts = new NutsTrajectory(integrator, stepSize: 0.4, maxDepth: 8);
-var rng = new Axiotypic.Numerics.Philox(17);
+var rng = new Axiotypic.Numerics.RandomNumbers.Philox(17);
 var draw = nuts.Transition(start, rng);
 var next = nuts.Transition(draw.State, rng);
 var position = next.State.Position.ToArray();
@@ -1767,7 +1767,7 @@ For a new chain, start from a finite state and use a fresh generator. Continue t
 for sampling. The returned trajectory already uses the **smoothed** step size.
 
 ```csharp
-var stream = new Axiotypic.Numerics.Philox(412);
+var stream = new Axiotypic.Numerics.RandomNumbers.Philox(412);
 var warm = NutsWarmup.Run(start, stream, iterations: 500);
 double stepSize = warm.Trajectory.StepSize;
 var first = warm.Trajectory.Transition(warm.State, stream);
@@ -3280,6 +3280,8 @@ To convert a program, see the
 it with a call of its own and save the result to a new file:
 
 ```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
 ImportedPosterior imported;
 using (var netmc = File.OpenRead("fit.json"))
 {
@@ -3297,6 +3299,8 @@ var updated = next.Update();
 ```
 
 ```fsharp
+open Axiotypic.Numerics.RandomNumbers
+
 let imported =
     using (File.OpenRead "fit.json") (fun netmc -> ImportedPosterior.FromNetMC(netmc, PhiloxStreams.Scheme))
 
@@ -3566,6 +3570,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 double[] y = [-0.8, -0.4, 0.1, 0.5, -0.6, 0.2, 0.9, 0.3, -0.1, 0.3, 0.5, -0.3];
 int[] ids = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];

@@ -27,6 +27,35 @@ The script stops if two programs differ by more than a relative 1e-9. The .NET t
 forecast. Both limits were set before the comparison. The series are simulated in the script, so no dataset needs a
 license.
 
+## Changing level
+
+`LocalLevelTests` also checks a synthetic history against statsmodels 0.14.6. Keep this check separate from the
+version used by the scripts above. The model is `UnobservedComponents(y, "local level", use_exact_diffuse=True)`
+with no burn-in. Call `filter([1.0, 0.5])` with the measurement variance first. Use
+`[NaN, 10, NaN, NaN, 14, 9, NaN]` for `y`. Compare `filtered_state`, `filtered_state_cov` and the cumulative sum of
+`llf_obs` after the first reading. The absolute tolerance is 1e−12. The initial gap contributes zero and the first
+reading contributes `−log(2π)/2`. The finite checks use a separate batch calculation with a Cholesky factorization.
+
+### Check the Nile likelihood
+
+Run this command from the repository root with the .NET SDK and uv installed.
+
+```shell
+dotnet run --file numerics/test/Axiotypic.Forecasting.Tests/ReferenceValues/LocalLevel/CheckNile.cs -c Release --
+```
+
+The command uses the separate [locked environment](LocalLevel/pyproject.toml) with Python 3.14 and statsmodels 0.14.6.
+It loads the [Nile series](https://www.statsmodels.org/stable/datasets/generated/nile.html) from the installed package
+and calls `filter([15099.0, 1469.1])` with the same exact diffuse initialization.
+
+The 100 observations cover 1871 through 1970. Statsmodels describes the data as public domain. The command passes the
+readings and reference to the explicit .NET test in memory. The ordinary build and tests require no Python. Follow
+the [data source rules](../../../../docs/numerical-validation.md#where-real-data-comes-from) before committing any data.
+
+On December 28, 2026, the reference was −633.4645636488787. The test checks the generated reference against
+that value, then checks the .NET likelihood against the generated reference, both to 1e−9 absolute. It checks
+the .NET result separately against −633.4646 to 0.00005. Estimating the settings requires a separate fit.
+
 ## Simulations
 
 `simulations.json` holds reference values for the .NET simulations. The tests allow four standard errors plus 0.001

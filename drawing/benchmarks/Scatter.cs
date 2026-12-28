@@ -11,7 +11,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 const int Width = 1200;
 const int Height = 800;

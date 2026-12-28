@@ -34,7 +34,7 @@ public sealed class DagReferenceTests
             }
         }
 
-        int SetOf(IEnumerable<Variable> variables) => graph.SetOf(variables.Select(variable => variable.Id));
+        int SetOf(IEnumerable<DagVariable> variables) => graph.SetOf(variables.Select(variable => variable.Id));
     }
 
     [Theory]

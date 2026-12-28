@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Modeling.Plans;
+
 namespace Axiotypic.Modeling;
 
 /// <summary>The C# half of a check that a plan saved in one language binds in the same way in the other.</summary>

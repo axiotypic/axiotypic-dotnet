@@ -414,6 +414,8 @@ Most values come from data that somebody else may have written. Follow the
   break in a value must not change the table around it. The trial also escaped characters that did not need it, such as
   the colon. The page looks right, but its source is harder to read, so stage 4 should escape those only where they
   matter.
+- **Quarto.** It replaces a shortcode such as `{{< env HOME >}}` even inside code, so a value could put a file or an
+  environment variable in the page. Write code that holds one as HTML, with a reference in place of the `<`.
 - **HTML.** Encode all text and attributes. Put images in `<img>`, and write no script. A complete page also has a
   content security policy that stops scripts and loads nothing from another address.
 - **Links.** Accept `http`, `https` and `mailto` from a caller, and refuse others such as `javascript`. Only the writer

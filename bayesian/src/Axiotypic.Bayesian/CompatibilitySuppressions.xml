@@ -1,10 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Both methods now return SummaryTable so callers can print the same rows they index.
+<!-- https://learn.microsoft.com/dotnet/fundamentals/package-validation/diagnostic-ids -->
+<!-- Two methods now return SummaryTable so callers can print the same rows they index. The random sources moved to
+     Axiotypic.Numerics.RandomNumbers, so other members take or return the types from there.
      Compiled callers must rebuild. Delete this file when the Bayesian baseline advances past v0.24.0. -->
 <Suppressions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:Axiotypic.Bayesian.DrawSet.Summary(System.Double)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.GaussianProcessPrediction.Sample(Axiotypic.Numerics.IRandomSource)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.Sampling.NutsTrajectory.Build(Axiotypic.Bayesian.Sampling.LeapfrogState,Axiotypic.Numerics.IRandomSource)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState,Axiotypic.Numerics.IRandomSource,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.Sampling.NutsTrajectory.Transition(Axiotypic.Bayesian.Sampling.LeapfrogState,Axiotypic.Numerics.IRandomSource)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.Sampling.NutsWarmup.Run(Axiotypic.Bayesian.Sampling.LeapfrogState,Axiotypic.Numerics.IRandomSource,System.Int32,System.Double,System.Nullable{System.Double},System.Int32,System.Double,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.Sampling.NutsWarmup.RunAdaptive(Axiotypic.Bayesian.Sampling.LeapfrogState,Axiotypic.Numerics.IRandomSource,System.Int32,System.Double,System.Nullable{System.Double},System.Int32,System.Double,System.Threading.CancellationToken)</Target>
+    <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
+    <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:Axiotypic.Bayesian.Sampling.SamplingRecord.get_Streams</Target>
     <Left>lib/net11.0/Axiotypic.Bayesian.dll</Left>
     <Right>lib/net11.0/Axiotypic.Bayesian.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

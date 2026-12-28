@@ -35,33 +35,49 @@ public sealed partial class TotalEffectQuestion
     /// one set beyond the limit to distinguish an exact fit from a truncated result.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
-    public AdjustmentSets MinimalAdjustmentSets(int maxResults)
+    public AdjustmentSets MinimalAdjustmentSets(int maxResults) =>
+        MinimalAdjustmentSets(maxResults, CancellationToken.None);
+
+    /// <inheritdoc cref="MinimalAdjustmentSets(int)"/>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled the search, including the check for one more set. No partial list is returned.
+    /// </exception>
+    public AdjustmentSets MinimalAdjustmentSets(int maxResults, CancellationToken cancellationToken) =>
+        MinimalAdjustmentSets(maxResults, null, cancellationToken);
+
+    internal AdjustmentSets MinimalAdjustmentSets(int maxResults, Action<DagVariable>? expanding,
+        CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxResults);
+        cancellationToken.ThrowIfCancellationRequested();
         if (!IsSupported)
         {
             return new([], false, false, Report);
         }
 
-        var search = Search();
+        var search = Search(expanding, cancellationToken);
         if (maxResults == 0)
         {
             var exists = search.Exists();
+            cancellationToken.ThrowIfCancellationRequested();
             return new([], exists, !exists, exists ? Report : NoSet());
         }
 
         List<AdjustmentFormula> results = [];
         foreach (var set in search.Enumerate())
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (results.Count == maxResults)
             {
                 return new([.. results], true, false, Report);
             }
 
             var check = CheckAdjustment(set);
+            cancellationToken.ThrowIfCancellationRequested();
             results.Add(check.Formula ?? throw new InvalidOperationException("An adjustment separator failed its check."));
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         return results.Count == 0 ? new([], false, true, NoSet()) : new([.. results], true, true, Report);
     }
 
@@ -84,7 +100,9 @@ public sealed partial class TotalEffectQuestion
             .SelectMany(Graph.Parents).Where(v => v != Treatment && !Forbidden(v)));
     }
 
-    private AdjustmentSearch Search() => new(_backDoor, Treatment, Outcome, Forbidden);
+    private AdjustmentSearch Search(
+        Action<DagVariable>? expanding = null, CancellationToken cancellationToken = default) =>
+        new(_backDoor, Treatment, Outcome, Forbidden, expanding, cancellationToken);
 
     private AdjustmentReport NoSet() => new([.. Report.Diagnostics, new(Graph, AdjustmentCode.NoAdjustmentSet,
         [Treatment, Outcome], "No observed adjustment set identifies this effect. Consider other identification rules.")]);

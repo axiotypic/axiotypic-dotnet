@@ -8,7 +8,9 @@ module Axiotypic.Modeling.FSharp.Tests.AnalysisPlanTests
 open System
 open System.IO
 open Axiotypic.Modeling
+open Axiotypic.Modeling.Plans
 open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Xunit
 
 [<Literal>]

@@ -22,7 +22,7 @@ public static class OutcomeBinder
         return Bind(question, null, formula, frame, map);
     }
 
-    internal static OutcomeBinding Bind(TotalEffectQuestion question, IReadOnlyList<Variable>? declared,
+    internal static OutcomeBinding Bind(TotalEffectQuestion question, IReadOnlyList<DagVariable>? declared,
         RegressionFormula formula, IReadOnlyDataFrame frame, VariableMap? map)
     {
         ArgumentNullException.ThrowIfNull(formula);

@@ -10,6 +10,8 @@
     <Compile Include="../../../docs/GaussianExamples.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/plotting-contracts/DesignPage.cs" LinkBase="Scripts" />
     <Compile Include="../../../docs/TutoringExample.cs" LinkBase="Scripts" />
+    <Compile Include="../../../notes/performance/nuts-memory/Replication.cs" LinkBase="Scripts" />
+    <Compile Include="../../../notes/performance/nuts-memory/ReplicationResults.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Experiment.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Models.cs" LinkBase="Scripts" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/Results.cs" LinkBase="Scripts" />
