@@ -355,6 +355,12 @@ Axiotypic.Modeling.Tables.CountTable.Axes.get -> System.Collections.Generic.IRea
 Axiotypic.Modeling.Tables.CountTable.Counts.get -> System.ReadOnlySpan<long>
 Axiotypic.Modeling.Tables.CountTable.GetCoordinates(int cell) -> int[]!
 Axiotypic.Modeling.Tables.CountTable.GetIndex(params int[]! levels) -> int
+Axiotypic.Modeling.Tables.CountTable.Margin(params Axiotypic.Modeling.Tables.TableAxis![]! kept) -> long[]!
+Axiotypic.Modeling.Tables.CountTable.OriginalAxes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.Tables.TableAxis!>!
+Axiotypic.Modeling.Tables.CountTable.OriginalCellMap.get -> System.ReadOnlySpan<int>
+Axiotypic.Modeling.Tables.CountTable.Project(params Axiotypic.Modeling.Tables.TableAxis![]! kept) -> Axiotypic.Modeling.Tables.CountTable!
+Axiotypic.Modeling.Tables.CountTable.Reorder(params Axiotypic.Modeling.Tables.TableAxis![]! axes) -> Axiotypic.Modeling.Tables.CountTable!
+Axiotypic.Modeling.Tables.CountTable.SourceRowMap.get -> System.ReadOnlySpan<int>
 Axiotypic.Modeling.Tables.CountTable.Support.get -> Axiotypic.Modeling.Tables.CellMask!
 Axiotypic.Modeling.Tables.CountTable.Total.get -> long
 Axiotypic.Modeling.Tables.SamplingKind
@@ -408,6 +414,8 @@ static Axiotypic.Modeling.Plans.SampleRule.RequireComplete(string! keyColumn) ->
 static Axiotypic.Modeling.Plans.StudyData.FromFrame(string! studyId, string! revision, Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Modeling.Plans.StudyData!
 static Axiotypic.Modeling.Tables.CellMask.Create(bool[]! allowed, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CellMask!
 static Axiotypic.Modeling.Tables.CountTable.Create(Axiotypic.Modeling.Tables.TableAxis![]! axes, long[]! counts, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
+static Axiotypic.Modeling.Tables.CountTable.FromCells(Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Modeling.Tables.TableAxis![]! axes, string! countColumn, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
+static Axiotypic.Modeling.Tables.CountTable.FromFrame(Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Modeling.Tables.TableAxis![]! axes, Axiotypic.Modeling.Tables.CellMask? support = null, int maxCells = 1048576) -> Axiotypic.Modeling.Tables.CountTable!
 static Axiotypic.Modeling.Tables.SamplingPlan.FixedBy(params Axiotypic.Modeling.Tables.TableAxis![]! axes) -> Axiotypic.Modeling.Tables.SamplingPlan!
 static Axiotypic.Modeling.Tables.SamplingPlan.FixedTotal.get -> Axiotypic.Modeling.Tables.SamplingPlan!
 static Axiotypic.Modeling.Tables.SamplingPlan.Poisson.get -> Axiotypic.Modeling.Tables.SamplingPlan!
