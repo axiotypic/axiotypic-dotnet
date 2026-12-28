@@ -14,6 +14,7 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         IRegressor<TModel> plan, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -30,6 +31,7 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         ISparseRegressor<TModel> plan, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -46,6 +48,7 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         IBinaryClassifier<TModel> plan, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -63,6 +66,7 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static CrossValidationResult<TModel> CrossValidate<TModel>(ValidationScores scores,
         ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -80,6 +84,9 @@ public static partial class Validation
     /// <remarks>The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
+    /// the plan, and the fold if one failed.</exception>
     public static PlanSelection<TModel> SelectBest<TModel>(ValidationScores scores,
         IReadOnlyList<IRegressor<TModel>> plans, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -91,6 +98,9 @@ public static partial class Validation
     /// <remarks>The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
+    /// the plan, and the fold if one failed.</exception>
     public static PlanSelection<TModel> SelectBest<TModel>(ValidationScores scores,
         IReadOnlyList<ISparseRegressor<TModel>> plans, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -102,6 +112,9 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
+    /// the plan, and the fold if one failed.</exception>
     public static PlanSelection<TModel> SelectBest<TModel>(ValidationScores scores,
         IReadOnlyList<IBinaryClassifier<TModel>> plans, Tensor<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -113,6 +126,9 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The first plan wins a tie.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A fit or score failed, or a primary score is NaN. The message names
+    /// the plan, and the fold if one failed.</exception>
     public static PlanSelection<TModel> SelectBest<TModel>(ValidationScores scores,
         IReadOnlyList<ISparseBinaryClassifier<TModel>> plans, SparseMatrix<double> features, double[] targets,
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
@@ -124,6 +140,9 @@ public static partial class Validation
     /// <remarks>The inner split uses the outer training row indices.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
+    /// failed search names the outer fold.</exception>
     public static NestedValidationResult<TModel> EvaluateSelection<TModel>(ValidationScores scores,
         IReadOnlyList<IRegressor<TModel>> plans, Tensor<double> features, double[] targets,
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
@@ -136,6 +155,9 @@ public static partial class Validation
     /// <remarks>The inner split uses the outer training row indices.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
+    /// failed search names the outer fold.</exception>
     public static NestedValidationResult<TModel> EvaluateSelection<TModel>(ValidationScores scores,
         IReadOnlyList<ISparseRegressor<TModel>> plans, SparseMatrix<double> features, double[] targets,
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
@@ -148,6 +170,9 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The inner split uses the outer training row indices.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
+    /// failed search names the outer fold.</exception>
     public static NestedValidationResult<TModel> EvaluateSelection<TModel>(ValidationScores scores,
         IReadOnlyList<IBinaryClassifier<TModel>> plans, Tensor<double> features, double[] targets,
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,
@@ -160,6 +185,9 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. The inner split uses the outer training row indices.
     /// A failed fit or undefined primary score stops the search. An undefined secondary score stays in the report.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plans, data, weights, options or outer split are invalid.</exception>
+    /// <exception cref="InvalidOperationException">A split builder, fit or score failed, or a primary score is NaN. A
+    /// failed search names the outer fold.</exception>
     public static NestedValidationResult<TModel> EvaluateSelection<TModel>(ValidationScores scores,
         IReadOnlyList<ISparseBinaryClassifier<TModel>> plans, SparseMatrix<double> features, double[] targets,
         ValidationSplit outerSplit, Func<IReadOnlyList<int>, ValidationSplit> innerSplit,

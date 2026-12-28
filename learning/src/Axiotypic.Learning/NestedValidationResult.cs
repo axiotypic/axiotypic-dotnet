@@ -6,7 +6,9 @@ using Axiotypic.Content;
 namespace Axiotypic.Learning;
 
 /// <summary>Estimates how well a procedure for choosing a plan predicts new rows.</summary>
-/// <remarks>Each outer fold makes its own choice. No fitted models or inner predictions are kept.</remarks>
+/// <remarks>Each outer fold makes its own choice. The result keeps no fitted models. After a search for a threshold,
+/// the inner scores keep one point for each distinct held-out probability, so memory grows with the rows, plans and
+/// outer folds.</remarks>
 public sealed class NestedValidationResult : IContentSource
 {
     internal NestedValidationResult(CrossValidationResult outer, FoldSelection[] selections, double[]? decisions = null)

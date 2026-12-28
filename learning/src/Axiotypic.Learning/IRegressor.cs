@@ -14,6 +14,8 @@ public interface IRegressor<out TModel> where TModel : IRegressionModel
     bool AcceptsMissingFeatures => false;
 
     /// <summary>Fits a fresh model from rows of features and one target per row. Inputs are borrowed.</summary>
+    /// <exception cref="ArgumentException">The data have the wrong shape, or a feature or target is not
+    /// valid.</exception>
     TModel Fit(Tensor<double> features, double[] targets, FitOptions? options = null,
         CancellationToken cancellationToken = default);
 }

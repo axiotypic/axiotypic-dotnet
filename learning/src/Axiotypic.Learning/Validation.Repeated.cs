@@ -16,6 +16,7 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IRegressor<TModel> plan, Tensor<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -34,6 +35,7 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseRegressor<TModel> plan, SparseMatrix<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -51,6 +53,7 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IBinaryClassifier<TModel> plan, Tensor<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -69,6 +72,7 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -86,6 +90,7 @@ public static partial class Validation
     /// <summary>Scores the same predictions several ways, learning the words and any scales within each fold.</summary>
     /// <remarks>Use <see cref="ValidationScores.KeepModels"/> to inspect each fold's words. Text plans accept
     /// scoring weights only. The default score is root mean squared error.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<FittedTextPipeline<TModel>> CrossValidateRepeated<TModel>(
         TextRegressionPipeline<TModel> plan, IReadOnlyList<string> documents, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
