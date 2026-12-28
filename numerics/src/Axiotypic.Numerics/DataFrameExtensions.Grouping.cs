@@ -114,7 +114,8 @@ public static partial class DataFrameExtensions
             positions[i] = index.Require(key, "frame");
             if (!seen.Add(positions[i]))
             {
-                throw new ArgumentException($"Column '{key.Name}' was requested twice.", parameterName);
+                throw new ArgumentException(
+                    $"Column '{MessageText.Describe(key.Name)}' was requested twice.", parameterName);
             }
         }
 

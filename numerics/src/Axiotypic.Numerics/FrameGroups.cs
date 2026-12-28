@@ -140,7 +140,8 @@ public sealed class FrameGroups
             ArgumentNullException.ThrowIfNull(summary, nameof(summaries));
             if (!names.Add(summary.Name))
             {
-                throw new ArgumentException($"Repeated output name '{summary.Name}'.", nameof(summaries));
+                throw new ArgumentException(
+                    $"Repeated output name '{MessageText.Describe(summary.Name)}'.", nameof(summaries));
             }
         }
 
