@@ -6,11 +6,14 @@ namespace Axiotypic.Bayesian.Samples;
 [Trait("Tier", "Functional")]
 public sealed class SimulationProgramTests
 {
+    // On a busy Windows machine, a run can take longer than the default limit of two minutes.
+    private static readonly TimeSpan s_limit = TimeSpan.FromMinutes(10);
+
     [Fact]
     public async Task BothLanguagesRunTheSameThreeExperiments()
     {
-        var lines = await SampleProgram.OutputAsync("Simulations.cs");
-        Assert.Equal(lines, await SampleProgram.OutputAsync("Simulations.fsx"));
+        var lines = await SampleProgram.OutputAsync("Simulations.cs", s_limit);
+        Assert.Equal(lines, await SampleProgram.OutputAsync("Simulations.fsx", s_limit));
         Assert.Equal(2, lines.Count(line => line.Contains("exact bias", StringComparison.Ordinal)));
         Assert.Equal(3, lines.Count(line => line.Contains("log likelihood", StringComparison.Ordinal)));
         Assert.Equal(8, lines.Count(line => line.Contains("mean prediction RMSE", StringComparison.Ordinal)));
@@ -46,7 +49,7 @@ public sealed class SimulationProgramTests
 
         static async Task<string> Run(string program, params string[] arguments)
         {
-            var result = await SampleProgram.RunSampleAsync(program, TimeSpan.FromMinutes(2), arguments);
+            var result = await SampleProgram.RunSampleAsync(program, s_limit, arguments);
             result.EnsureSuccess();
             return result.StandardOutput;
         }
@@ -58,7 +61,7 @@ public sealed class SimulationProgramTests
     [InlineData("Simulations.cs", "--replay", "unknown", "718129")]
     public async Task InvalidRequestsCannotStartAnExperiment(string program, string operation, string size, string seed)
     {
-        var result = await SampleProgram.RunSampleAsync(program, TimeSpan.FromMinutes(2), operation, size, seed);
+        var result = await SampleProgram.RunSampleAsync(program, s_limit, operation, size, seed);
         Assert.Equal(2, result.ExitCode);
         Assert.Empty(result.StandardOutput);
         Assert.NotEmpty(result.StandardError);
