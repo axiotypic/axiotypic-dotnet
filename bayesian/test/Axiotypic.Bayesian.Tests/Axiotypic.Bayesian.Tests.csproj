@@ -14,6 +14,7 @@
              Exclude="../../../notes/performance/nuts-target-acceptance/Compare.cs"
              LinkBase="NutsAcceptance" />
     <Compile Include="../../samples/ChangeYear/ChangeYearModel.cs" Link="ChangeYearModel.cs" />
+    <Compile Include="../../samples/ModelAveraging/Growth.cs" Link="Growth.cs" />
     <Compile Include="../../samples/NormalMixture/NormalMixtureModel.cs" Link="NormalMixtureModel.cs" />
     <Compile Include="../../samples/QuickStart/GroupPrediction.cs" Link="GroupPrediction.cs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.cs" Link="ReferencePopulation.cs" />
