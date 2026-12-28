@@ -55,6 +55,9 @@ Axiotypic.Plot.PreparedFigure.TryGetTable(string! panelKey, string! key, out Axi
 Axiotypic.Plot.PreparedFigure.TryLayout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PlotLayout? layout, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
 Axiotypic.Plot.PreparedTable.Interval.get -> Axiotypic.Plot.BandInterval?
 Axiotypic.Plot.PreparedTable.OutlierRows.get -> System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<int>>
+Axiotypic.Plot.StepPosition
+Axiotypic.Plot.StepPosition.End = 1 -> Axiotypic.Plot.StepPosition
+Axiotypic.Plot.StepPosition.Start = 0 -> Axiotypic.Plot.StepPosition
 override Axiotypic.Plot.BandInterval.Equals(object? obj) -> bool
 override Axiotypic.Plot.BandInterval.GetHashCode() -> int
 override Axiotypic.Plot.BandInterval.ToString() -> string!
@@ -93,6 +96,8 @@ static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Step<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Step<TX, TY>(TX[]! x, TY[]! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Plots.Area<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, TY baseline) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Area<TX, TY>(TX[]! x, TY[]! y, TY baseline) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
@@ -107,3 +112,5 @@ static Axiotypic.Plot.Plots.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypi
 static Axiotypic.Plot.Plots.QqPlot<T>(T[]! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Step<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Step<TX, TY>(TX[]! x, TY[]! y, Axiotypic.Plot.StepPosition position) -> Axiotypic.Plot.Panel!

@@ -57,6 +57,9 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let step () =
+    Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |] |> Figure.single |> Figure.withTitle "Units in stock"
+
 let residuals () =
     Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
     |> Figure.single
