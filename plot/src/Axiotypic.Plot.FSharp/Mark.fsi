@@ -20,6 +20,12 @@ module Bins =
 /// Makes and changes the layers of a panel.
 [<RequireQualifiedAccess>]
 module Mark =
+    /// Copies the fitted values and signed residuals in observation order. Incomplete pairs are omitted.
+    val residuals: fitted: float array -> residuals: float array -> Layer
+
+    /// Uses the solver's own residuals.
+    val residualsOfFit: fit: Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult -> Layer
+
     /// Samples f once at each grid position including the endpoints. Nonfinite results leave gaps.
     val functionCurve: domain: Axiotypic.Range<float> -> sampleCount: int -> f: (float -> float) -> Layer
 

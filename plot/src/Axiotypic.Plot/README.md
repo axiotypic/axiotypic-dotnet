@@ -72,6 +72,38 @@ Import `Axiotypic.Plot` at the top of the file, including in another `Axiotypic`
 `Plots` in both languages. To migrate from the draft API, rename `Plot.Points` to `Plots.Points`, update the other
 factory calls the same way and replace `prepared.Table(key)` with `prepared.GetTable(key)`. Rebuild the caller.
 
+## Plot residuals against fitted values
+
+The responses 10, −7 and 22 at x = 0, 1 and 10 have fitted values 1, 3 and 21 on the least-squares line
+1 + 2x. Each residual is the observed response minus the fitted value. The point at (3, −10) shows that
+the second observation lies 10 units below the line.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+var table = Figure.Single(panel).Prepare().GetTable("residuals");
+var errors = table.Values<double>("residual");
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+let prepared = panel |> Figure.single |> Figure.prepare
+let errors = prepared.GetTable("residuals").Values<float>("residual")
+```
+
+With a Numerics `LeastSquaresResult`, call `Plots.Residuals(fit)` or `Plots.residualsOfFit fit`. This uses
+the solver's residuals directly. Subtracting rounded predictions from the responses can lose small residuals.
+For other models, supply the two aligned sequences yourself. Plot copies the values and leaves their order intact.
+
+The panel draws a horizontal rule at zero behind the points if any pair is complete. For the points alone, use
+`Mark.Residuals` in C# or `Mark.residuals` and `Mark.residualsOfFit` in F#. The table has two double columns,
+`fitted` and `residual`. A NaN in either coordinate omits the pair. Complete pairs must be finite. `SourceRows`
+gives the original index for each pair and `OmittedRows` lists skipped indices. Axis limits can hide a point
+without changing the table.
+
 ## Replace a layer by its key
 
 A figure never changes. Every method returns a new one that shares the data it keeps.

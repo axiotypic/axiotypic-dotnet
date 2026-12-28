@@ -83,6 +83,8 @@ static Axiotypic.Plot.Mark.RangeX<TPosition, T>(Axiotypic.Plot.Column<TPosition>
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Panel!
@@ -93,3 +95,5 @@ static Axiotypic.Plot.Plots.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Function(System.Func<double, double>! function, Axiotypic.Range<double> domain, int sampleCount) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.QqPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.QqPlot<T>(T[]! values, Axiotypic.Numerics.Distributions.ContinuousDistribution! distribution) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Panel!

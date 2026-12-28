@@ -114,7 +114,7 @@ internal static class TableEmitter
                 Line(text, 3, Describe(column, format));
             }
 
-            if (layer.Source is QuantileSource)
+            if (layer.Source is QuantileSource or ResidualSource)
             {
                 Line(text, 3, $"source rows [{string.Join(", ", table.SourceRows.Select(rows => rows.Single()))}]");
             }
@@ -161,6 +161,7 @@ internal static class TableEmitter
         return source switch
         {
             RowSource => "the caller's rows",
+            ResidualSource => "residuals against fitted values",
             QuantileSource => "ordered observations at midpoint probabilities",
             GroupSource => "groups",
             FunctionSource => "sampled function",

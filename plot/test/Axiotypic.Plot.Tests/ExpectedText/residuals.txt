@@ -1,0 +1,17 @@
+figure "Residuals against fitted values"
+panel panel-1
+  x: linear from 1 to 21, "Fitted value"
+  y: linear from -10 to 9, "Residual"
+  layer zero: horizontal rule
+    source: the caller's rows
+    rows 0 to 0
+    y (Int32): 0
+  layer residuals: points
+    source: residuals against fitted values
+    rows 0 to 2
+    x (Double): 1, 3, 21
+    y (Double): 9, -10, 1
+    table
+      fitted (Double): 1, 3, 21
+      residual (Double): 9, -10, 1
+      source rows [0, 1, 2]

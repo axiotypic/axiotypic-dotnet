@@ -206,6 +206,10 @@ source mapping or calendar grid is supplied.
   bands. Keep the kind (confidence for the mean, prediction or credible), level and pointwise or simultaneous coverage
   in both the table and the summary. A gap splits the geometry and leaves the interval description unchanged.
   Account for any draw weights before supplying posterior bounds.
+* **Residuals.** Use the supplied fitted values on x and signed residuals on y in observation order.
+  Retain the solver's residuals even when subtracting a rounded fitted value would give zero. Omit each
+  incomplete pair from both domains. A residual panel puts the zero rule behind the points only when at
+  least one pair remains. The table keeps the complete pairs before clipping.
 * **Q–Q plots.** Sort the included observations in their original type. Give each tied observation a separate
   rank in source order. Record the exact probability `(i + 0.5) / n` for zero-based rank i among n observations.
   Use the distribution's quantile through the median. Above it, pass `(n - i - 0.5) / n` directly to

@@ -91,6 +91,22 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Source is ResidualSource)
+            {
+                var unit = count == 1 ? "observation" : "observations";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (observed minus fitted), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
+            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
+            {
+                var column = layer.Channels[0];
+                var position = column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+                return layer.Kind == MarkKind.RuleY
+                    ? $"{name} (horizontal rule at y = {position})."
+                    : $"{name} (vertical rule at x = {position}).";
+            }
+
             if (layer.Source is QuantileSource)
             {
                 var unit = count == 1 ? "observation" : "observations";

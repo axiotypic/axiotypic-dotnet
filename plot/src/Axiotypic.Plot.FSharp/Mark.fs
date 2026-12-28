@@ -18,6 +18,13 @@ module Bins =
 
 [<RequireQualifiedAccess>]
 module Mark =
+    let residuals (fitted: float array) (residuals: float array) : Layer =
+        System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
+        System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)
+        Mark.Residuals(System.ReadOnlySpan<float>(fitted), System.ReadOnlySpan<float>(residuals))
+
+    let residualsOfFit (fit: Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult) : Layer = Mark.Residuals fit
+
     let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Layer =
         System.ArgumentNullException.ThrowIfNull(f, nameof f)
         Mark.Function(System.Func<float, float>(f), domain, sampleCount)
