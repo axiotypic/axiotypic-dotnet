@@ -193,9 +193,9 @@ the combined standard error of both runs.
 
 [PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits the six
 posteriors above and the three of [part 8](#8-more-published-posteriors). On four processors they take about 2 minutes
-20 seconds, and 8 minutes of processor time. So CI runs them on two of its five builds, Ubuntu x64 and Windows Arm64.
-The [full checks](../.github/workflows/full.yml) run them on all five, one of which has no SIMD instructions, each night
-and before a release.
+20 seconds, and 7 to 8 minutes of processor time. So CI runs them on two of its five builds, Ubuntu x64 and Windows
+Arm64. The [full checks](../.github/workflows/full.yml) run them on all five, one of which has no SIMD instructions,
+each night and before a release.
 
 - **Comparisons.** The nine posteriors have 47 parameters. Each has a mean and a mean square, which makes 94 comparisons.
 - **Threshold.** The nominal chance that a correct sampler fails any of them is 0.001. An equal share for each, in two
