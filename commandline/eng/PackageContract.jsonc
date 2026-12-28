@@ -6,15 +6,19 @@
 
   // Neither package needs the other. A tool that only starts another program should bring in nothing else.
   "packages": {
-    "Axiotypic.CommandLine": ["System.CommandLine"],
+    "Axiotypic.CommandLine": ["Axiotypic.Content", "System.CommandLine"],
     "Axiotypic.Processes": []
+  },
+
+  "families": {
+    "content": ["Axiotypic.Content"]
   },
 
   // Every consumer must resolve exactly these packages.
   "consumers": {
     "Running.Tests": ["Axiotypic.Processes"],
     "Running.FSharp.Tests": ["Axiotypic.Processes", "FSharp.Core"],
-    "Tools.Tests": ["Axiotypic.CommandLine", "System.CommandLine"],
-    "Tools.FSharp.Tests": ["Axiotypic.CommandLine", "System.CommandLine", "FSharp.Core"]
+    "Tools.Tests": ["Axiotypic.CommandLine", "Axiotypic.Content", "System.CommandLine"],
+    "Tools.FSharp.Tests": ["Axiotypic.CommandLine", "Axiotypic.Content", "System.CommandLine", "FSharp.Core"]
   }
 }
