@@ -281,11 +281,15 @@ show the exact text of version 1.
 
 An `AnalysisPlan` states a question before anyone looks at the data. It holds a formula, the unit of each number, the rows
 that a study must supply, and the quantities to estimate. Save it once. Each study then loads the same file and binds its
-own rows, in C# or F#.
+own rows, in C# or F#. The types for plans and for the records of their runs are in the namespace
+`Axiotypic.Modeling.Plans`.
 
 This plan asks how much higher the log odds of success are in group B than in group A at age 12.
 
 ```csharp
+using Axiotypic.Modeling;
+using Axiotypic.Modeling.Plans;
+
 var years = Formula.Continuous<double>("age", Center.At(10));
 var arm = Formula.Categorical("group", Coding.Treatment("A"), ["A", "B", "C"]);
 var at12 = Profile.Empty.With("age", 12d);
@@ -305,6 +309,9 @@ using (var file = File.Create("study.plan.json"))
 The second study loads the plan. It gives its own grid, which lists the groups and ages in its protocol.
 
 ```fsharp
+open System.IO
+open Axiotypic.Modeling.Plans
+
 let plan =
     use file = File.OpenRead "study.plan.json"
     AnalysisPlan.Load file

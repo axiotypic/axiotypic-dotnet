@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using Axiotypic.Modeling;
+using Axiotypic.Modeling.Plans;
 
 namespace Axiotypic.Numerics.Regression;
 

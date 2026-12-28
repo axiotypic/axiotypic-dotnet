@@ -355,7 +355,7 @@ restricted fields and distinguishes planned analyses, exploratory changes and in
 [figures]: https://github.com/axiotypic/axiotypic-dotnet/issues/689
 [samples]: ../bayesian/test/Axiotypic.Bayesian.Samples.Tests/Axiotypic.Bayesian.Samples.Tests.csproj
 [study]: statistical-replication.md#2-the-worked-study
-[binding]: ../numerics/src/Axiotypic.Modeling/BoundAnalysis.cs
+[binding]: ../numerics/src/Axiotypic.Modeling/Plans/BoundAnalysis.cs
 [generate]: ../bayesian/src/Axiotypic.Bayesian/CompiledModel.Prediction.cs
 [comparison]: ../bayesian/src/Axiotypic.Bayesian/ModelComparison.cs
 [save]: ../bayesian/src/Axiotypic.Bayesian/PointwiseLogLikelihood.Saved.cs
