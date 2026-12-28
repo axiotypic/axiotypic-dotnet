@@ -36,6 +36,11 @@ if (args is ["--study"])
     return failed ? 1 : 0;
 }
 
+if (args is ["--grid", var directory])
+{
+    return StationaryGrid.Run(directory, correlations);
+}
+
 if (args is ["dev" or "evaluate" or "calibrate" or "report" or "confirm" or "confirm-dev" or "compare", ..])
 {
     CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
@@ -45,7 +50,8 @@ if (args is ["dev" or "evaluate" or "calibrate" or "report" or "confirm" or "con
 
 if (args.Length != 0)
 {
-    Console.Error.WriteLine("Usage: SamplingWarnings.cs [--study|dev|evaluate|calibrate|report|confirm-dev|confirm|compare]");
+    Console.Error.WriteLine("Usage: SamplingWarnings.cs [--study | --grid <new-directory> | " +
+        "dev | evaluate | calibrate | report | confirm-dev | confirm | compare]");
     return 2;
 }
 
