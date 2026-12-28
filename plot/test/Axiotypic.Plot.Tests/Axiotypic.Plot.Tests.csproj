@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Plot.Raster/Axiotypic.Plot.Raster.csproj" />
     <ProjectReference Include="../../../drawing/src/Axiotypic.Drawing.Raster/Axiotypic.Drawing.Raster.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <!-- The paired gallery runs both languages in the same process. -->

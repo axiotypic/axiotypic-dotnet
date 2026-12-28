@@ -8,6 +8,7 @@ open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
+open Axiotypic.Plot.Raster
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 open Xunit
@@ -19,7 +20,7 @@ let private style = TextStyle(DejaVuSans.Regular, 12.)
 
 let private write (layout: PlotLayout) =
     use stream = new MemoryStream()
-    SvgWriter.Write(layout.Picture, stream)
+    layout.WriteSvg(stream)
     stream.ToArray()
 
 let private prepared =
@@ -54,11 +55,28 @@ let ``A figure from F# gives the same bytes as the same figure through the C# ty
             .WithTitle
             "Response by dose"
 
-    let expected = figure.Prepare().Layout(SizeD(640., 480.), style)
+    let expected = figure.Layout(SizeD(640., 480.), style)
 
     match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
     | Ok layout -> Assert.Equal<byte[]>(write expected, write layout)
     | Error diagnostics -> Assert.Fail diagnostics[0].Message
+
+[<Fact>]
+let ``A figure and its layout share the same raster scale`` () =
+    let figure = Plots.line [| 0; 1 |] [| 1; 3 |] |> Figure.single
+    let layout = figure.Layout()
+    let token = TestContext.Current.CancellationToken
+    use preview = figure.ToBitmap(scale = 0.25, cancellationToken = token)
+    use bitmap = layout.ToBitmap(scale = 0.25, cancellationToken = token)
+    Assert.Equal(160, preview.Width)
+    Assert.Equal(120, preview.Height)
+    Assert.Equal(preview.Width, bitmap.Width)
+    Assert.Equal(preview.Height, bitmap.Height)
+    use direct = new MemoryStream()
+    use reused = new MemoryStream()
+    figure.WritePng(direct, scale = 0.25, cancellationToken = token)
+    layout.WritePng(reused, scale = 0.25, cancellationToken = token)
+    Assert.Equal<byte[]>(direct.ToArray(), reused.ToArray())
 
 [<Fact>]
 let ``Every problem with a small page comes back as a value`` () =

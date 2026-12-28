@@ -6,7 +6,6 @@
 using Axiotypic;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 
 int[] x = [0, 1, 10];
 double[] y = [10, -7, 22];
@@ -22,5 +21,5 @@ var figure = Figure.Single(panel).WithTitle("Response by dose");
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");
 var path = Path.Combine(directory.FullName, "FittedLine.svg");
 using var output = File.Create(path);
-PlotSvg.Write(figure, output);
+figure.WriteSvg(output);
 Console.WriteLine(path);
