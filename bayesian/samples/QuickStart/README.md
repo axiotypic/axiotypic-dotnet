@@ -30,9 +30,9 @@ results are 0.65 and 0.35. Equal draw weights give 0.5. Posterior weights of 3 a
 ## Read the output
 
 Each table shows a central 90% interval, except the last. The last digit of a mean has about the size of its Monte Carlo
-error, `mcse`. For the rows of the first table, look for an `rhat` close to 1. This is the rank-normalized R-hat, which can
-show that the chains differ in spread even when they have the same mean. `ess bulk` and `ess tail` are effective sample
-sizes. They estimate how many independent draws would be as precise, for the center and for the ends of the
+error, `mcse`. For the rows of the first table, look for an `rhat` close to 1. This is the rank-normalized R-hat, which
+can show that the chains differ in spread even when they have the same mean. `ess bulk` and `ess tail` are effective
+sample sizes. They estimate how many independent draws would be as precise, for the center and for the ends of the
 distribution. A dash marks each rank diagnostic that is unavailable after the update.
 
 If a sampling check finds a problem, a warning appears above the first table.
