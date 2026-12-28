@@ -23,7 +23,7 @@ internal static class ExactContributions
     }
 
     internal static void Calculate(ReadOnlySpan<double> means, ReadOnlySpan<double> weights,
-        Span<double> contributions, int row, CancellationToken token)
+        Span<double> contributions, int row, CancellationToken token, ReadOnlySpan<double> remainders = default)
     {
         for (var input = 0; input < contributions.Length; input++)
         {
@@ -51,6 +51,13 @@ internal static class ExactContributions
                     {
                         total.Add(after * weight);
                         total.Add(-before * weight);
+                    }
+
+                    // Nearby means can round to the same double. Subtract the low parts separately
+                    // so a small change (including its sign) survives that rounding.
+                    if (!remainders.IsEmpty)
+                    {
+                        total.Add((remainders[mask | bit] - remainders[mask]) * weight);
                     }
                 }
             }

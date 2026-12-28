@@ -124,7 +124,7 @@ public static class PosteriorShap
                     var means = batch.Means(i);
                     bases[row] = means[0];
                     predictions[row] = means[^1];
-                    ExactContributions.Calculate(means, subsetWeights, contributions, query, token);
+                    ExactContributions.Calculate(means, subsetWeights, contributions, query, token, batch.Remainders(i));
                 }
             }
 
