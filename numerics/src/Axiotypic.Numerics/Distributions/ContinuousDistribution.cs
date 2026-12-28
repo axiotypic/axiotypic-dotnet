@@ -49,6 +49,7 @@ public abstract class ContinuousDistribution
     /// The source belongs to the caller. Reusing it continues the stream across distributions.
     /// A value can be zero or infinite where <see cref="Quantile"/> says so.
     /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     public double Sample(IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -56,6 +57,7 @@ public abstract class ContinuousDistribution
     }
 
     /// <summary>Draws the same values as <paramref name="count"/> calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The count is negative.</exception>
     public double[] Sample(int count, IRandomSource rng)
     {
@@ -67,6 +69,8 @@ public abstract class ContinuousDistribution
     }
 
     /// <summary>Fills a span with the same values as repeated calls to <see cref="Sample(IRandomSource)"/>.</summary>
+    /// <remarks>If the source throws, the destination keeps the preceding draws.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     public void Sample(Span<double> destination, IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
@@ -87,12 +91,24 @@ public abstract class ContinuousDistribution
     /// <summary>
     /// Fills a tensor in row-major order with the same values as repeated calls to <see cref="Sample(IRandomSource)"/>.
     /// </summary>
+    /// <remarks>If the source throws, the destination keeps the preceding draws.</remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="rng"/> is null.</exception>
     /// <exception cref="NumericsArgumentException">Multiple elements share a destination.</exception>
     [OverloadResolutionPriority(-1)]
     public void Sample(TensorSpan<double> destination, IRandomSource rng)
     {
         ArgumentNullException.ThrowIfNull(rng);
         TensorViews.ValidateDestination(destination);
+        if (destination.IsDense && destination.FlattenedLength is >= VectorKernels.MinimumLength and <= int.MaxValue
+            && destination.Rank <= 32)
+        {
+            // A dense tensor has the same logical order as a span, so it can use the same block sampler.
+            Span<nint> start = stackalloc nint[destination.Rank];
+            start.Clear();
+            Sample(destination.GetSpan(start, (int)destination.FlattenedLength), rng);
+            return;
+        }
+
         foreach (ref var value in destination)
         {
             value = Sample(rng);
