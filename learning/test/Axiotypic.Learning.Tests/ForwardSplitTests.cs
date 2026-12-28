@@ -127,6 +127,33 @@ public sealed class ForwardSplitTests
     }
 
     [Fact]
+    public void InspectingTheInnerHistoryCannotReplaceATrainingRowWithAFutureRow()
+    {
+        int[] times = [0, 1, 2, 3, 4];
+        double[] y = [1, 2, 3, 4, 5];
+        var outer = Splits.Forward(times, 3, 1, 1, gap: 1);
+        MeanRegressor[] plans = [Regressors.Mean()];
+        var result = Validation.EvaluateSelectionRepeated(plans, Column(y), y, outer, rows =>
+        {
+            try
+            {
+                if (rows is System.Collections.ICollection { SyncRoot: int[] storage })
+                {
+                    storage[0] = 4;
+                }
+            }
+            catch (NotSupportedException)
+            {
+                // An immutable list need not expose a synchronization object.
+            }
+
+            Assert.Equal([0, 1, 2], rows);
+            return Splits.Forward(rows, 1, 1, 1, gap: 1);
+        }, options: s_options, cancellationToken: Token);
+        Assert.Equal(new TestPrediction(0, 0, 4, 2), Assert.Single(result.Outer.Predictions));
+    }
+
+    [Fact]
     public void AnImpossibleInnerWindowCannotBorrowTimeFromTheOuterGap()
     {
         int[] times = [0, 1, 2, 3, 4];

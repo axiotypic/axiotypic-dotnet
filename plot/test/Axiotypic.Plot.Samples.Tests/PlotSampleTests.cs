@@ -14,6 +14,10 @@ public sealed class PlotSampleTests
         CheckBothAsync("FittedLine", Gallery.fit(), "Response by dose", "Least squares (Line)");
 
     [Fact]
+    public Task FunctionCurve() =>
+        CheckBothAsync("FunctionCurve", Gallery.density(), "Observed and model densities", "Model (sampled function), 9 samples, 0 nonfinite.");
+
+    [Fact]
     public Task Histogram() =>
         CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.26666666666666666.");
 

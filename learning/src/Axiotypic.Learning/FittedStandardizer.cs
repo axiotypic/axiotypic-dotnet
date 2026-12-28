@@ -99,12 +99,12 @@ public sealed class FittedStandardizer
     }
 
     // The frame adapter has already filled and checked the column. Avoid a second array and one tensor slice per row.
-    internal void TransformColumn(Span<double> values, string name)
+    internal void TransformColumn(Span<double> values, string name, int[]? sourceRows)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(FeatureCount, 1);
         for (var row = 0; row < values.Length; row++)
         {
-            values[row] = TransformValue(values[row], row, 0, name);
+            values[row] = TransformValue(values[row], sourceRows?[row] ?? row, 0, name);
         }
     }
 

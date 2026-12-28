@@ -21,7 +21,7 @@ internal sealed class TreatmentFeature : Feature
         _unknownLevel = unknownLevel;
     }
 
-    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder)
+    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder, int[]? sourceRows)
     {
         var column = (ColumnRef<string>)Source;
         // Use the frame operation so unused categories and their order follow the same trim as the rows.
@@ -31,7 +31,7 @@ internal sealed class TreatmentFeature : Feature
         {
             if (values[row] is null)
             {
-                throw Missing(column.Name, row);
+                throw Missing(column.Name, sourceRows?[row] ?? row);
             }
         }
 
@@ -50,24 +50,24 @@ internal sealed class TreatmentFeature : Feature
             throw new ArgumentException($"Unknown reference level for '{column.Name}'.", nameof(frame));
         }
 
+        // Report the source position before adding the reserved key or encoding a subset of the frame.
+        if (_levels is not null && (_unknownLevel is not null || sourceRows is not null))
+        {
+            for (var row = 0; row < values.Length; row++)
+            {
+                if (levels.IndexOf(values[row]) < 0)
+                {
+                    throw new ArgumentException($"Unknown training level of '{column.Name}' at row {sourceRows?[row] ?? row}.", nameof(frame));
+                }
+            }
+        }
+
         if (_unknownLevel is not null)
         {
             var extended = levels.Extend([_unknownLevel]);
             if (extended == levels)
             {
                 throw new ArgumentException($"The unknown level of '{column.Name}' must be a new key.", nameof(frame));
-            }
-
-            // A supplied level list must not let a training row use the reserved indicator.
-            if (_levels is not null)
-            {
-                for (var row = 0; row < values.Length; row++)
-                {
-                    if (levels.IndexOf(values[row]) < 0)
-                    {
-                        throw new ArgumentException($"Unknown training level of '{column.Name}' at row {row}.", nameof(frame));
-                    }
-                }
             }
 
             levels = extended;

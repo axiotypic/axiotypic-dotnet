@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
@@ -240,7 +241,8 @@ public static partial class Validation
                 {
                     var seed = InnerSeed(settings.Seed!.Value, fold);
                     var local = settings with { Seed = seed };
-                    var split = innerSplit(Array.AsReadOnly(training))
+                    // The builder must not be able to substitute a gap or test row before the refit.
+                    var split = innerSplit(ImmutableCollectionsMarshal.AsImmutableArray(training))
                         ?? throw new InvalidOperationException("The inner split builder returned null.");
                     cancellationToken.ThrowIfCancellationRequested();
                     var inner = new RepeatedRun(scoring.ForRows(training), y, split, local, rule,

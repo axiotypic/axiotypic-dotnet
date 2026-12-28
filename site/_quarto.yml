@@ -37,6 +37,9 @@ book:
         - methods/bayesian-model-comparison/psis-loo.qmd
         - methods/bayesian-model-comparison/waic.qmd
         - methods/bayesian-model-comparison/comparison.qmd
+    - part: Worked examples
+      chapters:
+        - examples/trip-times.qmd
     - references.qmd
   announcement:
     content: >-

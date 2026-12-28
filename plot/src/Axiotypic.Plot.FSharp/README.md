@@ -14,6 +14,9 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
+Use `Plots.functionCurve (Range<float>(0., 4.)) 9 model.Density` for a [sampled function][functions].
+The layer keeps the values and leaves a gap at each nonfinite result.
+
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
 
@@ -23,8 +26,9 @@ Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with nor
 Use `Plots.boxPlot values` for one sample or `Plots.boxPlotBy categories values` to compare groups.
 The [box plot table][box-plots] gives exact quartiles, whiskers and the source rows of outliers.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ECDFs, ranges, box plots and rules also take
-`Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, sampled functions, ECDFs, ranges,
+box plots and rules also take `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults
+and a complete example.
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
 The blank leaves the last panel in cell four. Use `Figure.replaceLayerIn "panel-4" "limits" layer` when
@@ -76,6 +80,7 @@ F# removes units when it compiles. The finished panel has none, so nothing check
 See the [API design][plotting-api] for the proposed calls in both languages.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[functions]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#sample-a-function
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots

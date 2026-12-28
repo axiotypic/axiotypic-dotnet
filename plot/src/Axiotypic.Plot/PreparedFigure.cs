@@ -107,6 +107,13 @@ public sealed class PreparedFigure
                     $"{name} (empirical cumulative distribution), {size} {observations}, {count} {jumps}.");
             }
 
+            if (layer.Source is FunctionSource)
+            {
+                var gaps = layer.Table!.OmittedRows.Length;
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (sampled function), {count + gaps} samples, {gaps} nonfinite.");
+            }
+
             if (layer.Kind == MarkKind.BoxPlot)
             {
                 var table = layer.Table!;

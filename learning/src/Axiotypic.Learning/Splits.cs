@@ -41,7 +41,7 @@ public static class Splits
             throw new ArgumentException("Supply at least one split, all with the same source row count.", nameof(splits));
         }
 
-        return new SplitSequence(Array.AsReadOnly(copy), copy[0].RowCount, repetitions);
+        return new SplitSequence(copy, repetitions);
     }
 
     /// <summary>Uses earlier time points for training and moves each test forward by a fixed step.</summary>

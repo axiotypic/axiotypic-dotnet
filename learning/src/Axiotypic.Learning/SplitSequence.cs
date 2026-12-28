@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections;
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning;
@@ -15,6 +16,11 @@ public class SplitSequence
 
     internal SplitSequence(ValidationSplit rule, int repetitions)
         : this(rule.Folds, repetitions) => Rule = rule;
+
+    internal SplitSequence(RowSplit[] splits, int repetitions)
+        : this(ImmutableCollectionsMarshal.AsImmutableArray(splits), splits[0].RowCount, repetitions)
+    {
+    }
 
     internal SplitSequence(IReadOnlyList<RowSplit> splits, int rowCount, int repetitions)
         : this(splits.Count, repetitions)

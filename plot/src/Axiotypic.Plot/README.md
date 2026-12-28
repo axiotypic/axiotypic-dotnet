@@ -598,6 +598,45 @@ Use `Mark.Bars` for one numeric height per category. Heights start at zero on a 
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 
+## Sample a function
+
+Give a function, a finite increasing domain and a sample count of at least two. The count includes the endpoints.
+This example evaluates a triangular density every half unit. The fifth value is the peak at 2.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Plot;
+
+var model = new TriangularDistribution(0, 2, 4);
+var curve = Mark.Function(model.Density, new Range<double>(0, 4), 9).WithKey("model");
+var table = Figure.Single(Panel.Create(curve)).Prepare().GetTable("model");
+var density = table.Values<double>("y");
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Numerics.Distributions
+open Axiotypic.Plot.FSharp
+
+let model = TriangularDistribution(0., 2., 4.)
+let curve = Mark.functionCurve (Range<float>(0., 4.)) 9 model.Density |> Mark.withKey "model"
+let prepared = curve |> Panel.single |> Figure.single |> Figure.prepare
+let density = prepared.GetTable("model").Values<float>("y")
+```
+
+Use `Plots.Function` or `Plots.functionCurve` for a panel in one call. To draw the chance of exceeding each value,
+pass `model.UpperProbability` directly. A small upper tail can disappear when you subtract the cumulative
+probability from one.
+
+The layer checks that the grid positions are distinct doubles before calling the function once at each position
+in increasing order. Exceptions propagate immediately. The layer stores the results, so layout and export do not
+call the function again. A fixed grid cannot detect a discontinuity between samples.
+
+The table gives the full grid in `x` and the results in `y`. A nonfinite result becomes NaN and breaks the line.
+`OmittedRows` lists those zero-based grid indices. There are no input rows in `SourceRows`. The grid sets the
+horizontal limits even when an endpoint is missing. Only finite results contribute to the vertical limits.
+
 ## Read an empirical cumulative distribution
 
 How many readings are at or below 2? In this sample, three out of six. The two readings of 2 make one jump
@@ -764,7 +803,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, fitted lines, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, fitted lines, sampled functions, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
