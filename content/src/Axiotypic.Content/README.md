@@ -3,7 +3,7 @@
 Let a value describe itself once, as headings, text, tables and images. A writer then turns the description into text. The
 package targets .NET 11, depends on no other package, and works with trimming, Native AOT and .NET in the browser.
 
-This version writes plain text and writes to a terminal. Writers for Markdown and HTML will use the same descriptions.
+There is a writer for plain text, a terminal, Markdown and HTML. All four use the same description.
 
 ## Write a report
 
@@ -34,7 +34,8 @@ page.Write summary
 - **`WriteLine` ends a line, and the lines form one paragraph.** `WriteLine()` on an empty line starts another. A
   heading, a table or any other block also ends the paragraph.
 - **A table cannot go inside a line.** `$"The data: {table}"` throws an exception that says to call `Write`.
-- **`TextContentWriter.Render(value)`** returns the text of one value.
+- **`TextContentWriter.Render(value)`** returns the text of one value. `MarkdownContentWriter` and `HtmlContentWriter` have
+  the same method.
 
 ## Write to a terminal
 
@@ -76,6 +77,67 @@ use page = new ConsoleContentWriter(output, Terminal = TerminalSettings(Width = 
 
 If your program puts the text in memory first, read the settings from the real output with
 `TerminalSettings.For(Console.Out)`.
+
+## Write Markdown
+
+`MarkdownContentWriter` writes Markdown that GitHub and Quarto both read. `Images` names the directory for the image files
+and the path from the document to it:
+
+```csharp
+using var page = new MarkdownContentWriter(new StreamWriter("docs/report.md"))
+{
+    CloseOutput = true,
+    Images = new ImageFolder("docs/images", "images"),
+};
+page.WriteHeading(1, "Dose study");
+page.Write(figure);
+```
+
+```fsharp
+use page =
+    new MarkdownContentWriter(
+        new StreamWriter("docs/report.md"),
+        CloseOutput = true,
+        Images = ImageFolder("docs/images", "images")
+    )
+
+page.WriteHeading(1, "Dose study")
+page.Write figure
+```
+
+- **Use the directory for these files alone.** The name of a file comes from the title of its image, and the writer replaces
+  a file that has that name. Two images with one title get two files.
+- **Without `Images`,** the document has the title and the description of each image.
+- **In a GitHub comment,** text such as `#12` can still become a link to an issue.
+
+## Write HTML
+
+`HtmlContentWriter` writes part of a page. Set `Page` for a complete one:
+
+```csharp
+using var page = new HtmlContentWriter(new StreamWriter("report.html"))
+{
+    CloseOutput = true,
+    Page = new HtmlPage("Dose study"),
+};
+page.WriteHeading(1, "Dose study");
+page.Write(figure);
+```
+
+```fsharp
+use page =
+    new HtmlContentWriter(new StreamWriter("report.html"), CloseOutput = true, Page = HtmlPage "Dose study")
+
+page.WriteHeading(1, "Dose study")
+page.Write figure
+```
+
+- **Images are inside the page,** so it is one file.
+- **A complete page** has its own styles, and a content security policy that stops scripts and loads nothing from another
+  address. Set `Language` on the `HtmlPage` if the content is not in English.
+- **Part of a page** has no stylesheet. Numbers still go to the right. Your stylesheet can use the classes `content-note`,
+  `content-warning` and `content-table-notes`.
+- **Encoding.** Keep the default of `StreamWriter`, UTF-8, because the page says that it is in UTF-8.
 
 ## Close the output
 
@@ -170,4 +232,8 @@ let options = ContentOptions(Formatters = formatters)
 - Text shows as it is. A control character, or one that reverses the direction of text, shows as an escape such as
   `\u001B`.
 - A link must be an `http`, `https` or `mailto` address. Any other fails where you make it.
+- Text cannot add markup in Markdown or HTML. Quarto replaces a shortcode such as `{{< env HOME >}}` even inside code, so
+  the Markdown writer uses HTML for code that holds one. If Quarto makes a PDF or a Word file, a code block like that is
+  missing from it.
+- An image shows in its own frame, where a script inside it does not run.
 - **No writer escapes the markup in a `RawBlock`.** Escape each value in it for its format first.

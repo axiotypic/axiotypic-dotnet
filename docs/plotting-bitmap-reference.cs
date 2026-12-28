@@ -11,7 +11,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.IO.Hashing;
 using System.Text;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 const int Width = 1200;
 const int Height = 800;

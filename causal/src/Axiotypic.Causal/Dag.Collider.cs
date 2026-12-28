@@ -25,7 +25,7 @@ public sealed partial class Dag
     // Disjointness rules out a detour that leaves a path and returns to the very same variable.
     // When asked to mark all inputs that can open a path, test each candidate collider once.
     // Otherwise stop at the first witness.
-    internal OpenTrail? FindColliderTrail(Variable first, Variable second, IReadOnlyList<Variable> given,
+    internal OpenTrail? FindColliderTrail(DagVariable first, DagVariable second, IReadOnlyList<DagVariable> given,
         bool[]? activators = null)
     {
         var marked = MarkAncestors(first, second, given);
@@ -65,10 +65,10 @@ public sealed partial class Dag
 
         return witness;
 
-        OpenTrail Trace(Variable collider)
+        OpenTrail Trace(DagVariable collider)
         {
-            List<Variable> path = [.. Route(first, collider), collider, .. Route(second, collider).Reverse()];
-            List<Variable> colliders = [];
+            List<DagVariable> path = [.. Route(first, collider), collider, .. Route(second, collider).Reverse()];
+            List<DagVariable> colliders = [];
             for (var i = 1; i < path.Count - 1; i++)
             {
                 var parents = Parents(path[i]);
@@ -81,7 +81,7 @@ public sealed partial class Dag
             return new([.. path], [.. colliders], marked);
         }
 
-        IEnumerable<Variable> Route(Variable start, Variable end)
+        IEnumerable<DagVariable> Route(DagVariable start, DagVariable end)
         {
             for (var node = start; node != end; node = Variables[next[node.Index]])
             {
@@ -92,7 +92,7 @@ public sealed partial class Dag
         // Split each vertex into an entrance and exit joined by a unit-capacity edge. The second
         // augmenting path can reroute the first via reverse edges (Ford and Fulkerson, 1956,
         // https://doi.org/10.4153/CJM-1956-045-5). No flow network needs to be materialized.
-        bool Connect(Variable source, Variable target)
+        bool Connect(DagVariable source, DagVariable target)
         {
             var start = 2 * source.Index;
             var end = 2 * target.Index;

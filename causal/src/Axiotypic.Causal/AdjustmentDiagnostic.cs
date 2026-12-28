@@ -7,10 +7,10 @@ namespace Axiotypic.Causal;
 public sealed class AdjustmentDiagnostic
 {
     private readonly Dag _graph;
-    private readonly Func<IReadOnlyList<Variable>>? _path;
+    private readonly Func<IReadOnlyList<DagVariable>>? _path;
 
-    internal AdjustmentDiagnostic(Dag graph, AdjustmentCode code, IReadOnlyList<Variable> variables, string message,
-        OpenTrail? trail = null, Func<IReadOnlyList<Variable>>? path = null)
+    internal AdjustmentDiagnostic(Dag graph, AdjustmentCode code, IReadOnlyList<DagVariable> variables, string message,
+        OpenTrail? trail = null, Func<IReadOnlyList<DagVariable>>? path = null)
     {
         _graph = graph;
         Code = code;
@@ -31,7 +31,7 @@ public sealed class AdjustmentDiagnostic
     /// that would block this path. For an opened collider, it lists all inputs that are colliders on the reported
     /// trail or descendants of those colliders, in declaration order.
     /// </summary>
-    public IReadOnlyList<Variable> Variables { get; }
+    public IReadOnlyList<DagVariable> Variables { get; }
 
     /// <summary>Gets the explanation and suggested action.</summary>
     public string Message { get; }
@@ -43,15 +43,15 @@ public sealed class AdjustmentDiagnostic
     /// Gets the trail in traversal order, a directed path for a forbidden input, or an empty list.
     /// Directed paths are built on demand.
     /// </summary>
-    public IReadOnlyList<Variable> Path => Trail?.Variables ?? _path?.Invoke() ?? [];
+    public IReadOnlyList<DagVariable> Path => Trail?.Variables ?? _path?.Invoke() ?? [];
 
     /// <summary>Gets the arrows in path order. Each pair points from parent to child, even on a backward step.</summary>
-    public IReadOnlyList<(Variable From, Variable To)> Arrows
+    public IReadOnlyList<(DagVariable From, DagVariable To)> Arrows
     {
         get
         {
             var path = Path;
-            List<(Variable, Variable)> arrows = [];
+            List<(DagVariable, DagVariable)> arrows = [];
             for (var i = 1; i < path.Count; i++)
             {
                 var a = path[i - 1];

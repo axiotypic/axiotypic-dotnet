@@ -3,7 +3,9 @@
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Markdig" />
     <ProjectReference Include="../../src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <Using Include="System.Globalization" />
+    <None Update="Pages/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

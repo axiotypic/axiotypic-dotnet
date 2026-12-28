@@ -14,11 +14,12 @@ public static class RegressionChecks
     /// </summary>
     /// <exception cref="ArgumentNullException">The question, set or a member is null.</exception>
     /// <exception cref="ArgumentException">A member is foreign or an endpoint.</exception>
-    public static DeclaredAdjustment AdjustFor(this TotalEffectQuestion question, params IEnumerable<Variable> adjustment)
+    public static DeclaredAdjustment AdjustFor(this TotalEffectQuestion question,
+        params IEnumerable<DagVariable> adjustment)
     {
         ArgumentNullException.ThrowIfNull(question);
         ArgumentNullException.ThrowIfNull(adjustment);
-        var requested = new HashSet<Variable>();
+        var requested = new HashSet<DagVariable>();
         foreach (var variable in adjustment)
         {
             ArgumentNullException.ThrowIfNull(variable, nameof(adjustment));
@@ -30,7 +31,7 @@ public static class RegressionChecks
             requested.Add(variable);
         }
 
-        IReadOnlyList<Variable> ordered = [.. question.Graph.Variables.Where(requested.Contains)];
+        IReadOnlyList<DagVariable> ordered = [.. question.Graph.Variables.Where(requested.Contains)];
         if (ordered.Count != requested.Count)
         {
             throw new ArgumentException("Use variables from the question's graph.", nameof(adjustment));
@@ -56,7 +57,7 @@ public static class RegressionChecks
     /// <exception cref="ArgumentNullException">The graph, response or specification is null.</exception>
     /// <exception cref="ArgumentException">The response is foreign or the map is ambiguous or foreign.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The mode is unknown.</exception>
-    public static ModelCheck CheckMechanism(this Dag graph, Variable response, RegressionSpec specification,
+    public static ModelCheck CheckMechanism(this Dag graph, DagVariable response, RegressionSpec specification,
         VariableMap? map = null, MechanismMode mode = MechanismMode.Exact)
     {
         ArgumentNullException.ThrowIfNull(graph);
@@ -98,7 +99,7 @@ public static class RegressionChecks
     }
 
     internal static ModelCheck Outcome(TotalEffectQuestion question, RegressionSpec specification, VariableMap? map,
-        IReadOnlyList<Variable>? declared)
+        IReadOnlyList<DagVariable>? declared)
     {
         ArgumentNullException.ThrowIfNull(specification);
         if (!question.IsSupported)

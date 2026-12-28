@@ -1,9 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Modeling.Plans;
+using static Axiotypic.Modeling.Plans.RunIssueCode;
 using static Axiotypic.Modeling.ReplicateTests;
 using static Axiotypic.Modeling.ReplicationStudy;
-using static Axiotypic.Modeling.RunIssueCode;
 using static Axiotypic.Modeling.RunRecordTests;
 
 namespace Axiotypic.Modeling;

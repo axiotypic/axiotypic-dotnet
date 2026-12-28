@@ -11,7 +11,7 @@ namespace Axiotypic.Causal.Benchmarks;
 public class SeparationBenchmarks
 {
     private Dag _dag = null!;
-    private Variable[] _middle = null!;
+    private DagVariable[] _middle = null!;
 
     [Params(10, 100, 1_000)]
     public int Variables { get; set; }

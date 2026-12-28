@@ -15,13 +15,14 @@ using System.Globalization;
 using NutsMemory;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
-if (args.Length != 5)
+var smoke = args is [_, _, _, _, _, "--smoke"];
+if (args.Length != 5 && !smoke)
 {
-    throw new ArgumentException("Supply four Compare.dll paths in build order and a new output CSV.");
+    throw new ArgumentException("Supply four Compare.dll paths in build order, a new output CSV and optionally --smoke.");
 }
 
 string[] builds = ["main", "before", "oneMiB", "beforeOneMiB"];
-string[] models = [.. Limits.Models, "normal-32768"];
+string[] models = smoke ? ["schools"] : [.. Limits.Models, "normal-32768"];
 int[] order = [0, 1, 3, 2];
 for (var i = 0; i < builds.Length; i++)
 {
@@ -37,7 +38,7 @@ for (var i = 0; i < builds.Length; i++)
 
 using var log = new StreamWriter(File.Open(args[4], FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
 log.WriteLine("model,seed,order,build,workers,peakBytes," + Comparison.Measurements);
-for (var seed = 1; seed <= 4; seed++)
+for (var seed = 1; seed <= (smoke ? 1 : 4); seed++)
 {
     foreach (var name in models)
     {

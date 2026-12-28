@@ -93,7 +93,9 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 
 | Namespace | Contents |
 | --- | --- |
-| `Axiotypic.Numerics` | Series, data frames, matrices, linear algebra, random numbers, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
+| `Axiotypic.Numerics` | Series, data frames, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
+| `Axiotypic.Numerics.LinearAlgebra` | [Matrices and factorizations](#dense-linear-algebra), [sparse matrices](#sparse-matrices) and [least squares](#least-squares-and-multiple-linear-regression) |
+| `Axiotypic.Numerics.RandomNumbers` | [Random number generators and their streams](#random-numbers-and-sampling) |
 | `Axiotypic.Numerics.Distributions` | [Probability distributions](#distributions) |
 | `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
@@ -112,6 +114,7 @@ shaped, for example, as `[0, 2]`. A null series gives the default tensor span (r
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 var data = Series.Create([1d, 10d, 3d, 20d, 5d, 30d]);
@@ -141,12 +144,16 @@ A factorization reads a matrix through its view, so it needs no copy of your own
 and pass its address.
 
 ```csharp
+using Axiotypic.Numerics.LinearAlgebra;
+
 var covariances = new NumericMatrix<double>([4, 2, 2, 5], 2, 2);
 var cholesky = CholeskyFactorization.Create(covariances.AsReadOnlyTensorSpan());
 NumericMatrix<double> lower = cholesky.GetL(); // rows [2, 0] and [1, 2]
 ```
 
 ```fsharp
+open Axiotypic.Numerics.LinearAlgebra
+
 let covariances = NumericMatrix [| [| 4.0; 2.0 |]; [| 2.0; 5.0 |] |]
 
 let cholesky =
@@ -453,6 +460,7 @@ correlation instead. It has the same unrounded permutation p-value because only 
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
@@ -685,7 +693,7 @@ Use Householder QR for a square system or a least-squares fit with full column r
 Optional column pivoting selects the largest remaining column norm at each step.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 double[] data = [1, 0, 1, 1, 1, 2, 1, 3];
@@ -732,7 +740,7 @@ Use `SparseMatrix<T>` for a matrix whose entries are mostly zero, such as word c
 works with `Matrix.MultiplyVector` and `Matrix.Multiply`.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 
 // Two documents and four words. Document 0 contains word 3 twice, so its two entries are added.
 var counts = SparseMatrix.FromCoordinates<double>(2, 4, [0, 1, 0, 0], [3, 1, 0, 3], [1, 2, 5, 1]);
@@ -748,7 +756,7 @@ for other ways to create one, how zeros and NaN behave, and when a dense matrix 
 Use `SvdFactorization` for wide, rank-deficient or ill-conditioned systems.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using System.Numerics.Tensors;
 
 var a = new ReadOnlyTensorSpan<double>([1, 0, 1, 0, 1, 1], [2, 3]);
@@ -888,8 +896,8 @@ inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permut
 `RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
 
 ```csharp
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 var rng = new Pcg64Dxsm(seed: 12345);
@@ -957,6 +965,7 @@ or a seed and worker count. To replay a run, use the same overload, seed and str
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
@@ -1158,8 +1167,8 @@ rate for a shape of 1, and otherwise 0. For a beta distribution it is the same w
 of 1. At 1 the two shapes swap.
 
 ```csharp
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
 var expected = cost.Mean;                    // 110, which is above the most likely cost.
@@ -1169,8 +1178,8 @@ double[] costs = cost.Sample(10_000, new Philox(seed: 42));
 ```
 
 ```fsharp
-open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
+open Axiotypic.Numerics.RandomNumbers
 
 let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
 let expected = cost.Mean                    // 110, which is above the most likely cost.
@@ -1290,8 +1299,8 @@ what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A 
 | `UpperQuantile(p)` | `isf` | The smallest count whose `UpperProbability` is at most `p` |
 
 ```csharp
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 var calls = new PoissonDistribution(mean: 6); // Calls in an hour.
 var ten = calls.Probability(10);              // 0.041
@@ -1306,8 +1315,8 @@ var limit = faults.UpperQuantile(0.01);                                // 11, so
 ```
 
 ```fsharp
-open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
+open Axiotypic.Numerics.RandomNumbers
 
 let calls = PoissonDistribution(mean = 6.)  // Calls in an hour.
 let ten = calls.Probability 10              // 0.041
@@ -1346,8 +1355,9 @@ likely, and a larger η favors weaker correlations. It works with the lower Chol
 `CorrelationCholesky` converts between that factor and q(q − 1)/2 unconstrained numbers, where q is the order.
 
 ```csharp
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.LinearAlgebra;
+using Axiotypic.Numerics.RandomNumbers;
 using System.Numerics.Tensors;
 
 var prior = new LkjCorrelationDistribution(order: 3, eta: 2);
@@ -1362,8 +1372,9 @@ CorrelationCholesky.Unconstrain(factor, t);
 ```fsharp
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics
 open Axiotypic.Numerics.Distributions
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Numerics.RandomNumbers
 
 let prior = LkjCorrelationDistribution(order = 3, eta = 2.)
 let t = [| log 4.; -(log 9.); log 4. |]
@@ -1399,7 +1410,7 @@ measures how strongly the rows and the columns of that table go together.
 | Ordered, each a range of a normal variable, such as answers from "disagree" to "agree" | `PolychoricCorrelation` | -1 to 1 |
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Statistics;
 
 // In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
@@ -1415,7 +1426,7 @@ var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0
 
 ```fsharp
 open System
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.Statistics
 
 let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
@@ -1665,7 +1676,7 @@ curves. The limits depend on the simulation settings and random draws. Reuse a b
 number and size of samples. `Compare` ranks the draws and gives a curve for each sample.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 var rng = new Philox(42);
@@ -1686,7 +1697,7 @@ var third = curves.GetCurve(2);   // its height at each of band.Points, between 
 
 ```fsharp
 open System
-open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Numerics.Statistics
 
 let rng = Philox 42

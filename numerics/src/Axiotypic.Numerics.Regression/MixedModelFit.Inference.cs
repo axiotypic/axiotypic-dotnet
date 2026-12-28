@@ -15,7 +15,12 @@ public sealed partial class MixedModelFit
     internal SmallSampleOutcome<SatterthwaiteSummary>? Satterthwaite => _satterthwaite?.Value;
 
     /// <summary>Estimates population contrasts for a nonsingular Gaussian ML or REML fit.</summary>
-    /// <remarks>The observed information is computed on first use and shared across contrasts.</remarks>
+    /// <remarks>
+    /// <para>The observed information is computed on first use and shared across contrasts.</para>
+    /// <para>See appendix A of
+    /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see> for the
+    /// degrees of freedom.</para>
+    /// </remarks>
     public MixedContrastEstimate Estimate(Contrast contrast)
     {
         ArgumentNullException.ThrowIfNull(contrast);
@@ -43,6 +48,10 @@ public sealed partial class MixedModelFit
     public SatterthwaiteTTest GetCoefficientTest(int index) => Estimate(Contrast.ForColumn(Schema.Columns[index]))[0];
 
     /// <summary>Tests a single Gaussian population contrast against its specified value.</summary>
+    /// <remarks>
+    /// This is the Satterthwaite t test in appendix A of
+    /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The fit has no Satterthwaite tests, or this one has fewer than 0.01 degrees
     /// of freedom.</exception>
     public SatterthwaiteTTest TTest(LinearHypothesis hypothesis)
@@ -57,6 +66,10 @@ public sealed partial class MixedModelFit
     }
 
     /// <summary>Tests independent Gaussian population restrictions using a small-sample F reference.</summary>
+    /// <remarks>
+    /// This is the Satterthwaite F test in appendix A of
+    /// <see href="https://doi.org/10.18637/jss.v082.i13">Kuznetsova, Brockhoff and Christensen (2017)</see>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The fit has no Satterthwaite tests, or this one has fewer than 0.01 degrees
     /// of freedom.</exception>
     public SatterthwaiteFTest WaldTest(LinearHypothesis hypothesis)

@@ -2,8 +2,8 @@
 title: Cholesky factorization
 description: Factor a symmetric positive definite matrix, solve with it, or test whether a matrix is one.
 apis:
-  - Axiotypic.Numerics.CholeskyFactorization
-  - Axiotypic.Numerics.ScaledLinearSolution
+  - Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization
+  - Axiotypic.Numerics.LinearAlgebra.ScaledLinearSolution
 ---
 
 ## Definition

@@ -5,7 +5,7 @@ using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
 

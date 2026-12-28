@@ -3,6 +3,7 @@
 
 using System.Numerics;
 using Axiotypic.Numerics.AutomaticDifferentiation;
+using Axiotypic.Numerics.RandomNumbers;
 using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Numerics.Benchmarks;

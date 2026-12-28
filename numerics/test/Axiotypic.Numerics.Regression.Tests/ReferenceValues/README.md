@@ -8,7 +8,8 @@ to check the C# and F# output for logistic and Poisson regression.
 | Script | Writes | Contents |
 | --- | --- | --- |
 | `linear_models.R` | `linear_models.json` | A logistic and a Poisson regression from R's `glm`, with Wald, likelihood ratio and score tests, and the F statistics of a [Freedman-Lane permutation test](https://doi.org/10.1080/07350015.1983.10509354) from `lm`. |
-| `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including adaptive quadrature with likelihoods from R's `integrate`, and small-sample tests from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
+| `mixed_models.R` | `mixed_models.json` | Gaussian, binomial and Poisson mixed models from [lme4](https://lme4.github.io/lme4/), including adaptive quadrature with likelihoods from R's `integrate`, and [small-sample tests](#small-sample-tests-of-mixed-models) from [lmerTest](https://doi.org/10.18637/jss.v082.i13) and [pbkrtest](https://hojsgaard.github.io/pbkrtest/). |
+| `mixed_models.jl` | `mixed_models_julia.json` | The same [small-sample tests](#small-sample-tests-of-mixed-models) from [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl). |
 | `robust_errors.R` | `robust_errors.json` | Standard errors for unequal variance and for groups, from [sandwich](https://zeileis.codeberg.page/sandwich/), with t, F, normal and chi-squared tests, for a Gaussian fit, one with an offset and no intercept, a logistic and a Poisson fit. |
 | `real_data.R` | `real_data.json` | Six [published datasets](#published-datasets), with logistic and Poisson regressions from `glm`. |
 | `check_real_data.py` | Nothing | Compares `real_data.json` with fits that mpmath makes to 50 digits. |
@@ -18,7 +19,8 @@ to check the C# and F# output for logistic and Poisson regression.
 | `gaussian_mixed.jl` | `gaussian_mixed_julia.json` | Fits to the same rows from [MixedModels.jl](https://juliastats.org/MixedModels.jl/stable/). |
 | `count_mixed.jl` and `count_mixed.R` | `count_mixed.json` | Two [Poisson mixed models](#poisson-mixed-models) from MixedModels.jl and `glmmTMB`. |
 
-The data in the first three files are synthetic, and each script makes its own. The C# tests repeat the same numbers or
+The data in `linear_models.json`, `mixed_models.json` and `robust_errors.json` are synthetic, and each script makes its
+own. `mixed_models.R` also reads two NIST datasets from `gaussian_mixed.json`. The C# tests repeat the same numbers or
 formulas, except that those of `robust_errors.json` read the data from the file. lme4, lmerTest, pbkrtest and sandwich
 use the GPL. The scripts run them, and this directory holds none of their code or data.
 
@@ -61,6 +63,7 @@ The check allows for rounding, which differs between processors and between line
 | Coefficients and standard errors in `real_data.json` | 5e-13 standard errors |
 | Deviance and log likelihood in `real_data.json` | 5e-13 of the value |
 | Everything else in `real_data.json` | None |
+| `mixed_models_julia.json` | [Limits for both programs](#small-sample-tests-of-mixed-models) |
 | Binary mixed models on individual trials | [Limits for both programs](#precision-and-approximation-error) |
 | Gaussian mixed models on NIST data | [Limits for both programs](#gaussian-mixed-models) |
 | Poisson mixed models on published counts | [Limits for both programs](#poisson-mixed-models) |
@@ -257,6 +260,56 @@ the differences between the two programs before comparing the library with eithe
 | Log likelihood for the other fits | 7.2e-13 | 1e-10 |
 | Group variances and standard errors for the crossed fit | 1.4e-6 | 2e-5 |
 | Remaining coefficients, standard errors, variances and first fitted values | 1.8e-8 | 1e-7 |
+
+## Small-sample tests of mixed models
+
+With few groups, the usual standard errors of a mixed model can be too small. The Kenward-Roger method adjusts them, the
+degrees of freedom and the scale of joint F tests. The Satterthwaite method adjusts only the degrees of freedom. In R,
+`pbkrtest` and `lmerTest` make these tests from a fit by `lme4`. MixedModelsSmallSample.jl makes them from a fit by
+MixedModels.jl, and shares no code with the R packages. The fits are less independent than the tests, because Douglas
+Bates is an author of both `lme4` and MixedModels.jl.
+
+| Model | Data | Why it is here |
+| --- | --- | --- |
+| Correlated slopes | Synthetic scores from 16 schools of unequal size | The adjustment changes the standard errors |
+| Uncorrelated slopes | The same scores | The same, with two variances and no covariance. The Satterthwaite tests use maximum likelihood |
+| Crossed readers | 96 scores by five readers across the schools | Two kinds of group, three coefficients, and a joint test of two of their combinations |
+| Mass calibration | [NIST](#gaussian-mixed-models) | Real data with groups of unequal size. The one standard error rises by 1% |
+| Resistivity | [NIST](#gaussian-mixed-models) | Balanced data, for which the method must leave the standard errors as they were |
+
+Set up R and Julia as described above. Then run these commands from this directory:
+
+```shell
+Rscript mixed_models.R --check
+julia --startup-file=no --project=. mixed_models.jl --check
+```
+
+To regenerate the files, run both without `--check`, in that order. Julia compares its results with those from R before
+it writes. The .NET tests repeat that comparison before they compare the library with each program.
+
+- **Offset.** MixedModels.jl has no offset term, so the script subtracts the offset from the response.
+- **Information.** Both methods need the uncertainty of the estimated variances. It can come from the expected curvature
+  of the likelihood or from the curvature at the data. The library and the R packages use the first for Kenward-Roger
+  and the second for Satterthwaite. The Julia package uses the second for both unless told otherwise, so the script
+  passes `ExpectedFIM()` for Kenward-Roger. On these models that choice moves some degrees of freedom by up to 10%.
+- **Joint tests.** The package's own `small_sample_ftest` divides by the unadjusted covariance, as its documentation
+  says. `pbkrtest` and the library divide by the adjusted one, as Kenward and Roger (1997) do. The two statistics differ
+  by up to 3.3% here. The script therefore calculates the statistic itself, from the adjusted covariance, degrees of
+  freedom and scaling that the package gives.
+
+**Tolerances.** Each limit is a fraction of the reference value. We set the limits from the differences between the two
+programs before the first comparison with the library, which may differ by ten times as much. R also records p-values.
+Their limit for the library is an absolute 2e-6.
+
+| Results | Largest relative difference between programs, rounded up | Limit |
+| --- | --- | --- |
+| Satterthwaite degrees of freedom of the joint test for resistivity | 3.8e-5 | 1e-4 |
+| Variance of the intercept for resistivity | 9.5e-7 | 5e-6 |
+| Everything else | 5.7e-8 | 2e-7 |
+
+The resistivity data are balanced, so an analysis of variance gives the exact values behind the first two rows. The
+degrees of freedom are 5.9733703. R is off by a relative 4.0e-5, because `lmerTest` estimates second derivatives
+numerically, and Julia by 2.7e-6. The variance is 1.6942140. R is off by 8e-8 and Julia by 1.0e-6.
 
 ## Poisson mixed models
 

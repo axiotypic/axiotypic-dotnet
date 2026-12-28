@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.Optimization;
 
 namespace Axiotypic.Learning;

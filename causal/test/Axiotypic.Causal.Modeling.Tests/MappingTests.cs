@@ -169,7 +169,7 @@ public sealed class MappingTests
         Assert.True(question.CheckOutcome(spec, original).Passed);
         Assert.Empty(question.AdjustFor().CheckOutcome(spec).Formula!.Variables);
 
-        Variable[] set = [x, x];
+        DagVariable[] set = [x, x];
         var declaration = question.AdjustFor(set);
         set[0] = t;
         var mismatch = declaration.CheckOutcome(spec);

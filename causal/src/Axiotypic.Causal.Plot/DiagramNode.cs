@@ -8,7 +8,7 @@ namespace Axiotypic.Causal.Plot;
 /// <summary>A labeled variable on the page.</summary>
 public sealed class DiagramNode
 {
-    internal DiagramNode(Variable variable, string label, PointD center, SizeD size, DiagramView view)
+    internal DiagramNode(DagVariable variable, string label, PointD center, SizeD size, DiagramView view)
     {
         Variable = variable;
         Label = label;
@@ -20,7 +20,7 @@ public sealed class DiagramNode
     }
 
     /// <summary>Gets the original declaration.</summary>
-    public Variable Variable { get; }
+    public DagVariable Variable { get; }
 
     /// <summary>Gets the text shown inside the outline.</summary>
     public string Label { get; }

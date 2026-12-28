@@ -8,7 +8,7 @@ namespace Axiotypic.Learning;
 public static partial class Validation
 {
     // These have optional parameters and low priorities for the same reasons as the overloads for a classifier.
-#pragma warning disable RS0026 // The types of the plan and the documents tell a call from the other overloads.
+#pragma warning disable RS0026, RS0027 // The types of the plan and the documents tell a call from the other overloads.
 
     /// <summary>Fits and tests a plan on each fold of a split of documents, and scores it with root mean squared
     /// error.</summary>
@@ -114,7 +114,7 @@ public static partial class Validation
         where TModel : ISparseRegressionModel
         => new(EvaluateSelection(plans, documents, targets, outerSplit, innerSplit,
             new Scoring(scores, classifier: false), options, cancellationToken));
-#pragma warning restore RS0026
+#pragma warning restore RS0026, RS0027
 
     private static PlanSelection<FittedTextPipeline<TModel>> SelectBest<TModel>(
         IReadOnlyList<TextRegressionPipeline<TModel>> plans, IReadOnlyList<string> documents, double[] targets,
