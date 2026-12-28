@@ -14,5 +14,5 @@ public abstract class Feature
     /// <summary>Gets the required name and element type.</summary>
     public ColumnRef Source { get; }
 
-    internal abstract FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder);
+    internal abstract FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder, int[]? sourceRows);
 }

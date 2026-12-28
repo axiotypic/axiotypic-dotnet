@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -22,8 +23,9 @@ public sealed class RowSplit
         RowCount = rowCount;
         Training = Copy(trainingRows, nameof(trainingRows));
         Test = Copy(testRows, nameof(testRows));
-        TrainingRows = Array.AsReadOnly(Training);
-        TestRows = Array.AsReadOnly(Test);
+        // A read-only wrapper exposes its array through ICollection.SyncRoot. The sides must stay disjoint.
+        TrainingRows = ImmutableCollectionsMarshal.AsImmutableArray(Training);
+        TestRows = ImmutableCollectionsMarshal.AsImmutableArray(Test);
 
         int[] Copy(IReadOnlyList<int> rows, string parameter)
         {
@@ -70,8 +72,8 @@ public sealed class RowSplit
             }
         }
 
-        TrainingRows = Array.AsReadOnly(Training);
-        TestRows = Array.AsReadOnly(Test);
+        TrainingRows = ImmutableCollectionsMarshal.AsImmutableArray(Training);
+        TestRows = ImmutableCollectionsMarshal.AsImmutableArray(Test);
     }
 
     internal int[] Training { get; }

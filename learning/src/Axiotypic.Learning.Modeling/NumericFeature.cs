@@ -20,10 +20,10 @@ public sealed class NumericFeature : Feature
         ? throw new InvalidOperationException($"Column '{Source.Name}' already requests standardization.")
         : new((ColumnRef<double>)Source, standardize: true);
 
-    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder)
+    internal override FittedFeature Fit(FrameColumnIndex frame, DesignMatrixBuilder builder, int[]? sourceRows)
     {
         var column = (ColumnRef<double>)Source;
-        var values = Read(frame, column);
+        var values = Read(frame, column, sourceRows);
         var buffer = new double[values.Length];
         var count = 0;
         foreach (var value in values)
@@ -59,14 +59,14 @@ public sealed class NumericFeature : Feature
                 throw new OverflowException($"Cannot represent the training scale for '{column.Name}'.", error);
             }
 
-            scaler.TransformColumn(buffer, column.Name);
+            scaler.TransformColumn(buffer, column.Name, sourceRows);
         }
 
         builder.PreparedContinuous(Source.Name, buffer);
         return new FittedNumericFeature(column, mean, scaler);
     }
 
-    internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column)
+    internal static ReadOnlySpan<double> Read(FrameColumnIndex frame, ColumnRef<double> column, int[]? sourceRows)
     {
         var series = frame.Typed(column);
         if (series.IsCategorical)
@@ -79,7 +79,7 @@ public sealed class NumericFeature : Feature
         {
             if (double.IsInfinity(values[row]))
             {
-                throw new ArgumentException($"Infinite value in '{column.Name}' at row {row}.", nameof(frame));
+                throw new ArgumentException($"Infinite value in '{column.Name}' at row {sourceRows?[row] ?? row}.", nameof(frame));
             }
         }
 
