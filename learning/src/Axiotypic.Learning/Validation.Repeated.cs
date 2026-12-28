@@ -26,7 +26,7 @@ public static partial class Validation
             RequireWeightedFit, classifier: false, cancellationToken);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         return RunRepeated(scoring, targets, split, options,
-            FoldFitOf(plan, features, cancellationToken, bindRows: true, fitWeights: scoring.FitWeights),
+            FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights),
             cancellationToken);
     }
 

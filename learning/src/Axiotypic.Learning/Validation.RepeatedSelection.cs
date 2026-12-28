@@ -124,7 +124,7 @@ public static partial class Validation
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return new(scoring, targets, null,
             Array.ConvertAll(candidates, plan => FoldFitOf(plan, features, cancellationToken,
-                bindRows: true, fitWeights: scoring.FitWeights)),
+                fitWeights: scoring.FitWeights)),
             (i, run) => FitPlan(candidates[i], features, targets, scoring.FitWeights?.ToArray(), run, cancellationToken),
             cancellationToken);
     }

@@ -116,11 +116,11 @@ public static partial class Validation
             fit, keepModels, cancellationToken);
 
     private static FoldFit<TModel> FoldFitOf<TModel>(IRegressor<TModel> plan, Tensor<double> features,
-        CancellationToken cancellationToken, bool bindRows = false, double[]? fitWeights = null)
+        CancellationToken cancellationToken, double[]? fitWeights = null)
         where TModel : IRegressionModel
         => (_, trainRows, trainTargets, testRows, fitOptions, measurements) =>
         {
-            var local = bindRows && plan is IRowSubsetRegressor<TModel> subset
+            var local = plan is IRowSubsetRegressor<TModel> subset
                 ? subset.ForRows((int)features.Lengths[0], trainRows) : plan;
             var training = SelectRows(features, trainRows, cancellationToken);
             var weights = fitWeights is null ? null : RowWeights.Select(fitWeights, trainRows);

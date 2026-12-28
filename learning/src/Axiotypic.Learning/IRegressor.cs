@@ -18,7 +18,7 @@ public interface IRegressor<out TModel> where TModel : IRegressionModel
         CancellationToken cancellationToken = default);
 }
 
-// A plan may carry a holdout with one label per original row. A nested fit needs only its own labels.
+// A plan may carry a holdout with one label per original row. A fit in validation needs only the labels of its own rows.
 internal interface IRowSubsetRegressor<out TModel> where TModel : IRegressionModel
 {
     IRegressor<TModel> ForRows(int sourceCount, int[] rows);

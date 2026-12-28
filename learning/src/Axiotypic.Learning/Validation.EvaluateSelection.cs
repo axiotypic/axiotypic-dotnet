@@ -53,7 +53,7 @@ public static partial class Validation
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets,
             Array.TrueForAll(candidates, plan => plan.AcceptsMissingFeatures));
         return Evaluate(candidates, targets, outerSplit, innerSplit, scoring, options,
-            plan => FoldFitOf(plan, features, cancellationToken, bindRows: true, fitWeights: scoring.FitWeights),
+            plan => FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights),
             cancellationToken);
     }
 

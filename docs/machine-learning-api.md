@@ -450,9 +450,6 @@ If a split becomes impossible, the run fails. It never drops a group or substitu
 pass `Splits.FromAssignments(result.Outer.FoldAssignments)` to `CrossValidate`. Each entry in `Selections` gives the
 test indices, seed, winning plan index and inner scores for one outer fold. Different folds can choose different plans.
 By default the result keeps no models. Run `SelectBest` on all development rows to choose and fit a model for use.
-If early stopping uses group labels, class labels or fixed assignments, repeat the final search by hand. For each
-fit, build the stopping holdout from that fit's training rows. Both `EvaluateSelection` and the
-[repeated selection methods](#compare-plans-on-repeated-splits) map those rows for you.
 
 ### Divide the rows
 
