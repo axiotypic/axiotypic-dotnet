@@ -71,6 +71,38 @@ public sealed class SparseMatrixTests
     }
 
     [Fact]
+    public void DenseInputRepeatsTheStoredEntriesOfAStridedRow()
+    {
+        double[] data = [-0.0, 9, -3, 9, 0, 9, double.NaN];
+        var matrix = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(data, [3, 4], [0, 2]));
+        Assert.Equal([0, 2, 4, 6], matrix.RowOffsets);
+        Assert.Equal([1, 3, 1, 3, 1, 3], matrix.ColumnIndices);
+        Assert.Equal([-3.0, double.NaN, -3, double.NaN, -3, double.NaN], matrix.Values);
+
+        var empty = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>([0, -0.0], [3, 2], [0, 1]));
+        Assert.Equal([0, 0, 0, 0], empty.RowOffsets);
+        Assert.Equal(0, empty.StoredCount);
+
+        var full = SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>([7], [2, 3], [0, 0]));
+        Assert.Equal([0, 3, 6], full.RowOffsets);
+        Assert.Equal([0, 1, 2, 0, 1, 2], full.ColumnIndices);
+        Assert.Equal([7.0, 7, 7, 7, 7, 7], full.Values);
+    }
+
+    [Fact]
+    public void RefusesTooManyBroadcastEntriesBeforeAllocatingRowOffsets()
+    {
+        Assert.SkipUnless(nint.Size == 8, "A 32-bit process cannot describe a tensor this large.");
+
+        // One stored scalar expands to 2^31 entries. The offsets alone would take 4 MiB.
+        double[] one = [1];
+        var before = AllocationCounter.Start();
+        Assert.Throws<NumericsArgumentException>("matrix", () =>
+            SparseMatrix.FromDense(new ReadOnlyTensorSpan<double>(one, [1 << 20, 2048], [0, 0])));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);
+    }
+
+    [Fact]
     public void DenseInputWithNoRowsOrNoColumnsKeepsItsShape()
     {
         // No array can hold a row this long, but there is no row to read.

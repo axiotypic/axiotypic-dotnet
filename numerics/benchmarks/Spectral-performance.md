@@ -16,7 +16,8 @@ matrix uses independent draws in the lower triangle mirrored into the upper tria
 On the 128 by 32 design, a full QR fit took 115 µs and allocated 70,336 bytes. The minimum-norm fit took 352 µs and
 allocated 44,616 bytes. For a new response, computing just the coefficients from the existing SVD took 7.1 µs and had
 no measured managed allocations. Forming the pseudoinverse separately took 75 µs before applying it to any response. It
-rents its workspace, so the 32 by 128 result was its only allocation.
+rents its workspace, so the 32 by 128 result was its only allocation. When a row ends with an incomplete vector,
+the scalar calculation reuses a buffer with one weight per retained singular value.
 
 For a symmetric matrix of order 32, computing eigenvalues took 144 µs and computing eigenpairs took 159 µs with Jacobi
 rotations. The values-only path used about half the managed memory. Treat small timing differences cautiously given the

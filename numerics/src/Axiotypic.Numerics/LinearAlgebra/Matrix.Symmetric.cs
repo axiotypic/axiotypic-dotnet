@@ -13,6 +13,8 @@ public static partial class Matrix
     /// or XXᵀ of its rows when <paramref name="transpose"/> is true.
     /// </summary>
     /// <remarks>The square destination must be disjoint from the input. Each pair is computed once and mirrored.</remarks>
+    /// <exception cref="NumericsArgumentException">The shapes do not agree, a dimension exceeds
+    /// <see cref="int.MaxValue"/>, or an output overlaps an input or another output.</exception>
     public static void Gram<T>(in ReadOnlyTensorSpan<T> matrix, in TensorSpan<T> destination, bool transpose = false)
         where T : struct, IFloatingPointIeee754<T> =>
         SymmetricRankK(matrix, destination, T.One, T.Zero, transpose: transpose);
@@ -27,12 +29,15 @@ public static partial class Matrix
     /// from X. A zero multiplier skips reading the corresponding entries. A product
     /// with zero inner dimension contributes zero.
     /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triangle"/> is not a defined triangle.</exception>
+    /// <exception cref="NumericsArgumentException">The shapes do not agree, a dimension exceeds
+    /// <see cref="int.MaxValue"/>, or an output overlaps an input or another output.</exception>
     public static void SymmetricRankK<T>(in ReadOnlyTensorSpan<T> matrix, in TensorSpan<T> destination,
         T alpha, T beta, Triangle triangle = Triangle.Lower, bool transpose = false)
         where T : struct, IFloatingPointIeee754<T>
     {
-        ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)triangle, (uint)Triangle.Upper, nameof(triangle));
-        var (rows, columns) = TensorViews.Dimensions(matrix);
+        DenseMatrix.CheckTriangle(triangle);
+        var (rows, columns) = Dimensions(matrix);
         var (order, length) = transpose ? (rows, columns) : (columns, rows);
         MatrixOutput.Validate(destination, order, order);
         MatrixOutput.Disjoint(matrix, destination);
@@ -59,12 +64,13 @@ public static partial class Matrix
         {
             // Adjacent rows or columns can be read directly, even on padded views. Take a few of them at a time as the
             // right factor, so that they stay in cache.
-            for (var first = 0; first < order; first += PanelWidth)
+            for (int first = 0, end; first < order; first = end)
             {
+                end = PanelEnd(first, order);
                 for (var i = first; i < order; i++)
                 {
                     var left = ReadVector(matrix, dimension, i, []);
-                    var last = Math.Min(i, first + PanelWidth - 1);
+                    var last = Math.Min(i, end - 1);
                     for (var j = first; j <= last; j++)
                     {
                         var right = ReadVector(matrix, dimension, j, []);
@@ -106,9 +112,9 @@ public static partial class Matrix
     }
 
     // Accumulate the products over blocks of each vector's entries, first copied to adjacent storage, and over
-    // a few vectors at a time so that they stay in cache. The unselected triangle of C is never read, so it holds
-    // the partial sums off the diagonal. That limits the workspace to BlockLength + 1 entries for each row of C:
-    // about a million entries up to order 1,024, and no more than C itself beyond that.
+    // a few vectors at a time so that they stay in cache. Store off-diagonal partial sums in the unselected triangle
+    // of C because its old values are unused. This limits the workspace to BlockLength + 1 entries per row of C,
+    // about a million entries up to order 1,024 and no more than C itself beyond that.
     private static void PackedGram<T>(in ReadOnlyTensorSpan<T> matrix, in TensorSpan<T> destination,
         int order, int length, int dimension, T alpha, T beta, Triangle triangle)
         where T : struct, IFloatingPointIeee754<T>
@@ -126,12 +132,13 @@ public static partial class Matrix
                 CopyVector(block, dimension, i, buffer.Slice(i * width, end - start));
             }
 
-            for (var first = 0; first < order; first += PanelWidth)
+            for (int first = 0, panelEnd; first < order; first = panelEnd)
             {
+                panelEnd = PanelEnd(first, order);
                 for (var i = first; i < order; i++)
                 {
                     var left = buffer.Slice(i * width, end - start);
-                    var last = Math.Min(i, first + PanelWidth - 1);
+                    var last = Math.Min(i, panelEnd - 1);
                     for (var j = first; j <= last; j++)
                     {
                         var sum = PinnedPrimitives.Dot<T>(left, buffer.Slice(j * width, end - start));

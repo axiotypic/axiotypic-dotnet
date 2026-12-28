@@ -10,12 +10,8 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 
 #pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
 
-/// <summary>
-/// <b>[Experimental]</b> A read-only matrix of numbers.
-/// </summary>
-/// <remarks>This is an <b>experimental</b> exploration of a matrix type implemented over
-/// <see cref="ReadOnlyMemory2D{T}"/> and utilizing <see cref="TensorPrimitives"/>.
-/// </remarks>
+/// <summary><b>[Experimental]</b> A read-only matrix view over <see cref="ReadOnlyMemory2D{T}"/>.</summary>
+/// <remarks>Changes through other views of the same storage remain visible.</remarks>
 public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatrix<T>>
     where T : struct, INumber<T>
 {
@@ -24,20 +20,13 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
     /// <summary>An empty matrix.</summary>
     public static readonly ReadOnlyNumericMatrix<T> Empty;
 
-    /// <summary>Creates a read-only matrix of the given dimensions backed by a fresh zero-initialized <c>T[rows*columns]</c>.</summary>
+    /// <inheritdoc cref="NumericMatrix{T}(int, int)"/>
     public ReadOnlyNumericMatrix(int rows, int columns)
-        : this(CreateMemory(rows, columns))
+        : this(NumericMatrix<T>.CreateMemory(rows, columns))
     {
     }
 
-    private static ReadOnlyMemory2D<T> CreateMemory(int rows, int columns)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(rows);
-        ArgumentOutOfRangeException.ThrowIfNegative(columns);
-        return new ReadOnlyMemory2D<T>(new T[checked(rows * columns)], rows, columns);
-    }
-
-    /// <summary>Wraps a 2-D array as a read-only matrix; no copy is made.</summary>
+    /// <summary>Shares the storage of a two-dimensional array.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="data"/> is <see langword="null"/>.</exception>
     public ReadOnlyNumericMatrix(T[,] data)
         : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data))))
@@ -52,7 +41,7 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
     /// <exception cref="ArgumentOutOfRangeException">A dimension is negative.</exception>
     /// <exception cref="ArgumentException"><paramref name="data"/> has too few elements.</exception>
     public ReadOnlyNumericMatrix(T[] data, int rows, int columns)
-        : this(new Memory2D<T>(data ?? throw new ArgumentNullException(nameof(data)), rows, columns))
+        : this(NumericMatrix<T>.Wrap(data, rows, columns))
     {
     }
 
@@ -124,8 +113,10 @@ public readonly struct ReadOnlyNumericMatrix<T> : IEquatable<ReadOnlyNumericMatr
     }
 
     /// <summary>Adds <paramref name="other"/> to this matrix and returns a new matrix containing the result.</summary>
+    /// <exception cref="ArgumentException">The matrices have different dimensions.</exception>
     public NumericMatrix<T> Add(NumericMatrix<T> other)
     {
+        GuardMatrix.EnsureSameDimensions(Span, other.Span, nameof(other));
         var destination = new NumericMatrix<T>(RowCount, ColumnCount);
         Matrix.Add(this, other, destination);
         return destination;
