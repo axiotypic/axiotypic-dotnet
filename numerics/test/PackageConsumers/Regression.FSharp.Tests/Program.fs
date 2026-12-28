@@ -73,6 +73,13 @@ observations.Add y
 Formula.Gaussian("y").On(Formula.Intercept + Formula.Continuous<float>("x"), Link.Identity).Bind(observations)
 |> check "frame formula"
 
+let printed = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow().ToString()
+
+if not (printed.Contains "3 rows, 1 residual degrees of freedom.") then
+    failwith ("printed fit: the notes have no number of rows in:\n" + printed)
+
+Console.WriteLine printed
+
 // F# matches the cases of a C# union through its Value.
 let aliased =
     DesignMatrixBuilder().Intercept().Continuous(x).Continuous("copy", ReadOnlySpan<float>([| -1.; 0.; 1. |])).Build()

@@ -20,7 +20,8 @@ or `FitPoisson` for iteration controls. An indexed contrast returns a `MarginalE
 and interval. Its degrees of freedom are absent for a normal reference. `WaldTestResult` has denominator degrees
 of freedom only for an F reference.
 
-For varying intercepts or slopes, see [mixed-effects models](#fit-a-mixed-effects-model).
+To see the estimates, [print the fit](#print-a-fit). For varying intercepts or slopes, see [mixed-effects
+models](#fit-a-mixed-effects-model).
 
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
@@ -72,6 +73,64 @@ var throughZero = GeneralizedLinearModel.FitGaussian(Gaussian(y3).On(x3)).GetFit
 
 The second line must pass through zero at x = 0, so its slope is different. See [how to translate a formula from R or
 Patsy](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md#specify-a-gaussian-model-with-a-formula).
+
+## Print a fit
+
+`Console.WriteLine(fit)` writes the coefficients with their standard errors, tests and 95% intervals:
+
+```csharp
+var ages = Series.Create([-3d, -1, 0, 2, 5, 1, -2, 4, 3, -4], name: "age");
+var scores = Series.Create([-2d, 1, 3, 6, 14, 2, -4, 9, 11, -9], name: "score");
+var line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + ages)).GetFitOrThrow();
+Console.WriteLine(line);
+```
+
+```fsharp
+let line = GeneralizedLinearModel.FitGaussian(Gaussian(scores).On(Intercept + Effect ages)).GetFitOrThrow()
+Console.WriteLine line
+```
+
+```text
+Coefficients of a Gaussian fit, on the scale of the response
+
+Term       Estimate  Std. error  Statistic  df    p-value     Lower    Upper
+---------  --------  ----------  ---------  --  ---------  --------  -------
+Intercept    1.9697    0.634876    3.10249   8  0.0146105  0.505671  3.43372
+age         2.26061    0.217761    10.3812   8   < 0.0001   1.75845  2.76276
+
+10 rows, 8 residual degrees of freedom.
+Lower and Upper are the limits of a 95% confidence interval.
+Tests use a t distribution with 8 degrees of freedom (df).
+Standard errors: usual, which assume independent rows and the variance of the model.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+- **Other errors.** Print the result of [`WithErrors`](#choose-standard-errors) for the same table with other standard
+  errors. The notes name the method.
+- **Mixed-effects fits.** A second table has the standard deviations between groups. A Gaussian fit shows its
+  [Satterthwaite tests](#small-sample-inference). The first print prepares them, which can take time for a large fit. A
+  fit of counts has only estimates and standard errors, because the library has no tests for it. A warning says if the
+  fit is singular.
+- **Missing columns.** A column that has no value in any row is left out, and a note or a warning says why. For example,
+  the tests of a logistic or Poisson fit have no degrees of freedom. A fit that refuses its tests shows its estimates and
+  the reason.
+- **Fits from a file.** A [loaded fit](#save-and-load-a-fit) prints the same text. `WithErrors` needs the training rows,
+  so fit the model again to use it.
+- **A narrow terminal.** To fit the table to the terminal, write it with `ConsoleContentWriter` from
+  [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
+  Long terms wrap. If that is not enough, it leaves out columns from the middle and says how many.
+
+Each type has `ToContent`, so any writer of that package can write it. To change the digits or the culture, pass options:
+
+```csharp
+using Axiotypic.Content;
+
+var text = TextContentWriter.Render(line, new ContentOptions { MaxDigits = 4 });
+```
+
+```fsharp
+let text = TextContentWriter.Render(line, ContentOptions(MaxDigits = 4))
+```
 
 ## Predict on new rows
 

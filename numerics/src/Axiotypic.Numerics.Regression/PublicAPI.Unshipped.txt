@@ -1,4 +1,10 @@
 #nullable enable
+Axiotypic.Numerics.Regression.MixedModelFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.Regression.RegressionFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.Regression.RobustInference.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Numerics.Regression.MixedModelFit.ToString() -> string!
+override Axiotypic.Numerics.Regression.RobustInference.ToString() -> string!
+override sealed Axiotypic.Numerics.Regression.RegressionFit.ToString() -> string!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedFitOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.MixedModelFit!>!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic, int quadratureOrder = 25) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.RegressionFit!>

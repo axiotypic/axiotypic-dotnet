@@ -86,6 +86,9 @@ public abstract class ErrorMethod
     /// <inheritdoc/>
     public override string ToString() => Name;
 
+    /// <summary>Gets what the method allows and assumes, to follow the words "standard errors, which".</summary>
+    internal abstract string Assumptions { get; }
+
     /// <summary>Gets the number of training rows that the method describes, or null if it describes none.</summary>
     internal virtual int? RowCount => null;
 
@@ -101,6 +104,8 @@ public abstract class ErrorMethod
     {
         // sandwich warns from this leverage. Beyond it, half the digits of 1 - h are lost to rounding.
         private const double LargestLeverage = 1 - 1.4901161193847656e-8;
+
+        internal override string Assumptions => "allow each row a variance of its own and assume independent rows";
 
         internal override ErrorParts GetParts(FitScores scores)
         {
@@ -161,6 +166,8 @@ public abstract class ErrorMethod
 
             _count = positions.Count;
         }
+
+        internal override string Assumptions => "allow any dependence within a group of rows and assume independent groups";
 
         internal override int? RowCount => _groups.Length;
 

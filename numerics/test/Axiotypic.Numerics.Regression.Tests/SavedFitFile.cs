@@ -56,7 +56,7 @@ internal static class SavedFitFile
     }
 
     // Reads the content back with a plain JSON parser.
-    public static string Content(byte[] bytes)
+    public static string ReadContent(byte[] bytes)
     {
         var header = (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
         using var layout = JsonDocument.Parse(bytes.AsMemory(8, header));
