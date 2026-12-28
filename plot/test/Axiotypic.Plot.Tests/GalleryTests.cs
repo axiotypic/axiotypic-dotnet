@@ -40,6 +40,19 @@ public class GalleryTests
     }
 
     [Fact]
+    public void NonlinearAxes()
+    {
+        var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
+        var panel = Panel.Create(limits)
+            .WithX(Axis.Log10().WithTitle("Dose (mg)"))
+            .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+        var figure = Figure.Single(panel);
+
+        Compare("nonlinear", figure, Gallery.nonlinear());
+        Assert.Contains("Dose (mg) (log10) from 1 to 100. Count (square root) from 0 to 9.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void FittedLine()
     {
         int[] x = [0, 1, 10];

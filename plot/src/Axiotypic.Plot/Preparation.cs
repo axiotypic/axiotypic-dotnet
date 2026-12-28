@@ -102,10 +102,10 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         var bars = data.Kind == MarkKind.Bars;
         var horizontal = _x.Bind(layer.Key!, data.X, runs, bars);
         // Bar heights are distances from zero. A category index cannot supply a height.
-        var vertical = bars ? _y.BindLinear(layer.Key!, data.Y, runs) : _y.Bind(layer.Key!, data.Y, runs);
+        var vertical = bars ? _y.BindNumeric(layer.Key!, data.Y, runs) : _y.Bind(layer.Key!, data.Y, runs);
         if (bars && !runs.IsEmpty)
         {
-            _y.Include(ExactNumber.FromInteger(0));
+            _y.IncludeBaseline(layer.Key!);
         }
 
         return new(
@@ -122,6 +122,8 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         where T : notnull
     {
         ImmutableArray<RowRun> runs = [new(0, x.Values.Length)];
+        _x.CheckFit(layer.Key!);
+        _y.CheckFit(layer.Key!);
         _x.Add(layer.Key!, x, runs);
         var fit = data.Fit;
         var y = ImmutableArray<double>.Empty;
@@ -200,7 +202,14 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
 internal sealed partial class ScalePreparation(
     string name, Axis? axis, string panel, ImmutableArray<PlotDiagnostic>.Builder faults)
 {
-    private const string NumbersOnly = "A linear axis takes only number types, such as Int32, Double and Decimal.";
+    private string AxisKind => _kind switch
+    {
+        ScaleKind.Log10 => "base-10 logarithmic",
+        ScaleKind.SquareRoot => "square-root",
+        _ => "linear",
+    };
+
+    private string NumbersOnly => $"A {AxisKind} axis takes only number types, such as Int32, Double and Decimal.";
 
     private PreparedDomain? _limits;
     private ExactNumber? _smallest;
@@ -230,7 +239,36 @@ internal sealed partial class ScalePreparation(
         }
         else
         {
+            CheckValue(limits.Start);
             _limits = limits;
+        }
+    }
+
+    public void CheckFit(string layer)
+    {
+        if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch,
+                $"A fitted line needs linear axes. Sample the fit before drawing it on a {AxisKind} axis.", layer);
+        }
+    }
+
+    public void IncludeBaseline(string layer)
+    {
+        if (_kind == ScaleKind.Log10)
+        {
+            Report(PlotDiagnosticCode.InvalidData, "A logarithmic axis cannot show a zero baseline.", layer);
+        }
+
+        Include(ExactNumber.FromInteger(0));
+    }
+
+    public void CheckValue(ExactNumber value, string? layer = null, int? row = null)
+    {
+        if ((_kind == ScaleKind.Log10 && value.Sign <= 0) || (_kind == ScaleKind.SquareRoot && value.Sign < 0))
+        {
+            var requirement = _kind == ScaleKind.Log10 ? "positive" : "nonnegative";
+            Report(PlotDiagnosticCode.InvalidData, $"A {AxisKind} axis needs {requirement} values and limits.", layer, row);
         }
     }
 
@@ -238,7 +276,7 @@ internal sealed partial class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
-        RequireLinear(layer, column.Name);
+        RequireNumeric(layer, column.Name);
         var reader = NumberReader.Find<T>();
         if (reader is null || column.Categories is not null)
         {
@@ -251,7 +289,7 @@ internal sealed partial class ScalePreparation(
             return;
         }
 
-        // Compare in the caller's type, which is exact and fast. Only the two limits need a fraction.
+        // Compare in the caller's type, which is exact and fast. Linear axes only need fractions for the two limits.
         var hasValue = false;
         T smallest = default!, largest = default!;
         foreach (var run in runs)
@@ -265,10 +303,15 @@ internal sealed partial class ScalePreparation(
                         PlotDiagnosticCode.InvalidData,
                         string.Create(
                             CultureInfo.InvariantCulture,
-                            $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel. A linear axis needs finite values."),
+                            $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel. A {AxisKind} axis needs finite values."),
                         layer,
                         row);
                     continue;
+                }
+
+                if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+                {
+                    CheckValue(reader.ToExact(value), layer, row);
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;
@@ -327,6 +370,17 @@ internal sealed partial class ScalePreparation(
         }
 
         // One value has no width to scale by. Put it in the middle of limits that suit its size.
+        if (_kind == ScaleKind.Log10)
+        {
+            var ten = ExactNumber.FromInteger(10);
+            return new(smallest / ten, largest * ten);
+        }
+
+        if (_kind == ScaleKind.SquareRoot)
+        {
+            return new(ExactNumber.FromInteger(0), largest.IsZero ? ExactNumber.FromInteger(1) : largest * ExactNumber.FromInteger(4));
+        }
+
         var step = _hasOnlyIntegers || smallest.IsZero ? ExactNumber.FromInteger(1) : smallest.TenthOfMagnitude();
         return new(smallest - step, smallest + step);
     }
@@ -334,9 +388,9 @@ internal sealed partial class ScalePreparation(
     private void ReportType(string layer, Type type, bool hasCategories)
     {
         var limits = axis?.Domain is { } domain ? $" with {Describe(domain.ValueType)} limits" : "";
-        var kind = axis is null ? "is not set, so it is linear" : $"is linear{limits}";
+        var kind = axis is null ? "is not set, so it is linear" : $"is {AxisKind}{limits}";
         var advice = hasCategories
-            ? "A category is not an amount, so a linear axis cannot place it."
+            ? $"A category is not an amount, so a {AxisKind} axis cannot place it."
             : NumbersOnly;
         Report(
             PlotDiagnosticCode.AxisTypeMismatch,

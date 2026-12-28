@@ -99,6 +99,8 @@ internal static class TableEmitter
         var kind = scale.Kind switch
         {
             ScaleKind.Linear => "linear",
+            ScaleKind.Log10 => "log10",
+            ScaleKind.SquareRoot => "square root",
             ScaleKind.Category => "category",
             ScaleKind.Ordinal => "ordinal",
             _ => throw new NotSupportedException($"{scale.Kind}"),

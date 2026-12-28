@@ -64,7 +64,7 @@ internal sealed partial class PanelPreparation
         _y.Add(layer.Key!, counts, runs);
         if (!runs.IsEmpty)
         {
-            _y.Include(ExactNumber.FromInteger(0));
+            _y.IncludeBaseline(layer.Key!);
         }
 
         var table = new PreparedTable([new PreparedColumn<T>("category", Column.Share(keys)), new PreparedColumn<int>("count", counts)])
@@ -87,8 +87,8 @@ internal sealed partial class PanelPreparation
         var edges = data.Bins.Limits;
         var groups = Groups(edges.Length - 1);
         var included = 0;
-        _x.RequireLinear(layer.Key!, data.Values.Name);
-        _y.RequireLinear(layer.Key!);
+        _x.RequireNumeric(layer.Key!, data.Values.Name);
+        _y.RequireNumeric(layer.Key!);
 
         if (NumberReader.Find<T>() is not { } reader || data.Values.Categories is not null)
         {
@@ -135,9 +135,10 @@ internal sealed partial class PanelPreparation
         var density = ImmutableArray.CreateBuilder<ExactNumber>(groups.Length);
         if (included > 0)
         {
+            _x.CheckValue(edges[0], layer.Key!);
             _x.Include(edges[0]);
             _x.Include(edges[^1]);
-            _y.Include(ExactNumber.FromInteger(0));
+            _y.IncludeBaseline(layer.Key!);
             for (var i = 0; i < groups.Length; i++)
             {
                 var count = ExactNumber.FromInteger(groups[i].Count);

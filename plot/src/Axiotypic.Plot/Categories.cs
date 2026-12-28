@@ -54,8 +54,8 @@ internal sealed class Categories<T>
 
 internal sealed partial class ScalePreparation
 {
-    private bool _linear;
-    private ScaleKind _kind = axis?.Categorical == true ? ScaleKind.Category : ScaleKind.Linear;
+    private bool _numeric;
+    private ScaleKind _kind = axis?.Kind ?? ScaleKind.Linear;
     private object? _keys;
     private Func<object?, bool>? _matchesKeys;
     private ImmutableArray<string> _categories = [];
@@ -65,14 +65,14 @@ internal sealed partial class ScalePreparation
     {
         if (!bars && axis?.Categorical != true && !(axis is null && column.Categories is not null))
         {
-            return BindLinear(layer, column, runs);
+            return BindNumeric(layer, column, runs);
         }
 
         var (indices, _) = Categorize(layer, column, runs, bars ? CategoryUse.Bars : CategoryUse.Positions);
         return new PreparedColumn<int>(name, Column.Copy(indices));
     }
 
-    public PreparedColumn BindLinear<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    public PreparedColumn BindNumeric<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
         Add(layer, column, runs);
@@ -84,7 +84,7 @@ internal sealed partial class ScalePreparation
         where T : notnull
     {
         AddName(column.Name);
-        if (_linear || axis?.Categorical == false)
+        if (_numeric || axis?.Categorical == false)
         {
             ReportType(layer, typeof(T), true);
         }
@@ -168,13 +168,13 @@ internal sealed partial class ScalePreparation
         return (indices, keys);
     }
 
-    public void RequireLinear(string layer, string? columnName = null)
+    public void RequireNumeric(string layer, string? columnName = null)
     {
         AddName(columnName);
-        _linear = true;
-        if (_kind != ScaleKind.Linear)
+        _numeric = true;
+        if (_kind is ScaleKind.Category or ScaleKind.Ordinal)
         {
-            Report(PlotDiagnosticCode.AxisTypeMismatch, "A numeric layer needs a linear axis.", layer);
+            Report(PlotDiagnosticCode.AxisTypeMismatch, "A numeric layer needs a numeric axis.", layer);
         }
     }
 
