@@ -78,7 +78,7 @@ public sealed class FeaturePlan
         response = default;
         if (target is not null)
         {
-            response = index.Values(target);
+            response = index.Values(target, parameterName);
             for (var row = 0; row < response.Length; row++)
             {
                 if (!double.IsFinite(response[row]))

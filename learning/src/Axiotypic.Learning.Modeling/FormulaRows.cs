@@ -16,12 +16,14 @@ internal sealed class FormulaRows
     internal FormulaRows(DesignSchema schema, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows)
     {
         _schema = schema;
-        ReferenceCount = Count(reference, nameof(reference));
-        QueryCount = Count(rows, nameof(rows));
+        var background = Index(reference, nameof(reference));
+        var queries = Index(rows, nameof(rows));
+        ReferenceCount = background.RowCount;
+        QueryCount = queries.RowCount;
         _columns = new Column[schema.Inputs.Count];
         for (var i = 0; i < _columns.Length; i++)
         {
-            _columns[i] = BindColumn(schema.Inputs[i], reference, rows);
+            _columns[i] = BindColumn(schema.Inputs[i], background, queries);
             BytesPerRow += _columns[i].Size;
         }
     }
@@ -53,29 +55,19 @@ internal sealed class FormulaRows
         return design;
     }
 
-    private static int Count(IReadOnlyDataFrame frame, string parameter)
+    private static FrameColumnIndex Index(IReadOnlyDataFrame frame, string parameter)
     {
-        if (frame.Count == 0 || frame[0].Length == 0)
-        {
-            throw new ArgumentException("Supply a nonempty data frame.", parameter);
-        }
-
-        return frame[0].Length;
+        var index = new FrameColumnIndex(frame);
+        return index.RowCount > 0 ? index : throw new ArgumentException("Supply a nonempty data frame.", parameter);
     }
 
     // Dispatch once per input. Keeping the original types preserves distinct keys such as adjacent large integers.
-    private static Column BindColumn(DesignInput input, IReadOnlyDataFrame reference, IReadOnlyDataFrame rows)
+    private static Column BindColumn(DesignInput input, FrameColumnIndex reference, FrameColumnIndex rows)
     {
         Column Bind<T>() where T : IEquatable<T>
         {
-            var background = reference.RequireUniqueSeries<T>(input.Name);
-            var queries = rows.RequireUniqueSeries<T>(input.Name);
-            if (background.Length != reference[0].Length || queries.Length != rows[0].Length)
-            {
-                throw new ArgumentException($"Invalid row count for '{input.Name}'.");
-            }
-
-            return new TypedColumn<T>(input.Name, background, queries);
+            var column = Col.Named<T>(input.Name);
+            return new TypedColumn<T>(input.Name, reference.Typed(column, nameof(reference)), rows.Typed(column, nameof(rows)));
         }
 
         return Series.GetDataType(input.ItemType) switch

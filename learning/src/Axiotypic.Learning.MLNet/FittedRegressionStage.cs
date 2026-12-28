@@ -12,7 +12,7 @@ namespace Axiotypic.Learning.MLNet;
 public sealed class FittedRegressionStage(IRegressionModel model, string features = "Features") : ITransformer
 {
     /// <summary>The fitted model. Save it with its own format.</summary>
-    public IRegressionModel Model { get; } = model;
+    public IRegressionModel Model { get; } = model ?? throw new ArgumentNullException(nameof(model));
 
     /// <inheritdoc/>
     public bool IsRowToRowMapper => true;
