@@ -324,7 +324,7 @@ repository. The first step below must reproduce these results from committed cod
 | The same two figures as `<img>` | Both correct. This plan does not need the prefix for names in [task 5.6](bayesian-exploration-plan.md#stage-5-what-plot-and-drawing-must-add) |
 | A script inside an SVG image, in Chromium | Ran when inline. Did not run inside `<img>` |
 | Part of an HTML page with no stylesheet | Numbers lost their right alignment, so a part must carry that style itself |
-| The C# and F# examples on this page | They compile. A stand-in took the place of the new `ResultWriter<T>` |
+| The C# and F# examples on this page | They compile. Stand-ins took the place of the new `ResultWriter<T>`, the graph and, in F#, the frame and figure |
 | `fsi.AddPrinter` with a function on `IContentSource` | F# Interactive then shows the content of each value that has one, and leaves lists alone |
 
 The trial has gaps. It used registered formatters rather than changes to the types. It did not test wrapping, consoles
