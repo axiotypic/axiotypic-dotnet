@@ -138,6 +138,66 @@ public sealed class TableReductionTests
             () => LogLinearSpec.Create(table, requested, fixedBy, maxColumns: -1));
     }
 
+    [Fact]
+    public void C15RemovingResponseInteractionsPreservesAllFixedProfiles()
+    {
+        var r = TableAxis.Create<int>("R", [0, 1]);
+        var s = TableAxis.Create<int>("S", [0, 1]);
+        var o = TableAxis.Create<int>("O", [0, 1, 2]);
+        var a = TableAxis.Create<int>("A", [0, 1, 2, 3, 4, 5]);
+        var table = CountTable.Create([r, s, o, a], Enumerable.Repeat(1L, 72).ToArray());
+        var terms = GeneratorSet.Maximal(Generator.Of(r, s, o), Generator.Of(o, a));
+        var full = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, s, r));
+        var pairs = full.Reduce(Generator.Of(o, s, r));
+        var reduced = pairs.Reduce(Generator.Of(o, s)).Reduce(Generator.Of(o, r));
+
+        // The 24 fixed profiles remain. Each removed interaction costs two outcome contrasts.
+        Assert.Equal(42, full.Compile().Columns.Count);
+        Assert.Equal(40, pairs.Compile().Columns.Count);
+        Assert.Equal(36, reduced.Compile(CodingOptions.Sum).Columns.Count);
+        Assert.Same(full.Sample, reduced.Sample);
+        Assert.Equal(24, reduced.Terms.Where(t => t.IsProtected).Sum(t => t.ColumnCount));
+        Assert.Throws<ArgumentException>("term", () => reduced.Reduce(Generator.Of(r, s, a)));
+    }
+
+    [Fact]
+    public void OverlappingGeneratorsCanReachEitherSideOfTheDefaultTermLimit()
+    {
+        var axes = Axes(13, [1]);
+        var table = CountTable.Create(axes, [1]);
+        var all = axes[..12];
+        var faces = all.Select(a => Generator.Of(all.Where(b => a != b).ToArray())).ToArray();
+        var below = LogLinearSpec.Create(table, GeneratorSet.Maximal(faces), SamplingPlan.Poisson);
+        Assert.Equal(4095, below.Terms.Count);
+        var full = GeneratorSet.Maximal(Generator.Of(all));
+        var exact = LogLinearSpec.Create(table, full, SamplingPlan.FixedBy(all[..11]));
+        Assert.Equal(4096, exact.Terms.Count);
+        Assert.Equal(2048, exact.Terms.Count(t => t.IsProtected));
+
+        // The additional conditioning axis contributes only its main effect.
+        var error = Assert.Throws<ArgumentOutOfRangeException>("maxTerms", () =>
+            LogLinearSpec.Create(table, full, SamplingPlan.FixedBy(axes[12])));
+        Assert.Contains("4097", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLastMainEffectCanExceedTheDefaultColumnLimitByOne()
+    {
+        var a = TableAxis.Create("a", Enumerable.Range(0, 1023).ToArray());
+        var b = TableAxis.Create<int>("b", [0, 1]);
+        var c = TableAxis.Create<int>("c", [0, 1]);
+        var table = CountTable.Create([a, b, c], new long[4092]);
+        var main = Generator.Of(a);
+        var two = GeneratorSet.Maximal(main, Generator.Of(b));
+        var three = GeneratorSet.Maximal(main, Generator.Of(b), Generator.Of(c));
+        var one = GeneratorSet.Maximal(main);
+        Assert.Equal(1023, LogLinearSpec.Create(table, one, SamplingPlan.Poisson).CandidateColumnCount);
+        Assert.Equal(1024, LogLinearSpec.Create(table, two, SamplingPlan.Poisson).CandidateColumnCount);
+        var error = Assert.Throws<ArgumentOutOfRangeException>("maxColumns", () =>
+            LogLinearSpec.Create(table, three, SamplingPlan.Poisson));
+        Assert.Contains("1025", error.Message, StringComparison.Ordinal);
+    }
+
     private static TableAxis[] Axes(int count, int[] levels) =>
         Enumerable.Range(0, count).Select(i => TableAxis.Create($"x{i}", levels)).ToArray();
 }

@@ -803,14 +803,16 @@ Terms follow increasing interaction order, then table position. The required int
 conditioning margin have `IsProtected` set. `Reduce` removes one unprotected maximal term and retains its proper
 subsets. Remove higher interactions first. The original specification remains available for comparison.
 
-`Compile()` uses the first level as the treatment reference. Use `CodingOptions.Sum` to give the last level
+`Compile()` uses the first level as the treatment reference. `CodingOptions.With` looks up the reference key
+immediately and keeps its position in the level order. Use `CodingOptions.Sum` to give the last level
 a value of −1 in each contrast. A column recipe lists one positive level per axis of its term. Multiply those
 contrasts in term order, with the last contrast varying fastest across columns. `EvaluateCell` uses the full
 cell order. `GetColumn` returns one vector in active row order for use with `DesignMatrixBuilder.Continuous`.
 A singleton axis contributes no contrast. Compilation keeps all candidate columns, including aliases.
 
-Pass a finite `Offset` to `LogLinearSpec.Create` in full table order. The design selects counts and offsets with
-`RowToCell`. For an input frame row `r`, use `design.CellToRow[table.SourceRowMap[r]]` to find its active row.
+If you supply an `Offset` to `LogLinearSpec.Create`, give one finite value for every cell of the input table,
+including excluded cells. The design selects counts and offsets with `RowToCell`. For an input frame row `r`,
+use `design.CellToRow[table.SourceRowMap[r]]` to find its active row.
 A result of −1 means an excluded cell or an empty fixed profile. Inspect the support and sample to tell them apart.
 
 The default budgets of 4,096 distinct terms and 1,024 columns include the intercept and protected terms.
