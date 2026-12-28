@@ -2271,6 +2271,20 @@ Each result gives the `Estimate`, its `MonteCarloStandardError` (MCSE) and its o
 For example, `spread.Estimate` describes posterior variation in the water probability. Its MCSE estimates how
 much that **standard deviation** would vary across separate runs. The summary table still gives MCSE for the mean.
 
+For a quantity selected from `fit.Quantities`, the same methods use its element index automatically. The
+[Precision sample][precision-sample] checks each number against a tolerance in its own units. A probability can
+meet its tolerance while an interval endpoint from the same fit needs a longer run.
+
+```csharp
+var selected = fit.Quantities.Single(q => q.Name == "p");
+var enough = selected.QuantilePrecision(0.95).MeetsTolerance(0.01);
+```
+
+```fsharp
+let selected = fit.Quantities |> Seq.find (fun q -> q.Name = "p")
+let enough = selected.QuantilePrecision(0.95).MeetsTolerance 0.01
+```
+
 | Statistic | Values used to estimate ESS | How to read the error |
 | --- | --- | --- |
 | Probability | One for each draw satisfying the predicate, zero otherwise | Standard deviation of the indicators divided by the square root of their ESS |
@@ -2293,6 +2307,7 @@ the square root of the number of fits only for their average. A product of two p
 calculation.
 
 [precision-globe]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Globe/README.md
+[precision-sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Precision/README.md
 [precision-check]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Inspect one quantity

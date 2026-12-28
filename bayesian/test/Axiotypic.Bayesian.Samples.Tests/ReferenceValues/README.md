@@ -4,6 +4,18 @@
 [F#](../../../samples/QuickStart/QuickStart.fsx) samples and compares what they print with `quickstart.json`. The .NET
 build and tests only read the file, so they do not need NetMC. All the data are made up.
 
+## Precision
+
+The prior and the three measurements each contribute precision 1. The posterior mean is (0 + 0.5 + 1 + 1.5) / 4
+and the posterior standard deviation is 1 / √4. The normal upper tail at 0.5 is 0.3085375387. The median is 0.75
+and the 95th percentile is 0.75 + 0.5 × 1.644853627 = 1.5724268135. The chance of exceeding 5 is the normal tail
+at 8.5, less than 1e-16.
+
+For seed 720, allow errors of 0.07 for the first probability, 0.09 for the median, 0.12 for the upper quantile
+and 0.05 for the standard deviation. These are smoke checks on 4,000 correlated draws. The
+[fixed-chain tests](../../Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision) check the
+errors themselves and the repeat study checks their scale.
+
 ## CustomDistribution
 
 The [sensor sample](../../../samples/CustomDistribution/README.md) uses twelve synthetic temperature errors.

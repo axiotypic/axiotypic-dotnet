@@ -85,13 +85,13 @@ public static partial class ChainDiagnostics
                 transformed[indices[i]] = sorted[i] <= lower ? 1 : 0;
             }
 
-            var left = Calculate(matrix, true, rankEstimate: true).EffectiveSampleSize;
+            var left = Calculate(matrix, true, Truncation.Posterior).EffectiveSampleSize;
             for (var i = 0; i < sorted.Length; i++)
             {
                 transformed[indices[i]] = sorted[i] >= upper ? 1 : 0;
             }
 
-            tailSize = Math.Min(left, Calculate(matrix, true, rankEstimate: true).EffectiveSampleSize);
+            tailSize = Math.Min(left, Calculate(matrix, true, Truncation.Posterior).EffectiveSampleSize);
         }
 
         if (!rHat && !bulk)
@@ -118,7 +118,7 @@ public static partial class ChainDiagnostics
 
         var known = (knownScores ?? new double[length]).AsSpan(0, length);
         NormalScores(sorted.AsSpan(0, length), indices, transformed, known);
-        var scores = Calculate(matrix, bulk, rankEstimate: true);
+        var scores = Calculate(matrix, bulk, Truncation.Posterior);
         var maximum = double.NaN;
         if (rHat)
         {

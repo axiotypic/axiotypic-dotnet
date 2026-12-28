@@ -39,5 +39,10 @@ if __name__ == "__main__":
     correlated = rng.normal(size=(4, 129))
     for i in range(1, correlated.shape[1]):
         correlated[:, i] += 0.65 * correlated[:, i - 1]
-    write("precision.json", [reference(independent), reference(correlated)],
+    # Exactly five draws in each nominal tail. The permutation gives both indicators ESS above 50.
+    boundary = (7 * np.arange(50) % 50).reshape(2, 25) / 50
+    # Six hits per chain followed by nine misses. Positive lag pairs reach the end of the seven-draw halves.
+    odd = (37 * np.arange(180) % 181).reshape(12, 15) / 400
+    odd[:, :6] += 0.55
+    write("precision.json", [reference(x) for x in (independent, correlated, boundary, odd)],
           arvizStats=version("arviz-stats"), numpy=version("numpy"), scipy=version("scipy"))
