@@ -517,6 +517,54 @@ public sealed class ObservedDistributionTests
             raw[4] - (4 * mean * raw[3]) + (6 * mean * mean * raw[2]) - (3 * Math.Pow(mean, 4)));
     }
 
+    // A constant shape needs no derivative, so its density skips one. The other derivatives must not change.
+    [Theory]
+    [InlineData("StudentT", false)]
+    [InlineData("StudentT", true)]
+    [InlineData("HalfStudentT", true)]
+    [InlineData("Gamma", false)]
+    [InlineData("Gamma", true)]
+    public void AConstantShapeGivesTheDerivativesOfAParameterWithItsValue(string name, bool prior)
+    {
+        foreach (var shape in new[] { 1, 2.5, 40 })
+        {
+            foreach (var x in new[] { -3, 0.2, 2.6 })
+            {
+                double[] point = prior ? [0.3, -0.4, x] : [0.3, -0.4];
+                var constant = new double[point.Length];
+                var parameter = new double[point.Length + 1];
+                Declare(null).Evaluate(point, constant);
+                Declare(shape).Evaluate([shape, .. point], parameter);
+                Assert.Equal(constant, parameter[1..]);
+                Assert.True(double.IsFinite(parameter[0]));
+
+                CompiledModel Declare(double? free)
+                {
+                    var model = new Model();
+                    DistributionInput input = free is null ? shape : model.Parameter("shape", new Normal(0, 1));
+                    var location = model.Parameter("location", new Normal(0, 1));
+                    var scale = model.Parameter("scale", new HalfNormal(1));
+                    RealDistribution distribution = name switch
+                    {
+                        "StudentT" => new StudentT(input, location, scale),
+                        "HalfStudentT" => new HalfStudentT(input, scale),
+                        _ => new Gamma(input, scale),
+                    };
+                    if (prior)
+                    {
+                        model.Parameter("x", distribution);
+                    }
+                    else
+                    {
+                        model.Observe("y", distribution, [0.001, 0.4, 2, 90]);
+                    }
+
+                    return model.Compile();
+                }
+            }
+        }
+    }
+
     // One value from the published methods, without the code under test.
     private static double Draw(string name, double input, IRandomSource rng)
     {

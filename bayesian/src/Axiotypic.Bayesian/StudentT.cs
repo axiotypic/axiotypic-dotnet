@@ -87,6 +87,9 @@ internal static class StudentTKernels
         var locations = node.Right.Right!.Left!.Length;
         var scales = degrees + locations;
         var peak = 0.0;
+        var peakSlope = 0.0;
+        // Constant degrees of freedom have a slot for a derivative too, but nothing reads it.
+        var degreesVary = !derivatives.IsEmpty && node.Right.Left.Operation != Operation.Constant;
         for (var i = 0; i < x.Length; i++)
         {
             var j = degrees == 1 ? 0 : i;
@@ -117,11 +120,10 @@ internal static class StudentTKernels
 
             var ratio = t / Math.Sqrt(v);
             var square = ratio * ratio;
-            var logScale = Math.Log(s);
             double tail, share, complement;
             if (log && !double.IsNormal(distance))
             {
-                var power = (2 * (x[i] - logScale)) - Math.Log(v);
+                var power = (2 * (x[i] - Math.Log(s))) - Math.Log(v);
                 var small = Math.Exp(-Math.Abs(power));
                 tail = Math.Max(power, 0) + GammaFunctions.LogOnePlus(small);
                 share = (power < 0 ? small : 1) / (1 + small);
@@ -130,15 +132,15 @@ internal static class StudentTKernels
             else if (double.IsInfinity(square))
             {
                 var logDistance = log ? x[i] : Math.Log(Math.Abs(distance)) + (overflow ? Math.Log(2) : 0);
-                tail = (2 * (logDistance - logScale)) - Math.Log(v);
+                tail = (2 * (logDistance - Math.Log(s))) - Math.Log(v);
                 share = 1;
                 complement = 0;
             }
             else
             {
-                tail = GammaFunctions.LogOnePlus(square);
                 share = square / (1 + square);
                 complement = 1 / (1 + square);
+                tail = upstream.IsEmpty || (degreesVary && share >= 0.5) ? GammaFunctions.LogOnePlus(square) : 0;
             }
 
             if (upstream.IsEmpty)
@@ -149,7 +151,7 @@ internal static class StudentTKernels
                     peak = v < 1e-300 ? (0.5 * Math.Log(v)) - Math.Log(2) : Math.Log(new StudentTFunction(v).Peak);
                 }
 
-                output[i] = peak - logScale - (0.5 * (v + 1) * tail) + (log ? x[i] + Math.Log(2) : 0);
+                output[i] = peak - Math.Log(s) - (0.5 * (v + 1) * tail) + (log ? x[i] + Math.Log(2) : 0);
                 continue;
             }
 
@@ -167,10 +169,18 @@ internal static class StudentTKernels
             {
                 derivatives[k] += upstream[i] * (log ? 0 : slope);
                 derivatives[l] += upstream[i] * (scaleScore / s);
-                // The derivative of log(peak) is (ψ((ν+1)/2) - ψ(ν/2) - 1/ν) / 2.
-                // Keep both small differences when ν is large.
-                var peakSlope = 0.5 * (GammaFunctions.DigammaErrorDifference(0.5 * v, 0.5)
-                    - GammaFunctions.Deviance(1 / v, 1 + (1 / v)));
+            }
+
+            if (degreesVary)
+            {
+                if (i == 0 || degrees != 1)
+                {
+                    // The derivative of log(peak) is (ψ((ν+1)/2) - ψ(ν/2) - 1/ν) / 2.
+                    // Keep both small differences when ν is large.
+                    peakSlope = 0.5 * (GammaFunctions.DigammaErrorDifference(0.5 * v, 0.5)
+                        - GammaFunctions.Deviance(1 / v, 1 + (1 / v)));
+                }
+
                 var difference = share < 0.5 ? -GammaFunctions.Deviance(-share, 1 - share) : share - tail;
                 derivatives[j] += upstream[i] * (peakSlope + (0.5 * (difference + (share / v))));
             }
