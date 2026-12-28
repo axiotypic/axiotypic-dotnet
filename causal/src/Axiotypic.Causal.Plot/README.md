@@ -163,6 +163,9 @@ path even when a view hides one of its arrows.
 
 ## Plot the estimates
 
+[Run the Effects sample](../../samples/Effects/README.md) in C# or F# to write the estimates as SVG files
+with and without the causal graph.
+
 Use the same 200 students and `comparison` as in the [Bayesian example](../Axiotypic.Causal.Bayesian/README.md).
 Fit the [regression](../Axiotypic.Causal.Regression/README.md) to that comparison too. Once both fits succeed,
 pass their summaries to `Effects` in the order you want them to appear.
@@ -225,3 +228,8 @@ Use `effects.Summary` for a text version. To draw the two pictures on another su
 `effects.Compose(diagram, plotSize, style)`. The size applies to the figure alone. The diagram keeps its own
 size on the left. The [F# test program](../../test/Axiotypic.Causal.Plot.Tests/Effects.fsx) runs both fits
 and writes both SVGs to a stream.
+
+For a [Gaussian outcome](../Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores), pass
+`result.Summary` from `FitGaussian` to `CausalPlot.Effects`. The panels show the two means and their difference
+in outcome units, such as exam points. The vertical range follows the means. Use the same units for all
+estimates in one plot. Combining mean rows and probability rows raises an argument error.

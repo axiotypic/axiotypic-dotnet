@@ -6,6 +6,21 @@ namespace Axiotypic.Causal.Modeling;
 public sealed class EffectRowTests
 {
     [Theory]
+    [InlineData(EffectMeasure.ControlMean)]
+    [InlineData(EffectMeasure.TreatedMean)]
+    [InlineData(EffectMeasure.MeanDifference)]
+    public void OutcomeUnitsAllowAnyFiniteValue(EffectMeasure measure)
+    {
+        Assert.Equal(-32.5, Row(-32.5).Value);
+        Assert.Equal(180, Row(180).Value);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Row(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Row(double.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Row(double.NegativeInfinity));
+
+        EffectRow Row(double value) => new(measure, value, "A", "B", "Training rows");
+    }
+
+    [Theory]
     [InlineData(EffectInterval.Confidence)]
     [InlineData(EffectInterval.Credible)]
     public void AnIntervalKeepsItsMeaningAndItsUnroundedLimits(EffectInterval kind)

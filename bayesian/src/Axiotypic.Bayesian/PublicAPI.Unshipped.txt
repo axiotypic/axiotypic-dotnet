@@ -357,6 +357,7 @@ Axiotypic.Bayesian.ValidationUnit
 Axiotypic.Bayesian.ValidationUnit.Elpd.get -> double?
 Axiotypic.Bayesian.ValidationUnit.Fold.get -> int
 Axiotypic.Bayesian.ValidationUnit.NormalLogDensity(double mean, double standardDeviation, double groupStandardDeviation) -> double
+Axiotypic.Bayesian.ValidationUnit.NormalLogDensity(System.ReadOnlySpan<double> means, double standardDeviation, double groupStandardDeviation) -> double
 Axiotypic.Bayesian.ValidationUnit.Observations.get -> System.Collections.Generic.IReadOnlyList<double>!
 Axiotypic.Bayesian.ValidationUnit.Rows.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Bayesian.ValidationUnit.Unit.get -> int
