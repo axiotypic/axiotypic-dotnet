@@ -133,8 +133,12 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
     public override void WriteValue(Utf8JsonWriter writer, ProfileValue value) =>
         SavedJson.WriteFiniteNumber(writer, Name, ValueOf(value) + 0.0);
 
-    public override ProfileValue ReadValue(SavedField field) => TryConvert(field.FiniteNumber()) is { } value
-        ? new ProfileValue<T>(value) : throw field.Invalid("a number that the type of the input can hold exactly");
+    public override ProfileValue ReadValue(SavedField field)
+    {
+        var number = field.FiniteNumber();
+        return TryConvert(number) is { } value && !LosesDigits(field.Value.GetRawText(), number)
+            ? new ProfileValue<T>(value) : throw field.Invalid("a number that the type of the input can hold exactly");
+    }
 
     public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) =>
         ReadOnlySeries.Create([((ProfileValue<T>)first).Value, ((ProfileValue<T>)second).Value], Name);
@@ -180,6 +184,21 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
     {
         var learned = (ContinuousInput<T>)input;
         return (learned.Center, learned.Divisor);
+    }
+
+    // Reading a number as a double rounds it, which can change a whole number or a decimal. The text must therefore be the
+    // exact number or the shortest text of the double, which is what a plan writes. For 2^60 that is 1.152921504606847E+18.
+    // A decimal holds every whole number that a saved type can.
+    private static bool LosesDigits(string text, double number)
+    {
+        if (s_hasFractions && typeof(T) != typeof(decimal))
+        {
+            return false;
+        }
+
+        var shortest = decimal.Parse(number.ToString("R", CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture);
+        return !decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var stated) ||
+            (stated != shortest && (s_hasFractions || stated != (decimal)(Int128)number));
     }
 
     // Converts without a change to the value, or returns null.

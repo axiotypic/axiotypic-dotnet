@@ -1235,7 +1235,8 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
-  so `0.1` fits and a number with 20 digits does not.
+  so `0.1` fits and a number with 20 digits does not. A plan writes the shortest text of the `float64`, which is
+  `1.152921504606847E+18` for 2⁶⁰. The reader also takes the exact whole number, and refuses any other.
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
