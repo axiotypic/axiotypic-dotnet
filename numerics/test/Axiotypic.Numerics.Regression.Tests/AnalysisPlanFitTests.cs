@@ -4,6 +4,7 @@
 using System.Numerics;
 using Axiotypic.Modeling;
 using Axiotypic.Modeling.Plans;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.Regression;
 

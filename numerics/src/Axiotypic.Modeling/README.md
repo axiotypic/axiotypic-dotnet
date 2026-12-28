@@ -387,6 +387,8 @@ A plan can also name its methods. A `MethodSpec` holds the settings as data, so 
 method that draws random numbers also states how many streams it needs. The seed in each request then gives those streams.
 
 ```csharp
+using Axiotypic.Numerics.RandomNumbers;
+
 plan = plan
     .WithMethod(MethodSpec.Create("wald", "wald-logit", 1, "B-A-at-12")
         .WithSettings(MethodValues.Empty.With("level", 0.95).With("maxIterations", 50).With("tolerance", 1e-9)))

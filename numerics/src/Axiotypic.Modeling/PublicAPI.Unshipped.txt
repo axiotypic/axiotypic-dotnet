@@ -158,17 +158,17 @@ Axiotypic.Modeling.Plans.MethodOutcome.Effects.get -> System.Collections.Generic
 Axiotypic.Modeling.Plans.MethodOutcome.MethodId.get -> string!
 Axiotypic.Modeling.Plans.MethodOutcome.Reason.get -> string?
 Axiotypic.Modeling.Plans.MethodOutcome.Status.get -> Axiotypic.Modeling.Plans.MethodStatus
-Axiotypic.Modeling.Plans.MethodOutcome.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Modeling.Plans.MethodOutcome.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?
 Axiotypic.Modeling.Plans.MethodSpec
 Axiotypic.Modeling.Plans.MethodSpec.EstimandIds.get -> System.Collections.Generic.IReadOnlyList<string!>!
-Axiotypic.Modeling.Plans.MethodSpec.FindStreams(ulong seed) -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Modeling.Plans.MethodSpec.FindStreams(ulong seed) -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?
 Axiotypic.Modeling.Plans.MethodSpec.Id.get -> string!
 Axiotypic.Modeling.Plans.MethodSpec.IsRandomized.get -> bool
 Axiotypic.Modeling.Plans.MethodSpec.Kind.get -> string!
 Axiotypic.Modeling.Plans.MethodSpec.Settings.get -> Axiotypic.Modeling.Plans.MethodValues!
 Axiotypic.Modeling.Plans.MethodSpec.Version.get -> int
 Axiotypic.Modeling.Plans.MethodSpec.WithSettings(Axiotypic.Modeling.Plans.MethodValues! settings) -> Axiotypic.Modeling.Plans.MethodSpec!
-Axiotypic.Modeling.Plans.MethodSpec.WithStreams(Axiotypic.Numerics.RandomStreamOperation operation, long count) -> Axiotypic.Modeling.Plans.MethodSpec!
+Axiotypic.Modeling.Plans.MethodSpec.WithStreams(Axiotypic.Numerics.RandomNumbers.RandomStreamOperation operation, long count) -> Axiotypic.Modeling.Plans.MethodSpec!
 Axiotypic.Modeling.Plans.MethodSpec.WithUnknownStreams() -> Axiotypic.Modeling.Plans.MethodSpec!
 Axiotypic.Modeling.Plans.MethodStatus
 Axiotypic.Modeling.Plans.MethodStatus.Blocked = 3 -> Axiotypic.Modeling.Plans.MethodStatus
@@ -198,7 +198,7 @@ Axiotypic.Modeling.Plans.ParentRun.PlanChange.get -> Axiotypic.Modeling.Plans.Pl
 Axiotypic.Modeling.Plans.ParentRun.Revision.get -> string!
 Axiotypic.Modeling.Plans.ParentRun.RowFingerprint.get -> string!
 Axiotypic.Modeling.Plans.ParentRun.Seed.get -> ulong
-Axiotypic.Modeling.Plans.ParentRun.Streams.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.PhiloxStreamRange!>!
+Axiotypic.Modeling.Plans.ParentRun.Streams.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!>!
 Axiotypic.Modeling.Plans.ParentRun.StudyId.get -> string!
 Axiotypic.Modeling.Plans.PlanChange
 Axiotypic.Modeling.Plans.PlanChange.Kind.get -> Axiotypic.Modeling.Plans.PlanChangeKind

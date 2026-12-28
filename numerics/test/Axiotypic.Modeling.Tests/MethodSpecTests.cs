@@ -3,7 +3,7 @@
 
 using System.Globalization;
 using Axiotypic.Modeling.Plans;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Modeling.ReplicationStudy;
 
 namespace Axiotypic.Modeling;

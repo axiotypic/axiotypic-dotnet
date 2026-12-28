@@ -3,7 +3,7 @@
 
 using System.Buffers;
 using System.Text.Json;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 
 namespace Axiotypic.Modeling.Plans;

@@ -3,7 +3,7 @@
 
 using System.Xml.Linq;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Plot;
 
 namespace Axiotypic.Bayesian.Plot;

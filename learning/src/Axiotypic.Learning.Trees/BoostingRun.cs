@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Learning.Trees;
 

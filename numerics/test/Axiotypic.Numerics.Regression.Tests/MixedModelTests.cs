@@ -3,6 +3,7 @@
 
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 using static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel;
 

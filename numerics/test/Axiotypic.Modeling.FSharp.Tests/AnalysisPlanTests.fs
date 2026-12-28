@@ -10,6 +10,7 @@ open System.IO
 open Axiotypic.Modeling
 open Axiotypic.Modeling.Plans
 open Axiotypic.Numerics
+open Axiotypic.Numerics.RandomNumbers
 open Xunit
 
 [<Literal>]

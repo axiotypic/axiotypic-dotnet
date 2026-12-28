@@ -10,7 +10,7 @@ open System.Diagnostics
 open System.IO
 open System.Numerics.Tensors
 open Axiotypic.Learning
-open Axiotypic.Numerics
+open Axiotypic.Numerics.LinearAlgebra
 open Xunit
 
 [<Literal>]

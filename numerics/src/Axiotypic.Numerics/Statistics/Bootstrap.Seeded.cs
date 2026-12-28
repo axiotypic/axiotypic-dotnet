@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Runtime.CompilerServices;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Numerics.Statistics;
 

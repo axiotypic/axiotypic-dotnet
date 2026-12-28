@@ -368,8 +368,8 @@ restricted fields and distinguishes planned analyses, exploratory changes and in
 [calibration]: ../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs
 [sbc]: numerical-validation.md#1-simulation-based-calibration
 [tutoring]: causal-modeling.md#check-the-calculation-with-existing-libraries
-[streams]: ../numerics/src/Axiotypic.Numerics/PhiloxStreamRange.cs
-[registry]: ../numerics/src/Axiotypic.Numerics/RandomStreamOperation.cs
+[streams]: ../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreamRange.cs
+[registry]: ../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs
 [groups]: ../bayesian/src/Axiotypic.Bayesian/README.md#which-group-does-the-rate-describe
 [owners]: statistical-replication.md#3-public-api-and-package-boundaries
 [files]: saved-files.md#the-fields-of-an-analysis-plan

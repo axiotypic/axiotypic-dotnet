@@ -6,6 +6,7 @@ using System.Text;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 

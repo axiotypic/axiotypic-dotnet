@@ -6,8 +6,8 @@
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 
 // Reproduce the guide's warning rates for the three checks that depend on the quantity.
 // A stationary Gaussian process has no NUTS trajectories or energies.

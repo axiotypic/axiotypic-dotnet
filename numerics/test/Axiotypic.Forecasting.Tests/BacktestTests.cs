@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Forecasting;
 

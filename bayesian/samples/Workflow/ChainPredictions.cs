@@ -7,7 +7,7 @@ using System.Globalization;
 using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Plot;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
