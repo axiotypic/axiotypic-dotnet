@@ -108,6 +108,63 @@ At 64 pairs, four workers took about 45% of the time and allocated about 45% mor
 Each worker reuses a batch buffer. Allocations count all managed memory allocated over the call, including new
 random streams and scheduling costs. They do not measure peak memory.
 
+## Compare SHAP methods
+
+[ShapComparison](Axiotypic.Learning.Benchmarks/ShapComparison.cs) fits one logistic regression per width with
+a penalty of 1. The 16 training rows are also the reference. Each column is a separate input. Philox with seed 42
+generates the inputs and one new query. A row has label 1 if the first two columns sum to more than 1, otherwise 0.
+Each call explains the same query on the specified scale. Sampling uses seed 42 and one worker.
+
+Run this command from the repository root six times. Each invocation measures repeated calls in a new process.
+
+```sh
+dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- --shap
+```
+
+The runs on 28 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
+They used the Release JIT defaults with `DOTNET_PROCESSOR_COUNT=4`. Each process checks the prediction sum to
+within 1e-12, then doubles the warmup batch until it takes at least 100 ms. For each case it reports the median
+of nine more batches at that size, divided by the call count. The table gives the median across processes and
+the range of their times. Builds and tests shared the machine. Use the score counts to compare prediction work.
+The times varied too much to infer speed differences between methods with overlapping ranges.
+
+| Inputs | Scale | Method | Rows scored | Array bytes | Allocated bytes | Median (µs) | Range (µs) |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 8 | Log odds | Exact | 4,081 | 3,436 | 26,496 | 566.56 | 276.57 to 2365.18 |
+| 8 | Log odds | Linear | 17 | 620 | 1,296 | 9.63 | 1.37 to 17.32 |
+| 8 | Probability | Exact | 4,081 | 3,436 | 26,496 | 351.31 | 176.24 to 2354.73 |
+| 8 | Probability | 8 pairs | 1,809 | 2,004 | 13,920 | 354.37 | 300.98 to 785.06 |
+| 8 | Probability | 64 pairs | 14,353 | 2,004 | 90,528 | 2214.75 | 386.32 to 3039.12 |
+| 64 | Log odds | Linear | 17 | 3,980 | 5,552 | 112.72 | 61.82 to 199.23 |
+| 64 | Probability | 8 pairs | 16,145 | 14,996 | 558,250 | 3693.33 | 919.20 to 10460.92 |
+| 64 | Probability | 64 pairs | 129,041 | 14,996 | 4,348,032 | 77107.00 | 7333.70 to 114006.27 |
+
+Array bytes give the peak budget for working arrays and the result. Before timing, the program finds the smallest
+`ShapLimits.MaxBytes` that allows each call. This excludes object headers, caller data and storage inside the model.
+For example, at 64 inputs both sampled calls use 13,448 bytes of working space and 1,548 bytes for the result.
+The result holds column indices and offsets, the prediction, contributions and standard errors. Allocated bytes
+count all managed allocations on the calling thread during a call, including short-lived objects in the predictor.
+Increasing the pair count can raise that total while the same working arrays serve every pair.
+
+### Accuracy on the same query
+
+At eight inputs, linear and enumerated contributions differed by at most 1.388e-17 on the log odds scale.
+The table compares sampled probability contributions with enumeration. It gives the largest absolute difference
+and largest estimated standard error across inputs. They can belong to different inputs. At 64 inputs,
+enumeration would need `2^64` subsets, so only the estimates are available.
+
+| Inputs | Pairs | Largest absolute difference | Largest standard error |
+| ---: | ---: | ---: | ---: |
+| 8 | 8 | 1.628e-4 | 1.922e-4 |
+| 8 | 64 | 1.183e-4 | 6.503e-5 |
+| 64 | 8 | Unavailable | 7.711e-4 |
+| 64 | 64 | Unavailable | 2.331e-4 |
+
+At eight inputs, 64 pairs scored more rows than enumeration and still had some error. At 64 inputs the larger
+sample reduced the largest estimated standard error without requiring a subset table. These errors measure variation
+from the random orders for a fixed model, reference and query. They are estimates, so a difference can exceed
+its standard error. See [how to choose a method](../src/Axiotypic.Learning.Explainability/README.md#choose-a-method).
+
 ## Sparse ridge
 
 [SparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with

@@ -30,22 +30,7 @@ public class PermutationShapBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var random = new Philox(42);
-        var x = new double[ReferenceRows * Width];
-        var y = new double[ReferenceRows];
-        for (var i = 0; i < x.Length; i++)
-        {
-            x[i] = random.NextDouble();
-        }
-
-        for (var row = 0; row < ReferenceRows; row++)
-        {
-            y[row] = x[row * Width] + x[row * Width + 1] > 1 ? 1 : 0;
-        }
-
-        _reference = Tensor.Create(x, [ReferenceRows, Width]);
-        _model = Classifiers.Logistic(1).Fit(_reference, y);
-        _rows = Tensor.Create(Enumerable.Range(0, Width).Select(_ => random.NextDouble()).ToArray(), [1, Width]);
+        (_model, _reference, _rows) = CreateExample(Width);
         var result = Explain();
         var expected = _model.PredictProbabilities(_rows)[0];
         var reconstructed = result.BaseValue + result.GetValues(0).ToArray().Sum();
@@ -54,6 +39,28 @@ public class PermutationShapBenchmarks
         {
             throw new InvalidOperationException("Unexpected number of scores or sum of contributions.");
         }
+    }
+
+    internal static (LogisticClassificationModel Model, Tensor<double> Reference, Tensor<double> Rows)
+        CreateExample(int width)
+    {
+        var random = new Philox(42);
+        var x = new double[ReferenceRows * width];
+        var y = new double[ReferenceRows];
+        for (var i = 0; i < x.Length; i++)
+        {
+            x[i] = random.NextDouble();
+        }
+
+        for (var row = 0; row < ReferenceRows; row++)
+        {
+            y[row] = x[row * width] + x[row * width + 1] > 1 ? 1 : 0;
+        }
+
+        var reference = Tensor.Create(x, [ReferenceRows, width]);
+        var model = Classifiers.Logistic(1).Fit(reference, y);
+        var rows = Tensor.Create(Enumerable.Range(0, width).Select(_ => random.NextDouble()).ToArray(), [1, width]);
+        return (model, reference, rows);
     }
 
     /// <summary>Explains one query relative to all 16 reference rows.</summary>
