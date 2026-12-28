@@ -49,6 +49,9 @@ public sealed partial class ParametricBootstrapTest
     /// <summary>Gets the number of successful statistics at least as large as the observed statistic.</summary>
     public int Extreme { get; }
     /// <summary>Gets the plus-one Monte Carlo p-value, or NaN if any replicate failed.</summary>
+    /// <remarks>
+    /// This is equation 18 of <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>.
+    /// </remarks>
     public double PValue => Failed == 0 ? LowerBound : double.NaN;
     /// <summary>Gets the p-value if no failed replicate was extreme.</summary>
     public double LowerBound => (Extreme + 1.0) / (Replicates.Count + 1.0);
@@ -62,7 +65,9 @@ public sealed partial class ParametricBootstrapTest
     /// responses are the noise alone, without either. The observed F then comes from the response less both. F does not depend
     /// on the means of the reduced model.
     /// Each replicate uses its own Philox stream. Both refits use the default controls.
-    /// See Davison and Hinkley (1997), Bootstrap Methods and their Application, chapter 4.
+    /// See section 5 of <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see> for the method and the
+    /// p-value, and section 3 of <see href="https://doi.org/10.22004/ag.econ.273466">MacKinnon
+    /// (2006)</see> for the Gaussian responses.
     /// </remarks>
     // The other overload compares mixed-model fits. No fit is of both types, so a call can match only one of them.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
