@@ -233,6 +233,22 @@ let ``A caller can score rows and groups, use refits and check calibration`` () 
     let counts = PointwiseLogLikelihood.FromValues(fit, "hits", LikelihoodKind.Probability, predictions, y)
     let randomized = counts.LooPit(predictions, ReadOnlySpan [| 0.25; 0.75 |])
     Assert.Equal(0.25, randomized[0].Value)
+    Assert.True(pit.CheckCalibration(fit.Draws, 47UL).IsLeaveOneOut)
+    Assert.True(randomized.CheckCalibration(fit.Draws, ReadOnlySpan [| 0.25; 0.75 |]).IsLeaveOneOut)
+    let check = model.CheckPredictions(fit, "y", 49UL)
+    Assert.False(check.CheckCalibration(50UL).IsLeaveOneOut)
+
+[<Fact>]
+let ``The calibration report prints the same sentences as in C sharp`` () =
+    let rows: Collections.Generic.IReadOnlyList<LooPitValue> = [| LooPitValue(9, 0., 0.9, true) |]
+    let report = rows.CheckCalibration(3, ReadOnlySpan [| 0.5 |])
+
+    let expected =
+        "The leave-one-out PIT test does not reject an even spread (p = 0.25, level = 0.05). "
+        + "Pareto k warning at position 9 (k = 0.9). The leave-one-out percentiles may be unreliable. "
+        + "Position 9 (PIT 0.125) contributes 1."
+
+    Assert.Equal(expected, sprintf "%O" report)
 
 [<Fact>]
 let ``A caller can rank models and mix their predictions`` () =
