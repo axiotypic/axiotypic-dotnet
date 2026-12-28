@@ -6,6 +6,10 @@ using Axiotypic.Numerics.Distributions;
 namespace Axiotypic.Numerics.Regression;
 
 /// <summary>A test of nested binomial or Poisson models using the asymptotic chi-squared distribution.</summary>
+/// <remarks>
+/// The statistic is the difference between the two deviances. See section 3.2.3 of
+/// <see href="https://grodri.github.io/glms/notes/c3.pdf">Rodríguez (2007)</see>.
+/// </remarks>
 public readonly record struct LikelihoodRatioTest(double Statistic, int DegreesOfFreedom, double PValue)
 {
     /// <summary>Compares a strict reduction against a full fit on the same observations and offsets.</summary>

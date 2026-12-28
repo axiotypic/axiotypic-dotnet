@@ -15,6 +15,7 @@ public sealed class KernelDensityTests
     {
         ["normal"] = (Normal(500, 1), new()),
         ["normal reference"] = (Normal(500, 1), new() { Rule = BandwidthRule.NormalReference }),
+        ["Sheather and Jones"] = (Normal(500, 1), new() { Rule = BandwidthRule.SheatherJones }),
         ["one value"] = ([3], new() { Bandwidth = 0.2 }),
         ["one value, few points"] = ([3], new() { Bandwidth = 0.2, PointCount = 2 }),
         ["one value at a limit"] = ([0], new() { Bandwidth = 0.2, Lower = 0 }),
@@ -113,6 +114,7 @@ public sealed class KernelDensityTests
     [Theory]
     [InlineData(null, BandwidthRule.Silverman)]
     [InlineData(null, BandwidthRule.NormalReference)]
+    [InlineData(null, BandwidthRule.SheatherJones)]
     [InlineData(0.7, BandwidthRule.Silverman)]
     public void WholeNumberWeightsGiveTheCurveOfRepeatedValues(double? bandwidth, BandwidthRule rule)
     {
@@ -124,6 +126,43 @@ public sealed class KernelDensityTests
         var options = new KernelDensityOptions { Bandwidth = bandwidth, Rule = rule, Lower = 0 };
 
         AssertSame(KernelDensity.Estimate(repeated, options), KernelDensity.Estimate(sample, weights, options));
+    }
+
+    [Fact]
+    public void SheatherAndJonesFollowSeparatePeaks()
+    {
+        // The true peaks are half as high as that of one normal population. A bandwidth that suits one is too wide here.
+        double[] sample = [.. Normal(1_000, 20).Select((x, i) => i % 2 == 0 ? x - 4 : x + 4)];
+        var height = NormalPdf(0) / 2;
+
+        Assert.InRange(Highest(BandwidthRule.Silverman), 0.7 * height, 0.8 * height);
+        Assert.InRange(Highest(BandwidthRule.SheatherJones), 0.9 * height, 1.1 * height);
+
+        double Highest(BandwidthRule rule) =>
+            KernelDensity.Estimate(sample, new KernelDensityOptions { Rule = rule }).Heights.ToArray().Max();
+    }
+
+    [Fact]
+    public void SheatherAndJonesTakeTheLargestSolution()
+    {
+        // The equation also has solutions near 0.04 and 0.35. They give a separate peak at each whole number.
+        double[] sample = [.. Normal(1_000, 21).Select(x => Math.Round(2 * x))];
+        var curve = KernelDensity.Estimate(sample, new KernelDensityOptions { Rule = BandwidthRule.SheatherJones });
+
+        Assert.InRange(curve.Bandwidth, 0.45, 0.7);
+    }
+
+    [Theory]
+    [InlineData(1e100)]
+    [InlineData(1e300)]
+    public void SheatherAndJonesFinishForAnyTotalWeight(double weight)
+    {
+        // The bandwidth is far too narrow for a curve. The heights of its kernels are too large for a double.
+        double[] sample = [0, 1, 2, 5, 7];
+        var options = new KernelDensityOptions { Rule = BandwidthRule.SheatherJones };
+
+        Assert.Throws<NumericsArgumentException>(
+            () => KernelDensity.Estimate(sample, [.. sample.Select(_ => weight)], options));
     }
 
     [Fact]
@@ -355,17 +394,19 @@ public sealed class KernelDensityTests
         Assert.Equal([3, 1, 4, 1, 5, 9, 2, 6], sample);
     }
 
-    [Fact]
-    public void AChangeOfUnitChangesOnlyTheUnit()
+    [Theory]
+    [InlineData(BandwidthRule.Silverman)]
+    [InlineData(BandwidthRule.SheatherJones)]
+    public void AChangeOfUnitChangesOnlyTheUnit(BandwidthRule rule)
     {
         var sample = Exponential(300, 12);
-        var curve = KernelDensity.Estimate(sample, new KernelDensityOptions { Lower = 0 });
+        var options = new KernelDensityOptions { Rule = rule, Lower = 0 };
+        var curve = KernelDensity.Estimate(sample, options);
 
         foreach (var exponent in new[] { -900, 900 })
         {
             // A power of two does not round.
-            var scaled = KernelDensity.Estimate(
-                [.. sample.Select(x => Math.ScaleB(x, exponent))], new KernelDensityOptions { Lower = 0 });
+            var scaled = KernelDensity.Estimate([.. sample.Select(x => Math.ScaleB(x, exponent))], options);
 
             Assert.Equal(curve.Bandwidth, Math.ScaleB(scaled.Bandwidth, -exponent), 1e-14);
             Assert.Equal(curve.Mode, Math.ScaleB(scaled.Mode, -exponent), 1e-12);
@@ -381,7 +422,7 @@ public sealed class KernelDensityTests
         KernelDensityOptions[] invalid =
         [
             new() { Bandwidth = 0 }, new() { Bandwidth = -1 }, new() { Bandwidth = double.NaN },
-            new() { Bandwidth = double.PositiveInfinity }, new() { Rule = (BandwidthRule)2 },
+            new() { Bandwidth = double.PositiveInfinity }, new() { Rule = (BandwidthRule)3 },
             new() { Lower = 1, Upper = 1 }, new() { Lower = 5, Upper = 0 }, new() { Lower = double.NaN },
             new() { Upper = double.NaN }, new() { PointCount = 1 },
         ];

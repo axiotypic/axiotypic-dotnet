@@ -95,6 +95,31 @@ public sealed class LayeredLayoutTests
         }
     }
 
+    [Theory]
+    [InlineData(10.2, true)]
+    [InlineData(14.3, false)]
+    public void ALongArrowFitsAtEitherPageEdgeWithExactlyOneEmOfClearance(double em, bool left)
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(a, c).Build();
+        var diagram = CausalPlot.Diagram(graph);
+
+        var style = new TextStyle(DejaVuSans.Regular, em);
+        var page = new SizeD(5 * em, 200);
+        // The middle node is 3 em wide. Leave 1 em for the lane and a quarter em for the margin.
+        var x = (left ? 2.75 : 2.25) * em;
+        var layout = DagLayout.Layered(graph).Pin(b, x, 100);
+        var view = diagram.WithLayout(layout).Layout(page, style);
+        var direct = view.Arrows.Single(arrow => arrow.From == a && arrow.To == c);
+        Assert.Equal(left ? em / 4 : page.Width - em / 4, direct.Points[2].X, 10);
+
+        var tooClose = layout.Pin(b, x + (left ? -0.01 : 0.01), 100);
+        Assert.Throws<InvalidOperationException>(() => diagram.WithLayout(tooClose).Layout(page, style));
+    }
+
     [Fact]
     public void SavedPositionsAreCopiedAndMatchByOrdinalIdAcrossBuilders()
     {
@@ -118,6 +143,44 @@ public sealed class LayeredLayoutTests
         Assert.Equal(view.Arrows[0].Points, repeat.Arrows[0].Points);
         saved.Add("unknown", new PointD(10, 10));
         Assert.Throws<ArgumentException>(() => restored.WithPositions(saved));
+    }
+
+    [Fact]
+    public void APageWithExactlyEnoughHeightCanReuseItsOwnPositions()
+    {
+        var builder = new DagBuilder();
+        var a = builder.Observed("a");
+        var b = builder.Observed("b");
+        var c = builder.Observed("c");
+        var d = builder.Observed("d");
+        var graph = builder.Arrow(a, b).Arrow(b, c).Arrow(c, d).Build();
+        var diagram = CausalPlot.Diagram(graph);
+        // Four 34.625 unit nodes, three gaps of 1.6 em and two margins of 0.25 em at 16 units per em.
+        var page = new SizeD(200, 223.3);
+        var view = diagram.Layout(page, Style);
+        var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+        var repeat = diagram.WithLayout(saved).Layout(page, Style);
+
+        Assert.Equal(view.Nodes.Select(node => node.Center), repeat.Nodes.Select(node => node.Center));
+        Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(200, 223.29), Style));
+    }
+
+    [Fact]
+    public void APageWithExactlyEnoughWidthCanReuseItsOwnPositions()
+    {
+        var builder = new DagBuilder();
+        builder.Observed("x");
+        var graph = builder.Build();
+        var diagram = CausalPlot.Diagram(graph);
+        var style = new TextStyle(DejaVuSans.Regular, 10.2);
+        // A short label takes 3 em, with a quarter of an em at each edge.
+        var page = new SizeD(3.5 * style.Size, 100);
+        var view = diagram.Layout(page, style);
+        var saved = DagLayout.Layered(graph).WithPositions(view.Positions);
+        var repeat = diagram.WithLayout(saved).Layout(page, style);
+
+        Assert.Equal(view.Positions["x"], repeat.Positions["x"]);
+        Assert.Throws<InvalidOperationException>(() => diagram.Layout(new SizeD(page.Width - 0.01, 100), style));
     }
 
     [Fact]

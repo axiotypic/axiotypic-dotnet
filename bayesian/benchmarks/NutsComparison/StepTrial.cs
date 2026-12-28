@@ -6,31 +6,42 @@ using Axiotypic.Bayesian.Sampling;
 
 namespace Axiotypic.Bayesian.Comparison;
 
+// The protocol selects Adam's final step policy and the settling rule for both optimizers.
+internal enum StepProtocol
+{
+    Smoothed,
+    Final,
+}
+
 internal sealed record StepSegment(int FirstTransition, int Updates, double InitialStep, double FinalEstimate,
     int? SettledAt)
 {
-    // The estimate must stay within a factor of 1.25 of its final value for at least ten updates.
     // A null result distinguishes a short or unstable suffix from an immediate success.
-    internal static StepSegment Measure(int first, ReadOnlySpan<WarmupStep> updates)
+    internal static StepSegment Measure(int first, ReadOnlySpan<WarmupStep> updates,
+        StepProtocol protocol = StepProtocol.Smoothed)
     {
         var final = updates[^1].SmoothedStepSize!.Value;
+        var minimum = protocol == StepProtocol.Final ? 5 : 10;
+        bool Settled(double step) => protocol == StepProtocol.Final
+            ? step >= final / 1.2 && step <= final * 1.2
+            : step / final is >= 0.8 and <= 1.25;
         var start = updates.Length;
-        while (start > 0 && updates[start - 1].SmoothedStepSize / final is >= 0.8 and <= 1.25)
+        while (start > 0 && updates[start - 1].SmoothedStepSize is double step && Settled(step))
         {
             start--;
         }
 
         return new(first, updates.Length, updates[0].StepSize, final,
-            updates.Length - start >= 10 ? start + 1 : null);
+            updates.Length - start >= minimum ? start + 1 : null);
     }
 }
 
 internal sealed record ChainTuning(int Chain, double WarmupAcceptance, double RetainedAcceptance,
     StepSegment[] Segments, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WarmupStep[]? Path);
 
-internal sealed class StepTrial(bool adam, bool includePaths)
+internal sealed class StepTrial(bool adam, bool includePaths, StepProtocol protocol = StepProtocol.Smoothed)
 {
-    internal StepFactory? Optimizer { get; } = adam ? static (initial, target) => new DiscountedAdam(initial, target) : null;
+    internal StepFactory? Optimizer { get; } = adam ? (initial, target) => new DiscountedAdam(initial, target, protocol) : null;
     internal List<ChainTuning> Chains { get; } = [];
 
     internal void Record(NutsChain chain, WarmupStep[] path)
@@ -42,12 +53,12 @@ internal sealed class StepTrial(bool adam, bool includePaths)
             // The last transition on an old metric triggers a search instead of an optimizer update.
             if (path[i].SmoothedStepSize is null)
             {
-                segments.Add(StepSegment.Measure(first + 1, path.AsSpan(first, i - first)));
+                segments.Add(StepSegment.Measure(first + 1, path.AsSpan(first, i - first), protocol));
                 first = i + 1;
             }
         }
 
-        segments.Add(StepSegment.Measure(first + 1, path.AsSpan(first)));
+        segments.Add(StepSegment.Measure(first + 1, path.AsSpan(first), protocol));
         if (segments.Count != chain.MassUpdates + 1 || segments[^1].FinalEstimate != chain.StepSize)
         {
             throw new InvalidOperationException("The tuning path does not reproduce the recorded restarts and frozen step.");

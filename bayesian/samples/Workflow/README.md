@@ -11,7 +11,17 @@ Both programs read [the same 20 invented batches](Batches.csv). Each batch has t
 three explanations for the counts, first with the original process labels and then with balanced labels. Only
 the label column changes. If you publish the C# program separately, put `Batches.csv` beside the executable.
 
+The prior check needs only spread and the two group totals. Both programs use `CheckStatistics` to keep those
+values and calculate the gap afterward. The posterior check uses `CheckPredictions` because the interval and
+PIT for batch 01 need its simulated counts. See the [memory measurements](../../benchmarks/PredictiveMemory/README.md)
+for the same calculation with more batches.
+
 ## Read the two tables
+
+For the common rate, set a tolerance of 0.002 in probability units for the Monte Carlo standard error of the
+mean. The sampling check passes and the mean meets that tolerance. With the original labels, fewer than 1% of
+posterior replications reach the observed spread or the observed gap in each separate check. Estimating a mean
+precisely cannot fix a missing difference between processes.
 
 1. **Check the fit.** The separate-rate pilot limits each trajectory to one step. See how often it reaches
    that limit. The program keeps the failed attempt visible and withholds its predictions and score. The next

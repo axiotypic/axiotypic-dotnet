@@ -687,7 +687,10 @@ public sealed partial class GaussianFit
     }
 
     /// <summary>Tests the additional columns in this fit against a nested reduction with the same observations.</summary>
-    /// <remarks>Pass a fit of a specification derived with Without. Rows, offsets and retained columns must match.</remarks>
+    /// <remarks>
+    /// Pass a fit of a specification derived with Without. Rows, offsets and retained columns must match. The statistic is
+    /// equation 2.13 of <see href="https://grodri.github.io/glms/notes/c2.pdf">Rodríguez (2007)</see>.
+    /// </remarks>
     /// <exception cref="ArgumentException">The other fit is not a reduction of this one.</exception>
     /// <exception cref="InvalidOperationException">There is no residual variance, a fit was loaded from a file, or rounding could
     /// change the test.</exception>
@@ -743,6 +746,9 @@ public sealed partial class GaussianFit
         => Intervals(rows, offset, level, observation: false);
 
     /// <summary>Calculates pointwise t intervals for independent future observations, including residual variance.</summary>
+    /// <remarks>
+    /// See page 54 of <see href="https://support.sas.com/documentation/onlinedoc/stat/141/intromod.pdf">SAS Institute (2015)</see>.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">There are no residual degrees of freedom, or rounding could change the
     /// intervals.</exception>
     public FittedInterval[] GetPredictionIntervals(DesignMatrix rows, Offset? offset = null, double level = 0.95)

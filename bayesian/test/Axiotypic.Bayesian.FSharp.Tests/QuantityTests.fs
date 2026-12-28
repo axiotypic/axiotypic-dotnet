@@ -69,3 +69,85 @@ let ``A sequence and a variable print the same summary table`` () =
     let interval = draws["rate"].ShortestInterval(0.8, 1)
     Assert.Equal(interval.Lower, shortest[1].Lower)
     Assert.Equal(interval.Upper, shortest[1].Upper)
+
+[<Fact>]
+let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
+    let model = Model()
+    model.Parameter("mu", Normal(0., 1.)) |> ignore
+    let fit = model.Sample(NutsOptions(682UL, Chains = 2, Warmup = 50, Draws = 20))
+    let check = fit.CheckSampling()
+    Assert.False(check.Passed)
+    Assert.Empty(check.Unavailable)
+
+    let bulk (result: SamplingCheck) =
+        result.Findings |> Seq.find (fun f -> f.Diagnostic = SamplingDiagnostic.BulkEffectiveSampleSize)
+
+    let warning = bulk check
+    Assert.Same(fit.Quantities[0], warning.Quantity)
+    let summary = fit.Summary()
+    Assert.Equal(summary[0].BulkEffectiveSampleSize, warning.Value)
+    Assert.Equal(200., warning.Limit)
+    Assert.Contains("bulk ESS", sprintf "%O" warning)
+    let custom = fit.CheckSampling(SamplingCheckOptions(minEssPerChain = 150))
+    Assert.Equal(300., (bulk custom).Limit)
+
+[<Fact>]
+let ``Trace locates the shifted prediction even without energy or termination reasons`` () =
+    let readFit () =
+        let path = IO.Path.Combine(AppContext.BaseDirectory, "ReferenceValues", "netmc", "shifted.json")
+        use file = IO.File.OpenRead path
+        ImportedPosterior.FromNetMC(file, Axiotypic.Numerics.PhiloxStreams.Scheme)
+
+    let fit = readFit ()
+    let batch = fit.BeginUpdate()
+    let mean = 2. * batch.Fitted "level" + 1.
+    batch.Outcome("next", Normal(mean, 1.), 1)
+    let next = (batch.PredictExpectedResponse fit).Quantities |> Seq.exactlyOne
+    let trace = fit.Trace next
+    let row = trace.Rows |> Seq.filter _.Diverged |> Seq.exactlyOne
+    Assert.Equal(16, Seq.length trace.Rows)
+    Assert.Equal(1, row.Chain)
+    Assert.Equal(3, row.Draw)
+    Assert.Equal(row, trace[1, 3])
+    Assert.Equal(29., row.Value)
+    Assert.Equal(-14., row.LogDensity)
+    Assert.Equal(3, row.Depth)
+    Assert.Equal(9, row.LeapfrogSteps)
+    Assert.False(row.Energy.HasValue)
+    Assert.False(row.Termination.HasValue)
+    Assert.False(trace.Check.Passed)
+    let shifted =
+        trace.Check.Findings
+        |> Seq.find (fun f -> f.Diagnostic = SamplingDiagnostic.RankNormalizedRHat && f.Quantity = next)
+    Assert.True(shifted.Value > shifted.Limit)
+    let divergence = trace.Check.Findings |> Seq.find (fun f -> f.Diagnostic = SamplingDiagnostic.Divergences)
+    Assert.Equal(1, divergence.Chain.Value)
+    Assert.Equal<SamplingDiagnostic>(
+        [ SamplingDiagnostic.MaximumDepthHits; SamplingDiagnostic.Ebfmi ],
+        trace.Check.Unavailable |> Seq.map _.Diagnostic
+    )
+
+    Assert.Throws<ArgumentException>(fun () -> (readFit ()).Trace next |> ignore) |> ignore
+    let selected = fit.Reweight((fun _ -> 0.), smooth = false).Resample()
+    Assert.Throws<InvalidOperationException>(fun () -> selected.Trace selected.Quantities[0] |> ignore) |> ignore
+
+[<Fact>]
+let ``Trace pairs native expected responses and reported effects with retained draws`` () =
+    let model = Model()
+    let mu = model.Parameter("mu", Normal(0., 1.))
+    model.Deterministic("effect", 2. * mu) |> ignore
+    let mean = 2. * mu + 1.
+    model.Outcome("y", Normal(mean, 1.), 1)
+    let fit = model.Sample(NutsOptions(713UL, Chains = 2, Warmup = 50, Draws = 20))
+    let effect = fit.Trace(fit.Quantities |> Seq.find (fun q -> q.Name = "effect"))
+    let expected = model.PredictExpectedResponse fit
+    let trace = fit.Trace(expected.Quantities |> Seq.find (fun q -> q.Variable.Name = "y"))
+    Assert.Equal(40, Seq.length trace.Rows)
+    for row in trace.Rows do
+        let stats = fit.Statistics(row.Chain)[row.Draw]
+        Assert.Equal(effect[row.Chain, row.Draw].Value + 1., row.Value)
+        Assert.Equal(stats.Energy, row.Energy.Value)
+        Assert.Equal(stats.Termination, row.Termination.Value)
+        Assert.Equal(stats.LogDensity, row.LogDensity)
+    let missing = ElementSummary("effect", 1., 1., 0., 2., Double.NaN, Double.NaN)
+    Assert.False(missing.MeetsMeanTolerance 1.)

@@ -1,0 +1,21 @@
+#nullable enable
+Axiotypic.Learning.Modeling.FormulaShap
+Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapOutput.ExpectedCount = 4 -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapOutput.ExpectedSuccesses = 2 -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapOutput.LinearPredictor = 5 -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapOutput.Mean = 0 -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapOutput.Probability = 1 -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapOutput.Rate = 3 -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapResult
+Axiotypic.Learning.Modeling.FormulaShapResult.BaseValues.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.Modeling.FormulaShapResult.BatchCount.get -> long
+Axiotypic.Learning.Modeling.FormulaShapResult.EvaluationCount.get -> long
+Axiotypic.Learning.Modeling.FormulaShapResult.GetValues(int row) -> System.ReadOnlySpan<double>
+Axiotypic.Learning.Modeling.FormulaShapResult.InputNames.get -> System.ReadOnlySpan<string!>
+Axiotypic.Learning.Modeling.FormulaShapResult.Method.get -> Axiotypic.Learning.Explainability.ShapMethod
+Axiotypic.Learning.Modeling.FormulaShapResult.Output.get -> Axiotypic.Learning.Modeling.FormulaShapOutput
+Axiotypic.Learning.Modeling.FormulaShapResult.Predictions.get -> System.ReadOnlySpan<double>
+Axiotypic.Learning.Modeling.FormulaShapResult.ReferenceCount.get -> int
+Axiotypic.Learning.Modeling.FormulaShapResult.Values.get -> System.Numerics.Tensors.ReadOnlyTensorSpan<double>
+static Axiotypic.Learning.Modeling.FormulaShap.Exact(Axiotypic.Numerics.Regression.RegressionFit! fit, Axiotypic.Numerics.IReadOnlyDataFrame! reference, Axiotypic.Numerics.IReadOnlyDataFrame! rows, Axiotypic.Learning.Modeling.FormulaShapOutput output, double[]? offsets = null, double[]? exposure = null, int[]? trials = null, Axiotypic.Learning.Explainability.ShapLimits? limits = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Learning.Modeling.FormulaShapResult!

@@ -155,6 +155,29 @@ public sealed class AdjustmentTests
     }
 
     [Fact]
+    public void AColliderFindingNamesEveryInputThatKeepsTheReportedPathOpen()
+    {
+        var builder = new DagBuilder();
+        var t = builder.Observed("T");
+        var y = builder.Observed("Y");
+        var collider = builder.Observed("C");
+        var first = builder.Observed("A");
+        var second = builder.Observed("B");
+        var other = builder.Observed("D");
+        var question = builder.Arrow(t, y).Arrow(t, collider).Arrow(y, collider)
+            .Arrow(collider, first).Arrow(first, second).Build().TotalEffect(t, y);
+
+        var check = question.CheckAdjustment(second, other, first);
+        var opened = Assert.Single(check.Report.Diagnostics, item => item.Code == AdjustmentCode.OpenedCollider);
+        Assert.Equal([t, collider, y], opened.Path);
+        Assert.Equal([collider, first], opened.Trail!.OpeningRoute(collider));
+        Assert.Equal([first, second], opened.Variables);
+        Assert.Contains(question.CheckAdjustment(second).Report.Diagnostics,
+            item => item.Code == AdjustmentCode.OpenedCollider);
+        Assert.True(question.CheckAdjustment(other).Report.Passed);
+    }
+
+    [Fact]
     public void AConditionedDescendantCanOpenAHiddenCausalArrowAtACollider()
     {
         var builder = new DagBuilder();

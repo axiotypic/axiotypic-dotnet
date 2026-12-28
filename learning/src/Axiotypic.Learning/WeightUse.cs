@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Learning;
 
-/// <summary>Where cross-validation uses the row weights.</summary>
+/// <summary>Where validation, plan selection and refitting use row weights.</summary>
 public enum WeightUse
 {
     /// <summary>Both the fits and the scores use the weights.</summary>

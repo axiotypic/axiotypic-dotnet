@@ -7,22 +7,30 @@ namespace Axiotypic.Plot;
 
 public static partial class Mark
 {
-    /// <summary>Copies the categories and heights of bars that start at zero. Repeated categories fail preparation.</summary>
+    /// <summary>Copies categories and heights for bars that start at zero. A category with two heights fails preparation.</summary>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
     /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
     public static Layer Bars<T, THeight>(T[] categories, THeight[] heights)
         where T : notnull
         where THeight : notnull
     {
-        return Bars(Column.Copy(categories), Column.Copy(heights));
+        ArgumentNullException.ThrowIfNull(categories);
+        ArgumentNullException.ThrowIfNull(heights);
+        CheckBarLengths(categories.Length, heights.Length);
+        return new(new PairData<T, THeight>(MarkKind.Bars, Column.Copy(categories), Column.Copy(heights)));
     }
 
-    /// <summary>Draws a bar from zero for each complete row. Repeated categories fail preparation.</summary>
+    /// <summary>Draws a bar from zero for each complete row. A category with two heights fails preparation.</summary>
+    /// <exception cref="ArgumentNullException">A column is null.</exception>
     /// <exception cref="ArgumentException">The columns have different lengths.</exception>
     public static Layer Bars<T, THeight>(Column<T> categories, Column<THeight> heights)
         where T : notnull
         where THeight : notnull
     {
-        return Pair(MarkKind.Bars, categories, heights);
+        ArgumentNullException.ThrowIfNull(categories);
+        ArgumentNullException.ThrowIfNull(heights);
+        CheckBarLengths(categories.Values.Length, heights.Values.Length);
+        return new(new PairData<T, THeight>(MarkKind.Bars, categories, heights));
     }
 
     /// <summary>Copies the series and counts each category, including unused levels. Missing rows fail preparation.</summary>
@@ -104,6 +112,16 @@ public static partial class Mark
         }
 
         return new(new RectangleData<TX, TY>(Column.Copy(x0), Column.Copy(x1), Column.Copy(y0), Column.Copy(y1)));
+    }
+
+    private static void CheckBarLengths(int categories, int heights)
+    {
+        if (categories != heights)
+        {
+            throw new ArgumentException(
+                $"Give one height per category. The number of categories is {categories} and the number of heights is {heights}.",
+                nameof(heights));
+        }
     }
 
     private static void CheckMissing(MissingValues missing)

@@ -48,48 +48,10 @@ public sealed class AdjustmentReferenceTests
     [Trait("Tier", "Slow")]
     public void AllFiveNodeGraphsAgreeWithThePathsAndEnumerationBySize()
     {
-        VariableRecord[] nodes = [.. "ABCDE".Select(c => new VariableRecord($"{c}", Latent: false))];
-        ArrowRecord[] arrows = [.. new GraphRecord(nodes, []).Pairs
-            .Select(pair => new ArrowRecord(nodes[pair.First].Name, nodes[pair.Second].Name))];
         var checks = 0;
-        foreach (var kept in GraphRecord.Subsets((1 << arrows.Length) - 1))
+        foreach (var (number, graph) in GraphRecord.FiveNodeGraphs())
         {
-            var graph = new GraphRecord(nodes, [.. GraphRecord.Members(kept).Select(i => arrows[i])]);
-            var paths = new PathOracle(graph);
-            var dag = DagReferenceTests.Build(graph);
-            foreach (var (first, second) in graph.Pairs)
-            {
-                Check(first, second);
-                Check(second, first);
-            }
-
-            void Check(int t, int y)
-            {
-                var question = dag.TotalEffect(dag.Variables[t], dag.Variables[y]);
-                List<int> minimal = [];
-                var eligible = graph.All & ~(1 << t) & ~(1 << y);
-                foreach (var set in GraphRecord.Subsets(eligible).OrderBy(set => BitOperations.PopCount((uint)set)))
-                {
-                    var expected = paths.IsValidAdjustment(t, y, set);
-                    var check = question.CheckAdjustment(Members(dag, set));
-                    if (expected != check.Report.Passed || expected != (check.Formula is not null))
-                    {
-                        Assert.Fail($"Graph {kept}, {t} to {y} given {graph.Describe(set)} in {graph}.");
-                    }
-
-                    CheckWitnesses(paths, graph, t, y, set, check.Report);
-
-                    if (expected && !minimal.Any(smaller => (smaller & set) == smaller))
-                    {
-                        minimal.Add(set);
-                    }
-
-                    checks++;
-                }
-
-                var causal = (paths.DescendantsAndSelf(t) & (1 << y)) != 0;
-                CheckSearch(graph, question, [.. minimal.Order()], expectOptimal: causal);
-            }
+            checks += CheckAllObservedSets(graph, $"Graph {number}");
         }
 
         Assert.Equal(163_840, checks);
@@ -113,26 +75,52 @@ public sealed class AdjustmentReferenceTests
             random.Shuffle(arrows);
 #pragma warning restore CA5394
             var graph = new GraphRecord(nodes, arrows);
-            var dag = DagReferenceTests.Build(graph);
-            var models = LinearOracle.Choices(graph);
-            var observed = graph.Observed;
-            foreach (var t in GraphRecord.Members(observed))
+            CheckAllObservedSets(graph, $"Seed {seed}, sample {sample}", LinearOracle.Choices(graph));
+        }
+    }
+
+    private static int CheckAllObservedSets(GraphRecord graph, string description, IReadOnlyList<LinearOracle>? models = null)
+    {
+        var paths = new PathOracle(graph);
+        var dag = DagReferenceTests.Build(graph);
+        var observed = graph.Observed;
+        var checks = 0;
+        foreach (var t in GraphRecord.Members(observed))
+        {
+            foreach (var y in GraphRecord.Members(observed & ~(1 << t)))
             {
-                foreach (var y in GraphRecord.Members(observed & ~(1 << t)))
+                var question = dag.TotalEffect(dag.Variables[t], dag.Variables[y]);
+                List<int> minimal = [];
+                var eligible = observed & ~(1 << t) & ~(1 << y);
+                foreach (var set in GraphRecord.Subsets(eligible).OrderBy(set => BitOperations.PopCount((uint)set)))
                 {
-                    var question = dag.TotalEffect(dag.Variables[t], dag.Variables[y]);
-                    foreach (var set in GraphRecord.Subsets(observed & ~(1 << t) & ~(1 << y)))
+                    var expected = paths.IsValidAdjustment(t, y, set);
+                    var check = question.CheckAdjustment(Members(dag, set));
+                    if (expected != check.Report.Passed || expected != (check.Formula is not null))
                     {
-                        if (question.CheckAdjustment(Members(dag, set)).Report.Passed
-                            && !models.All(model => model.GivesTotalEffect(t, y, set)))
-                        {
-                            Assert.Fail(
-                                $"Seed {seed}, sample {sample}, {t} to {y} given {graph.Describe(set)} in {graph}.");
-                        }
+                        Assert.Fail($"{description}, {t} to {y} given {graph.Describe(set)} in {graph}.");
                     }
+
+                    if (expected && models is not null && !models.All(model => model.GivesTotalEffect(t, y, set)))
+                    {
+                        Assert.Fail($"Wrong linear effect, {description}, {t} to {y} given {graph.Describe(set)} in {graph}.");
+                    }
+
+                    CheckWitnesses(paths, graph, t, y, set, check.Report);
+                    if (expected && !minimal.Any(smaller => (smaller & set) == smaller))
+                    {
+                        minimal.Add(set);
+                    }
+
+                    checks++;
                 }
+
+                var causal = (paths.DescendantsAndSelf(t) & (1 << y)) != 0;
+                CheckSearch(graph, question, [.. minimal.Order()], expectOptimal: observed == graph.All ? causal : null);
             }
         }
+
+        return checks;
     }
 
     private static IEnumerable<Variable> Members(Dag dag, int set) =>
@@ -150,6 +138,13 @@ public sealed class AdjustmentReferenceTests
                 : !matching.Any(path => path.SequenceEqual(finding.Path.Select(v => graph.IndexOf(v.Id)))))
             {
                 Assert.Fail($"{code}, {t} to {y} given {graph.Describe(set)} in {graph}.");
+            }
+
+            if (finding?.Code == AdjustmentCode.OpenedCollider)
+            {
+                var path = finding.Path.Select(v => graph.IndexOf(v.Id)).ToArray();
+                var openedBy = Colliders(path).Aggregate(0, (mask, node) => mask | oracle.DescendantsAndSelf(node));
+                Assert.Equal(set & openedBy, graph.SetOf(finding.Variables.Select(v => v.Id)));
             }
         }
 

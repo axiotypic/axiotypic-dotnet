@@ -46,6 +46,31 @@ public class PanelTests
     }
 
     [Fact]
+    public void AddingALayerFindsTheFirstFreeNumberAfterManyEarlierKeys()
+    {
+        const int Count = 2_000;
+        var named = Enumerable.Range(Count + 1, Count).Reverse().Select(number => _points.WithKey($"layer-{number}"));
+        var panel = Panel.Create([.. named]);
+        var withGap = panel.ReplaceLayer("layer-3999", _points.WithKey("last"));
+
+        Assert.Equal("layer-4001", panel.Add(_line).Layers[^1].Key);
+        Assert.Equal("layer-3999", withGap.Add(_line).Layers[^1].Key);
+        Assert.Equal(Panel.Create([.. withGap.Layers, _line]), withGap.Add(_line));
+    }
+
+    [Fact]
+    public void OneLayerKeepsOnlyAKeyOfItsOwn()
+    {
+        var named = _points.WithKey("observations");
+        var second = Panel.Create(named, _line).Layers[1];
+
+        Assert.Same(named, Panel.Create(named).Layers[0]);
+        Assert.Equal(Panel.Create(_line), Panel.Create(second));
+        Assert.Equal("layer-2", second.Key);
+        AssertMessage("Layer 1 is null.", "layers", () => Panel.Create((Layer)null!));
+    }
+
+    [Fact]
     public void LayersWithADefaultKeyDifferFromLayersWithTheSameKeyOfTheirOwn()
     {
         var panel = Plots.Points([1], [2]);

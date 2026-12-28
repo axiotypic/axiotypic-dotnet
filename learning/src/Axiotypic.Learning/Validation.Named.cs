@@ -19,10 +19,11 @@ public static partial class Validation
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IRegressionModel
     {
-        var scoring = CheckPlan(scores, plan, features, targets, split, classifier: false, cancellationToken);
+        var scoring = CheckPlan(scores, plan, features, targets, split, RequireWeightedFit,
+            classifier: false, cancellationToken);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
-        return RunNamed(scoring, targets, split, options, FoldFitOf(plan, features, cancellationToken),
-            cancellationToken);
+        return RunNamed(scoring, targets, split, options,
+            FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken);
     }
 
     /// <summary>Fits a sparse regressor once per fold and scores its predictions with all requested measures.</summary>
@@ -34,10 +35,11 @@ public static partial class Validation
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseRegressionModel
     {
-        var scoring = CheckPlan(scores, plan, features, targets, split, classifier: false, cancellationToken);
+        var scoring = CheckPlan(scores, plan, features, targets, split, RequireWeightedFit,
+            classifier: false, cancellationToken);
         SparseData.ValidateTraining(features, targets, plan.AcceptsMissingFeatures);
-        return RunNamed(scoring, targets, split, options, FoldFitOf(plan, features, cancellationToken),
-            cancellationToken);
+        return RunNamed(scoring, targets, split, options,
+            FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken);
     }
 
     /// <summary>Fits a dense classifier once per fold and scores its predictions with all requested measures.</summary>
@@ -49,11 +51,12 @@ public static partial class Validation
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : IBinaryClassificationModel
     {
-        var scoring = CheckPlan(scores, plan, features, targets, split, classifier: true, cancellationToken);
+        var scoring = CheckPlan(scores, plan, features, targets, split, RequireWeightedFit,
+            classifier: true, cancellationToken);
         DenseData.TrainingShape(features.Lengths, targets.Length);
         DenseData.CheckFeatures(features.AsReadOnlyTensorSpan(), acceptsMissingFeatures: plan.AcceptsMissingFeatures);
-        return RunNamed(scoring, targets, split, options, FoldFitOf(plan, features, targets, cancellationToken),
-            cancellationToken, plan.LabelRule);
+        return RunNamed(scoring, targets, split, options,
+            FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken, plan.LabelRule);
     }
 
     /// <summary>Fits a sparse classifier once per fold and scores its predictions with all requested measures.</summary>
@@ -65,11 +68,12 @@ public static partial class Validation
         ValidationSplit split, FitOptions? options = null, CancellationToken cancellationToken = default)
         where TModel : ISparseBinaryClassificationModel
     {
-        var scoring = CheckPlan(scores, plan, features, targets, split, classifier: true, cancellationToken);
+        var scoring = CheckPlan(scores, plan, features, targets, split, RequireWeightedFit,
+            classifier: true, cancellationToken);
         DenseData.TrainingShape([features.RowCount, features.ColumnCount], targets.Length);
         SparseData.CheckFeatures(features, plan.AcceptsMissingFeatures);
-        return RunNamed(scoring, targets, split, options, FoldFitOf(plan, features, targets, cancellationToken),
-            cancellationToken, plan.LabelRule);
+        return RunNamed(scoring, targets, split, options,
+            FoldFitOf(plan, features, targets, cancellationToken, fitWeights: scoring.FitWeights), cancellationToken, plan.LabelRule);
     }
 
     /// <summary>Compares dense regressors by the primary score and fits the winner to all rows.</summary>
@@ -165,15 +169,23 @@ public static partial class Validation
             new Scoring(scores, classifier: true), options, cancellationToken));
 #pragma warning restore RS0026
 
-    private static Scoring CheckPlan(ValidationScores scores, object plan, object features, double[] targets,
-        ValidationSplit split, bool classifier, CancellationToken cancellationToken)
+    private static Scoring CheckPlan<TPlan>(ValidationScores scores, TPlan plan, object features, double[] targets,
+        ValidationSplit split, Action<TPlan> requireWeightedFit, bool classifier, CancellationToken cancellationToken)
+        where TPlan : class
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(features);
         ArgumentNullException.ThrowIfNull(targets);
         ArgumentNullException.ThrowIfNull(split);
         cancellationToken.ThrowIfCancellationRequested();
-        return new Scoring(scores, classifier);
+        var scoring = new Scoring(scores, classifier);
+        scoring.CheckRows(targets.Length);
+        if (scoring.FitWeights is not null)
+        {
+            requireWeightedFit(plan);
+        }
+
+        return scoring;
     }
 
     private static CrossValidationResult<TModel> RunNamed<TModel>(Scoring scoring, double[] targets, ValidationSplit split,
@@ -184,7 +196,11 @@ public static partial class Validation
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         if (rule is not null)
         {
-            CheckFoldLabels(rule, actual, assignments, split);
+            CheckFoldLabels(rule, actual, assignments, split, scoring.FitWeights);
+        }
+        else
+        {
+            CheckFoldWeights(scoring.FitWeights, assignments, split.Folds);
         }
 
         return (CrossValidationResult<TModel>)RunFolds(assignments, split.Folds, actual, scoring, run, fit,

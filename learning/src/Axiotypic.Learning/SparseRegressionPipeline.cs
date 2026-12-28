@@ -6,11 +6,14 @@ using Axiotypic.Numerics;
 namespace Axiotypic.Learning;
 
 /// <summary>Fits column scales and a regressor together on the same sparse training rows.</summary>
-public sealed class SparseRegressionPipeline<TModel> : ISparseRegressor<FittedSparsePipeline<TModel>>
+public sealed class SparseRegressionPipeline<TModel> : ISparseRegressor<FittedSparsePipeline<TModel>>,
+    IWeightCheck
     where TModel : ISparseRegressionModel
 {
     private readonly SparseScaler _scaler;
     private readonly ISparseRegressor<TModel> _regressor;
+
+    object IWeightCheck.Step => _scaler;
 
     internal SparseRegressionPipeline(SparseScaler scaler, ISparseRegressor<TModel> regressor)
     {

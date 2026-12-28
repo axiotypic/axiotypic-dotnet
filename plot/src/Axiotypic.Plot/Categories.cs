@@ -67,7 +67,7 @@ internal sealed partial class ScalePreparation
             return BindLinear(layer, column, runs);
         }
 
-        var (indices, _) = Categorize(layer, column, runs, bars);
+        var (indices, _) = Categorize(layer, column, runs, bars ? CategoryUse.Bars : CategoryUse.Positions);
         return new PreparedColumn<int>(name, Column.Copy(indices));
     }
 
@@ -79,7 +79,7 @@ internal sealed partial class ScalePreparation
     }
 
     public (int[] Indices, ImmutableArray<T> Keys) Categorize<T>(
-        string layer, Column<T> column, ImmutableArray<RowRun> runs, bool unique)
+        string layer, Column<T> column, ImmutableArray<RowRun> runs, CategoryUse use)
         where T : notnull
     {
         AddName(column.Name);
@@ -92,6 +92,7 @@ internal sealed partial class ScalePreparation
         var indices = new int[column.Values.Length];
         var seen = new HashSet<int>();
         var reader = NumberReader.Find<T>();
+        var reportedInfinity = false;
         foreach (var run in runs)
         {
             for (var row = run.Start; row < run.Start + run.Length; row++)
@@ -99,6 +100,7 @@ internal sealed partial class ScalePreparation
                 var value = column.Values[row];
                 if (reader is not null && !reader.IsFinite(value))
                 {
+                    reportedInfinity = true;
                     Report(PlotDiagnosticCode.InvalidData,
                         $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel.", layer, row);
                     continue;
@@ -109,7 +111,7 @@ internal sealed partial class ScalePreparation
                 {
                     Report(PlotDiagnosticCode.InvalidData, "The value is outside the declared categories.", layer, row);
                 }
-                else if (unique && !seen.Add(index))
+                else if (use == CategoryUse.Bars && !seen.Add(index))
                 {
                     Report(PlotDiagnosticCode.InvalidData, "Give one height per category.", layer, row);
                 }
@@ -119,6 +121,19 @@ internal sealed partial class ScalePreparation
         }
 
         var keys = levels.Keys.ToImmutableArray();
+        // A count table exposes even unused levels as exact keys. Prefer a row diagnostic when one is available.
+        if (use == CategoryUse.Counts && column.Categories is not null && !reportedInfinity && reader is not null)
+        {
+            foreach (var key in keys)
+            {
+                if (!reader.IsFinite(key))
+                {
+                    Report(PlotDiagnosticCode.InvalidData, "A count table needs finite category keys.", layer);
+                    break;
+                }
+            }
+        }
+
         // A layer with no observations and no declared levels supplies no order for the other layers.
         if (keys.IsEmpty && column.Categories is null)
         {
@@ -151,8 +166,9 @@ internal sealed partial class ScalePreparation
         return (indices, keys);
     }
 
-    public void RequireLinear(string layer)
+    public void RequireLinear(string layer, string? columnName = null)
     {
+        AddName(columnName);
         _linear = true;
         if (_kind != ScaleKind.Linear)
         {
@@ -165,4 +181,11 @@ internal sealed partial class ScalePreparation
         _smallest = _smallest is { } first && first.CompareTo(value) <= 0 ? first : value;
         _largest = _largest is { } last && last.CompareTo(value) >= 0 ? last : value;
     }
+}
+
+internal enum CategoryUse
+{
+    Positions,
+    Bars,
+    Counts,
 }

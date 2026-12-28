@@ -15,6 +15,8 @@ public static partial class Plots
     }
 
     /// <summary>Copies categories and heights and draws a bar from zero for each complete row.</summary>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
+    /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
     public static Panel Bars<T, THeight>(T[] categories, THeight[] heights)
         where T : notnull
         where THeight : notnull

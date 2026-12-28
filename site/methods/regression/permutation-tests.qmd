@@ -53,7 +53,7 @@ matrix with the columns of $Z$ and $X$:
 
 $$ T = r^\top A \, (A^\top W A)^{-1} A^\top r . $$ {#eq-perm-score}
 
-@winkler2014 do not cover these models. The source code names Rao, but no publication.
+@winkler2014 do not cover these models. The page on [score tests](tests.qmd) explains the statistic and gives its sources.
 
 ### What moves
 

@@ -82,8 +82,8 @@ public sealed class PlotScale
 
     /// <summary>Returns the value at a finite page position, extrapolating outside the axis.</summary>
     /// <remarks>
-    /// The inverse uses the exact ratio of page distances before rounding to the requested type. Whole numbers round to
-    /// the nearest integer, with ties to even. For a double on a page up to 10,000 units with an axis at least 100 units
+    /// The inverse uses the exact ratio of page distances and rounds once to the nearest value of the requested type,
+    /// with ties to even. For a double on a page up to 10,000 units with an axis at least 100 units
     /// long, allow 1e-12 of the domain width plus one rounding of the result for a round trip within the limits.
     /// Category centers have zero-based integer positions in the declared order.
     /// </remarks>
@@ -101,13 +101,7 @@ public sealed class PlotScale
         var reader = NumberReader.Find<T>() ?? throw new NotSupportedException($"No scale conversion to {typeof(T).Name}.");
         var origin = ExactNumber.FromDouble(_start);
         var share = (ExactNumber.FromDouble(position) - origin) / (ExactNumber.FromDouble(_end) - origin);
-        var value = _domain.Start + (share * _width);
-        if (reader.IsInteger)
-        {
-            return T.CreateChecked(value.RoundToInteger());
-        }
-
-        var result = typeof(T) == typeof(decimal) ? T.CreateChecked(value.ToDecimal()) : T.CreateChecked(value.ToDouble());
+        var result = reader.FromExact(_domain.Start + (share * _width));
         return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
     }
 

@@ -26,7 +26,8 @@ module Plots =
         points: DataPoint<'T> array -> Panel
             when 'T: (new: unit -> 'T) and 'T: struct and 'T :> ValueType and 'T :> INumber<'T>
 
-    /// A point for each record, with a function to select each position. Reads the records once.
+    /// A point for each record, with a function to select each position. Reads the records once. Raises
+    /// ArgumentNullException for a null sequence or selector. Exceptions from the sequence or selectors propagate.
     val pointsBy: x: ('T -> 'X) -> y: ('T -> 'Y) -> rows: 'T seq -> Panel when 'X: not null and 'Y: not null
 
     /// A line through the pairs of values, in order. Copies both arrays.
@@ -42,5 +43,5 @@ module Plots =
     /// Copies a series and counts each category.
     val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>
 
-    /// Draws one bar per category from zero.
+    /// Draws a bar from zero for each complete row. A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Panel when 'T: not null and 'Y: not null

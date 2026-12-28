@@ -128,6 +128,14 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         return Round(_numerator, _denominator);
     }
 
+    /// <summary>Rounds directly to the precision and smallest subnormal of a supported binary type.</summary>
+    public T ToFloatingPoint<T>()
+        where T : IFloatingPointIeee754<T>
+    {
+        // Every finite result fits exactly in a double. Rounding to double precision first could turn a near tie into a tie.
+        return T.CreateChecked(Round(_numerator, _denominator, T.One.GetSignificandBitLength(), T.ILogB(T.Epsilon)));
+    }
+
     /// <summary>Rounds to the nearest integer, with ties to even.</summary>
     public BigInteger RoundToInteger()
     {
@@ -138,12 +146,18 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
 
     public decimal ToDecimal()
     {
+        // The largest 96-bit coefficient ends in 5. At a positive scale, its next neighbor is five units away
+        // at the next coarser scale. Offsets of one and two still round back to the largest coefficient.
+        var largest = new BigInteger(decimal.MaxValue);
+        var lastAtScale = largest + 2;
+
         // Start with all 28 places. Round the original fraction at each scale to avoid double rounding.
         for (var scale = 28; scale >= 0; scale--)
         {
             var digits = BigInteger.Abs((this * PowerOfTen(scale)).RoundToInteger());
-            if (digits.GetBitLength() <= 96)
+            if (digits <= largest || (scale > 0 && digits <= lastAtScale))
             {
+                digits = BigInteger.Min(digits, largest);
                 return new(
                     (int)(uint)(digits & uint.MaxValue),
                     (int)(uint)((digits >> 32) & uint.MaxValue),
@@ -180,19 +194,20 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
         return Round(distance * width._denominator, _denominator * start._denominator * width._numerator);
     }
 
-    private static double Round(BigInteger numerator, BigInteger denominator)
+    private static double Round(
+        BigInteger numerator, BigInteger denominator, int significandBits = SignificandBits, int minExponent = MinExponent)
     {
         if (numerator.IsZero)
         {
             return 0;
         }
 
-        // Keep at most 53 bits, and fewer for a result too small to have them all. The estimate of the exponent can be one
+        // Keep at most the target precision, and fewer bits for a subnormal. The estimate of the exponent can be one
         // too small, and the quotient then has a bit too many.
         var magnitude = BigInteger.Abs(numerator);
-        var exponent = (int)(magnitude.GetBitLength() - denominator.GetBitLength()) - SignificandBits;
-        var (quotient, remainder, divisor) = Divide(magnitude, denominator, Math.Max(exponent, MinExponent));
-        if (quotient.GetBitLength() > SignificandBits)
+        var exponent = (int)(magnitude.GetBitLength() - denominator.GetBitLength()) - significandBits;
+        var (quotient, remainder, divisor) = Divide(magnitude, denominator, Math.Max(exponent, minExponent));
+        if (quotient.GetBitLength() > significandBits)
         {
             (quotient, remainder, divisor) = Divide(magnitude, denominator, ++exponent);
         }
@@ -203,7 +218,7 @@ internal readonly record struct ExactNumber : IComparable<ExactNumber>
             quotient++;
         }
 
-        var result = Math.ScaleB((double)(long)quotient, Math.Max(exponent, MinExponent));
+        var result = Math.ScaleB((double)(long)quotient, Math.Max(exponent, minExponent));
         return numerator.Sign < 0 ? -result : result;
 
         // Divides by a power of two as well.

@@ -46,7 +46,7 @@ internal sealed partial class PanelPreparation
     {
         var omitted = Missing(layer, data.Values, data.Missing);
         var valid = FindRuns(data.Values.Values.Length, data.Values.IsValid);
-        var (indices, keys) = _x.Categorize(layer.Key!, data.Values, valid, false);
+        var (indices, keys) = _x.Categorize(layer.Key!, data.Values, valid, CategoryUse.Counts);
         var groups = Groups(keys.Length);
         foreach (var run in valid)
         {
@@ -87,7 +87,7 @@ internal sealed partial class PanelPreparation
         var edges = data.Bins.Limits;
         var groups = Groups(edges.Length - 1);
         var included = 0;
-        _x.RequireLinear(layer.Key!);
+        _x.RequireLinear(layer.Key!, data.Values.Name);
         _y.RequireLinear(layer.Key!);
 
         if (NumberReader.Find<T>() is not { } reader || data.Values.Categories is not null)

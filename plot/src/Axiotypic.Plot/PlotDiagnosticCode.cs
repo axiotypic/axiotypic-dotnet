@@ -6,7 +6,7 @@ namespace Axiotypic.Plot;
 /// <summary>Says what kind of problem a <see cref="PlotDiagnostic"/> reports. Test this and never the message.</summary>
 public enum PlotDiagnosticCode
 {
-    /// <summary>A value cannot be drawn. It is infinite, a fit is not finite, or an axis has two equal limits.</summary>
+    /// <summary>Invalid data, such as a nonfinite value, a repeated bar category or equal axis limits.</summary>
     InvalidData,
 
     /// <summary>An axis cannot place the type of a layer's values or of its own limits, such as text or categories on a linear
@@ -22,6 +22,6 @@ public enum PlotDiagnosticCode
     /// <summary>Different values on an axis have rounded to the same position.</summary>
     PrecisionLoss,
 
-    /// <summary>Two titled series have the same dashes, markers or fill pattern, so at most their color differs.</summary>
+    /// <summary>Two titled series use the same kinds of marks and the same dashes, markers or fill patterns.</summary>
     IndistinctSeries,
 }

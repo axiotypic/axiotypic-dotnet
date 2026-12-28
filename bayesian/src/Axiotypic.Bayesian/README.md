@@ -2068,6 +2068,122 @@ and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
 
+Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Print both lists so that a
+missing record does not look like a clean run.
+
+```csharp
+var check = posterior.CheckSampling();
+foreach (var finding in check.Findings)
+{
+    Console.WriteLine(finding);
+}
+foreach (var missing in check.Unavailable)
+{
+    Console.WriteLine(missing);
+}
+```
+
+```fsharp
+let check = posterior.CheckSampling()
+check.Findings |> Seq.iter (printfn "%O")
+check.Unavailable |> Seq.iter (printfn "%O")
+```
+
+`Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
+every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
+
+| For each | The default check warns when |
+| --- | --- |
+| Chain | Any transition diverges or stops at the depth limit |
+| Chain | [E-BFMI](#check-that-the-chains-reach-the-edges) is below 0.3 |
+| Quantity | Rank-normalized split R-hat is above 1.01 |
+| Quantity | Bulk or tail ESS is below 100 times the number of chains, so below 400 for four chains |
+
+A finding gives the `Diagnostic`, the `Quantity` or zero-based `Chain`, the `Value`, the `Limit` and `Advice`. Each
+element of a vector counts as a quantity, including deterministic outputs. An undefined estimate also gives a finding.
+For example, constant energy gives an E-BFMI of `NaN`. To change a limit for one call, use
+`posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.005))` in C# or
+`posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.005))` in F#.
+
+Each check that lacks data appears in `Unavailable` with its `Reason`. For example, a NetMC file records divergences
+but omits energies and the reason each trajectory stopped. Reloading those draws cannot restore the missing checks.
+Check the original fit before an importance update. Weights change the target, and selection by importance loses the
+time order of the draws. Both make the checks unavailable.
+
+### How often good chains raise a warning
+
+If R-hat is high, **run longer first**. If it stays high, compare the chains and where they started. Even chains
+sampling the right distribution can raise a warning, especially when you check many quantities.
+
+The [seeded simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/SamplingWarnings.cs)
+starts four chains of 1,000 draws in the standard normal distribution. Each draw has correlation `r` with the previous
+one in a Gaussian AR(1) process. The first column is the approximate ESS of the mean, `4000 × (1 − r) / (1 + r)`.
+The first row uses independent draws. The last reaches the default minimum ESS.
+
+| Mean ESS | Warnings in 20,000 trials | 1 quantity | Any of 100 | Any of 1,000 |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,000 | 0 | 0% | 0% | 0% |
+| 1,333 | 12 | 0.060% | 5.83% | 45.13% |
+| 1,000 | 184 | 0.920% | 60.32% | 99.99% |
+| 706 | 1,119 | 5.595% | 99.68% | >99.99% |
+| 444 | 7,610 | 38.050% | >99.99% | >99.99% |
+| 400 | 11,919 | 59.595% | >99.99% | >99.99% |
+
+Each trial counts once if rank R-hat, bulk ESS or tail ESS warns. The simulation has no NUTS transitions or energies.
+For a measured rate `p`, the chance of at least one warning among `m` independent quantities is estimated by
+`1 − (1 − p)^m`. Zero means none observed. Rare warnings are hard to estimate, and quantities in a model often move
+together. The last two columns illustrate the effect of checking many quantities under independence.
+
+Run the simulation from the repository root.
+
+```shell
+dotnet run --file bayesian/samples/SamplingWarnings.cs -c Release --
+```
+
+### Match a prediction to its transition
+
+Choose one scalar from `fit.Quantities` or the expected responses computed from that exact fit. Here `y` is
+the response in the [four-site example](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Troubleshooting).
+Inspect all divergent transitions, then look up a draw by its zero-based chain and draw indices.
+
+```csharp
+var predictions = model.PredictExpectedResponse(fit);
+var first = predictions.Quantities.First(q => q.Variable.Name == "y");
+var trace = fit.Trace(first);
+foreach (var row in trace.Rows.Where(r => r.Diverged))
+{
+    Console.WriteLine($"{row.Chain} {row.Draw} {row.Value} {row.LogDensity} {row.LeapfrogSteps}");
+}
+var initial = trace[0, 0];
+var precise = first.Variable.Summary(first.Element).MeetsMeanTolerance(0.03);
+```
+
+```fsharp
+let predictions = model.PredictExpectedResponse fit
+let first = predictions.Quantities |> Seq.find (fun q -> q.Variable.Name = "y")
+let trace = fit.Trace first
+for row in trace.Rows |> Seq.filter _.Diverged do
+    printfn "%d %d %g %g %d" row.Chain row.Draw row.Value row.LogDensity row.LeapfrogSteps
+let initial = trace[0, 0]
+let precise = first.Variable.Summary(first.Element).MeetsMeanTolerance 0.03
+```
+
+`trace[0, 0]` is the first **retained** value. For a native fit, each row uses the corresponding
+`fit.Statistics(chain)[draw]`, including energy, depth and termination. Keep [starts and warm-up](#record-starts-and-tuning)
+separate. A NetMC import has a divergence flag but lacks energy and termination. Those fields are null.
+The missing checks appear in `trace.Check.Unavailable` and prevent a pass.
+
+`trace.Check` checks the whole fit and the chosen prediction. Its findings identify a chain or a quantity.
+Use the row's `Diverged` flag to locate a particular transition. Equal seeds, names and dimensions cannot
+establish identity. Select from the same fit object, even after `Keep` or a reload. Use the original fit
+before reweighting or importance selection. Simulated observations add noise to the expected response and
+are excluded. Expected responses for new groups still depend on their group seed.
+
+Set the tolerance for the Monte Carlo standard error of a mean in the quantity's own units. A missing
+error cannot meet it. Meeting it says nothing about sampling warnings or predictive fit.
+
+### Inspect one quantity
+
 ```csharp
 var values = new double[posterior.Chains * posterior.Draws];
 var chains = new System.Numerics.Tensors.TensorSpan<double>(
@@ -2132,9 +2248,9 @@ for (var chain = 0; chain < posterior.Chains; chain++)
 
 It is the sum of squared changes in energy between consecutive draws, divided by the sum of squared distances from the
 mean energy. The method is from [Betancourt (2016)](https://arxiv.org/abs/1604.00695). Independent normal parameters give
-about 1. [ArviZ](https://python.arviz.org/) gives a rule of thumb that a value below 0.3 points to poor sampling. The
-library applies no limit and gives no warning. The value is `NaN` for a chain with one draw, or with the same energy at
-every draw.
+about 1. Following the rule of thumb from [ArviZ](https://python.arviz.org/), `CheckSampling()` warns by default if
+E-BFMI is below 0.3. With only one draw the check is unavailable. With constant energy it reports an undefined value.
+In both cases `Ebfmi(chain)` returns `NaN`.
 
 If a value is low:
 
@@ -2334,6 +2450,52 @@ twice, for fitting and for checking, so the model can look better calibrated tha
 [`LooPit`](#check-calibration-with-loo) to check held-out predictions. A [saved file](#save-and-reload-draws)
 omits the observations. Rebuild the model after a reload and verify the responses and row order yourself.
 
+### Read the calibration report
+
+Use `CheckCalibration` for a short report on the PIT values. Give it a seed independent of the simulations.
+
+```csharp
+var report = check.CheckCalibration(seed: 93);
+Console.WriteLine(report);
+foreach (var row in report.LeadingObservations)
+{
+    Console.WriteLine($"Position {row.Position}, PIT {row.Pit}, contribution {row.Contribution}");
+}
+```
+
+```fsharp
+let report = check.CheckCalibration(93UL)
+printfn "%O" report
+for row in report.LeadingObservations do
+    printfn "Position %d, PIT %g, contribution %g" row.Position row.Pit row.Contribution
+```
+
+The [PIT test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#pit-values)
+asks whether the percentiles spread evenly. `RejectsUniformity` means that `PValue` is below `Level`, by default 0.05.
+The approximate p-value cannot exceed 0.5. A larger p-value does not prove calibration. The report lists up to three
+positive contributions to the test statistic, largest first. Positions start at zero. Inspect these observations in
+context before drawing conclusions about them.
+
+When the test rejects, `Direction` describes a pattern only if both outer quarters of the PIT values support it.
+
+| PIT values below 0.25 | PIT values above 0.75 | Predictions look |
+| --- | --- | --- |
+| Too few | Too few | Too wide |
+| Too many | Too many | Too narrow |
+| Too many | Too few | Too high |
+| Too few | Too many | Too low |
+
+For each count, the reference is a binomial distribution with one trial per observation and probability 0.25.
+Each of the four one-sided comparisons uses a quarter of the chosen level. This is a guide to describing the pattern.
+If either count is inconclusive or the test does not reject, the direction is `Unclear`. Strong positive dependence
+between observations can cause false alarms.
+
+With `S` simulations, a raw share `s` can be zero or one by chance. The report tests `(S × s + u) / (S + 1)`, with
+one uniform draw `u` per observation. For counts the same draw also places the observation within the ties. The
+correction is exact for independent draws from the right continuous distribution and approximate for weighted or
+dependent draws. `Pit` still gives the original shares. With a posterior fit, use
+[leave-one-out predictions](#check-calibration-with-loo) to avoid checking the fit on the data that trained it.
+
 ### Check a statistic within and across groups
 
 Can a model reproduce the overall spread and still miss a difference between processes? Give the observed rows
@@ -2382,6 +2544,45 @@ subtracting one inclusive tail from one gives the opposite **strict** tail.
 Repeat with a fit in place of the prior. The posterior check uses the observations twice, for fitting and for
 checking. For calibration on held-out observations, see [LOO PIT](#check-calibration-with-loo). A saved file
 omits the observed data. Rebuild the model with the verified responses and row keys before checking.
+
+#### Keep only the statistics
+
+For a large data set, decide which statistics to check before simulating. With the same `compiled`, `prior`
+and `groups` as above, keep the absolute difference between the first and last rows and the two group means.
+The contrast can wait until later.
+
+```csharp
+var reduced = compiled.CheckStatistics(prior, "y", 92,
+    x => Math.Abs(x[0] - x[3]), groups, x => (x[0] + x[1]) / 2);
+var gap = reduced.Grouped.Contrast("B", "A", (b, a) => b - a);
+Console.WriteLine($"{reduced.Pooled.AtLeastObserved} {gap.AtMostObserved}");
+```
+
+```fsharp
+let reduced =
+    compiled.CheckStatistics(prior, "y", 92UL,
+        (fun x -> abs (x[0] - x[3])), groups, (fun x -> (x[0] + x[1]) / 2.))
+let gap = reduced.Grouped.Contrast("B", "A", fun b a -> b - a)
+printfn "%g %g" reduced.Pooled.AtLeastObserved gap.AtMostObserved
+```
+
+Supply `statistic` for the whole response, `groups` and `byGroup` for the groups, or both. Choose functions that
+depend only on their inputs. They run on the observations first, then on each replicated dataset in joint draw
+order, skipping zero weights. The model still simulates the other outcomes in declaration order. The same source
+and seed reproduce the statistics from `CheckPredictions`, including ties and the effects shared by new groups.
+
+For an update, call `IdentifyObservations` on the batch before `Update` to set the keys for grouped checks. Call
+`CheckStatistics` on that batch with draws that include its evidence. For a prediction-only outcome, use
+`model.CheckSuppliedStatistics(source, target, measured, simulationKeys, seed, statistic, groups, byGroup)`.
+The measurements and keys follow the [same rules as supplied simulations](#what-was-simulated).
+
+`reduced.Check` keeps the observations, design, source draws and seed. Each requested statistic retains one
+value per draw. For 5,000 batches and 8,000 draws, retaining the counts alone would cost 320 million bytes.
+See the [memory comparison][predictive-memory]. When `HasSimulations` is false, asking for the responses,
+intervals, PIT or a new statistic throws. Rerun `CheckPredictions` or use `PredictiveCheck.FromSimulations`
+if you need the individual responses.
+
+[predictive-memory]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/benchmarks/PredictiveMemory/README.md
 
 #### What was simulated?
 
@@ -3393,6 +3594,24 @@ so its result can differ when a prediction equals the observation.
 Well-calibrated values should look roughly uniform. Many values near 0 and 1 can indicate predictions that are too
 narrow. Inspect `HasWarning` before interpreting a value. LOO-PIT uses the same importance weights as `Loo` and needs
 the observed values. A refitted log score alone cannot correct a percentile.
+
+To check the PIT values together, pass the total number of simulated responses **per observation**. For continuous
+data, give a fresh seed for the [finite simulation correction](#read-the-calibration-report).
+
+```csharp
+var report = pit.CheckCalibration(fit.Chains * fit.Draws, seed: 38);
+Console.WriteLine(report);
+```
+
+```fsharp
+let report = pit.CheckCalibration(fit.Chains * fit.Draws, 38UL)
+printfn "%O" report
+```
+
+For counts, call `pit.CheckCalibration(fit.Chains * fit.Draws, uniforms)` with the same uniforms you passed to
+`LooPit`. The report preserves every row with a Pareto k warning in `ParetoWarnings`, including rows outside the
+leading three. Check these warnings even when the test does not reject. To repair a suspect percentile, use actual
+predictions for the omitted observation from the refitted model.
 
 [arviz-pit]: https://github.com/arviz-devs/arviz-stats/blob/v1.4.0/src/arviz_stats/base/diagnostics.py#L508-L553
 

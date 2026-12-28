@@ -237,6 +237,35 @@ public sealed class GaussianFitTests
     }
 
     [Fact]
+    public void BirthRatesMatchThePublishedTests()
+    {
+        // Table 2.1 of Rodríguez (2007), https://grodri.github.io/glms/notes/c2.pdf: the decline of the birth rate in 20 countries,
+        // with scores for the social setting and for the effort in family planning. Section 2.5 prints the expected results.
+        double[] setting = [46, 74, 89, 77, 84, 89, 68, 70, 60, 55, 35, 51, 87, 83, 68, 84, 74, 73, 84, 91];
+        double[] effort = [0, 0, 16, 16, 21, 15, 14, 6, 13, 9, 3, 7, 23, 4, 0, 19, 3, 0, 15, 7];
+        double[] decline = [1, 10, 29, 25, 29, 40, 21, 0, 13, 4, 0, 7, 21, 9, 7, 22, 6, 2, 29, 11];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("setting", setting).Continuous("effort", effort).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(decline), Link.Identity);
+        var fit = GeneralizedLinearModel.FitGaussian(spec).GetFitOrThrow();
+        Assert.Equal(694.0, fit.ResidualSumOfSquares, 1);
+        Assert.Equal(-2.04, fit.GetCoefficientTest(0).Statistic, 2);
+        Assert.Equal(2.51, fit.GetCoefficientTest(1).Statistic, 2);
+        Assert.Equal(4.30, fit.GetCoefficientTest(2).Statistic, 2);
+        Assert.Equal(24.0, fit.OverallTest!.Value.Statistic, 1);
+
+        var slopes = fit.Estimate(Contrast.Stack(
+            Contrast.ForColumn(fit.Schema.Columns[1]), Contrast.ForColumn(fit.Schema.Columns[2])));
+        Assert.Equal(24.0, fit.WaldTest(slopes.Contrast.EqualTo()).Statistic, 1);
+        var (lower, upper) = slopes[0].GetConfidenceInterval();
+        Assert.Equal((0.04, 0.50), (Math.Round(lower, 2), Math.Round(upper, 2)));
+        (lower, upper) = slopes[1].GetConfidenceInterval();
+        Assert.Equal((0.49, 1.44), (Math.Round(lower, 2), Math.Round(upper, 2)));
+
+        var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(fit.Schema.Term("effort"))).GetFitOrThrow();
+        Assert.Equal(18.5, fit.CompareNested(reduced).Statistic, 1);
+    }
+
+    [Fact]
     public void JointTestAgreesWithNestedFitAndRetainsOffDiagonalCovariance()
     {
         var design = new DesignMatrixBuilder().Intercept()

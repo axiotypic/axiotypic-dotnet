@@ -157,6 +157,7 @@ Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDat
 Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
 Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.NormalReference = 1 -> Axiotypic.Numerics.Statistics.BandwidthRule
+Axiotypic.Numerics.Statistics.BandwidthRule.SheatherJones = 2 -> Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.BandwidthRule.Silverman = 0 -> Axiotypic.Numerics.Statistics.BandwidthRule
 Axiotypic.Numerics.Statistics.DensityCurve
 Axiotypic.Numerics.Statistics.DensityCurve.Bandwidth.get -> double

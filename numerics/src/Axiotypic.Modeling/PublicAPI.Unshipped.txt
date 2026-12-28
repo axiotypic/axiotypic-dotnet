@@ -84,6 +84,12 @@ Axiotypic.Modeling.ReportedEffect.Kind.get -> Axiotypic.Modeling.EstimateKind
 Axiotypic.Modeling.ReportedEffect.Level.get -> double
 Axiotypic.Modeling.ReportedEffect.Lower.get -> double
 Axiotypic.Modeling.ReportedEffect.Upper.get -> double
+Axiotypic.Modeling.RunEnvironment
+Axiotypic.Modeling.RunEnvironment.Architecture.get -> string!
+Axiotypic.Modeling.RunEnvironment.LibraryVersion.get -> string!
+Axiotypic.Modeling.RunEnvironment.OperatingSystem.get -> string!
+Axiotypic.Modeling.RunEnvironment.Runtime.get -> string!
+Axiotypic.Modeling.RunEnvironment.VectorBits.get -> int
 Axiotypic.Modeling.RunIssue.MethodId.get -> string?
 Axiotypic.Modeling.RunIssue.Scope.get -> Axiotypic.Modeling.IssueScope
 Axiotypic.Modeling.RunIssueCode.PlanChangeUnexplained = 18 -> Axiotypic.Modeling.RunIssueCode
@@ -95,6 +101,7 @@ Axiotypic.Modeling.RunIssueCode.StreamOverlap = 24 -> Axiotypic.Modeling.RunIssu
 Axiotypic.Modeling.RunIssueCode.SuspectedReuse = 22 -> Axiotypic.Modeling.RunIssueCode
 Axiotypic.Modeling.RunRecord
 Axiotypic.Modeling.RunRecord.Effect(string! methodId, string! estimandId) -> Axiotypic.Modeling.ReportedEffect!
+Axiotypic.Modeling.RunRecord.Environment.get -> Axiotypic.Modeling.RunEnvironment!
 Axiotypic.Modeling.RunRecord.MethodSucceeded(string! methodId) -> bool
 Axiotypic.Modeling.RunRecord.Notes.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.RunIssue!>!
 Axiotypic.Modeling.RunRecord.ObservedCellFingerprint.get -> string?
@@ -115,6 +122,7 @@ Axiotypic.Modeling.RunStatus.Succeeded = 2 -> Axiotypic.Modeling.RunStatus
 Axiotypic.Modeling.RunStatus.Unsuccessful = 0 -> Axiotypic.Modeling.RunStatus
 override Axiotypic.Modeling.MethodValues.ToString() -> string!
 override Axiotypic.Modeling.PlanDifference.ToString() -> string!
+override Axiotypic.Modeling.RunEnvironment.ToString() -> string!
 static Axiotypic.Modeling.MethodOutcome.Blocked(Axiotypic.Modeling.BoundAnalysis! bound, string! methodId, string! reason) -> Axiotypic.Modeling.MethodOutcome!
 static Axiotypic.Modeling.MethodOutcome.Canceled(Axiotypic.Modeling.BoundAnalysis! bound, string! methodId) -> Axiotypic.Modeling.MethodOutcome!
 static Axiotypic.Modeling.MethodOutcome.Failed(Axiotypic.Modeling.BoundAnalysis! bound, string! methodId, string! reason, Axiotypic.Modeling.MethodValues? details = null) -> Axiotypic.Modeling.MethodOutcome!
@@ -123,5 +131,6 @@ static Axiotypic.Modeling.MethodSpec.Create(string! id, string! kind, int versio
 static Axiotypic.Modeling.MethodValues.Empty.get -> Axiotypic.Modeling.MethodValues!
 static Axiotypic.Modeling.PlanDifference.Find(Axiotypic.Modeling.AnalysisPlan! earlier, Axiotypic.Modeling.AnalysisPlan! later) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Modeling.PlanDifference!>!
 static Axiotypic.Modeling.ReportedEffect.Create(string! estimandId, Axiotypic.Modeling.EstimateKind kind, double estimate, double level, double lower, double upper, Axiotypic.Modeling.MethodValues? details = null) -> Axiotypic.Modeling.ReportedEffect!
+static Axiotypic.Modeling.RunEnvironment.Current.get -> Axiotypic.Modeling.RunEnvironment!
 static Axiotypic.Modeling.RunRecord.Load(System.IO.Stream! source, Axiotypic.Numerics.Serialization.SavedFileLimits? limits = null) -> Axiotypic.Modeling.RunRecord!
 static Axiotypic.Modeling.RunRequest.Replicate(Axiotypic.Modeling.RunRecord! original, ulong seed, string! evidence) -> Axiotypic.Modeling.RunRequest!

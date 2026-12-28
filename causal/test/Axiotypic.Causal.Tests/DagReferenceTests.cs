@@ -94,14 +94,10 @@ public sealed class DagReferenceTests
     [Fact]
     public void EverySeparationAndTrailMatchesTheOracleOnAllGraphsOfFiveOrderedNodes()
     {
-        VariableRecord[] variables = [.. "ABCDE".Select(name => new VariableRecord($"{name}", Latent: false))];
-        ArrowRecord[] arrows = [.. new GraphRecord(variables, []).Pairs
-            .Select(pair => new ArrowRecord(variables[pair.First].Name, variables[pair.Second].Name))];
         var checks = 0;
-        foreach (var kept in GraphRecord.Subsets((1 << arrows.Length) - 1))
+        foreach (var (number, graph) in GraphRecord.FiveNodeGraphs())
         {
-            var graph = new GraphRecord(variables, [.. GraphRecord.Members(kept).Select(i => arrows[i])]);
-            checks += CheckEverySet(graph, $"Graph {kept}");
+            checks += CheckEverySet(graph, $"Graph {number}");
         }
 
         Assert.Equal(163_840, checks);
@@ -165,12 +161,14 @@ public sealed class DagReferenceTests
 
         void Check(int first, int second, int set)
         {
+            var answer = dag.IsDSeparated(variables[first], variables[second], sets[set]);
             var separated = dag.IsDSeparated(variables[first], variables[second], sets[set], out var trail);
-            if (separated != oracle.AreSeparated(first, second, set) || separated != (trail is null)
+            if (answer != separated || separated != oracle.AreSeparated(first, second, set) || separated != (trail is null)
                 || (trail is not null && !ValidTrail(trail, first, second, set)))
             {
                 Assert.Fail($"{description}, {variables[first]} and {variables[second]} given {graph.Describe(set)} "
-                    + $"in {graph}. Separated = {separated}, trail = {string.Join(", ", trail?.Variables ?? [])}.");
+                    + $"in {graph}. Separated = {answer}, with explanation = {separated}, "
+                    + $"trail = {string.Join(", ", trail?.Variables ?? [])}.");
             }
 
             checks++;

@@ -10,12 +10,8 @@ var file = new Argument<string>("file") { Description = "The file to read." };
 var count = new Command("count", "Count the lines of a file.") { file };
 count.SetAction(async (parsed, cancellationToken) =>
 {
-    var lines = 0;
-    await foreach (var _ in File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken).ConfigureAwait(false))
-    {
-        lines++;
-    }
-
+    var input = File.ReadLinesAsync(parsed.GetRequiredValue(file), cancellationToken);
+    var lines = await input.LongCountAsync(cancellationToken).ConfigureAwait(false);
     await parsed.InvocationConfiguration.Output.WriteLineAsync($"{lines}".AsMemory(), cancellationToken).ConfigureAwait(false);
     return lines > 0 ? 0 : 1;
 });

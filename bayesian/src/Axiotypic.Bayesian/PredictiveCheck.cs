@@ -7,25 +7,39 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Observed and replicated values of one named response, in the original row order.</summary>
+/// <summary>Observed values and simulation details of one named response, in the original row order.</summary>
 public sealed class PredictiveCheck
 {
     private readonly double[] _observed;
-    private readonly VariableDraws _response;
+    private readonly Predictions? _simulations;
+    private readonly VariableDraws? _response;
 
-    private bool IsDiscrete => _response.Simulation!.Kind == LikelihoodKind.Probability;
+    private bool IsDiscrete => Response.Simulation!.Kind == LikelihoodKind.Probability;
+    private VariableDraws Response => _response ?? throw MissingResponses();
+
+    private InvalidOperationException MissingResponses() =>
+        new($"The statistics-only check for '{Name}' did not retain simulated responses. Use CheckPredictions " +
+            "or pair Simulate with FromSimulations to calculate additional statistics, intervals or PIT values.");
 
     internal PredictiveCheck(string name, double[] observed, ObservationTarget? target, Predictions simulations,
         PredictionGroups? groups, bool supplied)
+        : this(name, observed, target, simulations.Source, simulations.Seed!.Value, simulations[name].Simulation!,
+            groups, supplied)
+    {
+        _simulations = simulations;
+        _response = simulations[name];
+    }
+
+    internal PredictiveCheck(string name, double[] observed, ObservationTarget? target, ParameterDraws source,
+        ulong seed, SimulationRows rows, PredictionGroups? groups, bool supplied)
     {
         Name = name;
         _observed = observed;
         Target = target;
-        Simulations = simulations;
+        Source = source;
+        Seed = seed;
         Groups = groups;
         IsSupplied = supplied;
-        _response = simulations[name];
-        var rows = _response.Simulation!;
         Trials = rows.Trials is null ? null : Array.AsReadOnly(rows.Trials);
         Offset = rows.Offset;
         UsesNewGroups = rows.UsesNewGroups;
@@ -37,8 +51,15 @@ public sealed class PredictiveCheck
     public ObservationTarget? Target { get; }
     /// <summary>Gets the observed data in response order.</summary>
     public ReadOnlySpan<double> Observed => _observed;
+    /// <summary>Gets the original parameter draws, including the weights and joint order.</summary>
+    public ParameterDraws Source { get; }
+    /// <summary>Gets the seed used for the simulations.</summary>
+    public ulong Seed { get; }
+    /// <summary>Whether this check retained the simulated responses.</summary>
+    public bool HasSimulations => _simulations is not null;
     /// <summary>Gets the simulations, including the original parameter draws, seed and weights.</summary>
-    public Predictions Simulations { get; }
+    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
+    public Predictions Simulations => _simulations ?? throw MissingResponses();
     /// <summary>Gets the group membership used to slice these rows, if supplied.</summary>
     public PredictionGroups? Groups { get; }
     /// <summary>Gets the trials per row for counts of successes.</summary>
@@ -61,7 +82,6 @@ public sealed class PredictiveCheck
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(simulations);
-        ObservationTarget.CheckCount(target, observations.Length);
         var response = simulations.FindVariable(target.Name)
             ?? throw new ArgumentException($"No simulations for '{target.Name}'.", nameof(simulations));
         if (response.Simulation is not { } rows)
@@ -69,22 +89,37 @@ public sealed class PredictiveCheck
             throw new ArgumentException($"Use replicated observations from Simulate for '{target.Name}'.", nameof(simulations));
         }
 
-        if (rows.Observed)
-        {
-            throw new ArgumentException($"Use CheckPredictions for observed response '{target.Name}'.", nameof(simulations));
-        }
+        ValidateSupplied(target, observations, simulationKeys, groups);
+        ValidateResponse(target, observations, rows, response.Dimension?.RowLength, response.Length);
+        return new PredictiveCheck(target.Name, observations.ToArray(), target, simulations, groups, supplied: true);
+    }
 
-        if (response.Dimension?.RowLength != 1 || response.Length != observations.Length)
-        {
-            throw new ArgumentException($"Expected one simulated value per row of '{target.Name}'.", nameof(simulations));
-        }
-
+    internal static void ValidateSupplied(ObservationTarget target, ReadOnlySpan<double> observations,
+        ReadOnlySpan<string> simulationKeys, PredictionGroups? groups)
+    {
+        ObservationTarget.CheckCount(target, observations.Length);
         if (ObservationKeys.Mismatch(target.RowKeys, ObservationKeys.Copy(simulationKeys)) is { } mismatch)
         {
             throw new ArgumentException(mismatch, nameof(simulationKeys));
         }
 
         groups?.Validate(target, target.Name);
+    }
+
+    internal static void ValidateResponse(ObservationTarget target, ReadOnlySpan<double> observations, SimulationRows rows,
+        int? rowLength, int length)
+    {
+        if (rows.Observed)
+        {
+            throw new ArgumentException($"Use CheckPredictions or CheckStatistics for observed response '{target.Name}'.",
+                nameof(target));
+        }
+
+        if (rowLength != 1 || length != observations.Length)
+        {
+            throw new ArgumentException($"Expected one simulated value per row of '{target.Name}'.", nameof(observations));
+        }
+
         PointwiseLogLikelihood.CheckObservations(rows.Kind, observations, rows.Trials);
         if (rows.Kind == LikelihoodKind.Probability && rows.Trials is null)
         {
@@ -96,17 +131,17 @@ public sealed class PredictiveCheck
                 }
             }
         }
-
-        return new PredictiveCheck(target.Name, observations.ToArray(), target, simulations, groups, supplied: true);
     }
 
     /// <summary>Applies the same statistic to all observed rows and to each replicated dataset.</summary>
+    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
     public PredictiveStatistic Statistic(DataStatistic statistic, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statistic);
         cancellationToken.ThrowIfCancellationRequested();
+        var response = Response;
         return new PredictiveStatistic(this, [], statistic(_observed),
-            (chain, draw) => statistic(_response.Row(chain, draw)), cancellationToken);
+            (chain, draw) => statistic(response.Row(chain, draw)), cancellationToken);
     }
 
     /// <summary>Returns a central predictive interval for each element of <see cref="Observed"/>, in order.</summary>
@@ -116,6 +151,7 @@ public sealed class PredictiveCheck
     /// all ties at either endpoint. Each cell of a joint response gets its own marginal interval.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
     public IReadOnlyList<CredibleInterval> Intervals(double level = 0.9, CancellationToken cancellationToken = default)
     {
         if (level is not (> 0 and < 1))
@@ -124,6 +160,7 @@ public sealed class PredictiveCheck
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var response = Response;
         var tail = (1 - level) / 2;
         var method = IsDiscrete ? QuantileMethod.InvertedCdf : QuantileMethod.Linear;
         var result = new CredibleInterval[_observed.Length];
@@ -135,7 +172,7 @@ public sealed class PredictiveCheck
         for (var i = 0; i < result.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            _response.CopyDrawsTo(i, column);
+            response.CopyDrawsTo(i, column);
             if (weights is null)
             {
                 Stats.Quantiles<double>(values, [tail, 1 - tail], bounds, method);
@@ -149,7 +186,7 @@ public sealed class PredictiveCheck
 
             var lower = bounds[0];
             var upper = bounds[1];
-            var mass = _response.Probability(x => x >= lower && x <= upper, i);
+            var mass = response.Probability(x => x >= lower && x <= upper, i);
             result[i] = new CredibleInterval(lower, upper, mass);
         }
 
@@ -164,54 +201,75 @@ public sealed class PredictiveCheck
     /// The seed controls only the uniforms, one per count in row order. Joint responses give marginal values.
     /// Posterior checks reuse the training observations. For held-out calibration see <see cref="PointwiseLogLikelihood.LooPit"/>.
     /// </remarks>
+    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
     public IReadOnlyList<double> Pit(ulong seed, CancellationToken cancellationToken = default)
+        => Array.AsReadOnly(CalculatePit(seed, correct: false, cancellationToken));
+
+    /// <summary>Tests whether the predictive PIT values spread evenly across observations.</summary>
+    /// <param name="seed">Seed for the finite simulation correction and, for counts, randomization within ties.</param>
+    /// <param name="level">The significance level, strictly between 0 and 0.5.</param>
+    /// <param name="cancellationToken">Cancels the calculation between observations.</param>
+    /// <remarks>
+    /// Corrects each simulated share for the number of draws. The correction is approximate for weighted or dependent
+    /// draws. A posterior check reuses the training data. Use leave-one-out predictions to check held-out observations.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 0.5).</exception>
+    /// <exception cref="InvalidOperationException">Only statistics were retained.</exception>
+    public CalibrationReport CheckCalibration(ulong seed, double level = 0.05, CancellationToken cancellationToken = default)
+    {
+        CalibrationReport.CheckLevel(level);
+        var corrected = CalculatePit(seed, correct: true, cancellationToken);
+        return new CalibrationReport(corrected, level, reusesData: !IsSupplied && Source is not PriorDraws);
+    }
+
+    private double[] CalculatePit(ulong seed, bool correct, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var response = Response;
         var result = new double[_observed.Length];
         // A root stream stays separate from the model's child streams even with the same seed.
-        var uniforms = IsDiscrete ? new Philox(seed) : null;
+        var discrete = IsDiscrete;
+        var uniforms = discrete || correct ? new Philox(seed) : null;
+        var draws = checked(Simulations.Chains * Simulations.Draws);
         for (var i = 0; i < result.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var observed = _observed[i];
-            if (uniforms is null)
+            var uniform = uniforms?.NextDouble() ?? 0;
+            if (!discrete)
             {
-                result[i] = _response.Probability(x => x <= observed, i);
+                result[i] = response.Probability(x => x <= observed, i);
             }
             else
             {
-                var below = _response.Probability(x => x < observed, i);
-                var tied = _response.Probability(x => x == observed, i);
-                result[i] = Math.Min(1, below + uniforms.NextDouble() * tied);
+                var below = response.Probability(x => x < observed, i);
+                var tied = response.Probability(x => x == observed, i);
+                result[i] = Math.Min(1, below + uniform * tied);
+            }
+
+            if (correct)
+            {
+                result[i] = CalibrationReport.Correct(result[i], draws, uniform);
             }
         }
 
-        return Array.AsReadOnly(result);
+        return result;
     }
 
     /// <summary>Applies one statistic within each group, keeping the joint draw indices.</summary>
+    /// <exception cref="InvalidOperationException">Only statistics were retained or group labels are missing.</exception>
     public GroupedStatistics ByGroup(DataStatistic statistic, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(statistic);
+        var response = Response;
         var groups = Groups ?? throw new InvalidOperationException($"Supply group labels for '{Name}' before simulation.");
         var results = new Dictionary<string, PredictiveStatistic>(StringComparer.Ordinal);
         foreach (var group in groups.Names)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var indices = groups.Indices(group);
-            var slice = new double[indices.Length];
-            double Evaluate(ReadOnlySpan<double> values)
-            {
-                for (var i = 0; i < indices.Length; i++)
-                {
-                    slice[i] = values[indices[i]];
-                }
-
-                return statistic(slice);
-            }
-
-            results.Add(group, new PredictiveStatistic(this, [group], Evaluate(_observed),
-                (chain, draw) => Evaluate(_response.Row(chain, draw)), cancellationToken));
+            var evaluate = groups.Slice(group, statistic);
+            results.Add(group, new PredictiveStatistic(this, [group], evaluate(_observed),
+                (chain, draw) => evaluate(response.Row(chain, draw)), cancellationToken));
         }
 
         return new GroupedStatistics(groups.Names, results);

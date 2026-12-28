@@ -54,12 +54,18 @@ public sealed class Bins
         var limits = ImmutableArray.CreateBuilder<ExactNumber>(edges.Length);
         foreach (var edge in edges)
         {
-            if (!reader.IsFinite(edge) || (limits.Count > 0 && limits[^1].CompareTo(reader.ToExact(edge)) >= 0))
+            if (!reader.IsFinite(edge))
             {
-                throw new ArgumentException("Edges must be finite and strictly increasing.", nameof(edges));
+                throw new ArgumentException("Edges must be finite.", nameof(edges));
             }
 
-            limits.Add(reader.ToExact(edge));
+            var limit = reader.ToExact(edge);
+            if (limits.Count > 0 && limits[^1].CompareTo(limit) >= 0)
+            {
+                throw new ArgumentException("Edges must be strictly increasing.", nameof(edges));
+            }
+
+            limits.Add(limit);
         }
 
         return new(limits.MoveToImmutable(), new PreparedColumn<T>("lower", Column.Copy(edges[..^1])),

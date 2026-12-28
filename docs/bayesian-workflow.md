@@ -107,8 +107,8 @@ The middle column describes code in the repository. The last column gives recomm
 ### 1. Let one check explain several fits
 
 Use the [grouped check](../bayesian/src/Axiotypic.Bayesian/README.md#check-a-statistic-within-and-across-groups)
-with the same batch keys on every fit. Each example calls `CheckPredictions` once on prior draws and once on
-posterior draws that passed the sampling checks. The two statistics use the same replications.
+with the same batch keys on every fit. Each example simulates once on prior draws and once on posterior draws
+that passed the sampling checks. The two statistics use the same replications.
 
 - `Statistic` measures pooled spread. The programs use an integer multiple of sample variance to preserve ties.
 - `ByGroup` sums successes for each process. `Contrast` takes the absolute difference of those sums within each
@@ -121,9 +121,11 @@ posterior draws that passed the sampling checks. The two statistics use the same
   use [fresh effects][groups] shared by rows of that process. For a count reported as a range, the same reporting
   rule must apply to the simulations.
 
-Keep the joint draws, weights and both tail probabilities for further comparisons. A figure can mark the observed
-value on the distribution of its replications. A large-data implementation that retains only the statistics during
-generation would need separate measurements of memory use.
+Keep the joint draws of each statistic, the weights and both tail probabilities for further comparisons.
+The prior check uses [`CheckStatistics`](../bayesian/src/Axiotypic.Bayesian/README.md#keep-only-the-statistics)
+to discard each replicated dataset after calculating the spread and totals. The posterior check retains the
+counts for intervals and PIT. The [memory comparison](../bayesian/benchmarks/PredictiveMemory/README.md)
+repeats the calculation with up to 5,000 batches.
 
 ### 2. Show where the answer changed
 
@@ -190,13 +192,25 @@ predictive accuracy.
 
 ## When to change the computation or the model
 
-The paper's two case studies suggest different next steps. Both are worth illustrating with the planned checks.
+The paper's two case studies suggest different next steps.
+
+Run the [four-site example](../bayesian/samples/Troubleshooting/README.md) in C# or F#. Both versions trace
+the first site's expected response to the retained transition that selected it. They keep a failed start,
+two pilots and a fresh reporting fit separate. The centered pilot can meet the tolerance for the mean of
+the effect while still having divergent transitions. Check the computation before interpreting this fit.
+
+In the [batch example](../bayesian/samples/Workflow/README.md), the common rate passes sampling and meets its
+mean tolerance of 0.002. With the original labels it misses both the overall spread and the gap between
+processes. This gives a reason to change the model.
 
 **The sampler struggles.** In the [planetary motion example](https://arxiv.org/pdf/2011.01808#page=56), a chain can
 explain some observations by completing extra orbits. Pair a trace of an intermediate `Deterministic` quantity with
 `PredictExpectedResponse` by chain and mark divergent transitions. Show the [recorded starts and tuning][record]
 separately. This is a useful addition to the first figures even before Plot has a grid. For draws selected by
-importance sampling, respect the [restrictions on time order][order].
+importance sampling, respect the [restrictions on time order][order]. Use
+[`fit.Trace`](../bayesian/src/Axiotypic.Bayesian/README.md#match-a-prediction-to-its-transition) on the
+original fit. For a reported effect choose a scalar from `fit.Quantities`. For an expected response choose
+one from the predictions made with that same fit.
 
 Try simpler components on simulated data and vary the starts. Compare centered and noncentered forms of a hierarchy
 on the same reported effects, or compare a latent curve with the [integrated Gaussian process][gp]. If prior knowledge
@@ -204,8 +218,8 @@ rules out a region, document it and check what that constraint implies for predi
 chains. The exploratory chain weighting in Section 5.5 cannot demonstrate that the posterior was explored correctly.
 
 A short fit can expose trouble early. The [Laplace trials](bayesian-laplace.md) show why any faster approximation
-needs checking on the actual quantity, especially a tail probability. For the final fit, complement the planned
-`CheckSampling` with Monte Carlo error for that quantity. Use the existing mean error now and the
+needs checking on the actual quantity, especially a tail probability. For the final fit, complement
+`CheckSampling` with Monte Carlo error for that quantity. Use `MeetsMeanTolerance` for the mean and the
 [planned errors](bayesian-exploration-plan.md#stage-1-summaries-and-sampler-checks) for quantiles and probabilities.
 
 **The data reveal a missing assumption.** In the [putting example](https://arxiv.org/pdf/2011.01808#page=49), new

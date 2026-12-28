@@ -75,10 +75,12 @@ words:
   - axiotypic
   - backpressure
   - backslashreplace
+  - backtests
   - Bakirov
   - Bateman
   - baydin
   - bdiag
+  - Bera
   - betabinom
   - betainc
   - betaln
@@ -205,6 +207,7 @@ words:
   - findroot
   - finfo
   - fixef
+  - flatnonzero
   - fontconfig
   - Forney
   - frequentist
@@ -242,8 +245,10 @@ words:
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
+  - Hauck
   - hazen
   - hbopen
+  - hermeval
   - hermitenorm
   - Hernán
   - Hestenes
@@ -264,6 +269,7 @@ words:
   - ILGPU
   - indelvi
   - indptr
+  - INLA
   - inlines
   - inspectable
   - interp
@@ -289,6 +295,7 @@ words:
   - keepdims
   - kendalltau
   - kenward
+  - KFAS
   - kidiq
   - kidscore
   - Kingma
@@ -392,6 +399,7 @@ words:
   - neumaier
   - newbyteorder
   - nextafter
+  - Neyman
   - nfev
   - nfkc
   - nlme
@@ -427,6 +435,7 @@ words:
   - Nutpie
   - Nychka
   - Ogita
+  - Oijen
   - Olsson
   - opset
   - opsets
@@ -515,6 +524,7 @@ words:
   - rhoend
   - Riutort
   - Rizzo
+  - Rodríguez
   - rootogram
   - rootograms
   - rosen
@@ -573,6 +583,7 @@ words:
   - strd
   - subinterval
   - subintervals
+  - submatrix
   - submodel
   - subpaths
   - subpicture
