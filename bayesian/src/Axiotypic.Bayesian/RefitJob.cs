@@ -28,6 +28,36 @@ internal sealed class RefitJob
     internal SamplingCheck? Check { get; private set; }
     internal Exception? Failure { get; private set; }
 
+    internal Posterior? CheckedFit(CompiledModel training, SamplingCheckOptions? checks, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var fit = training.Sample(Options, cancellationToken: token);
+        token.ThrowIfCancellationRequested();
+        Check = fit.CheckSampling(checks);
+        token.ThrowIfCancellationRequested();
+        return Check.Passed ? fit : null;
+    }
+
+    internal void Execute(Func<bool> work, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            Status = work() ? RefitStatus.Succeeded : RefitStatus.CheckFailed;
+        }
+        catch (OperationCanceledException error) when (token.IsCancellationRequested)
+        {
+            Status = RefitStatus.Canceled;
+            Failure = error;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            // An arbitrary caller-supplied rebuild can fail. Preserve the error and the other units' results.
+            Status = RefitStatus.Failed;
+            Failure = error;
+        }
+    }
+
     internal static void Run(RefitJob[] attempts, int workers, SamplingCheckOptions? checks,
         Action<RefitProgress>? progress, RefitStatus stage,
         Func<int, (CompiledModel Training, Action<Posterior> Finish)> prepare, CancellationToken cancellationToken)
@@ -45,38 +75,20 @@ internal sealed class RefitJob
 
             var attempt = attempts[slot];
             Report(attempt, RefitStatus.Running);
-            try
+            attempt.Execute(() =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
                 var (training, finish) = prepare(slot);
-                cancellationToken.ThrowIfCancellationRequested();
-                var fit = training.Sample(attempt.Options, cancellationToken: cancellationToken);
-                cancellationToken.ThrowIfCancellationRequested();
-                attempt.Check = fit.CheckSampling(checks);
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!attempt.Check.Passed)
+                var fit = attempt.CheckedFit(training, checks, cancellationToken);
+                if (fit is null)
                 {
-                    attempt.Status = RefitStatus.CheckFailed;
+                    return false;
                 }
-                else
-                {
-                    Report(attempt, stage);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    finish(fit);
-                    attempt.Status = RefitStatus.Succeeded;
-                }
-            }
-            catch (OperationCanceledException error) when (cancellationToken.IsCancellationRequested)
-            {
-                attempt.Status = RefitStatus.Canceled;
-                attempt.Failure = error;
-            }
-            catch (Exception error) when (error is not OutOfMemoryException)
-            {
-                // An arbitrary caller-supplied rebuild can fail. Preserve the error and the other units' results.
-                attempt.Status = RefitStatus.Failed;
-                attempt.Failure = error;
-            }
+
+                Report(attempt, stage);
+                cancellationToken.ThrowIfCancellationRequested();
+                finish(fit);
+                return true;
+            }, cancellationToken);
 
             Report(attempt, attempt.Status, finished: true);
         });

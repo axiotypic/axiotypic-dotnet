@@ -9,7 +9,7 @@ public sealed class RefitProgress
     internal RefitProgress(RefitJob attempt, RefitStatus status, int completed, int scheduled) =>
         (Unit, Seed, Status, Completed, Scheduled) = (attempt.Key, attempt.Options.Seed, status, completed, scheduled);
 
-    /// <summary>Gets the original unit key, or the fold key during cross-validation.</summary>
+    /// <summary>Gets the original unit key, the cross-validation fold key or the exclusive forecast cutoff.</summary>
     public int Unit { get; }
     /// <summary>Gets the assigned fit seed.</summary>
     public ulong Seed { get; }

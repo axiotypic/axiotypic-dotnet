@@ -17,13 +17,27 @@ public sealed class ValidationSplit
     private readonly int[] _heldOut;
 
     internal ValidationSplit(ScoringTarget target, int fold, int[] heldOut)
+        : this(target, fold, Complement(target.Data!.Length, heldOut), heldOut) { }
+
+    // Exclude the entire future from training, including the rows beyond the forecast horizon.
+    internal ValidationSplit(ScoringTarget target, int cutoff, int horizon)
+        : this(target, cutoff, Enumerable.Range(0, cutoff).ToArray(), Enumerable.Range(cutoff, horizon).ToArray()) { }
+
+    private ValidationSplit(ScoringTarget target, int fold, int[] training, int[] heldOut)
     {
         _target = target;
         Fold = fold;
+        _training = training;
         _heldOut = heldOut;
-        _training = new int[target.Data!.Length - heldOut.Length];
+        TrainingRows = Array.AsReadOnly(_training);
+        HeldOutRows = Array.AsReadOnly(_heldOut);
+    }
+
+    private static int[] Complement(int length, int[] heldOut)
+    {
+        var training = new int[length - heldOut.Length];
         var omitted = 0;
-        for (var row = 0; row < target.Data.Length; row++)
+        for (var row = 0; row < length; row++)
         {
             if (omitted < heldOut.Length && heldOut[omitted] == row)
             {
@@ -31,23 +45,22 @@ public sealed class ValidationSplit
             }
             else
             {
-                _training[row - omitted] = row;
+                training[row - omitted] = row;
             }
         }
 
-        TrainingRows = Array.AsReadOnly(_training);
-        HeldOutRows = Array.AsReadOnly(_heldOut);
+        return training;
     }
 
     internal ScoringTarget Target => _target;
 
-    /// <summary>Gets the supplied fold key.</summary>
+    /// <summary>Gets the supplied fold key, or the number of training rows at a forecast origin.</summary>
     public int Fold { get; }
 
     /// <summary>Gets the original row indices to keep for training.</summary>
     public IReadOnlyList<int> TrainingRows { get; }
 
-    /// <summary>Gets the original row indices excluded from this fit.</summary>
+    /// <summary>Gets the original row indices to predict. For forecasts these are the next horizon rows.</summary>
     public IReadOnlyList<int> HeldOutRows { get; }
 
     /// <summary>Copies the training entries from a column in original observation order.</summary>
@@ -150,7 +163,7 @@ public sealed class ValidationSplit
         var fit = CompileTraining(model, copy => observe(copy, _training, true));
         var heldOut = model.CopyForRefit();
         observe(heldOut, _heldOut, false);
-        return new ValidationModel(this, fit, heldOut.LastObservation);
+        return new ValidationModel(this, fit, heldOut.LastObservation, heldOut.LastOutcomeMean);
     }
 
     private CompiledModel CompileTraining(Model model, Action<Model> observe)
