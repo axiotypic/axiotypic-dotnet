@@ -304,9 +304,16 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
   names as they are, because `PlanText.Escape` followed by a writer would escape them twice. `TableText` in Bayesian
   goes.
 - **Forecasting.** `BacktestReport`, with its cautions as callouts. Its private `AppendTable` goes.
-- **Learning.** Start with the results of cross-validation and `ShapResult`. A `ShapResult` can hold a value for every
-  row and input, so show the mean absolute value for each input, not the whole table. The owner of the
-  [Learning stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) settles the layout.
+- **Learning.** `CrossValidationResult`, `NestedValidationResult` and `ShapResult`. Validation scores have a row for each
+  fold and a column for each measure, because ten columns of folds do not fit 80 characters. The mean of the folds and
+  the pooled score come below. Nested validation adds a column for the plan that each fold chose, and one for the
+  threshold if the search tuned it. An undefined score shows as `NaN`, and a note gives the reason. A callout says that
+  the scores of the folds are not independent. The number of folds has no limit, so `MaxRows` applies to them, but the
+  mean and the pooled score always show.
+- **SHAP values.** A `ShapResult` can hold a value for every row and input, so the table shows the mean absolute value for
+  each input, largest first, and `MaxRows` applies. This is the only number that a result works out in order to print.
+- **Many measures.** The table of scores has `CanDropColumns`, so a terminal leaves out measures from the middle. Other
+  text shows them all. With 10 folds, 100 measures gave 17 KB of text on lines of 1,200 characters.
 - **Culture.** `ToString()` on `ModelRanking` and `BacktestReport` changes from the current culture to the invariant
   one, so correct its documentation. `ToString(IFormatProvider?)` still uses the current culture for `null`, as
   documented.

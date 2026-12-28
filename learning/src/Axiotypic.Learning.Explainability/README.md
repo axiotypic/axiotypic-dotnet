@@ -57,6 +57,55 @@ For a fitted binary classifier, call `Shap.ExactBinary(model, reference, rows, S
 The method averages the scores on the chosen scale. For example, the mean of the log odds can differ from the log
 odds of the mean probability. Multiply contributions on the probability scale by 100 to get percentage points.
 
+## Print the largest inputs
+
+`Console.WriteLine(result)` shows how far each input moves the predictions. For each input it takes the mean of the
+absolute contributions over the rows, so that increases and decreases do not cancel. The largest comes first.
+
+```csharp
+Console.WriteLine(result);
+```
+
+```fsharp
+Console.WriteLine result
+```
+
+```text
+Mean absolute SHAP values
+
+Input  Mean absolute SHAP value
+-----  ------------------------
+0                           2.8
+1                           2.4
+
+Method: exact, from every subset of the inputs.
+1 row explained, against 4 reference rows.
+The values are on the scale of the prediction.
+Base value: 6.5. It is the mean prediction for the reference rows, on the same scale.
+Inputs are numbered from 0, in the order of the columns.
+Some numbers are rounded to 6 significant digits or to a whole number.
+```
+
+The table shows at most 20 inputs and says how many it leaves out. To show more, or to write Markdown or HTML, use a
+writer from [Axiotypic.Content][content]:
+
+```csharp
+using Axiotypic.Content;
+
+var text = TextContentWriter.Render(result, new ContentOptions { MaxRows = 100 });
+```
+
+```fsharp
+open Axiotypic.Content
+
+let text = TextContentWriter.Render(result, ContentOptions(MaxRows = 100))
+```
+
+[Sampled values](#sample-orders-for-a-wide-or-nonlinear-model) have random error. It tends to make a mean absolute value
+too large, most of all for an input with little effect. More pairs reduce it.
+
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
+
 ## Choose the comparison
 
 Use a nonempty reference matrix and one or more rows to explain. Both must have the columns the model expects,

@@ -217,6 +217,12 @@ let report =
 near "held-out prediction" 4. report.Predictions[0]
 near "mean fold error" 2. report.MeanFoldScore
 near "pooled error" (sqrt 4.5) report.PooledScore
+let printed = report.ToString()
+
+if not (printed.Contains("\nPooled  2.12132\n", StringComparison.Ordinal)) then
+    failwith ("printed scores: no pooled score in:\n" + printed)
+
+Console.WriteLine printed
 
 // A damaged file must not load.
 let damaged = new MemoryStream()

@@ -2,12 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 
 namespace Axiotypic.Learning.Explainability;
 
 /// <summary>Predictions and their signed contributions, in the order of the query rows.</summary>
 /// <remarks>The result owns its arrays. It retains neither the model nor the caller's data.</remarks>
-public sealed class ShapResult
+public sealed class ShapResult : IContentSource
 {
     private readonly int[] _columns;
     private readonly int[] _offsets;
@@ -110,4 +111,15 @@ public sealed class ShapResult
 
     /// <summary>Number of calls to the model's batch predictor. A direct tree traversal makes none.</summary>
     public long BatchCount { get; }
+
+    /// <summary>Describes the result as a table of the mean absolute contribution of each input, largest first.</summary>
+    /// <remarks>
+    /// The mean covers all query rows. Notes give the method, the number of rows, the scale and the base value. The table does
+    /// not show the contributions to each row, which <see cref="Values"/> holds. Each call calculates the means again.
+    /// </remarks>
+    /// <param name="options">The culture, the number of digits and the most inputs to show.</param>
+    public RichContent ToContent(ContentOptions options) => ShapContent.Describe(this, options);
+
+    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }

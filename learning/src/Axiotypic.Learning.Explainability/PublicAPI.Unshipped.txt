@@ -71,3 +71,5 @@ static Axiotypic.Learning.Explainability.ShapSnapshot.operator !=(Axiotypic.Lear
 static Axiotypic.Learning.Explainability.ShapSnapshot.operator ==(Axiotypic.Learning.Explainability.ShapSnapshot left, Axiotypic.Learning.Explainability.ShapSnapshot right) -> bool
 ~override Axiotypic.Learning.Explainability.ShapSnapshot.Equals(object obj) -> bool
 ~override Axiotypic.Learning.Explainability.ShapSnapshot.ToString() -> string
+Axiotypic.Learning.Explainability.ShapResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Learning.Explainability.ShapResult.ToString() -> string!

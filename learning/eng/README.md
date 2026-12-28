@@ -20,9 +20,9 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | Checks |
 | --- | --- |
-| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression in C# |
+| Pipelines.Tests | Train, save, load and predict with ridge, sparse ridge, least squares, the mean and logistic regression in C#. Print validation scores. |
 | Pipelines.FSharp.Tests | The same models and expected values in F# |
-| Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C# |
+| Explainability.Tests | Check exact, linear and sampled Shapley values and sampling errors in C#. Print two explanations. |
 | Explainability.FSharp.Tests | The same explanations and expected values in F# |
 | GaussianProcesses.Tests | Fit an exact Gaussian process, predict and read the variances in C# |
 | GaussianProcesses.FSharp.Tests | The same models and expected values in F# |

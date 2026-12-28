@@ -2,12 +2,13 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
 /// <summary>The predictions and scores from a complete validation run.</summary>
-public class CrossValidationResult
+public class CrossValidationResult : IContentSource
 {
     internal ThresholdCurve? Thresholds { get; init; }
 
@@ -59,4 +60,16 @@ public class CrossValidationResult
 
     /// <summary>Gets the score computed once across all held-out predictions in source order.</summary>
     public double PooledScore { get; }
+
+    /// <summary>Describes the scores as a table with a row for each fold and a column for each measure.</summary>
+    /// <remarks>
+    /// Two more rows give the mean of the folds and the pooled score. A score that is undefined shows as NaN, and a note gives
+    /// the reason. The table leaves out any training scores and timings.
+    /// </remarks>
+    /// <param name="options">The culture, the number of digits and the most folds to show. The mean and the pooled score
+    /// always show.</param>
+    public RichContent ToContent(ContentOptions options) => ValidationContent.Describe(this, null, options);
+
+    /// <summary>Writes the table from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public sealed override string ToString() => TextContentWriter.Render(this);
 }

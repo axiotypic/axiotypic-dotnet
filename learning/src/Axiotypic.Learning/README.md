@@ -553,6 +553,68 @@ is canceled as well, the exception comes from the first fold, in fold order, tha
 Other metrics include `MeanAbsoluteError`, `MedianAbsoluteError` and `RSquared`. A few very large errors do not change
 the median, whatever their size. R² is undefined (`NaN`) for constant targets.
 
+### Print the scores
+
+`Console.WriteLine(report)` shows every score of a validation run. Here is the report for the logistic model with a
+penalty of 1 and the measures from [Score the same predictions several
+ways](#score-the-same-predictions-several-ways):
+
+```csharp
+var report = Validation.CrossValidate(scores, plans[0], input, labels, folds, options);
+Console.WriteLine(report);
+```
+
+```fsharp
+let report = Validation.CrossValidate(scores, plans[0], input, labels, folds, options)
+Console.WriteLine report
+```
+
+```text
+Validation scores
+
+Fold     LogLoss  BrierScore  AreaUnderRocCurve  AveragePrecision
+------  --------  ----------  -----------------  ----------------
+0       0.238375   0.0484333                  1                 1
+1       0.354899    0.117907                  1                 1
+2         0.5432    0.202604                  1                 1
+3       0.296713    0.104579                  1                 1
+Mean    0.358297    0.118381                  1                 1
+Pooled  0.358297    0.118381           0.944444          0.948413
+
+12 rows, 4 folds, seed 42.
+Folds are numbered from 0.
+The pooled score is computed once, from the predictions for the test rows of all folds together.
+Some numbers are rounded to 6 significant digits or to a whole number.
+
+Note: The scores of the folds are not independent, because the rows that one fold tests help to train the models of the others. Do not use the spread of the scores as a standard error.
+```
+
+- **Undefined scores** show as `NaN`, and a note gives the reason.
+- **Nested validation.** The result of [`EvaluateSelection`](#test-the-selection-procedure) prints the same table for the
+  outer folds. One more column gives the plan that each fold chose. The result of `EvaluateThreshold` also has a column
+  for the threshold.
+- **Many folds.** The table shows the first and last folds, 20 in all, and says how many it leaves out. The mean and the
+  pooled score always show.
+- **Many measures.** The text has a column for each one. To fit a terminal, write the report with `ConsoleContentWriter`
+  from [Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
+  It leaves out measures from the middle and says how many.
+- **Training scores and timings** are not in the table. Read them from `Metrics` and `Timings`.
+
+Any writer of that package can write the report, for example to Markdown or HTML. To change the digits, the culture or
+the number of folds, pass options:
+
+```csharp
+using Axiotypic.Content;
+
+var markdown = MarkdownContentWriter.Render(report, new ContentOptions { MaxDigits = 3 });
+```
+
+```fsharp
+open Axiotypic.Content
+
+let markdown = MarkdownContentWriter.Render(report, ContentOptions(MaxDigits = 3))
+```
+
 ### Keep each fold's model
 
 Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find

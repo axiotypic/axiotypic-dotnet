@@ -32,6 +32,13 @@ static void CheckRidge(ShapResult result)
     Check(2.8, result.GetValues(0)[0]);
     Check(2.4, result.GetValues(0)[1]);
     Check(11.7, result.Predictions[0]);
+    var printed = result.ToString();
+    if (!printed.Contains("\n0                           2.8\n1                           2.4\n", StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException($"The table lacks a mean absolute value:\n{printed}");
+    }
+
+    Console.WriteLine(printed);
 }
 
 static void Check(double expected, double actual)

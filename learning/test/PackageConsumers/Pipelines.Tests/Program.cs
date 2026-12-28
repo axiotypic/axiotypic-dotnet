@@ -116,6 +116,12 @@ var report = Validation.CrossValidate(start.Then(Regressors.Mean()), x, y, Split
 Near("held-out prediction", 4, report.Predictions[0]);
 Near("mean fold error", 2, report.MeanFoldScore);
 Near("pooled error", Math.Sqrt(4.5), report.PooledScore);
+if (!report.ToString().Contains("\nPooled  2.12132\n", StringComparison.Ordinal))
+{
+    throw new InvalidOperationException($"printed scores: no pooled score in:\n{report}");
+}
+
+Console.WriteLine(report);
 
 // A damaged file must not load.
 using (var damaged = new MemoryStream())

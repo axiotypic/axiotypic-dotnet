@@ -342,3 +342,9 @@ virtual Axiotypic.Learning.BinaryClassifier<TModel>.AcceptsWeights.get -> bool
 virtual Axiotypic.Learning.BinaryClassifier<TModel>.FitWeightedCore(in System.Numerics.Tensors.ReadOnlyTensorSpan<double> features, System.ReadOnlySpan<double> targets, System.ReadOnlySpan<double> weights, Axiotypic.Learning.FitOptions! options, System.Threading.CancellationToken cancellationToken) -> TModel
 ~override Axiotypic.Learning.ThresholdPoint.Equals(object obj) -> bool
 ~override Axiotypic.Learning.ThresholdPoint.ToString() -> string
+Axiotypic.Learning.CrossValidationResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Learning.NestedValidationResult.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Learning.NestedValidationResult<TModel>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override sealed Axiotypic.Learning.CrossValidationResult.ToString() -> string!
+override Axiotypic.Learning.NestedValidationResult.ToString() -> string!
+override Axiotypic.Learning.NestedValidationResult<TModel>.ToString() -> string!

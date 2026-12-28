@@ -5,6 +5,7 @@ module Axiotypic.Learning.Explainability.FSharp.Tests.ShapTests
 
 open System
 open System.Numerics.Tensors
+open Axiotypic.Content
 open Axiotypic.Learning
 open Axiotypic.Learning.Explainability
 open Xunit
@@ -127,3 +128,17 @@ let ProgressCountsBatchesAndPairsAcrossQueries () =
     Shap.LinearBinary(model, x, x, ShapOutput.LogOdds, limits = linearLimits, cancellationToken = token) |> ignore
     Assert.Equal(4L, linear.Read().TotalBatches.Value)
     Assert.Equal(4L, linear.Read().CompletedBatches)
+
+[<Fact>]
+let AnExplanationPrintsItsLargestInputs () =
+    let reference = Tensor.Create([| 8.; 1.; 8.; 7.; 12.; 1.; 12.; 7. |], ReadOnlySpan [| 4n; 2n |])
+    let rows = Tensor.Create([| 12.; 7. |], ReadOnlySpan [| 1n; 2n |])
+    let plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty = 1.))
+    let result = Shap.Exact(plan.Fit(reference, [| 2.; 4.; 5.; 15. |]), reference, rows)
+    let text = string result
+    Assert.Equal(TextContentWriter.Render result, text)
+    Assert.Contains("\n0                           2.8\n1                           2.4\n", text)
+    Assert.Contains("\nBase value: 6.5. ", text)
+
+    let table = result.ToContent(ContentOptions(MaxRows = 1)).Blocks[0] :?> TableBlock
+    Assert.Equal(OmittedRows(1, 1L), table.Omitted)
