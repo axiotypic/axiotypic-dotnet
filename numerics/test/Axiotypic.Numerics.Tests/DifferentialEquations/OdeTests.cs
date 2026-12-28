@@ -5,18 +5,20 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class OdeTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void ValidatesProblemBeforeCallingTheDerivative()
     {
-        Assert.Throws<ArgumentNullException>(() => Ode.Solve(null!, 0, 1, 1));
-        Assert.Throws<ArgumentNullException>(() => Ode.Solve(null!, 0, [1], 1));
-        Assert.Throws<ArgumentOutOfRangeException>("initialValue", () => Ode.Solve((_, y) => y, 0, double.NaN, 1));
-        Assert.Throws<ArgumentException>(() => Ode.Solve(Unexpected, 0, [], 1));
-        Assert.Throws<ArgumentException>(() => Ode.Solve(Unexpected, 0, [1, double.NaN], 1));
-        Assert.Throws<ArgumentException>(() => Ode.Solve(Unexpected, 0, [double.PositiveInfinity], 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ode.Solve(Unexpected, double.NaN, [1], 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ode.Solve(Unexpected, 0, [1], double.NegativeInfinity));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ode.Solve(Unexpected, -double.MaxValue, [1], double.MaxValue));
+        Assert.Throws<ArgumentNullException>(() => Ode.Solve(null!, 0, 1, 1, null, Token));
+        Assert.Throws<ArgumentNullException>(() => Ode.Solve(null!, 0, [1], 1, null, Token));
+        Assert.Throws<ArgumentOutOfRangeException>("initialValue", () => Ode.Solve((_, y) => y, 0, double.NaN, 1, null, Token));
+        Assert.Throws<ArgumentException>(() => Ode.Solve(Unexpected, 0, [], 1, null, Token));
+        Assert.Throws<ArgumentException>(() => Ode.Solve(Unexpected, 0, [1, double.NaN], 1, null, Token));
+        Assert.Throws<ArgumentException>(() => Ode.Solve(Unexpected, 0, [double.PositiveInfinity], 1, null, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ode.Solve(Unexpected, double.NaN, [1], 1, null, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ode.Solve(Unexpected, 0, [1], double.NegativeInfinity, null, Token));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Ode.Solve(Unexpected, -double.MaxValue, [1], double.MaxValue, null, Token));
 
         static void Unexpected(double time, ReadOnlySpan<double> y, Span<double> dy) => Assert.Fail();
     }
@@ -50,7 +52,7 @@ public sealed class OdeTests
         foreach (var options in invalid)
         {
             Assert.ThrowsAny<ArgumentException>(() => Ode.Solve((_, _) => throw new InvalidOperationException(),
-                0, 1, 1, options));
+                0, 1, 1, options, Token));
         }
     }
 
@@ -58,7 +60,7 @@ public sealed class OdeTests
     public void ZeroIntervalRetainsInitialStateWithoutEvaluations()
     {
         double[] initial = [1, 2];
-        var result = Ode.Solve((_, _, _) => Assert.Fail(), 7, initial, 7);
+        var result = Ode.Solve((_, _, _) => Assert.Fail(), 7, initial, 7, null, Token);
         initial[0] = -1;
         Assert.True(result.Succeeded);
         Assert.Equal(0, result.Evaluations);
@@ -88,7 +90,7 @@ public sealed class OdeTests
         {
             calls++;
             return 1;
-        }, 0, 1, 2, options);
+        }, 0, 1, 2, options, Token);
         Assert.False(result.Succeeded);
         Assert.Equal(OdeStatus.EvaluationLimit, result.Status);
         Assert.Equal(1, result.AcceptedSteps);
@@ -103,18 +105,18 @@ public sealed class OdeTests
     [Fact]
     public void InitialProbeAndRejectedTrialsConsumeTheirBudgets()
     {
-        var noProbe = Ode.Solve((_, y) => y, 0, 1, 1, new OdeOptions { MaxEvaluations = 1 });
+        var noProbe = Ode.Solve((_, y) => y, 0, 1, 1, new OdeOptions { MaxEvaluations = 1 }, Token);
         Assert.Equal(OdeStatus.EvaluationLimit, noProbe.Status);
         Assert.Equal(1, noProbe.Evaluations);
         Assert.Equal(0, noProbe.FinalTime);
         var options = new OdeOptions { InitialStep = 1, MaxSteps = 1, RelativeTolerance = 1e-12 };
-        var limited = Ode.Solve((_, y) => 10 * y, 0, 1, 1, options);
+        var limited = Ode.Solve((_, y) => 10 * y, 0, 1, 1, options, Token);
         Assert.Equal(OdeStatus.StepLimit, limited.Status);
         Assert.Equal(1, limited.RejectedSteps);
         Assert.Equal(0, limited.AcceptedSteps);
         Assert.Null(limited.LastErrorNorm);
         Assert.Equal(1, limited.FinalValue);
-        var underflow = Ode.Solve((_, y) => 10 * y, 0, 1, 1, options with { MinStep = 1 });
+        var underflow = Ode.Solve((_, y) => 10 * y, 0, 1, 1, options with { MinStep = 1 }, Token);
         Assert.Equal(OdeStatus.StepSizeUnderflow, underflow.Status);
         Assert.Equal(0, underflow.FinalTime);
     }
@@ -129,12 +131,12 @@ public sealed class OdeTests
         foreach (var sign in new[] { 1, -1 })
         {
             var start = sign * 1e16;
-            var result = Ode.Solve((_, _) => 1, start, 0, start + sign * 6, options);
+            var result = Ode.Solve((_, _) => 1, start, 0, start + sign * 6, options, Token);
             Assert.Equal(OdeStatus.Converged, result.Status);
             Assert.Equal(3, result.AcceptedSteps);
             Assert.Equal(6 * sign, result.FinalValue);
             var impossible = Ode.Solve((_, _) => 1, start + sign * 2, 0, start + sign * 4,
-                options with { MaxStep = 1 });
+                options with { MaxStep = 1 }, Token);
             Assert.Equal(OdeStatus.StepSizeUnderflow, impossible.Status);
             Assert.Equal(0, impossible.AcceptedSteps);
         }
@@ -155,11 +157,11 @@ public sealed class OdeTests
         // The four slopes are 0, 16, 36 and 64 units. The embedded estimates
         // differ by 8/3 units, which must survive until multiplication by h.
         double Derivative(double t, double _) => 64 * double.Epsilon * (t / h) * (t / h);
-        var result = Ode.Solve(Derivative, 0, 0, h, options);
+        var result = Ode.Solve(Derivative, 0, 0, h, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(64.0 / 3, result.FinalValue / unit, 1e-13);
         Assert.Equal(1.0 / 3, result.LastErrorNorm!.Value, 1e-14);
-        var tight = Ode.Solve(Derivative, 0, 0, h, options with { AbsoluteTolerance = unit, MaxSteps = 1 });
+        var tight = Ode.Solve(Derivative, 0, 0, h, options with { AbsoluteTolerance = unit, MaxSteps = 1 }, Token);
         Assert.Equal(OdeStatus.StepLimit, tight.Status);
         Assert.Equal(1, tight.RejectedSteps);
     }
@@ -174,7 +176,7 @@ public sealed class OdeTests
         var h = Math.ScaleB(1, 1020);
         var amplitude = units * double.Epsilon;
         var options = new OdeOptions { Method = method, InitialStep = h, RelativeTolerance = 0, AbsoluteTolerance = 1e-20 };
-        var result = Ode.Solve((time, _) => amplitude * (time / h), 0, 0, h, options);
+        var result = Ode.Solve((time, _) => amplitude * (time / h), 0, 0, h, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(1, result.AcceptedSteps);
         Assert.Equal(0.5, result.FinalValue / (amplitude * h), 1e-14);
@@ -192,7 +194,7 @@ public sealed class OdeTests
         {
             dy[0] = double.MaxValue;
             dy[1] = 720 * double.Epsilon * t;
-        }, 0, [0, 0], -1, new OdeOptions { Method = method, InitialStep = 1 });
+        }, 0, [0, 0], -1, new OdeOptions { Method = method, InitialStep = 1 }, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(-double.MaxValue, result.FinalState[0]);
         Assert.Equal(360 * double.Epsilon, result.FinalState[1]);
@@ -209,7 +211,7 @@ public sealed class OdeTests
     {
         const double Start = 1e16 + 2;
         var options = new OdeOptions { Method = method, InitialStep = 3, MinStep = 3, MaxStep = 4 };
-        var result = Ode.Solve((_, y) => y, Start, 1, Start + 8, options);
+        var result = Ode.Solve((_, y) => y, Start, 1, Start + 8, options, Token);
         Assert.Equal(OdeStatus.StepSizeUnderflow, result.Status);
         Assert.Equal(1, result.RejectedSteps);
         Assert.Equal(0, result.AcceptedSteps);
@@ -226,7 +228,7 @@ public sealed class OdeTests
         foreach (var sign in new[] { 1, -1 })
         {
             const double Start = 1e16;
-            var impossible = Ode.Solve((_, _) => 1, Start, 0, Start + sign * 6, options);
+            var impossible = Ode.Solve((_, _) => 1, Start, 0, Start + sign * 6, options, Token);
             Assert.Equal(OdeStatus.StepSizeUnderflow, impossible.Status);
             Assert.Equal(0, impossible.AcceptedSteps);
             Assert.Equal(Start, impossible.FinalTime);
@@ -234,7 +236,7 @@ public sealed class OdeTests
             // At this origin adding 3 rounds to a step of 2. A step of 4 fits,
             // followed by a last step below MinStep to land exactly on target.
             var t = Start + sign * 2;
-            var result = Ode.Solve((_, _) => 1, t, 0, t + sign * 6, options with { MaxStep = 4 });
+            var result = Ode.Solve((_, _) => 1, t, 0, t + sign * 6, options with { MaxStep = 4 }, Token);
             Assert.Equal(OdeStatus.Converged, result.Status);
             Assert.Equal([t, t + sign * 4, t + sign * 6], result.StepTimes.ToArray());
             Assert.Equal(6 * sign, result.FinalValue);
@@ -244,18 +246,18 @@ public sealed class OdeTests
     [Fact]
     public void CallbackFailuresAndIncompleteWritesCannotReturnSuccess()
     {
-        var partial = Ode.Solve(static (_, _, dy) => dy[0] = 1, 0, [1, 2], 1);
+        var partial = Ode.Solve(static (_, _, dy) => dy[0] = 1, 0, [1, 2], 1, null, Token);
         Assert.Equal(OdeStatus.NonFiniteDerivative, partial.Status);
         Assert.Equal(1, partial.Evaluations);
         Assert.Equal([1.0, 2], partial.FinalState.ToArray());
         var error = new InvalidOperationException();
-        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => Ode.Solve((_, _) => throw error, 0, 1, 1)));
+        Assert.Same(error, Assert.Throws<InvalidOperationException>(() => Ode.Solve((_, _) => throw error, 0, 1, 1, null, Token)));
     }
 
     [Fact]
     public void InterpolationValidatesEveryQueryBeforeWriting()
     {
-        var result = Ode.Solve((_, y) => -y, 0, 1, 1);
+        var result = Ode.Solve((_, y) => -y, 0, 1, 1, null, Token);
         double[] data = [0.5, 0, -1];
         Assert.Throws<ArgumentException>(() => result.Evaluate(data.AsSpan(0, 2), data));
         Assert.Throws<ArgumentException>(() => result.Evaluate([0.1, 0.2], data.AsSpan(0, 1)));
@@ -264,7 +266,7 @@ public sealed class OdeTests
         Assert.Throws<ArgumentOutOfRangeException>("times", () => result.Evaluate([0.2, 2], data));
         Assert.Throws<ArgumentOutOfRangeException>("time", () => result.Evaluate(2, data));
         Assert.Equal([0.5, 0, -1], data);
-        var sparse = Ode.Solve((_, _) => 1, 1, 3, 0, new OdeOptions { DenseOutput = false });
+        var sparse = Ode.Solve((_, _) => 1, 1, 3, 0, new OdeOptions { DenseOutput = false }, Token);
         Assert.True(sparse.StepTimes.IsEmpty);
         Assert.Equal(3, sparse.Evaluate(1));
         Assert.Equal(2, sparse.Evaluate(0), 1e-14);
@@ -280,7 +282,7 @@ public sealed class OdeTests
         {
             dy[0] = y[0] * (1.5 - y[1]);
             dy[1] = y[1] * (y[0] - 3);
-        }, 0, [4, 2], 20, new OdeOptions { Method = method, RelativeTolerance = 1e-9, AbsoluteTolerance = 1e-12 });
+        }, 0, [4, 2], 20, new OdeOptions { Method = method, RelativeTolerance = 1e-9, AbsoluteTolerance = 1e-12 }, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Span<double> state = stackalloc double[2];
         for (var i = 0; i <= 200; i++)
@@ -300,7 +302,7 @@ public sealed class OdeTests
         {
             calls++;
             return -0.5 * y;
-        }, 0, 1, 10);
+        }, 0, 1, 10, null, Token);
         Assert.True(result.Succeeded);
         Parallel.For(0, 100, i =>
         {
@@ -339,7 +341,7 @@ public sealed class OdeTests
             {
                 dy[i] = rates[i % rates.Length] * y[i];
             }
-        }, 0, initial, 1, options);
+        }, 0, initial, 1, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         var samples = new double[initial.Length];
         result.Evaluate(0.3, samples);

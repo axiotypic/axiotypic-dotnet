@@ -20,6 +20,7 @@ internal sealed class OdeEventTracker
     };
 
     private readonly OdeEvent[] _events;
+    private readonly CancellationToken _cancellationToken;
     private readonly double[] _values;
     private readonly (double Time, int Index)[] _crossings;
     private readonly double[] _sample;
@@ -27,9 +28,10 @@ internal sealed class OdeEventTracker
     private double[]? _polynomial;
     private bool _firstStep = true;
 
-    internal OdeEventTracker(OdeEvent[] events, int dimension)
+    internal OdeEventTracker(OdeEvent[] events, int dimension, CancellationToken cancellationToken)
     {
         _events = events;
+        _cancellationToken = cancellationToken;
         _values = new double[events.Length];
         _crossings = new (double, int)[events.Length];
         _sample = new double[dimension];
@@ -41,6 +43,7 @@ internal sealed class OdeEventTracker
     {
         for (var i = 0; i < _events.Length; i++)
         {
+            _cancellationToken.ThrowIfCancellationRequested();
             _values[i] = _events[i].Function(time, y);
             if (!double.IsFinite(_values[i]))
             {
@@ -72,6 +75,7 @@ internal sealed class OdeEventTracker
         for (var i = 0; i < _events.Length; i++)
         {
             var previous = _values[i];
+            _cancellationToken.ThrowIfCancellationRequested();
             var current = _events[i].Function(end, next);
             if (!double.IsFinite(current))
             {
@@ -223,6 +227,7 @@ internal sealed class OdeEventTracker
 
             OdeInterpolation.Evaluate(time - t, end - t, start, polynomial, _sample);
             // A time-only event could otherwise accept a root with an overflowing state.
+            _cancellationToken.ThrowIfCancellationRequested();
             return VectorKernels.AllFinite(_sample) ? function(time, _sample) : double.NaN;
         }
     }

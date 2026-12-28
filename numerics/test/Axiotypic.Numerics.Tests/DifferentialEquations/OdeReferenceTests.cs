@@ -7,6 +7,8 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class OdeReferenceTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     private static readonly JsonElement s_data = ReferenceFile.Load("ode.json");
 
     public static TheoryData<string> Trajectories => ReferenceFile.Names(s_data.GetProperty("trajectories"));
@@ -28,7 +30,7 @@ public sealed class OdeReferenceTests
         foreach (var method in new[] { OdeMethod.RK23, OdeMethod.RK45 })
         {
             var options = new OdeOptions { Method = method, RelativeTolerance = 1e-10, AbsoluteTolerance = 1e-12 };
-            var solution = Ode.Solve(SystemFor(name), times[0], initial, times[^1], options);
+            var solution = Ode.Solve(SystemFor(name), times[0], initial, times[^1], options, Token);
             Assert.Equal(OdeStatus.Converged, solution.Status);
             Assert.Equal(times[^1], solution.FinalTime);
             var actual = new double[expected.Length];
@@ -54,7 +56,7 @@ public sealed class OdeReferenceTests
             RelativeTolerance = 0.1,
         };
         var solution = Ode.Solve(SystemFor(row.GetProperty("system").GetString()!), start,
-            ReferenceFile.Doubles(row.GetProperty("initial")), times[^1], options);
+            ReferenceFile.Doubles(row.GetProperty("initial")), times[^1], options, Token);
         Assert.Equal(OdeStatus.Converged, solution.Status);
         Assert.Equal(1, solution.AcceptedSteps);
         Assert.Equal(row.GetProperty("evaluations").GetInt32(), solution.Evaluations);
@@ -77,7 +79,7 @@ public sealed class OdeReferenceTests
             Method = Enum.Parse<OdeMethod>(row.GetProperty("method").GetString()!),
             InitialStep = Math.Abs(h),
         };
-        var result = Ode.Solve(Multiply, 0, initial, 16 * h, options);
+        var result = Ode.Solve(Multiply, 0, initial, 16 * h, options, Token);
         Assert.Equal(OdeStatus.Converged, result.Status);
         Assert.Equal(16, result.AcceptedSteps);
         Check(ReferenceFile.Doubles(row.GetProperty("final")), result.FinalState, 3e-14);
@@ -122,7 +124,7 @@ public sealed class OdeReferenceTests
             {
                 dy[0] = y[1];
                 dy[1] = -9.81 - drag * y[1];
-            }, 0, [2, 18], 12, options);
+            }, 0, [2, 18], 12, options, Token);
             Assert.Equal(OdeStatus.TerminalEvent, solution.Status);
             Assert.Equal(2, solution.Events.Count);
             for (var i = 0; i < 2; i++)

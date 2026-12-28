@@ -27,8 +27,25 @@ public static partial class Ode
     /// <exception cref="ArgumentOutOfRangeException">A time or the initial value is not finite, the length of the interval
     /// overflows, or an option is out of range.</exception>
     /// <exception cref="ArgumentException">The options hold an invalid event or more than one absolute tolerance.</exception>
+#pragma warning disable RS0027 // The token overload requires all six arguments, so existing calls keep their binding.
     public static OdeSolution Solve(Func<double, double, double> function, double initialTime, double initialValue,
-        double finalTime, OdeOptions? options = null)
+        double finalTime, OdeOptions? options = null) =>
+        Solve(function, initialTime, initialValue, finalTime, options, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Integrate a scalar equation dy/dt = function(t, y) forward or backward in time.</summary>
+    /// <remarks>
+    /// Supply null for the default options. The solver checks the token before each derivative or event call,
+    /// including retries and event searches. A costly callback can check the same token while it runs.
+    /// Callback exceptions propagate. Inspect the solution status for numerical failures and limits.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time or the initial value is not finite, the length of the interval
+    /// overflows, or an option is out of range.</exception>
+    /// <exception cref="ArgumentException">The options hold an invalid event or more than one absolute tolerance.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No solution is returned.</exception>
+    public static OdeSolution Solve(Func<double, double, double> function, double initialTime, double initialValue,
+        double finalTime, OdeOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(function);
         if (!double.IsFinite(initialValue))
@@ -36,7 +53,9 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(initialValue));
         }
 
-        return Solve((t, y, dy) => dy[0] = function(t, y[0]), initialTime, [initialValue], finalTime, options);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Solve((t, y, dy) => dy[0] = function(t, y[0]), initialTime, [initialValue], finalTime, options,
+            cancellationToken);
     }
 
     /// <summary>Integrate a system from a nonempty initial state. The callback must write all derivatives.</summary>
@@ -49,8 +68,26 @@ public static partial class Ode
     /// option is out of range.</exception>
     /// <exception cref="ArgumentException">The initial state is empty, too large for the workspace or contains a
     /// non-finite value, the number of absolute tolerances does not match it, or an event is invalid.</exception>
+#pragma warning disable RS0027 // The token overload requires all six arguments, so existing calls keep their binding.
     public static OdeSolution Solve(OdeFunction function, double initialTime, ReadOnlySpan<double> initialState,
-        double finalTime, OdeOptions? options = null)
+        double finalTime, OdeOptions? options = null) =>
+        Solve(function, initialTime, initialState, finalTime, options, CancellationToken.None);
+#pragma warning restore RS0027
+
+    /// <summary>Integrate a system from a nonempty initial state. The callback must write all derivatives.</summary>
+    /// <remarks>
+    /// Supply null for the default options. The solver checks the token before each derivative or event call,
+    /// including retries and event searches. A costly callback can check the same token while it runs.
+    /// Callback exceptions propagate. Inspect the solution status for numerical failures and limits.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="function"/> or the event list is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A time is not finite, the length of the interval overflows, or an
+    /// option is out of range.</exception>
+    /// <exception cref="ArgumentException">The initial state is empty, too large for the workspace or contains a
+    /// non-finite value, the number of absolute tolerances does not match it, or an event is invalid.</exception>
+    /// <exception cref="OperationCanceledException">The caller requested cancellation. No solution is returned.</exception>
+    public static OdeSolution Solve(OdeFunction function, double initialTime, ReadOnlySpan<double> initialState,
+        double finalTime, OdeOptions? options, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(function);
         if (!double.IsFinite(initialTime))
@@ -63,6 +100,7 @@ public static partial class Ode
             throw new ArgumentOutOfRangeException(nameof(finalTime), "The time and interval length must be finite.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         options = Validate(options ?? s_default, initialState.Length, out var events);
         var stageCount = StageCount(options.Method);
         // Two states, scratch, the method's stages and, only if needed, the dense polynomial.
@@ -83,7 +121,10 @@ public static partial class Ode
         Span<double> work = size <= 256 ? stackalloc double[size] : (rented = ArrayPool<double>.Shared.Rent(size));
         try
         {
-            return new Solver(function, initialTime, initial, finalTime, options, events).Run(work[..size], stageCount);
+            var solver = new Solver(function, initialTime, initial, finalTime, options, events, cancellationToken);
+            var solution = solver.Run(work[..size], stageCount);
+            cancellationToken.ThrowIfCancellationRequested();
+            return solution;
         }
         finally
         {
@@ -269,32 +310,32 @@ public static partial class Ode
             Vector<double> step, Vector<double> y);
     }
 
-    // Inlined for the same reason as SlopeFactors.
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static bool EvaluateDerivative(OdeFunction function, double time, ReadOnlySpan<double> y,
-        Span<double> derivative, ref int evaluations)
-    {
-        if (!VectorKernels.AllFinite(y))
-        {
-            return false;
-        }
-
-        // A partially written derivative must never reuse an earlier stage or pooled data.
-        derivative.Fill(double.NaN);
-        evaluations++;
-        function(time, y, derivative);
-        return VectorKernels.AllFinite(derivative);
-    }
-
     private sealed class Solver(OdeFunction function, double start, double[] initial, double target, OdeOptions options,
-        OdeEvent[] events)
+        OdeEvent[] events, CancellationToken cancellationToken)
     {
         private readonly OdeHistory? _history = options.DenseOutput ? new(start, initial.Length) : null;
-        private readonly OdeEventTracker? _events = events.Length == 0 ? null : new(events, initial.Length);
+        private readonly OdeEventTracker? _events = events.Length == 0 ? null : new(events, initial.Length, cancellationToken);
         private int _accepted;
         private int _rejected;
         private int _evaluations;
         private double? _lastErrorNorm;
+
+        // Every stage and the initial step estimate use the same counter and cancellation check.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal bool EvaluateDerivative(double time, ReadOnlySpan<double> y, Span<double> derivative)
+        {
+            if (!VectorKernels.AllFinite(y))
+            {
+                return false;
+            }
+
+            // A partially written derivative must never reuse an earlier stage or pooled data.
+            derivative.Fill(double.NaN);
+            cancellationToken.ThrowIfCancellationRequested();
+            _evaluations++;
+            function(time, y, derivative);
+            return VectorKernels.AllFinite(derivative);
+        }
 
         internal OdeSolution Run(Span<double> work, int stageCount)
         {
@@ -317,7 +358,7 @@ public static partial class Ode
             var step = options.InitialStep;
             if (adaptive)
             {
-                if (!EvaluateDerivative(function, t, y, stages[..n], ref _evaluations))
+                if (!EvaluateDerivative(t, y, stages[..n]))
                 {
                     return Finish(t, y, OdeStatus.NonFiniteDerivative);
                 }
@@ -329,8 +370,7 @@ public static partial class Ode
                         return Finish(t, y, OdeStatus.EvaluationLimit);
                     }
 
-                    status = InitialStep(function, t, target, y, stages[..n], scratch, next, options,
-                        ref _evaluations, out step);
+                    status = InitialStep(this, t, target, y, stages[..n], scratch, next, options, out step);
                     if (status != OdeStatus.Converged)
                     {
                         return Finish(t, y, status);
@@ -417,9 +457,10 @@ public static partial class Ode
 
                 var error = 0.0;
                 status = adaptive
-                    ? AdaptiveStep(options.Method, function, t, end, y, next, stages, scratch, options,
-                        ref _evaluations, out error)
-                    : FixedStep(options.Method, function, t, end, y, next, stages, scratch, ref _evaluations);
+                    ? AdaptiveStep(options.Method, this, t, end, y, next, stages, scratch, options, out error)
+                    : FixedStep(options.Method, this, t, end, y, next, stages, scratch);
+                // An unsuccessful attempt can start another trial without advancing time.
+                cancellationToken.ThrowIfCancellationRequested();
                 // The adaptive endpoint derivative already checked the proposed state.
                 finite = status == OdeStatus.Converged && (adaptive ? !double.IsNaN(error) : VectorKernels.AllFinite(next));
                 if (!finite)

@@ -9,13 +9,13 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 public static partial class Ode
 {
     // Keep each unscaled stage derivative available for dense output and event location.
-    private static OdeStatus FixedStep(OdeMethod method, OdeFunction function, double t, double end,
-        ReadOnlySpan<double> y, Span<double> next, Span<double> stages, Span<double> scratch, ref int evaluations)
+    private static OdeStatus FixedStep(OdeMethod method, Solver solver, double t, double end,
+        ReadOnlySpan<double> y, Span<double> next, Span<double> stages, Span<double> scratch)
     {
         var n = y.Length;
         var h = end - t;
         var k1 = stages[..n];
-        if (!EvaluateDerivative(function, t, y, k1, ref evaluations))
+        if (!solver.EvaluateDerivative(t, y, k1))
         {
             return OdeStatus.NonFiniteDerivative;
         }
@@ -30,7 +30,7 @@ public static partial class Ode
         var k2 = stages.Slice(n, n);
         scratch = scratch[..n];
         AdvanceFixed(y, k1, h, scratch, halfStep: true);
-        if (!EvaluateDerivative(function, midpoint, scratch, k2, ref evaluations))
+        if (!solver.EvaluateDerivative(midpoint, scratch, k2))
         {
             return OdeStatus.NonFiniteDerivative;
         }
@@ -43,14 +43,14 @@ public static partial class Ode
 
         var k3 = stages.Slice(2 * n, n);
         AdvanceFixed(y, k2, h, scratch, halfStep: true);
-        if (!EvaluateDerivative(function, midpoint, scratch, k3, ref evaluations))
+        if (!solver.EvaluateDerivative(midpoint, scratch, k3))
         {
             return OdeStatus.NonFiniteDerivative;
         }
 
         var k4 = stages.Slice(3 * n, n);
         AdvanceFixed(y, k3, h, scratch);
-        if (!EvaluateDerivative(function, end, scratch, k4, ref evaluations))
+        if (!solver.EvaluateDerivative(end, scratch, k4))
         {
             return OdeStatus.NonFiniteDerivative;
         }

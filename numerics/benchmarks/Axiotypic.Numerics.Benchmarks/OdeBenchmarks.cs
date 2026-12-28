@@ -133,10 +133,10 @@ public class OdeBenchmarks
     }
 }
 
-// Used only by the two temporary Release builds in Differential-equations-performance.md.
+// Used only by the temporary Release builds in Differential-equations-performance.md.
 internal sealed class OdeTrial
 {
-    private enum Checks { Off, Accepted, Attempts, Evaluations, Never }
+    private enum Checks { Live = -1, Off, Accepted, Attempts, Evaluations, Never }
 
     private readonly List<(string Kind, long Time)> _trace = [];
     private bool _record;
@@ -150,11 +150,19 @@ internal sealed class OdeTrial
     private long _noticed;
     private string? _location;
 
-    internal static void Run(string[] args)
+    // Supply the token overload from the driver so this same file can build the original solver.
+    internal static void Run(string[] args,
+        Func<OdeFunction, double, ReadOnlySpan<double>, double, OdeOptions?, CancellationToken, OdeSolution>? withToken = null)
     {
-        if (args is not ["original" or "probe", var directory])
+        if (args is not ["original" or "probe" or "solver", var directory])
         {
-            throw new ArgumentException("Use original or probe followed by a results directory.", nameof(args));
+            throw new ArgumentException("Supply a build name and results directory.", nameof(args));
+        }
+
+        var solver = args[0] == "solver";
+        if (solver)
+        {
+            ArgumentNullException.ThrowIfNull(withToken);
         }
 
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -164,10 +172,11 @@ internal sealed class OdeTrial
         using var times = new StreamWriter(Path.Combine(directory, args[0] + ".csv"));
         times.WriteLine("case,trial,policy,microseconds,bytes,accepted,rejected," +
             "derivativeCalls,eventCalls,hits,status");
-        using var gaps = args[0] == "original" ? null : new StreamWriter(Path.Combine(directory, "gaps.csv"));
+        using var gaps = args[0] != "probe" ? null : new StreamWriter(Path.Combine(directory, "gaps.csv"));
         gaps?.WriteLine("case,trial,meanAttempt,maxAttempt,meanDerivative,maxDerivative,meanEvent,maxEvent," +
             "meanLocation,maxLocation,acceptedGap,attemptGap,evaluationGap");
-        using var stops = args[0] == "original" ? null : new StreamWriter(Path.Combine(directory, "stops.csv"));
+        using var stops = args[0] == "original" ? null
+            : new StreamWriter(Path.Combine(directory, solver ? "solver-stops.csv" : "stops.csv"));
         stops?.WriteLine("case,trial,policy,call,detectedAt,check,catch,laterCalls");
 
         var fixedStep = new OdeOptions
@@ -220,21 +229,25 @@ internal sealed class OdeTrial
             }
 
             OdeFunction function = Derivative;
-            OdeSolution Solve() => Ode.Solve(function, 0, initial, dimension == 2 ? 8 : 0.25, options);
+            var end = dimension == 2 ? 8 : 0.25;
+            OdeSolution Solve() => trial._checks == Checks.Live
+                ? withToken!(function, 0, initial, end, options, trial._source!.Token)
+                : Ode.Solve(function, 0, initial, end, options);
             var path = Path.Combine(directory, name + ".bin");
-            if (gaps is null)
+            if (args[0] == "original")
             {
                 trial._derivatives = trial._events = 0;
                 File.WriteAllBytes(path, trial.Snapshot(Solve()));
             }
 
             var reference = File.ReadAllBytes(path);
-            var count = gaps is null ? 1 : 4;
+            var count = solver ? 2 : gaps is null ? 1 : 4;
             for (var iteration = -2; iteration <= 9; iteration++)
             {
                 for (var i = 0; i < count; i++)
                 {
-                    var policy = (Checks)((iteration + i + 4) % count);
+                    var index = (iteration + i + 4) % count;
+                    var policy = solver && index == 1 ? Checks.Live : (Checks)index;
                     var result = trial.Time(Solve, policy, reference, expected);
                     if (iteration > 0)
                     {
@@ -242,15 +255,26 @@ internal sealed class OdeTrial
                     }
                 }
 
-                if (gaps is null || request == 0)
+                if (stops is null || request == 0)
                 {
+                    continue;
+                }
+
+                if (solver)
+                {
+                    var stop = trial.Stop(Solve, Checks.Live, request, name);
+                    if (iteration > 0)
+                    {
+                        stops.WriteLine($"{name},{iteration},Live,{request},{stop}");
+                    }
+
                     continue;
                 }
 
                 var trace = trial.Trace(Solve, reference, request, name);
                 if (iteration > 0)
                 {
-                    gaps.WriteLine($"{name},{iteration},{trace}");
+                    gaps!.WriteLine($"{name},{iteration},{trace}");
                 }
 
                 for (var i = 0; i < 3; i++)
@@ -259,7 +283,7 @@ internal sealed class OdeTrial
                     var stop = trial.Stop(Solve, policy, request, name);
                     if (iteration > 0)
                     {
-                        stops!.WriteLine($"{name},{iteration},{policy},{request},{stop}");
+                        stops.WriteLine($"{name},{iteration},{policy},{request},{stop}");
                     }
                 }
             }
@@ -485,9 +509,20 @@ internal sealed class OdeTrial
             && source.IsCancellationRequested)
         {
             var caught = Stopwatch.GetTimestamp();
-            var check = Stopwatch.GetElapsedTime(_requested, _noticed).TotalMicroseconds;
             var delay = Stopwatch.GetElapsedTime(_requested, caught).TotalMicroseconds;
             var later = _derivatives + _events - _callsAtRequest;
+            if (checks == Checks.Live)
+            {
+                if (later != 0)
+                {
+                    throw new InvalidOperationException("A callback started after cancellation.");
+                }
+
+                // No internal timestamps or trial hooks in the public overload.
+                return $",,{delay:F1},{later}";
+            }
+
+            var check = Stopwatch.GetElapsedTime(_requested, _noticed).TotalMicroseconds;
             var expected = checks switch
             {
                 Checks.Evaluations => name == "crossing" ? "event" : "derivative",

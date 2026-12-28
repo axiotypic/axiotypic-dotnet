@@ -5,13 +5,15 @@ namespace Axiotypic.Numerics.DifferentialEquations;
 
 public sealed class DenseOutputTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     [Fact]
     public void AFiniteCubicValueCanHaveAnOverflowingWeightedSlope()
     {
         // In units of MaxValue the stages are 1, 1, 1, -1. The cubic at t = 1/2 is 7/12,
         // even though its average slope from zero is 7/6.
         var options = new OdeOptions { Method = OdeMethod.RK4, InitialStep = 1 };
-        var solution = Ode.Solve(Rate, 0, 0, 1, options);
+        var solution = Ode.Solve(Rate, 0, 0, 1, options, Token);
         Assert.Equal(OdeStatus.Converged, solution.Status);
         Assert.Equal(7.0 / 12, solution.Evaluate(0.5) / double.MaxValue, 1e-14);
 
@@ -19,7 +21,7 @@ public sealed class DenseOutputTests
         {
             DenseOutput = false,
             Events = [new((t, _) => t - 0.5, IsTerminal: true)],
-        });
+        }, Token);
         Assert.Equal(OdeStatus.TerminalEvent, stopped.Status);
         Assert.Equal(0.5, stopped.FinalTime);
         Assert.Equal(solution.Evaluate(0.5), stopped.FinalValue);
@@ -40,7 +42,7 @@ public sealed class DenseOutputTests
         foreach (var start in new[] { -1.0, 1.0 })
         {
             var solution = Ode.Solve((t, _) => degree * Math.Pow(t, degree - 1),
-                start, Math.Pow(start, degree), -start, options);
+                start, Math.Pow(start, degree), -start, options, Token);
             Assert.Equal(OdeStatus.Converged, solution.Status);
             Assert.Equal(1, solution.AcceptedSteps);
             for (var i = -16; i <= 16; i++)
@@ -55,7 +57,7 @@ public sealed class DenseOutputTests
     public void ClassicalRungeKuttaUsesTheFourthStageForItsFinalSlope()
     {
         // y' = y with h = 1 has stages 1, 3/2, 7/4, 11/4 and increment 41/24.
-        var solution = Ode.Solve((_, y) => y, 0, 1, 1, new() { Method = OdeMethod.RK4, InitialStep = 1 });
+        var solution = Ode.Solve((_, y) => y, 0, 1, 1, new() { Method = OdeMethod.RK4, InitialStep = 1 }, Token);
         Assert.Equal(157.0 / 96, solution.Evaluate(0.5), 1e-15);
     }
 
@@ -68,7 +70,7 @@ public sealed class DenseOutputTests
         var start = backwards ? 2.0 : 0.0;
         double[] initial = [start * start, 2 * start, 42];
         var solution = Ode.Solve(Derivative, start, initial, 2 - start,
-            new() { Method = OdeMethod.RK4, InitialStep = 0.25 });
+            new() { Method = OdeMethod.RK4, InitialStep = 0.25 }, Token);
         Array.Fill(initial, double.NaN);
         var evaluations = calls;
         double[] times = [0.625, 2, 0.5, 0.625, 0, 1.8125, 1.5];
@@ -105,7 +107,7 @@ public sealed class DenseOutputTests
     {
         // h*f overflows even though every state lies within the finite range.
         var solution = Ode.Solve((_, _) => 1e308, 0, -1e308, 2,
-            new() { Method = method, InitialStep = 2 });
+            new() { Method = method, InitialStep = 2 }, Token);
         Assert.Equal(OdeStatus.Converged, solution.Status);
         Assert.Equal(1, solution.AcceptedSteps);
         Assert.Equal(-5e307, solution.Evaluate(0.5));
@@ -117,7 +119,7 @@ public sealed class DenseOutputTests
     public void OppositeMidpointSlopesCanDifferByMoreThanTheFiniteRange()
     {
         var solution = Ode.Solve((t, _) => (1 - 4 * t) * double.MaxValue, 0, 0, 1,
-            new() { Method = OdeMethod.Midpoint, InitialStep = 1 });
+            new() { Method = OdeMethod.Midpoint, InitialStep = 1 }, Token);
         Assert.Equal(0.125 * double.MaxValue, solution.Evaluate(0.25));
         Assert.Equal(0, solution.Evaluate(0.5));
     }
@@ -134,8 +136,8 @@ public sealed class DenseOutputTests
             AbsoluteTolerance = 1e-10,
             RelativeTolerance = 1e-9,
         };
-        var dense = Ode.Solve((_, y) => -y, 0, 1, 3, options);
-        var sparse = Ode.Solve((_, y) => -y, 0, 1, 3, options with { DenseOutput = false });
+        var dense = Ode.Solve((_, y) => -y, 0, 1, 3, options, Token);
+        var sparse = Ode.Solve((_, y) => -y, 0, 1, 3, options with { DenseOutput = false }, Token);
         Assert.True(dense.RejectedSteps > 0);
         Assert.Equal(sparse.FinalValue, dense.FinalValue);
         Assert.Equal(sparse.Evaluations, dense.Evaluations);
