@@ -53,6 +53,36 @@ public class BandTests
     }
 
     [Fact]
+    public void AreaPrecisionWarningsIdentifyTheObservationAfterAGap()
+    {
+        // The last x coincides with its neighbor on the page. Its height rounds to the baseline.
+        var panel = Plots.Area([0, 1, 2], [double.NaN, 1, double.Epsilon], 0.0)
+            .WithX(Axis.Linear(new Range<double>(-1e30, 1e30)));
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(),
+            out var diagnostics, TestContext.Current.CancellationToken);
+        Assert.NotNull(layout);
+        Assert.Equal(["x", "y"], diagnostics.Select(warning => warning.Channel));
+        Assert.All(diagnostics, warning =>
+        {
+            Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+            Assert.Equal(2, warning.Row);
+        });
+    }
+
+    [Fact]
+    public void CoincidentAreaBaselinesHaveNoSourceRow()
+    {
+        var panel = Panel.Create(Mark.Area([0, 1], [1.0, 1], 0.0), Mark.Area([0, 1], [1.0, 1], double.Epsilon));
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(640, 480), new FixedTextMeasurer(),
+            out var diagnostics, TestContext.Current.CancellationToken);
+        Assert.NotNull(layout);
+        var warning = Assert.Single(diagnostics);
+        Assert.Equal(PlotDiagnosticCode.PrecisionLoss, warning.Code);
+        Assert.Equal("y", warning.Channel);
+        Assert.Null(warning.Row);
+    }
+
+    [Fact]
     public void AreaGapsSeparateRunsAndOnlyCompletePairsContributeToLimits()
     {
         var x = Column.FromNullable<int>([0, 1, null, 3, 4, 5, 6]);
