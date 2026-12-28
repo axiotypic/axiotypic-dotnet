@@ -6,8 +6,8 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Numerics.Regression;
 
-// Satterthwaite variance matching for fixed effects, including the multi-row approximation
-// of Kuznetsova, Brockhoff and Christensen (2017), doi:10.18637/jss.v082.i13.
+// Satterthwaite variance matching for fixed effects, including the multi-row approximation in appendix A of
+// Kuznetsova, Brockhoff and Christensen (2017), https://doi.org/10.18637/jss.v082.i13.
 //
 // Differentiate the likelihood in linear covariance components. Write the marginal covariance
 // as V = s² (I + Z L S L'Z'). The components are the distinct entries of S, at S = I, and V

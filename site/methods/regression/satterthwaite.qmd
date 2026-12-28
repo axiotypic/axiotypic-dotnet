@@ -1,0 +1,178 @@
+---
+title: Satterthwaite tests for mixed models
+description: Test coefficients of a Gaussian mixed model with t and F distributions that allow for few groups.
+apis:
+  - Axiotypic.Numerics.Regression.SatterthwaiteTTest
+  - Axiotypic.Numerics.Regression.SatterthwaiteFTest
+  - Axiotypic.Numerics.Regression.MixedContrastEstimate
+  - Axiotypic.Numerics.Regression.MixedModelFit.Estimate(Axiotypic.Modeling.Contrast)
+  - Axiotypic.Numerics.Regression.MixedModelFit.GetCoefficientTest(System.Int32)
+  - Axiotypic.Numerics.Regression.MixedModelFit.TTest(Axiotypic.Modeling.LinearHypothesis)
+  - Axiotypic.Numerics.Regression.MixedModelFit.WaldTest(Axiotypic.Modeling.LinearHypothesis)
+---
+
+## Definition
+
+A *mixed model* is for rows that come in groups, such as the pupils of one school. All groups share the coefficients
+$\beta$, and each group has its own deviations from them. The deviations and the errors have normal distributions. The
+*variance parameters* $\theta$ are the variances and covariances of the deviations, and the variance of the errors.
+
+For a vector $y$ of $n$ responses, the model is [@kuznetsova2017, equation 1; @halekoh2014, equation 23]
+
+$$ y \sim N(X \beta, V(\theta)), \qquad V(\theta) = \sum_{r=1}^{s} \theta_r G_r . $$ {#eq-sw-model}
+
+The matrix $X$ holds the predictors. Each $G_r$ is a known matrix. It shows how the parameter $\theta_r$ enters the
+variance of each row and the covariance of each pair of rows.
+
+If $\theta$ were known, the estimate $\hat\beta$ would have the covariance matrix [@kuznetsova2017, appendix A]
+
+$$ C(\theta) = \left( X^\top V(\theta)^{-1} X \right)^{-1} . $$ {#eq-sw-covariance}
+
+The fit puts an estimate $\hat\theta$ in place of $\theta$. With few groups, this estimate is uncertain. A test that
+treats it as exact can reject true hypotheses too often.
+
+The *Satterthwaite method* keeps $\hat\beta$ and $C(\hat\theta)$. It compares the statistic with a t or an F
+distribution, in place of a normal or a chi-squared one. These distributions have *denominator degrees of freedom*. This
+number says how well the data determine the variance of the estimate. With fewer degrees the distribution has longer
+tails, so the same statistic gives a larger p-value.
+
+A hypothesis is $L \beta = d$, with $q$ rows in the matrix $L$, as for [the other tests of coefficients](tests.qmd).
+
+The code follows @kuznetsova2017 [appendix A]. They credit the way to choose the degrees of freedom to Satterthwaite
+(1946), the t test to Giesbrecht and Burns (1985), and the F test to Fai and Cornelius (1996). We did not read those
+three papers.
+
+## Algorithm
+
+### One row
+
+Let the vector $\ell$ hold the only row of $L$. The estimate $\ell^\top \hat\beta$ has the variance
+$f(\theta) = \ell^\top C(\theta) \ell$.
+
+1. Calculate the statistic $t = (\ell^\top \hat\beta - d) / \sqrt{f(\hat\theta)}$.
+2. Calculate the vector $g$ of the derivatives of $f$ with respect to each variance parameter, at $\hat\theta$.
+3. Estimate the covariance matrix $A$ of $\hat\theta$. It is the inverse of the matrix of second derivatives of the log
+   likelihood, with the sign reversed.
+4. Calculate the degrees of freedom:
+
+   $$ \nu = \frac{2 f(\hat\theta)^2}{g^\top A g} . $$ {#eq-sw-degrees}
+
+The p-value is the probability that a t distribution with $\nu$ degrees of freedom gives a value at least as far from
+zero as $t$. The confidence interval uses the same distribution and standard error.
+
+@eq-sw-degrees makes two variances equal. A chi-squared variable with $\nu$ degrees of freedom, scaled to have the mean
+$f$, has the variance $2 f^2 / \nu$. The variance of $f(\hat\theta)$ is approximately $g^\top A g$.
+
+### Several rows
+
+1. Divide each row of $L$, and its number in $d$, by the largest absolute value in the row.
+2. Let $a = L \hat\beta - d$. Calculate the statistic
+
+   $$ F = \frac{1}{q} \, a^\top (L C(\hat\theta) L^\top)^{-1} a . $$ {#eq-sw-f}
+
+3. Find the eigenvectors of $L C(\hat\theta) L^\top$. They combine the rows of $L$ into $q$ new rows, whose estimates
+   are uncorrelated. The squared t statistics of the new rows add up to $q F$.
+4. Calculate the degrees of freedom $\nu_1, \dots, \nu_q$ of the new rows with @eq-sw-degrees.
+5. Combine them [@kuznetsova2017, equation 14 and the end of appendix A]:
+
+   $$ E = \sum_{m=1}^{q} \frac{\nu_m}{\nu_m - 2}, \qquad \nu = \frac{2 E}{E - q} . $$ {#eq-sw-joint}
+
+The p-value comes from an F distribution with $q$ and $\nu$ degrees of freedom. If the t statistics are independent, $E$
+is the mean of $q F$. @eq-sw-joint gives the F distribution the same mean.
+
+This mean exists only if each $\nu_m$ is above 2. The code therefore has two more rules. If the $\nu_m$ agree to within
+one part in 10,000, $\nu$ is their mean. Otherwise, if any $\nu_m$ is 2 or less, $\nu$ is 2.
+
+## Departures
+
+| Source | Code | Reason |
+| --- | --- | --- |
+| @kuznetsova2017 [appendix A] need derivatives for $g$ and $A$. Their R package, lmerTest, calculates them from differences. | The code has formulas for the derivatives. | Differences magnify rounding error, most of all if the variance between groups is much larger than that of the errors. |
+| The derivatives are taken at the estimate $\hat\theta$ of the fit. | The code first moves $\hat\theta$ to the maximum of the likelihood, with up to 30 Newton steps. The estimate and its standard error stay those of the fit. | A fit stops slightly before the maximum. The second derivatives are sensitive to that error. |
+| The rows of $L$ stay as they are. | The code divides each row by its largest absolute value. | With several rows, the degrees of freedom would otherwise depend on the units of each row. |
+| The appendix has no rule for a $\nu_m$ of 2 or less. lmerTest 3.2-1 returns 2 in this case, and the mean if all $\nu_m$ agree to within $10^{-8}$. | The code has the same two rules, but a wider limit of $10^{-4}$, relative to the smallest $\nu_m$. | The fit can separate equal degrees by several parts per million. |
+| For several rows, the appendix prints $D_m$ in the numerator of @eq-sw-degrees, where $D_m$ is the variance of new row $m$. | The code uses $D_m^2$. | This looks like a misprint. The formula for one row in the same appendix has the square. |
+| lmerTest also gives degrees of freedom for a *singular* fit, in which a variance is zero or a correlation is 1 or $-1$. Section 8.3 of the paper has an example. | The code gives an error. | At the edge of its range, the likelihood can have a slope. Its second derivatives then do not describe the uncertainty of $\hat\theta$. |
+
+: Differences from the sources {tbl-colwidths="[38,32,30]"}
+
+## Accuracy and limits
+
+The t and F distributions are approximations. For some balanced designs, they are exact if the fit uses restricted
+maximum likelihood (REML), which is the default. An example is a published experiment with sugar beets. There, both
+tests equal the exact F tests [@halekoh2014, sections 3.3 and 6.1].
+
+We simulated groups of 3 to 8 rows. Half of the groups belonged to each of two arms, and the arms had the same mean. The
+errors had a standard deviation (SD) of 1. The table shows how often a test at a level of 5% rejected the true
+hypothesis that the arms have the same mean. The right answer is 5%.
+
+| Groups, SD | With a test | Normal | Satterthwaite |
+| --- | --: | --: | --: |
+| 6, 1.0 | 94 | 9.5 | 3.3 |
+| 6, 0.3 | 59 | 4.2 | 0.9 |
+| 10, 1.0 | 99 | 8.3 | 4.9 |
+| 10, 0.3 | 69 | 4.7 | 2.4 |
+| 20, 1.0 | 100 | 6.5 | 5.0 |
+| 20, 0.3 | 81 | 5.3 | 3.9 |
+
+: Rejections of a true hypothesis about two arms, in percent {tbl-colwidths="[25,22,21,32]"}
+
+Each line comes from 20,000 data sets. The first column has the number of groups and the SD between groups. The second
+is the share of the data sets that gave a test. The last two columns are for these data sets only, and their standard
+errors are at most 0.3 percentage points. *Normal* compares the same statistic with a normal distribution. This
+simulation is not one of the tests.
+
+- **Few groups.** The test rejects too rarely with 6 groups, and with small differences between groups. It is then also
+  less likely to find a real effect. One reason is that data sets with a singular fit have no test. In the others, the
+  estimated variance between groups tends to be too large.
+- **Singular fits.** The code gives an error. The [parametric bootstrap](parametric-bootstrap.qmd) can compare two
+  models with singular fits.
+- **Maximum likelihood.** The method also accepts a fit by maximum likelihood, but its variances tend to be too small.
+  In the simulation with an SD of 1.0 between groups, this test rejected 7.9%, 7.8% and 6.2% of the time for 6, 10 and
+  20 groups. For the harvesting times of the sugar beets, it gives a p-value of 0.0005, where the exact one is 0.060.
+  Use REML for these tests.
+- **Joint tests depend on the choice of rows.** Different rows can state the same hypothesis. In one of our tests, three
+  arms have equal means if any two of them equal the average. The three choices of two rows give 2.35, 2.03 and 2.29
+  degrees of freedom, and p-values of 0.064, 0.081 and 0.067. The [Kenward-Roger test](kenward-roger.qmd) gives the same
+  result for all three.
+- **Predictors far from zero.** If groups have their own slopes for a predictor such as a year, the fit can stop below
+  the maximum of the likelihood. The fit is then usually singular, and there is no test. Subtract the mean of the
+  predictor before you fit the model.
+- **Other models.** Logistic and Poisson mixed models have no Satterthwaite test.
+
+@kuznetsova2017 [section 3] simulated a design with 15 treatments in 15 incomplete blocks. The p-values of this test and
+of the Kenward-Roger test were close to their nominal values, and those of the likelihood ratio test were too small.
+They also say that complex covariances, small samples and imbalance affect this test more than the Kenward-Roger test
+[@kuznetsova2017, section 10]. They take this from Schaalje, McBride and Fellingham (2002), which we did not read.
+
+The guide has [examples of both
+tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#small-sample-inference).
+
+## Validation
+
+| Problems | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Tests of the harvesting and sowing times of sugar beets, with 1 and 4 rows | The exact F tests that @halekoh2014 [sections 3.3 and 6.1] print | Half a unit in the last printed digit |
+| 16 groups of unequal size with their own slopes, by REML and by maximum likelihood | lmerTest 3.2-1 in R 4.6.2 | $2 \times 10^{-4}$ in the degrees of freedom, $2 \times 10^{-6}$ in the other results |
+| 19 scores from six schools, with times up to $1.75 \times 10^9$ | mpmath, 50 digits | $1 \times 10^{-6}$ to $7.3 \times 10^{-6}$, relative |
+| Four schools crossed with three readers | A calculation by hand from the mean squares | 6 decimal places |
+| Eight groups with the same design, and errors smaller than the differences between groups | The exact degrees of freedom, 7 for REML and 8 for maximum likelihood | $10^{-4}$ |
+
+: Comparisons with other calculations {tbl-colwidths="[40,32,28]"}
+
+The paper with the sugar beets prints the sums of squares. The test uses a response that we made to have the same sums.
+The design is balanced, so the F tests depend on nothing else.
+
+We also compared 453 random models with a separate calculation in NumPy that uses the full matrix $V$. They had 3 to 12
+groups. The degrees of freedom differed by at most $2 \times 10^{-6}$, relative. For the 240 models with at least 6
+groups, a smaller tolerance for the fit reduced the largest difference from $8 \times 10^{-7}$ to $2 \times 10^{-10}$.
+This comparison is not one of the tests.
+
+See the tests for [mixed
+models](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+and for [times far from
+zero](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/MixedRestrictionReferenceTests.cs),
+and the [R
+script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.R).
+
+## References {.unnumbered}

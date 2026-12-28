@@ -61,6 +61,7 @@ words:
   - alef
   - Alefeld
   - allclose
+  - Alnosaier
   - analyzer
   - André
   - anova
@@ -203,6 +204,7 @@ words:
   - fantomas
   - fcluster
   - feedz
+  - Fellingham
   - fftconvolve
   - fftfreq
   - fftshift
@@ -230,6 +232,7 @@ words:
   - geomspace
   - gesvd
   - geyer
+  - Giesbrecht
   - givens
   - glmer
   - gmean
@@ -248,6 +251,7 @@ words:
   - Hamiltonians
   - harfbuzz
   - harfbuzzjs
+  - Harville
   - Hauck
   - hazen
   - hbopen
@@ -260,6 +264,7 @@ words:
   - Hillstrom
   - hinkley
   - hmean
+  - Hotelling
   - hybr
   - højsgaard
   - hsgp
@@ -293,6 +298,7 @@ words:
   - Joffrain
   - jsonlite
   - Jørgensen
+  - Kackar
   - kahan
   - Kallioinen
   - KaTeX
@@ -310,6 +316,7 @@ words:
   - kron
   - kronrod
   - Kurowicka
+  - Kuznetsova
   - lakefile
   - lanczos
   - lapack
@@ -354,6 +361,7 @@ words:
   - Marschner
   - Mathlib
   - mathml
+  - mathrm
   - matérn
   - mavro
   - Mayol
@@ -554,6 +562,7 @@ words:
   - savitzky
   - sblrc
   - scanline
+  - Schaalje
   - Schittkowski
   - Schreiber
   - sdcb
