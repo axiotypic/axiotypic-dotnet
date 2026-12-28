@@ -151,6 +151,10 @@ before validation, including rows omitted from every split. One failed fit or pr
 Use the same `FitOptions.Seed` to reproduce Learning's tensor splits. With multiple workers, any custom
 metric or key comparer must support concurrent calls.
 
+For a large input, fit on the training rows once. Call `fitted.Predict(batch)` for each frame that the
+importer yields. The [C# and F# batch examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/ScoreBatches)
+show why the training mean matters when the last batch has no recorded hours.
+
 ## Save a fitted predictor
 
 The [saved attendance sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/learning/samples/SavedAttendance)

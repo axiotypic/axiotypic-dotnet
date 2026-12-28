@@ -20,6 +20,7 @@ internal sealed class ColumnBuffer<T>(FieldRules<T> rules, int? ordinal, int max
     : ColumnBuffer(rules.Column, ordinal) where T : IEquatable<T>
 {
     private T[] _values = [];
+    private int _initialCapacity = 4;
     private T _pending = default!;
 
     internal bool TooLong<TValue>(TValue value) =>
@@ -55,7 +56,7 @@ internal sealed class ColumnBuffer<T>(FieldRules<T> rules, int? ordinal, int max
     {
         if (index == _values.Length)
         {
-            int capacity = checked((int)Math.Min(maxRows, Math.Max(4L, 2L * index)));
+            int capacity = checked((int)Math.Min(maxRows, index == 0 ? _initialCapacity : 2L * index));
             Array.Resize(ref _values, capacity);
         }
 
@@ -64,9 +65,14 @@ internal sealed class ColumnBuffer<T>(FieldRules<T> rules, int? ordinal, int max
 
     internal override ReadOnlySeries Freeze(int count)
     {
-        Array.Resize(ref _values, count);
+        // Transfer the array. Allocate the next one only if another row arrives.
+        var values = _values;
+        _values = [];
+        _pending = default!;
+        _initialCapacity = Math.Max(1, count);
+        Array.Resize(ref values, count);
         // Stage checked every accepted value against our private snapshot.
-        return new ReadOnlySeries<T>(_values, Field.Name, rules.Categories, null, skipCategoryValidation: true);
+        return new ReadOnlySeries<T>(values, Field.Name, rules.Categories, null, skipCategoryValidation: true);
     }
 }
 

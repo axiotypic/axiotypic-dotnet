@@ -4,10 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
+    <!-- Publish Modeling before its consumers. A later incremental publish can remove their shared dependencies. -->
+    <SampleLibrary Include="../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Learning.Explainability.Plot/Axiotypic.Learning.Explainability.Plot.csproj" />
-    <SampleLibrary Include="../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj" />
+    <SampleLibrary Include="../../../numerics/src/Axiotypic.Numerics.Data.Csv/Axiotypic.Numerics.Data.Csv.csproj" />
     <Content Include="../../samples/BuildTrees.fsx;../../samples/TreeReferences.fsx"
              Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
