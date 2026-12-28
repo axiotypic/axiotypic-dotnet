@@ -14,6 +14,7 @@
 #:include StepStudy.cs
 #:include ScheduleTrial.cs
 #:include ProgressTrial.cs
+#:include CompletionTrial.cs
 #:include RankTrial.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
@@ -26,10 +27,10 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Comparison;
 using Axiotypic.Bayesian.Sampling;
 
-if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--progress"] or ["--rank"]
+if (args is not ([] or ["--fisher"] or ["--schedule"] or ["--schedules"] or ["--progress"] or ["--completion"] or ["--rank"]
     or ["--adam"] or ["--adam", "--paths"] or ["--steps"] or ["--steps", _]))
 {
-    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --schedules | --progress | --rank | --adam [--paths] | --steps [new trace path]]");
+    Console.Error.WriteLine("Usage: Run.cs [--fisher | --schedule | --schedules | --progress | --completion | --rank | --adam [--paths] | --steps [new trace path]]");
     return 2;
 }
 
@@ -54,6 +55,28 @@ var machine = new
     LogicalProcessors = Environment.ProcessorCount,
 };
 var json = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+if (args is ["--completion"])
+{
+    foreach (var model in new[] { Target.Gaussian(false), Target.Radon(fixture) })
+    {
+        foreach (var workers in new[] { 1, 2 })
+        {
+            for (var round = -2; round < 8; round++)
+            {
+                var options = Fit.Options((ulong)(84601 + round)) with { Chains = 2, MaxDegreeOfParallelism = workers };
+                // Join each trial on the console thread, outside the timed sections.
+                var trial = CompletionTrial.MeasureAsync(model, options, (round + 4) % 4).GetAwaiter().GetResult();
+                if (round >= 0)
+                {
+                    Console.WriteLine(JsonSerializer.Serialize(new { Machine = machine, Trial = trial }, json));
+                }
+            }
+        }
+    }
+
+    return 0;
+}
+
 if (args is ["--progress"])
 {
     var progressJson = new JsonSerializerOptions(json);
