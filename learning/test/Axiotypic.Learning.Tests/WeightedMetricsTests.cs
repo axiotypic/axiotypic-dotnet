@@ -305,6 +305,16 @@ public sealed class WeightedMetricsTests
     }
 
     [Fact]
+    public void TheLogLossOfPerfectPredictionsIsPositiveZero()
+    {
+        // Assert.Equal would accept -0, which a report prints with its sign.
+        Assert.False(double.IsNegative(Metrics.LogLoss([1, 1], [1, 1])));
+        Assert.False(double.IsNegative(Metrics.LogLoss([1, 1], [1, 1], [1, 2])));
+        Assert.False(double.IsNegative(Metrics.LogLoss([0, 0], [0, 0], [1, 2])));
+        Assert.False(double.IsNegative(Metrics.LogLoss([0, 0], [-0.0, -0.0], [1, 2])));
+    }
+
+    [Fact]
     public void ScoresThatNeedBothKindsOfRowAreNaNWithoutThem()
     {
         // Only a row with weight 0 has another label or another target.

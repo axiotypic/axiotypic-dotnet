@@ -129,8 +129,9 @@ public static partial class Metrics
     }
 
     // double.LogP1 rounds 1 − p first, which loses the digits of a small probability.
+    // Subtracting from 0 gives a perfect prediction a loss of 0 and not −0.
     private static double Loss(double label, double probability) =>
-        label == 1 ? -Math.Log(probability) : -GammaFunctions.LogOnePlus(-probability);
+        0 - (label == 1 ? Math.Log(probability) : GammaFunctions.LogOnePlus(-probability));
 
     /// <summary>
     /// Returns the Brier score: the mean squared difference between each probability and the label, 0 or 1.
