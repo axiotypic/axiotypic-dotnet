@@ -24,9 +24,8 @@ public static partial class BayesPlots
         var values = new double[draws.Length];
         var divergences = new List<int>();
         var description = new StringBuilder();
-        var unit = draws.Length == 1 ? "draw" : "draws";
         description.Append(CultureInfo.InvariantCulture,
-            $"Each panel shows {trace.Quantity.Name} for {draws.Length} retained {unit}. Chain and draw indices start at zero. ");
+            $"Each panel shows {trace.Quantity.Name} for {Count(draws.Length, "retained draw")}. Chain and draw indices start at zero. ");
 
         for (var chain = 0; chain < panels.Length; chain++)
         {
@@ -72,8 +71,7 @@ public static partial class BayesPlots
         var warnings = trace.Check.Findings.Count;
         if (warnings > 0)
         {
-            var noun = warnings == 1 ? "warning" : "warnings";
-            description.Append(CultureInfo.InvariantCulture, $" The checks raised {warnings} {noun}.");
+            description.Append(CultureInfo.InvariantCulture, $" The checks raised {Count(warnings, "warning")}.");
         }
 
         foreach (var missing in trace.Check.Unavailable)

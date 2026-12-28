@@ -284,7 +284,7 @@ public static partial class Matrix
         // With fewer than eight sums the call costs more than it saves.
         if (sums.Length >= 8)
         {
-            TensorPrimitives.MultiplyAddEstimate(row, scale, sums, sums);
+            PinnedPrimitives.MultiplyAddEstimate(row, scale, sums, sums);
             return;
         }
 

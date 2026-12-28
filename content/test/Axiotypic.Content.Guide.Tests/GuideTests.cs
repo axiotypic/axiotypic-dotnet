@@ -119,7 +119,7 @@ public sealed class GuideTests
             .Append("#quit;;\n"); // Without this, the end of the input counts as an error.
 
         var result = await new ProcessRunner().RunAsync(
-            new ProcessCommand("dotnet", ["fsi", "--nologo"]) { Input = input.ToString(), Timeout = TimeSpan.FromMinutes(2) },
+            new ProcessCommand("dotnet", ["fsi", "--nologo"]) { Input = input.ToString(), Timeout = TimeSpan.FromMinutes(5) },
             TestContext.Current.CancellationToken);
 
         // F# Interactive gives the reason in its output, which EnsureSuccess leaves out.

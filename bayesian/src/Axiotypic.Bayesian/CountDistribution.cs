@@ -22,7 +22,7 @@ public abstract class CountDistribution
 {
     private readonly (string Name, Expr Value)[] _named;
 
-    // Only this library derives from the type for now, so the members below can still change.
+    // Only this library derives from the type, so the members below can change.
     private protected CountDistribution(params (string Name, Expr Value)[] inputs)
     {
         _named = inputs;

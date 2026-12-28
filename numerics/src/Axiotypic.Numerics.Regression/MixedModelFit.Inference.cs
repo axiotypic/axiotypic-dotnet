@@ -90,7 +90,7 @@ public sealed partial class MixedModelFit
         // Unit coordinate restrictions retain the usual lmerTest decomposition.
         var (contrast, scales) = NormalizeRestrictions(hypothesis);
         var targets = hypothesis.Target.ToArray();
-        TensorPrimitives.Divide<double>(targets, scales, targets);
+        PinnedPrimitives.Divide<double>(targets, scales, targets);
         return Estimate(contrast, nameof(hypothesis)).Joint(targets, nameof(hypothesis));
     }
 
@@ -113,7 +113,7 @@ public sealed partial class MixedModelFit
                 throw new ArgumentException("Each restriction needs a nonzero coefficient.", nameof(hypothesis));
             }
 
-            TensorPrimitives.Divide<double>(weights, scales[i], weights);
+            PinnedPrimitives.Divide<double>(weights, scales[i], weights);
             rows[i] = Contrast.Linear(contrast.Schema, weights, contrast.Labels[i]);
         }
 

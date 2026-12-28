@@ -9,6 +9,7 @@ namespace Axiotypic.Forecasting;
 internal sealed class LocalLevelProfile
 {
     private readonly double _noise;
+    private readonly bool _differentiate;
     private readonly double _scoreFactor;
     private double _varianceDerivativePlusOne;
     private double _levelDerivative;
@@ -17,8 +18,9 @@ internal sealed class LocalLevelProfile
     private ExactProductSum _squaresDerivative;
     private ExactProductSum _logDeterminantDerivative;
 
-    private LocalLevelProfile(double change, double noise)
+    private LocalLevelProfile(double change, double noise, bool differentiate)
     {
+        _differentiate = differentiate;
         _noise = noise;
         // Move in direction (dQ, dR) = (2, -1). This keeps Q + 2R fixed,
         // avoiding cancellation in the innovation slope near R = 0.
@@ -38,6 +40,19 @@ internal sealed class LocalLevelProfile
 
     internal double Score { get; private set; }
 
+    // Averaging needs the terminal state and the scale statistics from the
+    // same pass. Only the maximum likelihood search needs derivatives.
+    internal static (LocalLevelProfile Profile, LocalLevelModel Model) Integrate(
+        ReadOnlySpan<double> history, double gain) => Run(history, gain * gain, 1 - gain, differentiate: false);
+
+    private static (LocalLevelProfile Profile, LocalLevelModel Model) Run(
+        ReadOnlySpan<double> history, double change, double noise, bool differentiate)
+    {
+        var profile = new LocalLevelProfile(change, noise, differentiate);
+        var filter = new LocalLevelForecaster(change, noise, initialLevel: null, initialVariance: 0);
+        return (profile, filter.Filter(history, profile));
+    }
+
     internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain) =>
         Evaluate(history, gain, 1 - gain);
 
@@ -45,9 +60,7 @@ internal sealed class LocalLevelProfile
         LocalLevelScore? precise = null)
     {
         var change = gain * gain;
-        var profile = new LocalLevelProfile(change, noise);
-        var filter = new LocalLevelForecaster(change, noise, initialLevel: null, initialVariance: 0);
-        filter.Filter(history, profile);
+        var (profile, _) = Run(history, change, noise, differentiate: true);
         var trace = profile._logDeterminantDerivative.GetSum();
         var quadratic = profile._squaresDerivative.GetSum(profile.Scale);
         var slope = trace + quadratic;
@@ -67,15 +80,20 @@ internal sealed class LocalLevelProfile
     internal void Add(int steps, double prediction, double residual)
     {
         var innovation = prediction + _noise;
-        var slope = _varianceDerivativePlusOne + 2.0 * (steps - 1);
-        var logSlope = slope / innovation;
         var standardized = residual / innovation;
         _squares.AddProduct(residual, standardized);
         _logDeterminant.AddProduct(Math.Log(innovation), 1);
+        Count++;
+        if (!_differentiate)
+        {
+            return;
+        }
+
+        var slope = _varianceDerivativePlusOne + 2.0 * (steps - 1);
+        var logSlope = slope / innovation;
         _squaresDerivative.AddProduct(-2 * _levelDerivative, standardized);
         _squaresDerivative.AddProduct(-residual * standardized, logSlope);
         _logDeterminantDerivative.AddProduct(logSlope, 1);
-        Count++;
 
         // With F the innovation variance and h = R/F, K = 1 - h.
         // P = R K starts at R after the diffuse reading, so P' + 1 starts at zero.

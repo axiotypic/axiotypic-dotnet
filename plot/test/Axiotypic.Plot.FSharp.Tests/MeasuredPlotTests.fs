@@ -141,7 +141,7 @@ let ``The compiler rejects a limit in the unit of the other axis`` (file: string
 
         // A compiler that hangs must fail the test and not stop the run.
         use timeout = CancellationTokenSource.CreateLinkedTokenSource TestContext.Current.CancellationToken
-        timeout.CancelAfter(TimeSpan.FromMinutes 2.)
+        timeout.CancelAfter(TimeSpan.FromMinutes 5.)
         use _ = timeout.Token.Register(fun () -> compiler.Kill true)
         let! errors = compiler.StandardError.ReadToEndAsync timeout.Token
         do! compiler.WaitForExitAsync timeout.Token

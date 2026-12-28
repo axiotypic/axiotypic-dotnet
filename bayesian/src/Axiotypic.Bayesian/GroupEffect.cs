@@ -49,18 +49,30 @@ public sealed partial class GroupEffect
     public Expr Contribution { get; }
 
     /// <summary>Conditions on fitted groups for new rows. Use the local training schema and the fitted key lookup.</summary>
+    /// <exception cref="ArgumentException">
+    /// The design has another schema than the fitted local design, or the groups do not map each row to a fitted group.
+    /// </exception>
     public GroupEffect ForRows(DesignMatrix design, GroupIndex groups)
     {
         ArgumentNullException.ThrowIfNull(design);
         ArgumentNullException.ThrowIfNull(groups);
-        if (design.Schema != Block.Design.Schema || groups.RowCount != design.RowCount || !Block.Groups.SharesLevels(groups))
+        CheckSchema(design);
+        if (groups.RowCount != design.RowCount || !Block.Groups.SharesLevels(groups))
         {
-            throw new ArgumentException("Use the fitted local schema and one mapped group per prediction row.");
+            throw new ArgumentException("Supply one group per prediction row, mapped to the fitted groups.", nameof(groups));
         }
 
         groups.ValidateRows(design);
         // An intercept-only design and its membership can both stay unchanged on new population rows.
         return new GroupEffect(Block, design, groups, Effects, _scales, _factor) { IsMapped = true };
+    }
+
+    private void CheckSchema(DesignMatrix design)
+    {
+        if (design.Schema != Block.Design.Schema)
+        {
+            throw new ArgumentException("Use the schema of the fitted local design.", nameof(design));
+        }
     }
 
     private void CheckSharedColumns(DesignMatrix rows)

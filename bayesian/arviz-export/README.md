@@ -224,7 +224,8 @@ this script refuses with `MissingField`. The .NET reader refuses them too.
 
 The script checks every part that it uses, with the same ranges as the .NET reader. For example, a transition must end
 with a divergence exactly when its energy increase is above the limit. It does not repeat the checks of parts that the
-tree leaves out, such as the history of an update.
+tree leaves out, such as the history of an update. It also accepts keys that differ only in case where the library
+ignores case, and dimensions and schemas that nothing uses. The library never writes either.
 
 ## Run the tests
 

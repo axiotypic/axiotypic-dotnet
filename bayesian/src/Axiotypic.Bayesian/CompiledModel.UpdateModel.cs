@@ -41,7 +41,7 @@ public sealed partial class CompiledModel
             .Concat(plan.Continuous.SelectMany(o => o.Continuous!.Inputs)).ToArray();
         var firstInput = plan.Outputs.Length + plan.Evidence.Length;
         var steps = CompileSteps(roots, out var length, out _, out var offsets);
-        var workspace = new double[laws.Aggregate(length, (size, law) => Math.Max(size, law.Size))];
+        var workspace = new double[Math.Max(length, PriorSampler.Compile(laws))];
         var position = new double[plan.CoordinateCount];
         for (var c = 0; c < source.Chains; c++)
         {

@@ -1,12 +1,10 @@
 # Should NUTS keep a target acceptance of 0.9?
 
-**Recommendation for [#703][issue] — keep 0.9.** At the default warm-up budget, raising the target from 0.8 to
-0.9 eliminated retained divergences in 28 of 36 fits of the noncentered hierarchy. The regression and Gaussian
-process already passed at 0.8. Moving from 0.9 to 0.95 cost another 17% and 34% respectively on those two models,
-with no additional passes on diagnostics or accuracy. Use 0.8 for a tested model if it improves precision per
-second. Try 0.95 for divergences, then check the whole fit again.
+**Keep 0.9.** At the default warm-up budget, raising the target from 0.8 to 0.9 eliminated retained divergences in 28 of
+36 fits of the noncentered hierarchy. The regression and Gaussian process already passed at 0.8. Moving from 0.9 to 0.95
+cost another 17% and 34% respectively on those two models, with no additional passes on diagnostics or accuracy. Use 0.8
+for a tested model if it improves precision per second. Try 0.95 for divergences, then check the whole fit again.
 
-This is a proposal for maintainer review. It leaves sampling, diagnostic limits and saved settings unchanged.
 The [original comparison](README.md) favored 0.9 on the grouped binomial and GrowthCurve examples. Here we vary
 the data as well as the sampler seeds. We give more weight to avoiding unreliable fits than to saving gradients
 on well-behaved models. We do not know how common each type of model is in practice.
@@ -89,12 +87,12 @@ or depth hit, E-BFMI of at least 0.3 in every chain, maximum rank-normalized spl
 minimum pooled bulk and tail effective sample sizes (ESS) of at least 400. No fit in the 1,080 reached the
 depth limit. These checks exclude warm-up.
 
-For [#700][rhat], hold the other checks fixed. R-hat alone flagged 34 of the 1,080 fits, all curves. All 34
-met the reference tolerances. A limit of 1.02 would still flag one of these fits and 1.05 would flag none.
-Four of the five curve fits outside a tail tolerance passed every diagnostic, with tail errors just beyond
-1.5 percentage points. The fifth also had low ESS. Every centered fit already had an energy warning.
-These results show the cost of extra warnings on these examples. They do not establish that the warnings were
-false or that a looser limit is safe. Keep 1.01 pending the broader tests in #700.
+With the other checks fixed, R-hat alone flagged 34 of the 1,080 fits, all curves. All 34 met the reference tolerances.
+A limit of 1.02 would still flag one of these fits and 1.05 would flag none. Four of the five curve fits outside a tail
+tolerance passed every diagnostic, with tail errors just beyond 1.5 percentage points. The fifth also had low ESS. Every
+centered fit already had an energy warning. These results show the cost of extra warnings on these examples. They do not
+establish that the warnings were false or that a looser limit is safe. The [R-hat
+study](../../../docs/bayesian-rhat/README.md) tests the limit more broadly.
 
 ## Independent accuracy checks
 
@@ -128,7 +126,7 @@ affected fits but increased depth hits and left a large tail error on a differen
 timing report][timing] gives an example of expensive gradients. It did not vary the acceptance target.
 These are project reports. No independent user comparisons were posted on [#703][issue] at the time of review.
 
-**To share a case, comment on [#703][issue].** Reports of successful changes, persistent divergences, depth
+**To share a case, open an issue.** Reports of successful changes, persistent divergences, depth
 limits and slow fits all help. Include the following details where possible.
 
 - Library and .NET versions, model family and parameterization, plus a small public or synthetic reproducer.
@@ -176,7 +174,6 @@ calculations. Shared machine load makes timings noisy. Floating-point or sampler
 
 [issue]: https://github.com/axiotypic/axiotypic-dotnet/issues/703
 [checks]: ../../../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision
-[rhat]: https://github.com/axiotypic/axiotypic-dotnet/issues/700
 [comparison]: ../../../docs/bayesian-nuts/Comparison.md
 [calibration]: https://github.com/axiotypic/axiotypic-dotnet/issues/874
 [replay]: https://github.com/axiotypic/axiotypic-dotnet/pull/883

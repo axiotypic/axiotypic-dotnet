@@ -6,6 +6,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
     <Compile Include="../ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
     <Compile Include="../ModelingReference/ReplicationStudy.cs" Link="ReplicationStudy.cs" />
     <Content Include="../ModelingReference/study.plan.json" Link="study.plan.json" CopyToOutputDirectory="PreserveNewest" />

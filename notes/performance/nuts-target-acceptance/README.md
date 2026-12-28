@@ -10,8 +10,7 @@ gives more weight to avoiding unreliable fits on unfamiliar models than to throu
 
 For an established model with good diagnostics, 0.8 can save work. It gave the most bulk effective samples per
 gradient on all five applications. A target of 0.95 reduced divergences further on the two difficult applications,
-at a cost of 32.4–45.4% more evaluations than 0.8. See the [user guide][guide] for how to change the setting and
-[issue #703][review] for the evidence needed to revisit it.
+at a cost of 32.4–45.4% more evaluations than 0.8. See the [user guide][guide] for how to change the setting.
 
 ## Results
 
@@ -133,6 +132,5 @@ Compare diagnostics, estimates and cost ratios on matched seeds.
   `Vs90` use 0.9 as the reference. `NaN` marks a comparison or cost per pass with no qualifying fits.
 
 [guide]: ../../../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-target-acceptance
-[review]: https://github.com/axiotypic/axiotypic-dotnet/issues/703
 [reference]: ../../../bayesian/test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/quickstart.json
 [revision]: https://github.com/axiotypic/axiotypic-dotnet/tree/c8899d223c86aa7e3d6a16d9781e36055eb31b3e4b1856b3c74e92b7a4322a18

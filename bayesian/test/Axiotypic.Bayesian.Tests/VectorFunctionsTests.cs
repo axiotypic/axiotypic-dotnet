@@ -29,11 +29,11 @@ public sealed class VectorFunctionsTests
         VectorFunctions.LogOnePlus(inPlace, inPlace);
 
         Assert.Equal(separate, inPlace);
-        Assert.True(double.IsNaN(CompiledModel.LogOnePlus(-1)) && double.IsNaN(separate[0]));
+        Assert.True(double.IsNaN(VectorFunctions.LogOnePlus(-1)) && double.IsNaN(separate[0]));
         Assert.Equal(0, separate[1]);
         for (var i = 2; i < x.Length; i++)
         {
-            Assert.Equal(CompiledModel.LogOnePlus(x[i]), separate[i], Math.Abs(separate[i]) * 1e-15);
+            Assert.Equal(VectorFunctions.LogOnePlus(x[i]), separate[i], Math.Abs(separate[i]) * 1e-15);
         }
     }
 

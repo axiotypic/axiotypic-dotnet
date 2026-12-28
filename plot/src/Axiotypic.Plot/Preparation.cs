@@ -77,6 +77,10 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         _y.CheckLimits();
         _layers = ImmutableArray.CreateRange(panel.Layers, layer =>
             layer.Data.Prepare(layer, this) with { Series = series.Index(key, layer), Style = layer.Style });
+        if (panel.BarLayout == BarLayout.Grouped)
+        {
+            GroupBars();
+        }
     }
 
     public PreparedPanel Finish() => new(key, _x.Finish(), _y.Finish(), _layers);
@@ -97,7 +101,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
             [horizontal, vertical],
             runs,
             new RowSource(),
-            null);
+            bars && panel.BarLayout != BarLayout.Overlay ? BarTable(data.X, data.Y, runs) : null);
     }
 
     public PreparedLayer PrepareFittedLine<T>(Layer layer, FittedLineData data, Column<T> x)

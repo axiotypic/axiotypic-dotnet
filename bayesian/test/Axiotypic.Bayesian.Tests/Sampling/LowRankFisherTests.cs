@@ -15,7 +15,7 @@ public sealed class LowRankFisherTests
     {
         double[] diagonal = [4, 0.25];
         var metric = new LowRankMetric(diagonal, [0.6, 0.8, -0.8, 0.6], [4, 0.25]);
-        return new LeapfrogIntegrator(new Gaussian()).WithInverseMass(diagonal, metric);
+        return new LeapfrogIntegrator(new StandardNormalDensity(2)).WithInverseMass(diagonal, metric);
     }
 
     [Fact]
@@ -55,7 +55,7 @@ public sealed class LowRankFisherTests
         var d = Math.ScaleB(1.5, 1023);
         double[] diagonal = [d, d];
         var metric = new LowRankMetric(diagonal, [0.6, 0.8], [0.75]);
-        var integrator = new LeapfrogIntegrator(new Gaussian()).WithInverseMass(diagonal, metric);
+        var integrator = new LeapfrogIntegrator(new StandardNormalDensity(2)).WithInverseMass(diagonal, metric);
         var state = integrator.CreateState([0, 0], [1.5, -0.25]);
         Assert.True(integrator.TryStep(state, Math.ScaleB(1, -1022)));
         Assert.Equal(4.185, state.Position[0], 12);
@@ -304,18 +304,6 @@ public sealed class LowRankFisherTests
                 MassAdaptationMode.WindowedFisher, token);
             Assert.True(diagonal.Succeeded);
             Assert.True(Fit.SameChains(diagonal.Sample, serial.Sample));
-        }
-    }
-
-    private sealed class Gaussian : ILogDensity
-    {
-        public int CoordinateCount => 2;
-
-        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        {
-            gradient[0] = -position[0];
-            gradient[1] = -position[1];
-            return -0.5 * (position[0] * position[0] + position[1] * position[1]);
         }
     }
 }

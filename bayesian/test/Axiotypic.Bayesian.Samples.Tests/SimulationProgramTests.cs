@@ -6,7 +6,7 @@ namespace Axiotypic.Bayesian.Samples;
 [Trait("Tier", "Functional")]
 public sealed class SimulationProgramTests
 {
-    // On a busy Windows machine, a run can take longer than the default limit of two minutes.
+    // On a busy Windows machine, a run can take much longer than most samples.
     private static readonly TimeSpan s_limit = TimeSpan.FromMinutes(10);
 
     [Fact]

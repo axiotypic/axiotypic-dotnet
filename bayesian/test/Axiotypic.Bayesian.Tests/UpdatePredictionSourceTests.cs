@@ -3,7 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Modeling;
-using static Axiotypic.Bayesian.SavedPosteriorTests;
+using static Axiotypic.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Bayesian;
 

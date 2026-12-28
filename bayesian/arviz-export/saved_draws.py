@@ -6,6 +6,7 @@ and nothing in it can name a type or run code.
 
 import argparse
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -173,6 +174,10 @@ def _read_layout(data):
     names = list(arrays)
     if len(names) < 2 or names[0] != "manifest" or names[-1] != "sha256":
         raise SavedDrawsError("InvalidLayout", "The first array must be the manifest and the last one the checksum.")
+    # The order by size starts after the manifest.
+    sizes = [ELEMENT_BYTES[arrays[name][0]] for name in names[1:]]
+    if any(size > previous for previous, size in itertools.pairwise(sizes)):
+        raise SavedDrawsError("InvalidLayout", "Arrays with larger elements must come first.")
     dtype, shape, first = arrays.pop("manifest")
     if dtype != "U8" or len(shape) != 1 or shape[0] % 8 != 0 or arrays.pop("sha256")[:2] != ("U8", (HASH_BYTES,)):
         raise SavedDrawsError("InvalidLayout", "The manifest or the checksum has a wrong type or size.")
@@ -748,11 +753,16 @@ def _keys(group, where):
         raise SavedDrawsError("UnsupportedComparer", f"The comparer of {where} does not fit the type of its keys.")
     if not valid:
         raise SavedDrawsError("InvalidValue", f"A key of {where} does not have the type of the group.")
-    if len(set(keys)) != len(keys):
-        raise SavedDrawsError("RepeatedKey", f"{where} repeats a key.")
     if base == "string":
-        return _text_labels(keys)
-    return _labels(np.array(keys, dtype=bool if base == "bool" else INTEGER_KEYS[base]))
+        repeated = len(set(keys)) != len(keys)
+    else:
+        # Python does not randomize the hash of a number, so chosen keys can make a set very slow. Sort them instead.
+        values = np.array(keys, dtype=bool if base == "bool" else INTEGER_KEYS[base])
+        ordered = np.sort(values)
+        repeated = bool((ordered[1:] == ordered[:-1]).any())
+    if repeated:
+        raise SavedDrawsError("RepeatedKey", f"{where} repeats a key.")
+    return _text_labels(keys) if base == "string" else _labels(values)
 
 
 def _text_labels(texts):

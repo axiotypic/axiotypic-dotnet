@@ -4,6 +4,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="Testing.fs" />
     <Compile Include="BayesTests.fs" />
     <Compile Include="CustomDistributionTests.fs" />
     <Compile Include="ModelScopeTests.fs" />
@@ -14,6 +15,8 @@
     <Compile Include="ReferencePopulationTests.fs" />
     <Compile Include="SensitivityTests.fs" />
     <Compile Include="ModelEvidenceTests.fs" />
+    <Compile Include="../../samples/ModelAveraging/Growth.fs" Link="Growth.fs" />
+    <Compile Include="ModelAveragingTests.fs" />
     <Compile Include="QuantityTests.fs" />
     <Compile Include="RefitTests.fs" />
     <Compile Include="ForecastValidationTests.fs" />

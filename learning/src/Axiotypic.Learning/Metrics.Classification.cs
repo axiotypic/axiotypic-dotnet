@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -174,8 +173,8 @@ public static partial class Metrics
         }
 
         var errors = new double[labels.Length];
-        TensorPrimitives.Subtract(probabilities, labels, errors);
-        TensorPrimitives.Multiply(errors, errors, errors);
+        PinnedPrimitives.Subtract(probabilities, labels, errors);
+        PinnedPrimitives.Multiply(errors, errors, errors);
         return WeightedMoments.Mean(errors, weights).Mean;
     }
 

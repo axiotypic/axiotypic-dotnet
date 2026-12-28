@@ -13,12 +13,16 @@ public sealed class ForecastingSampleTests
 
         // The 48 changes from one year to the next give a rounded half-width of 26 per month and 90 per year.
         Assert.Equal([
+            "Month Forecast Lower Upper",
+            "----- -------- ----- -----",
             "Jan 363 337 389", "Feb 366 340 392", "Mar 431 405 457",
             "Apr 422 396 448", "May 425 399 451", "Jun 400 374 426",
             "Jul 355 329 381", "Aug 345 319 371", "Sep 437 411 463",
             "Oct 451 425 477", "Nov 472 446 498", "Dec 562 536 588",
-            "Year 5029 4939 5119"
-        ], lines.Skip(1).Select(Fields));
+            "Year 5029 4939 5119",
+            "",
+            "Lower and Upper are the limits of a 90% prediction interval."
+        ], lines.Select(Fields));
     }
 
     [Fact]
@@ -28,11 +32,15 @@ public sealed class ForecastingSampleTests
 
         // The forecast error variances are 2, 2.5 and 3. Shared changes give the total a variance of 14.5.
         Assert.Equal([
-            "Month 1 12.00  90% prediction interval [9.67, 14.33]",
-            "Month 2 12.00  90% prediction interval [9.40, 14.60]",
-            "Month 3 12.00  90% prediction interval [9.15, 14.85]",
-            "Total   36.00  90% prediction interval [29.74, 42.26]"
-        ], lines);
+            "Period Forecast Lower Upper",
+            "------- -------- ----- -----",
+            "Month 1 12.00 9.67 14.33",
+            "Month 2 12.00 9.40 14.60",
+            "Month 3 12.00 9.15 14.85",
+            "Total 36.00 29.74 42.26",
+            "",
+            "Lower and Upper are the limits of a 90% prediction interval."
+        ], lines.Select(Fields));
     }
 
     [Fact]

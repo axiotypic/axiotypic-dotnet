@@ -87,7 +87,7 @@ public sealed class PriorDistributionTests
             for (var j = 0; j < Site; j++)
             {
                 Assert.Equal(expected.ChainValues(0)[draw, j], actual.ChainValues(0)[draw, j]);
-                var next = Next(name, 2.5, rng);
+                var next = Next(name, 2.5, 1.7, rng);
                 Assert.Equal(next, updated.ChainValues(0)[draw, j], 1e-13 * Math.Max(1, Math.Abs(next)));
             }
         }
@@ -284,10 +284,7 @@ public sealed class PriorDistributionTests
 
         // The labels, the scale of the prior and the draws survive a file. New evidence and new coefficients work too.
         var fit = model.Sample(new NutsOptions(12) { Chains = 2, Warmup = 50, Draws = 20 }, cancellationToken: token);
-        using var stream = new MemoryStream();
-        fit.Save(stream);
-        stream.Position = 0;
-        var loaded = ParameterDraws.Load<Posterior>(stream);
+        var loaded = SavedPosteriorFiles.Reload(fit);
         Assert.Equal(fit["beta"].Draws(1), loaded["beta"].Draws(1));
         var update = loaded.BeginUpdate();
         var fitted = update.FittedCoefficients("beta");
@@ -377,11 +374,12 @@ public sealed class PriorDistributionTests
     }
 
     // One value from the published methods, without the code under test.
-    private static double Next(string name, double input, IRandomSource rng)
+    internal static double Next(string name, double input, double secondShape, IRandomSource rng)
     {
         if (name == "Beta")
         {
-            var logit = PositiveAndUnitPriorTests.NextLogGamma(rng, input) - PositiveAndUnitPriorTests.NextLogGamma(rng, 1.7);
+            var logit = PositiveAndUnitPriorTests.NextLogGamma(rng, input)
+                - PositiveAndUnitPriorTests.NextLogGamma(rng, secondShape);
             return 1 / (1 + Math.Exp(-logit));
         }
 

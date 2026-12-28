@@ -25,7 +25,7 @@ public static partial class NumericMatrixPrimitives
         if (x.TryGetSpan(out var thisSpan)
             && destination.TryGetSpan(out var destSpan))
         {
-            TensorPrimitives.Add(thisSpan, y, destSpan);
+            PinnedPrimitives.Add(thisSpan, y, destSpan);
         }
         else
         {
@@ -35,7 +35,7 @@ public static partial class NumericMatrixPrimitives
             {
                 var xRow = x.GetRowSpan(i);
                 var destinationRow = destination.GetRowSpan(i);
-                TensorPrimitives.Add(xRow, y, destinationRow);
+                PinnedPrimitives.Add(xRow, y, destinationRow);
             }
         }
     }
@@ -50,7 +50,7 @@ public static partial class NumericMatrixPrimitives
             && y.TryGetSpan(out var otherSpan)
             && destination.TryGetSpan(out var destSpan))
         {
-            TensorPrimitives.Add(thisSpan, otherSpan, destSpan);
+            PinnedPrimitives.Add(thisSpan, otherSpan, destSpan);
         }
         else
         {
@@ -62,7 +62,7 @@ public static partial class NumericMatrixPrimitives
                 var xRow = x.GetRowSpan(i);
                 var yRow = y.GetRowSpan(i);
                 var destinationRow = destination.GetRowSpan(i);
-                TensorPrimitives.Add(xRow, yRow, destinationRow);
+                PinnedPrimitives.Add(xRow, yRow, destinationRow);
             }
         }
     }

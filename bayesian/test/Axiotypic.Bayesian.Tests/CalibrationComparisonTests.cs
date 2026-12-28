@@ -55,7 +55,7 @@ public sealed class CalibrationComparisonTests
     [Fact]
     public void TheCurvatureUsesTheInverseMass()
     {
-        var target = new StandardNormal();
+        var target = new StandardNormalDensity();
         var integrator = new LeapfrogIntegrator(target, [4.0]);
         var start = integrator.CreateState([1.0], [0.5]);
         Assert.Equal(9, TrajectoryStudy.Curvature(target, start, 1.5), 1e-8);
@@ -64,7 +64,7 @@ public sealed class CalibrationComparisonTests
     [Fact]
     public void ReplayFindsTheBackwardStepEvenWhenBothDirectionsHaveTheSameEnergy()
     {
-        var target = new TrajectoryStudy.EndpointRecorder(new StandardNormal());
+        var target = new TrajectoryStudy.EndpointRecorder(new StandardNormalDensity());
         var integrator = new LeapfrogIntegrator(target, [4.0]);
         var start = integrator.CreateState([0.0], [0.5]);
         var trajectory = new NutsTrajectory(integrator, 10);
@@ -81,16 +81,5 @@ public sealed class CalibrationComparisonTests
     {
         public ulong NextUInt64() => ulong.MaxValue;
         public uint NextUInt32() => uint.MaxValue;
-    }
-
-    private sealed class StandardNormal : ILogDensity
-    {
-        public int CoordinateCount => 1;
-
-        public double Evaluate(ReadOnlySpan<double> position, Span<double> gradient)
-        {
-            gradient[0] = -position[0];
-            return -0.5 * position[0] * position[0];
-        }
     }
 }

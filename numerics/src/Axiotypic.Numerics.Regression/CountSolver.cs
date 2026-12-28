@@ -348,7 +348,7 @@ internal sealed class CountSolver
             solver.Rotate(design);
             for (var i = 0; i < n; i++)
             {
-                TensorPrimitives.Multiply(solver.Row(i), rows[i].RootWeight, solver._weighted.AsSpan(i * p, p));
+                PinnedPrimitives.Multiply(solver.Row(i), rows[i].RootWeight, solver._weighted.AsSpan(i * p, p));
             }
         }
         else
@@ -366,7 +366,7 @@ internal sealed class CountSolver
             for (var k = 0; k < p; k++)
             {
                 result[i * p + k] =
-                    TensorPrimitives.Dot(solver.Row(i), vt.AsSpan(k * p, p)) / svd.SingularValues[k];
+                    PinnedPrimitives.Dot(solver.Row(i), vt.AsSpan(k * p, p)) / svd.SingularValues[k];
             }
         }
 
@@ -414,7 +414,7 @@ internal sealed class CountSolver
                 }
             }
 
-            TensorPrimitives.Add(sums, errors, row);
+            PinnedPrimitives.Add(sums, errors, row);
         }
     }
 
@@ -520,7 +520,7 @@ internal sealed class CountSolver
         for (var i = 0; i < _n; i++)
         {
             _cancellation.CheckRow(i);
-            TensorPrimitives.MultiplyAdd(Row(i), predictor[i], beta, beta);
+            PinnedPrimitives.MultiplyAdd(Row(i), predictor[i], beta, beta);
         }
 
         return beta;
@@ -536,16 +536,16 @@ internal sealed class CountSolver
         for (var c = 0; c < chains; c++)
         {
             var sum = c == 0 ? destination : _partial;
-            TensorPrimitives.Multiply(_columns.AsSpan(c * _n, _n), coefficients[c], sum);
+            PinnedPrimitives.Multiply(_columns.AsSpan(c * _n, _n), coefficients[c], sum);
             for (var j = c + chains; j < _p; j += chains)
             {
-                TensorPrimitives.FusedMultiplyAdd(_columns.AsSpan(j * _n, _n), coefficients[j], sum, sum);
+                PinnedPrimitives.FusedMultiplyAdd(_columns.AsSpan(j * _n, _n), coefficients[j], sum, sum);
             }
         }
 
         if (chains == 2)
         {
-            TensorPrimitives.Add(destination, _partial, destination);
+            PinnedPrimitives.Add(destination, _partial, destination);
         }
     }
 
@@ -633,7 +633,7 @@ internal sealed class CountSolver
         {
             var vector = vt.AsSpan(j * _p, _p);
             var s = svd.SingularValues[j];
-            var step = TensorPrimitives.Dot<double>(vector, _tailScore) / s / s;
+            var step = PinnedPrimitives.Dot<double>(vector, _tailScore) / s / s;
             for (var k = 0; k < _p; k++)
             {
                 direction[k] = Math.FusedMultiplyAdd(step, vector[k], direction[k]);
@@ -680,7 +680,7 @@ internal sealed class CountSolver
         {
             if (Math.Abs(values[j]) > 1L << 53 || values[j] != Math.Floor(values[j]))
             {
-                var change = TensorPrimitives.Dot(_rotation.AsSpan(j * _p, _p), direction);
+                var change = PinnedPrimitives.Dot(_rotation.AsSpan(j * _p, _p), direction);
                 error += Math.Abs(values[j] / _scale[j] * change);
             }
         }
@@ -714,7 +714,7 @@ internal sealed class CountSolver
             }
 
             beta[j] /= _scale[j];
-            TensorPrimitives.Divide(factor.AsSpan(j * _p, _p), _scale[j], factor.AsSpan(j * _p, _p));
+            PinnedPrimitives.Divide(factor.AsSpan(j * _p, _p), _scale[j], factor.AsSpan(j * _p, _p));
         }
 
         // Both arrays are nonempty, as IsFiniteAll requires: the SVD above needs at least one column.
@@ -729,7 +729,7 @@ internal sealed class CountSolver
         {
             _cancellation.CheckRow(i);
             var row = u.AsSpan(i * _p, _p);
-            leverage[i] = TensorPrimitives.Dot<double>(row, row);
+            leverage[i] = PinnedPrimitives.Dot<double>(row, row);
             logMass += CountRow.LogConstant(_spec.Response, i);
         }
 

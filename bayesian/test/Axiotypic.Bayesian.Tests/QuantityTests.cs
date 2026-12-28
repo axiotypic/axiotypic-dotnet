@@ -3,7 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
-using static Axiotypic.Bayesian.SavedPosteriorTests;
+using static Axiotypic.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Bayesian;
 

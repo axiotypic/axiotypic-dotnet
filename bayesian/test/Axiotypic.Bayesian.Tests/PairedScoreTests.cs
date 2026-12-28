@@ -194,10 +194,7 @@ public sealed class PairedScoreTests
         Assert.True(double.IsNaN(comparison.StandardError));
         Assert.Equal(18, Assert.Single(comparison.ByUnit()).Candidate.Unit);
 
-        using var file = new MemoryStream();
-        fit.WithLogLikelihoods(rows).Save(file);
-        file.Position = 0;
-        var loaded = ParameterDraws.Load<Posterior>(file);
+        var loaded = SavedPosteriorFiles.Reload(fit.WithLogLikelihoods(rows));
         var likelihood = loaded.LogLikelihood("y");
         var saved = likelihood.Waic(Token);
         Assert.Throws<InvalidOperationException>(() => PointwiseLogLikelihood.FromValues(loaded,

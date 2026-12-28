@@ -1,8 +1,7 @@
 # Axiotypic.Bayesian.FSharp
 
-**Available from source.** The [optional F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md)
-uses the public graph. These examples use synthetic data. Packaging follows the
-[Bayesian release plan](statistical-modelling-plan.md#first-class-f-support).
+The [optional F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) uses the public graph. These examples
+use synthetic data.
 
 A reusable component is an ordinary F# function returning `Step<'T>`. Its arguments describe what it needs.
 Its result tells the caller what it can use in the rest of the model. A component can declare a prior,
@@ -319,8 +318,8 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 ```
 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy` takes that
-  dimension from the group's ordered keys. A scalar prior on a vector means a separate variate per coordinate. Validate
-  vector priors against the dimension. For a learned Gaussian scale use `Normal(0., scale)`.
+  dimension from the group's ordered keys. A scalar prior on a vector means a separate variate per coordinate. The core
+  checks vector priors against the dimension. For a learned Gaussian scale use `Normal(0., scale)`.
 - These functions take any `RealDistribution`, including a
   [custom distribution](../bayesian/src/Axiotypic.Bayesian/README.md#define-a-distribution). The model chooses the
   [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values the distribution allows.
@@ -359,13 +358,13 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   design columns. Pass `None` if every column has a prior or `Some prior` to cover omitted columns.
   The core `CoefficientExpr` carries
   `Schema` and symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
-  holds fixed values. Reject a vector from another schema even if its width matches.
+  holds fixed values. The core rejects a vector from another schema, even if its width matches.
 - `groupEffects` binds a prior to one varying block. `observeMixed` takes one contribution per block
   for a response such as binomial with no extra scale. Keep `observeWithEffects` for a population-only
   specification with a manually constructed additional predictor.
 - `observe` and `observeWithEffects` accept families fully specified by the response and link.
   Gaussian variants require an explicit standard deviation after the coefficients, followed by the
-  additional predictor if present. Pass a positive constant or a symbolic scale. Reject a missing or
+  additional predictor if present. Pass a positive constant or a symbolic scale. The core rejects a missing or
   inapplicable scale. An additional predictor can have one common value or one value per observation.
 - `designColumn` and `byRow` are ordinary graph expressions. They declare no variables. Components such as `varying` and
   `schoolEffects` are your own code.
@@ -415,21 +414,19 @@ let recordIf enabled name value =
     }
 ```
 
-Here `enabled` is a known Boolean. Symbolic parameters cannot control an F# branch at construction
-time. Keep graph operations sequential.
+Here `enabled` is a known Boolean. Symbolic parameters cannot control an F# branch at construction time.
 
 - `build` accepts a complete `Step<unit>`. Each call allocates a fresh core `Model` and runs the program
   once at the root. A failure discards that model. Keep immutable inputs outside and all graph-owned
   parameters inside the program. Capturing mutable F# state can change subsequent builds.
 - `scope "school"` gives its child a longer prefix. Returning restores the caller's prefix even if the
   child returns a record containing symbols. Scope does not allocate a model or change a prior.
-- Use explicit nonblank segments without dots or control characters. Join them with `.`. The core checks
-  full names with ordinal equality across parameters, recorded quantities and observations. A second
-  declaration of `school.slope.scale` fails with that path. Never append counters or infer a name from
-  `let!`. These rules apply to scoped declarations in both languages. Category keys may contain dots.
-- Share the public core's checks for ownership, names and dimensions. Reject expressions tied to another
-  build before sampling. Only expose the ordinary model after construction. A C# caller can extend it
-  using the public graph API, then sample it without referencing the companion.
+- Use explicit nonblank segments without dots or control characters. Join them with `.`. The core checks full names with
+  ordinal equality across parameters, recorded quantities and observations. A second declaration of `school.slope.scale`
+  fails with that path. These rules apply to scoped declarations in both languages. Category keys may contain dots.
+- The core checks ownership, names and dimensions. It rejects an expression from another build before sampling. `build`
+  returns an ordinary model. A C# caller can extend it using the public graph API, then sample it without referencing
+  the companion.
 
 ## Contracts shared with C#
 
@@ -441,8 +438,8 @@ ordered keys, equality policy and zero-based codes. It exposes `Name`, `Keys`, `
 no direct likelihood contribution. Use `GroupIndex.Create(series, levels)` when metadata is absent.
 It rejects missing keys, ambiguous levels and values outside the declared set.
 
-A group index has no dependency on the graph. In Bayesian, construct a named dimension with the fitted key order and
-retain it through scalar multiplication and `Deterministic`. Both languages use the following public operations.
+A group index has no dependency on the graph. `Dimension.ForGroups` makes a named dimension with the fitted key order.
+Scalar multiplication and `Deterministic` keep it. Both languages use the following public operations.
 
 | Companion call | Core operation |
 | --- | --- |
@@ -451,9 +448,9 @@ retain it through scalar multiplication and `Deterministic`. Both languages use 
 | `designColumn design column` | `Functions.DesignColumn(design, column)` |
 | `observeWithEffects name spec beta delta` | `model.Observe(name, spec, beta, additionalPredictor: delta)` |
 
-Check group dimension identity, including key order, before gathering. Two factors of the same length can
+`byRow` checks the identity of the group dimension, including key order. Two factors of the same length can
 encode different groups. A length-one group dimension still carries its key. Gathering produces the row
-dimension even for a single group. Check row counts before registering a likelihood. Like the
+dimension even for a single group. The core checks row counts when you register a likelihood. Like the
 [series formula](statistical-modelling.md#use-series-directly), these inputs align by position.
 Callers must join independently collected series first. Equal lengths cannot detect a row permutation.
 Apply filtering and resampling to every row input together.
@@ -468,7 +465,7 @@ alone cannot reconstruct arbitrary F# computations.
 
 1. Transform predictors with the training schema. Map school keys to the saved dimension, even for a subset
    in a different order. Use the same posterior draw for `beta` and both sets of school deviations.
-2. Reject unknown keys by default. A declared but unused level already has a coordinate. For a genuinely new
+2. The mapping rejects unknown keys by default. A declared but unused level already has a coordinate. For a genuinely new
    school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups` via `Step.ofFunc`.
    [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups) reuses the
    same pair of deviations for each distinct new key and joint draw, using that draw's scales and correlation factor.

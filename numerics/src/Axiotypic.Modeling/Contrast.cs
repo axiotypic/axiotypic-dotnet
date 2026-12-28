@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
@@ -214,7 +215,7 @@ public sealed class Contrast
                 if (weight != 0)
                 {
                     var sums = product.AsSpan(i * width, width);
-                    TensorPrimitives.MultiplyAdd(values, weight, sums, sums);
+                    PinnedPrimitives.MultiplyAdd(values, weight, sums, sums);
                 }
             }
         }

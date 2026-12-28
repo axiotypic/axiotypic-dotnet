@@ -277,7 +277,7 @@ public sealed partial class MixedModelFit : IContentSource
         var result = new double[rows.RowCount];
         for (var i = 0; i < result.Length; i++)
         {
-            var eta = TensorPrimitives.Dot(rows.RowSpan(i), beta);
+            var eta = PinnedPrimitives.Dot(rows.RowSpan(i), beta);
             if (offset is not null)
             {
                 eta += offset.Values[i];

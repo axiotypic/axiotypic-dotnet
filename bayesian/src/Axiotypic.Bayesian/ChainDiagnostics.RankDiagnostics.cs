@@ -14,12 +14,12 @@ public static partial class ChainDiagnostics
     /// <remarks>Uses average ranks for ties. Odd chains lose the middle draw after computing the
     /// pooled median and quantiles. R-hat needs four draws per chain and ESS needs six.
     /// Non-finite draws or constant retained draws give undefined diagnostics. If folding
-    /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone.</remarks>
+    /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone. If most
+    /// draws share the lowest or the highest value, the tail ESS uses the other tail alone.</remarks>
     public static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains) => EvaluateRanks(chains, null);
 
-    // Samples of the same shape can share the normal scores of their ranks. The array starts with zeros.
-    internal static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains, double[]? knownScores) =>
-        RankEstimates(chains, rHat: true, bulk: true, tail: true, knownScores);
+    internal static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace) =>
+        RankEstimates(chains, rHat: true, bulk: true, tail: true, workspace);
 
     /// <summary>Computes all three rank diagnostics for equal-length chains.</summary>
     public static RankDiagnostics EvaluateRanks(IReadOnlyList<double[]> chains) => EvaluateRanks(Pack(chains));
@@ -41,6 +41,7 @@ public static partial class ChainDiagnostics
     public static double BulkEffectiveSampleSize(IReadOnlyList<double[]> chains) => BulkEffectiveSampleSize(Pack(chains));
 
     /// <summary>Returns the smaller ESS of the lower 5% and upper 5% indicators, including ties.</summary>
+    /// <remarks>If every draw has the same value of one indicator, returns the ESS of the other.</remarks>
     public static double TailEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) =>
         RankEstimates(chains, rHat: false, bulk: false, tail: true).TailEffectiveSampleSize;
 
@@ -48,18 +49,20 @@ public static partial class ChainDiagnostics
     public static double TailEffectiveSampleSize(IReadOnlyList<double[]> chains) => TailEffectiveSampleSize(Pack(chains));
 
     private static RankDiagnostics RankEstimates(ReadOnlyTensorSpan<double> chains, bool rHat, bool bulk, bool tail,
-        double[]? knownScores = null)
+        RankWorkspace? workspace = null)
     {
         var (count, draws) = Shape(chains);
+        workspace ??= new RankWorkspace(count, draws);
+        workspace.IsSorted = false;
         if (draws < 4)
         {
             return RankDiagnostics.Undefined;
         }
 
-        var sorted = new double[checked(count * draws)];
-        var indices = new int[sorted.Length];
+        var sorted = workspace.Sorted;
+        var indices = workspace.Indices;
         chains.FlattenTo(sorted);
-        if (!VectorKernels.AllFinite(sorted))
+        if (!Numerics.VectorKernels.AllFinite(sorted))
         {
             return RankDiagnostics.Undefined;
         }
@@ -70,7 +73,8 @@ public static partial class ChainDiagnostics
         }
 
         Array.Sort(sorted, indices);
-        var transformed = new double[sorted.Length];
+        workspace.IsSorted = true;
+        var transformed = workspace.Transformed;
         var matrix = new ReadOnlyTensorSpan<double>(transformed, [count, draws]);
         var tailSize = double.NaN;
         if (tail && draws >= 6)
@@ -85,13 +89,15 @@ public static partial class ChainDiagnostics
                 transformed[indices[i]] = sorted[i] <= lower ? 1 : 0;
             }
 
-            var left = Calculate(matrix, true, Truncation.Posterior).EffectiveSampleSize;
+            var left = Calculate(matrix, true, Truncation.Posterior, workspace.Centered).EffectiveSampleSize;
             for (var i = 0; i < sorted.Length; i++)
             {
                 transformed[indices[i]] = sorted[i] >= upper ? 1 : 0;
             }
 
-            tailSize = Math.Min(left, Calculate(matrix, true, Truncation.Posterior).EffectiveSampleSize);
+            // An indicator that never varies says nothing, so it must not hide the size of the other tail.
+            var right = Calculate(matrix, true, Truncation.Posterior, workspace.Centered).EffectiveSampleSize;
+            tailSize = double.MinNumber(left, right);
         }
 
         if (!rHat && !bulk)
@@ -102,41 +108,44 @@ public static partial class ChainDiagnostics
         var lowerMedian = sorted[(sorted.Length - 1) / 2];
         var upperMedian = sorted[sorted.Length / 2];
         // Rank only retained draws, preserving their original locations for Calculate.
-        var length = sorted.Length;
-        if (draws % 2 != 0)
+        var known = workspace.Scores;
+        var retained = workspace.Distances.AsSpan(0, known.Length);
+        if (draws % 2 == 0)
         {
-            length = 0;
+            sorted.CopyTo(retained);
+        }
+        else
+        {
+            var length = 0;
             for (var i = 0; i < sorted.Length; i++)
             {
                 if (indices[i] % draws != draws / 2)
                 {
-                    sorted[length] = sorted[i];
+                    retained[length] = sorted[i];
                     indices[length++] = indices[i];
                 }
             }
         }
 
-        var known = (knownScores ?? new double[length]).AsSpan(0, length);
-        NormalScores(sorted.AsSpan(0, length), indices, transformed, known);
-        var scores = Calculate(matrix, bulk, Truncation.Posterior);
+        NormalScores(retained, indices, transformed, known);
+        var scores = Calculate(matrix, bulk, Truncation.Posterior, workspace.Centered);
         var maximum = double.NaN;
         if (rHat)
         {
             // No draw lies between the two central order statistics. The distance
             // to the nearer endpoint differs from the absolute deviation by the
-            // same half-gap for every draw. This preserves ranks and ties even
-            // when the midpoint rounds to one of the endpoints.
-            var overflow = !double.IsFinite(lowerMedian - sorted[0]) || !double.IsFinite(sorted[length - 1] - upperMedian);
-            for (var i = 0; i < length; i++)
+            // same half-gap for every draw. This keeps the order and exact ties
+            // even when the midpoint rounds to one of the endpoints.
+            var overflow = !double.IsFinite(lowerMedian - retained[0]) || !double.IsFinite(retained[^1] - upperMedian);
+            foreach (ref var value in retained)
             {
-                var value = sorted[i];
                 var endpoint = value <= lowerMedian ? lowerMedian : upperMedian;
-                sorted[i] = Math.Abs(overflow ? value / 2 - endpoint / 2 : value - endpoint);
+                value = Math.Abs(overflow ? value / 2 - endpoint / 2 : value - endpoint);
             }
 
-            FoldedScores(sorted.AsSpan(0, length), indices, transformed, known);
+            FoldedScores(retained, indices, transformed, known);
             // Constant folded scores must not mask disagreement in the ranked chains.
-            maximum = double.MaxNumber(scores.RHat, Calculate(matrix, false).RHat);
+            maximum = double.MaxNumber(scores.RHat, Calculate(matrix, false, centered: workspace.Centered).RHat);
         }
 
         return new RankDiagnostics(maximum, scores.EffectiveSampleSize, tailSize);

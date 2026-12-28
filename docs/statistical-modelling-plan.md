@@ -237,7 +237,7 @@ functions available for operations that rely on C# extension operators.
    cover orders 2, 3, 4 and 8, the factor density plus Jacobian and prior marginals. The three-column
    fixture checks the saved correlations and 18 derivatives at three positions. Keep the independent
    [LKJ reference](multiple-varying-slopes.md#run-the-reference). Numerics has the standalone
-   [factor transform, inverse, density and sampler](multiple-varying-slopes.md#delivery-sequence).
+   [factor transform, inverse, density and sampler](multiple-varying-slopes.md#implement-the-lkj-prior).
 
 The [frequentist mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
 fits Gaussian ML and REML and binomial and Poisson models by Laplace approximation, or by adaptive quadrature for

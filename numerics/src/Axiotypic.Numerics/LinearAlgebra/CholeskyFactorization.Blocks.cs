@@ -73,11 +73,11 @@ public sealed partial class CholeskyFactorization
             var lower = matrix.AsSpan((start + k) * order + start, k + 1);
             for (var j = 0; j < k; j++)
             {
-                TensorPrimitives.MultiplyAddEstimate(scratch.Slice(j * rows, rows), -lower[j], entries, entries);
+                PinnedPrimitives.MultiplyAddEstimate(scratch.Slice(j * rows, rows), -lower[j], entries, entries);
             }
 
             // An entry that is not finite makes the diagonal entry of its row fail the test for a positive pivot.
-            TensorPrimitives.Divide(entries, lower[k], entries);
+            PinnedPrimitives.Divide(entries, lower[k], entries);
             entries.CopyTo(matrix.AsSpan((start + k) * order + first));
         }
 

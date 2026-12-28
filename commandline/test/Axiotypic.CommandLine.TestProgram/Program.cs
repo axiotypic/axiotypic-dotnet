@@ -9,6 +9,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.CommandLine;
+using Axiotypic.Content;
 
 Signals.TurnOn();
 if (args is ["list", ..])
@@ -98,10 +99,10 @@ lines.SetAction(async (parsed, cancellationToken) =>
 // A value that is wider than a terminal, and has letters that the code page of a console can lack.
 var results = new ResultWriter<string[]>
 {
-    Table = names => new Table<string>(names, new TableColumn<string>("Name", name => name)),
+    Content = (names, options) => RichContent.Create(TableBlock.Create(options, names, new ContentColumn<string>("Name", name => name))),
     Json = new ToolJson(new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).StringArray,
 };
-var format = results.CreateOption(OutputFormat.Table);
+var format = results.CreateOption(OutputFormat.Text);
 var name = new Argument<string>("name") { DefaultValueFactory = _ => string.Join(' ', Enumerable.Repeat("Åbo 東京", 50)) };
 var list = new Command("list", "Writes a result.") { name, format };
 list.SetAction((parsed, cancellationToken) => results.WriteAsync(

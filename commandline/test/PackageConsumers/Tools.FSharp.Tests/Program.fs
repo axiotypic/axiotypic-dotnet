@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 open System
+open System.Collections.Immutable
 open System.CommandLine
 open System.IO
 open System.Linq
@@ -9,6 +10,7 @@ open System.Text.Json
 open System.Threading
 open System.Threading.Tasks
 open Axiotypic.CommandLine
+open Axiotypic.Content
 
 // The two tools in the package's README as one, with a command that waits.
 let count =
@@ -43,27 +45,47 @@ type FileCount = { File: string; Lines: int64 }
 
 let results =
     ResultWriter<FileCount[]>(
-        Text =
-            (fun counts text ->
-                for count in counts do
-                    text.WriteLine $"{count.File} has {count.Lines} lines"),
-        Table =
-            (fun counts ->
-                Table<FileCount>(
-                    counts,
-                    TableColumn<_>("File", (fun count -> box count.File)),
-                    TableColumn<_>("Lines", (fun count -> box count.Lines), Alignment = TableAlignment.Right),
-                    Notes = [| $"{counts |> Array.sumBy _.Lines} lines in all" |],
-                    EmptyMessage = "There are no files."
+        Content =
+            (fun counts options ->
+                let table =
+                    TableBlock.Create(
+                        options,
+                        counts,
+                        ContentColumn<_>("File", fun count -> box count.File),
+                        ContentColumn<_>("Lines", fun count -> box count.Lines)
+                    )
+
+                let total = options.Format $"{counts |> Array.sumBy _.Lines} lines in all"
+
+                RichContent.Create(
+                    TableBlock(
+                        table,
+                        Notes = ImmutableArray.Create total,
+                        EmptyText = RichText.FromString "There are no files."
+                    )
                 )),
         Json = JsonSerializerOptions.Web.GetTypeInfo<FileCount[]>()
     )
 
+let sentences =
+    ResultWriter<FileCount[]>(
+        Content =
+            (fun counts options ->
+                counts
+                |> Seq.map (fun count -> options.Format $"{count.File} has {count.Lines} lines")
+                |> ResultContent.Lines),
+        Json = results.Json
+    )
+
 let list =
     let files = Argument<string[]>("files", Description = "The files to read.")
-    let format = results.CreateOption OutputFormat.Table
+    let asLines =
+        Option<bool>("--sentences", Description = "Write one sentence per file.", DefaultValueFactory = fun _ -> false)
+
+    let format = results.CreateOption OutputFormat.Text
     let command = Command("list", "List files and how many lines they have.")
     command.Add files
+    command.Add asLines
     command.Add format
 
     command.SetAction(
@@ -76,8 +98,10 @@ let list =
                     let! lines = input.LongCountAsync(cancellationToken)
                     counts.Add { File = file; Lines = lines }
 
+                let writer = if parsed.GetRequiredValue asLines then sentences else results
+
                 do!
-                    results.WriteAsync(
+                    writer.WriteAsync(
                         counts.ToArray(),
                         parsed.GetRequiredValue format,
                         parsed.InvocationConfiguration.Output,
@@ -159,7 +183,7 @@ try
     | 0, page, "" when page.Contains("<p>2</p>", StringComparison.Ordinal) -> ()
     | result -> failwith $"Expected the count in an HTML page. Got %A{result}."
 
-    require [| "list"; path; "-o"; "text" |] 0 $"{path} has 2 lines" ""
+    require [| "list"; path; "--sentences"; "-o"; "text" |] 0 $"{path} has 2 lines" ""
 
     require [| "list"; path; "-o"; "json" |] 0 $"""[{{"file":{JsonSerializer.Serialize path},"lines":2}}]""" ""
 finally

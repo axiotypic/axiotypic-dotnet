@@ -13,13 +13,8 @@ open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Bayesian.FSharp.Tests.Testing
 open type Axiotypic.Modeling.Formulas.SeriesFormula
-
-let private evaluate (model: Model) (q: float array) =
-    let target = model.Compile()
-    let gradient = Array.zeroCreate<float> target.CoordinateCount
-    let density = target.Evaluate(ReadOnlySpan<float>(q), Span<float>(gradient))
-    density, gradient
 
 let private prior = Normal(0., 1.)
 

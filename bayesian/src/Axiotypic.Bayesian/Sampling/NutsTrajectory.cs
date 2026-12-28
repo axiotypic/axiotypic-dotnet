@@ -15,6 +15,10 @@ namespace Axiotypic.Bayesian.Sampling;
 /// </remarks>
 public sealed class NutsTrajectory
 {
+    internal const int DepthLimit = 30;
+    internal const string StepSizeRule = "The step size must be positive and finite. Half the step size must also be positive.";
+    internal const string EnergyRule = "The energy threshold must be positive and finite.";
+
     /// <summary>Configures a trajectory with at most 2^maxDepth − 1 leapfrog steps.</summary>
     public NutsTrajectory(LeapfrogIntegrator integrator, double stepSize, int maxDepth = 10,
         double maxEnergyIncrease = 1000)
@@ -22,16 +26,14 @@ public sealed class NutsTrajectory
         ArgumentNullException.ThrowIfNull(integrator);
         if (!IsValidStepSize(stepSize))
         {
-            throw new ArgumentOutOfRangeException(nameof(stepSize), stepSize,
-                "The step size must be positive and finite. Half the step size must also be positive.");
+            throw new ArgumentOutOfRangeException(nameof(stepSize), stepSize, StepSizeRule);
         }
 
         ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxDepth, 30);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(maxDepth, DepthLimit);
         if (!double.IsFinite(maxEnergyIncrease) || maxEnergyIncrease <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(maxEnergyIncrease), maxEnergyIncrease,
-                "The energy threshold must be positive and finite.");
+            throw new ArgumentOutOfRangeException(nameof(maxEnergyIncrease), maxEnergyIncrease, EnergyRule);
         }
 
         Integrator = integrator;

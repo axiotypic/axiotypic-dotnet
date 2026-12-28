@@ -406,7 +406,7 @@ repository. Stage 4 must reproduce these results from committed code.
 | 200,000 random strings written as Markdown and read back with [Markdig](https://github.com/xoofx/markdig) 1.8.0 | The first attempt changed 1,804, because extensions give a meaning to `^` and other characters. After escaping those too, none changed |
 | 50,000 random table cells, half of them code | Code with a backslash or a pipe failed until it used `<code>` in place of backticks. Then none failed |
 | Two figures on one page as inline `<svg>` | The second showed the title of the first, because two files can [use the same names](drawing.md#svg) |
-| The same two figures as `<img>` | Both correct. This plan does not need the prefix for names in [task 5.6](bayesian-exploration-plan.md#stage-5-what-plot-and-drawing-must-add) |
+| The same two figures as `<img>` | Both correct. This plan does not need the [prefix for names](drawing.md#svg) |
 | A script inside an SVG image, in Chromium | Ran when inline. Did not run inside `<img>` |
 | Part of an HTML page with no stylesheet | Numbers lost their right alignment, so a part must carry that style itself |
 | The C# and F# examples on this page | They compile. Stand-ins took the place of the new `ResultWriter<T>`, the graph and, in F#, the frame and figure |

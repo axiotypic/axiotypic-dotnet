@@ -68,6 +68,11 @@ internal static class GammaKernels
     {
         var prior = node.Operation == Operation.GammaLog;
         var split = node.Right!.Left!.Length;
+        // The first valid row sets the terms that a common shape shares.
+        var remainder = double.NaN;
+        var digammaError = double.NaN;
+        // A constant shape has a slot for a derivative too, but nothing reads it.
+        var shapeVaries = !derivatives.IsEmpty && node.Right.Left.Operation != Operation.Constant;
         for (var i = 0; i < x.Length; i++)
         {
             var j = split == 1 ? 0 : i;
@@ -83,7 +88,7 @@ internal static class GammaKernels
             var value = prior ? Math.Exp(x[i]) : x[i];
             var z = b * value;
             var excess = Math.FusedMultiplyAdd(b, value, -a);
-            var logRatio = BetaDensity.LogRatio(a, excess, z);
+            var logRatio = 0.0;
             if (prior && (!double.IsNormal(value) || Math.Abs(excess) <= 0.5 * a))
             {
                 // exp(u) can round to one, zero or infinity while the product or its logarithm still matters.
@@ -97,16 +102,22 @@ internal static class GammaKernels
                 excess = Math.Abs(logRatio) < 1
                     ? a * (2 * Math.Sinh(0.5 * logRatio) * Math.Exp(0.5 * logRatio)) : z - a;
             }
-            else if (!double.IsNormal(z))
+            else if (shapeVaries || (upstream.IsEmpty && a != 1))
             {
-                logRatio = (prior ? x[i] : Math.Log(value)) + Math.Log(b) - Math.Log(a);
+                logRatio = double.IsNormal(z) ? BetaDensity.LogRatio(a, excess, z)
+                    : (prior ? x[i] : Math.Log(value)) + Math.Log(b) - Math.Log(a);
             }
 
             if (upstream.IsEmpty)
             {
+                if (a != 1 && (double.IsNaN(remainder) || split != 1))
+                {
+                    remainder = GammaFunctions.LogGammaRemainder(a);
+                }
+
                 // At shape one this also gives the density at zero for an exponential observation.
                 output[i] = a == 1 ? Math.Log(b) - z + (prior ? x[i] : 0)
-                    : -GammaFunctions.LogGammaRemainder(a) - BetaDensity.Misfit(a, excess, logRatio)
+                    : -remainder - BetaDensity.Misfit(a, excess, logRatio)
                         - (prior ? 0 : Math.Log(value));
                 continue;
             }
@@ -118,8 +129,17 @@ internal static class GammaKernels
 
             if (!derivatives.IsEmpty)
             {
-                derivatives[j] += upstream[i] * (logRatio + GammaFunctions.DigammaError(a));
                 derivatives[k] -= upstream[i] * (excess / b);
+            }
+
+            if (shapeVaries)
+            {
+                if (double.IsNaN(digammaError) || split != 1)
+                {
+                    digammaError = GammaFunctions.DigammaError(a);
+                }
+
+                derivatives[j] += upstream[i] * (logRatio + digammaError);
             }
         }
     }

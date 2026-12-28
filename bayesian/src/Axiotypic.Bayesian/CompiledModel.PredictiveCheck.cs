@@ -5,7 +5,7 @@ namespace Axiotypic.Bayesian;
 
 public sealed partial class CompiledModel
 {
-    /// <summary>Simulates once in declaration order after validating the observed response and any keyed labels.</summary>
+    /// <summary>Simulates the outcomes and compares one of them with its observed values.</summary>
     /// <remarks>
     /// Use the same seed as Simulate for the same replications. Grouped checks need a declared observation target
     /// and one scalar per row. A group label only slices rows. It does not change any fitted effects.
@@ -73,7 +73,7 @@ public sealed partial class CompiledModel
 
         if (groups is not null)
         {
-            groups.Validate(factor.Target, name);
+            groups.Validate(factor.Target, name, nameof(groups));
             if (factor.Data.Length != groups.RowKeys.Count)
             {
                 throw new InvalidOperationException($"Grouped checks for '{name}' require one scalar response per row.");

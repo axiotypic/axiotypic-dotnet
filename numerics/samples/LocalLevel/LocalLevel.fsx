@@ -5,6 +5,8 @@
 #load "../BuildForecasting.fsx"
 #load "../ForecastingReferences.fsx"
 
+open System
+open Axiotypic.Content
 open Axiotypic.Forecasting
 open Axiotypic.Numerics
 
@@ -14,11 +16,20 @@ let method =
     Forecasters.LocalLevel(levelVariance = 0.5, measurementVariance = 1., initialLevel = 10., initialVariance = 1.)
 let forecast = method.Fit(readings).Forecast(horizon = 3)
 
-let print period (value: ForecastValue) =
+let row period (value: ForecastValue) =
     let struct (low, high) = value.GetInterval(0.90)
-    printfn "%-7s %.2f  90%% prediction interval [%.2f, %.2f]" period value.Point low high
+    {| Period = period; Point = value.Point; Lower = low; Upper = high |}
 
-for i in 0 .. forecast.Horizon - 1 do
-    print $"Month {i + 1}" forecast.Periods[i]
+let rows =
+    [ yield! forecast.Periods |> Seq.mapi (fun i value -> row $"Month {i + 1}" value); row "Total" forecast.Total ]
 
-print "Total" forecast.Total
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.WriteTable(
+        rows,
+        ContentColumn("Period", _.Period),
+        ContentColumn("Forecast", _.Point, Format = "F2"),
+        ContentColumn("Lower", _.Lower, Format = "F2"),
+        ContentColumn("Upper", _.Upper, Format = "F2")
+    )
+    page.WriteLine "Lower and Upper are the limits of a 90% prediction interval."
