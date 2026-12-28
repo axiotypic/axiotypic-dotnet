@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/TensorPrimitivesUseTests.cs" Link="TensorPrimitivesUseTests.cs" />
     <Using Include="Axiotypic.Testing" />
     <Content Include="Serialization/Fixtures/*.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />

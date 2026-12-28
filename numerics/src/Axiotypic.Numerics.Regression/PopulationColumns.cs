@@ -97,7 +97,7 @@ internal sealed class PopulationColumns
         var result = new double[_p];
         for (var i = 0; i < _p; i++)
         {
-            result[i] = TensorPrimitives.Dot(_r.AsSpan(i * _p + i, _p - i), coefficients[i..]);
+            result[i] = PinnedPrimitives.Dot(_r.AsSpan(i * _p + i, _p - i), coefficients[i..]);
         }
 
         return result;
@@ -119,20 +119,20 @@ internal sealed class PopulationColumns
             design.Project(system, j < _p ? this[j] : response, weights, column);
             for (var k = 0; k < Math.Min(j, _p); k++)
             {
-                var dot = TensorPrimitives.Dot<double>(_projected[k], column);
-                TensorPrimitives.MultiplyAdd<double>(_projected[k], -dot, column, column);
+                var dot = PinnedPrimitives.Dot<double>(_projected[k], column);
+                PinnedPrimitives.MultiplyAdd<double>(_projected[k], -dot, column, column);
                 _root[k * _projected.Length + j] = dot;
             }
 
             if (j < _p)
             {
-                var norm = TensorPrimitives.Norm<double>(column);
+                var norm = PinnedPrimitives.Norm<double>(column);
                 if (!(norm > 0) || !double.IsFinite(norm))
                 {
                     throw new NumericsArgumentException("The population columns must be finite and linearly independent.");
                 }
 
-                TensorPrimitives.Divide<double>(column, norm, column);
+                PinnedPrimitives.Divide<double>(column, norm, column);
                 _root[j * _projected.Length + j] = norm;
             }
         }
@@ -201,7 +201,7 @@ internal sealed class PopulationColumns
             solved[j] = sum / _root[j * _projected.Length + j];
         }
 
-        return TensorPrimitives.SumOfSquares<double>(solved);
+        return PinnedPrimitives.SumOfSquares<double>(solved);
     }
 
     internal static void Solve(double[] upper, int stride, Span<double> vector)

@@ -217,7 +217,7 @@ internal static partial class TridiagonalEigen
         // its row and column. Here the entry is also the sum of earlier updates, so allow for a few such errors. In a
         // matrix of low rank, such as a smooth kernel, this leaves out most of the rows.
         const int Errors = 8;
-        TensorPrimitives.Multiply(x, inverseScales[..x.Length], scratch);
+        PinnedPrimitives.Multiply(x, inverseScales[..x.Length], scratch);
         if (Math.Abs(TensorPrimitives.MaxMagnitude(scratch)) <= Errors * epsilon)
         {
             x.Clear();
@@ -239,7 +239,7 @@ internal static partial class TridiagonalEigen
         last = -Math.CopySign(double.Hypot(pivot, norm), pivot);
         factor = (last - pivot) / last;
         var divisor = pivot - last;
-        TensorPrimitives.Divide(x[..^1], divisor, x[..^1]);
+        PinnedPrimitives.Divide(x[..^1], divisor, x[..^1]);
         x[^1] = 1;
         var growth = Math.Abs(TensorPrimitives.MaxMagnitude(scratch[..^1]) / divisor) * scale;
         return growth <= MaxGrowth;
@@ -262,11 +262,11 @@ internal static partial class TridiagonalEigen
         {
             var earlier = a.Slice((last - 1 - q) * n, k);
             var w = updates.Slice(q * n, k);
-            AddMultiples(earlier, -TensorPrimitives.Dot(w, v), w, -TensorPrimitives.Dot(earlier, v), update);
+            AddMultiples(earlier, -PinnedPrimitives.Dot(w, v), w, -PinnedPrimitives.Dot(earlier, v), update);
         }
 
-        TensorPrimitives.Multiply(update, factor, update);
-        TensorPrimitives.MultiplyAddEstimate(v, -0.5 * factor * TensorPrimitives.Dot<double>(update, v), update, update);
+        PinnedPrimitives.Multiply(update, factor, update);
+        PinnedPrimitives.MultiplyAddEstimate(v, -0.5 * factor * PinnedPrimitives.Dot<double>(update, v), update, update);
     }
 
     // Subtracts VᵀW + WᵀV from the first rows, where each reflection of the block gives a row of V and of W.
@@ -350,13 +350,13 @@ internal static partial class TridiagonalEigen
         {
             for (var i = 0; i < j; i++)
             {
-                products[i] = TensorPrimitives.Dot(v.Slice(i * size, size), v.Slice(j * size, size));
+                products[i] = PinnedPrimitives.Dot(v.Slice(i * size, size), v.Slice(j * size, size));
             }
 
             for (var i = 0; i < j; i++)
             {
                 triangle[i * count + j] = -factors[j]
-                    * TensorPrimitives.Dot(triangle.Slice(i * count + i, j - i), products[i..j]);
+                    * PinnedPrimitives.Dot(triangle.Slice(i * count + i, j - i), products[i..j]);
             }
 
             triangle[j * count + j] = factors[j];
@@ -367,8 +367,8 @@ internal static partial class TridiagonalEigen
     private static void AddMultiples(ReadOnlySpan<double> x, double a, ReadOnlySpan<double> y, double b,
         Span<double> destination)
     {
-        TensorPrimitives.MultiplyAddEstimate(x, a, destination, destination);
-        TensorPrimitives.MultiplyAddEstimate(y, b, destination, destination);
+        PinnedPrimitives.MultiplyAddEstimate(x, a, destination, destination);
+        PinnedPrimitives.MultiplyAddEstimate(y, b, destination, destination);
     }
 
     // Computes y = A x from the lower triangle of the first rows of A. Each entry to the left of the diagonal counts

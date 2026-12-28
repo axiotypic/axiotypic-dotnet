@@ -119,7 +119,7 @@ internal static class ConditionEstimate
         var signs = buffer.Values[order..];
         x.Fill(unit / order);
         Solve(factors, x, isSymmetric);
-        var estimate = TensorPrimitives.SumOfMagnitudes<double>(x);
+        var estimate = PinnedPrimitives.SumOfMagnitudes<double>(x);
         if (order == 1 || !double.IsFinite(estimate))
         {
             return estimate;
@@ -131,7 +131,7 @@ internal static class ConditionEstimate
         {
             // The estimate is a convex function of the right-hand side, and this is its gradient. The largest entry
             // shows which column of the inverse to try next.
-            TensorPrimitives.Multiply(signs, unit, x);
+            PinnedPrimitives.Multiply(signs, unit, x);
             if (isSymmetric)
             {
                 Solve(factors, x, isSymmetric);
@@ -151,7 +151,7 @@ internal static class ConditionEstimate
             x.Clear();
             x[column] = unit;
             Solve(factors, x, isSymmetric);
-            var sum = TensorPrimitives.SumOfMagnitudes<double>(x);
+            var sum = PinnedPrimitives.SumOfMagnitudes<double>(x);
             if (sum <= estimate)
             {
                 break;
@@ -169,7 +169,7 @@ internal static class ConditionEstimate
         }
 
         Solve(factors, x, isSymmetric);
-        return Math.Max(estimate, TensorPrimitives.SumOfMagnitudes<double>(x));
+        return Math.Max(estimate, PinnedPrimitives.SumOfMagnitudes<double>(x));
     }
 
     // Returns whether any sign changed. A zero counts as positive.
@@ -200,13 +200,13 @@ internal static class ConditionEstimate
         for (var i = 0; i < order; i++)
         {
             var row = factors.Slice(i * order, order);
-            x[i] = (x[i] - TensorPrimitives.Dot(row[..i], x[..i])) / row[i];
+            x[i] = (x[i] - PinnedPrimitives.Dot(row[..i], x[..i])) / row[i];
         }
 
         for (var i = order - 1; i >= 0; i--)
         {
             var row = factors.Slice(i * order, order);
-            x[i] = (x[i] - TensorPrimitives.Dot(row[(i + 1)..], x[(i + 1)..])) / row[i];
+            x[i] = (x[i] - PinnedPrimitives.Dot(row[(i + 1)..], x[(i + 1)..])) / row[i];
         }
     }
 

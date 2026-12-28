@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.Optimization;
 
@@ -16,8 +15,8 @@ public static partial class LbfgsB
         {
             // Store directions separately from magnitudes. Squaring y directly can
             // erase the inverse-Hessian scale even for a well-conditioned problem.
-            TensorPrimitives.Subtract(_trial, point, _direction);
-            TensorPrimitives.Subtract<double>(_trialGradient, _gradient, _residual);
+            PinnedPrimitives.Subtract(_trial, point, _direction);
+            PinnedPrimitives.Subtract<double>(_trialGradient, _gradient, _residual);
             for (var i = 0; i < point.Length; i++)
             {
                 if (_lower[i] == _upper[i])
@@ -34,12 +33,12 @@ public static partial class LbfgsB
                 return;
             }
 
-            TensorPrimitives.Divide(_direction, stepNorm, _direction);
-            TensorPrimitives.Divide(_residual, changeNorm, _residual);
-            var sy = TensorPrimitives.Dot<double>(_direction, _residual);
-            var yy = TensorPrimitives.Dot<double>(_residual, _residual);
+            PinnedPrimitives.Divide(_direction, stepNorm, _direction);
+            PinnedPrimitives.Divide(_residual, changeNorm, _residual);
+            var sy = PinnedPrimitives.Dot<double>(_direction, _residual);
+            var yy = PinnedPrimitives.Dot<double>(_residual, _residual);
             // A feasible endpoint can be accepted without positive curvature.
-            if (sy <= 1e-14 * Math.Sqrt(yy * TensorPrimitives.Dot<double>(_direction, _direction)))
+            if (sy <= 1e-14 * Math.Sqrt(yy * PinnedPrimitives.Dot<double>(_direction, _direction)))
             {
                 return;
             }
@@ -51,7 +50,7 @@ public static partial class LbfgsB
             }
 
             _direction.CopyTo(Row(_steps, _next));
-            TensorPrimitives.Divide(_residual, Math.Sqrt(yy), Row(_changes, _next));
+            PinnedPrimitives.Divide(_residual, Math.Sqrt(yy), Row(_changes, _next));
             _gamma[_next] = gamma;
             _next = (_next + 1) % _gamma.Length;
             _count = Math.Min(_count + 1, _gamma.Length);
@@ -90,7 +89,7 @@ public static partial class LbfgsB
                 }
             }
 
-            TensorPrimitives.Divide(_negativeGradient, largest, _negativeGradient);
+            PinnedPrimitives.Divide(_negativeGradient, largest, _negativeGradient);
             var time = _count == 0 ? 1 : CauchyTime(point, radius);
             if (!double.IsFinite(time))
             {
@@ -117,7 +116,7 @@ public static partial class LbfgsB
                 MinimizeSubspace(radius);
             }
 
-            TensorPrimitives.Subtract(_target, point, _direction);
+            PinnedPrimitives.Subtract(_target, point, _direction);
             return VectorKernels.AllFinite(_direction) && !_target.SequenceEqual(point);
         }
 
@@ -134,15 +133,15 @@ public static partial class LbfgsB
                 var minus = Row(_basis, 2 * i);
                 var plus = Row(_basis, 2 * i + 1);
                 Apply(s, minus, 2 * i);
-                var curvature = TensorPrimitives.Dot<double>(s, minus);
+                var curvature = PinnedPrimitives.Dot<double>(s, minus);
                 var ratio = gamma / _gamma[index];
                 if (!(curvature > 0 && double.IsFinite(curvature) && ratio > 0 && double.IsFinite(ratio)))
                 {
                     return false;
                 }
 
-                TensorPrimitives.Divide(minus, Math.Sqrt(curvature), minus);
-                TensorPrimitives.Multiply<double>(Row(_changes, index), Math.Sqrt(ratio), plus);
+                PinnedPrimitives.Divide(minus, Math.Sqrt(curvature), minus);
+                PinnedPrimitives.Multiply<double>(Row(_changes, index), Math.Sqrt(ratio), plus);
                 index = (index + 1) % _gamma.Length;
             }
 
@@ -155,8 +154,8 @@ public static partial class LbfgsB
             for (var i = 0; i < rank; i++)
             {
                 var column = Row(_basis, i);
-                var dot = TensorPrimitives.Dot<double>(vector, column);
-                TensorPrimitives.MultiplyAdd<double>(column, (i & 1) == 0 ? -dot : dot, result, result);
+                var dot = PinnedPrimitives.Dot<double>(vector, column);
+                PinnedPrimitives.MultiplyAdd<double>(column, (i & 1) == 0 ? -dot : dot, result, result);
             }
         }
 
@@ -192,7 +191,7 @@ public static partial class LbfgsB
 
             for (var j = 0; j < 2 * _count; j++)
             {
-                _moving[j] = TensorPrimitives.Dot<double>(Row(_basis, j), d);
+                _moving[j] = PinnedPrimitives.Dot<double>(Row(_basis, j), d);
                 _stopped[j] = 0;
             }
 
@@ -264,19 +263,19 @@ public static partial class LbfgsB
 
             _residual.CopyTo(_direction);
             _solution.Clear();
-            var rr = TensorPrimitives.Dot<double>(_residual, _residual);
+            var rr = PinnedPrimitives.Dot<double>(_residual, _residual);
             var tolerance = rr * 1e-20;
             for (var k = 0; k < Math.Min(free, rank + 1) && rr > tolerance; k++)
             {
                 Apply(_direction, _product, rank);
-                var curvature = TensorPrimitives.Dot<double>(_direction, _product);
+                var curvature = PinnedPrimitives.Dot<double>(_direction, _product);
                 if (!(curvature > 0 && double.IsFinite(curvature)))
                 {
                     return;
                 }
 
                 var alpha = rr / curvature;
-                TensorPrimitives.MultiplyAdd<double>(_direction, alpha, _solution, _solution);
+                PinnedPrimitives.MultiplyAdd<double>(_direction, alpha, _solution, _solution);
                 for (var i = 0; i < _target.Length; i++)
                 {
                     if (_target[i] != _lower[i] && _target[i] != _upper[i])
@@ -285,13 +284,13 @@ public static partial class LbfgsB
                     }
                 }
 
-                var next = TensorPrimitives.Dot<double>(_residual, _residual);
+                var next = PinnedPrimitives.Dot<double>(_residual, _residual);
                 if (!double.IsFinite(next))
                 {
                     return;
                 }
 
-                TensorPrimitives.MultiplyAdd<double>(_direction, next / rr, _residual, _direction);
+                PinnedPrimitives.MultiplyAdd<double>(_direction, next / rr, _residual, _direction);
                 rr = next;
             }
 

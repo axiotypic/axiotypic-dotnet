@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.LinearAlgebra;
 
@@ -99,7 +98,7 @@ public sealed class ScaledLinearSolution
     {
         if (_exponents is null)
         {
-            var dot = TensorPrimitives.Dot<double>(_values, vector);
+            var dot = PinnedPrimitives.Dot<double>(_values, vector);
             var scaled = dot * scale;
             // Rounding the sum or a product before scaling can hide overflow.
             // Recompute the top of the range exactly, even for a unit scale.
@@ -135,7 +134,7 @@ public sealed class ScaledLinearSolution
     {
         // Retry when opposing products cost about half the significand, even if the result
         // is normal. A vectorized upper bound usually rules this out without a scalar pass.
-        var bound = _maxMagnitude * TensorPrimitives.SumOfMagnitudes(vector);
+        var bound = _maxMagnitude * PinnedPrimitives.SumOfMagnitudes(vector);
         if (Math.Abs(result) > Math.ScaleB(bound, -26))
         {
             return false;

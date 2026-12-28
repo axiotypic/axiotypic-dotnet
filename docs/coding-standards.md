@@ -103,6 +103,9 @@ should not be its namespace, set `RootNamespace` in the project, as
 - Get the right result first. Then measure before and after on the same machine, and give both figures in the pull
   request. Include the cases that became slower.
 - Test each fast path with input that takes it, and compare it with the slow path.
+- Call [`PinnedPrimitives`](../numerics/src/Axiotypic.Numerics/PinnedPrimitives.cs) instead of `TensorPrimitives`, except
+  to search one span. On Arm64 a garbage collection can otherwise make the result wrong. A test checks this in each
+  library that uses the class.
 - To assert that code allocates nothing, start with `AllocationCounter.Start()` from
   [`eng/test`](../eng/test/AllocationCounter.cs). If the code rents arrays from the shared pool, use
   `AllocationCounter.Allocated`.

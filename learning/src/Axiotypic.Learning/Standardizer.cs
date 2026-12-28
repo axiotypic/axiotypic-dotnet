@@ -113,7 +113,7 @@ public sealed class Standardizer
                     }
 
                     multipliers[j] = Math.ScaleB(1, 96);
-                    TensorPrimitives.Multiply(column, multipliers[j], scratch);
+                    PinnedPrimitives.Multiply(column, multipliers[j], scratch);
                     column = scratch;
                     scales[j] = Scale(column, weights);
                 }

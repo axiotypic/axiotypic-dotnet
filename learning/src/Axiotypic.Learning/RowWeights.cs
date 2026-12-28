@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
@@ -121,10 +122,10 @@ internal static class RowWeights
     {
         // TensorPrimitives multiplies by the power itself, which is infinite from 2^1024. Two steps up do not round.
         const int largest = 1023;
-        TensorPrimitives.ScaleB(values, Math.Min(exponent, largest), destination);
+        PinnedPrimitives.ScaleB(values, Math.Min(exponent, largest), destination);
         if (exponent > largest)
         {
-            TensorPrimitives.ScaleB(destination, exponent - largest, destination);
+            PinnedPrimitives.ScaleB(destination, exponent - largest, destination);
         }
     }
 }

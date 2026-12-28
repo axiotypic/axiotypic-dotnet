@@ -29,242 +29,308 @@ namespace Axiotypic.Numerics;
 /// <see cref="TensorPrimitives.Max{T}(ReadOnlySpan{T})"/>, do not pin anything and do not need this.
 /// </para>
 /// </remarks>
-internal static class PinnedPrimitives
+internal static partial class PinnedPrimitives
 {
     /// <summary>Writes x + y.</summary>
-    public static void Add(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
+    public static void Add<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
-        fixed (double* xPin = x, yPin = y, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
         {
             TensorPrimitives.Add(x, y, destination);
         }
     }
 
     /// <summary>Writes x + y.</summary>
-    public static void Add(ReadOnlySpan<double> x, double y, Span<double> destination)
+    public static void Add<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
+        where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
             TensorPrimitives.Add(x, y, destination);
         }
     }
 
     /// <summary>Writes x − y.</summary>
-    public static void Subtract(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
+    public static void Subtract<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : ISubtractionOperators<T, T, T>
     {
-        fixed (double* xPin = x, yPin = y, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
         {
             TensorPrimitives.Subtract(x, y, destination);
         }
     }
 
     /// <summary>Writes x − y.</summary>
-    public static void Subtract(ReadOnlySpan<double> x, double y, Span<double> destination)
+    public static void Subtract<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
+        where T : ISubtractionOperators<T, T, T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
             TensorPrimitives.Subtract(x, y, destination);
         }
     }
 
     /// <summary>Writes x − y.</summary>
-    public static void Subtract(double x, ReadOnlySpan<double> y, Span<double> destination)
+    public static void Subtract<T>(T x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : ISubtractionOperators<T, T, T>
     {
-        fixed (double* yPin = y, destinationPin = destination)
+        fixed (byte* yPin = &Start(y), destinationPin = &Start(destination))
         {
             TensorPrimitives.Subtract(x, y, destination);
         }
     }
 
     /// <summary>Writes x × y.</summary>
-    public static void Multiply(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
+    public static void Multiply<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : IMultiplyOperators<T, T, T>, IMultiplicativeIdentity<T, T>
     {
-        fixed (double* xPin = x, yPin = y, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
         {
             TensorPrimitives.Multiply(x, y, destination);
         }
     }
 
     /// <summary>Writes x × y.</summary>
-    public static void Multiply(ReadOnlySpan<double> x, double y, Span<double> destination)
+    public static void Multiply<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
+        where T : IMultiplyOperators<T, T, T>, IMultiplicativeIdentity<T, T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
             TensorPrimitives.Multiply(x, y, destination);
         }
     }
 
     /// <summary>Writes x ÷ y.</summary>
-    public static void Divide(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
+    public static void Divide<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : IDivisionOperators<T, T, T>
     {
-        fixed (double* xPin = x, yPin = y, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
         {
             TensorPrimitives.Divide(x, y, destination);
         }
     }
 
     /// <summary>Writes x ÷ y.</summary>
-    public static void Divide(ReadOnlySpan<double> x, double y, Span<double> destination)
+    public static void Divide<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
+        where T : IDivisionOperators<T, T, T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
             TensorPrimitives.Divide(x, y, destination);
         }
     }
 
     /// <summary>Writes x ÷ y.</summary>
-    public static void Divide(double x, ReadOnlySpan<double> y, Span<double> destination)
+    public static void Divide<T>(T x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : IDivisionOperators<T, T, T>
     {
-        fixed (double* yPin = y, destinationPin = destination)
+        fixed (byte* yPin = &Start(y), destinationPin = &Start(destination))
         {
             TensorPrimitives.Divide(x, y, destination);
-        }
-    }
-
-    /// <summary>Writes x × y + addend, rounding the product before the sum.</summary>
-    public static void MultiplyAdd(ReadOnlySpan<double> x, ReadOnlySpan<double> y, ReadOnlySpan<double> addend, Span<double> destination)
-    {
-        fixed (double* xPin = x, yPin = y, addendPin = addend, destinationPin = destination)
-        {
-            TensorPrimitives.MultiplyAdd(x, y, addend, destination);
-        }
-    }
-
-    /// <summary>Writes x × y + addend, rounding the product before the sum.</summary>
-    public static void MultiplyAdd(ReadOnlySpan<double> x, double y, ReadOnlySpan<double> addend, Span<double> destination)
-    {
-        fixed (double* xPin = x, addendPin = addend, destinationPin = destination)
-        {
-            TensorPrimitives.MultiplyAdd(x, y, addend, destination);
-        }
-    }
-
-    /// <summary>Writes x × y + addend, rounded once.</summary>
-    public static void FusedMultiplyAdd(ReadOnlySpan<double> x, double y, ReadOnlySpan<double> addend, Span<double> destination)
-    {
-        fixed (double* xPin = x, addendPin = addend, destinationPin = destination)
-        {
-            TensorPrimitives.FusedMultiplyAdd(x, y, addend, destination);
-        }
-    }
-
-    /// <summary>Writes the larger value of each pair.</summary>
-    public static void Max(ReadOnlySpan<double> x, ReadOnlySpan<double> y, Span<double> destination)
-    {
-        fixed (double* xPin = x, yPin = y, destinationPin = destination)
-        {
-            TensorPrimitives.Max(x, y, destination);
-        }
-    }
-
-    /// <summary>Writes the smaller of each value and y.</summary>
-    public static void Min(ReadOnlySpan<double> x, double y, Span<double> destination)
-    {
-        fixed (double* xPin = x, destinationPin = destination)
-        {
-            TensorPrimitives.Min(x, y, destination);
-        }
-    }
-
-    /// <summary>Writes each value with the sign of another.</summary>
-    public static void CopySign(ReadOnlySpan<double> x, double sign, Span<double> destination)
-    {
-        fixed (double* xPin = x, destinationPin = destination)
-        {
-            TensorPrimitives.CopySign(x, sign, destination);
         }
     }
 
     /// <summary>Writes −x.</summary>
-    public static void Negate(ReadOnlySpan<double> x, Span<double> destination)
+    public static void Negate<T>(ReadOnlySpan<T> x, Span<T> destination)
+        where T : IUnaryNegationOperators<T, T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
             TensorPrimitives.Negate(x, destination);
         }
     }
 
-    /// <summary>Writes the square root of each value.</summary>
-    public static void Sqrt(ReadOnlySpan<double> x, Span<double> destination)
+    /// <summary>Writes the absolute value of x.</summary>
+    public static void Abs<T>(ReadOnlySpan<T> x, Span<T> destination)
+        where T : INumberBase<T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
-            TensorPrimitives.Sqrt(x, destination);
+            TensorPrimitives.Abs(x, destination);
         }
     }
 
-    /// <summary>Writes the natural logarithm of each value.</summary>
-    public static void Log(ReadOnlySpan<double> x, Span<double> destination)
+    /// <summary>Writes −1, 0 or 1 for the sign of x.</summary>
+    public static void Sign<T>(ReadOnlySpan<T> x, Span<int> destination)
+        where T : INumber<T>
     {
-        fixed (double* xPin = x, destinationPin = destination)
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
-            TensorPrimitives.Log(x, destination);
+            TensorPrimitives.Sign(x, destination);
         }
     }
 
-    /// <summary>Writes e raised to each value.</summary>
-    public static void Exp<T>(ReadOnlySpan<T> x, Span<T> destination)
-        where T : struct, IExponentialFunctions<T>
+    /// <summary>Writes x with the sign of the other value.</summary>
+    public static void CopySign<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> sign, Span<T> destination)
+        where T : INumber<T>
     {
-        // SAFETY: the byte pointers only pin the spans. Nothing reads or writes through them.
-        unsafe
+        fixed (byte* xPin = &Start(x), signPin = &Start(sign), destinationPin = &Start(destination))
         {
-            fixed (byte* xPin = &Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(x)),
-                destinationPin = &Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(destination)))
-            {
-                TensorPrimitives.Exp(x, destination);
-            }
+            TensorPrimitives.CopySign(x, sign, destination);
         }
     }
 
-    /// <summary>Writes <c>1 / (1 + exp(-x))</c> for each value.</summary>
-    public static void Sigmoid<T>(ReadOnlySpan<T> x, Span<T> destination)
-        where T : struct, IExponentialFunctions<T>
+    /// <summary>Writes x with the sign of the other value.</summary>
+    public static void CopySign<T>(ReadOnlySpan<T> x, T sign, Span<T> destination)
+        where T : INumber<T>
     {
-        // SAFETY: the byte pointers only pin the spans. Nothing reads or writes through them.
-        unsafe
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
         {
-            fixed (byte* xPin = &Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(x)),
-                destinationPin = &Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(destination)))
-            {
-                TensorPrimitives.Sigmoid(x, destination);
-            }
+            TensorPrimitives.CopySign(x, sign, destination);
+        }
+    }
+
+    /// <summary>Writes the larger of x and y.</summary>
+    public static void Max<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : INumber<T>
+    {
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.Max(x, y, destination);
+        }
+    }
+
+    /// <summary>Writes the larger of x and y.</summary>
+    public static void Max<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
+        where T : INumber<T>
+    {
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.Max(x, y, destination);
+        }
+    }
+
+    /// <summary>Writes the smaller of x and y.</summary>
+    public static void Min<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
+        where T : INumber<T>
+    {
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.Min(x, y, destination);
+        }
+    }
+
+    /// <summary>Writes the smaller of x and y.</summary>
+    public static void Min<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
+        where T : INumber<T>
+    {
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.Min(x, y, destination);
+        }
+    }
+
+    /// <summary>Writes x, limited to the range from min to max.</summary>
+    public static void Clamp<T>(ReadOnlySpan<T> x, T min, T max, Span<T> destination)
+        where T : INumber<T>
+    {
+        fixed (byte* xPin = &Start(x), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.Clamp(x, min, max, destination);
+        }
+    }
+
+    /// <summary>Writes x × y + addend, and rounds the product before the sum.</summary>
+    public static void MultiplyAdd<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, ReadOnlySpan<T> addend, Span<T> destination)
+        where T : IAdditionOperators<T, T, T>, IMultiplyOperators<T, T, T>
+    {
+        fixed (byte* xPin = &Start(x), yPin = &Start(y), addendPin = &Start(addend),
+            destinationPin = &Start(destination))
+        {
+            TensorPrimitives.MultiplyAdd(x, y, addend, destination);
+        }
+    }
+
+    /// <summary>Writes x × y + addend, and rounds the product before the sum.</summary>
+    public static void MultiplyAdd<T>(ReadOnlySpan<T> x, T y, ReadOnlySpan<T> addend, Span<T> destination)
+        where T : IAdditionOperators<T, T, T>, IMultiplyOperators<T, T, T>
+    {
+        fixed (byte* xPin = &Start(x), addendPin = &Start(addend), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.MultiplyAdd(x, y, addend, destination);
+        }
+    }
+
+    /// <summary>Writes x × y + addend, rounded once or twice, whichever is faster.</summary>
+    public static void MultiplyAddEstimate<T>(ReadOnlySpan<T> x, T y, ReadOnlySpan<T> addend, Span<T> destination)
+        where T : INumberBase<T>
+    {
+        fixed (byte* xPin = &Start(x), addendPin = &Start(addend), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.MultiplyAddEstimate(x, y, addend, destination);
+        }
+    }
+
+    /// <summary>Writes x × y + addend, rounded once.</summary>
+    public static void FusedMultiplyAdd<T>(ReadOnlySpan<T> x, T y, ReadOnlySpan<T> addend, Span<T> destination)
+        where T : IFloatingPointIeee754<T>
+    {
+        fixed (byte* xPin = &Start(x), addendPin = &Start(addend), destinationPin = &Start(destination))
+        {
+            TensorPrimitives.FusedMultiplyAdd(x, y, addend, destination);
         }
     }
 
     /// <summary>Returns the sum of the products of each pair.</summary>
-    public static double Dot(ReadOnlySpan<double> x, ReadOnlySpan<double> y)
+    public static T Dot<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y)
+        where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>, IMultiplyOperators<T, T, T>,
+            IMultiplicativeIdentity<T, T>
     {
-        fixed (double* xPin = x, yPin = y)
+        fixed (byte* xPin = &Start(x), yPin = &Start(y))
         {
             return TensorPrimitives.Dot(x, y);
         }
     }
 
     /// <summary>Returns the sum of the values.</summary>
-    public static double Sum(ReadOnlySpan<double> x)
+    public static T Sum<T>(ReadOnlySpan<T> x)
+        where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>
     {
-        fixed (double* xPin = x)
+        fixed (byte* xPin = &Start(x))
         {
             return TensorPrimitives.Sum(x);
         }
     }
 
     /// <summary>Returns the sum of the absolute values.</summary>
-    public static double SumOfMagnitudes(ReadOnlySpan<double> x)
+    public static T SumOfMagnitudes<T>(ReadOnlySpan<T> x)
+        where T : INumberBase<T>
     {
-        fixed (double* xPin = x)
+        fixed (byte* xPin = &Start(x))
         {
             return TensorPrimitives.SumOfMagnitudes(x);
         }
     }
 
     /// <summary>Returns the sum of the squares.</summary>
-    public static double SumOfSquares(ReadOnlySpan<double> x)
+    public static T SumOfSquares<T>(ReadOnlySpan<T> x)
+        where T : IAdditionOperators<T, T, T>, IAdditiveIdentity<T, T>, IMultiplyOperators<T, T, T>
     {
-        fixed (double* xPin = x)
+        fixed (byte* xPin = &Start(x))
         {
             return TensorPrimitives.SumOfSquares(x);
+        }
+    }
+
+    /// <summary>Returns the square root of the sum of the squares.</summary>
+    public static T Norm<T>(ReadOnlySpan<T> x)
+        where T : IRootFunctions<T>
+    {
+        fixed (byte* xPin = &Start(x))
+        {
+            return TensorPrimitives.Norm(x);
+        }
+    }
+
+    // T can be any type here, so a caller pins the first byte. That pins the whole array. An empty span may give a null
+    // reference, which pins nothing.
+    private static ref byte Start<T>(ReadOnlySpan<T> span)
+    {
+        // SAFETY: the callers only pin the byte. Nothing reads or writes it.
+        unsafe
+        {
+            return ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(span));
         }
     }
 }

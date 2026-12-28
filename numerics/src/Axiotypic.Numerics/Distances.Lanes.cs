@@ -135,9 +135,9 @@ public static partial class Distances
         AddColumns<TTerm>(row, panel, 1, end, 4, sums1);
         AddColumns<TTerm>(row, panel, 2, end, 4, sums2);
         AddColumns<TTerm>(row, panel, 3, end, 4, sums3);
-        TensorPrimitives.Add(sums, sums2, sums);
-        TensorPrimitives.Add(sums1, sums3, sums1);
-        TensorPrimitives.Add(sums, sums1, sums);
+        PinnedPrimitives.Add(sums, sums2, sums);
+        PinnedPrimitives.Add(sums1, sums3, sums1);
+        PinnedPrimitives.Add(sums, sums1, sums);
         AddColumns<TTerm>(row, panel, end, row.Length, 1, sums);
     }
 
@@ -181,7 +181,7 @@ public static partial class Distances
 
         if (metric == DistanceMetric.Euclidean)
         {
-            TensorPrimitives.Sqrt(sums, output);
+            PinnedPrimitives.Sqrt(sums, output);
         }
         else
         {

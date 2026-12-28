@@ -365,7 +365,7 @@ public sealed class DesignRank
             solution[k] = sum / TriangleColumn(_triangle, k)[k];
         }
 
-        var error = solution.Length == 0 ? 0 : TensorPrimitives.Norm<double>(solution);
+        var error = solution.Length == 0 ? 0 : PinnedPrimitives.Norm<double>(solution);
         foreach (var combination in _combinations)
         {
             var (column, size) = (combination.Column, combination.Size);
@@ -412,7 +412,7 @@ public sealed class DesignRank
         var tiny = true;
         for (var k = 0; k < count; k++)
         {
-            var added = Math.Abs(full.Weights[k]) / TensorPrimitives.Norm<double>(inverse[k].AsSpan(0, count - k));
+            var added = Math.Abs(full.Weights[k]) / PinnedPrimitives.Norm<double>(inverse[k].AsSpan(0, count - k));
             if (IsRounding(added, full.Size))
             {
                 candidates.Add((k, added));
@@ -493,7 +493,7 @@ public sealed class DesignRank
         var values = projection.ToArray();
         for (var k = values.Length - 1; k >= 0; k--)
         {
-            var sum = k + 1 == values.Length ? 0 : TensorPrimitives.Dot<double>(rows[k].AsSpan(k + 1), values.AsSpan(k + 1));
+            var sum = k + 1 == values.Length ? 0 : PinnedPrimitives.Dot<double>(rows[k].AsSpan(k + 1), values.AsSpan(k + 1));
             values[k] = (values[k] - sum) / rows[k][k];
         }
 
@@ -510,7 +510,7 @@ public sealed class DesignRank
         {
             var column = TriangleColumn(triangle, k);
             values[k] /= column[k];
-            TensorPrimitives.FusedMultiplyAdd(column[..k], -values[k], values[..k], values[..k]);
+            PinnedPrimitives.FusedMultiplyAdd(column[..k], -values[k], values[..k], values[..k]);
         }
     }
 
@@ -599,9 +599,9 @@ public sealed class DesignRank
             var column = Next;
             var entries = TriangleColumn(_triangle, Count);
             var projection = entries[..Count];
-            own = size = TensorPrimitives.Norm<double>(column);
+            own = size = PinnedPrimitives.Norm<double>(column);
             Project(column, projection);
-            left = TensorPrimitives.Norm<double>(column);
+            left = PinnedPrimitives.Norm<double>(column);
 
             // Solve R b = Qᵀx for the coefficients of the combination.
             weights = weights[..Count];
@@ -619,7 +619,7 @@ public sealed class DesignRank
 
             entries[Count] = left;
             _sizes[Count] = own;
-            TensorPrimitives.Divide<double>(column, left, column);
+            PinnedPrimitives.Divide<double>(column, left, column);
             Count++;
             return true;
         }
@@ -638,8 +638,8 @@ public sealed class DesignRank
                 for (var k = 0; k < projection.Length; k++)
                 {
                     var vector = _vectors.Slice(k * rows, rows);
-                    var coefficient = TensorPrimitives.Dot<double>(vector, column);
-                    TensorPrimitives.FusedMultiplyAdd(vector, -coefficient, column, column);
+                    var coefficient = PinnedPrimitives.Dot<double>(vector, column);
+                    PinnedPrimitives.FusedMultiplyAdd(vector, -coefficient, column, column);
                     projection[k] += coefficient;
                 }
             }

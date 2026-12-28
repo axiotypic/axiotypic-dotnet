@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
@@ -171,7 +170,7 @@ public sealed partial class ParametricBootstrapTest
             {
                 cancellation.CheckRow(i);
                 var eta = design.Multiply(i, modes)
-                    + TensorPrimitives.Dot(spec.Design.RowSpan(i), reduced.Coefficients.AsReadOnlySpan())
+                    + PinnedPrimitives.Dot(spec.Design.RowSpan(i), reduced.Coefficients.AsReadOnlySpan())
                     + spec.OffsetAt(i);
                 if (!double.IsFinite(eta))
                 {

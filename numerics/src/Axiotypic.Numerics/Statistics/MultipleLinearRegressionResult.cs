@@ -274,7 +274,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
         for (var i = 0; i < Rank; i++)
         {
             var row = i == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(i * Rank, Rank);
-            var error = new Scaled(sigma * Math.Sqrt(TensorPrimitives.Dot<double>(row, row)), sigmaExponent);
+            var error = new Scaled(sigma * Math.Sqrt(PinnedPrimitives.Dot<double>(row, row)), sigmaExponent);
             _standardErrors[i] = error.Restore(-_predictor.Exponents[i]);
             var estimate = HasIntercept && i == 0 ? new Scaled(Intercept, 0)
                 : new Scaled(estimates.Weights[i], estimates.ResponseExponent)
@@ -283,7 +283,7 @@ public sealed class MultipleLinearRegressionResult : LeastSquaresResult
             for (var j = 0; j <= i; j++)
             {
                 var other = j == 0 && intercept is not null ? intercept.AsSpan() : factor.AsSpan(j * Rank, Rank);
-                var product = TensorPrimitives.Dot<double>(row, other);
+                var product = PinnedPrimitives.Dot<double>(row, other);
                 var covariance = Math.ScaleB(product * sigma * sigma, 2 * sigmaExponent - _predictor.Exponents[i] - _predictor.Exponents[j]);
                 _covariance[i * Rank + j] = _covariance[j * Rank + i] = covariance;
             }

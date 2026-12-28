@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics.Optimization;
 
@@ -14,7 +13,7 @@ public static partial class LbfgsB
             out double trialValue, out double trialNorm)
         {
             trialValue = trialNorm = double.NaN;
-            var slope = TensorPrimitives.Dot<double>(_gradient, _direction);
+            var slope = PinnedPrimitives.Dot<double>(_gradient, _direction);
             var divisor = 1.0;
             if (!double.IsNormal(slope))
             {
@@ -74,7 +73,7 @@ public static partial class LbfgsB
         {
             if (divisor == 1)
             {
-                return TensorPrimitives.Dot<double>(gradient, _direction);
+                return PinnedPrimitives.Dot<double>(gradient, _direction);
             }
 
             var slope = 0.0;

@@ -41,7 +41,7 @@ public sealed partial class KenwardRogerInference
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
         var estimate = contrast.Evaluate(_fit.Coefficients)[0];
-        var error = TensorPrimitives.Norm<double>(_adjusted.GetRows(contrast));
+        var error = PinnedPrimitives.Norm<double>(_adjusted.GetRows(contrast));
         if (!(error > 0) || !double.IsFinite(error))
         {
             throw new InvalidOperationException("The contrast variance is not estimable.");
@@ -76,7 +76,7 @@ public sealed partial class KenwardRogerInference
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
         var targets = hypothesis.Target.ToArray();
-        TensorPrimitives.Divide<double>(targets, scales, targets);
+        PinnedPrimitives.Divide<double>(targets, scales, targets);
 
         // This refuses dependent restrictions, so it comes before the reference distribution.
         var statistic = _adjusted.WaldStatistic(contrast.EqualTo(targets));
@@ -115,12 +115,12 @@ public sealed partial class KenwardRogerInference
 
                 for (var j = 0; j < p; j++)
                 {
-                    column[j] = TensorPrimitives.Dot(_summary.Derivatives.Span.Slice((i * p + j) * p, p), basis.AsSpan(c * p, p));
+                    column[j] = PinnedPrimitives.Dot(_summary.Derivatives.Span.Slice((i * p + j) * p, p), basis.AsSpan(c * p, p));
                 }
 
                 for (var r = 0; r < q; r++)
                 {
-                    products[i][r * q + c] = TensorPrimitives.Dot<double>(basis.AsSpan(r * p, p), column);
+                    products[i][r * q + c] = PinnedPrimitives.Dot<double>(basis.AsSpan(r * p, p), column);
                 }
 
                 traces[i] += products[i][c * q + c];

@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/TensorPrimitivesUseTests.cs" Link="TensorPrimitivesUseTests.cs" />
     <Compile Include="../../benchmarks/NutsComparison/*.cs" Exclude="../../benchmarks/NutsComparison/Run.cs"
              LinkBase="NutsComparison" />
     <Compile Include="../../benchmarks/NutsComparison/Calibration/*.cs"

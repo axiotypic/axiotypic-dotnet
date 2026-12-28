@@ -98,7 +98,7 @@ internal static class ElementwiseKernels
     {
         if (typeof(T) == typeof(NaFloat<double>))
         {
-            TensorPrimitives.Clamp(
+            PinnedPrimitives.Clamp(
                 SpanViews.As<T, double>(x),
                 Value<T, double>(min),
                 Value<T, double>(max),
@@ -106,7 +106,7 @@ internal static class ElementwiseKernels
         }
         else if (typeof(T) == typeof(NaFloat<float>))
         {
-            TensorPrimitives.Clamp(
+            PinnedPrimitives.Clamp(
                 SpanViews.As<T, float>(x),
                 Value<T, float>(min),
                 Value<T, float>(max),
@@ -114,7 +114,7 @@ internal static class ElementwiseKernels
         }
         else
         {
-            TensorPrimitives.Clamp(x, min, max, destination);
+            PinnedPrimitives.Clamp(x, min, max, destination);
         }
     }
 
@@ -182,7 +182,7 @@ internal static class ElementwiseKernels
             return Wrap<T, Half>(SumValues(SpanViews.As<T, Half>(x)));
         }
 
-        return TensorPrimitives.Sum(x);
+        return PinnedPrimitives.Sum(x);
     }
 
     // TensorPrimitives adds every nth value separately. One of those sums can overflow although the whole sum fits, and
@@ -190,7 +190,7 @@ internal static class ElementwiseKernels
     internal static TValue SumValues<TValue>(ReadOnlySpan<TValue> x)
         where TValue : struct, IFloatingPointIeee754<TValue>
     {
-        var sum = TensorPrimitives.Sum(x);
+        var sum = PinnedPrimitives.Sum(x);
         if (TValue.IsFinite(sum) || TensorPrimitives.IsNaNAny(x))
         {
             return sum;
@@ -231,48 +231,48 @@ internal static class ElementwiseKernels
     internal readonly struct Add : IBinary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Add(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Add(x, y, destination);
 
         public static void Invoke<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Add(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Add(x, y, destination);
     }
 
     internal readonly struct Subtract : IBinary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Subtract(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Subtract(x, y, destination);
 
         public static void Invoke<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Subtract(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Subtract(x, y, destination);
     }
 
     internal readonly struct Multiply : IBinary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Multiply(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Multiply(x, y, destination);
 
         public static void Invoke<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Multiply(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Multiply(x, y, destination);
     }
 
     internal readonly struct Divide : IBinary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, ReadOnlySpan<T> y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Divide(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Divide(x, y, destination);
 
         public static void Invoke<T>(ReadOnlySpan<T> x, T y, Span<T> destination)
-            where T : INumber<T> => TensorPrimitives.Divide(x, y, destination);
+            where T : INumber<T> => PinnedPrimitives.Divide(x, y, destination);
     }
 
     internal readonly struct Negate : IUnary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, Span<T> destination)
-            where T : INumberBase<T> => TensorPrimitives.Negate(x, destination);
+            where T : INumberBase<T> => PinnedPrimitives.Negate(x, destination);
     }
 
     internal readonly struct Abs : IUnary
     {
         public static void Invoke<T>(ReadOnlySpan<T> x, Span<T> destination)
-            where T : INumberBase<T> => TensorPrimitives.Abs(x, destination);
+            where T : INumberBase<T> => PinnedPrimitives.Abs(x, destination);
     }
 }

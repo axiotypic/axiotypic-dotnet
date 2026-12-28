@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
 
@@ -23,8 +24,8 @@ public sealed class FittedStandardizer
             // Only the public summaries are rounded back to the original feature units.
             var reportedMeans = new double[means.Length];
             var reportedScales = new double[scales.Length];
-            TensorPrimitives.Divide<double>(means, multipliers, reportedMeans);
-            TensorPrimitives.Divide<double>(scales, multipliers, reportedScales);
+            PinnedPrimitives.Divide<double>(means, multipliers, reportedMeans);
+            PinnedPrimitives.Divide<double>(scales, multipliers, reportedScales);
             _inputScaling = new InputScaling(multipliers, reportedMeans, reportedScales);
         }
     }
@@ -81,17 +82,17 @@ public sealed class FittedStandardizer
             var values = DenseData.ReadRow(features, row, output);
             if (_inputScaling is not null)
             {
-                TensorPrimitives.Multiply(values, _inputScaling.Multipliers, output);
+                PinnedPrimitives.Multiply(values, _inputScaling.Multipliers, output);
                 values = output;
             }
 
-            TensorPrimitives.Subtract(values, _means, output);
+            PinnedPrimitives.Subtract(values, _means, output);
             if (_meanRemainders is not null)
             {
-                TensorPrimitives.Subtract<double>(output, _meanRemainders, output);
+                PinnedPrimitives.Subtract<double>(output, _meanRemainders, output);
             }
 
-            TensorPrimitives.Divide<double>(output, _scales, output);
+            PinnedPrimitives.Divide<double>(output, _scales, output);
             if (TensorPrimitives.IsFiniteAll((ReadOnlySpan<double>)output))
             {
                 continue;

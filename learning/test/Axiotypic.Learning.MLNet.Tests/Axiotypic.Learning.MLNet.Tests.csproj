@@ -4,6 +4,7 @@
     <RootNamespace>Axiotypic.Learning.MLNet</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../eng/test/TensorPrimitivesUseTests.cs" Link="TensorPrimitivesUseTests.cs" />
     <ProjectReference Include="../../src/Axiotypic.Learning.MLNet/Axiotypic.Learning.MLNet.csproj" />
   </ItemGroup>
 </Project>

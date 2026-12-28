@@ -309,7 +309,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
                 // A function value with zero posterior variance is deterministic.
                 var value = covariance[i * count + i] == 0 || covariance[j * count + j] == 0
                     ? 0 : PosteriorCovariance(queries, i, j, covariance[j * count + i],
-                        TensorPrimitives.Dot(row, solved.AsSpan(j * n, n)), projections,
+                        PinnedPrimitives.Dot(row, solved.AsSpan(j * n, n)), projections,
                         LostRange(refine[i]) || LostRange(refine[j]),
                         projectionNorms[i] * projectionNorms[j], cancellationToken);
                 covariance[i * count + j] = covariance[j * count + i] = value;
@@ -550,7 +550,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         if (magnitude <= _meanThreshold * bound)
         {
             _system.Factor.SolveLower(scaledRow, scaledRow, out _);
-            var norm = ProjectionNorm(scaledRow, TensorPrimitives.Dot<double>(scaledRow, scaledRow));
+            var norm = ProjectionNorm(scaledRow, PinnedPrimitives.Dot<double>(scaledRow, scaledRow));
             if (magnitude <= _meanThreshold * (norm + _lostProjection))
             {
                 return false;
@@ -680,7 +680,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
             }
         }
 
-        var norm = ProjectionNorm(workspace, TensorPrimitives.Dot(workspace, workspace));
+        var norm = ProjectionNorm(workspace, PinnedPrimitives.Dot(workspace, workspace));
         return norm > 0 && Math.Abs(mean) <= _meanThreshold * norm ? CrossRefinement.Mean : CrossRefinement.None;
     }
 
@@ -740,7 +740,7 @@ public sealed class ExactGaussianProcessModel : RegressionModel
         ReadOnlySpan<double> solved, CrossRefinement refine, ref int clamped, out double reduction,
         QueryProjection?[]? projections, CancellationToken cancellationToken)
     {
-        reduction = TensorPrimitives.Dot(solved, solved);
+        reduction = PinnedPrimitives.Dot(solved, solved);
         if (NoiseVariance == 0)
         {
             if (_constant)
