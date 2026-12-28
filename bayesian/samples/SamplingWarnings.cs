@@ -1,13 +1,28 @@
 #!/usr/bin/env -S dotnet --
+#:property IsPackable=false
+#:property PublishAot=false
+#:property AssemblyName=Axiotypic.Bayesian.NutsComparison
 #:project ../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:include ../benchmarks/NutsComparison/Targets.cs
+#:include ../benchmarks/NutsComparison/Counter.cs
+#:include ../test/Axiotypic.Bayesian.Tests/PublishedRadon.cs
+#:include SamplingWarnings/*.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
+using Axiotypic.Bayesian.Warnings;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
+
+if (args.Length != 0)
+{
+    CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+    Study.Run(args);
+    return;
+}
 
 // Reproduce the guide's warning rates for the three checks that depend on the quantity.
 // A stationary Gaussian process has no NUTS trajectories or energies.
