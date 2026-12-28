@@ -571,7 +571,7 @@ internal sealed partial class FigureLayout
                                             ? "A nonzero bar rounds to its baseline."
                                             : "A positive cumulative probability rounds to zero.";
                                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, message,
-                                            panel.Key, layer.Key, name, row));
+                                            panel.Key, layer.Key, name, layer.FindSourceRow(row)));
                                         return;
                                     }
 
@@ -597,7 +597,7 @@ internal sealed partial class FigureLayout
                         && previous.Column.ReadExact(previous.Row) != current.Column.ReadExact(current.Row))
                     {
                         problems.Add(new(PlotDiagnosticCode.PrecisionLoss, "Distinct values share a position on the page.",
-                            panel.Key, current.Layer.Key, name, current.SourceRow));
+                            panel.Key, current.Layer.Key, name, current.Layer.FindSourceRow(current.Row)));
                         return;
                     }
                 }
@@ -650,10 +650,7 @@ internal sealed partial class FigureLayout
         return true;
     }
 
-    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer)
-    {
-        public int SourceRow => Layer.Source is QuantileSource ? Layer.Table!.SourceRows[Row][0] : Row;
-    }
+    private readonly record struct Projection(double Position, PreparedColumn Column, int Row, PreparedLayer Layer);
 
     private ImmutableArray<PlacedLabel> PlaceLabels(Margins margins, RectD area, PlotScale? x, PlotScale? y)
     {

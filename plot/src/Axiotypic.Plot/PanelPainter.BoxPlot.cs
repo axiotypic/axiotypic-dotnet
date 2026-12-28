@@ -69,7 +69,7 @@ internal static partial class PanelPainter
                 Horizontal(4, (left + center) / 2, (right + center) / 2);
             }
 
-            for (var row = run.Start + 5; row < run.Start + run.Length; row++)
+            for (var row = run.Start + PreparedLayer.BoxSummaryLength; row < run.Start + run.Length; row++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (y.Place(values, row, out var position) == 0)
