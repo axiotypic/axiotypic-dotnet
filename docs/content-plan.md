@@ -377,8 +377,7 @@ Four points in the libraries need attention first:
 - **`PlotLayout` keeps its description private.** It holds the title and the description, or else the summary, for the
   SVG file. Stage 5 lets the content read them.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
-  `ToString()` on `ModelRanking` used the current culture until stage 2, and `BacktestReport` documents it today. Stage
-  2 changes that too, so it must correct the documentation and describe the change in its pull request.
+  `ToString()` on `ModelRanking` and `BacktestReport` used the current culture until stage 2.
   `ToString(IFormatProvider)` stays, and uses the provider that it gets.
 
 ## Results of a trial
