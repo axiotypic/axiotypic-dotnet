@@ -301,12 +301,14 @@ These rules of the library stay:
 
 `ToString()` on these types calls `TextValueWriter`, and the private layouts go.
 
-Three changes in the libraries come first:
+Three points in the libraries need attention first:
 
 - **`SeriesValue` writes every digit.** It does not implement `IFormattable`, so a frame cannot round a column. Add that.
 - **`PreparedFigure.Summary` writes the exact value of each limit.** A limit of 1.2 appears as
   `1.1999999999999999555910790149937383830547332763671875`. That text is also the description inside each SVG file, which
-  a screen reader reads aloud. Use the shortest text that gives the same number.
+  a screen reader reads aloud. The [plotting plan](plotting-plan.md) asks for an exact summary, so this is a choice for
+  Plot. For a limit that came from a `double`, `1.2` reads back as the same `double` and is far easier to follow. A limit
+  such as `4/15` can stay as it is.
 - **One default culture.** Content uses the invariant culture unless the caller chooses another, as CommandLine does.
 
 ## Results of a trial
