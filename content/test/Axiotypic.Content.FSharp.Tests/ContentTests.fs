@@ -162,3 +162,19 @@ let ``The table in the README compiles as it is there`` () =
     let written = write (fun page -> page.Write(TableBlock(table, Title = "Doses")))
 
     Assert.Equal<string>([| "Doses"; ""; "Drug     Mean"; "-------  ----"; "Aspirin  12.5"; "" |], written)
+
+[<Fact>]
+let ``The settings of a terminal give styles and a width`` () =
+    use output = new StringWriter(NewLine = "\n")
+    let mean = RichText.Strong "mean"
+
+    do
+        use page = new ConsoleContentWriter(output, Terminal = TerminalSettings(Width = 12, UsesEscapes = true))
+        page.WriteHeading(2, "Dose study")
+        page.WriteLineFormat($"The {mean} is {12.345:F2}.")
+
+    Assert.Equal<string>(
+        [| "\027[1mDose study\027[22m"; ""; "The \027[1mmean\027[22m is"; "12.35."; "" |],
+        lines (output.ToString())
+    )
+    Assert.Equal(Nullable(), (TerminalSettings.For output).Width)

@@ -59,6 +59,25 @@ catch (ArgumentException)
 
 Console.Write(output);
 
+// A browser has no terminal. Elsewhere the output here is a pipe, so asking the console gives plain text.
+if (!OperatingSystem.IsBrowser())
+{
+    using var terminal = new StringWriter { NewLine = "\n" };
+    using (var page = new ConsoleContentWriter(terminal) { Terminal = new() { Width = 12, UsesEscapes = true } })
+    {
+        page.WriteHeading(2, "Dose study");
+        page.WriteLine($"The mean is {12.345:F2}.");
+    }
+
+    if (terminal.ToString() != "\e[1mDose study\e[22m\n\nThe mean is\n12.35.\n")
+    {
+        throw new InvalidOperationException($"The text for a terminal is different:\n{terminal}");
+    }
+
+    using var console = new ConsoleContentWriter(Console.Out);
+    console.WriteLine($"Width {console.Terminal.Width}, escape sequences {console.Terminal.UsesEscapes}");
+}
+
 #if CHECK_BLOCK_NUMBER
 // The text would depend on the culture of the machine.
 _ = new ParagraphBlock($"Rows {1200}");

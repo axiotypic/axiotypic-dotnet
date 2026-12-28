@@ -4,22 +4,28 @@
 namespace Axiotypic.Content;
 
 /// <summary>A table whose text is ready to show: its characters are escaped, and the output has each of them.</summary>
-internal sealed class TextTable
+internal sealed record TextTable
 {
-    public string? Title { get; init; }
+    public StyledText? Title { get; init; }
 
-    public required string[] Headings { get; init; }
+    public required StyledText[] Headings { get; init; }
 
     /// <summary>For each column, whether its text goes to the end of the cell.</summary>
     public required bool[] AlignsEnd { get; init; }
 
-    public required string[][] Rows { get; init; }
+    public required StyledText[][] Rows { get; init; }
 
     /// <summary>A line that stands for rows that are left out, and how many rows come before it.</summary>
-    public (int Index, string Text)? Omitted { get; init; }
+    public (int Index, StyledText Text)? Omitted { get; init; }
 
-    public string[] Notes { get; init; } = [];
+    public StyledText[] Notes { get; init; } = [];
 
     /// <summary>What to show in place of the columns when there are no rows.</summary>
-    public string? EmptyMessage { get; init; }
+    public StyledText? EmptyMessage { get; init; }
+
+    /// <summary>
+    /// Makes the note that says how many columns are left out, and of how many. If it is <see langword="null"/>, the table keeps
+    /// every column.
+    /// </summary>
+    public Func<int, int, StyledText>? DroppedColumns { get; init; }
 }
