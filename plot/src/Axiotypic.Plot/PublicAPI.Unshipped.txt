@@ -17,6 +17,9 @@ Axiotypic.Plot.BandInterval.Coverage.get -> Axiotypic.Plot.IntervalCoverage
 Axiotypic.Plot.BandInterval.Equals(Axiotypic.Plot.BandInterval? other) -> bool
 Axiotypic.Plot.BandInterval.Kind.get -> Axiotypic.Plot.IntervalKind
 Axiotypic.Plot.BandInterval.Level.get -> double
+Axiotypic.Plot.BarLayout
+Axiotypic.Plot.BarLayout.Grouped = 1 -> Axiotypic.Plot.BarLayout
+Axiotypic.Plot.BarLayout.Overlay = 0 -> Axiotypic.Plot.BarLayout
 Axiotypic.Plot.Figure.Columns.get -> int
 Axiotypic.Plot.Figure.Layout() -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.Figure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style) -> Axiotypic.Plot.PlotLayout!
@@ -42,6 +45,7 @@ Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Panel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Plot.Panel.WithBarLayout(Axiotypic.Plot.BarLayout layout) -> Axiotypic.Plot.Panel!
 Axiotypic.Plot.PanelLayout.Bounds.get -> Axiotypic.Drawing.RectD
 Axiotypic.Plot.PlotLayout.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream) -> void

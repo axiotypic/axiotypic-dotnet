@@ -1,0 +1,24 @@
+figure "Orders by shift"
+panel panel-1
+  x: category [Mon, Tue, Wed]
+  y: linear from 0 to 6
+  layer layer-1: bars, "Morning"
+    source: the caller's rows
+    grouped bars, series 1 of 2
+    rows 0 to 2
+    x (Int32): 0, 1, 2
+    y (Int32): 4, 2, 6
+    table
+      category (String): Mon, Tue, Wed
+      height (Int32): 4, 2, 6
+      source rows [0, 1, 2]
+  layer layer-2: bars, "Evening"
+    source: the caller's rows
+    grouped bars, series 2 of 2
+    rows 0 to 2
+    x (Int32): 0, 1, 2
+    y (Int32): 3, 5, 2
+    table
+      category (String): Mon, Tue, Wed
+      height (Int32): 3, 5, 2
+      source rows [0, 1, 2]

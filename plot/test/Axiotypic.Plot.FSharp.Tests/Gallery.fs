@@ -57,6 +57,15 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let groupedBars () =
+    let days = [| "Mon"; "Tue"; "Wed" |]
+    let morning = Mark.barsColumns (Column.ofArray days) (Column.ofArray [| 4; 2; 6 |]) |> Mark.withTitle "Morning"
+    let evening = Mark.bars days [| 3; 5; 2 |] |> Mark.withTitle "Evening"
+    Panel.create [ morning; evening ]
+    |> Panel.withBarLayout BarLayout.Grouped
+    |> Figure.single
+    |> Figure.withTitle "Orders by shift"
+
 let step () =
     Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |] |> Figure.single |> Figure.withTitle "Units in stock"
 
