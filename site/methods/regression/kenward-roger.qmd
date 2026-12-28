@@ -14,8 +14,8 @@ This test is for the same hypotheses $L \beta = d$, in the same Gaussian mixed m
 test](satterthwaite.qmd). That page explains mixed models and the symbols used here. The covariance matrix $V(\theta)$
 of the $n$ responses depends on the variance parameters $\theta$, and the matrix $X$ holds the predictors.
 
-The fit must use restricted maximum likelihood (REML). It gives an estimate $\hat\theta$, an estimate $\hat\beta$ of the
-coefficients, and the matrix
+The fit must use [restricted maximum likelihood](mixed-models.qmd) (REML). It gives an estimate $\hat\theta$, an
+estimate $\hat\beta$ of the coefficients, and the matrix
 
 $$ C = \left( X^\top V(\hat\theta)^{-1} X \right)^{-1} . $$ {#eq-kr-covariance}
 
