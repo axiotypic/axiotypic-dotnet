@@ -15,7 +15,8 @@ internal static class NumericInput
         ArgumentNullException.ThrowIfNull(series, parameter);
         if (series.IsCategorical)
         {
-            throw new ArgumentException($"Supply explicit numeric scores for categorical input '{name}'.", parameter);
+            throw new ArgumentException(
+                $"Supply explicit numeric scores for categorical input '{MessageText.Describe(name)}'.", parameter);
         }
 
         return Copy(name, series.AsReadOnlySpan(), parameter);
@@ -36,7 +37,7 @@ internal static class NumericInput
             result[i] = double.CreateChecked(values[i]);
             if (!double.IsFinite(result[i]))
             {
-                throw new ArgumentException($"Non-finite '{name}' at row {i}.", parameter);
+                throw new ArgumentException($"Non-finite '{MessageText.Describe(name)}' at row {i}.", parameter);
             }
         }
 

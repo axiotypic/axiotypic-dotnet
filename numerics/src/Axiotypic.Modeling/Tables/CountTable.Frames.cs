@@ -78,7 +78,9 @@ public sealed partial class CountTable
                     ReadCounts(integers, rows, counts, mask, nameof(frame));
                     break;
                 default:
-                    throw new ArgumentException($"'{countColumn}' requires noncategorical Int32 or Int64 counts.", nameof(frame));
+                    throw new ArgumentException(
+                        $"'{MessageText.Describe(countColumn)}' requires noncategorical Int32 or Int64 counts.",
+                        nameof(frame));
             }
         }
 
@@ -89,11 +91,13 @@ public sealed partial class CountTable
         where T : struct, System.Numerics.IBinaryInteger<T>
     {
         if (FrameSeries<T>.Categories(column, parameter) is { IsEmpty: false })
-            throw new ArgumentException($"Count column '{column.Name}' must be noncategorical.", parameter);
+            throw new ArgumentException($"Count column '{MessageText.Describe(column.Name)}' must be noncategorical.",
+                parameter);
         var values = FrameSeries<T>.Values(column, parameter);
         if (values.Length != rows.Length)
             throw new ArgumentException(
-                $"Column '{column.Name}' supplies {values.Length} rows. Expected {rows.Length}.", parameter);
+                $"Column '{MessageText.Describe(column.Name)}' supplies {values.Length} rows. Expected {rows.Length}.",
+                parameter);
 
         var seen = new bool[counts.Length];
         for (var row = 0; row < rows.Length; row++)
