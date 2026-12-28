@@ -17,6 +17,9 @@ public sealed partial class ParametricBootstrapTest
     /// test, it first fits each model again, to the observed response less both. That does not change the ratio.
     /// See Davison and Hinkley (1997), chapter 4.
     /// </remarks>
+    /// <exception cref="OperationCanceledException">
+    /// The caller canceled the run. The method waits for active refits to stop before it throws.
+    /// </exception>
     // The other overload compares fixed-effect fits. No fit is of both types, so a call can match only one of them.
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
     public static ParametricBootstrapTest Compare(MixedModelFit reduced, MixedModelFit full, int replicates,
@@ -26,12 +29,16 @@ public sealed partial class ParametricBootstrapTest
 
     /// <summary>Runs the mixed bootstrap with separate controls and ordered records for the two models.</summary>
     /// <remarks>Supply both sets of replacement controls only for <see cref="RefitPolicy.Explicit"/>.</remarks>
+    /// <exception cref="OperationCanceledException">The caller canceled the run. No partial records are returned.</exception>
     public static ParametricBootstrapTest CompareMixedRecorded(MixedModelFit reduced, MixedModelFit full, int replicates,
         ulong seed, RefitPolicy policy, MixedFitOptions? reducedOptions = null, MixedFitOptions? fullOptions = null,
-        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default) =>
-        CompareCore(reduced, full, replicates, seed, maxDegreeOfParallelism,
+        int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return CompareCore(reduced, full, replicates, seed, maxDegreeOfParallelism,
             BootstrapRefits.Resolve(reduced, policy, reducedOptions, replicates),
             BootstrapRefits.Resolve(full, policy, fullOptions, replicates), cancellationToken);
+    }
 
     private static ParametricBootstrapTest CompareCore(MixedModelFit reduced, MixedModelFit full, int replicates,
         ulong seed, int maxDegreeOfParallelism, BootstrapRefits? reducedRefits, BootstrapRefits? fullRefits,
@@ -75,7 +82,8 @@ public sealed partial class ParametricBootstrapTest
         {
             // The likelihood of each model does not depend on its own means, so subtract those. If the tested terms are large, the
             // means of the other model would leave them in the response.
-            (reduced, full) = (WithoutMeans(reduced, reducedRefits), WithoutMeans(full, fullRefits));
+            reduced = WithoutMeans(reduced, reducedRefits, cancellationToken);
+            full = WithoutMeans(full, fullRefits, cancellationToken);
         }
 
         var observed = MixedStatistic(reduced, full);
@@ -89,9 +97,11 @@ public sealed partial class ParametricBootstrapTest
         var results = new ParametricBootstrapReplicate[replicates];
         Parallel.For(0, replicates, options, i =>
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionMixedBootstrap, job: i);
-            results[i] = RefitMixed(reduced, full, design, rng, reducedRefits, fullRefits, i);
+            results[i] = RefitMixed(reduced, full, design, rng, reducedRefits, fullRefits, i, cancellationToken);
         });
+        cancellationToken.ThrowIfCancellationRequested();
         return new(observed, seed, results)
         {
             Operation = RandomStreamOperation.RegressionMixedBootstrap,
@@ -100,18 +110,22 @@ public sealed partial class ParametricBootstrapTest
         };
     }
 
-    private static MixedModelFit WithoutMeans(MixedModelFit fit, BootstrapRefits? capture) =>
-        Refit(fit, RegressionFit.SubtractMeans(fit.Specification, fit.Coefficients), null, capture, null).Value as MixedModelFit
+    private static MixedModelFit WithoutMeans(MixedModelFit fit, BootstrapRefits? capture, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var response = RegressionFit.SubtractMeans(fit.Specification, fit.Coefficients);
+        return Refit(fit, response, null, capture, null, cancellationToken).Value as MixedModelFit
             ?? throw new InvalidOperationException("A model could not be fitted to the response less its population means.");
+    }
 
-    private static FitResult<MixedModelFit> Refit(MixedModelFit fit, Response response, Offset? offset,
-        BootstrapRefits? capture, int? index)
+    internal static FitResult<MixedModelFit> Refit(MixedModelFit fit, Response response, Offset? offset,
+        BootstrapRefits? capture, int? index, CancellationToken cancellationToken)
     {
         var spec = fit.Specification.WithResponse(response, offset);
         return capture is null
-            ? GeneralizedLinearMixedModel.Fit(spec, fit.Method, factorization: fit.Factorization,
+            ? GeneralizedLinearMixedModel.Fit(spec, cancellationToken, fit.Method, factorization: fit.Factorization,
                 quadratureOrder: Math.Max(1, fit.QuadratureOrder))
-            : capture.FitMixed(spec, index);
+            : capture.FitMixed(spec, index, cancellationToken);
     }
 
     private static double MixedStatistic(MixedModelFit reduced, MixedModelFit full)
@@ -134,23 +148,27 @@ public sealed partial class ParametricBootstrapTest
     }
 
     private static ParametricBootstrapReplicate RefitMixed(MixedModelFit reduced, MixedModelFit full,
-        MixedDesign design, IRandomSource rng, BootstrapRefits? reducedRefits, BootstrapRefits? fullRefits, int index)
+        MixedDesign design, IRandomSource rng, BootstrapRefits? reducedRefits, BootstrapRefits? fullRefits, int index,
+        CancellationToken cancellationToken)
     {
         FitStatus? small = null;
         FitStatus? large = null;
         try
         {
             var spec = reduced.Specification;
+            var cancellation = new FitCancellation(cancellationToken);
             var scale = Math.Sqrt(reduced.Dispersion);
             var modes = new double[design.Dimension];
             for (var i = 0; i < modes.Length; i++)
             {
+                cancellation.CheckRow(i);
                 modes[i] = scale * NormalDistribution.Standard.Sample(rng);
             }
 
             var means = new double[reduced.ObservationCount];
             for (var i = 0; i < means.Length; i++)
             {
+                cancellation.CheckRow(i);
                 var eta = design.Multiply(i, modes)
                     + TensorPrimitives.Dot(spec.Design.RowSpan(i), reduced.Coefficients.AsReadOnlySpan())
                     + spec.OffsetAt(i);
@@ -166,10 +184,11 @@ public sealed partial class ParametricBootstrapTest
                 }
             }
 
-            var response = Simulate(spec.Response, means, scale, rng);
-            var a = Refit(reduced, response, spec.Offset, reducedRefits, index);
+            var response = Simulate(spec.Response, means, scale, rng, cancellation);
+            var a = Refit(reduced, response, spec.Offset, reducedRefits, index, cancellationToken);
             small = a.Status;
-            var b = Refit(full, response, spec.Offset, fullRefits, index);
+            cancellation.Check();
+            var b = Refit(full, response, spec.Offset, fullRefits, index, cancellationToken);
             large = b.Status;
             if (a.Value is MixedModelFit first && b.Value is MixedModelFit second)
             {
