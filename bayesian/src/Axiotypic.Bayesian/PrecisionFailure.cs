@@ -25,5 +25,20 @@ public enum PrecisionFailure
     NoVariation,
 
     /// <summary>A draw or a required calculation is outside the finite range.</summary>
-    NumericalFailure
+    NumericalFailure,
+
+    /// <summary>The runs used some of the same random streams.</summary>
+    StreamOverlap,
+
+    /// <summary>A study has no verifiable stream assignment.</summary>
+    StreamIdentityUnknown,
+
+    /// <summary>The supplied draws do not match the recorded study effect.</summary>
+    DrawMismatch,
+
+    /// <summary>The records do not support an independent comparison of this effect.</summary>
+    StudyMismatch,
+
+    /// <summary>A study has no successful estimate.</summary>
+    EstimateUnavailable,
 }

@@ -363,6 +363,23 @@ Compare the square root of the mean squared reported error with the sample stand
 With only 31 degrees of freedom for the spread and noisy tail estimates, allow a ratio from 0.5 to 2. This still
 distinguishes a single fit from the average of 32, whose error is smaller by a factor of about 5.66.
 
+The [study and change check](../StudyPrecisionCalibrationTests.cs) runs the same 32 disjoint pairs through the planned
+Wald and Bayesian methods. It keeps the release schedule and all 12 reference checks. A two-sample jackknife over chains
+estimates the error of the change. For each of the three probabilities above zero and six endpoints, the ratio of the
+root mean square of the reported errors to the spread of individual runs must be between 0.5 and 2. A failed fit or
+missing estimate prevents acceptance. Only the average over 32 repeats uses the spread divided by the square root of 32.
+
+Run the additional check from the repository root.
+
+```shell
+dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explicit only \
+  --filter-class "*StudyPrecisionCalibrationTests" --output Detailed
+```
+
+The [small product and enumerated jackknife](../StudyPrecisionTests.cs) use absolute tolerance 1e-12 for
+interpolated endpoints and standard errors. Separate tests use both languages to exchange the settings, run
+records and saved draws in new processes and reproduce the reported values bit for bit.
+
 ## Chain diagnostics from R
 
 `chain_diagnostics.R` writes `chain_diagnostics.json`, which [`RankDiagnosticsTests`](../RankDiagnosticsTests.cs) and
