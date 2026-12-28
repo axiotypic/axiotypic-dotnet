@@ -1,0 +1,48 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Modeling.Tables;
+
+/// <summary>The last axis has stride one. Validate the full product before reserving any per-cell buffers.</summary>
+internal sealed class TableLayout
+{
+    internal TableLayout(TableAxis[] axes, int maxCells)
+    {
+        ArgumentNullException.ThrowIfNull(axes);
+        ArgumentOutOfRangeException.ThrowIfZero(axes.Length, nameof(axes));
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        long cells = 1;
+        foreach (var axis in axes)
+        {
+            if (axis is null || !names.Add(axis.Name))
+                throw new ArgumentException("Axes must be present and have distinct names.", nameof(axes));
+            cells = checked(cells * axis.LevelCount);
+        }
+
+        CheckSize(cells, maxCells);
+        Size = (int)cells;
+        Axes = Array.AsReadOnly((TableAxis[])axes.Clone());
+        Strides = new int[axes.Length];
+        var stride = 1;
+        for (var i = axes.Length - 1; i >= 0; i--)
+        {
+            Strides[i] = stride;
+            stride = checked(stride * axes[i].LevelCount);
+        }
+    }
+
+    internal IReadOnlyList<TableAxis> Axes { get; }
+    internal int[] Strides { get; }
+    internal int Size { get; }
+
+    internal static void CheckSize(long cells, int maxCells)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCells);
+        var limit = Math.Min(maxCells, Array.MaxLength);
+        if (cells > limit)
+            throw new ArgumentOutOfRangeException(nameof(maxCells), maxCells,
+                $"The full layout needs {cells} cells. The dense limit is {limit}.");
+    }
+
+    internal int Level(int cell, int axis) => cell / Strides[axis] % Axes[axis].LevelCount;
+}
