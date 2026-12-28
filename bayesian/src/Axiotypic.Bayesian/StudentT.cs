@@ -86,8 +86,9 @@ internal static class StudentTKernels
         var degrees = node.Right!.Left!.Length;
         var locations = node.Right.Right!.Left!.Length;
         var scales = degrees + locations;
-        var peak = 0.0;
-        var peakSlope = 0.0;
+        // The first valid row sets the terms that common degrees of freedom share.
+        var peak = double.NaN;
+        var peakSlope = double.NaN;
         // Constant degrees of freedom have a slot for a derivative too, but nothing reads it.
         var degreesVary = !derivatives.IsEmpty && node.Right.Left.Operation != Operation.Constant;
         for (var i = 0; i < x.Length; i++)
@@ -145,7 +146,7 @@ internal static class StudentTKernels
 
             if (upstream.IsEmpty)
             {
-                if (i == 0 || degrees != 1)
+                if (double.IsNaN(peak) || degrees != 1)
                 {
                     // At the smallest ν, halving ν or forming its reciprocal can leave the range of a double.
                     peak = v < 1e-300 ? (0.5 * Math.Log(v)) - Math.Log(2) : Math.Log(new StudentTFunction(v).Peak);
@@ -173,7 +174,7 @@ internal static class StudentTKernels
 
             if (degreesVary)
             {
-                if (i == 0 || degrees != 1)
+                if (double.IsNaN(peakSlope) || degrees != 1)
                 {
                     // The derivative of log(peak) is (ψ((ν+1)/2) - ψ(ν/2) - 1/ν) / 2.
                     // Keep both small differences when ν is large.

@@ -558,4 +558,20 @@ public sealed class ObservedDistributionTests
             }
         }
     }
+
+    // A density can calculate a term once for all rows that share it. An invalid row must not take its place.
+    [Theory]
+    [InlineData("StudentT", -1.5386881313, -1.8255379881)]
+    [InlineData("Gamma", -1.2846828705, -0.5518149192)]
+    public void AnInvalidFirstRowLeavesTheOtherRowsUnchanged(string name, double second, double third)
+    {
+        // The expected values are ln(3/8) - 2.5 ln(1 + 1/(4 s²)) - ln(s) and 2.5 ln(b) - ln Γ(2.5) - b, for 1 and 2.
+        var model = new Model();
+        var row = model.Parameter("shift", new Normal(0, 1e-12)) + Expr.Constant([-1.0, 1, 2]);
+        RealDistribution distribution = name == "Gamma" ? new Gamma(2.5, row) : new StudentT(4, 0, row);
+        model.Deterministic("valid", Functions.Gather(distribution.LogDensities([1, 1, 1]), [1, 2]));
+        var valid = model.SamplePrior(1, 3, TestContext.Current.CancellationToken).GetDraw(0, 0);
+        Assert.Equal(second, valid["valid", 0], 1e-9);
+        Assert.Equal(third, valid["valid", 1], 1e-9);
+    }
 }
