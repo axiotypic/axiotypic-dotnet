@@ -34,8 +34,8 @@ internal abstract class PlanInput(string name)
 
     public abstract ProfileValue ReadValue(SavedField field);
 
-    /// <summary>Makes a column of two rows from values that <see cref="FindProblem"/> accepts.</summary>
-    public abstract ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second);
+    /// <summary>Makes a column from values that <see cref="FindProblem"/> accepts.</summary>
+    public abstract ReadOnlySeries CreateColumn(params ProfileValue[] values);
 }
 
 /// <summary>A numeric predictor.</summary>
@@ -140,8 +140,8 @@ internal sealed class PlanNumber<T>(string name, SavedNumberType<T> type, Center
             ? new ProfileValue<T>(value) : throw field.Invalid("a number that the type of the input can hold exactly");
     }
 
-    public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) =>
-        ReadOnlySeries.Create([((ProfileValue<T>)first).Value, ((ProfileValue<T>)second).Value], Name);
+    public override ReadOnlySeries CreateColumn(params ProfileValue[] values) =>
+        ReadOnlySeries.Create(Array.ConvertAll(values, value => ((ProfileValue<T>)value).Value), Name);
 
     public override double ValueOf(ProfileValue value) => double.CreateChecked(((ProfileValue<T>)value).Value);
 
@@ -292,8 +292,8 @@ internal sealed class PlanCategory<T>(SavedKeyType<T> type, CategoricalInput<T> 
 
     public override ProfileValue ReadValue(SavedField field) => new ProfileValue<T>(type.ReadKey(field));
 
-    public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) =>
-        ReadOnlySeries.Create([((ProfileValue<T>)first).Value, ((ProfileValue<T>)second).Value], Name);
+    public override ReadOnlySeries CreateColumn(params ProfileValue[] values) =>
+        ReadOnlySeries.Create(Array.ConvertAll(values, value => ((ProfileValue<T>)value).Value), Name);
 
     public override int FindText(string key) =>
         typeof(T) == typeof(string) ? input.Levels.IndexOf((T)(object)key)

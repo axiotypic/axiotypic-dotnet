@@ -28,7 +28,7 @@ public sealed class SavedPlanTests
         var plan = Load(s_versionOne);
         Assert.Empty(plan.Methods);
 
-        // A plan is always saved in the newest version.
+        // A plan without a population is saved in version two.
         var expected = s_current[..s_current.IndexOf("  \"methods\": [", StringComparison.Ordinal)] + "  \"methods\": []\n}\n";
         Assert.Equal(expected, Text(plan));
         AssertInvalid("UnknownField", s_current.Replace("\"version\": 2", "\"version\": 1", StringComparison.Ordinal));
@@ -272,7 +272,8 @@ public sealed class SavedPlanTests
 
     [Theory]
     [InlineData("UnknownFormat", "axiotypic.analysis-plan", "axiotypic.design-schema")]
-    [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 3")]
+    [InlineData("MissingField", "\"version\": 2", "\"version\": 3")]
+    [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 4")]
     [InlineData("UnknownVersion", "\"version\": 2", "\"version\": 0")]
     [InlineData("UnknownField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"seed\": 1")]
     [InlineData("RepeatedField", "\"id\": \"task-success-v1\"", "\"id\": \"p\", \"id\": \"p\"")]
@@ -508,7 +509,7 @@ public sealed class SavedPlanTests
 
         public override ProfileValue ReadValue(SavedField field) => throw new NotSupportedException();
 
-        public override ReadOnlySeries CreateColumn(ProfileValue first, ProfileValue second) => throw new NotSupportedException();
+        public override ReadOnlySeries CreateColumn(params ProfileValue[] values) => throw new NotSupportedException();
     }
 
     // Gives one byte for each read, and cannot seek.
