@@ -12,7 +12,8 @@ namespace Axiotypic.Plot;
 internal sealed class Categories<T>
     where T : notnull
 {
-    private readonly Dictionary<T, int> _seen = [];
+    // Anyone who supplies the data chooses the keys, and it is easy to choose numbers with the same default hash.
+    private readonly Dictionary<T, int> _seen = new(SeededEqualityComparer<T>.Instance);
     private readonly Column<T> _column;
 
     public Categories(Column<T> column)
