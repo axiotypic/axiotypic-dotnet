@@ -81,6 +81,10 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         {
             GroupBars();
         }
+        else if (panel.BarLayout == BarLayout.Stacked && faults.Count == 0)
+        {
+            StackBars();
+        }
     }
 
     public PreparedPanel Finish() => new(key, _x.Finish(), _y.Finish(), _layers);

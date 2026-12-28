@@ -106,7 +106,7 @@ module Mark =
         missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Layer
             when 'Key: not null and 'T: not null
 
-    /// Draws a bar from zero for each complete row. Raises ArgumentException for different lengths.
+    /// Draws a bar for each complete row. Raises ArgumentException for different lengths.
     /// A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Layer when 'T: not null and 'Y: not null
 

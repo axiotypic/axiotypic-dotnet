@@ -46,6 +46,14 @@ public sealed class PlotSampleTests
             "Morning (grouped bars, series 1 of 2), 3 bars, 0 omitted.");
 
     [Fact]
+    public Task StackedBars() =>
+        CheckBothAsync(
+            "StackedBars",
+            Gallery.stackedBars(),
+            "Change in stock",
+            "North (stacked bars), 3 segments, 0 omitted.");
+
+    [Fact]
     public Task StepLine() =>
         CheckBothAsync(
             "StepLine",

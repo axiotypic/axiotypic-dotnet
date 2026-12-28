@@ -66,6 +66,15 @@ let groupedBars () =
     |> Figure.single
     |> Figure.withTitle "Orders by shift"
 
+let stackedBars () =
+    let days = [| "Mon"; "Tue"; "Wed" |]
+    let north = Mark.bars days [| 3; -2; 4 |] |> Mark.withTitle "North"
+    let south = Mark.bars days [| 2; -4; -1 |] |> Mark.withTitle "South"
+    Panel.create [ north; south ]
+    |> Panel.withBarLayout BarLayout.Stacked
+    |> Figure.single
+    |> Figure.withTitle "Change in stock"
+
 let step () =
     Plots.step StepPosition.End [| 0; 2; 5; 6 |] [| 8; 3; 12; 7 |] |> Figure.single |> Figure.withTitle "Units in stock"
 
