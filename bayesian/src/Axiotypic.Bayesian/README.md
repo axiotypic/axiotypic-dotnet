@@ -3270,6 +3270,9 @@ using var saved = File.OpenRead("schools.axiotypic");
 var loaded = ParameterDraws.Load<Posterior>(saved);
 ```
 
+To replace a file, save to a new one and then move it over the old one. `File.Create` empties an old file before `Save`
+can [report an error][saved-errors].
+
 Use `UpdatedPosterior`, `ResampledPosterior`, `PriorDraws` or `ImportedPosterior` for the other kinds, or
 `ParameterDraws` for any of them. With the same seed, a reloaded posterior gives the same summaries, updates and
 simulated outcomes as the original, bit for bit. This holds for the same version of the library on the same platform.
