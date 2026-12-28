@@ -8,14 +8,18 @@ namespace Axiotypic.Plot;
 /// <summary>Explicit histogram intervals. Each includes its left edge. Only the last includes its right edge.</summary>
 public sealed class Bins
 {
-    private Bins(ImmutableArray<ExactNumber> limits, PreparedColumn lower, PreparedColumn upper)
+    private Bins(ImmutableArray<ExactNumber> limits, bool fromDouble, PreparedColumn lower, PreparedColumn upper)
     {
         Limits = limits;
+        FromDouble = fromDouble;
         Lower = lower;
         Upper = upper;
     }
 
     internal ImmutableArray<ExactNumber> Limits { get; }
+
+    /// <summary>Gets whether the edges are doubles. A density calculated from them is then rounded in the summary.</summary>
+    internal bool FromDouble { get; }
 
     internal PreparedColumn Lower { get; }
 
@@ -68,7 +72,7 @@ public sealed class Bins
             limits.Add(limit);
         }
 
-        return new(limits.MoveToImmutable(), new PreparedColumn<T>("lower", Column.Copy(edges[..^1])),
+        return new(limits.MoveToImmutable(), reader.IsBinaryFloat, new PreparedColumn<T>("lower", Column.Copy(edges[..^1])),
             new PreparedColumn<T>("upper", Column.Copy(edges[1..])));
     }
 }

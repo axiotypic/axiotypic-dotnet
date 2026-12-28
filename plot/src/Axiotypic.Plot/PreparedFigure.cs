@@ -41,7 +41,15 @@ public sealed class PreparedFigure
     internal GridShape Shape { get; }
 
     /// <summary>Gets the axis limits or categories and the number of prepared rows per layer, before clipping.</summary>
-    /// <remarks>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</remarks>
+    /// <remarks>
+    /// <para>Includes the layer key for an untitled layer. Counts and histograms describe the groups they draw.</para>
+    /// <para>
+    /// A limit from a <see cref="double"/> has the shortest text that reads back as the same double, such as 1.2. A limit
+    /// calculated from doubles is rounded to the nearest one first, unless that is zero, infinite or equal to the other
+    /// limit. Smaller binary floating-point types count as doubles. A limit that comes only from integers or decimals is
+    /// exact, and can be a fraction such as 4/15.
+    /// </para>
+    /// </remarks>
     public string Summary
     {
         get
@@ -122,7 +130,7 @@ public sealed class PreparedFigure
             }
 
             return scale.Domain is { } domain
-                ? $"{label} from {domain.Start} to {domain.End}."
+                ? $"{label} from {domain.Describe()}."
                 : $"{label} has no limits.";
         }
     }
