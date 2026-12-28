@@ -9,15 +9,18 @@ namespace Axiotypic.Forecasting;
 internal sealed record LocalLevelEstimate(double Gain, double LevelVariance, double MeasurementVariance,
     LocalLevelModel Model, int Evaluations)
 {
-    internal bool AtBoundary => Gain is 0 or 1;
+    internal bool AtBoundary => LevelVariance == 0 || MeasurementVariance == 0;
 }
 
 /// <summary>Estimates the two variances with an unknown starting level.</summary>
 internal sealed class LocalLevelEstimation
 {
-    private readonly record struct Candidate(double Gain, double Scale, double LogLikelihood, double Score);
+    private readonly record struct Candidate(double Gain, double Noise, double Scale, double LogLikelihood, double Score);
 
-    private readonly Dictionary<double, Candidate> _samples = [];
+    // A nonzero root may be much closer to an endpoint than one unit in the
+    // last place of the gain. Refine the distance to the nearer endpoint.
+    private static readonly ScalarSolverOptions s_options = new() { AbsoluteTolerance = 0, RelativeTolerance = 1e-14 };
+    private readonly Dictionary<(double Gain, double Noise), Candidate> _samples = [];
     private readonly double[] _values;
     private readonly int _maxEvaluations;
 
@@ -62,26 +65,33 @@ internal sealed class LocalLevelEstimation
         var exponent = Math.ILogB(Math.Max(Math.Abs(minimum), Math.Abs(maximum)));
         var search = new LocalLevelEstimation(history, exponent, maxEvaluations);
         var best = search.FindMaximum();
-        var q = Restore(best.Scale * (best.Gain * best.Gain), exponent);
-        var r = Restore(best.Scale * (1 - best.Gain), exponent);
+        var q = Restore(best.Scale, best.Gain * best.Gain, exponent);
+        var r = Restore(best.Scale, best.Noise, exponent);
+        var change = Math.ScaleB(q, -2 * exponent);
+        var noise = Math.ScaleB(r, -2 * exponent);
+        var gain = 2 * Math.Sqrt(change) / (Math.Sqrt(change) + Math.Sqrt(change + 4 * noise));
         var model = new LocalLevelForecaster(q, r, initialLevel: null, initialVariance: 0).Filter(history);
-        return new LocalLevelEstimate(best.Gain, q, r, model, search._samples.Count);
+        return new LocalLevelEstimate(gain, q, r, model, search._samples.Count);
     }
 
-    private static double Restore(double value, int exponent)
+    private static double Restore(double scale, double component, int exponent)
     {
+        // A subnormal can round to a different positive variance. Check the
+        // round trip in the units in which the likelihood was maximized.
+        var value = scale * component;
         var variance = Math.ScaleB(value, 2 * exponent);
-        if (!double.IsFinite(variance) || (value > 0 && variance == 0))
+        if (!double.IsFinite(variance) || (component > 0 && variance == 0) ||
+            Math.Abs(Math.ScaleB(variance, -2 * exponent) - value) > 1e-12 * value)
         {
-            throw new OverflowException("The estimated variance is outside the range of a double.");
+            throw new OverflowException("The estimated variance cannot be represented with sufficient precision.");
         }
 
         return variance;
     }
 
-    private Candidate Evaluate(double gain)
+    private Candidate Evaluate(double gain, double noise)
     {
-        if (_samples.TryGetValue(gain, out var cached))
+        if (_samples.TryGetValue((gain, noise), out var cached))
         {
             return cached;
         }
@@ -91,22 +101,22 @@ internal sealed class LocalLevelEstimation
             throw new InvalidOperationException("The variance search exhausted its evaluation budget.");
         }
 
-        var profile = LocalLevelProfile.Evaluate(_values, gain);
-        var sample = new Candidate(gain, profile.Scale, profile.LogLikelihood, profile.Score);
+        var profile = LocalLevelProfile.Evaluate(_values, gain, noise);
+        var sample = new Candidate(gain, noise, profile.Scale, profile.LogLikelihood, profile.Score);
         if (!double.IsFinite(sample.LogLikelihood) || !double.IsFinite(sample.Score))
         {
             throw new ArithmeticException("The variance profile or its derivative is not finite.");
         }
 
-        _samples.Add(gain, sample);
+        _samples.Add((gain, noise), sample);
         return sample;
     }
 
     private Candidate FindMaximum()
     {
         var candidates = new List<Candidate>();
-        var left = Evaluate(0);
-        var right = Evaluate(1);
+        var left = Evaluate(0, 1);
+        var right = Evaluate(1, 0);
         if (left.Score <= 0)
         {
             candidates.Add(left);
@@ -117,10 +127,27 @@ internal sealed class LocalLevelEstimation
             candidates.Add(right);
         }
 
-        // Compare modes from both scans. A score bracket is more informative
-        // than a rounded likelihood near a flat maximum or a boundary.
-        Scan(64, candidates);
-        Scan(128, candidates);
+        // Refine the union of the scans before solving each bracket once.
+        Scan(64);
+        Scan(128);
+        var samples = _samples.Values.OrderBy(x => x.Gain).ToArray();
+        // Eight local halvings give 256 subintervals near an unresolved
+        // crossing while leaving room in the evaluation budget for Brent.
+        for (var pass = 0; pass < 8; pass++)
+        {
+            samples = Refine(samples);
+        }
+
+        for (var i = 1; i < samples.Length; i++)
+        {
+            var previous = samples[i - 1];
+            var current = samples[i];
+            if (previous.Score > 0 && current.Score <= 0)
+            {
+                candidates.Add(Solve(previous, current));
+            }
+        }
+
         var best = candidates.MaxBy(x => x.LogLikelihood);
         var tolerance = 1e-13 * Math.Max(1, Math.Abs(best.LogLikelihood));
         foreach (var other in candidates)
@@ -142,25 +169,74 @@ internal sealed class LocalLevelEstimation
         return best;
     }
 
-    private void Scan(int intervals, List<Candidate> candidates)
+    private void Scan(int intervals)
     {
-        var previous = Evaluate(0);
-        for (var i = 1; i <= intervals; i++)
+        Evaluate(0.5, 0.5);
+        for (var i = 1; i < intervals / 2; i++)
         {
             var sine = double.SinPi(0.5 * i / intervals);
-            var current = Evaluate(sine * sine);
-            if (previous.Score > 0 && current.Score <= 0)
-            {
-                var root = RootFinding.Brent(x => Evaluate(x).Score, previous.Gain, current.Gain);
-                if (!root.Converged)
-                {
-                    throw new InvalidOperationException("The variance score search did not converge.");
-                }
+            var distance = sine * sine;
+            Evaluate(distance, 1 - distance);
+            Evaluate(1 - distance, distance);
+        }
+    }
 
-                candidates.Add(Evaluate(root.X));
+    // Three crossings can look like one and two can leave the same sign at
+    // both ends. Subdivide on both sides of crossings and turns in the score,
+    // including the intervals adjacent to the one-sided boundary scores.
+    private Candidate[] Refine(Candidate[] samples)
+    {
+        var refined = new List<Candidate>(samples.Length);
+        for (var i = 0; i < samples.Length - 1; i++)
+        {
+            var left = samples[i];
+            var right = samples[i + 1];
+            refined.Add(left);
+            if (NeedsRefinement(i) || NeedsRefinement(i + 1))
+            {
+                if (left.Gain >= 0.5)
+                {
+                    var noise = (left.Noise + right.Noise) / 2;
+                    refined.Add(Evaluate(1 - noise, noise));
+                }
+                else
+                {
+                    var gain = (left.Gain + right.Gain) / 2;
+                    refined.Add(Evaluate(gain, 1 - gain));
+                }
+            }
+        }
+
+        refined.Add(samples[^1]);
+        return [.. refined];
+
+        bool NeedsRefinement(int index)
+        {
+            if (index == 0 || index == samples.Length - 1)
+            {
+                return true;
             }
 
-            previous = current;
+            var before = samples[index - 1].Score;
+            var center = samples[index].Score;
+            var after = samples[index + 1].Score;
+            return Math.Sign(before) != Math.Sign(center) || Math.Sign(center) != Math.Sign(after) ||
+                (before < center) != (center < after);
         }
+    }
+
+    private Candidate Solve(Candidate left, Candidate right)
+    {
+        var useNoise = left.Gain >= 0.5;
+        Candidate Sample(double x) => useNoise ? Evaluate(1 - x, x) : Evaluate(x, 1 - x);
+        var lower = useNoise ? right.Noise : left.Gain;
+        var upper = useNoise ? left.Noise : right.Gain;
+        var root = RootFinding.Brent(x => Sample(x).Score, lower, upper, s_options);
+        if (!root.Converged)
+        {
+            throw new InvalidOperationException("The variance score search did not converge.");
+        }
+
+        return Sample(root.X);
     }
 }

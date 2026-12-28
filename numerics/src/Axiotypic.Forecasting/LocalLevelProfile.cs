@@ -9,8 +9,8 @@ namespace Axiotypic.Forecasting;
 internal sealed class LocalLevelProfile
 {
     private readonly double _noise;
-    private readonly double _total;
-    private double _varianceDerivative;
+    private readonly double _scoreFactor;
+    private double _varianceDerivativePlusOne;
     private double _levelDerivative;
     private ExactProductSum _squares;
     private ExactProductSum _logDeterminant;
@@ -20,9 +20,11 @@ internal sealed class LocalLevelProfile
     private LocalLevelProfile(double change, double noise)
     {
         _noise = noise;
-        _total = change + noise;
-        // The first diffuse reading fixes the level and leaves variance R.
-        _varianceDerivative = -_total;
+        // Move in direction (dQ, dR) = (2, -1). This keeps Q + 2R fixed,
+        // avoiding cancellation in the innovation slope near R = 0.
+        // Profiling removes scale, so divide by the change in Q/(Q + R).
+        var total = change + noise;
+        _scoreFactor = total * total / (change + 2 * noise);
     }
 
     internal int Count { get; private set; }
@@ -34,18 +36,76 @@ internal sealed class LocalLevelProfile
     internal double LogLikelihood =>
         -0.5 * ((Count + 1) * Math.Log(2 * Math.PI) + LogDeterminant + Count * (Math.Log(Scale) + 1));
 
-    // Differentiate in Q/(Q + R) at fixed Q + R. Profiling removes the common scale.
-    // Unlike the derivative in the steady-state gain, this detects the slope at Q = 0.
-    internal double Score => -0.5 * (_logDeterminantDerivative.GetSum() + _squaresDerivative.GetSum(Scale));
+    internal double Score { get; private set; }
 
-    internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain)
+    internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain) =>
+        Evaluate(history, gain, 1 - gain);
+
+    internal static LocalLevelProfile Evaluate(ReadOnlySpan<double> history, double gain, double noise)
     {
         var change = gain * gain;
-        var noise = 1 - gain;
         var profile = new LocalLevelProfile(change, noise);
         var filter = new LocalLevelForecaster(change, noise, initialLevel: null, initialVariance: 0);
         filter.Filter(history, profile);
+        profile.Score = gain == 0 ? ConstantLevelScore(history, profile.Count + 1) :
+            -0.5 * profile._scoreFactor * (profile._logDeterminantDerivative.GetSum() +
+                profile._squaresDerivative.GetSum(profile.Scale));
         return profile;
+    }
+
+    // At Q = 0 the fitted level is the mean. A change after i readings
+    // contributes the squared cumulative centered residual and i(n-i)/n
+    // to the quadratic and trace terms of the score. Keep the factor n
+    // in each residual so a stationary boundary gives exactly zero.
+    private static double ConstantLevelScore(ReadOnlySpan<double> history, int n)
+    {
+        var total = new ExactProductSum();
+        foreach (var value in history)
+        {
+            if (!double.IsNaN(value))
+            {
+                total.AddProduct(value, -1);
+            }
+        }
+
+        var prefix = new ExactProductSum();
+        var squares = new ExactProductSum();
+        var quadratic = new ExactProductSum();
+        var trace = new ExactProductSum();
+        var count = 0;
+        var previous = 0;
+        for (var row = 0; row < history.Length; row++)
+        {
+            if (double.IsNaN(history[row]))
+            {
+                continue;
+            }
+
+            var term = prefix;
+            term.Multiply(prefix);
+            term.Multiply(row - previous);
+            quadratic.Add(term);
+            term = default;
+            term.AddProduct(count, n - count);
+            term.Multiply(row - previous);
+            trace.Add(term);
+
+            var residual = total;
+            residual.AddProduct(n, history[row]);
+            prefix.Add(residual);
+            residual.Multiply(residual);
+            squares.Add(residual);
+            previous = row;
+            count++;
+        }
+
+        quadratic.Multiply(n);
+        quadratic.Multiply(n - 1);
+        trace.Multiply(squares);
+        trace.Multiply(-1);
+        quadratic.Add(trace);
+        squares.Multiply(2.0 * n);
+        return quadratic.GetSum(squares);
     }
 
     // The caller passes the prediction and innovation from the shared update,
@@ -53,8 +113,8 @@ internal sealed class LocalLevelProfile
     internal void Add(int steps, double prediction, double residual)
     {
         var innovation = prediction + _noise;
-        var slope = _varianceDerivative + steps * _total;
-        var logSlope = (slope - _total) / innovation;
+        var slope = _varianceDerivativePlusOne + 2.0 * (steps - 1);
+        var logSlope = slope / innovation;
         var standardized = residual / innovation;
         _squares.AddProduct(residual, standardized);
         _logDeterminant.AddProduct(Math.Log(innovation), 1);
@@ -63,11 +123,11 @@ internal sealed class LocalLevelProfile
         _logDeterminantDerivative.AddProduct(logSlope, 1);
         Count++;
 
-        // Only propagate sensitivities. Form both shares directly to keep small complements.
-        var stateShare = prediction / innovation;
+        // With F the innovation variance and h = R/F, K = 1 - h.
+        // P = R K starts at R after the diffuse reading, so P' + 1 starts at zero.
         var noiseShare = _noise / innovation;
-        var gainSlope = (noiseShare * slope + stateShare * _total) / innovation;
+        var gainSlope = (1 + noiseShare * slope) / innovation;
         _levelDerivative = noiseShare * _levelDerivative + gainSlope * residual;
-        _varianceDerivative = noiseShare * noiseShare * slope - stateShare * stateShare * _total;
+        _varianceDerivativePlusOne = noiseShare * (2 + noiseShare * slope);
     }
 }

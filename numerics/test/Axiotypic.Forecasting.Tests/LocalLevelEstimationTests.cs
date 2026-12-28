@@ -137,9 +137,97 @@ public sealed class LocalLevelEstimationTests
     }
 
     [Fact]
+    public void NearbyStationaryPointsCanHideTheHigherMaximum()
+    {
+        // Three roots of the difference-covariance score lie between 0.473 and 0.483.
+        double[] values = [0, -0.262463964, 0.702252512, 0.973968525, .. Enumerable.Repeat(double.NaN, 9), 0.865159204];
+        var fit = LocalLevelEstimation.Fit(values);
+        AssertVariances(fit, 0.07228919010695017, 0.16055388369378354);
+        Assert.Equal(-4.973396485849926, fit.Model.LogLikelihood, 1e-12);
+    }
+
+    [Fact]
+    public void AdjacentPeaksWithoutGapsAreAlsoResolved()
+    {
+        double[] values = [0, 0.3114914626341116, 0.6865700083912127, -0.1749766916573703, -0.3484920878610762];
+        var fit = LocalLevelEstimation.Fit(values);
+        AssertVariances(fit, 0.1024061997823964, 0.08457029143527775);
+        Assert.Equal(-3.822103943620791, fit.Model.LogLikelihood, 1e-12);
+    }
+
+    [Fact]
+    public void LongGapsCanPutTheHigherMaximumNearZero()
+    {
+        var values = new double[100003];
+        Array.Fill(values, double.NaN);
+        values[0] = 0;
+        values[50000] = 7.22526909597473;
+        values[50001] = 16.076750678432997;
+        values[50002] = 7.225322629650204;
+        values[100002] = 2.6766837746681427;
+        var fit = LocalLevelEstimation.Fit(values);
+        AssertVariances(fit, 0.0000087771461119737, 37.20863425725462);
+        Assert.Equal(-14.641882213753648, fit.Model.LogLikelihood, 1e-12);
+    }
+
+    [Fact]
+    public void SeparatedMaximaWithIndistinguishableLikelihoodsStillFail()
+    {
+        // Q/(Q+R) = 0 and 0.41119034234 both give a log likelihood of -25.73588808608.
+        double[] values = [-3, -2, 7, 4, 4.67004489744303, 7, 1, 5, -6];
+        var error = Assert.Throws<InvalidOperationException>(() => LocalLevelEstimation.Fit(values));
+        Assert.Contains("competing", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, 7)]
+    [InlineData(-3, 7)]
+    [InlineData(0, 14)]
+    public void StationaryConstantLevelIsOneMaximum(double origin, double step)
+    {
+        // In x = Q/R the derivative is -x / ((1+x)(2x²+6x+3)).
+        var fit = LocalLevelEstimation.Fit([origin, origin + step, double.NaN, origin + step]);
+        Assert.True(fit.AtBoundary);
+        Assert.Equal(0, fit.Gain);
+        Assert.Equal(0, fit.LevelVariance);
+        Assert.Equal(step * step / 3, fit.MeasurementVariance, 1e-12);
+    }
+
+    [Theory]
+    [InlineData(-14)]
+    [InlineData(-30)]
+    public void PositiveMeasurementVarianceSurvivesNearUnitGain(int exponent)
+    {
+        var first = Math.ScaleB(1, 30);
+        var last = Math.ScaleB(1, exponent);
+        // The squared orthogonal contrasts are (first ± last)²/2.
+        var r = first * last;
+        var q = (first * first + last * last) / 2 - 2 * r;
+        var fit = LocalLevelEstimation.Fit([first, 0, last]);
+        Assert.False(fit.AtBoundary);
+        AssertVariances(fit, q, r);
+        Assert.Equal(-0.5 * (3 * Math.Log(2 * Math.PI) + Math.Log(q + r) + Math.Log(q + 3 * r) + 2),
+            fit.Model.LogLikelihood, 1e-12);
+    }
+
+    [Fact]
+    public void RoundedSubnormalVariancesCannotChangeTheFittedModel()
+    {
+        // Q = 6.5 times the smallest subnormal cannot be stored, even though R can.
+        var unit = Math.ScaleB(1, -537);
+        Assert.Throws<OverflowException>(() => LocalLevelEstimation.Fit([0, 6 * unit, 5 * unit]));
+    }
+
+    [Fact]
     public void UnrepresentableVarianceIsDistinctFromAnExactZero()
     {
         Assert.Throws<OverflowException>(() => LocalLevelEstimation.Fit([0, double.Epsilon, 0]));
         Assert.Throws<OverflowException>(() => LocalLevelEstimation.Fit([0, double.MaxValue, 0]));
+    }
+
+    private static void AssertVariances(LocalLevelEstimate fit, double q, double r)
+    {
+        Assert.Equal(q, fit.LevelVariance, 1e-8 + 1e-7 * q);
+        Assert.Equal(r, fit.MeasurementVariance, 1e-8 + 1e-7 * r);
     }
 }

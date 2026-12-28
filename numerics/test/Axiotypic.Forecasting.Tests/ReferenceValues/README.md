@@ -76,6 +76,30 @@ For the competing maxima test use `[-3, -2, 7, 4, 6, 7, 1, 5, -6]`. Solve the sa
 (11, 11). Compare the result with `filter` at the sample variance and zero level variance. The interior maximum
 improves the log likelihood by 0.11612248485034.
 
+### Check closely spaced maxima and zero variances
+
+For the five-reading cases in `LocalLevelEstimationTests`, repeat the 55-digit calculation on differences.
+Use the gaps between observed rows for the diagonal and solve for the ratio `a²/(1 − a)` by bisecting in gain
+`a`. The following brackets isolate the stationary points used in the tests.
+
+| Gaps | Gain bracket | Log likelihood |
+| --- | --- | ---: |
+| 1, 1, 1, 10 | 0.47 to 0.475 | −4.973396489025482 |
+| 1, 1, 1, 10 | 0.475 to 0.48 | −4.973396489375377 |
+| 1, 1, 1, 10 | 0.48 to 0.485 | −4.973396485849926 |
+| 1, 1, 1, 1 | 0.648 to 0.66 | −3.822103943620791 |
+| 50000, 1, 1, 50000 | 0.00048 to 0.00050 | −14.641882213753648 |
+
+For a separate tie check, change the fifth reading of the nine-reading example from 6 to 4.67004489744303.
+Diagonalizing the difference covariance gives a log likelihood of −25.73588808608 at both zero change
+variance and a variance share of 0.41119034234.
+
+For three consecutive readings with differences `u` and `v`, the squared orthogonal contrasts are
+`(u + v)²/2` and `(u − v)²/2`. At an interior maximum these equal `Q + R` and `Q + 3R` respectively.
+Use `R = −uv` to check a small positive variance even when the fitted gain rounds to one. Changing units
+by a factor of 2⁻⁵³⁷ gives a further check. The pair (3, 5) scales exactly to subnormal variances, while
+the change variance in (6.5, 6) lies halfway between two representable values.
+
 ## Simulations
 
 `simulations.json` holds reference values for the .NET simulations. The tests allow four standard errors plus 0.001
