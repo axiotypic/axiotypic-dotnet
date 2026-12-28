@@ -10,112 +10,117 @@ using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using static Axiotypic.Bayesian.Functions;
 
-// Four examples of kinds of model that Statistical Rethinking teaches. The data are simulated or invented.
+// Models from Statistical Rethinking, second edition, by Richard McElreath. The names, such as m6.1, are the book's.
+// Adapted from the Julia version by Max Lapan, under the MIT license. See THIRD-PARTY-NOTICES.txt.
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-Heating();
-Couriers();
-Trays();
-Helpline();
+Legs();
+Admissions();
+Ponds();
+Monks();
 
-// Predict the heat that a building uses from two thermometers on the same wall.
-static void Heating()
+// m6.1: predict height from two legs that are almost the same length.
+static void Legs()
 {
-    var rng = new Philox(1);
-    double[] outside = Draw(80, new NormalDistribution(5, 4), rng);
-    double[] north = Add(outside, Draw(80, new NormalDistribution(0, 0.1), rng));
-    double[] south = Add(outside, Draw(80, new NormalDistribution(0, 0.1), rng));
-    double[] heat = Add([.. outside.Select(degrees => 60 - (2 * degrees))], Draw(80, new NormalDistribution(0, 3), rng));
+    var rng = new Philox(61);
+    double[] height = [.. Repeat(100, () => new NormalDistribution(10, 2).Sample(rng))];
+    double[] leg = [.. height.Select(h => h * (0.4 + (0.1 * rng.NextDouble())))];
+    double[] left = [.. leg.Select(length => length + new NormalDistribution(0, 0.02).Sample(rng))];
+    double[] right = [.. leg.Select(length => length + new NormalDistribution(0, 0.02).Sample(rng))];
 
     var model = new Model();
-    var level = model.Parameter("level", new Normal(50, 25));
-    var perNorth = model.Parameter("north", new Normal(0, 5));
-    var perSouth = model.Parameter("south", new Normal(0, 5));
-    var noise = model.Parameter("noise", new Exponential(0.2));
-    var mean = level + (perNorth * Expr.Constant(north)) + (perSouth * Expr.Constant(south));
-    model.Observe("heat", new Normal(mean, noise), heat);
-    model.Deterministic("north + south", perNorth + perSouth);
-    Print("Heating", model.Sample(new NutsOptions(11)));
+    var a = model.Parameter("a", new Normal(10, 100));
+    var bl = model.Parameter("bl", new Normal(2, 10));
+    var br = model.Parameter("br", new Normal(2, 10));
+    var sigma = model.Parameter("sigma", new Exponential(1));
+    var mu = a + (bl * Expr.Constant(left)) + (br * Expr.Constant(right));
+    model.Observe("height", new Normal(mu, sigma), height);
+    model.Deterministic("bl + br", bl + br);
+
+    // The two slopes trade off along a narrow ridge. The default limit of 10 cuts some of the long trajectories short.
+    Precis("m6.1", model.Sample(new NutsOptions(61) { MaxDepth = 12 }));
 }
 
-// Compare two couriers, first over all their parcels and then within each kind of route.
-static void Couriers()
+// m11.7 and m11.8: compare admission by gender, first overall and then within departments. The counts are invented.
+static void Admissions()
 {
-    string[] couriers = ["Red", "Blue", "Red", "Blue", "Red", "Blue"];
-    string[] routes = ["city", "city", "town", "town", "island", "island"];
-    var onTime = Response.Binomial([240, 64, 90, 88, 18, 80], [400, 100, 200, 200, 100, 400]);
-    var courier = GroupIndex.Create(Series.Create(couriers, name: "courier"), levels: ["Red", "Blue"]);
-    var route = GroupIndex.Create(Series.Create(routes, name: "route"), levels: ["city", "town", "island"]);
+    string[] genders = ["male", "female", "male", "female", "male", "female"];
+    string[] departments = ["A", "A", "B", "B", "C", "C"];
+    var admitted = Response.Binomial([240, 64, 90, 88, 18, 80], [400, 100, 200, 200, 100, 400]);
+    var gender = GroupIndex.Create(Series.Create(genders, name: "gender"), levels: ["male", "female"]);
+    var department = GroupIndex.Create(Series.Create(departments, name: "department"), levels: ["A", "B", "C"]);
 
-    foreach (var byRoute in new[] { false, true })
+    foreach (var within in new[] { false, true })
     {
         var model = new Model();
-        var skill = model.Parameter("skill", new Normal(0, 2), Dimension.ForGroups(courier));
-        var logOdds = ByRow(courier, skill);
-        if (byRoute)
+        var a = model.Parameter("a", new Normal(0, 1.5), Dimension.ForGroups(gender));
+        var logOdds = ByRow(gender, a);
+        if (within)
         {
-            var ease = model.Parameter("ease", new Normal(0, 1), Dimension.ForGroups(route));
-            logOdds += ByRow(route, ease);
+            var delta = model.Parameter("delta", new Normal(0, 1.5), Dimension.ForGroups(department));
+            logOdds += ByRow(department, delta);
         }
 
-        model.Observe("on time", new Binomial(Logistic(logOdds)), onTime);
-        model.Deterministic("Red - Blue", Gather(skill, [0]) - Gather(skill, [1]));
-        Print(byRoute ? "Couriers by route" : "Couriers", model.Sample(new NutsOptions(12) { Draws = 4000 }));
+        model.Observe("admitted", new Binomial(Logistic(logOdds)), admitted);
+        model.Deterministic("male - female", Gather(a, [0]) - Gather(a, [1]));
+        Precis(within ? "m11.8" : "m11.7", model.Sample(new NutsOptions(118) { Draws = 4000 }));
     }
 }
 
-// Estimate the chance that a seed sprouts in each of 45 trays, and compare the estimates with the truth.
-static void Trays()
+// m13.3: estimate survival in 60 ponds, and compare the estimates with the truth.
+static void Ponds()
 {
-    var rng = new Philox(3);
-    int[] sizes = [4, 12, 40];
-    int[] seeds = [.. sizes.SelectMany(size => Enumerable.Repeat(size, 15))];
-    double[] chance = [.. Draw(45, new NormalDistribution(0.5, 0.8), rng).Select(x => 1 / (1 + Math.Exp(-x)))];
-    int[] sprouted = [.. seeds.Zip(chance, (count, p) => new BinomialDistribution(count, p).Sample(rng))];
+    var rng = new Philox(133);
+    int[] sizes = [5, 10, 25, 35];
+    int[] tadpoles = [.. sizes.SelectMany(size => Enumerable.Repeat(size, 15))];
+    double[] truth = [.. tadpoles.Select(_ => 1 / (1 + Math.Exp(-new NormalDistribution(1.5, 1.5).Sample(rng))))];
+    int[] survived = [.. tadpoles.Zip(truth, (n, p) => Repeat(n, rng.NextDouble).Count(u => u < p))];
 
     var model = new Model();
-    var typical = model.Parameter("typical", new Normal(0, 1));
-    var spread = model.Parameter("spread", new HalfNormal(1));
-    var tray = model.Parameter("tray", new Normal(typical, spread), new Dimension("tray", seeds.Length));
-    var sprouts = model.Deterministic("sprouts", Logistic(tray));
-    model.Observe("sprouted", new Binomial(sprouts), Response.Binomial(sprouted, seeds));
-    var fit = model.Sample(new NutsOptions(13));
-    Print("Trays", fit, "typical", "spread");
+    var aBar = model.Parameter("a_bar", new Normal(0, 1.5));
+    var sigma = model.Parameter("sigma", new Exponential(1));
+    var a = model.Parameter("a", new Normal(aBar, sigma), new Dimension("pond", tadpoles.Length));
+    var p = model.Deterministic("p", Logistic(a));
+    model.Observe("survived", new Binomial(p), Response.Binomial(survived, tadpoles));
+    var fit = model.Sample(new NutsOptions(133));
+    Precis("m13.3", fit, "a_bar", "sigma");
 
-    var estimates = fit["sprouts"].Summaries();
-    foreach (var size in sizes)
+    var pooled = fit["p"].Summaries();
+    foreach (var ponds in Enumerable.Range(0, tadpoles.Length).GroupBy(i => tadpoles[i]))
     {
-        int[] rows = [.. Enumerable.Range(0, seeds.Length).Where(row => seeds[row] == size)];
-        var share = rows.Average(row => Math.Abs(((double)sprouted[row] / size) - chance[row]));
-        var shared = rows.Average(row => Math.Abs(estimates[row].Mean - chance[row]));
-        Console.WriteLine($"Mean error in trays of {size}: {share:F3} from the share that sprouted, {shared:F3} from the model");
+        var raw = ponds.Average(i => Math.Abs(((double)survived[i] / tadpoles[i]) - truth[i]));
+        var partial = ponds.Average(i => Math.Abs(pooled[i].Mean - truth[i]));
+        Console.WriteLine($"Mean error in ponds of {ponds.Key}: {raw:F3} from the raw share, {partial:F3} from the model");
     }
 
     Console.WriteLine();
 }
 
-// Count calls to a helpline. On some days the line is down, and nobody can call.
-static void Helpline()
+// m12.3: count finished manuscripts. A zero comes from a day of drinking, or from a day of work that finished none.
+static void Monks()
 {
-    var rng = new Philox(4);
-    int[] calls = [.. Enumerable.Range(0, 200).Select(_ => rng.NextDouble() < 0.25 ? 0 : new PoissonDistribution(2).Sample(rng))];
+    var rng = new Philox(123);
+    int[] y = [.. Repeat(365, () => rng.NextDouble() < 0.2 ? 0 : new PoissonDistribution(1).Sample(rng))];
 
     var model = new Model();
-    var down = model.Parameter("down", new Beta(2, 6));
-    var rate = model.Parameter("rate", new Exponential(0.5));
-    double[] quiet = [.. calls.Select(count => count == 0 ? 1.0 : 0.0)];
-    var lineDown = Log(down) + Log(Expr.Constant(quiet)); // The log of zero rules out a day with calls.
-    var lineUp = Log(1 - down) + new Poisson(rate).LogProbabilities(Response.Poisson(calls));
-    model.ObserveLogLikelihoods("calls", LogAddExp(lineDown, lineUp), LikelihoodKind.Probability,
-        [.. calls.Select(count => (double)count)]);
-    model.Deterministic("quiet days", down + ((1 - down) * Exp(-rate)));
-    Print("Helpline", model.Sample(new NutsOptions(14)));
-    Console.WriteLine($"Observed share of quiet days: {quiet.Average():F3}");
+    var ap = model.Parameter("ap", new Normal(-1.5, 1));
+    var al = model.Parameter("al", new Normal(1, 0.5));
+    double[] isZero = [.. y.Select(count => count == 0 ? 1.0 : 0.0)];
+    var drank = LogLogistic(ap) + Log(Expr.Constant(isZero)); // The log of zero rules out a positive count.
+    var worked = Log1mLogistic(ap) + new Poisson(Exp(al)).LogProbabilities(Response.Poisson(y));
+    model.ObserveLogLikelihoods("y", LogAddExp(drank, worked), LikelihoodKind.Probability,
+        [.. y.Select(count => (double)count)]);
+    var drink = model.Deterministic("drink", Logistic(ap));
+    var rate = model.Deterministic("rate", Exp(al));
+    model.Deterministic("zeros", drink + ((1 - drink) * Exp(-rate)));
+    Precis("m12.3", model.Sample(new NutsOptions(123)));
+    Console.WriteLine($"Observed share of zeros: {isZero.Average():F3}");
 }
 
-static void Print(string name, Posterior fit, params string[] shown)
+// The book prints 89% intervals.
+static void Precis(string name, Posterior fit, params string[] shown)
 {
     Console.WriteLine($"{name}, {fit.Divergences} divergences");
-    Console.WriteLine((shown.Length == 0 ? fit : fit.Keep(shown)).Summary());
+    Console.WriteLine((shown.Length == 0 ? fit : fit.Keep(shown)).Summary(0.89));
     foreach (var finding in fit.CheckSampling().Findings)
     {
         Console.WriteLine($"Check: {finding}");
@@ -124,7 +129,4 @@ static void Print(string name, Posterior fit, params string[] shown)
     Console.WriteLine();
 }
 
-static double[] Draw(int count, NormalDistribution distribution, Philox rng) =>
-    [.. Enumerable.Range(0, count).Select(_ => distribution.Sample(rng))];
-
-static double[] Add(double[] x, double[] y) => [.. x.Zip(y, (a, b) => a + b)];
+static IEnumerable<T> Repeat<T>(int count, Func<T> next) => Enumerable.Range(0, count).Select(_ => next());

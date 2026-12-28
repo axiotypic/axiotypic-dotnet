@@ -39,26 +39,26 @@ differ by 0.30 per reading and 0.80 in total. Omitting the normalizing constant 
 
 [`RethinkingSampleTests`](../RethinkingSampleTests.cs) compares the [sample](../../../samples/Rethinking/README.md) with
 midpoint sums. All the data are made up. The tests repeat the simulations with the same `Philox` seeds as the programs:
-1 for the heating, 3 for the trays and 4 for the helpline. The integrals use only .NET arithmetic.
+61 for the legs, 133 for the ponds and 123 for the monks. The integrals use only .NET arithmetic.
 
-- **Heating.** Let `u` be the average of the two readings and `d` their difference. The mean heat is then
-  `level + (north + south) u + (north − south) d/2`. These three coefficients have independent normal priors with means
-  50, 0 and 0 and variances 625, 50 and 50. Given the noise standard deviation, their posterior is normal and its
-  integral has a closed form. Use 2,000 cells for the standard deviation over (1.5, 6).
-- **Couriers.** Without routes, each courier has its own integral over (−4, 4) with 4,000 cells. With routes, use 120
-  cells for the skill of Red over (−5, 5) and 100 for the gap over (−1, 1). At each pair, every route has an independent
-  integral over (−6, 6) with 800 cells.
-- **Trays.** Use 40 cells for the typical tray over (−0.5, 2.2) and 40 for the spread over (0.2, 2.4). At each pair,
-  every tray has an independent integral over (−8, 10) with 300 cells. The same integrals give the mean chance of
-  sprouting, and so the mean error for each size of tray.
-- **Helpline.** Only the number of quiet days and the total number of calls matter. Use 400 cells for the chance that
-  the line is down over (0, 0.6) and 400 for the rate over (1, 3.5).
+- **Legs.** Let `u` be the average of the two legs and `d` their difference. The mean height is then
+  `a + (bl + br) u + (bl − br) d/2`. These three coefficients have independent normal priors with means 10, 4 and 0 and
+  variances 10,000, 200 and 200. Given the noise standard deviation, their posterior is normal and its integral has a
+  closed form. Integrate over the standard deviation from 0.3 to 1.5 in steps of 0.0005.
+- **Admissions.** With gender alone, each log odds has its own integral over (−4, 4) with 4,000 cells. With departments,
+  use 120 cells for the male log odds over (−6, 6) and 100 for the gap over (−1, 1). At each pair, every department has
+  an independent integral over (−8, 8) with 800 cells.
+- **Ponds.** Use 40 cells for the mean over (0.3, 3.3) and 40 for the standard deviation over (0.4, 2.8). At each pair,
+  every pond has an independent integral over (−8, 12) with 300 cells. The same integrals give the mean probability of
+  survival, and so the mean error for each size of pond.
+- **Monks.** Only the number of zeros and the sum of the counts matter. Use 500 cells for the log odds of drinking over
+  (−8, 2) and 260 for the log rate over (−0.6, 0.7).
 
-Doubling the cells in every grid changes no mean or standard deviation that the tests check by more than 1e−8.
+Doubling the cells in every grid except that for the legs changes no moment by more than 2e−8.
 
 Allow a quarter of the posterior standard deviation for each mean and each standard deviation. That is five standard
 errors of a mean from 400 independent draws, the smallest effective sample size that passes the sampling check. Allow
-0.01 for the mean error of the model in each size of tray.
+0.01 for the mean error of the model in each size of pond.
 
 ## Workflow
 

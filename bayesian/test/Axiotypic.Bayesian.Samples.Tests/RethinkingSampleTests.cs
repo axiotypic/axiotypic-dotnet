@@ -20,29 +20,29 @@ public sealed class RethinkingSampleTests
     }
 
     [Fact]
-    public async Task TheThermometersGiveAPreciseSumOfTwoUncertainSlopes()
+    public async Task TheLegsGiveAPreciseSumOfTwoUncertainSlopes()
     {
-        var rng = new Philox(1);
-        double[] Draw(double mean, double sd) => [.. Enumerable.Range(0, 80).Select(_ => new NormalDistribution(mean, sd).Sample(rng))];
-        var outside = Draw(5, 4);
-        double[] north = [.. outside.Zip(Draw(0, 0.1), (x, y) => x + y)];
-        double[] south = [.. outside.Zip(Draw(0, 0.1), (x, y) => x + y)];
-        double[] heat = [.. outside.Zip(Draw(0, 3), (x, y) => 60 - (2 * x) + y)];
+        var rng = new Philox(61);
+        double[] height = [.. Enumerable.Range(0, 100).Select(_ => new NormalDistribution(10, 2).Sample(rng))];
+        double[] leg = [.. height.Select(h => h * (0.4 + (0.1 * rng.NextDouble())))];
+        double[] left = [.. leg.Select(length => length + new NormalDistribution(0, 0.02).Sample(rng))];
+        double[] right = [.. leg.Select(length => length + new NormalDistribution(0, 0.02).Sample(rng))];
 
-        // Use coefficients for the sum and half the difference of the readings, so that the last two are nearly uncorrelated.
-        // Their priors are independent: north + south has variance 50, and so has north - south.
+        // Use coefficients for the sum and half the difference of the legs, so that the three are nearly uncorrelated.
+        // Their priors are independent: bl + br has variance 200, and so has bl - br.
         double[][] columns =
         [
-            [.. heat.Select(_ => 1.0)],
-            [.. north.Zip(south, (n, s) => (n + s) / 2)],
-            [.. north.Zip(south, (n, s) => (n - s) / 2)],
+            [.. height.Select(_ => 1.0)],
+            [.. left.Zip(right, (l, r) => (l + r) / 2)],
+            [.. left.Zip(right, (l, r) => (l - r) / 2)],
         ];
-        double[] priorMean = [50, 0, 0];
-        double[] priorVariance = [625, 50, 50];
-        double[] residual = [.. heat.Select((h, i) => h - columns.Zip(priorMean, (c, m) => c[i] * m).Sum())];
+        double[] priorMean = [10, 4, 0];
+        double[] priorVariance = [10000, 200, 200];
+        double[] residual = [.. height.Select((h, i) => h - columns.Zip(priorMean, (c, m) => c[i] * m).Sum())];
 
-        // Given the noise, the coefficients are normal. Integrate over the noise alone.
-        var nodes = Grid(1.5, 6, 2000).Select(sigma =>
+        // Given sigma, the coefficients are normal. Integrate over sigma alone.
+        const double Step = 0.0005;
+        var nodes = Enumerable.Range(0, 3000).Select(i => (i + 0.5) * Step).Where(sigma => sigma > 0.3).Select(sigma =>
         {
             double[][] precision = [new double[3], new double[3], new double[3]];
             var score = new double[3];
@@ -56,7 +56,7 @@ public sealed class RethinkingSampleTests
             }
 
             var (shift, covariance, logDeterminant) = Solve(precision, score);
-            var log = (-0.2 * sigma) - (heat.Length * Math.Log(sigma)) - (Dot(residual, residual) / (2 * sigma * sigma))
+            var log = -sigma - (height.Length * Math.Log(sigma)) - (Dot(residual, residual) / (2 * sigma * sigma))
                 + (Dot(score, shift) / 2) - (logDeterminant / 2);
             var sum = priorMean[1] + shift[1];
             var difference = shift[2];
@@ -69,115 +69,114 @@ public sealed class RethinkingSampleTests
         });
         var moments = Average(nodes);
 
-        var section = await SectionAsync("Heating");
-        Check(section, "noise", moments[0], moments[1]);
-        Check(section, "north + south", moments[2], moments[3]);
-        Check(section, "north", moments[4], moments[5]);
+        var section = await SectionAsync("m6.1");
+        Check(section, "sigma", moments[0], moments[1]);
+        Check(section, "bl + br", moments[2], moments[3]);
+        Check(section, "bl", moments[4], moments[5]);
         Assert.True(Sd(moments[4], moments[5]) > 10 * Sd(moments[2], moments[3]));
     }
 
     [Fact]
-    public async Task TheGapBetweenCouriersDisappearsWithinRoutes()
+    public async Task TheGapInAdmissionsDisappearsWithinDepartments()
     {
-        int[] onTime = [240, 64, 90, 88, 18, 80];
-        int[] parcels = [400, 100, 200, 200, 100, 400];
+        int[] admitted = [240, 64, 90, 88, 18, 80];
+        int[] applied = [400, 100, 200, 200, 100, 400];
 
-        // Without routes, each courier has its own integral.
-        var overall = await SectionAsync("Couriers");
-        double[] Alone(int courier)
+        // With gender alone, each log odds has its own integral.
+        var overall = await SectionAsync("m11.7");
+        double[] Alone(int gender)
         {
-            var yes = onTime.Where((_, row) => row % 2 == courier).Sum();
-            var all = parcels.Where((_, row) => row % 2 == courier).Sum();
-            return Average(Grid(-4, 4, 4000).Select(skill =>
-                (LogBinomial(yes, all, skill) + LogNormal(skill, 0, 2), new[] { skill, skill * skill })));
+            var yes = admitted.Where((_, row) => row % 2 == gender).Sum();
+            var all = applied.Where((_, row) => row % 2 == gender).Sum();
+            return Average(Grid(-4, 4, 4000).Select(a => (LogBinomial(yes, all, a) + LogNormal(a, 0, 1.5), new[] { a, a * a })));
         }
 
-        var (red, blue) = (Alone(0), Alone(1));
-        Check(overall, "skill[Red]", red[0], red[1]);
-        Check(overall, "skill[Blue]", blue[0], blue[1]);
-        CheckEstimate(overall, "Red - Blue", red[0] - blue[0],
-            Math.Sqrt(Math.Pow(Sd(red[0], red[1]), 2) + Math.Pow(Sd(blue[0], blue[1]), 2)));
+        var (male, female) = (Alone(0), Alone(1));
+        Check(overall, "a[male]", male[0], male[1]);
+        Check(overall, "a[female]", female[0], female[1]);
+        CheckEstimate(overall, "male - female", male[0] - female[0],
+            Math.Sqrt(Math.Pow(Sd(male[0], male[1]), 2) + Math.Pow(Sd(female[0], female[1]), 2)));
 
-        // Given the skill of both couriers, the routes are independent.
-        double[] effects = [.. Grid(-6, 6, 800)];
+        // Given both genders, the departments are independent. Shift each integral by the male log odds.
+        double[] effects = [.. Grid(-8, 8, 800)];
         var within = Average(
-            from skill in Grid(-5, 5, 120)
+            from a in Grid(-6, 6, 120)
             from gap in Grid(-1, 1, 100)
-            let log = LogNormal(skill, 0, 2) + LogNormal(skill - gap, 0, 2) + Enumerable.Range(0, 3).Sum(route =>
-                LogSum(effects.Select(ease => LogNormal(ease, 0, 1)
-                    + LogBinomial(onTime[2 * route], parcels[2 * route], skill + ease)
-                    + LogBinomial(onTime[(2 * route) + 1], parcels[(2 * route) + 1], skill - gap + ease))))
-            select (log, new[] { gap, gap * gap, skill, skill * skill }));
-        var section = await SectionAsync("Couriers by route");
-        Check(section, "Red - Blue", within[0], within[1]);
-        Check(section, "skill[Red]", within[2], within[3]);
-        Assert.True(red[0] - blue[0] > 0.5);
+            let log = LogNormal(a, 0, 1.5) + LogNormal(a - gap, 0, 1.5) + Enumerable.Range(0, 3).Sum(d =>
+                LogSum(effects.Select(delta => LogNormal(delta, 0, 1.5)
+                    + LogBinomial(admitted[2 * d], applied[2 * d], a + delta)
+                    + LogBinomial(admitted[(2 * d) + 1], applied[(2 * d) + 1], a - gap + delta))))
+            select (log, new[] { gap, gap * gap, a, a * a }));
+        var section = await SectionAsync("m11.8");
+        Check(section, "male - female", within[0], within[1]);
+        Check(section, "a[male]", within[2], within[3]);
+        Assert.True(male[0] - female[0] > 0.5);
         Assert.InRange(within[0], -0.2, 0.2);
     }
 
     [Fact]
-    public async Task SharingInformationReducesTheErrorInSmallTrays()
+    public async Task PartialPoolingReducesTheErrorInSmallPonds()
     {
-        var rng = new Philox(3);
-        int[] sizes = [4, 12, 40];
-        int[] seeds = [.. sizes.SelectMany(size => Enumerable.Repeat(size, 15))];
-        double[] chance = [.. seeds.Select(_ => Logistic(new NormalDistribution(0.5, 0.8).Sample(rng)))];
-        int[] sprouted = [.. seeds.Zip(chance, (count, p) => new BinomialDistribution(count, p).Sample(rng))];
+        var rng = new Philox(133);
+        int[] sizes = [5, 10, 25, 35];
+        int[] tadpoles = [.. sizes.SelectMany(size => Enumerable.Repeat(size, 15))];
+        double[] truth = [.. tadpoles.Select(_ => Logistic(new NormalDistribution(1.5, 1.5).Sample(rng)))];
+        int[] survived = [.. tadpoles.Zip(truth, (n, p) => Enumerable.Range(0, n).Select(_ => rng.NextDouble()).Count(u => u < p))];
 
-        // Given the typical tray and the spread, the trays are independent. Trays with equal counts share an integral.
-        var kinds = seeds.Zip(sprouted).Distinct().ToArray();
-        double[] logOdds = [.. Grid(-8, 10, 300)];
+        // Given the mean and the standard deviation, the ponds are independent. Ponds with equal counts share an integral.
+        var kinds = tadpoles.Zip(survived).Distinct().ToArray();
+        double[] logOdds = [.. Grid(-8, 12, 300)];
         var nodes =
-            from typical in Grid(-0.5, 2.2, 40)
-            from spread in Grid(0.2, 2.4, 40)
+            from mean in Grid(0.3, 3.3, 40)
+            from sd in Grid(0.4, 2.8, 40)
             let parts = kinds.ToDictionary(kind => kind, kind =>
             {
-                double[] terms = [.. logOdds.Select(x =>
-                    LogBinomial(kind.Second, kind.First, x) + LogNormal(x, typical, spread) - Math.Log(spread))];
+                double[] terms = [.. logOdds.Select(a => LogBinomial(kind.Second, kind.First, a) + LogNormal(a, mean, sd) - Math.Log(sd))];
                 var total = LogSum(terms);
                 return (total, p: terms.Select((term, i) => Math.Exp(term - total) * Logistic(logOdds[i])).Sum());
             })
-            let trays = seeds.Zip(sprouted, (n, s) => parts[(n, s)]).ToArray()
-            select (LogNormal(typical, 0, 1) + LogNormal(spread, 0, 1) + trays.Sum(tray => tray.total),
-                (double[])[typical, typical * typical, spread, spread * spread, .. trays.Select(tray => tray.p)]);
+            let ponds = tadpoles.Zip(survived, (n, s) => parts[(n, s)]).ToArray()
+            select (LogNormal(mean, 0, 1.5) - sd + ponds.Sum(pond => pond.total),
+                (double[])[mean, mean * mean, sd, sd * sd, .. ponds.Select(pond => pond.p)]);
         var moments = Average(nodes);
 
-        var section = await SectionAsync("Trays");
-        Check(section, "typical", moments[0], moments[1]);
-        Check(section, "spread", moments[2], moments[3]);
+        var section = await SectionAsync("m13.3");
+        Check(section, "a_bar", moments[0], moments[1]);
+        Check(section, "sigma", moments[2], moments[3]);
         foreach (var size in sizes)
         {
-            int[] rows = [.. Enumerable.Range(0, seeds.Length).Where(row => seeds[row] == size)];
-            var share = rows.Average(row => Math.Abs(((double)sprouted[row] / size) - chance[row]));
-            var shared = rows.Average(row => Math.Abs(moments[4 + row] - chance[row]));
-            var words = section.Single(line => line.StartsWith($"Mean error in trays of {size}:", StringComparison.Ordinal)).Split(' ');
-            Assert.Equal(share, SampleEstimate.Number(words[6]), 0.0006);
-            Assert.Equal(shared, SampleEstimate.Number(words[12]), 0.01);
-            Assert.True(size > 4 || share - shared > 0.03);
+            int[] ponds = [.. Enumerable.Range(0, tadpoles.Length).Where(i => tadpoles[i] == size)];
+            var raw = ponds.Average(i => Math.Abs(((double)survived[i] / size) - truth[i]));
+            var partial = ponds.Average(i => Math.Abs(moments[4 + i] - truth[i]));
+            var words = section.Single(line => line.StartsWith($"Mean error in ponds of {size}:", StringComparison.Ordinal)).Split(' ');
+            Assert.Equal(raw, SampleEstimate.Number(words[6]), 0.0006);
+            Assert.Equal(partial, SampleEstimate.Number(words[11]), 0.01);
+            Assert.True(size > 5 || raw - partial > 0.03);
         }
     }
 
     [Fact]
-    public async Task TheHelplineModelSeparatesTheTwoKindsOfQuietDay()
+    public async Task TheMonksModelSeparatesTheTwoKindsOfZero()
     {
-        var rng = new Philox(4);
-        int[] calls = [.. Enumerable.Range(0, 200).Select(_ => rng.NextDouble() < 0.25 ? 0 : new PoissonDistribution(2).Sample(rng))];
-        var quiet = calls.Count(count => count == 0);
-        var total = calls.Sum();
+        var rng = new Philox(123);
+        int[] y = [.. Enumerable.Range(0, 365).Select(_ => rng.NextDouble() < 0.2 ? 0 : new PoissonDistribution(1).Sample(rng))];
+        var zeros = y.Count(count => count == 0);
+        var total = y.Sum();
         var moments = Average(
-            from down in Grid(0, 0.6, 400)
-            from rate in Grid(1, 3.5, 400)
-            let share = down + ((1 - down) * Math.Exp(-rate))
-            let log = Math.Log(down) + (5 * Math.Log(1 - down)) - (0.5 * rate) + (quiet * Math.Log(share))
-                + ((calls.Length - quiet) * (Math.Log(1 - down) - rate)) + (total * Math.Log(rate))
-            select (log, new[] { down, down * down, rate, rate * rate, share, share * share }));
+            from ap in Grid(-8, 2, 500)
+            from al in Grid(-0.6, 0.7, 260)
+            let drink = Logistic(ap)
+            let rate = Math.Exp(al)
+            let share = drink + ((1 - drink) * Math.Exp(-rate))
+            let log = LogNormal(ap, -1.5, 1) + LogNormal(al, 1, 0.5) + (zeros * Math.Log(share))
+                + ((y.Length - zeros) * (Math.Log(1 - drink) - rate)) + (total * al)
+            select (log, new[] { drink, drink * drink, rate, rate * rate, share, share * share }));
 
-        var section = await SectionAsync("Helpline");
-        Check(section, "down", moments[0], moments[1]);
+        var section = await SectionAsync("m12.3");
+        Check(section, "drink", moments[0], moments[1]);
         Check(section, "rate", moments[2], moments[3]);
-        Check(section, "quiet days", moments[4], moments[5]);
-        var observed = ((double)quiet / calls.Length).ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
-        Assert.Contains($"Observed share of quiet days: {observed}", section);
+        Check(section, "zeros", moments[4], moments[5]);
+        Assert.Contains($"Observed share of zeros: {((double)zeros / y.Length).ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}", section);
     }
 
     private static async Task<string[]> SectionAsync(string model)

@@ -78,8 +78,8 @@ Run the [Globe sample in C# or F#](https://github.com/axiotypic/axiotypic-dotnet
 See the [F# version with predictions][fsharp-globe], [how to read the table](#read-a-summary-table) and the
 [checks against exact results][globe-tests].
 
-[Write the kinds of model in *Statistical Rethinking*](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md)
-pairs the book's R notation with C# and F#, and fits four more examples.
+[Translate models from *Statistical Rethinking*](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/Rethinking/README.md)
+pairs the book's R notation with C# and F#, and fits four more kinds of model.
 
 ## Start with a complete program
 
