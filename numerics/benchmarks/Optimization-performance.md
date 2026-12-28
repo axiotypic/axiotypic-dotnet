@@ -61,7 +61,7 @@ computes the residuals and their analytic derivatives together. The other suppli
 | Central differences | 512 | 5 | 42 | 169.782 µs | 4.0140 µs | 65.39 KiB |
 
 For three parameters, central differences added six residual calls at each of six
-linearizations. Both fits use the same dense QR factorization at each linearization.
+linearizations. Both fits used dense QR to compute each of the five steps.
 At 512 observations, supplying the Jacobian reduced mean time per fit by about 50%.
 
 ## Bounded scalar minimization

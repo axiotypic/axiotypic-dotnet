@@ -6,7 +6,8 @@ namespace Axiotypic.Numerics.Optimization;
 /// <summary>Position tolerances and work limits for a scalar minimization or root search.</summary>
 /// <remarks>
 /// Tolerances apply to the independent variable, in units of <c>AbsoluteTolerance +
-/// RelativeTolerance * abs(x)</c>. At least one tolerance must be positive.
+/// RelativeTolerance * abs(x)</c>. Both must be finite and non-negative, with at least one positive.
+/// The iteration and evaluation limits must both be positive.
 /// </remarks>
 public sealed record ScalarSolverOptions
 {

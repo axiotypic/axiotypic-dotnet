@@ -162,6 +162,17 @@ public sealed class RootFindingTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void Bisection_PreservesTheMidpointOfNearlyOppositeEndpoints(bool brent)
+    {
+        // The width rounds to 2. The exact midpoint is half the spacing above 1.
+        var midpoint = Math.ScaleB(1, -53);
+        var result = Solve(brent, x => x - midpoint, -1, Math.BitIncrement(1), new() { MaxIterations = 1 });
+        Assert.Equal(new(midpoint, 0, midpoint, midpoint, 1, 3, SolverStatus.Converged), result);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void MagnitudeExtremes_PreserveTheBracketAndAvoidFalseConvergence(bool brent)
     {
         // The full width and initial relative tolerance both overflow. A relative tolerance

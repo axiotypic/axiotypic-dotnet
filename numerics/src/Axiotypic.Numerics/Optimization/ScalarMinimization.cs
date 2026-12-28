@@ -12,8 +12,9 @@ public static class ScalarMinimization
     /// <param name="upperBound">The finite upper bound, strictly greater than the lower bound.</param>
     /// <param name="options">Position tolerances and work limits, or <see langword="null"/> for defaults.</param>
     /// <remarks>
-    /// Multiple local minima can prevent the search from finding a global minimum.
-    /// Both endpoints are sampled before the first iteration. Each iteration makes one call.
+    /// Multiple local minima or ties on a flat region away from the minimum can cause the search
+    /// to discard the global minimum. Initialization samples the endpoints in order, subject to
+    /// the evaluation limit. Each iteration makes one call.
     /// The search stops when each side of the best point is within the requested position tolerance
     /// <c>AbsoluteTolerance + RelativeTolerance * abs(X)</c> or contains no other representable interior
     /// point. Function roundoff can limit the accuracy of the minimum's location even when the final

@@ -24,7 +24,7 @@ public sealed class StochasticOptimizer
     internal double Epsilon { get; }
     internal bool IsAdam => Epsilon > 0;
 
-    /// <summary>Copies finite initial parameters and starts with zero optimizer history.</summary>
+    /// <summary>Starts with copies of the finite parameters and block layout and zero optimizer history.</summary>
     /// <typeparam name="T">Single or double precision. Moment calculations use double precision.</typeparam>
     /// <param name="initial">Nonempty vector. Give each shared parameter just one slot.</param>
     /// <param name="blocks">A partition of the vector with at least one trainable block.
@@ -44,6 +44,12 @@ public sealed class StochasticOptimizer
         if (initial.IsEmpty)
         {
             throw new ArgumentException("Supply at least one parameter.", nameof(initial));
+        }
+
+        // Every block must contain a parameter. Reject oversized layouts before copying them.
+        if (blocks.Length > initial.Length)
+        {
+            throw new ArgumentException("There are more blocks than parameters.", nameof(blocks));
         }
 
         foreach (var value in initial)
