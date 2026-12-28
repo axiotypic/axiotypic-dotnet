@@ -17,7 +17,7 @@ public sealed class BinomialResponse : Response
         _trials = new int[Count];
         Array.Fill(_trials, trials);
         _missingTrials = new bool[Count];
-        Validate();
+        Validate(nameof(successes));
     }
 
     internal BinomialResponse(Counts successes, Counts trials) : base(Family.Binomial, successes.Values.Length, successes.Name)
@@ -31,7 +31,7 @@ public sealed class BinomialResponse : Response
         _trials = trials.Values;
         _missingTrials = trials.Missing;
         TrialsName = trials.Name;
-        Validate();
+        Validate(nameof(successes));
     }
 
     /// <summary>Gets the trial input name, or null for a common denominator.</summary>
@@ -45,13 +45,13 @@ public sealed class BinomialResponse : Response
     /// <summary>Gets the missing-denominator mask in row order.</summary>
     public ReadOnlySpan<bool> MissingTrials => _missingTrials;
 
-    private void Validate()
+    private void Validate(string parameter)
     {
         for (var i = 0; i < Count; i++)
         {
             if (!MissingTrials[i] && Successes[i] > Trials[i])
             {
-                throw new ArgumentException($"Require 0 ≤ '{Name}' ≤ '{TrialsName ?? "trials"}' at row {i}.");
+                throw new ArgumentException($"Require 0 ≤ '{Name}' ≤ '{TrialsName ?? "trials"}' at row {i}.", parameter);
             }
         }
     }

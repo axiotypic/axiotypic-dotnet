@@ -26,7 +26,7 @@ public sealed class PoissonSeries
     public RegressionSpec On(SeriesTerms terms, Link link = Link.Log, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(terms);
-        return new FormulaPlan(terms.Terms).Bind(null, _read(), link, offset);
+        return FormulaPlan.Bind(terms, _read(), link, offset);
     }
 
     /// <summary>Binds a single predictor without an intercept.</summary>

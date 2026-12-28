@@ -70,7 +70,16 @@ public sealed class RegressionSpec
         Varying = varying ?? [];
         foreach (var block in Varying)
         {
-            block.ValidateNames(response, offset);
+            var name = block.Uses(response.Name) ? response.Name : counts?.TrialsName;
+            if (name is not null && block.Uses(name))
+            {
+                throw new ArgumentException($"Duplicate input '{name}'.", nameof(response));
+            }
+
+            if (offset is not null && block.Uses(offset.Name))
+            {
+                throw new ArgumentException($"Duplicate input '{offset.Name}'.", nameof(offset));
+            }
         }
 
         if (originalMissing is not null)
@@ -128,9 +137,8 @@ public sealed class RegressionSpec
             throw new ArgumentOutOfRangeException(nameof(covariance));
         }
 
-        var block = new VaryingBlock(groups, design, covariance);
-        block.Validate(this);
-        var blocks = CopyBlocks().Append(block).ToImmutableArray();
+        VaryingBlock.Validate(this, groups, design);
+        var blocks = CopyBlocks().Append(new VaryingBlock(groups, design, covariance)).ToImmutableArray();
         var missing = Missing.Concat(design.Missing).Distinct().ToImmutableArray();
         return new RegressionSpec(Design, Response, Link, Offset, FullColumnIndices.ToArray(), missing, blocks);
     }
@@ -296,7 +304,7 @@ public sealed class RegressionSpec
 
         Response response = Response switch
         {
-            GaussianResponse y => new GaussianResponse(y.Name, NumericInput.SelectRows(y.Values, indices)),
+            GaussianResponse y => new GaussianResponse(y.Name, NumericInput.SelectRows(y.Values, indices), nameof(indices)),
             PoissonResponse y => new PoissonResponse(SelectCounts(y.Name, y.Counts, indices)),
             BinomialResponse y when y.TrialsName is null =>
                 new BinomialResponse(SelectCounts(y.Name, y.Successes, indices), y.Trials[0]),

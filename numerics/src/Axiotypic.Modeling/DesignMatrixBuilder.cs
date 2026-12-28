@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
@@ -56,16 +57,14 @@ public sealed class DesignMatrixBuilder
     /// <summary>Uses the name and numeric values of a series.</summary>
     public DesignMatrixBuilder Continuous<T>(IReadOnlySeries<T> series,
         Center center = default, Scale scale = default) where T : struct, INumberBase<T> =>
-        Continuous(SeriesName(series), series, center, scale);
+        AddContinuous(SeriesName(series), nameof(series), series, center, scale);
 
     /// <summary>Registers a numeric series under a model name.</summary>
     public DesignMatrixBuilder Continuous<T>(string name, IReadOnlySeries<T> series,
         Center center = default, Scale scale = default) where T : struct, INumberBase<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        Validate(name, series.Length, nameof(series));
-        var snapshot = NumericInput.Copy(name, series);
-        return Add(new ContinuousInput<T>(name, snapshot, center, scale), snapshot, series);
+        return AddContinuous(name, nameof(name), series, center, scale);
     }
 
     /// <summary>Copies a categorical predictor with explicit keys in coefficient order.</summary>
@@ -79,18 +78,33 @@ public sealed class DesignMatrixBuilder
 
     /// <summary>Uses a series name and its declared levels, with optional explicit level order.</summary>
     public DesignMatrixBuilder Categorical<T>(IReadOnlySeries<T> series, Coding? coding = null, T[]? levels = null)
-        where T : notnull, IEquatable<T> => Categorical(SeriesName(series), series, coding, levels);
+        where T : notnull, IEquatable<T> => AddCategorical(SeriesName(series), nameof(series), series, coding, levels);
 
     /// <summary>Registers a categorical series under a model name, preserving its membership rules.</summary>
     public DesignMatrixBuilder Categorical<T>(string name, IReadOnlySeries<T> series,
         Coding? coding = null, T[]? levels = null) where T : notnull, IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(series);
-        Validate(name, series.Length, nameof(series));
-        var input = new CategoricalInput<T>(name, Levels(name, series, levels), coding ?? Coding.Default);
-        return Add(input, input.Snapshot(series.AsReadOnlySpan()), series);
+        return AddCategorical(name, nameof(name), series, coding, levels);
     }
 #pragma warning restore RS0026
+
+    // A series can supply the name. An error in the name is then an error in the series.
+    private DesignMatrixBuilder AddContinuous<T>(string name, string nameParameter, IReadOnlySeries<T> series, Center center,
+        Scale scale) where T : struct, INumberBase<T>
+    {
+        Validate(name, series.Length, nameof(series), nameParameter);
+        var snapshot = NumericInput.Copy(name, series);
+        return Add(new ContinuousInput<T>(name, snapshot, center, scale), snapshot, series);
+    }
+
+    private DesignMatrixBuilder AddCategorical<T>(string name, string nameParameter, IReadOnlySeries<T> series, Coding? coding,
+        T[]? levels) where T : notnull, IEquatable<T>
+    {
+        Validate(name, series.Length, nameof(series), nameParameter);
+        var input = new CategoricalInput<T>(name, Levels(name, series, levels), coding ?? Coding.Default);
+        return Add(input, input.Snapshot(series.AsReadOnlySpan(), nameof(series)), series);
+    }
 
     // The feature plan transfers ownership of a private, finite column. Its fitted scaler owns any standardization.
     internal void PreparedContinuous(string name, double[] values)
@@ -119,7 +133,7 @@ public sealed class DesignMatrixBuilder
 
         if (levels is null)
         {
-            return categories is not null ? new CategoryLookup<T>(categories, Order(categories))
+            return categories is not null ? new CategoryLookup<T>(categories, Order(categories, nameof(levels)))
                 : throw new ArgumentException($"Column '{name}' has no declared categories. Supply explicit levels.", nameof(levels));
         }
 
@@ -188,15 +202,15 @@ public sealed class DesignMatrixBuilder
         return new DesignSchema([.. _inputs], _intercept, terms);
     }
 
-    internal static string SeriesName(IReadOnlySeries series)
+    internal static string SeriesName(IReadOnlySeries series, [CallerArgumentExpression(nameof(series))] string? parameter = null)
     {
-        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(series, parameter);
         return string.IsNullOrWhiteSpace(series.Name)
-            ? throw new ArgumentException("Supply a name for an unnamed series.", nameof(series))
+            ? throw new ArgumentException("Supply a name for an unnamed series.", parameter)
             : series.Name;
     }
 
-    private static T[] Order<T>(IReadOnlyCategorySet<T> categories) where T : notnull, IEquatable<T>
+    private static T[] Order<T>(IReadOnlyCategorySet<T> categories, string parameter) where T : notnull, IEquatable<T>
     {
         if (categories.IsOrdered)
         {
@@ -217,15 +231,15 @@ public sealed class DesignMatrixBuilder
         }
         else
         {
-            throw new ArgumentException("Specify an explicit level order for these keys.", nameof(categories));
+            throw new ArgumentException("Specify an explicit level order for these keys.", parameter);
         }
 
         return keys;
     }
 
-    private void Validate(string name, int rows, string parameter)
+    private void Validate(string name, int rows, string parameter, string nameParameter = "name")
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, nameParameter);
         ArgumentOutOfRangeException.ThrowIfZero(rows, parameter);
         if (_rows.HasValue && _rows != rows)
         {
@@ -234,7 +248,7 @@ public sealed class DesignMatrixBuilder
 
         if (_inputs.Any(input => input.Name == name))
         {
-            throw new ArgumentException($"Duplicate input '{name}'.", nameof(name));
+            throw new ArgumentException($"Duplicate input '{name}'.", nameParameter);
         }
     }
 
@@ -253,21 +267,20 @@ public sealed class DesignMatrixBuilder
         return this;
     }
 
-    private int Find(string name)
+    private int Find(string name, [CallerArgumentExpression(nameof(name))] string? parameter = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name, parameter);
         var index = _inputs.FindIndex(input => input.Name == name);
-        return index >= 0 ? index : throw new ArgumentException($"Unregistered input '{name}'.", nameof(name));
+        return index >= 0 ? index : throw new ArgumentException($"Unregistered input '{name}'.", parameter);
     }
 
-    private int Find(IReadOnlySeries series)
+    private int Find(IReadOnlySeries series, [CallerArgumentExpression(nameof(series))] string? parameter = null)
     {
-        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(series, parameter);
         var index = _sources.FindIndex(source => ReferenceEquals(source, series));
         if (index < 0 || _sources.FindLastIndex(source => ReferenceEquals(source, series)) != index)
         {
-            throw new ArgumentException("The series must be registered exactly once. Use model names to disambiguate.",
-                nameof(series));
+            throw new ArgumentException("The series must be registered exactly once. Use model names to disambiguate.", parameter);
         }
 
         return index;
@@ -278,7 +291,7 @@ public sealed class DesignMatrixBuilder
         var pair = (Math.Min(left, right), Math.Max(left, right));
         if (left == right || _pairs.Contains(pair))
         {
-            throw new ArgumentException("An interaction needs two distinct inputs and can occur only once.");
+            throw new ArgumentException("An interaction needs two distinct inputs and can occur only once.", nameof(right));
         }
 
         if (_inputs[left].UsesIndicators || _inputs[right].UsesIndicators)

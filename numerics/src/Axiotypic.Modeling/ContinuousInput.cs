@@ -38,11 +38,12 @@ public sealed class ContinuousInput<T> : DesignInput where T : struct, INumberBa
     public double Divisor { get; }
 
     internal override TermKind TermKind => TermKind.Continuous;
-    internal override double ReadGroupKey(GroupIndex groups, int row) => double.CreateChecked(groups.KeyAt<T>(row));
+    internal override double ReadGroupKey(GroupIndex groups, int row, string parameter) =>
+        double.CreateChecked(groups.KeyAt<T>(row, parameter));
     internal override bool SameTransform(DesignInput other) =>
         other is ContinuousInput<T> numeric && Center == numeric.Center && Divisor == numeric.Divisor;
     internal override double[] Read(IReadOnlySeries data) =>
-        NumericInput.Copy(Name, data.RequireType<T>(Name, nameof(data)));
+        NumericInput.Copy(Name, data.RequireType<T>(Name, nameof(data)), nameof(data));
     internal override void CheckSaved() => _ = SavedNumberType.Of<T>(Name);
     internal override void Write(Utf8JsonWriter writer) => SavedNumberType.Of<T>(Name).Write(writer, this);
 

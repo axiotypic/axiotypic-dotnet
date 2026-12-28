@@ -83,6 +83,8 @@ public sealed class Contrast
     public static Contrast Difference(DesignMatrix rows, int first, int second, string? label = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        CheckRow(first, nameof(first));
+        CheckRow(second, nameof(second));
         var a = rows.RowSpan(first);
         var b = rows.RowSpan(second);
         var weights = new double[a.Length];
@@ -98,6 +100,12 @@ public sealed class Contrast
         label ??= $"Row {first} minus row {second}";
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         return new Contrast(rows.Schema, weights, [label], [(a.ToArray(), b.ToArray())]);
+
+        void CheckRow(int row, string parameter)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(row, parameter);
+            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, rows.RowCount, parameter);
+        }
     }
 
     /// <summary>Copies one finite weight per coefficient, including any intercept.</summary>
