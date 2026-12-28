@@ -7,5 +7,7 @@
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Modeling.dll"
+#r "Axiotypic.Numerics.Regression.dll"
 #r "Axiotypic.Learning.dll"
+#r "Axiotypic.Learning.Explainability.dll"
 #r "Axiotypic.Learning.Modeling.dll"

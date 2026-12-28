@@ -1,0 +1,25 @@
+#!/usr/bin/env -S dotnet --
+#:project ../../src/Axiotypic.Learning.Explainability.Plot/Axiotypic.Learning.Explainability.Plot.csproj
+#:include ../AgeAndGroup.cs
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Learning.Explainability.Plot;
+using Axiotypic.Learning.Modeling;
+using Axiotypic.Numerics.Regression;
+
+var fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.Spec, tolerance: 1e-13).GetFitOrThrow();
+var result = FormulaShap.Exact(fit, AgeAndGroup.Reference, AgeAndGroup.Queries, FormulaShapOutput.Probability);
+var plots = ShapPlot.FromFormula(result, "Training rows");
+
+// Explain the first prediction on its own, then compare the two rows on the same scale.
+var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/learning");
+Save("waterfall.svg", plots.Waterfall(0));
+Save("distribution.svg", plots.Distribution());
+
+void Save(string name, ShapChart chart)
+{
+    using var file = File.Create(Path.Combine(directory.FullName, name));
+    chart.Layout().WriteSvg(file);
+    Console.WriteLine(name);
+}
