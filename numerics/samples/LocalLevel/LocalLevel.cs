@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Forecasting;
 using Axiotypic.Numerics;
 
@@ -12,16 +12,16 @@ var readings = Series.Create([10.0, 12, 11, 13]);
 var method = Forecasters.LocalLevel(levelVariance: 0.5, measurementVariance: 1, initialLevel: 10, initialVariance: 1);
 var forecast = method.Fit(readings).Forecast(horizon: 3);
 
-for (var i = 0; i < forecast.Horizon; i++)
-{
-    Print(string.Create(CultureInfo.InvariantCulture, $"Month {i + 1}"), forecast.Periods[i]);
-}
+(string Period, ForecastValue Value)[] rows =
+[
+    .. forecast.Periods.Select((value, i) => ($"Month {i + 1}", value)),
+    ("Total", forecast.Total),
+];
 
-Print("Total", forecast.Total);
-
-static void Print(string period, ForecastValue value)
-{
-    var (low, high) = value.GetInterval(0.90);
-    Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-        $"{period,-7} {value.Point:F2}  90% prediction interval [{low:F2}, {high:F2}]"));
-}
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(rows,
+    new("Period", row => row.Period),
+    new("Forecast", row => row.Value.Point) { Format = "F2" },
+    new("Lower", row => row.Value.GetInterval(0.90).Lower) { Format = "F2" },
+    new("Upper", row => row.Value.GetInterval(0.90).Upper) { Format = "F2" });
+page.WriteLine("Lower and Upper are the limits of a 90% prediction interval.");

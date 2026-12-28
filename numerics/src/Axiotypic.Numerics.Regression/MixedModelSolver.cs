@@ -83,8 +83,8 @@ internal sealed class MixedModelSolver
 
             for (var j = 0; j < _p; j++)
             {
-                _origin[j] = TensorPrimitives.Dot(_population[j], _response);
-                TensorPrimitives.MultiplyAdd(_population[j], -_origin[j], _response, _response);
+                _origin[j] = PinnedPrimitives.Dot(_population[j], _response);
+                PinnedPrimitives.MultiplyAdd(_population[j], -_origin[j], _response, _response);
             }
         }
     }
@@ -128,9 +128,9 @@ internal sealed class MixedModelSolver
         double Objective(ReadOnlySpan<double> scaled, Span<double> derivative)
         {
             _cancellation.Start(FitTrial.Objective);
-            TensorPrimitives.Divide<double>(scaled, scales, parameters);
+            PinnedPrimitives.Divide<double>(scaled, scales, parameters);
             var value = Evaluate(parameters, derivative);
-            TensorPrimitives.Divide<double>(derivative, scales, derivative);
+            PinnedPrimitives.Divide<double>(derivative, scales, derivative);
             return value;
         }
 
@@ -202,7 +202,7 @@ internal sealed class MixedModelSolver
                 var root = PopulationRoot();
                 _cancellation.Check();
                 var covariance = PopulationCovariance(root);
-                TensorPrimitives.Multiply<double>(gradient, scales, gradient);
+                PinnedPrimitives.Multiply<double>(gradient, scales, gradient);
                 if (!ResolvesCoefficients(covariance, gradient))
                 {
                     return new NotConverged(iterations) { ProjectedGradientNorm = norm };
@@ -320,7 +320,7 @@ internal sealed class MixedModelSolver
                 }
             }
 
-            TensorPrimitives.Multiply<double>(nonsingular, units, point.AsSpan(0, units.Length));
+            PinnedPrimitives.Multiply<double>(nonsingular, units, point.AsSpan(0, units.Length));
             if (!double.IsFinite(objective(point, gradient)))
             {
                 origin.CopyTo(point, 0);
@@ -329,7 +329,7 @@ internal sealed class MixedModelSolver
         }
 
         var derivative = new double[units.Length];
-        TensorPrimitives.Multiply<double>(gradient.AsSpan(0, units.Length), units, derivative);
+        PinnedPrimitives.Multiply<double>(gradient.AsSpan(0, units.Length), units, derivative);
         foreach (var (first, order) in _design.FactorBlocks)
         {
             var slopes = MixedDesign.CovarianceDerivative(nonsingular.AsSpan(first), derivative.AsSpan(first), order);
@@ -379,8 +379,8 @@ internal sealed class MixedModelSolver
             // For a small t, the objective falls by t times the sum of squares of 2 G L. Limit the change to the length of L.
             // Accept a gain below 1e-6 too, because the result would otherwise depend on the order of the columns, but stop
             // before rounding could decide.
-            var squares = TensorPrimitives.SumOfSquares<double>(full);
-            var length = TensorPrimitives.Norm<double>(factor.AsSpan(first, order * (order + 1) / 2));
+            var squares = PinnedPrimitives.SumOfSquares<double>(full);
+            var length = PinnedPrimitives.Norm<double>(factor.AsSpan(first, order * (order + 1) / 2));
             for (var gain = Math.Min(1, Math.Sqrt(squares) * length); gain > 1e-9; gain *= 0.1)
             {
                 var moved = factor.ToArray();
@@ -397,7 +397,7 @@ internal sealed class MixedModelSolver
 
         bool Improves(double[] moved, double gain)
         {
-            TensorPrimitives.Multiply<double>(moved, units, point.AsSpan(0, units.Length));
+            PinnedPrimitives.Multiply<double>(moved, units, point.AsSpan(0, units.Length));
             return objective(point, gradient) < value - 0.1 * gain;
         }
     }
@@ -493,7 +493,7 @@ internal sealed class MixedModelSolver
 
         for (var j = 0; j < _p; j++)
         {
-            TensorPrimitives.MultiplyAdd(_population[j], rotated[j], _eta, _eta);
+            PinnedPrimitives.MultiplyAdd(_population[j], rotated[j], _eta, _eta);
         }
 
         var system = FindMode();
@@ -502,7 +502,7 @@ internal sealed class MixedModelSolver
             return double.PositiveInfinity;
         }
 
-        var loss = 0.5 * TensorPrimitives.Dot<double>(_u, _u) + system.HalfLogDeterminant;
+        var loss = 0.5 * PinnedPrimitives.Dot<double>(_u, _u) + system.HalfLogDeterminant;
         var correction = new double[_d];
         var solved = new double[_d];
         // Accumulate the row losses with compensation. Near a stationary point the
@@ -562,7 +562,7 @@ internal sealed class MixedModelSolver
 
         for (var j = 0; j < _p; j++)
         {
-            gradient[_design.ParameterCount + j] = TensorPrimitives.Dot<double>(_third, _population[j]);
+            gradient[_design.ParameterCount + j] = PinnedPrimitives.Dot<double>(_third, _population[j]);
         }
 
         return loss;
@@ -585,7 +585,7 @@ internal sealed class MixedModelSolver
 
             _cancellation.Check();
             var system = _design.Factor(_weights);
-            TensorPrimitives.Negate<double>(_u, step);
+            PinnedPrimitives.Negate<double>(_u, step);
             for (var i = 0; i < _n; i++)
             {
                 _cancellation.CheckRow(i);
@@ -595,7 +595,7 @@ internal sealed class MixedModelSolver
             _cancellation.Check();
             system.Solve(step, trial);
             _cancellation.Check();
-            var decrement = TensorPrimitives.Dot<double>(step, trial);
+            var decrement = PinnedPrimitives.Dot<double>(step, trial);
             if (decrement <= ModeToleranceSquared || AtPredictorPrecision(trial))
             {
                 // A large working weight can amplify the last rounding error in eta.
@@ -607,7 +607,7 @@ internal sealed class MixedModelSolver
                     _score[i] -= _weights[i] * _design.Multiply(i, trial);
                 }
 
-                TensorPrimitives.Add<double>(_u, trial, _u);
+                PinnedPrimitives.Add<double>(_u, trial, _u);
                 // The log determinant is first-order sensitive to the mode, even where
                 // the conditional loss is stationary. Evaluate its curvature at the
                 // corrected mode as well, keeping the accurate score correction above.
@@ -657,7 +657,7 @@ internal sealed class MixedModelSolver
     {
         // Check the two parts of the Newton decrement separately. Keep the original
         // tolerance on the spherical coordinates and allow for rounding in each eta.
-        if (TensorPrimitives.Dot(step, step) > ModeToleranceSquared)
+        if (PinnedPrimitives.Dot(step, step) > ModeToleranceSquared)
         {
             return false;
         }
@@ -679,7 +679,7 @@ internal sealed class MixedModelSolver
 
     private double ConditionalLoss(double[] u, bool update)
     {
-        var deviance = TensorPrimitives.Dot<double>(u, u);
+        var deviance = PinnedPrimitives.Dot<double>(u, u);
         for (var i = 0; i < _n; i++)
         {
             _cancellation.CheckRow(i);
@@ -703,7 +703,7 @@ internal sealed class MixedModelSolver
         }
 
         var rotated = _population.ResponseCoefficients();
-        TensorPrimitives.Add<double>(rotated, _origin, rotated);
+        PinnedPrimitives.Add<double>(rotated, _origin, rotated);
         return _population.Restore(rotated);
     }
 
@@ -719,7 +719,7 @@ internal sealed class MixedModelSolver
         }
 
         var root = _population.InverseRoot();
-        TensorPrimitives.Multiply<double>(root, Math.Sqrt(_dispersion), root);
+        PinnedPrimitives.Multiply<double>(root, Math.Sqrt(_dispersion), root);
         return root;
     }
 

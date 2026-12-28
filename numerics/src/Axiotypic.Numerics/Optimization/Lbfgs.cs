@@ -183,9 +183,9 @@ public static partial class Lbfgs
         {
             var step = Step(_next);
             var difference = Difference(_next);
-            TensorPrimitives.Subtract(trial, point, step);
-            TensorPrimitives.Subtract(trialGradient, gradient, difference);
-            var squaredNorm = TensorPrimitives.Dot<double>(difference, difference);
+            PinnedPrimitives.Subtract(trial, point, step);
+            PinnedPrimitives.Subtract(trialGradient, gradient, difference);
+            var squaredNorm = PinnedPrimitives.Dot<double>(difference, difference);
             if (!double.IsNormal(squaredNorm))
             {
                 // A common scaling of s and y leaves both the BFGS update and
@@ -195,13 +195,13 @@ public static partial class Lbfgs
                 if (magnitude > 0 && double.IsFinite(magnitude))
                 {
                     var factor = Math.ScaleB(1, Math.Min(1023, -Math.ILogB(magnitude)));
-                    TensorPrimitives.Multiply<double>(step, factor, step);
-                    TensorPrimitives.Multiply<double>(difference, factor, difference);
-                    squaredNorm = TensorPrimitives.Dot<double>(difference, difference);
+                    PinnedPrimitives.Multiply<double>(step, factor, step);
+                    PinnedPrimitives.Multiply<double>(difference, factor, difference);
+                    squaredNorm = PinnedPrimitives.Dot<double>(difference, difference);
                 }
             }
 
-            var curvature = TensorPrimitives.Dot<double>(step, difference);
+            var curvature = PinnedPrimitives.Dot<double>(step, difference);
             _scale = curvature / squaredNorm;
             if (_scale <= 0 || !double.IsFinite(_scale))
             {
@@ -221,24 +221,24 @@ public static partial class Lbfgs
             step = 1;
             if (_count > 0)
             {
-                TensorPrimitives.Negate(gradient, direction);
+                PinnedPrimitives.Negate(gradient, direction);
                 var index = _next;
                 for (var i = 0; i < _count; i++)
                 {
                     index = index == 0 ? _curvature.Length - 1 : index - 1;
-                    _alpha[index] = TensorPrimitives.Dot<double>(Step(index), direction) / _curvature[index];
-                    TensorPrimitives.MultiplyAdd<double>(Difference(index), -_alpha[index], direction, direction);
+                    _alpha[index] = PinnedPrimitives.Dot<double>(Step(index), direction) / _curvature[index];
+                    PinnedPrimitives.MultiplyAdd<double>(Difference(index), -_alpha[index], direction, direction);
                 }
 
-                TensorPrimitives.Multiply<double>(direction, _scale, direction);
+                PinnedPrimitives.Multiply<double>(direction, _scale, direction);
                 for (var i = 0; i < _count; i++)
                 {
-                    var beta = TensorPrimitives.Dot<double>(Difference(index), direction) / _curvature[index];
-                    TensorPrimitives.MultiplyAdd<double>(Step(index), _alpha[index] - beta, direction, direction);
+                    var beta = PinnedPrimitives.Dot<double>(Difference(index), direction) / _curvature[index];
+                    PinnedPrimitives.MultiplyAdd<double>(Step(index), _alpha[index] - beta, direction, direction);
                     index = (index + 1) % _curvature.Length;
                 }
 
-                var slope = TensorPrimitives.Dot<double>(gradient, direction);
+                var slope = PinnedPrimitives.Dot<double>(gradient, direction);
                 if (slope < 0 && double.IsFinite(slope))
                 {
                     return slope;
@@ -249,9 +249,9 @@ public static partial class Lbfgs
 
             // Scale every steepest descent step to its dominant coordinate. After
             // a restart, a unit step can still round back to the current point.
-            TensorPrimitives.Divide(gradient, -norm, direction);
+            PinnedPrimitives.Divide(gradient, -norm, direction);
             step = Math.Max(1, Math.Abs(point[TensorPrimitives.IndexOfMaxMagnitude(direction)]));
-            var derivative = TensorPrimitives.Dot<double>(gradient, direction);
+            var derivative = PinnedPrimitives.Dot<double>(gradient, direction);
             if (double.IsFinite(derivative))
             {
                 return derivative;
@@ -261,9 +261,9 @@ public static partial class Lbfgs
             // Divide by a power of two larger than the dimension and compensate in
             // the step length to preserve the initial trial displacement.
             var divisor = Math.ScaleB(1, Math.ILogB(_dimension) + 1);
-            TensorPrimitives.Divide(direction, divisor, direction);
+            PinnedPrimitives.Divide(direction, divisor, direction);
             step = Math.Min(double.MaxValue, step * divisor);
-            return TensorPrimitives.Dot<double>(gradient, direction);
+            return PinnedPrimitives.Dot<double>(gradient, direction);
         }
 
         private readonly Span<double> Step(int index) => _steps.Slice(index * _dimension, _dimension);

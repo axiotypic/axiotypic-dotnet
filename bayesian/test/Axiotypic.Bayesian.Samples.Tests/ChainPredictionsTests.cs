@@ -55,7 +55,7 @@ public sealed class ChainPredictionsTests
             async Task<(string Table, string Svg)> Run(string sample)
             {
                 var directory = Path.Combine(root.FullName, Path.GetExtension(sample)[1..]);
-                var result = await SampleProgram.RunSampleAsync(sample, TimeSpan.FromMinutes(2), directory);
+                var result = await SampleProgram.RunSampleAsync(sample, SampleProgram.DefaultLimit, directory);
                 result.EnsureSuccess();
                 var path = Path.Combine(directory, "ChainPredictions.svg");
                 return (result.StandardOutput, await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));

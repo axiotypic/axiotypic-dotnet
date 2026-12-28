@@ -246,7 +246,7 @@ defaults also loads with them.
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.2 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
-| Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
+| Arrays in a file | 4,096, with the manifest and the checksum | About 2,000 model variables with two arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
 
 The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
@@ -1085,6 +1085,20 @@ A file of kind `imported` has only imported variables. It has `weights` and `wei
 weights, and then `moves` is 0. The library calculates that check from the raw weights, because the original file has
 none.
 
+**Moves.** `moves` holds the settings and results of the moves after the last selection:
+
+| Field | Content |
+| --- | --- |
+| `movesPerParticle` | How often each draw moved, from 1 |
+| `stepSize` | The step size of the moves, a finite number above 0 |
+| `maxDepth` | The largest depth of a transition, from 1 to 30 |
+| `transitions` | The number of transitions, which is `movesPerParticle` times the draws of all chains |
+| `divergences`, `maximumDepthHits` | How many transitions diverged, and how many stopped at the largest depth |
+| `meanAcceptance` | The average acceptance of the transitions, from 0 to 1 |
+| `parentAcceptanceRate` | The share of accepted proposals for the fitted values, from 0 to 1. The proposal can be the same fitted draw. |
+| `distinctParents` | How many different fitted draws the result uses, from 1 to the draws of all chains |
+| `rejectedStarts`, `rejectedMass` | How many weighted draws had no finite log density to start from, from 0, and their share of the weight, from 0 to 1. The selection leaves them out. |
+
 **Tuned moves.** `moves` has the optional part `tuning` if the call chose its own step size. A file without it holds moves
 with a step size that the caller fixed.
 
@@ -1125,7 +1139,8 @@ transition ends with `divergence` exactly when its energy increase is above `max
 `divergences` and `maximumDepthHits` cannot exceed `transitions`, since each move stops for only one reason.
 `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN because
 a later parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
+`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other. It also accepts a log
+likelihood above 0 for the kind `probability`.
 
 **What the file leaves out:**
 
@@ -1224,12 +1239,18 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 | `units` | The unit of each numeric input that has one, in ordinal order of the columns when saved |
 | `sample` | Optional. `key` is the column that identifies a row. `grid` is optional and names the columns of a planned grid. |
 | `estimands` | The `kind` is `logOddsRatio`, which is the log odds of `first` minus those of `second`. Each profile gives a value to every input. |
-| `methods` | Version 2 only. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `methods` | From version 2. `kind` and its `version` say which method it is. `estimands` names the quantities that it reports. `settings` gives each setting a number, text, `true` or `false`. |
+| `population` | Version 3 only. A reference grid with its own `id`, `source`, trial `unit`, `prediction`, `allowExtrapolation` and ordered `cells`. |
 | `streams` | Only for a method that draws random numbers. The seed of a request then gives it the jobs from 0 to `count` minus 1, in run 0 of the `operation`. It is the text `"unknown"` if the plan cannot say which numbers the method draws. |
 
-- **Version 1 has no methods.** Its other fields are the same. The library writes version 2 and reads both.
-- **A plan can be incomplete.** A file with no `sample`, or with an empty `units` or `estimands`, loads. No study can be
-  bound to it. A study can be bound to a plan with no methods, but it cannot start a run.
+- **The reader accepts all three versions.** Version 1 has no methods. The writer uses version 2 for a plan without a
+  reference population. Version 3 adds one required field, `population`.
+- **The population fixes the quantity across studies.** Each cell has a `profile` in the plan's input units, a
+  nonnegative integer number of `trials` and a `group` of `fitted`, `newGroup` or `averageOverGroups`. Counts must sum
+  to a positive number. The `prediction` is `probabilityPerTrial` or `expectedSuccesses`. See the
+  [worked example](statistical-replication.md#predict-for-one-reference-population).
+- **A plan can be incomplete.** Binding requires a `sample`, units for every numeric input and at least one estimand or
+  a population. A study can be bound to a plan with no methods, but it cannot start a run.
 - **Modeling does not know the methods.** It loads a method of any `kind`, with any settings. The library that runs the
   method must check them, and refuse a kind, a version or a setting that it does not know.
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
@@ -1241,7 +1262,8 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
   columns before it builds a term.
-- **A plan has nothing from a study.** The file has no rows, seeds, grids or results. Category keys can still be names.
+- **A plan has nothing from a study.** The file has no study rows, seeds, expected study grids or results. Category
+  keys and reference profiles can still contain names.
 
 ## The fields of a run record
 

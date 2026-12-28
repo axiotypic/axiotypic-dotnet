@@ -13,9 +13,6 @@ public sealed class OutputFormat
     /// <summary>Lines for a person to read.</summary>
     public static OutputFormat Text { get; } = new("text");
 
-    /// <summary>Rows in columns that line up, for a person to read.</summary>
-    public static OutputFormat Table { get; } = new("table");
-
     /// <summary>Markdown with descriptions in place of images.</summary>
     public static OutputFormat Markdown { get; } = new("markdown");
 
@@ -25,7 +22,7 @@ public sealed class OutputFormat
     /// <summary>One JSON document, for another program to read.</summary>
     public static OutputFormat Json { get; } = new("json");
 
-    internal static IReadOnlyList<OutputFormat> All { get; } = [Text, Table, Markdown, Html, Json];
+    internal static IReadOnlyList<OutputFormat> All { get; } = [Text, Markdown, Html, Json];
 
     /// <summary>The value that a user gives for this format.</summary>
     public override string ToString() => _name;

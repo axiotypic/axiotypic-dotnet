@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Bayesian.Sampling;
+
 namespace Axiotypic.Bayesian;
 
 /// <summary>Settings for independent NUTS chains. Counts are per chain.</summary>
@@ -14,7 +16,7 @@ public sealed record NutsOptions(ulong Seed)
     public int Warmup { get; init; } = 500;
     /// <summary>Gets the number of retained transitions.</summary>
     public int Draws { get; init; } = 1000;
-    /// <summary>Whether to estimate a diagonal inverse mass when warm-up has at least 20 iterations.</summary>
+    /// <summary>Whether warm-up learns a scale for each coordinate, the diagonal of the inverse mass. It needs at least 20 transitions.</summary>
     public bool AdaptMass { get; init; } = true;
     /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
     /// <remarks>
@@ -37,4 +39,29 @@ public sealed record NutsOptions(ulong Seed)
     /// chains then share as many workers as there are processors. Set a positive limit to cap both.
     /// </remarks>
     public int MaxDegreeOfParallelism { get; init; } = -1;
+
+    // Schedulers call this before they build a model, because a refit would otherwise report the same error for every unit.
+    internal void Check(string name)
+    {
+        if (FindInvalid() is { } invalid)
+        {
+            throw new ArgumentOutOfRangeException($"{name}.{invalid.Setting}", invalid.Value, invalid.Rule);
+        }
+    }
+
+    internal (string Setting, object? Value, string Rule)? FindInvalid() =>
+        Chains <= 0 ? (nameof(Chains), Chains, "Use at least one chain.")
+        : Warmup <= 0 ? (nameof(Warmup), Warmup, "Use at least one warm-up transition.")
+        : Draws <= 0 ? (nameof(Draws), Draws, "Keep at least one draw per chain.")
+        : TargetAcceptance is not (> 0 and < 1)
+            ? (nameof(TargetAcceptance), TargetAcceptance, "Target acceptance must lie between zero and one.")
+        : InitialStepSize is { } step && !NutsTrajectory.IsValidStepSize(step)
+            ? (nameof(InitialStepSize), InitialStepSize, NutsTrajectory.StepSizeRule)
+        : MaxDepth is < 1 or > NutsTrajectory.DepthLimit
+            ? (nameof(MaxDepth), MaxDepth, $"The tree depth must be from 1 to {NutsTrajectory.DepthLimit}.")
+        : !(MaxEnergyIncrease > 0 && double.IsFinite(MaxEnergyIncrease))
+            ? (nameof(MaxEnergyIncrease), MaxEnergyIncrease, NutsTrajectory.EnergyRule)
+        : MaxDegreeOfParallelism is 0 or < -1
+            ? (nameof(MaxDegreeOfParallelism), MaxDegreeOfParallelism, "Use a positive worker limit, or -1 for the scheduler default.")
+        : null;
 }

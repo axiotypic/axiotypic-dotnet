@@ -305,7 +305,7 @@ internal sealed partial class MixedDesign
         // Where the groups explain nearly all of a column, the subtraction leaves mostly rounding error in the
         // residual r. One step of refinement restores A'Wr = u for the modes u, which the gradient relies on.
         var correction = new double[Dimension];
-        TensorPrimitives.Negate<double>(modes, correction);
+        PinnedPrimitives.Negate<double>(modes, correction);
         for (var i = 0; i < _rows.Length; i++)
         {
             residuals[i] = column[i] - Multiply(i, modes);
@@ -313,7 +313,7 @@ internal sealed partial class MixedDesign
         }
 
         system.Solve(correction, correction);
-        TensorPrimitives.Add<double>(modes, correction, modes);
+        PinnedPrimitives.Add<double>(modes, correction, modes);
         for (var i = 0; i < _rows.Length; i++)
         {
             residuals[i] -= Multiply(i, correction);
@@ -495,7 +495,7 @@ internal sealed partial class MixedDesign
                 var row = factor.AsSpan(j * q, q);
                 for (var g = 0; g < levels.Length; g++)
                 {
-                    var mode = TensorPrimitives.Dot(row, u.Slice(start + g * q, q));
+                    var mode = PinnedPrimitives.Dot(row, u.Slice(start + g * q, q));
                     if (!double.IsFinite(mode))
                     {
                         throw new OverflowException("A group mode is not representable in the original units.");
@@ -507,13 +507,13 @@ internal sealed partial class MixedDesign
 
             // The modes already have response units. Apply sigma to L before squaring
             // so a large relative factor need not overflow at a small residual scale.
-            TensorPrimitives.Multiply<double>(factor, Math.Sqrt(dispersion), factor);
+            PinnedPrimitives.Multiply<double>(factor, Math.Sqrt(dispersion), factor);
             for (var j = 0; j < q; j++)
             {
                 var row = factor.AsSpan(j * q, q);
                 for (var k = 0; k <= j; k++)
                 {
-                    var value = TensorPrimitives.Dot<double>(row, factor.AsSpan(k * q, q));
+                    var value = PinnedPrimitives.Dot<double>(row, factor.AsSpan(k * q, q));
                     if (!double.IsFinite(value))
                     {
                         throw new OverflowException("Group covariance is not representable in the original units.");

@@ -205,6 +205,8 @@ public sealed class CrossValidationTests
         Assert.Throws<ArgumentException>(() => model.CrossValidate("y", folds, Short, [], cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => model.CrossValidate("y", folds, Short, [7, 7, 1, 2], cancellationToken: Token));
         Assert.Throws<OverflowException>(() => model.CrossValidate("y", folds, Short with { Seed = ulong.MaxValue }, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>("options.Draws",
+            () => model.CrossValidate("y", folds, Short with { Draws = 0 }, cancellationToken: Token));
 
         var custom = new Model();
         var mu = custom.Parameter("mu", new Normal(0, 1));

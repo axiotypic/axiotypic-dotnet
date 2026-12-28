@@ -11,6 +11,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Axiotypic.CommandLine;
+using Axiotypic.Content;
 
 if (RuntimeFeature.IsDynamicCodeSupported)
 {
@@ -32,26 +33,25 @@ count.SetAction(async (parsed, cancellationToken) =>
 
 var results = new ResultWriter<FileCount[]>
 {
-    Text = (counts, text) =>
+    Content = (counts, options) => RichContent.Create(new TableBlock(
+        TableBlock.Create(options, counts, new("File", count => count.File), new("Lines", count => count.Lines)))
     {
-        foreach (var count in counts)
-        {
-            text.WriteLine($"{count.File} has {count.Lines} lines");
-        }
-    },
-    Table = counts => new Table<FileCount>(
-        counts,
-        new("File", count => count.File),
-        new("Lines", count => count.Lines) { Alignment = TableAlignment.Right })
-    {
-        Notes = [$"{counts.Sum(count => count.Lines)} lines in all"],
-        EmptyMessage = "There are no files.",
-    },
+        Notes = [options.Text($"{counts.Sum(count => count.Lines)} lines in all")],
+        EmptyText = "There are no files.",
+    }),
     Json = CounterJson.Default.FileCountArray,
 };
+var sentences = new ResultWriter<FileCount[]>
+{
+    Content = (counts, options) => ResultContent.Lines(
+        counts.Select(count => options.Text($"{count.File} has {count.Lines} lines"))),
+    Json = results.Json,
+};
+
 var files = new Argument<string[]>("files") { Description = "The files to read." };
-var format = results.CreateOption(OutputFormat.Table);
-var list = new Command("list", "List files and how many lines they have.") { files, format };
+var asLines = new Option<bool>("--sentences") { Description = "Write one sentence per file." };
+var format = results.CreateOption(OutputFormat.Text);
+var list = new Command("list", "List files and how many lines they have.") { files, asLines, format };
 list.SetAction(async (parsed, cancellationToken) =>
 {
     var paths = parsed.GetRequiredValue(files);
@@ -62,7 +62,8 @@ list.SetAction(async (parsed, cancellationToken) =>
         counts[i] = new FileCount(paths[i], await input.LongCountAsync(cancellationToken));
     }
 
-    await results.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
+    var writer = parsed.GetValue(asLines) ? sentences : results;
+    await writer.WriteAsync(counts, parsed.GetRequiredValue(format), parsed.InvocationConfiguration.Output, cancellationToken);
 });
 
 var wait = new Command("wait", "Wait until it is canceled.");
@@ -88,7 +89,7 @@ try
     await RequireAsync(["count", path], 0, "2", "");
     await RequireAsync(["count", path, "-o", "markdown"], 0, "2", "");
     await RequireAsync(["count", path, "--output", "html"], 0, "*<p>2</p>*", "");
-    await RequireAsync(["list", path, "--output", "text"], 0, $"{path} has 2 lines", "");
+    await RequireAsync(["list", path, "--sentences", "--output", "text"], 0, $"{path} has 2 lines", "");
     await RequireAsync(["list", path, "-o", "json"], 0, $$"""[{"file":{{JsonSerializer.Serialize(path, CounterJson.Default.String)}},"lines":2}]""", "");
     await RequireAsync(["list", path], 0, string.Join(
         Environment.NewLine, $"{"File".PadRight(path.Length)}  Lines", $"{new string('-', path.Length)}  -----", $"{path}      2", "", "2 lines in all"), "");

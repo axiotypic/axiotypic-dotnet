@@ -3,7 +3,6 @@
 
 using System.Buffers;
 using System.Numerics;
-using System.Numerics.Tensors;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 
@@ -316,7 +315,7 @@ public sealed class FourierPlan
             else
             {
                 // Every part is finite here, so scaling both parts equals Complex multiplication.
-                TensorPrimitives.Multiply(AsDoubles(input), scale, AsDoubles(destination));
+                PinnedPrimitives.Multiply(AsDoubles(input), scale, AsDoubles(destination));
             }
 
             Radix2(destination);

@@ -68,7 +68,7 @@ search trial, an overflow before evaluation and a comparison of one and four wor
 They also check four shuffled chains with one sixth of their values at each of ±√27 and the rest at zero. Each chain
 has the right first two moments for ω. The check below −6 alone rejects this sample.
 
-## Baseline on the current sampler
+## Recorded baseline
 
 The centered funnel missed ω < −6 in all 12,000 retained draws. Just 700 (5.83%) fell below −3. With seed 24002 there
 were no retained divergences or depth hits, yet R-hat was 1.115 and all chains had low E-BFMI. The noncentered fits

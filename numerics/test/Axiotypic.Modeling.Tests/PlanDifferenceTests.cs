@@ -54,11 +54,15 @@ public sealed class PlanDifferenceTests
     [Fact]
     public void EveryPartOfAPlanIsCompared()
     {
-        Assert.Equal(Enum.GetValues<PlanPart>(), OneChange.Select(row => row.Data.Item3).Distinct());
+        var plan = Plan();
+        var extended = plan.WithPopulation(PopulationTarget.Create("rate", "Census 2025", "visit",
+            PopulationPrediction.ProbabilityPerTrial, new PopulationCell(At(12, "A"), 1)));
+        var added = Assert.Single(PlanDifference.Find(plan, extended));
+        Assert.Equal(Enum.GetValues<PlanPart>(), OneChange.Select(row => row.Data.Item3).Append(added.Part).Distinct());
 
         // A new field of the file needs a place in the comparison, or a change to it would go unseen.
-        using var file = PlanFormat.Parse(Plan());
-        Assert.Equal(["format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands", "methods"],
+        using var file = PlanFormat.Parse(extended);
+        Assert.Equal(["format", "version", "id", "response", "intercept", "inputs", "terms", "units", "sample", "estimands", "methods", "population"],
             file.RootElement.EnumerateObject().Select(property => property.Name));
     }
 

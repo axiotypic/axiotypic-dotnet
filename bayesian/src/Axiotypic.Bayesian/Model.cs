@@ -8,7 +8,7 @@ using Axiotypic.Modeling;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>Builds a differentiable joint log density from independent factors.</summary>
+/// <summary>Declares the parameters, priors and observations of a Bayesian model.</summary>
 public sealed partial class Model
 {
     private readonly object _owner = new();

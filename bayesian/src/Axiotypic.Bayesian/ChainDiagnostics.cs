@@ -16,7 +16,7 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 public static partial class ChainDiagnostics
 {
-    // Mixed chains need few lags. Past this many, one transform costs less than summing each lag.
+    // Chains that mix well need few lags. Past this many, one transform costs less than summing each lag.
     private const int DirectLags = 64;
 
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
@@ -35,6 +35,9 @@ public static partial class ChainDiagnostics
     /// <summary>Computes both diagnostics, dropping the central draw of odd-length chains after checking finiteness.</summary>
     public static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains)
         => Calculate(chains, true);
+
+    internal static (double RHat, double EffectiveSampleSize) Evaluate(ReadOnlyTensorSpan<double> chains, RankWorkspace? workspace)
+        => Calculate(chains, true, centered: workspace?.Centered);
 
     /// <summary>Computes raw split R-hat for equally long chains.</summary>
     public static double SplitRHat(IReadOnlyList<double[]> chains) => SplitRHat(Pack(chains));
@@ -73,8 +76,9 @@ public static partial class ChainDiagnostics
 
     private enum Truncation { Classic, Posterior, ArviZ }
 
+    // Writes the centered halves of the chains to the buffer, or to a new one.
     private static (double RHat, double EffectiveSampleSize) Calculate(ReadOnlyTensorSpan<double> chains, bool includeSize,
-        Truncation truncation = Truncation.Classic)
+        Truncation truncation = Truncation.Classic, double[]? centered = null)
     {
         var (count, draws) = Shape(chains);
         var n = draws / 2;
@@ -84,7 +88,7 @@ public static partial class ChainDiagnostics
         }
 
         var values = Flatten(chains, checked(count * draws));
-        if (!VectorKernels.AllFinite(values))
+        if (!Numerics.VectorKernels.AllFinite(values))
         {
             return (double.NaN, double.NaN);
         }
@@ -106,7 +110,7 @@ public static partial class ChainDiagnostics
         // A double cannot hold a factor above 2^1023. That is enough for the smallest subnormal draws too.
         var shift = Math.Min(1023, -Math.ILogB(maximum));
         var origin = Math.ScaleB(values[0], shift);
-        var data = new double[checked(n * halves)];
+        var data = centered ?? new double[checked(n * halves)];
         var means = new double[halves];
         var sumSquares = 0.0;
         for (var h = 0; h < halves; h++)
@@ -188,7 +192,7 @@ public static partial class ChainDiagnostics
         }
 
         // With odd half-chain lengths and positive pairs throughout, ArviZ Stats 1.4.0 keeps one more
-        // pair than R posterior. Keep the existing posterior convention for bulk and tail ESS.
+        // pair than R posterior. Bulk and tail ESS follow R's posterior here.
         var last = n - (truncation == Truncation.ArviZ ? 4 : 5);
         var tau = -1.0;
         var bound = double.PositiveInfinity;

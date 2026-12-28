@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Numerics;
 using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
@@ -68,25 +69,163 @@ public sealed class PinnedPrimitivesTests
     [Fact]
     public void ElementwiseFunctions_MatchTensorPrimitives()
     {
-        AssertWrites((x, y, _, d) => PinnedPrimitives.Max(x, y, d), (x, y, _, d) => TensorPrimitives.Max(x, y, d));
-        AssertWrites((x, _, _, d) => PinnedPrimitives.Min(x, 1.7, d), (x, _, _, d) => TensorPrimitives.Min(x, 1.7, d));
+        AssertWrites((x, y, _, d) => PinnedPrimitives.Max(x, y, d),
+            (x, y, _, d) => TensorPrimitives.Max(x, y, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Max(x, 1.7, d),
+            (x, _, _, d) => TensorPrimitives.Max(x, 1.7, d));
+        AssertWrites((x, y, _, d) => PinnedPrimitives.Min(x, y, d),
+            (x, y, _, d) => TensorPrimitives.Min(x, y, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Min(x, 1.7, d),
+            (x, _, _, d) => TensorPrimitives.Min(x, 1.7, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Clamp(x, 0.9, 1.7, d),
+            (x, _, _, d) => TensorPrimitives.Clamp(x, 0.9, 1.7, d));
         AssertWrites((x, _, _, d) => PinnedPrimitives.CopySign(x, -1.0, d),
             (x, _, _, d) => TensorPrimitives.CopySign(x, -1.0, d));
-        AssertWrites((x, _, _, d) => PinnedPrimitives.Negate(x, d), (x, _, _, d) => TensorPrimitives.Negate(x, d));
-        AssertWrites((x, _, _, d) => PinnedPrimitives.Sqrt(x, d), (x, _, _, d) => TensorPrimitives.Sqrt(x, d));
-        AssertWrites((x, _, _, d) => PinnedPrimitives.Log(x, d), (x, _, _, d) => TensorPrimitives.Log(x, d));
-        AssertWrites((x, _, _, d) => PinnedPrimitives.Exp(x, d), (x, _, _, d) => TensorPrimitives.Exp(x, d));
+
+        // The signs of the second argument vary.
+        AssertWrites((x, y, _, d) => PinnedPrimitives.CopySign(x, Signed(y), d),
+            (x, y, _, d) => TensorPrimitives.CopySign(x, Signed(y), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Abs(Signed(x), d),
+            (x, _, _, d) => TensorPrimitives.Abs(Signed(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Negate(x, d),
+            (x, _, _, d) => TensorPrimitives.Negate(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.ScaleB(x, 5, d),
+            (x, _, _, d) => TensorPrimitives.ScaleB(x, 5, d));
+        AssertWrites((x, _, z, d) => PinnedPrimitives.MultiplyAddEstimate(x, 1.7, z, d),
+            (x, _, z, d) => TensorPrimitives.MultiplyAddEstimate(x, 1.7, z, d));
+    }
+
+    [Fact]
+    public void RoundingFunctions_MatchTensorPrimitives()
+    {
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Floor(Signed(x), d),
+            (x, _, _, d) => TensorPrimitives.Floor(Signed(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Ceiling(Signed(x), d),
+            (x, _, _, d) => TensorPrimitives.Ceiling(Signed(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Round(Signed(x), d),
+            (x, _, _, d) => TensorPrimitives.Round(Signed(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Truncate(Signed(x), d),
+            (x, _, _, d) => TensorPrimitives.Truncate(Signed(x), d));
+    }
+
+    [Fact]
+    public void PowersAndLogarithms_MatchTensorPrimitives()
+    {
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Sqrt(x, d),
+            (x, _, _, d) => TensorPrimitives.Sqrt(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Cbrt(x, d),
+            (x, _, _, d) => TensorPrimitives.Cbrt(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Log(x, d),
+            (x, _, _, d) => TensorPrimitives.Log(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Log2(x, d),
+            (x, _, _, d) => TensorPrimitives.Log2(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Log10(x, d),
+            (x, _, _, d) => TensorPrimitives.Log10(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Exp(x, d),
+            (x, _, _, d) => TensorPrimitives.Exp(x, d));
+        AssertWrites((x, y, _, d) => PinnedPrimitives.Pow(x, y, d),
+            (x, y, _, d) => TensorPrimitives.Pow(x, y, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Pow(x, 1.7, d),
+            (x, _, _, d) => TensorPrimitives.Pow(x, 1.7, d));
         AssertWrites((x, _, _, d) => PinnedPrimitives.Sigmoid(x, d),
             (x, _, _, d) => TensorPrimitives.Sigmoid(x, d), shortest: 1);
+    }
+
+    [Fact]
+    public void TrigonometricFunctions_MatchTensorPrimitives()
+    {
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Sin(x, d),
+            (x, _, _, d) => TensorPrimitives.Sin(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Cos(x, d),
+            (x, _, _, d) => TensorPrimitives.Cos(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Tan(x, d),
+            (x, _, _, d) => TensorPrimitives.Tan(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Atan(x, d),
+            (x, _, _, d) => TensorPrimitives.Atan(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Asinh(x, d),
+            (x, _, _, d) => TensorPrimitives.Asinh(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.DegreesToRadians(x, d),
+            (x, _, _, d) => TensorPrimitives.DegreesToRadians(x, d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.RadiansToDegrees(x, d),
+            (x, _, _, d) => TensorPrimitives.RadiansToDegrees(x, d));
+
+        // These are defined only up to one, or only from one.
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Asin(Fractions(x), d),
+            (x, _, _, d) => TensorPrimitives.Asin(Fractions(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Acos(Fractions(x), d),
+            (x, _, _, d) => TensorPrimitives.Acos(Fractions(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Atanh(Fractions(x), d),
+            (x, _, _, d) => TensorPrimitives.Atanh(Fractions(x), d));
+        AssertWrites((x, _, _, d) => PinnedPrimitives.Acosh(AboveOne(x), d),
+            (x, _, _, d) => TensorPrimitives.Acosh(AboveOne(x), d));
+    }
+
+    [Fact]
+    public void Sign_MatchesTensorPrimitives()
+    {
+        for (var length = 0; length <= LongestLength; length++)
+        {
+            var x = Signed(Values(length, 1));
+            var (expected, actual) = (new int[length], new int[length]);
+            TensorPrimitives.Sign<double>(x, expected);
+            PinnedPrimitives.Sign<double>(x, actual);
+            Assert.Equal(expected, actual);
+        }
+    }
+
+    [Fact]
+    public void Conversions_MatchTensorPrimitives()
+    {
+        for (var length = 0; length <= LongestLength; length++)
+        {
+            var x = Values(length, 1);
+            var (expected, actual) = (new float[length], new float[length]);
+            TensorPrimitives.ConvertChecked<double, float>(x, expected);
+            PinnedPrimitives.ConvertChecked<double, float>(x, actual);
+            Assert.Equal(expected, actual);
+
+            // Some of these are too large for an int.
+            var large = Array.ConvertAll(x, value => value * 1e9);
+            var (limited, result) = (new int[length], new int[length]);
+            TensorPrimitives.ConvertSaturating<double, int>(large, limited);
+            PinnedPrimitives.ConvertSaturating<double, int>(large, result);
+            Assert.Equal(limited, result);
+        }
+    }
+
+    // Elements of other sizes, with and without vectors.
+    [Fact]
+    public void OtherElementTypes_MatchTensorPrimitives()
+    {
+        AssertElements<float>();
+        AssertElements<Half>();
+        AssertElements<decimal>();
+        AssertElements<NaFloat<double>>();
     }
 
     [Fact]
     public void Reductions_MatchTensorPrimitives()
     {
         AssertReturns((x, y) => PinnedPrimitives.Dot(x, y), (x, y) => TensorPrimitives.Dot(x, y));
+        AssertReturns((x, _) => PinnedPrimitives.Norm(x), (x, _) => TensorPrimitives.Norm(x));
         AssertReturns((x, _) => PinnedPrimitives.Sum(x), (x, _) => TensorPrimitives.Sum(x));
         AssertReturns((x, _) => PinnedPrimitives.SumOfMagnitudes(x), (x, _) => TensorPrimitives.SumOfMagnitudes(x));
         AssertReturns((x, _) => PinnedPrimitives.SumOfSquares(x), (x, _) => TensorPrimitives.SumOfSquares(x));
+    }
+
+    private static void AssertElements<T>()
+        where T : struct, INumber<T>
+    {
+        for (var length = 0; length <= LongestLength; length++)
+        {
+            var x = Array.ConvertAll(Values(length, 1), T.CreateChecked);
+            var y = Array.ConvertAll(Values(length, 2), T.CreateChecked);
+            var (expected, actual) = (new T[length], new T[length]);
+            TensorPrimitives.Multiply<T>(x, y, expected);
+            PinnedPrimitives.Multiply<T>(x, y, actual);
+            Assert.Equal(expected, actual);
+            Assert.Equal(TensorPrimitives.Dot<T>(x, y), PinnedPrimitives.Dot<T>(x, y));
+        }
     }
 
     private static void AssertWrites(Writer pinned, Writer direct, int shortest = 0)
@@ -118,4 +257,19 @@ public sealed class PinnedPrimitivesTests
     // ratio have fractional parts that spread out and do not repeat.
     private static double[] Values(int length, int seed)
         => [.. Enumerable.Range(1, length).Select(i => 0.1 + (3 * (i * seed * 0.6180339887498949 % 1)))];
+
+    private static double[] Signed(ReadOnlySpan<double> values)
+    {
+        var result = values.ToArray();
+        for (var i = 0; i < result.Length; i += 3)
+        {
+            result[i] = -result[i];
+        }
+
+        return result;
+    }
+
+    private static double[] Fractions(ReadOnlySpan<double> values) => Array.ConvertAll(values.ToArray(), value => value / 4);
+
+    private static double[] AboveOne(ReadOnlySpan<double> values) => Array.ConvertAll(values.ToArray(), value => value + 1);
 }

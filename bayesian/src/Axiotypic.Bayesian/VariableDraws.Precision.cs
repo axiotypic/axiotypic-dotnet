@@ -195,7 +195,7 @@ public sealed partial class VariableDraws
         }
 
         values = Draws(element);
-        return VectorKernels.AllFinite(values) ? null : PrecisionFailure.NumericalFailure;
+        return Numerics.VectorKernels.AllFinite(values) ? null : PrecisionFailure.NumericalFailure;
     }
 
     private double PrecisionSize(double[] values) =>

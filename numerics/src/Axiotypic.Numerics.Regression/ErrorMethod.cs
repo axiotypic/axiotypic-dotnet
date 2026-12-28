@@ -130,7 +130,7 @@ public abstract class ErrorMethod
                     _ => 1 / (1 - leverage),
                 };
                 var part = parts.AsSpan(i * scores.Rank, scores.Rank);
-                TensorPrimitives.Multiply(part, factors[i], part);
+                PinnedPrimitives.Multiply(part, factors[i], part);
 
                 // If the fitted values move by a length of one, the residual of a row moves by at most the root of its
                 // leverage. A residual near zero is then divided by a number near zero, and so is its rounding.
@@ -185,7 +185,7 @@ public abstract class ErrorMethod
             for (var i = 0; i < _groups.Length; i++)
             {
                 var part = parts.AsSpan(_groups[i] * p, p);
-                TensorPrimitives.Add(part, products.AsSpan(i * p, p), part);
+                PinnedPrimitives.Add(part, products.AsSpan(i * p, p), part);
             }
 
             var factor = (double)_count / (_count - 1);
@@ -194,7 +194,7 @@ public abstract class ErrorMethod
                 factor *= (scores.Rows - 1.0) / scores.DegreesOfFreedom;
             }
 
-            TensorPrimitives.Multiply(parts, Math.Sqrt(factor), parts);
+            PinnedPrimitives.Multiply(parts, Math.Sqrt(factor), parts);
             return new(parts, Math.Min(_count - 1, scores.DegreesOfFreedom));
         }
     }
@@ -244,7 +244,7 @@ internal sealed class FitScores
         var products = new double[_rows.Length];
         for (var i = 0; i < Rows; i++)
         {
-            TensorPrimitives.Multiply(_rows.AsSpan(i * Rank, Rank), factors[i], products.AsSpan(i * Rank, Rank));
+            PinnedPrimitives.Multiply(_rows.AsSpan(i * Rank, Rank), factors[i], products.AsSpan(i * Rank, Rank));
         }
 
         return products;
@@ -273,7 +273,7 @@ internal sealed class RoundingLimit
         _sum = new double[_rank];
         for (var i = 0; i < scores.Rows; i++)
         {
-            TensorPrimitives.Add(_sum, products.AsSpan(i * _rank, _rank), _sum);
+            PinnedPrimitives.Add(_sum, products.AsSpan(i * _rank, _rank), _sum);
         }
 
         _products = Triangle(products, _rank);
@@ -316,7 +316,7 @@ internal sealed class RoundingLimit
         var length = 0.0;
         for (var k = 0; k < matrix.Length; k += vector.Length)
         {
-            length = double.Hypot(length, TensorPrimitives.Dot(matrix.AsSpan(k, vector.Length), vector));
+            length = double.Hypot(length, PinnedPrimitives.Dot(matrix.AsSpan(k, vector.Length), vector));
         }
 
         return length;

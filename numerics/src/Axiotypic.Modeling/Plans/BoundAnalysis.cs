@@ -11,7 +11,7 @@ public sealed class BoundAnalysis
     private readonly BoundEstimand[] _estimands;
 
     internal BoundAnalysis(AnalysisPlan plan, StudyData data, RunRequest request, RegressionSpec specification,
-        string[] rowKeys, BoundEstimand[] estimands, RunIssue[] notes)
+        string[] rowKeys, BoundEstimand[] estimands, BoundPopulation? population, RunIssue[] notes)
     {
         Plan = plan;
         Data = data;
@@ -20,7 +20,11 @@ public sealed class BoundAnalysis
         RowKeys = ImmutableCollectionsMarshal.AsImmutableArray(rowKeys);
         Notes = ImmutableCollectionsMarshal.AsImmutableArray(notes);
         _estimands = estimands;
+        Population = population;
     }
+
+    /// <summary>Gets the population in this study's coordinates, or null if the plan has none.</summary>
+    public BoundPopulation? Population { get; }
 
     /// <summary>Gets the plan.</summary>
     public AnalysisPlan Plan { get; }

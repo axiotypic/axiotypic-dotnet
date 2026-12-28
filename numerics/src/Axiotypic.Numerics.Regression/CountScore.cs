@@ -86,7 +86,7 @@ internal sealed class CountScore
         var statistic = 0.0;
         for (var j = 0; j < p; j++)
         {
-            var z = TensorPrimitives.Dot<double>(_vt.AsSpan(j * p, p), score) / _singularValues[j];
+            var z = PinnedPrimitives.Dot<double>(_vt.AsSpan(j * p, p), score) / _singularValues[j];
             statistic = Math.FusedMultiplyAdd(z, z, statistic);
         }
 

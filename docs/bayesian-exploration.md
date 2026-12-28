@@ -1,11 +1,10 @@
 # Exploring Bayesian models in C# and F#
 
-**Proposal.** Let a C# or F# program answer the questions that [ArviZ](https://www.arviz.org/) answers for Python: did
-the sampler work, what did the model learn, does it predict data like ours, and which model predicts best? The
-[review](bayesian-exploration-review.md) compares the two function by function, and the
-[plan](bayesian-exploration-plan.md) divides the work into tasks. The examples combine existing calls with proposed
-APIs marked **new**. For examples that run against this source tree, see the
-[Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md).
+This page gives the design that lets a C# or F# program answer the questions that [ArviZ](https://www.arviz.org/)
+answers for Python: did the sampler work, what did the model learn, does it predict data like ours, and which model
+predicts best? The [review](bayesian-exploration-review.md) compares the two function by function, and the
+[plan](bayesian-exploration-plan.md) lists the work that is left. Calls marked **proposed** do not exist. For the
+current API, see the [Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md).
 
 ArviZ 1.4.0 has 59 functions for statistics and 38 for plots, apart from its classes and helpers. Match its range of
 questions and do not copy its functions one by one. Some answer the same question twice, some serve Python's data
@@ -13,7 +12,7 @@ structures, and a few give results that are easy to misread. The [review](bayesi
 accounts for every one.
 
 - **Much of the calculation exists.** `Axiotypic.Bayesian` has summary tables, sampler diagnostics, predictive
-  checks, leave-one-out scores, model rankings and prior sensitivity. The proposed figures would show these results.
+  checks, leave-one-out scores, model rankings and prior sensitivity. The figures show these results.
 - **The statistics need not wait for the figures.** Each picture shows numbers that a caller can also read. Those
   numbers belong in Numerics and Bayesian. Figures need Plot.
 - **ArviZ stays available.** A program can already [open saved draws in ArviZ](../bayesian/arviz-export/README.md). So
@@ -107,8 +106,8 @@ var first = fit.Quantities.Single(q => q.Name == "theta[A]");
 var curve = first.Density();
 ```
 
-`BayesPlots` is **new**. Each method returns an ordinary `Figure`, so a caller can change its title or theme, or replace
-a layer.
+The call to `Density` is **proposed**. Each method of `BayesPlots` returns an ordinary `Figure`, so a caller can change
+its title or theme, or replace a layer.
 
 ### Compare predictions with the data
 
@@ -179,8 +178,8 @@ var stan = ExternalDraws.Create(
 Console.WriteLine(stan.Quantities.Summary());
 ```
 
-`ExternalDraws` is **new**. It gives draws from Stan, or from a sampler of your own, the same summaries and figures. It
-has no divergences, energy or model. It therefore has no `CheckSampling`, and a call to it does not compile.
+`ExternalDraws` is **proposed**. It would give draws from Stan, or from a sampler of your own, the same summaries and
+figures. It has no divergences, energy or model. It therefore has no `CheckSampling`, and a call to it does not compile.
 
 ## The same session in F#
 
@@ -273,8 +272,8 @@ IReadOnlyList<ElementDraws> DrawSet.Quantities { get; }
 ```
 
 An `ElementDraws` is one number that varies across the draws, such as `theta[A]`. It has its variable, its position, the
-name of its element and its draws. The proposed methods `Density`, `MonteCarloError` and `Autocorrelation` are
-**new**. Each uses one quantity.
+name of its element and its draws. The methods `Density`, `MonteCarloError` and `Autocorrelation` are **proposed**.
+Each uses one quantity.
 
 ArviZ also has a `group` argument that says whether to read the prior, the posterior or the predictions. Here the type
 says so. Pass `PriorDraws`, `Posterior` or `Predictions`.
@@ -284,11 +283,11 @@ says so. Pass `PriorDraws`, `Posterior` or `Predictions`.
 Each figure draws the result of a public method, and has no calculation of its own. A caller can test the numbers, put
 them in a report or draw them with another library.
 
-| Namespace | Proposed responsibilities |
+| Namespace | Responsibilities |
 | --- | --- |
 | `Axiotypic.Numerics.Statistics` | Density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples |
 | `Axiotypic.Bayesian` | Summaries, sampler checks, predictive checks, rankings and refits |
-| `Axiotypic.Bayesian.Plot`, **new** | Figures of the above |
+| `Axiotypic.Bayesian.Plot` | Figures of the above |
 
 Plot must not depend on Bayesian, as the [plotting plan](plotting-plan.md) says. The name follows the proposed
 [`Axiotypic.Causal.Plot`](causal-modeling.md). A program that needs no figures does not load Plot, Drawing or
@@ -357,25 +356,20 @@ for C# apps in one file. That is why the summary must print well as text, and wh
 
 ## Decisions
 
-The first two were decided on 27 December 2026. The others are recommendations.
-
-1. **Should `CheckSampling` have default limits?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/678).
-   Yes, with the values above, visible in `SamplingCheckOptions`. People who need this method most are the least likely
+1. **Should `CheckSampling` have default limits?** Yes, with the
+   values above, visible in `SamplingCheckOptions`. People who need this method most are the least likely
    to know what limits to choose. There are two risks. A pass can look like proof, so the result says which checks ran.
    And a model with many quantities will often give a warning when nothing is wrong, so each finding gives the value and
-   what to do next. The R-hat limit is 1.01 for now, because [Vehtari et al.
+   what to do next. The R-hat limit is 1.01, because [Vehtari et al.
    2021](https://doi.org/10.1214/20-BA1221) recommend it and ArviZ uses it. The [funnel
    trial](https://github.com/axiotypic/axiotypic-dotnet/issues/666) does not show that a limit of 1.05 would miss a
    fault. All 20 fits that rarely or never reached one tail had an R-hat above 1.01, and 5 of them were at or below
-   1.05. But each of those 5 also had an ESS below the limit, and a divergence or a trajectory at the depth limit. A
-   [study](https://github.com/axiotypic/axiotypic-dotnet/issues/700) will look at false alarms and missed faults, to
-   review the default or to give clearer guidance.
+   1.05. But each of those 5 also had an ESS below the limit, and a divergence or a trajectory at the depth limit. The
+   [R-hat study](bayesian-rhat/README.md) measures false alarms and missed faults.
 
-2. **May `fit.Summary()` return a new type?** [Decided](https://github.com/axiotypic/axiotypic-dotnet/issues/679). Yes.
-   `SummaryTable` implements the previous return type, `IReadOnlyList<ElementSummary>`, so nearly all source code still
-   works and the result prints as a table. Compiled callers must be rebuilt, so this is a [breaking
-   change](versioning.md#version-numbers). The same applies to `VariableDraws.Summaries`. The alternative was a
-   second method with a similar name, which would have left the unreadable one as the obvious choice.
+2. **Why does `fit.Summary()` return a table type?** `SummaryTable` implements `IReadOnlyList<ElementSummary>`, so code
+   can index it and it prints as a table. A second method with a similar name would leave the unreadable result as the
+   obvious choice.
 
 3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to
    clash with a class named `Plot`, which is now [`Plots`](https://github.com/axiotypic/axiotypic-dotnet/issues/602).

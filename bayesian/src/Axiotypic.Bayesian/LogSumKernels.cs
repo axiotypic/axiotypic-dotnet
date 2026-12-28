@@ -30,7 +30,7 @@ internal static class LogSumKernels
 
         // This finds a NaN if there is one.
         var largest = TensorPrimitives.IndexOfMax(x);
-        return double.IsFinite(x[largest]) ? x[largest] + CompiledModel.LogOnePlus(SumOfOthers(x, largest)) : x[largest];
+        return double.IsFinite(x[largest]) ? x[largest] + VectorFunctions.LogOnePlus(SumOfOthers(x, largest)) : x[largest];
     }
 
     /// <summary>Adds upstream × exp(x) / Σ exp(x) to the target. These weights add up to one, also between ties.</summary>

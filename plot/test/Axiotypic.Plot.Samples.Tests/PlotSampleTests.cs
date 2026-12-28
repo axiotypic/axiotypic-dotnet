@@ -179,7 +179,7 @@ public sealed class PlotSampleTests
             {
                 // Give each program its own folder so it cannot pass by reading the other program's file.
                 var folder = Path.Combine(directory.FullName, extension);
-                var result = await SampleProgram.RunSampleAsync($"{name}.{extension}", TimeSpan.FromMinutes(2), folder);
+                var result = await SampleProgram.RunSampleAsync($"{name}.{extension}", SampleProgram.DefaultLimit, folder);
                 result.EnsureSuccess();
                 var path = Path.Combine(folder, $"{name}.svg");
                 Assert.Equal(path, result.StandardOutput);

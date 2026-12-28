@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
-using static Axiotypic.Bayesian.SavedPosteriorTests;
+using static Axiotypic.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Bayesian;
 

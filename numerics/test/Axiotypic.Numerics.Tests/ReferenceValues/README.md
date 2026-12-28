@@ -68,6 +68,7 @@ NumPy's random streams, so review a change to `random_sequences.json` separately
 | `optimization_models.py` | `optimization_models.json` | Gaussian fits from NumPy and logistic and Poisson fits from SciPy, with their objective values. |
 | `scalar_minimization.py` | `scalar_minimization.json` | Minima on an interval from SciPy, checked against NumPy. |
 | `root_finding.py` | `root_finding.json` | Zeros between two bounds from SciPy. NumPy checks the polynomials. |
+| `root_finding_problems.py` | `root_finding_problems.json` | The starting intervals and roots of 199 [published root-finding problems](#published-root-finding-problems), which mpmath confirms. |
 
 ## Values from R
 
@@ -133,6 +134,25 @@ the tests require.
 
 The digits are −log10 of the sum, rounded down, and at most the 15 that NIST prints. A script stops if a certified
 value is not the exact result for NIST's decimal data, to the digits printed.
+
+## Published root-finding problems
+
+`root_finding_problems.py` reads 154 problems of [Alefeld, Potra and Shi (1995)](https://doi.org/10.1145/210089.210111)
+and 45 of [Chandrupatla (1997)](https://doi.org/10.1016/S0965-9978(96)00051-8) from the test utilities of SciPy 1.18.1,
+as they were on 28 December 2026. Each problem has a function, a starting interval and a root.
+
+SciPy uses the BSD 3-Clause License. Its [notice](../THIRD-PARTY-NOTICES.txt) covers the script, its JSON file and the
+functions in `RootFindingProblemTests`.
+
+The script repeats each function in mpmath with 60 digits. It stops in any of these cases:
+
+- Its function and SciPy's differ at an end of the interval by more than a relative 1e-9.
+- The exact function does not change sign within a relative 4e-16 of the listed root, or within 1e-30 of a root of zero.
+- Rounding gives SciPy's function the wrong sign at a relative 2e-14 from the root. The test adds this distance to the
+  tolerance of the search.
+
+`lowerValue` and `upperValue` are the exact function at the ends of the interval. The test compares its own functions
+with them, because some mistakes, such as a wrong scale, would leave the root in place.
 
 ## Distribution coefficients
 

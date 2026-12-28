@@ -62,7 +62,7 @@ public sealed partial class Model
         Action<RefitProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
+        options.Check(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(horizon);
         if (!double.IsFinite(minimumEffectiveSampleSize) || minimumEffectiveSampleSize < 0)
         {

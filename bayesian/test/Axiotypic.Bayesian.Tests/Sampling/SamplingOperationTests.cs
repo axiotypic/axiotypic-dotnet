@@ -61,6 +61,8 @@ public sealed class SamplingOperationTests
             NutsSampler.SampleRecorded(target, options, null, null!, token));
         Assert.Throws<ArgumentException>("progress", () =>
             NutsSampler.SampleRecorded(target, options with { Chains = 1 }, null, progress, token));
+        Assert.Throws<ArgumentOutOfRangeException>("options.Warmup", () =>
+            NutsSampler.SampleRecorded(target, options with { Warmup = 0 }, null, progress, token));
         Assert.Equal(SamplingStatus.Waiting, progress.Read().Status);
     }
 
@@ -268,6 +270,22 @@ public sealed class SamplingOperationTests
         Assert.Null(run.Sample);
         Assert.Contains(failure, Assert.IsType<AggregateException>(run.Failure).Flatten().InnerExceptions);
         Assert.Equal(0, target.Active);
+        Assert.Equal(SamplingStatus.Failed, read().Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnExceptionFromTheTargetAtAStartReturnsAFailedRecord(bool operation)
+    {
+        var failure = new InvalidOperationException("Target failed.");
+        var target = new Density { At = 2, Interrupt = () => throw failure };
+        var (completion, read) = Start(operation, target, Options, [[1], [2]], TestContext.Current.CancellationToken);
+        var run = await completion.ConfigureAwait(true);
+        Assert.False(run.Succeeded);
+        Assert.Same(failure, run.Failure);
+        Assert.Equal(StartStatus.Accepted, Assert.Single(run.Record.Chains[0].Attempts).Status);
+        Assert.Empty(run.Record.Chains[1].Attempts);
         Assert.Equal(SamplingStatus.Failed, read().Status);
     }
 

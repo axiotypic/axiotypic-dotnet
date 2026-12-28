@@ -1,0 +1,296 @@
+--- a/learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj
++++ b/learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj
+@@ -13,2 +13,3 @@
+     <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
++    <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
+     <!-- Frame plans use the same standardization and validation runs as tensor plans. -->
+--- a/learning/src/Axiotypic.Learning/DenseData.cs
++++ b/learning/src/Axiotypic.Learning/DenseData.cs
+@@ -38,3 +38,3 @@
+         {
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("copy", cancellationToken);
+             CopyRow(features, rows[i], values.AsSpan(i * columns, columns));
+@@ -216 +216,31 @@
+ }
++
++internal static class LearningProbe
++{
++    internal static Action<string> Mark { get; } = (Action<string>)AppContext.GetData("Learning.Mark")!;
++
++    internal static void Check(string name, CancellationToken token)
++    {
++        Mark("check");
++        token.ThrowIfCancellationRequested();
++        Mark(name);
++    }
++
++    internal static void Trial(CancellationToken token)
++    {
++        if (AppContext.GetData("Learning.Trial") is true)
++        {
++            Mark("check");
++            token.ThrowIfCancellationRequested();
++        }
++    }
++
++    internal readonly ref struct Work
++    {
++        private readonly Action<string> _mark = Mark;
++
++        public Work() => _mark("enter");
++
++        public void Dispose() => _mark("exit");
++    }
++}
+--- a/learning/src/Axiotypic.Learning.GaussianProcesses/Correction.cs
++++ b/learning/src/Axiotypic.Learning.GaussianProcesses/Correction.cs
+@@ -45,2 +45,3 @@
+     {
++        LearningProbe.Mark("solve");
+         var rhs = new double[remainder.Length];
+@@ -72,2 +73,3 @@
+         var solution = factor.SolveScaled(rhs);
++        LearningProbe.Mark("solveDone");
+         // Measure rᵀδ and not the entries of δ, which can be large along directions that hardly matter when the
+--- a/learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs
++++ b/learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs
+@@ -364,3 +364,3 @@
+         ArgumentNullException.ThrowIfNull(features);
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("query", cancellationToken);
+         var queries = features.AsReadOnlyTensorSpan();
+@@ -376,3 +376,3 @@
+     {
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("query", cancellationToken);
+         var count = ValidateFeatures(features);
+@@ -405,3 +405,3 @@
+     {
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("query", cancellationToken);
+         var n = _system.Order;
+@@ -415,3 +415,3 @@
+             {
+-                cancellationToken.ThrowIfCancellationRequested();
++                LearningProbe.Check("query", cancellationToken);
+                 var count = Math.Min(blockSize, means.Length - start);
+@@ -430,3 +430,3 @@
+                     {
+-                        cancellationToken.ThrowIfCancellationRequested();
++                        LearningProbe.Check("query", cancellationToken);
+                         var row = workspace.AsSpan(i * n, n);
+@@ -455,3 +455,3 @@
+
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("query", cancellationToken);
+         return clamped;
+@@ -468,3 +468,3 @@
+         {
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("query", cancellationToken);
+             ProjectBlock(cross, refine);
+@@ -474,3 +474,3 @@
+         {
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("query", cancellationToken);
+             var row = cross.Slice(i * n, n);
+--- a/learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs
++++ b/learning/src/Axiotypic.Learning.GaussianProcesses/KernelProjection.cs
+@@ -40,3 +40,3 @@
+         {
+-            Token.ThrowIfCancellationRequested();
++            LearningProbe.Check("product", Token);
+             AddProduct(ref sum, _negativeWeights[i], second._cross[i]);
+--- a/learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs
++++ b/learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs
+@@ -36,3 +36,3 @@
+         {
+-            first.Token.ThrowIfCancellationRequested();
++            LearningProbe.Check("projection", first.Token);
+             var sum = first.InnerProduct(second);
+--- a/learning/src/Axiotypic.Learning.GaussianProcesses/TrainingCovariances.cs
++++ b/learning/src/Axiotypic.Learning.GaussianProcesses/TrainingCovariances.cs
+@@ -108,2 +108,3 @@
+         var evaluation = Interlocked.Increment(ref _evaluations);
++        LearningProbe.Mark("miss");
+         Evaluating?.Invoke(evaluation);
+--- a/learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs
++++ b/learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs
+@@ -37,4 +37,5 @@
+         {
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("cross", cancellationToken);
+             result[i] = Kernel.ExactCovariance(queries, row, training, i, weightPower);
++            LearningProbe.Mark("crossDone");
+         }
+@@ -90,3 +91,3 @@
+         {
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("mean", cancellationToken);
+             // The part of the result that is still missing is at most √(rᵀA⁻¹r × factor² × yᵀA⁻¹y).
+@@ -127,3 +128,3 @@
+         {
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("row", cancellationToken);
+             var (value, exponent) = correction[i];
+@@ -140,3 +141,3 @@
+                 // On a cache miss each pair can require more than a thousand bits of precision.
+-                cancellationToken.ThrowIfCancellationRequested();
++                LearningProbe.Check("pair", cancellationToken);
+                 var entry = covariances.Get(i, j);
+@@ -147,2 +148,3 @@
+                 remainder[i].Add(transposed);
++                LearningProbe.Mark("pairDone");
+             }
+@@ -151,3 +153,3 @@
+             {
+-                cancellationToken.ThrowIfCancellationRequested();
++                LearningProbe.Check("pair", cancellationToken);
+                 var diagonal = covariances.Get(i, i);
+@@ -156,2 +158,3 @@
+                 remainder[i].Add(diagonal);
++                LearningProbe.Mark("pairDone");
+             }
+--- a/learning/src/Axiotypic.Learning.Trees/BinnedColumn.cs
++++ b/learning/src/Axiotypic.Learning.Trees/BinnedColumn.cs
+@@ -59,3 +59,3 @@
+         {
+-            workers.CancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("sample", workers.CancellationToken);
+             var size = Math.Min(batch, width - first);
+@@ -108,4 +108,8 @@
+             {
++                using var work = new LearningProbe.Work();
++                LearningProbe.Trial(workers.CancellationToken);
++                LearningProbe.Mark("column");
+                 var sample = block.AsSpan(j * sampleRows, counts[j]);
+                 columns[first + j] = new BinnedColumn(rows, FindCuts(sample, rows > sampleRows));
++                LearningProbe.Mark("columnDone");
+             }
+@@ -117,3 +121,3 @@
+         {
+-            workers.CancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("block", workers.CancellationToken);
+             var length = Math.Min(rows - start, blockRows);
+@@ -212,2 +216,5 @@
+         {
++            using var work = new LearningProbe.Work();
++            LearningProbe.Trial(workers.CancellationToken);
++            LearningProbe.Mark("encode");
+             var begin = chunkIndex * chunk;
+@@ -218,2 +225,3 @@
+             }
++            LearningProbe.Mark("encodeDone");
+         }
+--- a/learning/src/Axiotypic.Learning.Trees/BoostingRun.cs
++++ b/learning/src/Axiotypic.Learning.Trees/BoostingRun.cs
+@@ -67,5 +67,6 @@
+     {
+-        _cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("sampleRows", _cancellationToken);
+         SampleRows();
+         var candidates = SampleColumns();
++        LearningProbe.Mark("sampleRowsDone");
+         TensorPrimitives.Subtract(_targets, _predictions, _errors);
+@@ -77,3 +78,3 @@
+         _loss.ClipErrors(_errors);
+-        _cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("tree", _cancellationToken);
+         _builder.Fit(_errors, _sampledRows, candidates);
+@@ -91,3 +92,3 @@
+
+-            _cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("update", _cancellationToken);
+             var rows = _builder.Rows.Slice(_builder.Starts[i], node.Rows);
+@@ -104,2 +105,3 @@
+             }
++            LearningProbe.Mark("updateDone");
+         }
+@@ -111,3 +113,3 @@
+             {
+-                _cancellationToken.ThrowIfCancellationRequested();
++                LearningProbe.Check("remaining", _cancellationToken);
+             }
+@@ -116,2 +118,6 @@
+             _predictions[row] += _nodes[root + FindLeaf(row)].Number;
++            if ((i + 1) % PredictionBlock == 0 || i + 1 == remaining.Length)
++            {
++                LearningProbe.Mark("remainingDone");
++            }
+         }
+@@ -127,3 +133,3 @@
+             {
+-                _cancellationToken.ThrowIfCancellationRequested();
++                LearningProbe.Check("heldOut", _cancellationToken);
+             }
+@@ -131,2 +137,6 @@
+             predictions[row] += BoostedNode.GetValue(nodes, _roots[^1], features.Slice(row * _width, _width));
++            if ((row + 1) % PredictionBlock == 0 || row + 1 == predictions.Length)
++            {
++                LearningProbe.Mark("heldOutDone");
++            }
+         }
+--- a/learning/src/Axiotypic.Learning.Trees/EarlyStoppingRegressor.cs
++++ b/learning/src/Axiotypic.Learning.Trees/EarlyStoppingRegressor.cs
+@@ -82,3 +82,3 @@
+         ArgumentNullException.ThrowIfNull(progress);
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("begin", cancellationToken);
+         progress.Begin(Plan.Trees);
+@@ -92,3 +92,3 @@
+         ArgumentNullException.ThrowIfNull(targets);
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("prepare", cancellationToken);
+         var settings = FitOptions.Resolve(options);
+@@ -115,3 +115,6 @@
+
++        LearningProbe.Mark("validationDone");
++        LearningProbe.Trial(cancellationToken);
+         var (training, heldOut) = Divide(divided ?? [.. Enumerable.Range(0, rows)], weights, settings.Seed!.Value);
++        LearningProbe.Mark("divideDone");
+         double[] heldOutWeights;
+@@ -163,5 +166,5 @@
+
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("model", cancellationToken);
+         var model = run.GetModel(best, new EarlyStoppingReport(heldOut, scores));
+-        cancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("return", cancellationToken);
+         return model;
+@@ -172,4 +175,5 @@
+             {
+-                cancellationToken.ThrowIfCancellationRequested();
++                LearningProbe.Check("score", cancellationToken);
+                 scores[i].Add(_metrics[i](heldOutTargets, predictions, heldOutWeights));
++                LearningProbe.Mark("scoreDone");
+             }
+@@ -182,3 +186,3 @@
+
+-            cancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("publish", cancellationToken);
+         }
+--- a/learning/src/Axiotypic.Learning.Trees/TreeBuilder.cs
++++ b/learning/src/Axiotypic.Learning.Trees/TreeBuilder.cs
+@@ -100,3 +100,3 @@
+         {
+-            _workers.CancellationToken.ThrowIfCancellationRequested();
++            LearningProbe.Check("partition", _workers.CancellationToken);
+             var split = leaf.Split;
+@@ -159,3 +159,3 @@
+     {
+-        _workers.CancellationToken.ThrowIfCancellationRequested();
++        LearningProbe.Check("leaf", _workers.CancellationToken);
+         var index = _nodes.Count;
+@@ -192,2 +192,3 @@
+         _starts.Add(start);
++        LearningProbe.Mark("leafValueDone");
+         if (constant || !search || weight < 2 * _minWeight || depth >= _plan.MaxDepth)
+@@ -242,4 +243,6 @@
+         {
+-            _workers.CancellationToken.ThrowIfCancellationRequested();
++            using var work = new LearningProbe.Work();
++            LearningProbe.Check("split", _workers.CancellationToken);
+             _splits[candidate] = BestSplit(_candidates[candidate], start, count, weight, total, prediction, residual);
++            LearningProbe.Mark("splitDone");
+         }

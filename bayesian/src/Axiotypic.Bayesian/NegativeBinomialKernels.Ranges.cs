@@ -30,7 +30,8 @@ internal static partial class NegativeBinomialKernels
 
         var mode = r <= 1 ? lo : Math.Clamp(Math.Floor(m * ((r - 1) / r)), lo, hi);
         var (excess, ratio) = Deviations(mode, m, logMean, r, p);
-        var peak = LogMass(mode, FactorialTerm(mode), m, logMean, r, excess, ratio);
+        var remainder = GammaFunctions.LogGammaRemainder(r);
+        var peak = LogMass(mode, FactorialTerm(mode), m, logMean, r, remainder, excess, ratio);
         var others = new CompensatedSum(0);
         var moment = new CompensatedSum(0);
         var slope = new CompensatedSum(precisionActive ? PrecisionSlope(mode, m, r, excess, ratio) : 0);
@@ -109,7 +110,7 @@ internal static partial class NegativeBinomialKernels
         double Weight(double k)
         {
             var (difference, logRatio) = Deviations(k, m, logMean, r, p);
-            return Math.Exp(LogMass(k, FactorialTerm(k), m, logMean, r, difference, logRatio) - peak);
+            return Math.Exp(LogMass(k, FactorialTerm(k), m, logMean, r, remainder, difference, logRatio) - peak);
         }
 
         // Romberg extrapolation (https://dlmf.nist.gov/3.5#iii) to unit spacing instead of

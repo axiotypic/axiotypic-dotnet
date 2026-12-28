@@ -9,6 +9,7 @@ open Axiotypic.Numerics.GaussianProcesses
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Bayesian.FSharp.Tests.Testing
 open type Axiotypic.Modeling.Formulas.SeriesFormula
 
 let private basis = HilbertSpaceBasis(center = 1., halfWidth = 4., count = 9)
@@ -39,14 +40,9 @@ let ``A program declares the same curve as the shared graph`` () =
     model.Observe("y", new Binomial(Functions.Logistic trend.Values), counts)
     model.Deterministic("next", trend.At [| 0.; 3. |]) |> ignore
 
-    let evaluate (model: Model) =
-        let graph = model.Compile()
-        let gradient = Array.zeroCreate<float> graph.CoordinateCount
-        let position = Array.init graph.CoordinateCount (fun i -> 0.1 * float (i - 4))
-        graph.Evaluate(ReadOnlySpan<float>(position), Span<float>(gradient)), gradient
-
     let built = build program
-    Assert.Equal(evaluate model, evaluate built)
+    let position = Array.init (model.Compile().CoordinateCount) (fun i -> 0.1 * float (i - 4))
+    Assert.Equal(evaluate model position, evaluate built position)
     let expected = model.SamplePrior(5, 3UL)
     let actual = built.SamplePrior(5, 3UL)
     Assert.Equal<float>(expected["next"].Draws(1), actual["next"].Draws(1))

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Learning;
@@ -105,7 +106,7 @@ internal sealed class SparseRidgeSolver
         }
 
         var slopes = new double[features.ColumnCount];
-        var size = TensorPrimitives.Norm<double>(centered);
+        var size = PinnedPrimitives.Norm<double>(centered);
         if (size == 0)
         {
             // Every target is the same, so the features have nothing to explain.
@@ -115,7 +116,7 @@ internal sealed class SparseRidgeSolver
         var solver = new SparseRidgeSolver(features, Math.ScaleB(1, -featureExponent),
             Math.ScaleB(settings.Penalty, -2 * featureExponent));
         var (iterations, bound) = solver.Solve(centered, size, slopes, settings, cancellationToken);
-        var intercept = mean + (remainder - TensorPrimitives.Dot<double>(solver._means, slopes));
+        var intercept = mean + (remainder - PinnedPrimitives.Dot<double>(solver._means, slopes));
         return new SparseRidgeRegressionModel(intercept, targetExponent, slopes, targetExponent - featureExponent,
             settings.Penalty, iterations, bound);
     }
@@ -142,19 +143,19 @@ internal sealed class SparseRidgeSolver
             }
 
             iterations++;
-            TensorPrimitives.Multiply(gradient, _inverseDiagonal, scaled);
-            var next = TensorPrimitives.Dot<double>(gradient, scaled);
-            TensorPrimitives.MultiplyAdd(direction, product == 0 ? 0 : next / product, scaled, direction);
+            PinnedPrimitives.Multiply(gradient, _inverseDiagonal, scaled);
+            var next = PinnedPrimitives.Dot<double>(gradient, scaled);
+            PinnedPrimitives.MultiplyAdd(direction, product == 0 ? 0 : next / product, scaled, direction);
             product = next;
             Multiply(direction, image);
 
             // This step minimizes the loss along the direction. The usual formula has `product` as the numerator,
             // which is equal without rounding. But once rounding error dominates the gradient, that formula can
             // move the slopes far away from the solution.
-            var step = TensorPrimitives.Dot<double>(gradient, direction) / (TensorPrimitives.SumOfSquares<double>(image)
-                + _penalty * TensorPrimitives.SumOfSquares<double>(direction));
-            TensorPrimitives.MultiplyAdd(direction, step, slopes, slopes);
-            TensorPrimitives.MultiplyAdd(image, -step, residual, residual);
+            var step = PinnedPrimitives.Dot<double>(gradient, direction) / (PinnedPrimitives.SumOfSquares<double>(image)
+                + _penalty * PinnedPrimitives.SumOfSquares<double>(direction));
+            PinnedPrimitives.MultiplyAdd(direction, step, slopes, slopes);
+            PinnedPrimitives.MultiplyAdd(image, -step, residual, residual);
             bound = Gradient(residual, slopes, gradient) / unit;
 
             // Each update of the residual adds rounding error, so this bound can be far too small, or a little too
@@ -182,7 +183,7 @@ internal sealed class SparseRidgeSolver
         Span<double> gradient)
     {
         Multiply(slopes, residual);
-        TensorPrimitives.Subtract(targets, residual, residual);
+        PinnedPrimitives.Subtract(targets, residual, residual);
         return Gradient(residual, slopes, gradient);
     }
 
@@ -190,15 +191,15 @@ internal sealed class SparseRidgeSolver
     private void Multiply(ReadOnlySpan<double> vector, Span<double> destination)
     {
         Matrix.MultiplyVector(_features, vector, destination, _scale, 0);
-        TensorPrimitives.Subtract(destination, TensorPrimitives.Dot(_means, vector), destination);
+        PinnedPrimitives.Subtract(destination, PinnedPrimitives.Dot(_means, vector), destination);
     }
 
     // Writes s = Aᵀr − λw and returns its norm.
     private double Gradient(ReadOnlySpan<double> residual, ReadOnlySpan<double> slopes, Span<double> destination)
     {
         Matrix.MultiplyVector(_features, residual, destination, _scale, 0, transpose: true);
-        TensorPrimitives.MultiplyAdd(_means, -TensorPrimitives.Sum(residual), destination, destination);
-        TensorPrimitives.MultiplyAdd(slopes, -_penalty, destination, destination);
+        PinnedPrimitives.MultiplyAdd(_means, -PinnedPrimitives.Sum(residual), destination, destination);
+        PinnedPrimitives.MultiplyAdd(slopes, -_penalty, destination, destination);
 
         // Rounding would leave a small gradient for a constant column, and then a slope.
         foreach (var j in _constants)
@@ -206,6 +207,6 @@ internal sealed class SparseRidgeSolver
             destination[j] = 0;
         }
 
-        return Math.Sqrt(TensorPrimitives.SumOfSquares<double>(destination));
+        return Math.Sqrt(PinnedPrimitives.SumOfSquares<double>(destination));
     }
 }

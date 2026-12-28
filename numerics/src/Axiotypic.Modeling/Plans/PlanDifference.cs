@@ -22,7 +22,7 @@ public sealed class PlanDifference
     [
         ("id", PlanPart.Id), ("response", PlanPart.Response), ("intercept", PlanPart.Intercept), ("inputs", PlanPart.Input),
         ("terms", PlanPart.Term), ("units", PlanPart.Unit), ("sample", PlanPart.Sample), ("estimands", PlanPart.Estimand),
-        ("methods", PlanPart.Method),
+        ("methods", PlanPart.Method), ("population", PlanPart.Population),
     ];
 
     private PlanDifference(PlanPart part, string? name, string? field, string? earlier, string? later) =>

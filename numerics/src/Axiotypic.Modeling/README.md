@@ -4,6 +4,9 @@ Build an immutable design from spans or typed Numerics series. Keep the resultin
 prediction data with the original column order, centers, scales and category rules. Gaussian, binomial and
 Poisson responses, fixed offsets and contrasts are available.
 
+[Labeled count tables](#labeled-count-tables) retain the cell order, possible combinations and fixed totals of a
+discrete experiment.
+
 You can [save a schema](#save-and-load-a-schema) and load it in a later run. Regression can also
 [save a fit](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md#save-and-load-a-fit),
 which includes its schema and groups. An [analysis plan](#use-one-plan-in-several-studies) states one question for several
@@ -715,6 +718,51 @@ count for expected successes. For a probability difference, apply the inverse li
 categories in each row. Each count must be nonnegative and each total must fit in an Int32. Use this table with the
 [Bayesian Dirichlet-multinomial likelihood](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories).
 A `RegressionSpec` takes one response value per row and cannot take the table.
+
+## Labeled count tables
+
+Use `Axiotypic.Modeling.Tables` to declare the levels, including those absent from the observations. The last
+axis varies fastest. For each site below, the first count is a failure and the second is a success.
+
+```csharp
+var site = TableAxis.Create("site", new[] { "west", "east", "north" });
+var outcome = TableAxis.Create("outcome", new[] { 0, 1 });
+var table = CountTable.Create(new[] { site, outcome }, new long[] { 3, 7, 0, 5, 0, 0 });
+var totals = table.Margin(site);                    // 10, 5, 0
+var sample = SamplingPlan.FixedBy(site).Apply(table);
+bool empty = sample.IsEmptyStratum(2);              // true
+```
+
+```fsharp
+let site = TableAxis.Create("site", [| "west"; "east"; "north" |])
+let outcome = TableAxis.Create("outcome", [| 0; 1 |])
+let table = CountTable.Create([| site; outcome |], [| 3L; 7L; 0L; 5L; 0L; 0L |])
+let totals = table.Margin(site)
+let sample = SamplingPlan.FixedBy(site).Apply(table)
+let empty = sample.IsEmptyStratum(2)
+```
+
+The east site has an observed zero with a positive denominator. Both outcomes remain active. The north site has no
+trials. Its total remains visible and its conditional probabilities are undefined. Use `SamplingPlan.Poisson` for
+independent counts or `SamplingPlan.FixedTotal` for one positive fixed total. Use `CellMask.Create(allowed)` to exclude
+impossible positions. Every excluded count must be zero. A fixed profile with no possible cells lies outside
+`StratumSupport`.
+
+For individual observations use `CountTable.FromFrame(frame, axes)`. For counts already grouped by key, use
+`CountTable.FromCells(frame, axes, "n")` with a noncategorical Int32 or Int64 column. Both read typed columns by
+ordinal name. The first counts repeated keys and the second rejects them. Missing or unknown keys fail with the row
+number. Omitted combinations have zero count. Level equality follows the key type's default rules, including ordinal
+string comparison. A categorical column must have compatible equality rules, and every key must still belong to its
+declared categories. A label is only for display.
+
+`Project` keeps the named axes in the requested order. A projected cell is possible whenever any contributing cell
+is possible. `Reorder` requires every axis. Both keep the table's labels even if the selector has a different label.
+After either operation, `OriginalCellMap[i]` gives the new position of original cell `i`, and `SourceRowMap[r]` gives
+the current cell of input row `r`. Both maps include cells with count zero. Dense input has no source rows.
+
+The default limit is 1,048,576 cells before exclusions. Set `maxCells` on a factory to change it for that operation.
+Products and totals must fit in Int64. A frame also needs one Int32 per input row for the row map. Individual
+observations can outnumber cells. Grouped counts allow at most one row per cell. Tables carry no offsets.
 
 ## Model event counts and exposure
 

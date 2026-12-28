@@ -34,7 +34,7 @@ internal sealed class WeightedLeastSquares
         var rows = weights.Length;
         var columns = (representatives?.Length ?? (int)features.Lengths[1]) + 1;
         _roots = new double[rows];
-        TensorPrimitives.Sqrt(weights, _roots);
+        PinnedPrimitives.Sqrt(weights, _roots);
 
         // Bring the largest root just below 1, so that no product overflows. The penalties take the same factor. Limit
         // the upward shift so that their roots stay below 2^1022.
@@ -45,8 +45,8 @@ internal sealed class WeightedLeastSquares
             shift = Math.Min(shift, 1021 - Math.ILogB(largest));
         }
 
-        TensorPrimitives.ScaleB(_roots, shift, _roots);
-        TensorPrimitives.ScaleB(penaltyRoots, shift, penaltyRoots);
+        PinnedPrimitives.ScaleB(_roots, shift, _roots);
+        PinnedPrimitives.ScaleB(penaltyRoots, shift, penaltyRoots);
 
         _origins = penalizedConstant is null ? new double[columns] : null;
         var design = new double[checked(rows * columns)];

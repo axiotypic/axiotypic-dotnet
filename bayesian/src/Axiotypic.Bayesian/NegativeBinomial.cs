@@ -26,11 +26,7 @@ public sealed class NegativeBinomial : CountDistribution
     public NegativeBinomial(DistributionInput mean, DistributionInput precision)
         : base(mean.Named(nameof(mean)), precision.Named(nameof(precision)))
     {
-        if (Inputs[0].Operation == Operation.Constant && Array.Exists(Inputs[0].Data!, x => x < 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(mean));
-        }
-
+        DistributionInputs.CheckNotNegative(Inputs[0], nameof(mean));
         DistributionInputs.CheckPositive(Inputs[1], nameof(precision));
     }
 
@@ -86,6 +82,8 @@ internal static partial class NegativeBinomialKernels
         ReadOnlySpan<double> means, ReadOnlySpan<double> precisions, Span<double> output,
         ReadOnlySpan<double> upstream = default, Span<double> dm = default, Span<double> dr = default)
     {
+        // Not known until a row needs it.
+        var remainder = double.NaN;
         for (var i = 0; i < counts.Length; i++)
         {
             if (!upstream.IsEmpty && upstream[i] == 0)
@@ -125,7 +123,12 @@ internal static partial class NegativeBinomialKernels
                 var (excess, ratio) = Deviations(k, m, logMean, r, p);
                 if (upstream.IsEmpty)
                 {
-                    output[i] = LogMass(k, terms[i], m, logMean, r, excess, ratio);
+                    if (k != 0 && (double.IsNaN(remainder) || precisions.Length != 1))
+                    {
+                        remainder = GammaFunctions.LogGammaRemainder(r);
+                    }
+
+                    output[i] = LogMass(k, terms[i], m, logMean, r, remainder, excess, ratio);
                     continue;
                 }
 
@@ -164,7 +167,9 @@ internal static partial class NegativeBinomialKernels
         return (excess, ratio);
     }
 
-    private static double LogMass(double k, double term, double m, double logMean, double r, double excess, double ratio)
+    // The remainder is LogGammaRemainder(r), which a count of zero does not read.
+    private static double LogMass(double k, double term, double m, double logMean, double r, double remainder, double excess,
+        double ratio)
     {
         if (k == 0)
         {
@@ -178,7 +183,7 @@ internal static partial class NegativeBinomialKernels
             : r >= k && r >= m ? LogMeanRatio(m, logMean, k) + ratio
             : GammaFunctions.LogOnePlus(r / k) - (double.IsFinite(r / m)
                 ? GammaFunctions.LogOnePlus(r / m) : Math.Log(r) - logMean);
-        return GammaFunctions.LogGammaRemainder(k + r) - GammaFunctions.LogGammaRemainder(r) - term
+        return GammaFunctions.LogGammaRemainder(k + r) - remainder - term
             - BetaDensity.Misfit(k, excess, countRatio) - BetaDensity.Misfit(r, -excess, ratio);
     }
 

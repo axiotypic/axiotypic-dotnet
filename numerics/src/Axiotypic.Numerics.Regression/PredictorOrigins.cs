@@ -48,7 +48,7 @@ internal static class PredictorOrigins
             origin = double.MinMagnitude(origin, value);
         }
 
-        TensorPrimitives.Subtract(values, origin, values);
+        PinnedPrimitives.Subtract(values, origin, values);
         return true;
     }
 
@@ -119,7 +119,7 @@ internal static class PredictorOrigins
 
         Array.Fill(column, 1);
         var weights = LeastSquares.Create(new ReadOnlyTensorSpan<double>(part, [n, q])).Solve<double>(column).Coefficients.ToArray();
-        TensorPrimitives.Round(weights, weights);
+        PinnedPrimitives.Round(weights, weights);
         for (var i = 0; i < n; i++)
         {
             if (LeastSquares.Difference(1, part.AsSpan(i * q, q), weights) != 0)

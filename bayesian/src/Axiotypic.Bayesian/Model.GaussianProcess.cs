@@ -61,7 +61,7 @@ public sealed partial class Model
     private Expr ProcessParameters(ReadOnlySpan<double> inputs, Expr lengthScale, Expr variance,
         GaussianProcessKernel kernel, double jitter)
     {
-        if (inputs.IsEmpty || !VectorKernels.AllFinite(inputs))
+        if (inputs.IsEmpty || !Numerics.VectorKernels.AllFinite(inputs))
         {
             throw new ArgumentException("Supply one or more finite inputs.", nameof(inputs));
         }

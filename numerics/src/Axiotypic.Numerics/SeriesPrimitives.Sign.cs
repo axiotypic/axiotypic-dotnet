@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using System.Numerics.Tensors;
 
 namespace Axiotypic.Numerics;
 
@@ -12,7 +11,7 @@ public static partial class SeriesPrimitives
     public static Series<T> CopySign<T>(this IReadOnlySeries<T> x, T sign)
         where T : struct, INumber<T>
     {
-        var result = Map(x, sign, TensorPrimitives.CopySign);
+        var result = Map(x, sign, PinnedPrimitives.CopySign);
         ThrowIfSignNotCopied(result.AsReadOnlySpan(), new ReadOnlySpan<T>(in sign));
         return result;
     }
@@ -23,7 +22,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         ArgumentNullException.ThrowIfNull(sign);
-        var result = Map(x, sign, TensorPrimitives.CopySign);
+        var result = Map(x, sign, PinnedPrimitives.CopySign);
         ThrowIfSignNotCopied(result.AsReadOnlySpan(), sign.AsReadOnlySpan());
         return result;
     }
@@ -57,7 +56,7 @@ public static partial class SeriesPrimitives
     {
         ArgumentNullException.ThrowIfNull(x);
         var result = new int[x.Length];
-        TensorPrimitives.Sign(x.AsReadOnlySpan(), result);
+        PinnedPrimitives.Sign(x.AsReadOnlySpan(), result);
         return new Series<int>(result, x.Name);
     }
 }

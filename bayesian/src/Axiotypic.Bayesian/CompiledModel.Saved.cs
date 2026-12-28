@@ -39,7 +39,7 @@ public sealed partial class CompiledModel
 
         if (saved.Name != block.Name)
         {
-            throw Mismatch($"The model has the parameter '{block.Name}' where the file has '{saved.Name}'. " +
+            throw Mismatch($"The model has the parameter '{block.Name}' where the file has '{PlanText.Escape(saved.Name)}'. " +
                 "Declare the parameters in the same order.");
         }
 
@@ -175,7 +175,7 @@ public sealed partial class CompiledModel
             {
                 var output = workspace.AsSpan(step.Start, step.Node.Length);
                 step.Forward(position, workspace, output);
-                if (step.Node.Process is { } process && !VectorKernels.AllFinite(output))
+                if (step.Node.Process is { } process && !Numerics.VectorKernels.AllFinite(output))
                 {
                     throw CannotFactor(process, chain, draw);
                 }

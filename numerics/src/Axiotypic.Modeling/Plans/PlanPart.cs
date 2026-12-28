@@ -32,4 +32,7 @@ public enum PlanPart
 
     /// <summary>One method, such as one of its settings.</summary>
     Method,
+
+    /// <summary>The reference population, its prediction or its extrapolation policy.</summary>
+    Population,
 }

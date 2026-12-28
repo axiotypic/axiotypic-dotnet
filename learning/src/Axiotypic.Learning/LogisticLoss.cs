@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Learning;
@@ -47,7 +46,7 @@ internal static class LogisticLoss
 
             ExponentialKernels.Sigmoid<double>(turnedStarts[..length], shares);
             WriteExpMinusOne(turnedMoves[..length], growth, scratch);
-            TensorPrimitives.Multiply(growth[..length], shares[..length], growth);
+            PinnedPrimitives.Multiply(growth[..length], shares[..length], growth);
             WriteLogOnePlus(growth[..length], terms, scratch);
             var part = 0.0;
             for (var i = 0; i < length; i++)
@@ -79,7 +78,7 @@ internal static class LogisticLoss
     private static void WriteExpMinusOne(ReadOnlySpan<double> x, Span<double> destination, Span<double> scratch)
     {
         ExponentialKernels.Exp(x, destination);
-        TensorPrimitives.Log(destination[..x.Length], scratch);
+        PinnedPrimitives.Log(destination[..x.Length], scratch);
         for (var i = 0; i < x.Length; i++)
         {
             var difference = destination[i] - 1;
@@ -91,8 +90,8 @@ internal static class LogisticLoss
     // scientist should know about floating-point arithmetic (1991), https://doi.org/10.1145/103162.103163.
     private static void WriteLogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> scratch)
     {
-        TensorPrimitives.Add(x, 1, scratch);
-        TensorPrimitives.Log(scratch[..x.Length], destination);
+        PinnedPrimitives.Add(x, 1, scratch);
+        PinnedPrimitives.Log(scratch[..x.Length], destination);
         for (var i = 0; i < x.Length; i++)
         {
             var difference = scratch[i] - 1;

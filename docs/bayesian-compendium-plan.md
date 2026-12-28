@@ -29,8 +29,8 @@ follow separately.
 
 ## Condition a Gaussian vector
 
-Use an internal calculation in `Axiotypic.Numerics` first. Forecasting already references it. Both Learning and Bayesian
-can check the calculation without adding a dependency on Forecasting.
+The internal `GaussianConditioning` in `Axiotypic.Numerics` does this calculation. Forecasting already references it.
+Both Learning and Bayesian can check the calculation without adding a dependency on Forecasting.
 
 Given state mean `m`, covariance `P` and a measurement `y = Hx + b + e` with independent zero-mean Gaussian error of
 covariance `R`, form the following quantities. For joint Gaussian inputs take the observation mean, cross-covariance and

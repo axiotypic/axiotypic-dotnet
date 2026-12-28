@@ -7,6 +7,9 @@
     <SampleLibrary Include="../../src/Axiotypic.Learning.Bayesian/Axiotypic.Learning.Bayesian.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Learning.Explainability.Plot/Axiotypic.Learning.Explainability.Plot.csproj" />
     <SampleLibrary Include="../../src/Axiotypic.Learning.Modeling/Axiotypic.Learning.Modeling.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Learning.Trees/Axiotypic.Learning.Trees.csproj" />
+    <Content Include="../../samples/BuildTrees.fsx;../../samples/TreeReferences.fsx"
+             Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
     <Content Include="../../../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
              Link="ReferenceValues/linear_models.json" CopyToOutputDirectory="PreserveNewest" />
