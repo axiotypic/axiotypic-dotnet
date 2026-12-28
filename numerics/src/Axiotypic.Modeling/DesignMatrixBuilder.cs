@@ -133,11 +133,30 @@ public sealed class DesignMatrixBuilder
 
         if (levels is null)
         {
-            return categories is not null ? new CategoryLookup<T>(categories, Order(categories, nameof(levels)))
+            return categories is not null ? KeepCulture(new CategoryLookup<T>(categories, Order(categories, nameof(levels))))
                 : throw new ArgumentException($"Column '{name}' has no declared categories. Supply explicit levels.", nameof(levels));
         }
 
-        return Lookup<T>(name, levels, categories, null);
+        return KeepCulture(Lookup<T>(name, levels, categories, null));
+    }
+
+    // The default comparer of text reads the current culture at each comparison. A lookup must keep the rules that it was
+    // built with, even if a later caller runs under another culture.
+    private static CategoryLookup<T> KeepCulture<T>(CategoryLookup<T> levels) where T : notnull, IEquatable<T>
+    {
+        var culture = StringComparer.CurrentCulture;
+        if (levels is CategoryLookup<string> text && text.Comparers.Sort == Comparer<string>.Default)
+        {
+            return (CategoryLookup<T>)(object)new CategoryLookup<string>([.. text.Keys], culture);
+        }
+
+        if (levels is CategoryLookup<NaValue<string>> optional && optional.Comparers.Sort == Comparer<NaValue<string>>.Default)
+        {
+            return (CategoryLookup<T>)(object)new CategoryLookup<NaValue<string>>([.. optional.Keys],
+                EqualityComparer<NaValue<string>>.Create((x, y) => culture.Equals(x.Value, y.Value), x => culture.GetHashCode(x.Value)));
+        }
+
+        return levels;
     }
 
     internal static CategoryLookup<T> Lookup<T>(string name, ReadOnlySpan<T> levels, IReadOnlyCategorySet<T>? categories,

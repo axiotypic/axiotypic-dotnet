@@ -38,13 +38,6 @@ internal sealed class TreatmentFeature : Feature
         var levels = series.IsCategorical
             ? DesignMatrixBuilder.Levels(column.Name, series, _levels)
             : Undeclared(series);
-        // Comparer<string>.Default reads the current culture at each comparison. The index must keep the
-        // comparison rules it was built with, even if a later caller runs under a different culture.
-        if (levels.Comparers.Sort == Comparer<string>.Default)
-        {
-            levels = new CategoryLookup<string>([.. levels.Keys], StringComparer.CurrentCulture);
-        }
-
         if (levels.IndexOf(_reference) < 0)
         {
             throw new ArgumentException($"Unknown reference level for '{column.Name}'.", nameof(frame));
