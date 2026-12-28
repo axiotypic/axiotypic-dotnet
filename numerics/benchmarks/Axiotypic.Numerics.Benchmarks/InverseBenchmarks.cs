@@ -49,10 +49,7 @@ public class InverseBenchmarks
             {
                 for (var j = 0; j < Order; j++)
                 {
-                    if (!(Math.Abs(product[i, j] - (i == j ? 1 : 0)) <= 1e-12))
-                    {
-                        throw new InvalidOperationException("The inverse failed its setup check.");
-                    }
+                    BenchmarkCheck.Near(i == j ? 1 : 0, product[i, j], 1e-12);
                 }
             }
         }

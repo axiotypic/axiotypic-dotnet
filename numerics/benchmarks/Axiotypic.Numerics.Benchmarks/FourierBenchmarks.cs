@@ -49,10 +49,7 @@ public class FourierBenchmarks
 
         for (var i = 0; i < Length; i++)
         {
-            if (!(Math.Abs(_signal[i] - _restored[i]) < 1e-10))
-            {
-                throw new InvalidOperationException("The real transform did not round-trip.");
-            }
+            BenchmarkCheck.Near(_signal[i], _restored[i], 1e-10);
         }
     }
 

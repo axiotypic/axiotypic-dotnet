@@ -48,10 +48,7 @@ public class CholeskyBenchmarks
         {
             foreach (var value in factor.Solve(sums))
             {
-                if (!(Math.Abs(value - 1) <= 1e-8))
-                {
-                    throw new InvalidOperationException("The factor does not solve the reference system.");
-                }
+                BenchmarkCheck.Near(1, value, 1e-8);
             }
         }
     }
