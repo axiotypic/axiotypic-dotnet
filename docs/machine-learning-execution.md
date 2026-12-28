@@ -113,6 +113,13 @@ uses the original run seed. For repetition `r` above zero, `SplitSequence.SeedFo
 and every candidate fit in that repetition. `SelectBestRepeated` draws the sequence once for all candidates
 and uses the original run seed for the final fit on all rows.
 
+[Validation and learning curves](machine-learning-api.md#draw-validation-and-learning-curves) share each repetition's
+splits and fit seed across points. For a learning curve, use that seed with operation 256, run 3 and job `i` for
+split `i`. Shuffle the integer ranks of the training rows or groups, numbered in order of first appearance.
+Keep ranks below the requested count. For forward splits take the latest whole time points without shuffling.
+Changing the fractions or worker count leaves the ranks fixed. The report can reconstruct a subset on demand
+without storing a copy of every training window.
+
 `EvaluateSelectionRepeated` uses the outer repetition's seed to start each search. For split `i` in that repetition, use
 operation 256, run 1 and job `i` as in ordinary nested validation. The first `NextUInt64()` is the seed recorded with
 that choice. It controls the outer refit and the first inner draw. Later inner draws apply `SeedFor` to this search

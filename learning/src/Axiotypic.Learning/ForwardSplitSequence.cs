@@ -112,8 +112,7 @@ public sealed class ForwardSplitSequence<T> : SplitSequence where T : notnull, I
                 ArgumentOutOfRangeException.ThrowIfNegative(index);
                 ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
                 var b = Bounds(index);
-                return new RowSplit(RowCount, _starts[b.TrainingStart], _starts[b.TrainingEnd],
-                    _starts[b.TestStart], _starts[b.TestEnd]);
+                return new RowSplit(RowCount, _starts, b.TrainingStart, b.TrainingEnd, b.TestStart, b.TestEnd);
             }
         }
 

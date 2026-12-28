@@ -76,7 +76,7 @@ public class SplitSequence
 
         ArgumentOutOfRangeException.ThrowIfGreaterThan(rowCount, Array.MaxLength, parameter);
         var assignments = Validation.AssignFolds(Rule!, rowCount, seed, parameter);
-        return new AssignedRows(assignments, SplitsPerRepetition);
+        return new AssignedRows(assignments, SplitsPerRepetition, Rule!.Groups);
     }
 
     // Keeping every complement or growing history would take quadratic space for single-row tests.
@@ -97,7 +97,7 @@ public class SplitSequence
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
-    internal sealed class AssignedRows(int[] assignments, int folds) : GeneratedRows
+    internal sealed class AssignedRows(int[] assignments, int folds, RowLabels? groups) : GeneratedRows
     {
         private readonly int[] _counts = FoldAssignment.CountHeldOut(assignments, folds);
         internal override long TestCount => _counts.Sum();
@@ -110,7 +110,7 @@ public class SplitSequence
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(index);
                 ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
-                return new RowSplit(assignments, index, _counts[index]);
+                return new RowSplit(assignments, index, _counts[index], groups);
             }
         }
     }
