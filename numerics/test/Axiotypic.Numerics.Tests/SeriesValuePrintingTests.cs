@@ -13,7 +13,8 @@ public sealed class SeriesValuePrintingTests
     private static readonly DateTimeOffset s_instant = new(2024, 2, 29, 13, 45, 30, TimeSpan.Zero);
     private static readonly DateTime64 s_date64 = new(1_709_214_330_250L);
 
-    private static readonly (SeriesValue Value, string Text)[] s_recorded =
+    /// <summary>At least one value of every data type and the text of each. The missing values are included.</summary>
+    internal static readonly (SeriesValue Value, string Text)[] Recorded =
     [
         ((sbyte)-12, "-12"),
         ((short)-1234, "-1234"),
@@ -88,9 +89,9 @@ public sealed class SeriesValuePrintingTests
     [InlineData("ar-SA")]
     public void PrintsTheSameTextInEveryCulture(string culture)
     {
-        Assert.Equal(Enum.GetValues<SeriesDataType>(), s_recorded.Select(sample => sample.Value.DataType).Distinct().Order());
+        Assert.Equal(Enum.GetValues<SeriesDataType>(), Recorded.Select(sample => sample.Value.DataType).Distinct().Order());
 
-        foreach (var (value, text) in s_recorded)
+        foreach (var (value, text) in Recorded)
         {
             Assert.Equal($"{value.DataType} {text}", $"{value.DataType} {Printed(value, culture)}");
         }
@@ -100,7 +101,7 @@ public sealed class SeriesValuePrintingTests
     /// What <c>Console.WriteLine(value)</c> prints. The console passes the value as an object, and its writer has no culture of
     /// its own, so a value that takes one gets the culture of the machine.
     /// </summary>
-    private static string Printed(object value, string culture)
+    internal static string Printed(object value, string culture)
     {
         var previous = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);

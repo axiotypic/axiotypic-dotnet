@@ -14,7 +14,7 @@
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Core", "System.Numerics.Tensors"],
+    "Axiotypic.Numerics": ["Axiotypic.Collections", "Axiotypic.Content", "Axiotypic.Core", "System.Numerics.Tensors"],
     "Axiotypic.Numerics.FSharp": ["Axiotypic.Numerics", "FSharp.Core", "System.Numerics.Tensors"],
     "Axiotypic.Numerics.GaussianProcesses": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
     "Axiotypic.Modeling": ["Axiotypic.Numerics", "System.Numerics.Tensors"],
@@ -32,6 +32,7 @@
   // checkout at the shared version.
   "families": {
     "collections": ["Axiotypic.Collections"],
+    "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"]
   },
 
@@ -40,6 +41,7 @@
   "commonGraph": [
     "Axiotypic.Numerics",
     "Axiotypic.Collections",
+    "Axiotypic.Content",
     "Axiotypic.Core",
     "System.Numerics.Tensors"
   ],

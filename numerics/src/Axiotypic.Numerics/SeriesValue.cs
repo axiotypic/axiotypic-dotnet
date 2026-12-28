@@ -982,6 +982,45 @@ public readonly struct SeriesValue
     }
 
     /// <summary>
+    /// Gives the value to a table, which chooses its culture and digits. A number or a date keeps its .NET type. A missing value,
+    /// a number that is not one and a null string give the words that <see cref="ToString"/> uses.
+    /// </summary>
+    /// <remarks>
+    /// This type does not implement <see cref="IFormattable"/>. If it did, <c>Console.WriteLine(value)</c> would use the culture
+    /// of the machine.
+    /// </remarks>
+    internal object ToCell()
+    {
+        if (IsNaSentinel || (_kind is SeriesDataType.NaString && _ref is null))
+        {
+            return DataContent.Na;
+        }
+
+        return _kind switch
+        {
+            SeriesDataType.Float64 or SeriesDataType.NaFloat64 => DataContent.Number(BitConverter.UInt64BitsToDouble(_bits)),
+            SeriesDataType.Float32 or SeriesDataType.NaFloat32 => DataContent.Number(BitConverter.UInt32BitsToSingle((uint)_bits)),
+            SeriesDataType.Float16 or SeriesDataType.NaFloat16 => DataContent.Number(BitConverter.UInt16BitsToHalf((ushort)_bits)),
+            SeriesDataType.Int8 or SeriesDataType.NaInt8 => (sbyte)_bits,
+            SeriesDataType.Int16 or SeriesDataType.NaInt16 => (short)_bits,
+            SeriesDataType.Int32 or SeriesDataType.NaInt32 => (int)_bits,
+            SeriesDataType.Int64 or SeriesDataType.NaInt64 => (long)_bits,
+            SeriesDataType.UInt8 or SeriesDataType.NaUInt8 => (byte)_bits,
+            SeriesDataType.UInt16 or SeriesDataType.NaUInt16 => (ushort)_bits,
+            SeriesDataType.UInt32 or SeriesDataType.NaUInt32 => (uint)_bits,
+            SeriesDataType.UInt64 or SeriesDataType.NaUInt64 => _bits,
+            SeriesDataType.Bool or SeriesDataType.NaBool => _bits != 0,
+            SeriesDataType.Char or SeriesDataType.NaChar => (char)_bits,
+            SeriesDataType.DateTime or SeriesDataType.NaDateTime => new DateTime((long)_bits, DateTimeKind.Utc),
+            SeriesDataType.DateTimeOffset or SeriesDataType.NaDateTimeOffset => new DateTimeOffset((long)_bits, TimeSpan.Zero),
+            // A table writes a DateTime by the rules for dates, and knows nothing about a DateTime64.
+            SeriesDataType.DateTime64 or SeriesDataType.NaDateTime64 => new DateTime64((long)_bits).UtcDateTime,
+            // The rest are the reference itself: text, decimals and 128-bit integers.
+            _ => _ref ?? DataContent.Null,
+        };
+    }
+
+    /// <summary>
     /// Returns whether both values have the same data type and hold the same value. Two NA values of the same type are
     /// equal. Floating-point values compare by their bits, so zero and negative zero differ.
     /// </summary>

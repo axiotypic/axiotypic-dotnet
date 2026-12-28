@@ -136,6 +136,8 @@ Axiotypic.Numerics.ColumnRef<T>.Map(System.Func<T, T>! transform) -> Axiotypic.N
 Axiotypic.Numerics.ColumnRef<T>.Map<TResult>(string! name, System.Func<T, TResult>! transform) -> Axiotypic.Numerics.ColumnExpression!
 Axiotypic.Numerics.ColumnRef<T>.Matches(System.Func<T, bool>! predicate) -> Axiotypic.Numerics.RowPredicate!
 Axiotypic.Numerics.ColumnRef<T>.MatchesNullable(System.Func<T, bool?>! predicate, Axiotypic.Numerics.UnknownRowPolicy unknown = Axiotypic.Numerics.UnknownRowPolicy.Reject) -> Axiotypic.Numerics.RowPredicate!
+Axiotypic.Numerics.DataFrame.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.DescriptiveStatistics<T>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.FrameBinding
 Axiotypic.Numerics.FrameBinding.Column<T>(Axiotypic.Numerics.ColumnRef<T>! reference) -> Axiotypic.Numerics.IReadOnlySeries<T>!
 Axiotypic.Numerics.FrameBinding.RowCount.get -> int
@@ -160,6 +162,8 @@ Axiotypic.Numerics.IFrameField
 Axiotypic.Numerics.IFrameField.ItemType.get -> System.Type!
 Axiotypic.Numerics.IFrameField.Name.get -> string!
 Axiotypic.Numerics.RandomStreamOperation.LearningShapPermutation = 259 -> Axiotypic.Numerics.RandomStreamOperation
+Axiotypic.Numerics.ReadOnlyDataFrame.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.ReadOnlySeries.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.RowPredicate
 Axiotypic.Numerics.RowSelection
 Axiotypic.Numerics.RowSelection.Apply<T>(System.ReadOnlySpan<T> values) -> T[]!
@@ -168,6 +172,7 @@ Axiotypic.Numerics.RowSelection.Count.get -> int
 Axiotypic.Numerics.RowSelection.Indices.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Numerics.RowSelection.InputLength.get -> int
 Axiotypic.Numerics.RowSelection.Then(Axiotypic.Numerics.RowSelection! next) -> Axiotypic.Numerics.RowSelection!
+Axiotypic.Numerics.Series.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDataType
 Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
 Axiotypic.Numerics.Statistics.BandwidthRule
@@ -223,7 +228,12 @@ Axiotypic.Numerics.UnknownRowPolicy.Discard = 2 -> Axiotypic.Numerics.UnknownRow
 Axiotypic.Numerics.UnknownRowPolicy.Keep = 1 -> Axiotypic.Numerics.UnknownRowPolicy
 Axiotypic.Numerics.UnknownRowPolicy.Reject = 0 -> Axiotypic.Numerics.UnknownRowPolicy
 const Axiotypic.Numerics.SeriesDataTypeLabel.NaDecimal = "na_decimal" -> string!
+override Axiotypic.Numerics.DataFrame.ToString() -> string!
+override Axiotypic.Numerics.DescriptiveStatistics<T>.ToString() -> string!
 override Axiotypic.Numerics.FrameIssue.ToString() -> string!
+override Axiotypic.Numerics.ReadOnlyDataFrame.ToString() -> string!
+override Axiotypic.Numerics.ReadOnlySeries.ToString() -> string!
+override Axiotypic.Numerics.Series.ToString() -> string!
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.Equals(object? obj) -> bool
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.GetHashCode() -> int
 override Axiotypic.Numerics.Statistics.KernelDensityOptions.ToString() -> string!
