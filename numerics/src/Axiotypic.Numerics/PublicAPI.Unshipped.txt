@@ -127,6 +127,11 @@ Axiotypic.Numerics.ColumnDescription.Length.get -> int
 Axiotypic.Numerics.ColumnDescription.Name.get -> string?
 Axiotypic.Numerics.ColumnExpression
 Axiotypic.Numerics.ColumnExpression.Name.get -> string!
+Axiotypic.Numerics.ColumnProfile
+Axiotypic.Numerics.ColumnProfile.Column.get -> Axiotypic.Numerics.ColumnDescription!
+Axiotypic.Numerics.ColumnProfile.DistinctCount.get -> int
+Axiotypic.Numerics.ColumnProfile.MissingCount.get -> int
+Axiotypic.Numerics.ColumnProfile.PresentCount.get -> int
 Axiotypic.Numerics.ColumnRef
 Axiotypic.Numerics.ColumnRef.ItemType.get -> System.Type!
 Axiotypic.Numerics.ColumnRef.Name.get -> string!
@@ -136,12 +141,22 @@ Axiotypic.Numerics.ColumnRef<T>.Map(System.Func<T, T>! transform) -> Axiotypic.N
 Axiotypic.Numerics.ColumnRef<T>.Map<TResult>(string! name, System.Func<T, TResult>! transform) -> Axiotypic.Numerics.ColumnExpression!
 Axiotypic.Numerics.ColumnRef<T>.Matches(System.Func<T, bool>! predicate) -> Axiotypic.Numerics.RowPredicate!
 Axiotypic.Numerics.ColumnRef<T>.MatchesNullable(System.Func<T, bool?>! predicate, Axiotypic.Numerics.UnknownRowPolicy unknown = Axiotypic.Numerics.UnknownRowPolicy.Reject) -> Axiotypic.Numerics.RowPredicate!
+Axiotypic.Numerics.DuplicateRetention
+Axiotypic.Numerics.DuplicateRetention.First = 0 -> Axiotypic.Numerics.DuplicateRetention
+Axiotypic.Numerics.DuplicateRetention.Last = 1 -> Axiotypic.Numerics.DuplicateRetention
 Axiotypic.Numerics.FrameBinding
 Axiotypic.Numerics.FrameBinding.Column<T>(Axiotypic.Numerics.ColumnRef<T>! reference) -> Axiotypic.Numerics.IReadOnlySeries<T>!
 Axiotypic.Numerics.FrameBinding.RowCount.get -> int
 Axiotypic.Numerics.FrameCheck
 Axiotypic.Numerics.FrameCheck.IsValid.get -> bool
 Axiotypic.Numerics.FrameCheck.Issues.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.FrameIssue!>!
+Axiotypic.Numerics.FrameColumnExtensions
+Axiotypic.Numerics.FrameGroups
+Axiotypic.Numerics.FrameGroups.Count.get -> int
+Axiotypic.Numerics.FrameGroups.DuplicateRows() -> Axiotypic.Numerics.RowSelection!
+Axiotypic.Numerics.FrameGroups.HasDuplicates.get -> bool
+Axiotypic.Numerics.FrameGroups.Members(int group) -> Axiotypic.Numerics.RowSelection!
+Axiotypic.Numerics.FrameGroups.Summarize(params Axiotypic.Numerics.GroupSummary![]! summaries) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 Axiotypic.Numerics.FrameIssue
 Axiotypic.Numerics.FrameIssue.ActualType.get -> System.Type?
 Axiotypic.Numerics.FrameIssue.Code.get -> Axiotypic.Numerics.FrameIssueCode
@@ -156,11 +171,21 @@ Axiotypic.Numerics.FrameIssueCode.Unexpected = 3 -> Axiotypic.Numerics.FrameIssu
 Axiotypic.Numerics.FrameIssueCode.WrongType = 2 -> Axiotypic.Numerics.FrameIssueCode
 Axiotypic.Numerics.FrameSchema
 Axiotypic.Numerics.FrameSchema.Fields.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.ColumnRef!>!
+Axiotypic.Numerics.GroupSummary
+Axiotypic.Numerics.GroupSummary.As(string! name) -> Axiotypic.Numerics.GroupSummary!
+Axiotypic.Numerics.GroupSummary.Name.get -> string!
 Axiotypic.Numerics.IFrameField
 Axiotypic.Numerics.IFrameField.ItemType.get -> System.Type!
 Axiotypic.Numerics.IFrameField.Name.get -> string!
+Axiotypic.Numerics.Missing
+Axiotypic.Numerics.Missing.Omit = 1 -> Axiotypic.Numerics.Missing
+Axiotypic.Numerics.Missing.Propagate = 0 -> Axiotypic.Numerics.Missing
+Axiotypic.Numerics.MissingPlacement
+Axiotypic.Numerics.MissingPlacement.First = 0 -> Axiotypic.Numerics.MissingPlacement
+Axiotypic.Numerics.MissingPlacement.Last = 1 -> Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.RandomStreamOperation.LearningShapPermutation = 259 -> Axiotypic.Numerics.RandomStreamOperation
 Axiotypic.Numerics.RowPredicate
+Axiotypic.Numerics.Rows
 Axiotypic.Numerics.RowSelection
 Axiotypic.Numerics.RowSelection.Apply<T>(System.ReadOnlySpan<T> values) -> T[]!
 Axiotypic.Numerics.RowSelection.Apply<T>(T[]! values) -> T[]!
@@ -168,6 +193,7 @@ Axiotypic.Numerics.RowSelection.Count.get -> int
 Axiotypic.Numerics.RowSelection.Indices.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Numerics.RowSelection.InputLength.get -> int
 Axiotypic.Numerics.RowSelection.Then(Axiotypic.Numerics.RowSelection! next) -> Axiotypic.Numerics.RowSelection!
+Axiotypic.Numerics.RowSort
 Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDataType
 Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
 Axiotypic.Numerics.Statistics.BandwidthRule
@@ -249,10 +275,14 @@ static Axiotypic.Numerics.DataFrameExtensions.Column<T>(this Axiotypic.Numerics.
 static Axiotypic.Numerics.DataFrameExtensions.Column<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, int index) -> Axiotypic.Numerics.IReadOnlySeries<T>!
 static Axiotypic.Numerics.DataFrameExtensions.Column<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, string! name) -> Axiotypic.Numerics.IReadOnlySeries<T>!
 static Axiotypic.Numerics.DataFrameExtensions.DescribeColumns(this Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.ColumnDescription!>!
+static Axiotypic.Numerics.DataFrameExtensions.DistinctRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.DuplicateRetention keep, params Axiotypic.Numerics.ColumnRef![]! keys) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.DropColumns(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, params Axiotypic.Numerics.ColumnRef![]! columns) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.DataFrameExtensions.DropMissing(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, params Axiotypic.Numerics.ColumnRef![]! columns) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.FilterRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.RowPredicate! predicate) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.FilterRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, bool[]! mask) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.FilterRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, System.ReadOnlySpan<bool> mask) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.DataFrameExtensions.GroupByColumns(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, params Axiotypic.Numerics.ColumnRef![]! keys) -> Axiotypic.Numerics.FrameGroups!
+static Axiotypic.Numerics.DataFrameExtensions.Profile(this Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> System.Collections.Generic.IReadOnlyList<Axiotypic.Numerics.ColumnProfile!>!
 static Axiotypic.Numerics.DataFrameExtensions.RenameColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnRef! column, string! name) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.RenameColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, int index, string! name) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.SelectColumns(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, params Axiotypic.Numerics.ColumnRef![]! columns) -> Axiotypic.Numerics.ReadOnlyDataFrame!
@@ -261,12 +291,28 @@ static Axiotypic.Numerics.DataFrameExtensions.SelectRows(this Axiotypic.Numerics
 static Axiotypic.Numerics.DataFrameExtensions.SelectRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, System.ReadOnlySpan<bool> mask) -> Axiotypic.Numerics.RowSelection!
 static Axiotypic.Numerics.DataFrameExtensions.SliceRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, int start, int length) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.Snapshot(this Axiotypic.Numerics.IReadOnlyDataFrame! frame) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.DataFrameExtensions.SortRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, params Axiotypic.Numerics.RowSort![]! order) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.RowSelection! selection) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, int[]! indices) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.TakeRows(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, System.ReadOnlySpan<int> indices) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.WithColumn(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.ColumnExpression! expression) -> Axiotypic.Numerics.ReadOnlyDataFrame!
 static Axiotypic.Numerics.DataFrameExtensions.WithColumn<T>(this Axiotypic.Numerics.IReadOnlyDataFrame! frame, Axiotypic.Numerics.IReadOnlySeries<T>! column) -> Axiotypic.Numerics.ReadOnlyDataFrame!
+static Axiotypic.Numerics.FrameColumnExtensions.Ascending(this Axiotypic.Numerics.ColumnRef! column, Axiotypic.Numerics.MissingPlacement missing) -> Axiotypic.Numerics.RowSort!
+static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<T, TResult>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.ColumnRef<TResult>! destination) -> Axiotypic.Numerics.ColumnExpression!
+static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<T>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<decimal>>! destination) -> Axiotypic.Numerics.ColumnExpression!
+static Axiotypic.Numerics.FrameColumnExtensions.ConvertChecked<TResult>(this Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.Numerics.ColumnRef<TResult>! destination) -> Axiotypic.Numerics.ColumnExpression!
+static Axiotypic.Numerics.FrameColumnExtensions.CountPresent<T>(this Axiotypic.Numerics.ColumnRef<T>! column) -> Axiotypic.Numerics.GroupSummary!
+static Axiotypic.Numerics.FrameColumnExtensions.Descending(this Axiotypic.Numerics.ColumnRef! column, Axiotypic.Numerics.MissingPlacement missing) -> Axiotypic.Numerics.RowSort!
+static Axiotypic.Numerics.FrameColumnExtensions.FillMissing<T>(this Axiotypic.Numerics.ColumnRef<T>! column, T replacement) -> Axiotypic.Numerics.ColumnExpression!
+static Axiotypic.Numerics.FrameColumnExtensions.Mean(this Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<decimal>>! column) -> Axiotypic.Numerics.GroupSummary!
+static Axiotypic.Numerics.FrameColumnExtensions.Mean(this Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.Numerics.Missing missing) -> Axiotypic.Numerics.GroupSummary!
+static Axiotypic.Numerics.FrameColumnExtensions.Mean<T>(this Axiotypic.Numerics.ColumnRef<T>! column) -> Axiotypic.Numerics.GroupSummary!
+static Axiotypic.Numerics.FrameColumnExtensions.Mean<T>(this Axiotypic.Numerics.ColumnRef<T>! column, Axiotypic.Numerics.Missing missing) -> Axiotypic.Numerics.GroupSummary!
+static Axiotypic.Numerics.FrameColumnExtensions.Recode<T>(this Axiotypic.Numerics.ColumnRef<T>! column, System.Collections.Generic.IReadOnlyDictionary<T, T>! replacements) -> Axiotypic.Numerics.ColumnExpression!
+static Axiotypic.Numerics.FrameColumnExtensions.Trim(this Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<string!>>! column) -> Axiotypic.Numerics.ColumnExpression!
+static Axiotypic.Numerics.FrameColumnExtensions.Trim(this Axiotypic.Numerics.ColumnRef<string!>! column) -> Axiotypic.Numerics.ColumnExpression!
 static Axiotypic.Numerics.FrameSchema.Create(params Axiotypic.Numerics.IFrameField![]! fields) -> Axiotypic.Numerics.FrameSchema!
+static Axiotypic.Numerics.Rows.Count() -> Axiotypic.Numerics.GroupSummary!
 static Axiotypic.Numerics.RowSelection.Create(int inputLength, int[]! indices) -> Axiotypic.Numerics.RowSelection!
 static Axiotypic.Numerics.RowSelection.Create(int inputLength, System.ReadOnlySpan<int> indices) -> Axiotypic.Numerics.RowSelection!
 static Axiotypic.Numerics.RowSelection.FromMask(bool[]! mask) -> Axiotypic.Numerics.RowSelection!
