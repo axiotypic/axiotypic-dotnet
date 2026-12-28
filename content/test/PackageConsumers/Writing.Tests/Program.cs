@@ -59,6 +59,46 @@ catch (ArgumentException)
 
 Console.Write(output);
 
+// A page of each kind, with an image and a value that tries to add markup.
+var directory = Directory.CreateTempSubdirectory("axiotypic-content-").FullName;
+try
+{
+    var figure = new ImageBlock("Points rise.", ImageSource.Svg(stream => stream.Write("<svg/>"u8))) { Title = "Dose" };
+    using var markdown = new StringWriter { NewLine = "\n" };
+    using (var page = new MarkdownContentWriter(markdown) { Images = new ImageFolder(directory, "images") })
+    {
+        page.WriteLine("1. <b> & www.example.com");
+        page.Write(figure);
+    }
+
+    Check("1\\. \\<b> & www\\.example.com\n\n**Dose**\n\n![Points rise.](images/dose.svg)\n", markdown.ToString());
+    Check("<svg/>", File.ReadAllText(Path.Combine(directory, "dose.svg")));
+
+    using var html = new StringWriter { NewLine = "\n" };
+    using (var page = new HtmlContentWriter(html) { Page = new HtmlPage("Dose study") })
+    {
+        page.WriteLine("<b>");
+        page.Write(figure);
+    }
+
+    var body = html.ToString();
+    Check(
+        "<body>\n<p>&lt;b&gt;</p>\n<figure><img alt=\"Points rise.\" src=\"data:image/svg+xml;base64,PHN2Zy8+\"><figcaption>Dose</figcaption></figure>\n</body>\n</html>\n",
+        body[body.IndexOf("<body>", StringComparison.Ordinal)..]);
+}
+finally
+{
+    Directory.Delete(directory, recursive: true);
+}
+
+static void Check(string expected, string actual)
+{
+    if (expected != actual)
+    {
+        throw new InvalidOperationException($"The page is different:\n{actual}");
+    }
+}
+
 // A browser has no terminal.
 if (!OperatingSystem.IsBrowser())
 {

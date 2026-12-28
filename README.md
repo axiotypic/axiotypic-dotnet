@@ -81,7 +81,7 @@ package yet, but you can build it from source.
 | `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md), [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md) and [effect estimates](causal/src/Axiotypic.Causal.Regression/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
-| `content/` | [Values that describe themselves, written as plain text or to a terminal](content/src/Axiotypic.Content/README.md) |
+| `content/` | [Values that describe themselves, written as text, Markdown or HTML](content/src/Axiotypic.Content/README.md) |
 | `core/` | [Instants, three-valued logic, missing values, ranges, ASCII and binary values, and repeatable hashes](core/src/Axiotypic.Core/README.md) |
 | `cosmos/` | [Azure Cosmos DB change feed processor with retries and quarantine](cosmos/src/Axiotypic.Cosmos.ChangeFeed/README.md) and [session tokens carried between processes](cosmos/src/Axiotypic.Cosmos.SessionTokens/README.md) |
 | `drawing/` | [2D pictures and SVG](drawing/src/Axiotypic.Drawing/README.md), [text outlines](drawing/src/Axiotypic.Drawing.Text/README.md) and [pixels and PNG](drawing/src/Axiotypic.Drawing.Raster/README.md) |
