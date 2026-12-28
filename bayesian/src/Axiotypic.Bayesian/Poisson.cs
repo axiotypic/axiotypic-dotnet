@@ -1,8 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
@@ -85,7 +85,7 @@ internal static class PoissonKernels
     {
         // A common rate needs just one logarithm.
         var logs = output[..rates.Length];
-        TensorPrimitives.Log(rates, logs);
+        PinnedPrimitives.Log(rates, logs);
         var common = logs[0];
         for (var i = 0; i < output.Length; i++)
         {

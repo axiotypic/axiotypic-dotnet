@@ -114,11 +114,11 @@ public static partial class ChainDiagnostics
             var row = data.AsSpan(h * n, n);
             Scale(Half(values, count, h), shift, row);
             var first = row[0];
-            TensorPrimitives.Subtract(row, first, row);
+            PinnedPrimitives.Subtract(row, first, row);
             var mean = Stats.Mean<double>(row);
             means[h] = first - origin + mean;
-            TensorPrimitives.Subtract<double>(row, mean, row);
-            sumSquares += TensorPrimitives.Dot<double>(row, row);
+            PinnedPrimitives.Subtract(row, mean, row);
+            sumSquares += PinnedPrimitives.Dot(row, row);
         }
 
         var w = sumSquares / halves / (n - 1);
@@ -151,7 +151,7 @@ public static partial class ChainDiagnostics
     // Writes each value times 2^shift, rounded once as in Math.ScaleB.
     private static void Scale(ReadOnlySpan<double> values, int shift, Span<double> destination)
     {
-        TensorPrimitives.Multiply(values, Math.ScaleB(1, shift), destination);
+        PinnedPrimitives.Multiply(values, Math.ScaleB(1, shift), destination);
     }
 
     private static double Size(double[] data, int n, double within, double variance, Truncation truncation)
@@ -175,7 +175,7 @@ public static partial class ChainDiagnostics
             {
                 for (var i = 0; i < data.Length; i += n)
                 {
-                    products += TensorPrimitives.Dot<double>(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
+                    products += PinnedPrimitives.Dot(data.AsSpan(i, n - lag), data.AsSpan(i + lag, n - lag));
                 }
             }
 
@@ -337,7 +337,7 @@ public static partial class ChainDiagnostics
 
         // A heavy draw close to the mean barely affects the ratio. The Kish size 1 / Σp² is at most
         // 1 / max(p)², which is mass² here, so use that as a limit.
-        var independent = Math.Min(mass * mass, variance / TensorPrimitives.Dot<double>(centered, centered));
+        var independent = Math.Min(mass * mass, variance / PinnedPrimitives.Dot(centered, centered));
         var size = EffectiveSampleSize(new ReadOnlyTensorSpan<double>(centered, [count, draws]));
         return independent * (size / centered.Length);
     }

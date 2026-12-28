@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Numerics.Tensors;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -29,13 +28,13 @@ internal static class VectorFunctions
             var output = destination.Slice(start, length);
             var denominator = scratch[..length];
             Tail(logits, output);
-            TensorPrimitives.Add(output, 1.0, denominator);
+            PinnedPrimitives.Add(output, 1.0, denominator);
             for (var i = 0; i < length; i++)
             {
                 output[i] = logits[i] < 0 ? output[i] : 1;
             }
 
-            TensorPrimitives.Divide(output, denominator, output);
+            PinnedPrimitives.Divide(output, denominator, output);
         }
     }
 
@@ -51,8 +50,8 @@ internal static class VectorFunctions
             var sum = scratch[..length];
             Tail(logits, output);
             LogOnePlus(output, sum, sum, scratch.Slice(length, length));
-            TensorPrimitives.Min(logits, 0.0, output);
-            TensorPrimitives.Subtract(output, sum, output);
+            PinnedPrimitives.Min(logits, 0.0, output);
+            PinnedPrimitives.Subtract(output, sum, output);
         }
     }
 
@@ -75,9 +74,9 @@ internal static class VectorFunctions
         for (var start = 0; start < x.Length; start += Chunk)
         {
             var terms = scratch[..Math.Min(Chunk, x.Length - start)];
-            TensorPrimitives.Subtract(shift, x.Slice(start, terms.Length), terms);
+            PinnedPrimitives.Subtract(shift, x.Slice(start, terms.Length), terms);
             ExponentialKernels.Exp(terms, terms);
-            total += TensorPrimitives.Sum(terms);
+            total += PinnedPrimitives.Sum(terms);
         }
 
         return total;
@@ -94,10 +93,10 @@ internal static class VectorFunctions
             var tail = scratch[..length];
             var denominator = scratch.Slice(length, length);
             Tail(x.Slice(start, length), tail);
-            TensorPrimitives.Add(tail, 1.0, denominator);
-            TensorPrimitives.Multiply(denominator, denominator, denominator);
-            TensorPrimitives.Divide(tail, denominator, tail);
-            TensorPrimitives.MultiplyAdd(upstream.Slice(start, length), tail, target.Slice(start, length),
+            PinnedPrimitives.Add(tail, 1.0, denominator);
+            PinnedPrimitives.Multiply(denominator, denominator, denominator);
+            PinnedPrimitives.Divide(tail, denominator, tail);
+            PinnedPrimitives.MultiplyAdd(upstream.Slice(start, length), tail, target.Slice(start, length),
                 target.Slice(start, length));
         }
     }
@@ -114,14 +113,14 @@ internal static class VectorFunctions
             var probability = scratch[..length];
             var denominator = scratch.Slice(length, length);
             Tail(logits, probability);
-            TensorPrimitives.Add(probability, 1.0, denominator);
+            PinnedPrimitives.Add(probability, 1.0, denominator);
             for (var i = 0; i < length; i++)
             {
                 probability[i] = logits[i] > 0 ? probability[i] : 1;
             }
 
-            TensorPrimitives.Divide(probability, denominator, probability);
-            TensorPrimitives.MultiplyAdd(upstream.Slice(start, length), probability, target.Slice(start, length),
+            PinnedPrimitives.Divide(probability, denominator, probability);
+            PinnedPrimitives.MultiplyAdd(upstream.Slice(start, length), probability, target.Slice(start, length),
                 target.Slice(start, length));
         }
     }
@@ -130,18 +129,18 @@ internal static class VectorFunctions
     // destination may be the input or the sum, which is scratch like the correction.
     private static void LogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> sum, Span<double> correction)
     {
-        TensorPrimitives.Add(x, 1.0, sum);
-        TensorPrimitives.Subtract(sum, 1.0, correction);
-        TensorPrimitives.Subtract(correction, x, correction);
-        TensorPrimitives.Divide(correction, sum, correction);
-        TensorPrimitives.Log(sum, sum);
-        TensorPrimitives.Subtract(sum, correction, destination);
+        PinnedPrimitives.Add(x, 1.0, sum);
+        PinnedPrimitives.Subtract(sum, 1.0, correction);
+        PinnedPrimitives.Subtract(correction, x, correction);
+        PinnedPrimitives.Divide(correction, sum, correction);
+        PinnedPrimitives.Log(sum, sum);
+        PinnedPrimitives.Subtract(sum, correction, destination);
     }
 
     // Writes exp(−|x|), which never overflows.
     internal static void Tail(ReadOnlySpan<double> x, Span<double> destination)
     {
-        TensorPrimitives.CopySign(x, -1.0, destination);
+        PinnedPrimitives.CopySign(x, -1.0, destination);
         ExponentialKernels.Exp(destination, destination);
     }
 }

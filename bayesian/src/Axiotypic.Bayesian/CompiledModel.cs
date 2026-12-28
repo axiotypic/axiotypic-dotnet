@@ -2,7 +2,6 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics;
 
@@ -629,7 +628,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     ExponentialKernels.Exp(x, output);
                     return;
                 case Operation.Sqrt:
-                    TensorPrimitives.Sqrt(x, output);
+                    PinnedPrimitives.Sqrt(x, output);
                     return;
                 case Operation.Expm1:
                     for (var i = 0; i < output.Length; i++)
@@ -646,7 +645,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
 
                     return;
                 case Operation.Log:
-                    TensorPrimitives.Log(x, output);
+                    PinnedPrimitives.Log(x, output);
                     return;
                 case Operation.PartialCorrelation:
                     for (var i = 0; i < output.Length; i++)
@@ -829,7 +828,7 @@ public sealed partial class CompiledModel : IDiagnosedLogDensity
                     for (var j = 0; j < dx.Length; j++)
                     {
                         var column = Rows(node, j, first, upstream.Length);
-                        var sum = dx[j] + TensorPrimitives.Dot(column, upstream);
+                        var sum = dx[j] + PinnedPrimitives.Dot(column, upstream);
                         if (!double.IsFinite(sum))
                         {
                             // The products can overflow on their own and still cancel against the adjoint that
