@@ -1,0 +1,102 @@
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
+@@ -173,9 +173,10 @@
+             var state = warm.State;
+             var values = new double[length];
+             var diagnostics = new NutsDrawDiagnostics[options.Draws];
++            var scratch = new NutsTrajectory.Scratch();
+             for (var draw = 0; draw < options.Draws; draw++)
+             {
+-                var next = warm.Trajectory.Transition(state, rng, token);
++                var next = warm.Trajectory.Transition(state, rng, scratch, token);
+                 state = next.State;
+                 state.Position.CopyTo(values.AsSpan(draw * integrator.CoordinateCount));
+                 diagnostics[draw] = new(state.LogDensity, state.Hamiltonian, next.Termination, next.Depth,
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
+@@ -57,12 +57,38 @@
+
+     /// <summary>Refreshes momentum and checks for cancellation before each attempted leapfrog step.</summary>
+     public NutsTransition Transition(LeapfrogState previous, IRandomSource rng, CancellationToken cancellationToken)
++        => Transition(previous, rng, null, cancellationToken);
++
++    // A chain with scratch borrows the result only until the next transition.
++    internal NutsTransition Transition(LeapfrogState previous, IRandomSource rng, Scratch? scratch,
++        CancellationToken cancellationToken)
+     {
+         Validate(previous, rng);
+         cancellationToken.ThrowIfCancellationRequested();
+-        return new Expansion(this, rng, RefreshMomentum(previous, rng), cancellationToken).Run();
++        var start = RefreshMomentum(previous, rng);
++        scratch?.Reset();
++        return new Expansion(this, rng, start, cancellationToken, scratch).Run();
+     }
+
++    // One chain and one mass matrix. After copying the last selection into a fresh start,
++    // all the other states can be reused, including the ends of any discarded subtree.
++    internal sealed class Scratch
++    {
++        private readonly List<LeapfrogState> _states = [];
++        internal Stack<LeapfrogState> Available { get; } = new();
++
++        internal void Add(LeapfrogState state) => _states.Add(state);
++
++        internal void Reset()
++        {
++            Available.Clear();
++            foreach (var state in _states)
++            {
++                Available.Push(state);
++            }
++        }
++    }
++
+     internal LeapfrogState RefreshMomentum(LeapfrogState previous, IRandomSource rng)
+     {
+         var momentum = NormalDistribution.Standard.Sample(Integrator.CoordinateCount, rng);
+@@ -136,10 +162,10 @@
+         private bool Contains(LeapfrogState state) => state == Left || state == Right || state == Selected;
+     }
+
+-    // Scratch and counters belong to one transition. No state is shared between calls.
+-    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start, CancellationToken cancellationToken)
++    private ref struct Expansion(NutsTrajectory settings, IRandomSource rng, LeapfrogState start,
++        CancellationToken cancellationToken, Scratch? scratch = null)
+     {
+-        private readonly Stack<LeapfrogState> _available = new();
++        private readonly Stack<LeapfrogState> _available = scratch?.Available ?? new();
+         // The starting state itself can be recycled after a doubling.
+         private readonly (double Total, double Remainder) _initialEnergy = start.Energy;
+         private int _steps;
+@@ -217,6 +243,7 @@
+             else
+             {
+                 next = edge.Copy();
++                scratch?.Add(next);
+             }
+
+             var size = forward ? settings.StepSize : -settings.StepSize;
+--- a/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
++++ b/bayesian/src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
+@@ -81,11 +81,12 @@
+         var divergences = 0;
+         var depthHits = 0;
+         long steps = 0;
++        var scratch = new NutsTrajectory.Scratch();
+         for (var i = 0; i < iterations; i++)
+         {
+             cancellationToken.ThrowIfCancellationRequested();
+             writer?.Warmup(i, sampler.StepSize, mass?.Updates ?? 0, divergences);
+-            var transition = sampler.Transition(state, rng, cancellationToken);
++            var transition = sampler.Transition(state, rng, scratch, cancellationToken);
+             state = transition.State;
+             acceptance += transition.MeanAcceptance;
+             steps += transition.LeapfrogSteps;
+@@ -102,6 +103,7 @@
+             {
+                 var integrator = state.Integrator.WithInverseMass(inverseMass, mass.Correction);
+                 state = integrator.CreateState(state.Position, new double[integrator.CoordinateCount]);
++                scratch = new NutsTrajectory.Scratch();
+                 // Only the original window boundaries restart step tuning.
+                 if (mass.RestartStep)
+                 {
