@@ -12,6 +12,38 @@ public sealed class FittedModelTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(1.01)]
+    public void OnlyProbabilitiesMustBeInTheUnitInterval(double invalid)
+    {
+        var model = new UncheckedClassifier();
+        var reference = Tensor.Create<double>([0, 1], [2, 1]);
+        var rows = Tensor.Create<double>([1, invalid], [2, 1]);
+        var exact = Assert.Throws<ArithmeticException>(() =>
+            Shap.ExactBinary(model, reference, rows, ShapOutput.Probability, cancellationToken: Token));
+        var sampled = Assert.Throws<ArithmeticException>(() =>
+            Shap.PermutationBinary(model, reference, rows, ShapOutput.Probability, 2, 42, cancellationToken: Token));
+        Assert.Contains("query row 1", exact.Message, StringComparison.Ordinal);
+        Assert.Contains("query row 1", sampled.Message, StringComparison.Ordinal);
+        var result = Shap.ExactBinary(model, reference, rows, ShapOutput.LogOdds, cancellationToken: Token);
+        Assert.Equal(invalid, result.Predictions[1]);
+    }
+
+    private sealed class UncheckedClassifier() : BinaryClassificationModel(1, new LabelRule())
+    {
+        protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        {
+            for (var row = 0; row < destination.Length; row++)
+            {
+                destination[row] = features[row, 0];
+            }
+        }
+
+        protected override void PredictProbabilitiesCore(in ReadOnlyTensorSpan<double> features, Span<double> destination) =>
+            PredictLogOddsCore(features, destination);
+    }
+
     [Fact]
     public void StandardizedRidgeUsesTheFittedCentersAndScales()
     {

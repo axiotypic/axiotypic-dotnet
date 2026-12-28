@@ -67,12 +67,13 @@ internal sealed class ShapPredictor
         Progress?.CompleteBatch();
     }
 
-    private static void CheckScores(ReadOnlySpan<double> scores, int? reference, int? query,
+    private void CheckScores(ReadOnlySpan<double> scores, int? reference, int? query,
         int? subset, PermutationStep? step, OverflowException? cause)
     {
         for (var row = 0; row < scores.Length; row++)
         {
-            if (double.IsFinite(scores[row]))
+            var finite = double.IsFinite(scores[row]);
+            if (finite && (Output != ShapOutput.Probability || scores[row] is >= 0 and <= 1))
             {
                 continue;
             }
@@ -82,7 +83,7 @@ internal sealed class ShapPredictor
                 : step is { } s ? $"query row {query}, reference row {reference + row}, pair {s.Pair}, " +
                     $"{(s.Reverse ? "reverse" : "forward")} step {s.Step}"
                 : $"query row {query}, reference row {reference + row}, subset {subset}";
-            var message = $"Nonfinite prediction for {source}.";
+            var message = finite ? $"Probability outside [0, 1] for {source}." : $"Nonfinite prediction for {source}.";
             if (cause is not null)
             {
                 throw new OverflowException(message, cause);

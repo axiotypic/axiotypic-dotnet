@@ -51,7 +51,7 @@ public static partial class Shap
     /// <exception cref="ArgumentException">A shape, feature, group, limit or output scale is invalid.</exception>
     /// <exception cref="NotSupportedException">More than 30 inputs after grouping, a buffer too large for an array,
     /// or a request beyond the work or storage limit.</exception>
-    /// <exception cref="ArithmeticException">A score or contribution is nonfinite, including infinite log odds.</exception>
+    /// <exception cref="ArithmeticException">A score or contribution is nonfinite, or a probability is outside [0, 1].</exception>
     /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult ExactBinary(IBinaryClassificationModel model, Tensor<double> reference,
