@@ -26,11 +26,7 @@ public sealed class NegativeBinomial : CountDistribution
     public NegativeBinomial(DistributionInput mean, DistributionInput precision)
         : base(mean.Named(nameof(mean)), precision.Named(nameof(precision)))
     {
-        if (Inputs[0].Operation == Operation.Constant && Array.Exists(Inputs[0].Data!, x => x < 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(mean));
-        }
-
+        DistributionInputs.CheckNotNegative(Inputs[0], nameof(mean));
         DistributionInputs.CheckPositive(Inputs[1], nameof(precision));
     }
 

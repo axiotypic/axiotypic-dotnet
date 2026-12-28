@@ -80,7 +80,7 @@ public sealed class ObservedDistributionTests
             {
                 foreach (var (row, value) in inputs.Index())
                 {
-                    var expected = Draw(name, value, rng);
+                    var expected = PriorDistributionTests.Next(name, value, Second, rng);
                     var actual = simulated[outcome].ChainValues(0)[draw, row];
                     Assert.Equal(expected, actual, 1e-12 * Math.Max(1, Math.Abs(expected)));
                     var mean = Moments(name, value).Mean;
@@ -128,8 +128,8 @@ public sealed class ObservedDistributionTests
             Assert.Equal(weights[i] / total, actual[i] / actual.Sum(), 12);
             Assert.Equal(Moments(name, inputs[i]).Mean, means[i], 12);
             // Observations come before outcomes in the stream.
-            _ = s_observed.Sum(_ => Draw(name, inputs[i], rng));
-            Assert.Equal(Draw(name, inputs[i], rng), simulated[i], 12);
+            _ = s_observed.Sum(_ => PriorDistributionTests.Next(name, inputs[i], Second, rng));
+            Assert.Equal(PriorDistributionTests.Next(name, inputs[i], Second, rng), simulated[i], 12);
         }
     }
 
@@ -563,23 +563,5 @@ public sealed class ObservedDistributionTests
                 }
             }
         }
-    }
-
-    // One value from the published methods, without the code under test.
-    private static double Draw(string name, double input, IRandomSource rng)
-    {
-        if (name == "Beta")
-        {
-            var first = PositiveAndUnitPriorTests.NextLogGamma(rng, input);
-            return 1 / (1 + Math.Exp(PositiveAndUnitPriorTests.NextLogGamma(rng, Second) - first));
-        }
-
-        var z = NormalDistribution.Standard.Sample(rng);
-        return name switch
-        {
-            "Normal" => 0.3 + (input * z),
-            "HalfNormal" => Math.Abs(input * z),
-            _ => Math.Exp(0.3 + (input * z)),
-        };
     }
 }

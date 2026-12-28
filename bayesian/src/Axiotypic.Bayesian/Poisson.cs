@@ -38,11 +38,7 @@ public sealed class Poisson : CountDistribution
     // Finds the logarithm that the rate was calculated from, before it rounds.
     private static (Expr Rate, Expr? Log) Resolve(Expr rate)
     {
-        if (rate.Operation == Operation.Constant && Array.Exists(rate.Data!, x => x < 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(rate), "The rate must be 0 or more.");
-        }
-
+        DistributionInputs.CheckNotNegative(rate, nameof(rate), "The rate must be 0 or more.");
         var (logit, logarithm) = Functions.ProbabilityInputs(rate);
         var log = logit is null ? logarithm : Functions.LogLogistic(logit);
 

@@ -27,12 +27,12 @@ public sealed class BinomialTests
             var odds = Functions.Exp(Predictor(beta));
             model.Observe("hits", new Binomial(odds / (1 + odds)), counts);
         });
-        var expected = Evaluate(regression, point);
-        Assert.Equal(expected, Evaluate(logit, point));
-        Assert.Equal(expected, Evaluate(mean, point));
+        var expected = Density.Evaluate(regression, point);
+        Assert.Equal(expected, Density.Evaluate(logit, point));
+        Assert.Equal(expected, Density.Evaluate(mean, point));
 
         // The ratio has a few rounding errors. They change 16 trials with predictors up to 2 by less than 1e-12.
-        var actual = Evaluate(ratio, point);
+        var actual = Density.Evaluate(ratio, point);
         for (var i = 0; i < expected.Length; i++)
         {
             Assert.Equal(expected[i], actual[i], 1e-12);
@@ -112,7 +112,7 @@ public sealed class BinomialTests
     {
         var model = new Model();
         model.Observe("hits", new Binomial(model.FreeParameter("p")), Response.Binomial([hits], trials));
-        Assert.Equal([density, derivative], Evaluate(model, [probability]));
+        Assert.Equal([density, derivative], Density.Evaluate(model, [probability]));
     }
 
     [Theory]
@@ -206,17 +206,17 @@ public sealed class BinomialTests
         var counts = Response.Binomial([9, 4], [10, 5]);
         var groups = new Dimension("site", 2);
         double[] point = [logit, -logit];
-        var expected = Evaluate(Build(_ => u => new Binomial(Functions.Logistic(u))), point);
+        var expected = Density.Evaluate(Build(_ => u => new Binomial(Functions.Logistic(u))), point);
         Assert.True(double.IsFinite(expected[0]));
-        Assert.Equal(expected, Evaluate(Build(rates => _ => new Binomial(rates)), point));
-        Assert.Equal(expected, Evaluate(Build(rates => _ => new Binomial(1 - (1 - rates))), point));
+        Assert.Equal(expected, Density.Evaluate(Build(rates => _ => new Binomial(rates)), point));
+        Assert.Equal(expected, Density.Evaluate(Build(rates => _ => new Binomial(1 - (1 - rates))), point));
         // A lookup in reverse order gives each row the rate of the other.
-        var reversed = Evaluate(Build(_ => u => new Binomial(Functions.Logistic(Functions.Gather(u, [1, 0])))), point);
+        var reversed = Density.Evaluate(Build(_ => u => new Binomial(Functions.Logistic(Functions.Gather(u, [1, 0])))), point);
         Assert.NotEqual(expected, reversed);
-        Assert.Equal(reversed, Evaluate(Build(rates => _ =>
+        Assert.Equal(reversed, Density.Evaluate(Build(rates => _ =>
             new Binomial(Functions.Gather(rates, [1, 0]))), point));
-        var complement = Evaluate(Build(_ => u => new Binomial(Functions.Logistic(-u))), point);
-        Assert.Equal(complement, Evaluate(Build(rates => _ => new Binomial(1 - rates)), point));
+        var complement = Density.Evaluate(Build(_ => u => new Binomial(Functions.Logistic(-u))), point);
+        Assert.Equal(complement, Density.Evaluate(Build(rates => _ => new Binomial(1 - rates)), point));
 
         Model Build(Func<Expr, Func<Expr, Binomial>> create)
         {
@@ -275,7 +275,7 @@ public sealed class BinomialTests
             var p = shape(Functions.Exp(model.FreeParameter("x")));
             var counts = Response.Binomial(Enumerable.Repeat(hits, rows).ToArray(), trials);
             model.Observe("hits", new Binomial(p), counts);
-            var actual = Evaluate(model, [x]);
+            var actual = Density.Evaluate(model, [x]);
             for (var i = 0; i < 2; i++)
             {
                 // Each term has a few rounding errors.
@@ -293,7 +293,7 @@ public sealed class BinomialTests
         var model = new Model();
         var p = Functions.Exp(model.FreeParameter("x"));
         model.Observe("hits", new Binomial(p), Response.Binomial([4], 4));
-        Assert.Equal([0, 4], Evaluate(model, [1e-16]));
+        Assert.Equal([0, 4], Density.Evaluate(model, [1e-16]));
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class BinomialTests
         // even after scaling. Allow one subnormal step per count term and one for the total.
         var expected = Math.Exp(Math.Log((Rows + 2.0) * Count) - 750);
         var tolerance = (Rows + 3) * double.Epsilon;
-        var actual = Evaluate(model, [750]);
+        var actual = Density.Evaluate(model, [750]);
         Assert.Equal(-expected, actual[0], tolerance);
         Assert.Equal(expected, actual[1], tolerance);
     }
@@ -330,7 +330,7 @@ public sealed class BinomialTests
             // trials they round to zero. Allow for rounding in x + ln(n) and one subnormal step.
             var expected = -Math.Exp(x + Math.Log(TrialsPerRow));
             var tolerance = Math.Max(double.Epsilon, -expected * 1e-12);
-            var actual = Evaluate(model, [x]);
+            var actual = Density.Evaluate(model, [x]);
             Assert.Equal(expected, actual[0], tolerance);
             Assert.Equal(expected, actual[1], tolerance);
         }
@@ -435,7 +435,7 @@ public sealed class BinomialTests
         var model = new Model();
         var x = model.Parameter("x", new Beta(1, 1));
         var counts = Response.Binomial([1, 2], 3);
-        var before = Evaluate(model, [0.2]);
+        var before = Density.Evaluate(model, [0.2]);
         Assert.Throws<ArgumentNullException>("probability", () => new Binomial(null!));
         Assert.Throws<ArgumentOutOfRangeException>("probability", () => new Binomial(-0.1));
         Assert.Throws<ArgumentOutOfRangeException>("probability",
@@ -454,15 +454,9 @@ public sealed class BinomialTests
         Assert.Throws<ArgumentException>(() => model.Outcome("hits", three, [3, 4]));
         Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", valid, []));
         Assert.Throws<ArgumentException>("trials", () => model.Outcome("hits", valid, [3, -1]));
-        Assert.Equal(before, Evaluate(model, [0.2]));
+        Assert.Equal(before, Density.Evaluate(model, [0.2]));
         model.Scope("study").Observe("hits", valid, counts);
         model.Observe("hits", valid, counts);
-    }
-
-    private static double[] Evaluate(Model model, double[] point)
-    {
-        var gradient = new double[point.Length];
-        return [model.Compile().Evaluate(point, gradient), .. gradient];
     }
 
     private static double Logistic(double x) => 1 / (1 + Math.Exp(-x));

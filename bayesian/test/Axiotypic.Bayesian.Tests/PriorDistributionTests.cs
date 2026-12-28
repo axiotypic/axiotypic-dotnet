@@ -87,7 +87,7 @@ public sealed class PriorDistributionTests
             for (var j = 0; j < Site; j++)
             {
                 Assert.Equal(expected.ChainValues(0)[draw, j], actual.ChainValues(0)[draw, j]);
-                var next = Next(name, 2.5, rng);
+                var next = Next(name, 2.5, 1.7, rng);
                 Assert.Equal(next, updated.ChainValues(0)[draw, j], 1e-13 * Math.Max(1, Math.Abs(next)));
             }
         }
@@ -377,11 +377,12 @@ public sealed class PriorDistributionTests
     }
 
     // One value from the published methods, without the code under test.
-    private static double Next(string name, double input, IRandomSource rng)
+    internal static double Next(string name, double input, double secondShape, IRandomSource rng)
     {
         if (name == "Beta")
         {
-            var logit = PositiveAndUnitPriorTests.NextLogGamma(rng, input) - PositiveAndUnitPriorTests.NextLogGamma(rng, 1.7);
+            var logit = PositiveAndUnitPriorTests.NextLogGamma(rng, input)
+                - PositiveAndUnitPriorTests.NextLogGamma(rng, secondShape);
             return 1 / (1 + Math.Exp(-logit));
         }
 
