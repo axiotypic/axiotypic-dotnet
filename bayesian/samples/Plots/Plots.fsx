@@ -2,10 +2,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-#load "../../../../eng/samples/Sample.fs"
-#load "../../Gallery/BuildPlot.fs"
+#load "../../../eng/samples/Sample.fs"
+#load "../Gallery/BuildPlot.fs"
 
-#I "../../bin"
+#I "../bin"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Content.dll"
@@ -35,7 +35,7 @@ Directory.CreateDirectory directory |> ignore
 
 // Repeat only the two candidate fits from Workflow.fsx, with the same data, priors and seeds.
 let batches =
-    File.ReadAllLines(Path.Combine(__SOURCE_DIRECTORY__, "..", "Batches.csv"))
+    File.ReadAllLines(Path.Combine(__SOURCE_DIRECTORY__, "..", "Workflow", "Batches.csv"))
     |> Array.skip 1
     |> Array.map (fun line -> line.Split ',')
 let keys = batches |> Array.map (fun row -> row[0])

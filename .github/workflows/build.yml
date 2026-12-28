@@ -46,19 +46,74 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
+  # The programs go to the parts in turn. To split them further, add a part. The analyzers would more than double the
+  # time, and the build of the solution runs them on the same code.
+  samples:
+    if: ${{ !cancelled() && !inputs.skip && inputs.runner == 'ubuntu-26.04' && inputs.hardware-intrinsics }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Each program must build its own libraries. Run it directly to check the executable bit and shebang.
+      # As in the sample tests, pair each F# script with the C# file of the same name to skip helper files.
+      - name: Run each C# and F# sample from a clean checkout
+        env:
+          Configuration: Release
+          RunAnalyzers: false
+          PART: ${{ strategy.job-index }}
+          PARTS: ${{ strategy.job-total }}
+        run: |
+          count=0
+          for fsharp in */samples/*/*.fsx; do
+            args=()
+            if [[ $fsharp == commandline/samples/CountLines/* ]]; then
+              args=(count README.md)
+            fi
+            for script in "$fsharp" "${fsharp%.fsx}.cs"; do
+              if (( count++ % PARTS != PART )); then
+                continue
+              fi
+              echo "Running $script"
+              checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
+              git worktree add --quiet --detach "$checkout" HEAD
+              (cd "$checkout" && "./$script" "${args[@]}")
+              git worktree remove "$checkout"
+            done
+          done
+
+  # The rules for main require the check of this job and not those of the samples, so it waits for them and fails if
+  # one of them does.
   build:
+    needs: samples
     if: ${{ !cancelled() && !inputs.skip }}
     runs-on: ${{ inputs.runner }}
-    # The slowest build so far took 13 minutes.
+    # The slowest build so far took 17 minutes.
     timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      DOTNET_NOLOGO: true
-      DOTNET_CLI_TELEMETRY_OPTOUT: true
     steps:
+      - name: Fail if a sample failed
+        if: ${{ !contains(fromJson('["success", "skipped"]'), needs.samples.result) }}
+        run: exit 1
+
       # The last two commits, because changed-since is the first parent of HEAD when ci.yml sets it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,28 +128,6 @@ jobs:
       - name: Keep the NuGet packages on the disk that holds the checkout
         if: runner.os == 'Windows'
         run: echo "NUGET_PACKAGES=$RUNNER_TEMP\\packages" >> "$GITHUB_ENV"
-
-      # Each program must build its own libraries. Run it directly to check the executable bit and shebang.
-      # As in the sample tests, pair each F# script with the C# file of the same name to skip helper files.
-      - name: Run each C# and F# sample from a clean checkout
-        if: runner.os == 'Linux' && runner.arch == 'X64' && inputs.hardware-intrinsics
-        env:
-          Configuration: Release
-          RunAnalyzers: ${{ inputs.analyzers }}
-        run: |
-          for fsharp in */samples/*/*.fsx; do
-            args=()
-            if [[ $fsharp == commandline/samples/CountLines/* ]]; then
-              args=(count README.md)
-            fi
-            for script in "$fsharp" "${fsharp%.fsx}.cs"; do
-              echo "Running $script"
-              checkout=$(mktemp -d "$RUNNER_TEMP/sample.XXXXXXXX")
-              git worktree add --quiet --detach "$checkout" HEAD
-              (cd "$checkout" && "./$script" "${args[@]}")
-              git worktree remove "$checkout"
-            done
-          done
 
       - name: Restore
         run: dotnet restore Axiotypic.slnx
