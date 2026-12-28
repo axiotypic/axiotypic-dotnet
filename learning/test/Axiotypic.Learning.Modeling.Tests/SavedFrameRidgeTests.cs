@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Learning.SavedFiles;
 
@@ -277,6 +279,41 @@ public sealed class SavedFrameRidgeTests
         AssertWord("TrailingData", () => Load([.. bytes, 0]));
         bytes[^1] ^= 1;
         AssertWord("Damaged", () => Load(bytes));
+    }
+
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    public void ChangedBytesGiveNoOtherException(ulong seed)
+    {
+        // Change random bytes of the manifest or of the arrays, then add a correct checksum.
+        var random = new Philox(seed);
+        var file = Wrap("derived", VersionOne, Arrays);
+        var manifest = 8 + (int)BinaryPrimitives.ReadInt64LittleEndian(file);
+        var arrays = file.Length - 32 - (int)Arrays.Sum(array => array.ByteLength);
+        var loads = 0;
+        for (var round = 0; round < 3000; round++)
+        {
+            var bytes = file.ToArray();
+            Change(bytes, random.NextDouble() < 0.5 ? arrays : manifest, 1 + (round % 3), random);
+            FittedFrameRidge loaded;
+            try
+            {
+                using var stream = new MemoryStream(bytes);
+                loaded = FittedFrameRidge.Load(stream);
+            }
+            catch (FormatException)
+            {
+                continue;
+            }
+
+            loads++;
+            // The name of a column or a category can change, and the frame then does not fit the model.
+            var error = Record.Exception(() => loaded.Predict(Visits));
+            Assert.True(error is null or OverflowException or FormatException or ArgumentException, error?.ToString());
+        }
+
+        Assert.InRange(loads, 100, 2900);
     }
 
     [Fact]

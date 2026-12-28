@@ -96,6 +96,8 @@ public sealed class WordCounterTests
     [InlineData("\u0939\u093f\u0928\u094d\u0926\u0940", "\u0939\u093f\u0928\u094d\u0926\u0940")]
     // A mark at the start belongs to no letter.
     [InlineData("\u0301x", "x")]
+    // After a digit, a mark is part of the word.
+    [InlineData("3\u0301 3", "3", "3\u0301")]
     // Digits of any script count, but not fractions, superscripts or Roman numerals.
     [InlineData("\u0663\u0664 \u00bd x\u00b2 \u2163", "x", "\u0663\u0664")]
     // A soft hyphen is not visible, but it ends a word.

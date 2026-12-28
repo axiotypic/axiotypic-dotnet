@@ -1,9 +1,11 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Numerics.Tensors;
 using System.Text.Json.Nodes;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Learning.SavedFiles;
 using static Axiotypic.Learning.Trees.BoostedTreesTests;
@@ -206,6 +208,49 @@ public sealed class SavedBoostedTreesTests
         Assert.Throws<FormatException>(() => BoostedTreesRegressionModel.Load(input, limits));
         Assert.Throws<ArgumentNullException>(() => model.Save(null!));
         Assert.Throws<ArgumentNullException>(() => BoostedTreesRegressionModel.Load(null!));
+    }
+
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    public void ChangedNumbersGiveNoOtherException(ulong seed)
+    {
+        // Change random bytes of the manifest or of the arrays, then add a correct checksum. A changed link between nodes
+        // must neither leave the tree nor make a prediction go around in a circle.
+        var random = new Philox(seed);
+        var (x, y) = MakeData(300, 3);
+        byte[][] files =
+        [
+            Save(LoadVersionOne()),
+            Save(TreeRegressors.BoostedTrees(4, 0.5).Fit(x, y, cancellationToken: Token)),
+        ];
+        int[] sizes = [.. files.Select(file => Parts(file).Arrays.Values.Sum(array => array.Count * array.Type.Size))];
+        var loads = 0;
+        for (var round = 0; round < 3000; round++)
+        {
+            var bytes = files[round % 2].ToArray();
+            var arrays = bytes.Length - 32 - sizes[round % 2];
+            var start = random.NextDouble() < 0.5 ? arrays : 8 + (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
+            Change(bytes, start, 1 + (round % 3), random);
+            BoostedTreesRegressionModel loaded;
+            try
+            {
+                using var stream = new MemoryStream(bytes);
+                loaded = BoostedTreesRegressionModel.Load(stream);
+            }
+            catch (FormatException)
+            {
+                continue;
+            }
+
+            loads++;
+            var query = Tensor.Create<double>([.. Enumerable.Range(0, 2 * loaded.FeatureCount)
+                .Select(i => i < loaded.FeatureCount ? double.NaN : (i % 2 == 0 ? 1e200 : -3))], [2, loaded.FeatureCount]);
+            var error = Record.Exception(() => loaded.Predict(query));
+            Assert.True(error is null or OverflowException, error?.ToString());
+        }
+
+        Assert.InRange(loads, 300, 2500);
     }
 
     private static byte[] Save(BoostedTreesRegressionModel model)

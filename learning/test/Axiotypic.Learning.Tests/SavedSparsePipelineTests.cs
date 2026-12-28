@@ -3,7 +3,6 @@
 
 using System.Buffers.Binary;
 using System.Numerics.Tensors;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axiotypic.Numerics;
@@ -434,12 +433,7 @@ public sealed class SavedSparsePipelineTests
             var width = s_examples.Values.ElementAt(round % files.Length).X.ColumnCount;
             var arrays = bytes.Length - 32 - (2 * width * sizeof(double));
             var start = random.NextDouble() < 0.5 ? arrays : 8 + (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
-            for (var i = 0; i <= round % 3; i++)
-            {
-                bytes[start + (int)(random.NextDouble() * (bytes.Length - start - 32))] = (byte)(random.NextDouble() * 256);
-            }
-
-            SHA256.HashData(bytes.AsSpan(0, bytes.Length - 32), bytes.AsSpan(bytes.Length - 32));
+            Change(bytes, start, 1 + (round % 3), random);
             FittedSparsePipeline<ISparseRegressionModel> loaded;
             try
             {
