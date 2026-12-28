@@ -4,7 +4,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 // Each archived row holds these fields, in this order.
 internal sealed record Machine(string Sdk, string Runtime, string OS, string Architecture, int LogicalProcessors)

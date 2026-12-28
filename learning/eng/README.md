@@ -32,7 +32,7 @@ no form of the program changes the words. They also predict from other number ty
 reject a damaged file. One ridge query makes the model solve again from exact sums. A loaded pipeline must predict the
 same bits as the one that was saved. Other values may differ from the expected value by at most 1e-12.
 
-Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.Learning.Explainability/README.md).
+Both Explainability consumers check the [standardized ridge example](../src/Axiotypic.MachineLearning.Explainability/README.md).
 Enumeration and the linear method start at 6.5 and add 2.8 and 2.4 to reach 11.7. For a product of three ones against
 three zeros, three pairs of orders with seed 4 give each input 1/3 with a standard error of 1/6. Each check allows
 an absolute difference of 1e-12. The contract adds only Explainability to the corresponding Pipelines graph.
@@ -54,4 +54,4 @@ Learning.Onnx and Learning.Trees. These projects are unpublished, so the checks 
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 
-[reference]: ../test/Axiotypic.Learning.GaussianProcesses.Tests/ReferenceValues/README.md
+[reference]: ../test/Axiotypic.MachineLearning.GaussianProcesses.Tests/ReferenceValues/README.md

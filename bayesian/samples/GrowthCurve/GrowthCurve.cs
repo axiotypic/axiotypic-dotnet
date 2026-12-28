@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 // What does a test score tell us about growth? Compare the average at each age with a score for one more child.
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.GaussianProcesses;
+using Axiotypic.Statistics.Modeling;
 
 const int Questions = 60;
 var random = new Random(1);

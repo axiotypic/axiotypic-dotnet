@@ -78,7 +78,7 @@ the behavior and should not become exact thresholds.
 
 ## Share the observation keys
 
-The first of 3.6 and 4.6 implements one internal check in `Axiotypic.Bayesian`. The other reuses it. Keep the ordered
+The first of 3.6 and 4.6 implements one internal check in `Axiotypic.Statistics.Bayesian`. The other reuses it. Keep the ordered
 row keys beside the observation factor. Store one key per observation row, even for a response with several columns.
 A group label, a fold number and a row key serve different purposes. None belongs in the predictor matrix by default.
 
@@ -329,19 +329,19 @@ restricted fields and distinguishes planned analyses, exploratory changes and in
 [rank]: https://github.com/axiotypic/axiotypic-dotnet/issues/686
 [sampler]: https://github.com/axiotypic/axiotypic-dotnet/issues/682
 [figures]: https://github.com/axiotypic/axiotypic-dotnet/issues/689
-[samples]: ../bayesian/test/Axiotypic.Bayesian.Samples.Tests/Axiotypic.Bayesian.Samples.Tests.csproj
+[samples]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Samples.Tests/Axiotypic.Statistics.Bayesian.Samples.Tests.csproj
 [study]: statistical-replication.md#2-the-worked-study
-[binding]: ../numerics/src/Axiotypic.Modeling/Plans/BoundAnalysis.cs
-[generate]: ../bayesian/src/Axiotypic.Bayesian/CompiledModel.Prediction.cs
-[comparison]: ../bayesian/src/Axiotypic.Bayesian/ModelComparison.cs
-[save]: ../bayesian/src/Axiotypic.Bayesian/PointwiseLogLikelihood.Saved.cs
-[learning]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
-[forecasting]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
+[binding]: ../numerics/src/Axiotypic.Statistics.Modeling/Plans/BoundAnalysis.cs
+[generate]: ../bayesian/src/Axiotypic.Statistics.Bayesian/CompiledModel.Prediction.cs
+[comparison]: ../bayesian/src/Axiotypic.Statistics.Bayesian/ModelComparison.cs
+[save]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PointwiseLogLikelihood.Saved.cs
+[learning]: ../learning/src/Axiotypic.MachineLearning/README.md#validate-a-plan
+[forecasting]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data
 [heldout]: ../bayesian/Held-out-data.md#score-an-entire-new-group
-[scores]: ../bayesian/src/Axiotypic.Bayesian/PredictiveScore.cs
-[sampling]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
+[scores]: ../bayesian/src/Axiotypic.Statistics.Bayesian/PredictiveScore.cs
+[sampling]: ../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/SamplingRecord.cs
 [repeats]: statistical-replication-plan.md#test-only-monte-carlo-error-estimates
-[calibration]: ../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs
+[calibration]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs
 [sbc]: numerical-validation.md#1-simulation-based-calibration
 [tutoring]: causal-modeling.md#check-the-calculation-with-existing-libraries
 [streams]: ../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreamRange.cs

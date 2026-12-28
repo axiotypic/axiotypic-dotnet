@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 const int Rows = 1_200;
 const int Trials = 680;

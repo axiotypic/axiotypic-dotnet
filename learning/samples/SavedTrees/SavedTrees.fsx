@@ -9,7 +9,7 @@
 
 open System.Globalization
 open System.IO
-open Axiotypic.Learning.Trees
+open Axiotypic.MachineLearning.Trees
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 

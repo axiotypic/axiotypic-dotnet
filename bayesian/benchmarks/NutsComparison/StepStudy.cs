@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 // Reconstruct the detailed --steps trace from the same replay used by --adam.
 // After a restart the next transition uses the new search result. Sampling uses the last estimate.

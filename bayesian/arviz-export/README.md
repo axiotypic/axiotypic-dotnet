@@ -1,6 +1,6 @@
 # Open saved draws in ArviZ
 
-[`saved_draws.py`](saved_draws.py) reads a file that `Axiotypic.Bayesian` saved. It returns the
+[`saved_draws.py`](saved_draws.py) reads a file that `Axiotypic.Statistics.Bayesian` saved. It returns the
 [DataTree](https://docs.xarray.dev/en/stable/generated/xarray.DataTree.html) that [ArviZ](https://python.arviz.org/)
 uses, and can write it as netCDF. The .NET build and tests do not need it.
 

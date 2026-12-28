@@ -37,7 +37,7 @@ fits keep their recorded target.
 
 ## Record starts and tuning
 
-Use `NutsSampler.SampleRecorded` in `Axiotypic.Bayesian.Sampling` to keep initialization attempts and warm-up diagnostics.
+Use `NutsSampler.SampleRecorded` in `Axiotypic.Statistics.Bayesian.Sampling` to keep initialization attempts and warm-up diagnostics.
 The record contains private unconstrained coordinates, including rejected points. Store it separately from the posterior.
 
 ```csharp
@@ -117,17 +117,17 @@ readable in either case. Reusing the monitor throws `InvalidOperationException`.
 ## Take a leapfrog step
 
 This section and the next three use the parts of the sampler directly. They are in the namespace
-`Axiotypic.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step. For a model,
-call [`Model.Sample`](Posterior-draws.md#inspect-named-posterior-draws). It and `NutsOptions` are in `Axiotypic.Bayesian`.
+`Axiotypic.Statistics.Bayesian.Sampling`. You need them only to sample a density of your own, or to control each step. For a model,
+call [`Model.Sample`](Posterior-draws.md#inspect-named-posterior-draws). It and `NutsOptions` are in `Axiotypic.Statistics.Bayesian`.
 
 [LeapfrogIntegrator][leapfrog] advances a position and momentum for any [ILogDensity][log-density]. It uses the two half
 momentum updates and full position update in
 [Neal, MCMC Using Hamiltonian Dynamics, equations 2.28–2.30](https://arxiv.org/abs/1206.1901). The example uses the
-compiled [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression), `target`, with a diagonal
+compiled [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), `target`, with a diagonal
 inverse mass. Omitting the second constructor argument gives unit mass.
 
 ```csharp
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 var integrator = new LeapfrogIntegrator(target, [0.25, 1.0 / 3]);
 var start = integrator.CreateState([1, 2], [0.5, -1]);
@@ -342,10 +342,10 @@ same tuple replays the words from the start. Reject unknown operations and indic
 [NetMC and its saved-fit examples](https://github.com/frankbuckley/netmc/tree/main/test/NetMC.Tests/Migration).
 
 [acceptance-study]: ../notes/performance/nuts-target-acceptance/Replication.md
-[leapfrog]: src/Axiotypic.Bayesian/Sampling/LeapfrogIntegrator.cs
-[log-density]: src/Axiotypic.Bayesian/Sampling/ILogDensity.cs
-[trajectory]: src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs
-[warmup]: src/Axiotypic.Bayesian/Sampling/NutsWarmup.cs
-[sample]: src/Axiotypic.Bayesian/Sampling/NutsChain.cs
-[sampler]: src/Axiotypic.Bayesian/Sampling/NutsSampler.cs
-[streams]: src/Axiotypic.Bayesian/InferenceStreams.cs
+[leapfrog]: src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogIntegrator.cs
+[log-density]: src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs
+[trajectory]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsTrajectory.cs
+[warmup]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsWarmup.cs
+[sample]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsChain.cs
+[sampler]: src/Axiotypic.Statistics.Bayesian/Sampling/NutsSampler.cs
+[streams]: src/Axiotypic.Statistics.Bayesian/InferenceStreams.cs

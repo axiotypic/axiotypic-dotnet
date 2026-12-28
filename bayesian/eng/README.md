@@ -12,10 +12,10 @@ The [package contract](PackageContract.jsonc) lists the packages, their dependen
 
 | Consumer | References | Checks |
 | --- | --- | --- |
-| Gaussian.Tests | Axiotypic.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
-| Gaussian.FSharp.Tests | Axiotypic.Bayesian.FSharp | The same test with a model from `bayes` |
-| Migration.Tests | Axiotypic.Bayesian | The conditions for [the move from NetMC](#the-move-from-netmc) in C# |
-| Schools.FSharp.Tests | Axiotypic.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-files) of each version |
+| Gaussian.Tests | Axiotypic.Statistics.Bayesian | The Bayesian half of the [shared Gaussian test][gaussian] in C# |
+| Gaussian.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The same test with a model from `bayes` |
+| Migration.Tests | Axiotypic.Statistics.Bayesian | The conditions for [the move from NetMC](#the-move-from-netmc) in C# |
+| Schools.FSharp.Tests | Axiotypic.Statistics.Bayesian.FSharp | The school model of the [F# guide][guide], models and components that F# and C# exchange, a fit that is saved and loaded, and a [saved file](#the-saved-files) of each version |
 
 The graphs of the C# consumers show that a C# program restores neither the companion nor FSharp.Core. The F# consumers
 reference only the companion, so they show that the core and FSharp.Core come through it.
@@ -90,7 +90,7 @@ difference is √2 times as wide.
 
 There are eleven comparisons with sampled values, so a correct sampler fails with a nominal chance below 0.001.
 
-The files stay in [ReferenceValues/netmc](../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/README.md), beside the
+The files stay in [ReferenceValues/netmc](../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/README.md), beside the
 unit tests that read them, and not in `test/Fixtures`. They never change, so a run with the fixtures of a release would
 repeat the same check.
 
@@ -146,7 +146,7 @@ three files. The unit tests load them too, and check that saving them again chan
   one run.
 - Trimmed, Native AOT and browser programs. The contract has no `trimmedConsumers` or `browserConsumers`. One build does
   confirm that the [rule in Numerics](../../eng/packages/README.md#programs-for-the-browser) that rejects Mono also
-  reaches a program that gets Numerics through Axiotypic.Bayesian.
+  reaches a program that gets Numerics through Axiotypic.Statistics.Bayesian.
 
 To change the contract, follow [maintain a contract](../../eng/packages/README.md#maintain-a-contract).
 

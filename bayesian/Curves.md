@@ -7,7 +7,7 @@ use an [approximate curve](#fit-an-approximate-curve). The [design page](../docs
 ## Fit exact Gaussian processes
 
 Use one-dimensional finite inputs. The default kernel is squared exponential. `GaussianProcessKernel.Matern32` and
-`GaussianProcessKernel.Matern52` live in `Axiotypic.Numerics.GaussianProcesses`. All three use a positive length
+`GaussianProcessKernel.Matern52` live in `Axiotypic.Statistics.GaussianProcesses`. All three use a positive length
 scale and a positive **variance**. The Gaussian observation noise is also a variance. Square an amplitude or standard
 deviation once when translating a model.
 
@@ -132,9 +132,9 @@ an interval. With n distinct inputs and m waves, an evaluation of the density co
 latent curve above needs about n³. Use the approximation for many distinct inputs, for any likelihood.
 
 ```csharp
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.GaussianProcesses;
 
 double[] age = [0, 2, 2, 4, 5, 7, 9, 10];
 var recovered = Response.Binomial([1, 2, 3, 6, 7, 8, 6, 5], 10);
@@ -151,10 +151,10 @@ var fit = model.Sample(new NutsOptions(17));
 ```
 
 ```fsharp
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
-open Axiotypic.Numerics.GaussianProcesses
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.GaussianProcesses
 
 let age = [| 0.; 2.; 2.; 4.; 5.; 7.; 9.; 10. |]
 let recovered = Response.Binomial([| 1; 2; 3; 6; 7; 8; 6; 5 |], 10)
@@ -297,5 +297,5 @@ file. That finds a changed formula, such as a standard deviation in place of the
 because the coefficients do not depend on them.
 
 [conditioning]: ../docs/gaussian-processes.md#exact-conditioning
-[curve-tests]: test/Axiotypic.Bayesian.Tests/GaussianProcessTests.cs
-[basis]: ../numerics/src/Axiotypic.Numerics.GaussianProcesses/HilbertSpaceBasis.cs
+[curve-tests]: test/Axiotypic.Statistics.Bayesian.Tests/GaussianProcessTests.cs
+[basis]: ../numerics/src/Axiotypic.Statistics.GaussianProcesses/HilbertSpaceBasis.cs

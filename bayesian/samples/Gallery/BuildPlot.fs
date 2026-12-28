@@ -5,4 +5,4 @@ module BuildPlot
 
 open System.IO
 
-Sample.publish (Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))) "Axiotypic.Bayesian.Plot"
+Sample.publish (Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))) "Axiotypic.Statistics.Bayesian.Plot"

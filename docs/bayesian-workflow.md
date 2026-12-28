@@ -294,7 +294,7 @@ The second experiment changes the labels, so the programs declare a separate con
 Read the separate-minus-varying table in batch order. Under the original assignment, look for losses on batches
 09 through 12, all with five successes. Under the balanced assignment the losses move toward the extremes. Within
 each table the changes sum to the reported difference, up to rounding. The
-[independent calculations](../bayesian/test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
+[independent calculations](../bayesian/test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
 check the scores and paired standard errors.
 
 ### Verify the study before pairing scores
@@ -310,26 +310,26 @@ Saved likelihoods omit the observations and row keys. Rebind the verified inputs
 comparing. A list of keys supplied after a reload cannot recover the original correspondence.
 
 [compare]: ../bayesian/Model-comparison.md#compare-predictive-accuracy
-[plan]: ../numerics/src/Axiotypic.Modeling/README.md#use-one-plan-in-several-studies
-[scope]: ../bayesian/src/Axiotypic.Bayesian/ModelScope.cs
-[fragments]: ../bayesian/src/Axiotypic.Bayesian.FSharp/README.md#compose-model-fragments
+[plan]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#use-one-plan-in-several-studies
+[scope]: ../bayesian/src/Axiotypic.Statistics.Bayesian/ModelScope.cs
+[fragments]: ../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md#compose-model-fragments
 [simulate]: ../bayesian/Predictions.md#predict-means-and-simulate-outcomes
 [record]: ../bayesian/Sampling.md#record-starts-and-tuning
 [diagnose]: ../bayesian/Convergence.md
 [calibration]: numerical-validation.md#1-simulation-based-calibration
 [pit]: ../bayesian/Held-out-data.md#check-calibration-with-loo
 [sensitivity]: ../bayesian/Priors.md#how-much-does-the-prior-matter
-[comparison]: ../bayesian/src/Axiotypic.Bayesian/ModelComparison.cs
+[comparison]: ../bayesian/src/Axiotypic.Statistics.Bayesian/ModelComparison.cs
 [update]: ../bayesian/Updates.md
 [save]: ../bayesian/Saved-draws.md
 [streams]: ../bayesian/Sampling.md#random-streams
-[replay]: ../bayesian/src/Axiotypic.Bayesian/Sampling/SamplingRecord.cs
-[bound]: ../numerics/src/Axiotypic.Modeling/Plans/BoundAnalysis.cs
+[replay]: ../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/SamplingRecord.cs
+[bound]: ../numerics/src/Axiotypic.Statistics.Modeling/Plans/BoundAnalysis.cs
 [groups]: ../bayesian/Groups.md#predict-for-previously-unseen-groups
 [heldout]: ../bayesian/Held-out-data.md#score-an-entire-new-group
-[forecast]: ../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data
-[learn]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
-[tests]: ../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs
+[forecast]: ../numerics/src/Axiotypic.Statistics.Forecasting/README.md#test-a-method-on-past-data
+[learn]: ../learning/src/Axiotypic.MachineLearning/README.md#validate-a-plan
+[tests]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs
 [order]: bayesian-exploration.md#respect-weights-and-the-order-of-the-draws
 [gp]: ../bayesian/Curves.md#integrate-out-a-gaussian-curve
 [rates]: ../bayesian/Groups.md#average-over-a-reference-population

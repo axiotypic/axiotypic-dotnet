@@ -3,10 +3,13 @@
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Numerics.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
 
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 open Axiotypic.Numerics.LinearAlgebra
 
 let check label expected actual =

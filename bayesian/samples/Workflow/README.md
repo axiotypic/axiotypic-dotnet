@@ -49,7 +49,7 @@ under the original labels. Equal counts can hide a swap of batch keys. The compa
 The optional [paired score plots](../BatchPlots/README.md) show which batches drive the reversal. Inspect the same
 differences by known process and by observed count. The programs above work without the plotting library.
 
-[Independent checks](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
+[Independent checks](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#workflow)
 give the exact beta calculations, numerical integration and allowances for sampling error.
 
 ## How much does one batch change the answer?

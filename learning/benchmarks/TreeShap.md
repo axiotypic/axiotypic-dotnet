@@ -1,6 +1,6 @@
 # When to use interventional TreeSHAP
 
-Use [`TreeShap.Exact`](../src/Axiotypic.Learning.Trees/README.md#explain-a-prediction-with-treeshap) when you need exact
+Use [`TreeShap.Exact`](../src/Axiotypic.MachineLearning.Trees/README.md#explain-a-prediction-with-treeshap) when you need exact
 contributions from a fitted regression tree or boosted ensemble and listing all subsets costs too much. Check the cost
 on your own trees. The number of inputs, tree shape and size of the reference population all matter.
 
@@ -13,7 +13,7 @@ on your own trees. The number of inputs, tree shape and size of the reference po
   With one input, enumeration needs only the original scores. Walking every pair added 10,192 node visits.
   TreeSHAP took less time on the first call in both cases.
 
-Use [`Shap.Exact`](../src/Axiotypic.Learning.Explainability/README.md) for a small number of inputs.
+Use [`Shap.Exact`](../src/Axiotypic.MachineLearning.Explainability/README.md) for a small number of inputs.
 Use `Shap.Permutation` when you can accept sampling error and need a fixed number of orders. Both general
 methods can keep columns together and explain a fitted pipeline. TreeSHAP treats each column as one input.
 
@@ -24,7 +24,7 @@ the rest together from one reference row at a time. All three methods use the sa
 rows and column order. Missing values follow the fitted directions. Using the fractions of training rows
 that took each branch would answer a different question.
 
-The [tree walk](../src/Axiotypic.Learning.Trees/TreeShapWalk.cs) uses the
+The [tree walk](../src/Axiotypic.MachineLearning.Trees/TreeShapWalk.cs) uses the
 [path calculation for interventional TreeSHAP](https://arxiv.org/abs/2209.15123).
 If both rows take the same branch, visit only that child. When they disagree, explore both choices and
 remember which row supplied the column. Every later split on that column must use the same source.
@@ -57,7 +57,7 @@ the column order of the [measurements](TreeShap-results.csv), excluding the run 
 append its zero-based index (0 through 9 in table order) and `Exact`, `Permutation` or `Tree`.
 Skip `Exact` for case 6. The CSV marks the unavailable comparison with all 64 columns as `NaN`.
 
-The [fixture](../test/Axiotypic.Learning.Trees.Tests/TreeShapWorkload.cs) constructs complete trees with a
+The [fixture](../test/Axiotypic.MachineLearning.Trees.Tests/TreeShapWorkload.cs) constructs complete trees with a
 distinct column at each level. Philox seed 41 sets thresholds, missing directions and leaf values. The
 ensemble starts at 5. A single tree includes 5 in its leaves. Each tree starts at a different column
 when the width permits. Seeds 42 and 43 generate the reference and four queries. Shorter matrices use
@@ -166,11 +166,11 @@ At 64 inputs it compares sampling with TreeSHAP. The baseline matched the refere
 
 ## Numerical checks
 
-Run the [comparison tests](../test/Axiotypic.Learning.Trees.Tests/InterventionalTreeShapTests.cs) from the root.
+Run the [comparison tests](../test/Axiotypic.MachineLearning.Trees.Tests/InterventionalTreeShapTests.cs) from the root.
 
 ```sh
-dotnet test --project learning/test/Axiotypic.Learning.Trees.Tests -c Release --output Detailed -- \
-  --filter-class Axiotypic.Learning.Trees.InterventionalTreeShapTests
+dotnet test --project learning/test/Axiotypic.MachineLearning.Trees.Tests -c Release --output Detailed -- \
+  --filter-class Axiotypic.MachineLearning.Trees.InterventionalTreeShapTests
 ```
 
 Before comparing results we set an absolute tolerance of 1e-11 prediction units for each starting value,
@@ -184,6 +184,6 @@ checks that group's contribution is zero, adds the 16 sets of contributions and 
 start once. The starting values agreed. The largest difference in a contribution was 1.110e-16.
 
 The tests include a constant tree, repeated cuts, missing values, fitted models, a nonzero boosting start,
-an existing version-one file and a fit saved and loaded again. [Additional tests](../test/Axiotypic.Learning.Trees.Tests/TreeShapTests.cs)
+an existing version-one file and a fit saved and loaded again. [Additional tests](../test/Axiotypic.MachineLearning.Trees.Tests/TreeShapTests.cs)
 cover a path with 16,384 splits, large offsets, cancellation of opposite changes, overflow, work limits
 and cancellation during traversal.

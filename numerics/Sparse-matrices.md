@@ -160,8 +160,8 @@ dotnet run -c Release --project numerics/benchmarks/Axiotypic.Numerics.Benchmark
 * There are no products of two sparse matrices, sums, factorizations or solvers. There is no method that returns a dense
   copy, because one can need far more memory than the sparse matrix.
 * The regression models in Numerics take dense input. In Learning,
-  [sparse ridge regression](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero) and
-  [binary classifiers](../learning/src/Axiotypic.Learning/README.md#predict-one-of-two-labels) accept a
+  [sparse ridge regression](../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero) and
+  [binary classifiers](../learning/src/Axiotypic.MachineLearning/README.md#predict-one-of-two-labels) accept a
   `SparseMatrix<double>`.
 * Reading one entry with `matrix[row, column]` searches the row. To read many, go through `RowColumns` and `RowValues`.
 

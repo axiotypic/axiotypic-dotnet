@@ -1,0 +1,174 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Statistics.Bayesian.FSharp
+
+open System
+open System.Numerics
+open System.Numerics.Tensors
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Bayesian
+
+[<Sealed>]
+type Step<'T> internal (run: ModelScope -> 'T) =
+    member internal _.Run(context) = run context
+
+[<RequireQualifiedAccess>]
+module Step =
+    let ofFunc (componentFn: Func<ModelScope, 'T>) =
+        ArgumentNullException.ThrowIfNull(componentFn)
+        Step componentFn.Invoke
+
+    let toFunc (step: Step<'T>) = Func<ModelScope, 'T>(step.Run)
+
+[<Sealed>]
+type BayesBuilder internal () =
+    member _.Bind(first: Step<'T>, next: 'T -> Step<'U>) =
+        Step(fun context ->
+            let value = first.Run(context)
+            (next value).Run(context))
+
+    member _.Return(value) = Step(fun _ -> value)
+    member _.ReturnFrom(step: Step<'T>) = step
+    member _.Zero() = Step(ignore)
+    member _.Delay(body: unit -> Step<'T>) = Step(fun context -> (body ()).Run(context))
+
+    member _.Combine(first: Step<unit>, second: Step<'T>) =
+        Step(fun context ->
+            first.Run(context)
+            second.Run(context))
+
+[<NoEquality; NoComparison>]
+type OutcomeOptions =
+    {
+        Offset: Offset option
+        Trials: int array
+        StandardDeviation: Expr option
+        AdditionalPredictor: Expr option
+        Varying: GroupEffect array
+    }
+
+    static member Default =
+        { Offset = None; Trials = [||]; StandardDeviation = None; AdditionalPredictor = None; Varying = [||] }
+
+[<AutoOpen>]
+module ModelProgram =
+    let bayes = BayesBuilder()
+
+    let build (program: Step<unit>) =
+        let model = Model()
+        program.Run(model.Root)
+        model
+
+    let scope name (program: Step<'T>) = Step(fun context -> program.Run(context.Scope(name)))
+
+    let freeParameter name = Step(fun context -> context.FreeParameter(name))
+    let freeParameterOn name dimension = Step(fun context -> context.FreeParameter(name, dimension))
+    let addLogDensity factor = Step(fun context -> context.AddLogDensity(factor))
+
+    let parameter name prior = Step(fun context -> context.Parameter(name, prior))
+    let parameterOn name dimension prior = Step(fun context -> context.Parameter(name, prior, dimension))
+    let parameterBy name groups prior = Step(fun context -> context.Parameter(name, prior, Dimension.ForGroups(groups)))
+    let deterministic name value = Step(fun context -> context.Deterministic(name, value))
+
+    let observeValues name (distribution: RealDistribution) (observed: float array) =
+        let data = Arguments.copy "observed" observed
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
+
+    let observeLogLikelihoods name terms kind (observed: float array) =
+        let data = Arguments.copy "observed" observed
+        Step(fun context -> context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data))
+
+    let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
+        let data = Array2D.copy (Arguments.required "observed" observed)
+        Step(fun context -> context.Observe(name, distribution, ReadOnlyTensorSpan<float>(data)))
+
+    let observeNumeric name (distribution: RealDistribution) (observed: 'T array) =
+        let data = Arguments.copy "observed" observed
+        Step(fun context -> context.Observe<'T>(name, distribution, ReadOnlySpan<'T>(data)))
+
+    let observeSuccesses name (distribution: SuccessDistribution) (counts: BinomialResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
+
+    let dirichletMultinomial shapes =
+        DirichletMultinomial(Arguments.required "shapes" shapes |> Array.map DistributionInput.FromExpr)
+
+    let observeCategories name (distribution: DirichletMultinomial) (counts: MultinomialResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
+
+    let observeCounts name (distribution: CountDistribution) (counts: PoissonResponse) =
+        Step(fun context -> context.Observe(name, distribution, counts))
+
+    let observeCountRanges name (distribution: CountDistribution) (counts: CountRange array) =
+        let data = Arguments.copy "counts" counts
+        Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
+
+    let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
+
+    let coefficientsByColumn
+        name
+        schema
+        (priors: (DesignColumn * RealDistribution) array)
+        (defaultPrior: RealDistribution option)
+        =
+        let assignments =
+            Arguments.required "priors" priors |> Array.map (fun (column, prior) -> struct (column, prior))
+        Step(fun context ->
+            context.CoefficientsByColumn(name, schema, ReadOnlySpan assignments, Option.toObj defaultPrior))
+
+    let designColumn design column = Functions.DesignColumn(design, column)
+    let byRow groups effect = Functions.ByRow(groups, effect)
+    let correlationMatrix name order prior = Step(fun context -> context.CorrelationMatrix(name, order, prior))
+    let groupEffects name block prior = Step(fun context -> context.GroupEffects(name, block, prior))
+
+    let observe name (spec: RegressionSpec) beta = Step(fun context -> context.Observe(name, spec, beta))
+
+    let observeWithEffects name spec beta delta =
+        Step(fun context -> context.Observe(name, spec, beta, additionalPredictor = delta))
+
+    let observeGaussian name spec beta sd =
+        Step(fun context -> context.Observe(name, spec, beta, standardDeviation = sd))
+
+    let observeGaussianWithEffects name spec beta sd delta =
+        Step(fun context -> context.Observe(name, spec, beta, standardDeviation = sd, additionalPredictor = delta))
+
+    let observeMixed name spec beta (varying: GroupEffect array) =
+        let effects = Arguments.copy "varying" varying
+        Step(fun context -> context.Observe(name, spec, beta, varying = effects))
+
+    let observeGaussianMixed name spec beta sd (varying: GroupEffect array) =
+        let effects = Arguments.copy "varying" varying
+        Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
+
+    let outcomeValues name (distribution: RealDistribution) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcomeMultivariateNormal name (distribution: MultivariateNormal) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =
+        let totals = Arguments.copy "trials" trials
+        Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
+
+    let outcomeCategories name (distribution: DirichletMultinomial) (trials: int array) =
+        let totals = Arguments.copy "trials" trials
+        Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
+
+    let outcomeCounts name (distribution: CountDistribution) count =
+        Step(fun context -> context.Outcome(name, distribution, count))
+
+    let outcome name spec rows beta (options: OutcomeOptions) =
+        let trials = Arguments.copy "options.Trials" options.Trials
+        let effects = Arguments.copy "options.Varying" options.Varying
+        Step(fun context ->
+            context.Outcome(
+                name,
+                spec,
+                rows,
+                beta,
+                ?offset = options.Offset,
+                trials = ReadOnlySpan<int>(trials),
+                ?standardDeviation = options.StandardDeviation,
+                ?additionalPredictor = options.AdditionalPredictor,
+                varying = effects
+            ))

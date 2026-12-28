@@ -204,7 +204,7 @@ keys are JSON numbers with no fraction or exponent, and `bool` keys are `true` o
 round integers above 2^53, but the .NET reader does not.
 
 **Key types.** `string`, `bool`, and the signed and unsigned integers from 8 to 64 bits, with the names that
-[Numerics](../numerics/src/Axiotypic.Numerics/SeriesDataTypeLabel.cs) uses, such as `int32`. A type that allows missing
+[Numerics](../numerics/src/Axiotypic.DataFrames/SeriesDataTypeLabel.cs) uses, such as `int32`. A type that allows missing
 values has its own name, such as `na_int32`. The match is exact, including case. Saving fails for any other type, such
 as a date, a fraction or an application's own type. A later version can add one.
 
@@ -431,7 +431,7 @@ hold them. One entry of each array belongs to each column:
 | `standardErrors` and `statistics` | The standard error and the t statistic of each coefficient |
 
 A Gaussian fit refuses its tests [if rounding could change
-them](../numerics/src/Axiotypic.Numerics.Regression/README.md#when-rounding-could-change-a-test). It decides that from
+them](../numerics/src/Axiotypic.Statistics.Regression/README.md#when-rounding-could-change-a-test). It decides that from
 `weights`, `smallWeights`, `covarianceFactor` and the residual norm, so a loaded fit makes the same decision.
 
 With no degrees of freedom the covariance holds only NaN, and `fStatistic`, `covarianceFactor`, `standardErrors` and
@@ -660,7 +660,7 @@ data](#training-data) value, and throws `NotSupportedException` for a model that
 
 ## The fields of a frame predictor
 
-`Axiotypic.Learning.Modeling` owns `axiotypic.frame-ridge`. Version 1 saves a fitted preparation rule and a ridge
+`Axiotypic.MachineLearning.Modeling` owns `axiotypic.frame-ridge`. Version 1 saves a fitted preparation rule and a ridge
 model for prediction on new frames. The example below describes the [attendance fit](../learning/samples/SavedAttendance/README.md).
 
 | Field | Content |
@@ -686,7 +686,7 @@ For the attendance fit, the first step fills missing hours with 1 and scales by 
 deviation. The second step uses A as the reference and makes one indicator for B. The model receives two
 columns, so it needs two slopes and an intercept. The `ridge` step keeps the same exact numbers as a dense
 pipeline. As with a dense pipeline, a prediction can throw `FormatException` if an exact solve finds inconsistent
-sums. The [version 1 fixture](../learning/test/Axiotypic.Learning.Modeling.Tests/SavedFrameRidgeTests.cs) gives
+sums. The [version 1 fixture](../learning/test/Axiotypic.MachineLearning.Modeling.Tests/SavedFrameRidgeTests.cs) gives
 the full manifest and arrays.
 
 The file omits the original frame, target name and row assignments. Its `trainingData` value follows ridge.
@@ -885,7 +885,7 @@ for the other two kinds, and the message names the right method.
 
 ## The fields of boosted trees
 
-Learning also owns `axiotypic.boosted-trees`, for a sequence of regression trees. `Axiotypic.Learning.Trees` writes
+Learning also owns `axiotypic.boosted-trees`, for a sequence of regression trees. `Axiotypic.MachineLearning.Trees` writes
 it. A prediction starts at `start` and adds the value of the leaf that a row reaches in each tree, in order. This
 model has two trees and six nodes:
 
@@ -1328,7 +1328,7 @@ the format. It uses the [layout](#the-file) with a checksum. The array `plan` ho
 | `request` | The seed as text, because many programs read a JSON number as a `float64` and would change a large seed. `grid` is present only if the plan has a grid. |
 | `parent` | Part of `request`, and present only if the study replicates an earlier one. [Its fields](#a-run-that-replicates-another) are below. |
 | `replay` | Part of `request`. It is `true` if the run repeats an earlier one on the same rows, and absent if not. |
-| `environment` | The version of Axiotypic.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor and the widest vector in bits that .NET reports as hardware accelerated, or 0 for none. |
+| `environment` | The version of Axiotypic.Statistics.Modeling, with the commit after a plus sign if the build knew it, the version of .NET, the operating system, the kind of processor and the widest vector in bits that .NET reports as hardware accelerated, or 0 for none. |
 | `notes` | The issues that did not block the study. Each has a `code` and a `message`, and can have a `column`, an `estimand` or a `method`. The `code` is `transformLearned`, `outsideObservedRange`, `planChanged`, `suspectedReuse`, `reuseNotChecked`, `streamOverlap` or `streamIdentityUnknown`, because any other issue blocks the study or comes from a comparison of two records. |
 | `outcomes` | One for each method, in the order of the plan. `status` is `notAttempted`, `succeeded`, `failed`, `blocked` or `canceled`. |
 | `reason` | Why the method failed or was blocked. It is present only then. |

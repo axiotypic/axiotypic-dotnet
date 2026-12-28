@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Plot;
 
 var levels = CategorySet.CreateOrdered(40, 10, 70);

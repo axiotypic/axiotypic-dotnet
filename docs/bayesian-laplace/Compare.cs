@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
-#:project ../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include Logistic.cs
 #:include Stress.cs
 #:include Screen.cs
@@ -14,8 +14,9 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Axiotypic.Bayesian.Sampling;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Bayesian.Sampling;
 using LogisticComparison;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;

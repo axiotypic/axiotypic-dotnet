@@ -26,7 +26,7 @@ dotnet package add Axiotypic.Measurements.Numerics
 For definitions alone, run `dotnet package add Axiotypic.Measurements`. Keep every Axiotypic package you reference,
 including Values and Numerics, at the same version. For F# units of measure, add
 [Axiotypic.Values.FSharp](../values/src/Axiotypic.Values.FSharp/README.md) for quantity bindings and
-[Axiotypic.Numerics.FSharp](../numerics/src/Axiotypic.Numerics.FSharp/README.md) for measured reductions.
+[Axiotypic.Numerics.FSharp](../numerics/src/Axiotypic.DataFrames.FSharp/README.md) for measured reductions.
 
 ## Upgrade from 0.3.0
 

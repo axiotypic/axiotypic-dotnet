@@ -47,7 +47,7 @@ Find the model for path `i` in `Predictions.Models[i]`. Potential growth and exp
 for both weeks and the same cap throughout a capped path. To simulate noisy measurements, select only the height
 outcome and enable `simulate`.
 
-The [independent calculation](../../test/Axiotypic.Bayesian.Tests/GrowthAveragingTests.cs) averages the joint
+The [independent calculation](../../test/Axiotypic.Statistics.Bayesian.Tests/GrowthAveragingTests.cs) averages the joint
 likelihood on a grid of 512 midpoints per prior dimension. The table uses 2,048 midpoints per dimension.
 The probabilities differ by less than 0.000001. The simulation tolerance is 0.01.
 

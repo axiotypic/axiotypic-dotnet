@@ -35,8 +35,8 @@ Replay uses the seed, chain index, starting coordinates, target, proposal scale 
 ## Independent checks
 
 [Targets.cs](Targets.cs) defines the targets. [Trial.cs](Trial.cs) gives the dispersed starts and scales.
-The [transition tests](../../../bayesian/test/Axiotypic.Bayesian.Tests/RandomWalkTests.cs) replay transitions with
-a Gaussian probability ratio. The [four-chain tests](../../../bayesian/test/Axiotypic.Bayesian.Tests/MetropolisTrialTests.cs)
+The [transition tests](../../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/RandomWalkTests.cs) replay transitions with
+a Gaussian probability ratio. The [four-chain tests](../../../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/MetropolisTrialTests.cs)
 check the following references.
 
 - A standard normal prior and one observation of 1 with variance 1/3 give posterior precision 4, mean 0.75 and

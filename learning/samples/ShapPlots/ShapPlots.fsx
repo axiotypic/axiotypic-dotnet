@@ -6,16 +6,16 @@
 #load "../BuildPlot.fs"
 #load "../References.fsx"
 
-#r "Axiotypic.Learning.Explainability.Plot.dll"
+#r "Axiotypic.MachineLearning.Explainability.Plot.dll"
 #r "Axiotypic.Plot.dll"
 #r "Axiotypic.Drawing.dll"
 
 #load "../AgeAndGroup.fs"
 
 open System.IO
-open Axiotypic.Learning.Explainability.Plot
-open Axiotypic.Learning.Modeling
-open Axiotypic.Numerics.Regression
+open Axiotypic.MachineLearning.Explainability.Plot
+open Axiotypic.MachineLearning.Modeling
+open Axiotypic.Statistics.Regression
 
 let fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.spec, tolerance = 1e-13).GetFitOrThrow()
 let result = FormulaShap.Exact(fit, AgeAndGroup.reference, AgeAndGroup.queries, FormulaShapOutput.Probability)

@@ -1,0 +1,173 @@
+# Axiotypic.Numerics.FSharp
+
+Use `Frame` to find typed columns and `Measured` with F# arrays whose elements carry units of measure.
+
+## Bind columns
+
+Use `Frame.schema` for a list of fields with different types. The functions take the frame last so that
+you can use a pipeline. F# `float` corresponds to C# `double`.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.DataFrames.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let schema = Frame.schema [ site; hours ]
+let visits =
+    DataFrame.Create(
+        Series.Create([| 0.; 2. |], "hours"),
+        Series.Create([| "A"; "B" |], "site")
+    )
+
+let report = visits |> Frame.checkExact schema
+let columns = visits |> Frame.bind schema
+let secondSite = columns.Column(site)[1] // "B"
+let mean = visits |> Frame.column hours |> fun times -> times.Mean<float>() // 1
+```
+
+`Frame.bind` accepts extra columns. `Frame.bindExact` rejects them. Both require unique, case-sensitive
+matches and share the selected series. Use `Frame.columnAt<float> 0` for a repeated or unnamed column.
+Bind again after replacing a column. For all mismatches, inspect `report.Issues` before binding.
+
+## Select rows and columns
+
+Use the visits above to keep positive durations and the corresponding weights.
+
+```fsharp
+let kept = visits |> Frame.selectRows (hours.Matches(fun h -> h > 0.))
+let weights = kept.Apply([| 1.; 3. |]) // [| 3. |]
+let durations =
+    visits
+    |> Frame.selectColumns [ site; hours ]
+    |> Frame.takeRows kept
+    |> Frame.withColumn (hours.Map("minutes", fun h -> 60. * h))
+    |> Frame.dropColumns [ hours ]
+    |> Frame.renameColumn site "clinic"
+    |> Frame.withSeries (Series.Create(weights, "weight"))
+// One row with clinic "B", 120 minutes and weight 3.
+```
+
+`Frame.withSeries` accepts a named series. `Frame.withColumn` computes a column from the current input.
+Both replace a matching name in place or append a new name. Use `Frame.selectMask` with a Boolean array
+or `Frame.takeIndices [| 1; 0; 1 |]` to repeat and reorder rows. `Frame.filterRows` and `Frame.filterMask`
+copy the matching rows in input order.
+
+A projection or `Frame.sliceRows` can share values with the original series. Use `Frame.snapshot` to copy
+the values, categories and labels before changing the source.
+
+## Clean and group rows
+
+Each participant has one row. Trim the site names before counting participants. Keep the row with a missing
+duration in the count and omit it from the mean.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.DataFrames.FSharp
+
+let site = Col.Named<string>("site")
+let hours = Col.Named<float>("hours")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| " A "; " B "; "B"; "A"; "A" |], "site"),
+        ReadOnlySeries.Create([| 0.; 2.; 0.; 2.; nan |], "hours")
+    )
+
+let clean = visits |> Frame.withColumn (site.Trim())
+let profile = clean |> Frame.profile // profile[1].MissingCount is 1
+let groups = clean |> Frame.groupByColumns [ site ]
+let bySite =
+    groups
+    |> Frame.summarize [
+        Rows.Count().As("participants")
+        hours.CountPresent().As("recorded")
+        hours.Mean(Missing.Omit).As("mean_hours")
+    ]
+
+let firstSite = clean |> Frame.takeRows (groups |> Frame.members 0)
+let repeated = clean |> Frame.groupByColumns [ site; hours ] |> Frame.duplicateRows
+let latest = clean |> Frame.distinctRows DuplicateRetention.Last [ site ]
+```
+
+Site A has three participants and B has two. Both sites have two recorded durations with a mean of one hour.
+`hours.Mean()` would give NaN at A because one duration is missing. With `Missing.Omit` a site with no
+recorded durations still has a row, with a recorded count of zero and a missing mean. Use
+`clean |> Frame.dropMissing [ hours ]` only when the whole analysis requires recorded durations.
+
+Reuse `groups` while the input stays unchanged, or call `Frame.snapshot` before grouping. Group zero contains
+rows 0, 3 and 4. No site and duration pair repeats. Keeping the last row per site gives rows 4 and 2 in
+the order the sites first appeared.
+
+For a separate schedule, give participants without a recorded duration three hours. The report keeps ties in
+input order. The original durations stay unchanged.
+
+```fsharp
+let whole = Col.Named<int>("whole_hours")
+let report =
+    clean
+    |> Frame.withColumn (site.Recode(readOnlyDict [ ("A", "Alpha") ]))
+    |> Frame.withColumn (hours.FillMissing(3.))
+    |> Frame.withColumn (hours.ConvertChecked(whole))
+    |> Frame.sortRows [ whole.Descending(MissingPlacement.Last) ]
+// whole_hours = [| 3; 2; 2; 0; 0 |]
+```
+
+Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows)
+for rules on missing values, decimal means, categories and labels.
+
+## Combine and reshape frames
+
+The [visit examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/numerics/samples/CombineVisits)
+give the two score batches and a fee table. Match columns by name when appending. Turn the two stages
+into columns, then look up each site's fee. Several visits can share a site. A second fee row for the
+same site would duplicate visits, so the join rejects it.
+
+```fsharp
+let stage = Col.Named<string>("stage")
+let score = Col.Named<float>("score")
+let visits = before |> Frame.appendRows after |> Frame.pivotWider stage score 4
+let site = Col.Named<string>("site")
+let code = Col.Named<string>("code")
+let joined = visits |> Frame.joinWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 site code fees
+let matched = visits |> Frame.join JoinKind.Inner JoinRelationship.ManyToOne 3 site code fees
+let observations =
+    joined.Frame
+    |> Frame.pivotLonger "stage" "score" [ Col.Named<float>("before"); Col.Named<float>("after") ]
+```
+
+The pivot allows four columns, including the two identifiers. Each join allows three rows.
+`matched` has the two visits with a fee row. `joined.Frame` has all three visits, with NaN for the missing fee.
+`joined.RightRows` gives the source positions 0, -1 and 0. Use the
+[frame methods](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md#combine-and-reshape-frames)
+directly to pass a cell limit or a function to combine repeated observations.
+
+## Arrays with units of measure
+
+```fsharp
+open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
+open Axiotypic.Statistics.FSharp
+
+let times = [| 1.0<s>; 2.0<s>; 3.0<s> |]
+let average: float<s> = Measured.mean times
+let middle: float<s> = Measured.median times
+let spread: float<s> = Measured.standardDeviation times
+let variance: float<s^2> = Measured.variance times
+let distances = [| 3.0<m>; 6.0<m>; 9.0<m> |]
+let correlation: float = Measured.correlation times distances
+let speed: float<m/s> = Measured.rate distances[0] times[0]
+let precise: decimal<s> = Measured.meanDecimal [| 1M<s>; 1.0000000000000001M<s> |]
+```
+
+Each statistical function passes its input arrays to the corresponding `Axiotypic.Numerics` span kernel without copying
+them. The same rules apply for empty inputs, sample sizes, NaN and overflow. Variance and standard deviation use the
+sample convention. Correlation is Pearson's. Rate uses F# division and rejects zero exposure.
+
+F# units are checked at compile time. A series stores the underlying numeric type and its
+JSON carries no unit. Keep the runtime unit definition alongside data when exchanging it.
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
+shows how.

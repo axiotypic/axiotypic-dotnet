@@ -7,7 +7,7 @@
 
 open System
 open System.Globalization
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 

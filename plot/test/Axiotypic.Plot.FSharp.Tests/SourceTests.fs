@@ -5,7 +5,7 @@ module Axiotypic.Plot.FSharp.Tests.SourceTests
 
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 open Xunit

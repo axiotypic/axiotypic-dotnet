@@ -5,9 +5,9 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Bayesian.Functions
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open type Axiotypic.Statistics.Bayesian.Functions
 
 // Both instruments measure a known zero, with standard deviations of 1 and 5.
 let readings = [| 0.1; -0.2; 4. |]

@@ -12,7 +12,7 @@ The [regression tree comparison](Regression-tree.md) measures training time and 
 
 ## Standardized ridge
 
-[RegressionBenchmarks](Axiotypic.Learning.Benchmarks/RegressionBenchmarks.cs) generates eight contiguous
+[RegressionBenchmarks](Axiotypic.MachineLearning.Benchmarks/RegressionBenchmarks.cs) generates eight contiguous
 double-precision features per row using Philox seed 42. FitRidge uses the raw features. FitPipeline learns the column
 means and population scales, transforms the matrix and fits ridge. Both use penalty 3. Prediction reuses the fitted
 pipeline and scores the full input batch. The scaler uses compensated summation for the means. Ridge scores the
@@ -52,7 +52,7 @@ which adds eight bytes on x64. Only those fits need the additional scaling array
 
 ## Linear SHAP
 
-[LinearShapBenchmarks](Axiotypic.Learning.Benchmarks/LinearShapBenchmarks.cs) fits standardized ridge with penalty 1
+[LinearShapBenchmarks](Axiotypic.MachineLearning.Benchmarks/LinearShapBenchmarks.cs) fits standardized ridge with penalty 1
 on 16 reference rows. The training matrix repeats eight distinct columns to keep the fit small. Each column has its
 own slope and gets a separate contribution. Philox with seed 42 supplies the training values and new query values.
 
@@ -61,7 +61,7 @@ contributions and predictions. Setup fits the model and checks that the starting
 each prediction to within 10⁻¹². All queries in a call share the same reference calculation.
 
 ```sh
-dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- \
+dotnet run --project learning/benchmarks/Axiotypic.MachineLearning.Benchmarks -c Release -- \
   --filter '*LinearShapBenchmarks*' --launchCount 1 --warmupCount 3 --iterationCount 7 --iterationTime 200
 ```
 
@@ -81,13 +81,13 @@ Both runs reported the same managed allocations to the precision shown. All figu
 
 ## Sampled SHAP
 
-[PermutationShapBenchmarks](Axiotypic.Learning.Benchmarks/PermutationShapBenchmarks.cs) explains one predicted
+[PermutationShapBenchmarks](Axiotypic.MachineLearning.Benchmarks/PermutationShapBenchmarks.cs) explains one predicted
 probability from logistic regression with eight columns and 16 reference rows. Setup fits the model and checks the
 number of predictions and the sum of contributions against the fitted probability within 10⁻¹². The timed call
 includes all predictions, order generation with seed 42, contributions and any standard errors.
 
 ```sh
-dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- \
+dotnet run --project learning/benchmarks/Axiotypic.MachineLearning.Benchmarks -c Release -- \
   --filter '*PermutationShapBenchmarks*' --launchCount 1 --warmupCount 3 --iterationCount 7 --iterationTime 200
 ```
 
@@ -110,7 +110,7 @@ random streams and scheduling costs. They do not measure peak memory.
 
 ## Compare SHAP methods
 
-[ShapComparison](Axiotypic.Learning.Benchmarks/ShapComparison.cs) fits one logistic regression per width with
+[ShapComparison](Axiotypic.MachineLearning.Benchmarks/ShapComparison.cs) fits one logistic regression per width with
 a penalty of 1. The 16 training rows are also the reference. Each column is a separate input. Philox with seed 42
 generates the inputs and one new query. A row has label 1 if the first two columns sum to more than 1, otherwise 0.
 Each call explains the same query on the specified scale. Sampling uses seed 42 and one worker.
@@ -118,7 +118,7 @@ Each call explains the same query on the specified scale. Sampling uses seed 42 
 Run this command from the repository root six times. Each invocation measures repeated calls in a new process.
 
 ```sh
-dotnet run --project learning/benchmarks/Axiotypic.Learning.Benchmarks -c Release -- --shap
+dotnet run --project learning/benchmarks/Axiotypic.MachineLearning.Benchmarks -c Release -- --shap
 ```
 
 The runs on 28 December 2026 used an Apple M3 Max on macOS Arm64, .NET SDK 11.0.101 and .NET 11.0.1.
@@ -163,11 +163,11 @@ enumeration would need `2^64` subsets, so only the estimates are available.
 At eight inputs, 64 pairs scored more rows than enumeration and still had some error. At 64 inputs the larger
 sample reduced the largest estimated standard error without requiring a subset table. These errors measure variation
 from the random orders for a fixed model, reference and query. They are estimates, so a difference can exceed
-its standard error. See [how to choose a method](../src/Axiotypic.Learning.Explainability/README.md#choose-a-method).
+its standard error. See [how to choose a method](../src/Axiotypic.MachineLearning.Explainability/README.md#choose-a-method).
 
 ## Sparse ridge
 
-[SparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with
+[SparseRidgeBenchmarks](Axiotypic.MachineLearning.Benchmarks/SparseRidgeBenchmarks.cs) fits the same 2,000 rows with
 `Regressors.Ridge` from a dense tensor and with `Regressors.SparseRidge` from a sparse matrix. The setup checks that the
 slopes agree to 10⁻⁶. Both use penalty 1, and the sparse fit uses its default tolerance.
 
@@ -188,7 +188,7 @@ at a tolerance. It also keeps exact sums, so that it can predict accurately when
 are independent and on one scale, so the sparse fit needs few iterations. Its time grows with the number of iterations,
 which similar columns or a smaller penalty can raise many times over.
 
-[WideSparseRidgeBenchmarks](Axiotypic.Learning.Benchmarks/WideSparseRidgeBenchmarks.cs) has the shape of a small
+[WideSparseRidgeBenchmarks](Axiotypic.MachineLearning.Benchmarks/WideSparseRidgeBenchmarks.cs) has the shape of a small
 collection of documents: 10,000 rows, 100,000 columns and 839,391 entries, with a few common columns and many rare ones.
 A dense tensor would need 8 GB.
 
@@ -203,7 +203,7 @@ A dense tensor would need 8 GB.
 
 ## Exact Gaussian process
 
-[GaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/GaussianProcessBenchmarks.cs) fits a sine curve on a
+[GaussianProcessBenchmarks](Axiotypic.MachineLearning.Benchmarks/GaussianProcessBenchmarks.cs) fits a sine curve on a
 one-dimensional grid with squared exponential variance 1, length scale 0.2 and noise variance 0.01. Fitting uses scaled
 diagonal pivoting. Prediction reuses the training factor and evaluates 64 queries. PredictInto computes only the mean.
 PredictLatent also solves for the marginal variances.
@@ -233,7 +233,7 @@ covariances that a model keeps after a refined prediction.
 
 ### Little noise
 
-[RefinedGaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/RefinedGaussianProcessBenchmarks.cs) fits the same
+[RefinedGaussianProcessBenchmarks](Axiotypic.MachineLearning.Benchmarks/RefinedGaussianProcessBenchmarks.cs) fits the same
 curve with noise variance 10⁻⁷ and predicts at 10 points. The training covariance is then close to singular, so the
 model refines every variance at high precision. A variance needs this if the noise variance is less than `n` × 2⁻²⁶ of
 the largest training variance, for `n` training rows. That is about 1.5 × 10⁻⁶ at 100 rows. These means are not close to
@@ -266,7 +266,7 @@ variance 0.01, one joint prediction at 100 queries took about 4 s and allocated 
 
 ### Covariance matrices
 
-[CovarianceKernelBenchmarks](Axiotypic.Learning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a 100 × 100 matrix from
+[CovarianceKernelBenchmarks](Axiotypic.MachineLearning.Benchmarks/CovarianceKernelBenchmarks.cs) fills a 100 × 100 matrix from
 one feature on an even grid, with length scale 0.2. Over a range of 1 all the covariances are ordinary numbers. Over
 a range of 40 most of the squared exponentials round to zero or lose digits near the smallest double. Exact arithmetic
 would allocate memory and take hundreds of milliseconds, so any allocation here shows that a case has started to use it.
@@ -297,5 +297,5 @@ Run from the repository root. Change the filter to `"*GaussianProcessBenchmarks*
 `"*CovarianceKernelBenchmarks*"` for the GP cases, or to `"*SparseRidgeBenchmarks*"` for both sparse ones.
 
 ```shell
-dotnet run -c Release --project learning/benchmarks/Axiotypic.Learning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 10 --warmupCount 5 --launchCount 3 --iterationTime 200
+dotnet run -c Release --project learning/benchmarks/Axiotypic.MachineLearning.Benchmarks -- --filter "*RegressionBenchmarks*" --iterationCount 10 --warmupCount 5 --launchCount 3 --iterationTime 200
 ```

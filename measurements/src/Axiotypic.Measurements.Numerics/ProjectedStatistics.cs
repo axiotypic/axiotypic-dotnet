@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 namespace Axiotypic.Measurements.Numerics;
 

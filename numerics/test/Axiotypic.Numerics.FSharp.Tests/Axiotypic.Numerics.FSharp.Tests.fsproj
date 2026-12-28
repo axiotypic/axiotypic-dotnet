@@ -4,33 +4,33 @@
     <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="MeasuredTests.fs" />
-    <Compile Include="DataContentTests.fs" />
-    <Compile Include="DataFrameTests.fs" />
-    <Compile Include="FrameBindingTests.fs" />
-    <Compile Include="FrameOperationsTests.fs" />
-    <Compile Include="FrameGroupingTests.fs" />
-    <Compile Include="FrameCombineTests.fs" />
-    <Compile Include="NaDecimalSeriesTests.fs" />
+    <Compile Include="../Axiotypic.Statistics.FSharp.Tests/MeasuredTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/DataContentTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/DataFrameTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/FrameBindingTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/FrameOperationsTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/FrameGroupingTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/FrameCombineTests.fs" />
+    <Compile Include="../Axiotypic.DataFrames.FSharp.Tests/NaDecimalSeriesTests.fs" />
     <Compile Include="DenseOperationsTests.fs" />
     <Compile Include="DifferentiationTests.fs" />
-    <Compile Include="DistributionTests.fs" />
+    <Compile Include="../Axiotypic.Statistics.FSharp.Tests/DistributionTests.fs" />
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="InterpolationTests.fs" />
-    <Compile Include="KernelDensityTests.fs" />
+    <Compile Include="../Axiotypic.Statistics.FSharp.Tests/KernelDensityTests.fs" />
     <Compile Include="OdeTests.fs" />
     <Compile Include="OptimizationTests.fs" />
-    <Compile Include="ResamplingTests.fs" />
-    <Compile Include="SampleShapeTests.fs" />
-    <Compile Include="UniformityTests.fs" />
+    <Compile Include="../Axiotypic.Statistics.FSharp.Tests/ResamplingTests.fs" />
+    <Compile Include="../Axiotypic.Statistics.FSharp.Tests/SampleShapeTests.fs" />
+    <Compile Include="../Axiotypic.Statistics.FSharp.Tests/UniformityTests.fs" />
     <Compile Include="SignalProcessingTests.fs" />
-    <None Include="Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="../Axiotypic.Numerics.Tests/Serialization/Fixtures/na-decimal.json"
+    <None Include="../Axiotypic.Statistics.FSharp.Tests/Invalid/*.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Axiotypic.DataFrames.Tests/Serialization/Fixtures/na-decimal.json"
              Link="Serialization/Fixtures/na-decimal.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
-    <ProjectReference Include="../../src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
     <!-- Plot must be able to draw the bins that Numerics chooses. -->
     <ProjectReference Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />

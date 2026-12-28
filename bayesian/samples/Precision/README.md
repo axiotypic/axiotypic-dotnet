@@ -19,4 +19,4 @@ No draw in this run exceeds 5. The estimated probability is zero, but the sample
 say how precise that estimate is. `InsufficientEvents` explains why the tolerance check fails.
 
 See [how the estimates work](../../Convergence.md#check-the-precision-of-a-reported-statistic)
-and [how the tests check them](../../test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision).
+and [how the tests check them](../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision).

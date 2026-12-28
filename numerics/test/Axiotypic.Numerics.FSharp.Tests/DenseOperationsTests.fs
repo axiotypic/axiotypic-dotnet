@@ -5,7 +5,8 @@ module Axiotypic.Numerics.FSharp.Tests.DenseOperationsTests
 
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 open Axiotypic.Numerics.LinearAlgebra
 open Xunit
 

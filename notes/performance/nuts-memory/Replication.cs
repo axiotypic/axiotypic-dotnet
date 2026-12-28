@@ -12,7 +12,7 @@ internal static class Replication
     private const string Revision = "7484994c7f9922569fdbb17aaadff7389059113e609eb82aaacb423376fc9b02";
     private const string Original = "63306245878517605c0fe11758956e5eca46769fc904f9dd9d35235b4a1be994";
     private const string Study = "notes/performance/nuts-memory";
-    private const string Sampling = "bayesian/src/Axiotypic.Bayesian/Sampling";
+    private const string Sampling = "bayesian/src/Axiotypic.Statistics.Bayesian/Sampling";
 
     internal static string Prepare(string directory)
     {

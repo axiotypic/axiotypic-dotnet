@@ -4,7 +4,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Plot;
 
 var frame = new DataFrame([new Series<double>([2, 4]).WithName("dose")]);

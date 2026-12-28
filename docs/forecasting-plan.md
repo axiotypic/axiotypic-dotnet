@@ -115,8 +115,8 @@ let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
 | Part | Project | Depends on |
 | --- | --- | --- |
 | Periods, lags, changes and rolling statistics | `Axiotypic.Numerics` | Nothing new |
-| Simple forecasts, tests on past data and the filter | A new `numerics/src/Axiotypic.Forecasting` | Numerics |
-| Errors that allow for dependence | `Axiotypic.Numerics.Regression` | Modeling, Numerics |
+| Simple forecasts, tests on past data and the filter | A new `numerics/src/Axiotypic.Statistics.Forecasting` | Numerics |
+| Errors that allow for dependence | `Axiotypic.Statistics.Regression` | Modeling, Numerics |
 | Exact splits of an amount | `Axiotypic.Globalization`, beside `Money` | Nothing new |
 
 - Keep the tests on past data in Forecasting. A row can be forecast from several starting points, so the result does not

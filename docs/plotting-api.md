@@ -20,8 +20,8 @@ Both forms of `WriteSvg` pass the figure's title and description to the [Drawing
 ```csharp
 using Axiotypic;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Plot;
 
 static Figure ResponsePlot(int[] x, double[] y)
@@ -45,8 +45,7 @@ figure.Layout(new SizeD(1200, 800), style).WriteSvg(report);
 open System
 open Axiotypic
 open Axiotypic.Drawing
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 

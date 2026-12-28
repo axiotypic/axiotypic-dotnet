@@ -1,0 +1,40 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.MachineLearning.Trees;
+
+/// <summary>The most recent completed round of a boosted tree fit, or its state before the first round.</summary>
+/// <remarks>Round zero uses the starting prediction alone. Scores refer to the first early stopping metric.</remarks>
+public sealed class BoostingSnapshot
+{
+    internal BoostingSnapshot(BoostingPhase phase, int treeLimit, int completedTrees, double? score = null,
+        int? bestTreeCount = null, double? bestScore = null)
+    {
+        Phase = phase;
+        TreeLimit = treeLimit;
+        CompletedTrees = completedTrees;
+        Score = score;
+        BestTreeCount = bestTreeCount;
+        BestScore = bestScore;
+    }
+
+    /// <summary>Gets the last step the fit reported. Only the fit itself reports success or failure.</summary>
+    public BoostingPhase Phase { get; }
+
+    /// <summary>Gets the maximum number of trees requested, or zero while waiting.</summary>
+    public int TreeLimit { get; }
+
+    /// <summary>Gets the number of finished trees, including any that early stopping discards.</summary>
+    public int CompletedTrees { get; }
+
+    /// <summary>Gets the latest held-out score, or null before scoring or without early stopping.</summary>
+    public double? Score { get; }
+
+    /// <summary>Gets the first round with the best score so far, or null before scoring or without early stopping.</summary>
+    /// <remarks>Zero means the starting prediction is best. The final value after a successful fit with early stopping
+    /// equals <see cref="BoostedTreesRegressionModel.TreeCount"/>.</remarks>
+    public int? BestTreeCount { get; }
+
+    /// <summary>Gets the best held-out score so far, or null before scoring or without early stopping.</summary>
+    public double? BestScore { get; }
+}

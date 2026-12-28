@@ -1,13 +1,14 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
+#:project ../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Regression;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Regression;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 // Counts come from observation periods of different lengths. Model the rate per unit of time.
 var events = Series.Create([0, 2, 4, 3, 1, 5, 7, 10], name: "events");

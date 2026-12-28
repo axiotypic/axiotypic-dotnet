@@ -21,7 +21,7 @@ Func<SamplingSnapshot> read = monitor.Read;
 SamplingRun result = await completion;
 ```
 
-The [F# trial](../../test/Axiotypic.Bayesian.FSharp.Tests/SamplingOperationTests.fs) does the same in a task expression.
+The [F# trial](../../test/Axiotypic.Statistics.Bayesian.FSharp.Tests/SamplingOperationTests.fs) does the same in a task expression.
 
 ```fsharp
 let monitor = SamplingProgress(options.Chains)
@@ -40,7 +40,7 @@ The examples pass `CancellationToken.None` to the queue so the sampler always ge
 the caller's token to the sampler. If the caller cancels while the job waits, the task can stay pending until a worker
 picks it up. Passing the token only to the queue can leave a monitor waiting forever or let a running fit continue.
 
-The alternative [run object](../../src/Axiotypic.Bayesian/Sampling/SamplingOperation.cs) owns those choices.
+The alternative [run object](../../src/Axiotypic.Statistics.Bayesian/Sampling/SamplingOperation.cs) owns those choices.
 In both languages, call `SamplingOperation.Start(target, options, starts, token)`, poll `ReadProgress()` and await
 `Completion`. It returns a canceled task immediately for an already canceled token. Otherwise it copies the starts,
 passes the token to both queue and sampler and sets the final status itself if the queue skips the delegate.
@@ -62,7 +62,7 @@ no such guarantee. The sampler waits for all workers before publishing a final s
 | Worker failure | A failed run with the error and record, without a sample | `Failed` with the last published counts |
 | Cancellation | `OperationCanceledException` with the caller's token and no run | `Canceled` with the last published counts |
 
-Counts can lag a stop. In the [C# tests](../../test/Axiotypic.Bayesian.Tests/Sampling/SamplingOperationTests.cs),
+Counts can lag a stop. In the [C# tests](../../test/Axiotypic.Statistics.Bayesian.Tests/Sampling/SamplingOperationTests.cs),
 a stop during transition 33 leaves 32 warm-up transitions visible. A stop during transition 45 leaves 40 warm-up
 transitions and four retained draws. The other chain still waits for the sole worker.
 

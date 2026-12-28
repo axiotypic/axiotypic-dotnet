@@ -1,11 +1,11 @@
 # Predict and check outcomes
 
 Use the draws to predict an average, simulate new data or check whether the model could have given the data you saw.
-The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+The examples need `using Axiotypic.Statistics.Bayesian;` and `using Axiotypic.Statistics.Modeling;`.
 
 ## Predict means and simulate outcomes
 
-Continue the [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression), where `target` is the
+Continue the [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression), where `target` is the
 compiled model. `Model` and its immutable `CompiledModel` snapshot both expose the following operations. Use the
 compiled snapshot for repeated calls on a fixed graph.
 
@@ -49,8 +49,8 @@ the actual number of new trials.
 
 ```csharp
 var fitted = logistic.Sample(new NutsOptions(123));
-var frame = new Axiotypic.Numerics.DataFrame();
-frame.Add(Axiotypic.Numerics.Series.Create([2d], name: "x"));
+var frame = new Axiotypic.DataFrames.DataFrame();
+frame.Add(Axiotypic.DataFrames.Series.Create([2d], name: "x"));
 var rows = design.Schema.Transform(frame);
 logistic.Outcome("future", counts, rows, effects, trials: [20]);
 var futureMeans = logistic.PredictExpectedResponse(fitted)["future"];
@@ -368,4 +368,4 @@ give the same distribution of D at a given A and M. That agreement need not hold
 [mediation-csharp]: samples/Mediation/Mediation.cs
 [mediation-fsharp]: samples/Mediation/Mediation.fsx
 [mediation-scenario]: samples/Mediation/Scenario.cs
-[mediation-tests]: test/Axiotypic.Bayesian.Tests/MediationTests.cs
+[mediation-tests]: test/Axiotypic.Statistics.Bayesian.Tests/MediationTests.cs

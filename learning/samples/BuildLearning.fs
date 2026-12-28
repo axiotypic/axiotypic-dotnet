@@ -3,4 +3,4 @@
 
 module BuildLearning
 
-Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.Learning"
+Sample.publish __SOURCE_DIRECTORY__ "Axiotypic.MachineLearning"

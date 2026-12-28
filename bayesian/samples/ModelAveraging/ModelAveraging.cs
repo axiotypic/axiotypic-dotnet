@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include Growth.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Samples;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Samples;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 foreach (var lower in new[] { 2.5, 3.5 })

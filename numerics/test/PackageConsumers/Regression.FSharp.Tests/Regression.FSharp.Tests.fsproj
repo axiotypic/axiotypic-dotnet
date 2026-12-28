@@ -2,7 +2,7 @@
   <ItemGroup>
     <Compile Include="Program.fs" />
     <PackageReference Include="FSharp.Core" />
-    <PackageReference Include="Axiotypic.Numerics.Regression" />
+    <PackageReference Include="Axiotypic.Statistics.Regression" />
     <PackageReference Include="Axiotypic.Numerics.FSharp" />
   </ItemGroup>
 </Project>

@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System;
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 
 namespace SchoolMethods;
 

@@ -7,10 +7,10 @@
 
 // What changes when we raise A by one unit? Compare letting M respond with setting M ourselves.
 open System
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 open Axiotypic.Numerics.RandomNumbers
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 
 let sigmaM = 1.
 let sigmaD = 0.5

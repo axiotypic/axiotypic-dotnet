@@ -132,5 +132,5 @@ Compare diagnostics, estimates and cost ratios on matched seeds.
   `Vs90` use 0.9 as the reference. `NaN` marks a comparison or cost per pass with no qualifying fits.
 
 [guide]: ../../../bayesian/Sampling.md#choose-a-target-acceptance
-[reference]: ../../../bayesian/test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/quickstart.json
+[reference]: ../../../bayesian/test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/quickstart.json
 [revision]: https://github.com/axiotypic/axiotypic-dotnet/tree/c8899d223c86aa7e3d6a16d9781e36055eb31b3e4b1856b3c74e92b7a4322a18

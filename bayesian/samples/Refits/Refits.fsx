@@ -7,8 +7,8 @@
 
 open System
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let x = [| -2.; -1.; 0.; 1.; 2.; 3. |]

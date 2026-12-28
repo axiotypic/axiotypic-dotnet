@@ -4,14 +4,14 @@ Axiotypic is a set of general-purpose .NET libraries. This site explains the num
 methods in them, and names the source of each one.
 
 This is a prototype. It covers part of the optimization and linear algebra methods in `Axiotypic.Numerics`, some of the
-regression methods in `Axiotypic.Numerics.Regression`, and the comparison of models in `Axiotypic.Bayesian`.
+regression methods in `Axiotypic.Statistics.Regression`, and the comparison of models in `Axiotypic.Statistics.Bayesian`.
 
 | Library | Contents | Package |
 | --- | --- | --- |
 | [Axiotypic.Numerics](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md) | Labeled series, data frames, statistics, linear algebra and optimization | Yes |
-| [Axiotypic.Numerics.FSharp](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.FSharp/README.md) | Reductions of F# arrays that keep units of measure | Yes |
-| [Axiotypic.Numerics.Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.Regression/README.md) | Regression models, with tests and intervals | Yes |
-| [Axiotypic.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Bayesian/README.md) | Bayesian models and inference | Yes |
+| [Axiotypic.Numerics.FSharp](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.FSharp/README.md) | Reductions of F# arrays that keep units of measure | Yes |
+| [Axiotypic.Statistics.Regression](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Regression/README.md) | Regression models, with tests and intervals | Yes |
+| [Axiotypic.Statistics.Bayesian](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/src/Axiotypic.Statistics.Bayesian/README.md) | Bayesian models and inference | Yes |
 
 The [API reference](api/index.html) describes every public type in these libraries. To install a package, follow
 [use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed).

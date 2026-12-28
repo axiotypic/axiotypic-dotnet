@@ -35,16 +35,16 @@ There is no second reviewer for now. Frank Buckley reviews every change, so revi
 | Stream | Works in |
 | --- | --- |
 | [F. Foundations](https://github.com/axiotypic/axiotypic-dotnet/issues/33) | `eng/`, `.github/`, root build files |
-| [S. Statistical models](https://github.com/axiotypic/axiotypic-dotnet/issues/34) | `numerics/src/Axiotypic.Modeling`, `numerics/src/Axiotypic.Numerics.Regression` |
+| [S. Statistical models](https://github.com/axiotypic/axiotypic-dotnet/issues/34) | `numerics/src/Axiotypic.Statistics.Modeling`, `numerics/src/Axiotypic.Statistics.Regression` |
 | [N. Bayesian and NetMC](https://github.com/axiotypic/axiotypic-dotnet/issues/35) | `bayesian/`, kernels in `numerics/` |
-| [L. Learning](https://github.com/axiotypic/axiotypic-dotnet/issues/36) | `learning/`, `numerics/src/Axiotypic.Numerics.GaussianProcesses` for its package |
+| [L. Learning](https://github.com/axiotypic/axiotypic-dotnet/issues/36) | `learning/`, `numerics/src/Axiotypic.Statistics.GaussianProcesses` for its package |
 | [V. Validation](https://github.com/axiotypic/axiotypic-dotnet/issues/37) | `numerics/test`, `bayesian/test` |
 | [T. Text](https://github.com/axiotypic/axiotypic-dotnet/issues/38) | `typography/`, the text bridge in `drawing/` |
 | [D. Drawing](https://github.com/axiotypic/axiotypic-dotnet/issues/39) | `drawing/` |
 | [P. Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/40) | `plot/` |
 | [R. First release of Typography, Drawing and Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/41) | `eng/`, `.github/`, consumers and benchmarks of the three families |
 | [W. Website](https://github.com/axiotypic/axiotypic-dotnet/issues/42) | `site/` |
-| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
+| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | `numerics/src/Axiotypic.Statistics.Forecasting`, and parts of `numerics/` and `globalization/` |
 | [C. Causal modeling](https://github.com/axiotypic/axiotypic-dotnet/issues/577) | `causal/` |
 | [K. Text, Markdown and HTML from code](https://github.com/axiotypic/axiotypic-dotnet/issues/897) | `content/`, `commandline/`, the `status` command in `sql/`, and the result types of the other libraries |
 

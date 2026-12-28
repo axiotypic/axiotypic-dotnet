@@ -170,16 +170,16 @@ public sealed class TestSelectionTests : IDisposable
     /// <summary>In this repository, tests of Numerics and Learning link a file of Bayesian's tests.</summary>
     [Theory]
     [InlineData("numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj", true, true, true)]
-    [InlineData("bayesian/test/Axiotypic.Bayesian.Tests/UnconvertibleNumber.cs", true, true, true)]
-    [InlineData("bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj", false, true, false)]
-    [InlineData("learning/src/Axiotypic.Learning/Axiotypic.Learning.csproj", false, false, true)]
+    [InlineData("bayesian/test/Axiotypic.Statistics.Bayesian.Tests/UnconvertibleNumber.cs", true, true, true)]
+    [InlineData("bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj", false, true, false)]
+    [InlineData("learning/src/Axiotypic.MachineLearning/Axiotypic.MachineLearning.csproj", false, false, true)]
     public void FollowsTheProjectsOfThisRepository(string path, bool numerics, bool bayesian, bool learning)
     {
         var selected = Names(TestSelection.SelectChanged(TemporaryDirectory.Source, [path])).Split(',');
 
         Assert.Equal(numerics, selected.Contains("Axiotypic.Numerics.Tests"));
-        Assert.Equal(bayesian, selected.Contains("Axiotypic.Bayesian.Tests"));
-        Assert.Equal(learning, selected.Contains("Axiotypic.Learning.Tests"));
+        Assert.Equal(bayesian, selected.Contains("Axiotypic.Statistics.Bayesian.Tests"));
+        Assert.Equal(learning, selected.Contains("Axiotypic.MachineLearning.Tests"));
         Assert.DoesNotContain("Axiotypic.Values.Tests", selected);
         Assert.Contains(EngineeringTests, selected);
     }

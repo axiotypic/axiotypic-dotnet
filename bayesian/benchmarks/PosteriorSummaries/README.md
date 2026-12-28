@@ -87,7 +87,7 @@ accuracy.
 | largeWeighted | Same weighting rule on more draws | 1 | 131,072 | 1 |
 
 The first five cases give every draw equal weight. The last two follow
-[PosteriorBenchmarks](../Axiotypic.Bayesian.Benchmarks/PosteriorBenchmarks.cs). They use independent standard normal
+[PosteriorBenchmarks](../Axiotypic.Statistics.Bayesian.Benchmarks/PosteriorBenchmarks.cs). They use independent standard normal
 prior draws and pass `x / 2` as the log weight increment to `Reweight`, with its default smoothing and normalization.
 The driver requests a 90% interval in every case. Only the shortest case changes the default equal tails.
 

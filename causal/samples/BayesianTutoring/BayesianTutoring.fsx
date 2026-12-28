@@ -7,14 +7,14 @@
 #load "../References.fsx"
 
 #r "Axiotypic.Core.dll"
-#r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.Statistics.GaussianProcesses.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
 #r "Axiotypic.Causal.Bayesian.dll"
 
 #load "../TutoringStudy.fs"
 
 open System
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal.Bayesian
 
 // Give each coefficient an independent normal prior with mean 0 and standard deviation 2.

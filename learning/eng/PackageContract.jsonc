@@ -3,22 +3,22 @@
   "baseline": "v0.24.0",
 
   // Only the core Learning library and its two published extensions belong in this graph.
-  "releaseOrder": ["Axiotypic.Learning", "Axiotypic.Learning.Explainability", "Axiotypic.Learning.GaussianProcesses"],
+  "releaseOrder": ["Axiotypic.MachineLearning", "Axiotypic.MachineLearning.Explainability", "Axiotypic.MachineLearning.GaussianProcesses"],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Learning": ["Axiotypic.Content", "Axiotypic.Numerics", "Meziantou.Framework.Unicode", "System.Numerics.Tensors"],
-    "Axiotypic.Learning.Explainability": [
+    "Axiotypic.MachineLearning": ["Axiotypic.Content", "Axiotypic.Numerics", "Meziantou.Framework.Unicode", "System.Numerics.Tensors"],
+    "Axiotypic.MachineLearning.Explainability": [
       "Axiotypic.Content",
-      "Axiotypic.Learning",
+      "Axiotypic.MachineLearning",
       "Meziantou.Framework.Unicode",
       "System.Numerics.Tensors"
     ],
-    "Axiotypic.Learning.GaussianProcesses": [
-      "Axiotypic.Learning",
+    "Axiotypic.MachineLearning.GaussianProcesses": [
+      "Axiotypic.MachineLearning",
       "Axiotypic.Numerics",
-      "Axiotypic.Numerics.GaussianProcesses",
+      "Axiotypic.Statistics.GaussianProcesses",
       "Meziantou.Framework.Unicode",
       "System.Numerics.Tensors"
     ]
@@ -30,13 +30,13 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses"]
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.Statistics.GaussianProcesses"]
   },
 
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
   // shows that a C# program needs no FSharp.Core, and that Learning does not bring in the Gaussian process packages.
   "commonGraph": [
-    "Axiotypic.Learning",
+    "Axiotypic.MachineLearning",
     "Axiotypic.Numerics",
     "Axiotypic.Collections",
     "Axiotypic.Content",
@@ -47,12 +47,12 @@
   "consumers": {
     "Pipelines.Tests": [],
     "Pipelines.FSharp.Tests": ["FSharp.Core"],
-    "Explainability.Tests": ["Axiotypic.Learning.Explainability"],
-    "Explainability.FSharp.Tests": ["Axiotypic.Learning.Explainability", "FSharp.Core"],
-    "GaussianProcesses.Tests": ["Axiotypic.Learning.GaussianProcesses", "Axiotypic.Numerics.GaussianProcesses"],
+    "Explainability.Tests": ["Axiotypic.MachineLearning.Explainability"],
+    "Explainability.FSharp.Tests": ["Axiotypic.MachineLearning.Explainability", "FSharp.Core"],
+    "GaussianProcesses.Tests": ["Axiotypic.MachineLearning.GaussianProcesses", "Axiotypic.Statistics.GaussianProcesses"],
     "GaussianProcesses.FSharp.Tests": [
-      "Axiotypic.Learning.GaussianProcesses",
-      "Axiotypic.Numerics.GaussianProcesses",
+      "Axiotypic.MachineLearning.GaussianProcesses",
+      "Axiotypic.Statistics.GaussianProcesses",
       "FSharp.Core"
     ]
   },

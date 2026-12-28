@@ -5,11 +5,11 @@
 /// them here when the guide changes.
 module SchoolModel
 
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 let readings (observed: float array) =
     bayes {

@@ -2,12 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Learning.GaussianProcesses;
-using Axiotypic.Learning.Trees;
-using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.MachineLearning.GaussianProcesses;
+using Axiotypic.MachineLearning.Trees;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.GaussianProcesses;
 
-namespace Axiotypic.Learning.Benchmarks;
+namespace Axiotypic.MachineLearning.Benchmarks;
 
 internal sealed class Cases(string directory, TextWriter output, bool instrumented, bool smoke)
 {

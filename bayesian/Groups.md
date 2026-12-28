@@ -2,7 +2,7 @@
 
 In a hierarchical model each group has effects of its own, and the groups share a distribution that the fit estimates. A
 small group then borrows information from the others. The first three sections continue the
-[school model](src/Axiotypic.Bayesian/README.md#fit-hierarchical-models).
+[school model](src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models).
 
 ## Declare group effects
 
@@ -169,7 +169,7 @@ have no mapping to its entries. The program prints how many planned trials depen
 ## Compose a varying intercept
 
 You can also write the group effects yourself. Use the design of the
-[Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) with a new model. The first and last
+[Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression) with a new model. The first and last
 observations belong to group 1. The middle observation belongs to group 0. Both group effects share one positive scale.
 
 ```csharp
@@ -215,6 +215,6 @@ proper and the model is identifiable.
 [stan-mixed]: https://github.com/stan-dev/docs/blob/5c77548f13f4c97610b6824ffac8ff12a3ffd6c6/src/stan-users-guide/posterior-predictive-checks.qmd#L425-L469
 [quickstart-fsharp]: samples/QuickStart/QuickStart.fsx
 [design-graph]: ../docs/design-graph.fsx
-[hierarchical-tests]: test/Axiotypic.Bayesian.Tests/HierarchicalTests.cs
-[fsharp-tests]: test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs
+[hierarchical-tests]: test/Axiotypic.Statistics.Bayesian.Tests/HierarchicalTests.cs
+[fsharp-tests]: test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs
 [lkj]: ../docs/multiple-varying-slopes.md#implement-the-lkj-prior

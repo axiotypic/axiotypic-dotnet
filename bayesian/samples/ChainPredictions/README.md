@@ -1,7 +1,7 @@
 # Trace an expected response
 
 The [C#](ChainPredictions.cs) and [F#](ChainPredictions.fsx) programs use a
-[fixed record](../../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json) so you can check the
+[fixed record](../../test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/netmc/shifted.json) so you can check the
 location of one divergence by hand.
 
 ## Run the sample

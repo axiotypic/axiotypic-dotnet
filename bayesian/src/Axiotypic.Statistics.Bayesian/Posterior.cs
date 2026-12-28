@@ -1,0 +1,84 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Statistics.Bayesian.Sampling;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>Joint NUTS draws on the declared scales, including named deterministic outputs.</summary>
+public sealed partial class Posterior : ParameterDraws
+{
+    private Posterior(SamplerDiagnostics sampler, VariableDraws[] variables, IReadOnlyList<ModelParameter> parameters,
+        object? densityId) : base(sampler.Options.Seed, variables, parameters)
+    {
+        DensityId = densityId;
+        Sampler = sampler;
+    }
+
+    private Posterior(Posterior source, PointwiseLogLikelihood[] logLikelihoods)
+        : this(source.Sampler!, [.. source.Variables], source.Parameters, source.DensityId)
+    {
+        IsReloaded = source.IsReloaded;
+        KnownParameterCount = source.KnownParameterCount;
+        _logLikelihoods = Array.ConvertAll(logLikelihoods, item => item.For(this));
+    }
+
+    internal static Posterior From(NutsSample sample, CompiledModel model, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var options = sample.Options;
+        var variables = new VariableDraws[model.Parameters.Count + model.Outputs.Count];
+        var i = 0;
+        foreach (var block in model.Parameters)
+        {
+            variables[i++] = new VariableDraws(options.Chains, options.Draws, block);
+        }
+
+        CompiledModel.AllocateOutputs(model.Outputs, variables, i, options.Chains, options.Draws);
+        var scratch = new double[model.OutputWorkspaceLength];
+        foreach (var chain in sample.Chains)
+        {
+            for (var draw = 0; draw < options.Draws; draw++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var position = chain.Position(draw);
+                for (var j = 0; j < model.Parameters.Count; j++)
+                {
+                    var block = model.Parameters[j];
+                    variables[j].Store(chain.Index, draw, position.Slice(block.Offset, block.Length), block.Transform, block.Bounds);
+                }
+
+                model.EvaluateOutputs(position, scratch, variables, chain.Index, draw, model.Parameters.Count);
+            }
+        }
+
+        var sampler = new SamplerDiagnostics(options, sample.Chains.Select(c => c.RetainedDiagnostics).ToArray())
+        {
+            Record = sample.Record,
+        };
+        return new Posterior(sampler, variables, model.Parameters, model.DensityId);
+    }
+
+    // Null after a reload. A file cannot show that a new model has the same priors and data.
+    internal object? DensityId { get; }
+
+    // Keep scores tied to the exact source without retaining the posterior and its draws.
+    internal object FitId { get; } = new();
+
+    /// <summary>Gets the sampling settings.</summary>
+    public NutsOptions Options => Sampler!.Options;
+    /// <summary>Gets the requested private record. Ordinary and reloaded posteriors have none.</summary>
+    public SamplingRecord? Record => Sampler!.Record;
+    /// <summary>Gets the diagnostics of retained transitions in one chain.</summary>
+    public ReadOnlySpan<NutsDrawDiagnostics> Statistics(int chain) => Sampler!.Statistics(chain);
+    /// <summary>Gets the number of divergent retained transitions, excluding warm-up.</summary>
+    public int Divergences => Sampler!.Divergences;
+    /// <summary>Gets the number of retained transitions stopped by the depth limit.</summary>
+    public int MaximumDepthHits => Sampler!.MaximumDepthHits;
+    /// <inheritdoc cref="SamplerDiagnostics.Ebfmi"/>
+    public double Ebfmi(int chain) => Sampler!.Ebfmi(chain);
+
+    /// <summary>Selects variables in the supplied order without changing the joint draw indices.</summary>
+    public Posterior Keep(params string[] names)
+        => new(Sampler!, Select(names), Parameters, DensityId) { IsReloaded = IsReloaded, KnownParameterCount = KnownParameterCount };
+}

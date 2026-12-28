@@ -8,7 +8,7 @@
 open System
 open System.IO
 open System.Numerics.Tensors
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot.FSharp
 
 let frame = DataFrame()

@@ -4,7 +4,7 @@
 using System.Collections.Immutable;
 using Axiotypic.Numerics.RandomNumbers;
 
-namespace Axiotypic.Bayesian.Samples.Simulations;
+namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
 internal enum Scenario { Recovery, Weak, Calibration, RandomStraight, TargetedStraight, RandomCurved, TargetedCurved }
 internal enum Candidate { Rate, IgnoreData, OmitJacobian, Straight, Flexible }

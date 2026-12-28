@@ -9,9 +9,9 @@ open System.Numerics.Tensors
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic
 open Axiotypic.Drawing
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Distributions
-open Axiotypic.Numerics.Statistics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 

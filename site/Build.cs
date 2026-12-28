@@ -20,18 +20,18 @@ using Axiotypic.Engineering;
 string[] projects =
 [
     "numerics/src/Axiotypic.Numerics",
-    "numerics/src/Axiotypic.Numerics.FSharp",
-    "numerics/src/Axiotypic.Numerics.Regression",
-    "bayesian/src/Axiotypic.Bayesian",
+    "numerics/src/Axiotypic.DataFrames.FSharp",
+    "numerics/src/Axiotypic.Statistics.Regression",
+    "bayesian/src/Axiotypic.Statistics.Bayesian",
 ];
 string[] fsharpLibraries = ["Axiotypic.Numerics.FSharp"];
 
 // Comments on public converters name these internal types, which have no page.
 string[] internalTypes =
 [
-    "Axiotypic.Numerics.Serialization.SeriesJsonReader",
-    "Axiotypic.Numerics.Serialization.SeriesJsonWriter",
-    "Axiotypic.Numerics.Serialization.ValueLabelCollectionJsonWriter",
+    "Axiotypic.DataFrames.Serialization.SeriesJsonReader",
+    "Axiotypic.DataFrames.Serialization.SeriesJsonWriter",
+    "Axiotypic.DataFrames.Serialization.ValueLabelCollectionJsonWriter",
 ];
 
 // CI maps [CallerFilePath] to /_/, so ask the SDK where this file is.

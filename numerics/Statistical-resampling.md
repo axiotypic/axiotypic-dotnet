@@ -7,9 +7,9 @@ For time buckets such as monthly means, see the [time-series resampler](src/Axio
 ## Bootstrap confidence intervals
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
@@ -66,14 +66,13 @@ var medianInterval = Bootstrap.ConfidenceIntervalFromReplicates(sample.Median(),
 Supply at least two replicates. For BCa also supply `jackknife` with one delete-one estimate per
 observation, at least two in total. Input order is preserved. A nonfinite estimate or replicate gives
 NaN limits and standard error. A nonfinite delete-one estimate invalidates only the BCa limits.
-[Pairs bootstrap intervals](src/Axiotypic.Numerics.Regression/README.md#pairs-bootstrap-intervals)
+[Pairs bootstrap intervals](src/Axiotypic.Statistics.Regression/README.md#pairs-bootstrap-intervals)
 use this API for each coefficient or contrast.
 
 ## Jackknife estimates
 
 ```csharp
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 double[] sample = [2, 2, 1, 5, 3, 8, 1, 2];
 var variance = Jackknife.Estimate(sample, x => x.PopulationVariance());
@@ -90,9 +89,9 @@ Deleting one observation can give a misleadingly small change for statistics suc
 ## Permutation tests
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
 
 double[] x = [4, 9, 1, 5];
 double[] y = [2, 2, 1, 3];
@@ -168,8 +167,8 @@ To share the work among threads, pass a seed and a number of workers in place of
 that takes a while to compute, or a large sample.
 
 ```csharp
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(
@@ -189,8 +188,7 @@ In F#, give the element type of the statistic.
 
 ```fsharp
 open System
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let sample = [| 3.0; 1.0; -5.0; 3.0; 12.0; 2.0; 9.0; 17.0; 39.0 |]
 

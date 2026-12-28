@@ -62,7 +62,7 @@ compensated residuals are evaluated with the supplied matrix and returned coeffi
 ## Fit a model
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 double[] data = [0, 0, 1, 1, 2, 0, 3, 1, 4, 0, 5, 1];
@@ -94,7 +94,7 @@ leave the range of a double, it computes the row again with exact sums, which ca
 | Total degrees of freedom for n observations | n − 1 | n |
 
 For a design schema, Gaussian response, fixed offsets or term tests, use the
-[Regression project](src/Axiotypic.Numerics.Regression/README.md). It uses these same solvers.
+[Regression project](src/Axiotypic.Statistics.Regression/README.md). It uses these same solvers.
 
 Use `EstimateLinearCombination(weights)` to include an arbitrary intercept weight in a linear
 function of the coefficients. The solver applies that weight to both the predictor translations and

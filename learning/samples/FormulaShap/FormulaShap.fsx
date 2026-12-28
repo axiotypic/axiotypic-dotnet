@@ -8,9 +8,9 @@
 #load "../AgeAndGroup.fs"
 
 open System.Globalization
-open Axiotypic.Learning.Modeling
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Regression
+open Axiotypic.MachineLearning.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Regression
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.spec, tolerance = 1e-13).GetFitOrThrow()

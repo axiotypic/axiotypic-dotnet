@@ -7,9 +7,9 @@
 
 open System
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.Sampling
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Sampling
+open Axiotypic.Statistics.Bayesian.FSharp
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let observations = [| 5.5; 4.5; 5.25; 4.75 |]

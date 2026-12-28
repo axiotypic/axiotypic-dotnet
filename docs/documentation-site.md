@@ -77,7 +77,7 @@ equation in another chapter and a website did not. A book is
 
 Package READMEs stay in place because NuGet shows them. Shorten the longest, such as that of
 [Numerics](../numerics/src/Axiotypic.Numerics/README.md), to an introduction and links once their content is on the site.
-The [Bayesian README](../bayesian/src/Axiotypic.Bayesian/README.md) links to guides beside the family. The plans and
+The [Bayesian README](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md) links to guides beside the family. The plans and
 proposals in `docs/` stay in the repository and are not published on the site.
 
 Version 0.22.0 and earlier have no package for Bayesian. Say so in a notice on each of its pages.
@@ -128,7 +128,7 @@ Each method page has the same sections.
 Label the role of each source. The paper that introduced a method is often not the one that describes the algorithm we
 implement, and neither need be the source of the test values. For example, a page on the Shapiro–Wilk test would cite
 the original test and, separately, the Royston approximation that
-[the code](../numerics/src/Axiotypic.Numerics/Statistics/ShapiroWilkTest.cs) follows.
+[the code](../numerics/src/Axiotypic.Statistics/ShapiroWilkTest.cs) follows.
 
 Read the part of a work that you cite. If you cannot get the work, you can still cite it in two cases:
 
@@ -144,7 +144,7 @@ A method page lists the APIs it documents in its front matter:
 ```yaml
 title: Shapiro–Wilk test
 apis:
-  - Axiotypic.Numerics.Statistics.ShapiroWilkTest
+  - Axiotypic.Statistics.ShapiroWilkTest
 ```
 
 A script reads these lists and the `xrefmap.yml` file that docfx generates. It adds API links to each method page and
@@ -162,7 +162,7 @@ the build script must search its output.
 | --- | --- | --- |
 | [F# appears in C# syntax](https://github.com/dotnet/docfx/issues/8375) | Four F# libraries, including the `bayes` computation expression | Document F# use in the guides |
 | F# units of measure are lost. The XML file counts a unit as a type parameter and the compiled method does not, so docfx also drops the text without a warning | Functions in Numerics.FSharp and Values.FSharp | Correct the IDs in the XML file before docfx reads it, and fail if any text is still lost |
-| [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Modeling/Formulas/SeriesFormula.cs) | Document the operators in the Modeling guide |
+| [Extension blocks are not documented](https://github.com/dotnet/docfx/issues/11010) | Formula operators in [SeriesFormula.cs](../numerics/src/Axiotypic.Statistics.Modeling/Formulas/SeriesFormula.cs) | Document the operators in the Modeling guide |
 | [Unions have no special display](https://github.com/dotnet/docfx/pull/11224) | Outcome types that callers declare | Explain the pattern in the Outcomes guide |
 
 ## Examples and computed output

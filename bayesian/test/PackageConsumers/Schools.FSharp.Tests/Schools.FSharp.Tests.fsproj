@@ -6,7 +6,7 @@
     <EmbeddedResource Include="$(FixtureDirectory)/posterior-v1.axiotypic" LogicalName="posterior-v1.axiotypic" />
     <EmbeddedResource Include="$(FixtureDirectory)/posterior-v2.axiotypic" LogicalName="posterior-v2.axiotypic" />
     <EmbeddedResource Include="$(FixtureDirectory)/posterior-v2-curve.axiotypic" LogicalName="posterior-v2-curve.axiotypic" />
-    <PackageReference Include="Axiotypic.Bayesian.FSharp" />
+    <PackageReference Include="Axiotypic.Statistics.Bayesian.FSharp" />
   </ItemGroup>
 
   <!-- Compiles the C# half of the exchange and references it. A reference to a C# project would put that project into the
@@ -15,7 +15,7 @@
        packages and of .NET. -->
   <Target Name="CompileCSharpMethods" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
-      <CSharpReference Include="@(Reference)" Condition=" '%(Filename)' != 'FSharp.Core' and '%(Filename)' != 'Axiotypic.Bayesian.FSharp' " />
+      <CSharpReference Include="@(Reference)" Condition=" '%(Filename)' != 'FSharp.Core' and '%(Filename)' != 'Axiotypic.Statistics.Bayesian.FSharp' " />
     </ItemGroup>
     <MakeDir Directories="$(IntermediateOutputPath)" />
     <Csc Sources="Effects.cs;Methods.cs;VaryingEffect.cs"

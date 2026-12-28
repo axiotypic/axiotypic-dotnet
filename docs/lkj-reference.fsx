@@ -7,10 +7,12 @@
 #I "../numerics/test/Axiotypic.Numerics.Tests/bin/Release/net11.0"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Numerics.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
 
 open System
 open Axiotypic.Numerics.RandomNumbers
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 
 let index i j = int (int64 i * int64 (i - 1) / 2L) + j
 

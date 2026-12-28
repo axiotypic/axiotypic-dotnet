@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Fitting and inference for categorical models.</Description>
+    <IsPackable>false</IsPackable>
+    <TrackPublicApi>true</TrackPublicApi>
+    <RequireDocumentation>true</RequireDocumentation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
+  </ItemGroup>
+</Project>

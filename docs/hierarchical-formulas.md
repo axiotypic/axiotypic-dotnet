@@ -1,10 +1,10 @@
 # Hierarchical formulas in C# and F#
 
-**Available from source.** See the [working Bayesian example](../bayesian/src/Axiotypic.Bayesian/README.md#fit-hierarchical-models)
+**Available from source.** See the [working Bayesian example](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md#fit-hierarchical-models)
 and [F# checks](design-graph.fsx). The [F# computation expression](bayesian-fsharp-api.md) uses the same graph.
 
 Use `Varying(terms, group, covariance)` in the [formula API](statistical-modelling.md#composing-a-model-with-operators)
-in `Axiotypic.Modeling`. Use `terms | group` as optional C# syntax for the default covariance. The formula
+in `Axiotypic.Statistics.Modeling`. Use `terms | group` as optional C# syntax for the default covariance. The formula
 describes which coefficients vary together and how observations share them. Priors and fitting methods
 belong to the inference packages.
 
@@ -32,8 +32,8 @@ glmer(cbind(successes, trials - successes) ~ 1 + age10 + (1 + age10 | school),
 ### C# with Numerics series
 
 ```csharp
-using Axiotypic.Modeling;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 var line = Intercept + age10;
 var counts = Binomial(successes, trials);
@@ -56,8 +56,8 @@ consistent. The diagonal specification reproduces the covariance assumptions in 
 ### F# with the same series
 
 ```fsharp
-open Axiotypic.Modeling
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Modeling
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 let line = Intercept + Effect age10
 let counts = Binomial(successes, trials)
@@ -203,18 +203,18 @@ offset once before applying the inverse link. This is equivalent to multiplying 
 
 ## Consume the same specification
 
-**Frequentist.** The [mixed-effects solver](../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-a-mixed-effects-model)
-in `Axiotypic.Numerics.Regression` estimates population coefficients, covariance parameters and group modes.
+**Frequentist.** The [mixed-effects solver](../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-a-mixed-effects-model)
+in `Axiotypic.Statistics.Regression` estimates population coefficients, covariance parameters and group modes.
 Call `GeneralizedLinearMixedModel.Fit(spec)` for Gaussian REML or a Laplace fit to counts. Gaussian ML is
 also available. The ordinary
 `GeneralizedLinearModel.Fit` rejects any nonempty `Varying` list. A model with one fixed indicator
 per school and a model that pools school effects estimate different quantities.
 
-**Bayesian.** The formula leaves prior and parameterization choices to `Axiotypic.Bayesian`. For the
+**Bayesian.** The formula leaves prior and parameterization choices to `Axiotypic.Statistics.Bayesian`. For the
 diagonal case, the following adapter applies the same priors as the two scoped components
 in the [F# example](bayesian-fsharp-api.md#fit-a-hierarchical-model). Supply the scale priors in local
-column order, one per coefficient across schools. Import `Axiotypic.Bayesian` in both languages and
-`Axiotypic.Bayesian.FSharp` for the computation expression.
+column order, one per coefficient across schools. Import `Axiotypic.Statistics.Bayesian` in both languages and
+`Axiotypic.Statistics.Bayesian.FSharp` for the computation expression.
 
 ```csharp
 var model = new Model();
@@ -269,5 +269,5 @@ draw one vector of deviations per new key, block and joint draw.
 3. For a correlated fixture keep the same scales and standardized vectors. Set `ρ = 0.6` and compute `a = σₐ z₁` and
    `b = σᵦ (0.6 z₁ + 0.8 z₂)`. Require logits `[−0.6, 0.3, 0.25, 0.1, 0.95, 0.75]`. Setting `ρ = 0` must recover the
    diagonal predictors. Check the correlation prior and its transform separately.
-4. The frequentist solver has separate [checks](../numerics/test/Axiotypic.Numerics.Regression.Tests/MixedModelTests.cs)
+4. The frequentist solver has separate [checks](../numerics/test/Axiotypic.Statistics.Regression.Tests/MixedModelTests.cs)
    against reference fits on larger identifiable data. The six rows are a check of model construction and arithmetic.

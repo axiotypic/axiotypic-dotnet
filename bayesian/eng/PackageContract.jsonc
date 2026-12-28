@@ -2,19 +2,19 @@
   // Compare each package's API with this release. Advance it after each release.
   "baseline": "v0.24.0",
 
-  "releaseOrder": ["Axiotypic.Bayesian", "Axiotypic.Bayesian.FSharp"],
+  "releaseOrder": ["Axiotypic.Statistics.Bayesian", "Axiotypic.Statistics.Bayesian.FSharp"],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Bayesian": [
+    "Axiotypic.Statistics.Bayesian": [
       "Axiotypic.Content",
-      "Axiotypic.Modeling",
+      "Axiotypic.Statistics.Modeling",
       "Axiotypic.Numerics",
-      "Axiotypic.Numerics.GaussianProcesses",
+      "Axiotypic.Statistics.GaussianProcesses",
       "System.Numerics.Tensors"
     ],
-    "Axiotypic.Bayesian.FSharp": ["Axiotypic.Bayesian", "FSharp.Core", "System.Numerics.Tensors"]
+    "Axiotypic.Statistics.Bayesian.FSharp": ["Axiotypic.Statistics.Bayesian", "FSharp.Core", "System.Numerics.Tensors"]
   },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
@@ -23,7 +23,7 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
-    "numerics": ["Axiotypic.Numerics", "Axiotypic.Numerics.GaussianProcesses", "Axiotypic.Modeling"]
+    "numerics": ["Axiotypic.Numerics", "Axiotypic.Statistics.GaussianProcesses", "Axiotypic.Statistics.Modeling"]
   },
 
   "fixtures": "test/Fixtures",
@@ -32,10 +32,10 @@
   // they show that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the
   // companion, so they show that it brings in the core.
   "commonGraph": [
-    "Axiotypic.Bayesian",
-    "Axiotypic.Modeling",
+    "Axiotypic.Statistics.Bayesian",
+    "Axiotypic.Statistics.Modeling",
     "Axiotypic.Numerics",
-    "Axiotypic.Numerics.GaussianProcesses",
+    "Axiotypic.Statistics.GaussianProcesses",
     "Axiotypic.Collections",
     "Axiotypic.Content",
     "Axiotypic.Core",
@@ -43,9 +43,9 @@
   ],
   "consumers": {
     "Gaussian.Tests": [],
-    "Gaussian.FSharp.Tests": ["Axiotypic.Bayesian.FSharp", "FSharp.Core"],
+    "Gaussian.FSharp.Tests": ["Axiotypic.Statistics.Bayesian.FSharp", "FSharp.Core"],
     "Migration.Tests": [],
-    "Schools.FSharp.Tests": ["Axiotypic.Bayesian.FSharp", "FSharp.Core"]
+    "Schools.FSharp.Tests": ["Axiotypic.Statistics.Bayesian.FSharp", "FSharp.Core"]
   },
 
   // The check in Numerics must also reach a program that gets Numerics through this package.

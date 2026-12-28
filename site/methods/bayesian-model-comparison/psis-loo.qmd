@@ -2,9 +2,9 @@
 title: Leave-one-out cross-validation
 description: Estimate how well a Bayesian model predicts each observation from the others.
 apis:
-  - Axiotypic.Bayesian.PointwiseLogLikelihood.Loo(System.Threading.CancellationToken)
-  - Axiotypic.Bayesian.PredictiveScore
-  - Axiotypic.Bayesian.PointwiseScore
+  - Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood.Loo(System.Threading.CancellationToken)
+  - Axiotypic.Statistics.Bayesian.PredictiveScore
+  - Axiotypic.Statistics.Bayesian.PointwiseScore
 ---
 
 {{< include _package.qmd >}}
@@ -107,7 +107,7 @@ section 4. The [tests](#validation) compare the fitted shape with other software
 : Comparisons with other software and exact results {tbl-colwidths="[45,35,20]"}
 
 The likelihoods in the first row come from a formula and not from a sampler. See the
-[ArviZ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ParetoLeaveOneOutTests.cs)
-and the [binomial test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ModelComparisonTests.cs).
+[ArviZ tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ParetoLeaveOneOutTests.cs)
+and the [binomial test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ModelComparisonTests.cs).
 
 ## References {.unnumbered}

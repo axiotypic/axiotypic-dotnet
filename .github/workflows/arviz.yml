@@ -7,9 +7,9 @@ on:
   pull_request:
     paths:
       - 'bayesian/arviz-export/**'
-      - 'bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/pyproject.toml'
-      - 'bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/uv.lock'
-      - 'bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/pareto_smoothing.*'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/pyproject.toml'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/uv.lock'
+      - 'bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/pareto_smoothing.*'
       - '.github/workflows/arviz.yml'
   workflow_dispatch:
 
@@ -41,5 +41,5 @@ jobs:
         run: uv run --locked pytest
 
       - name: Check the Pareto reference values
-        working-directory: bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues
+        working-directory: bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues
         run: uv run --locked --group arviz pareto_smoothing.py --check

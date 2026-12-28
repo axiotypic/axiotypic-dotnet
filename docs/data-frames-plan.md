@@ -14,10 +14,10 @@ tasks and their status. The numbers here describe dependencies between changes.
 | --- | --- | --- |
 | `Axiotypic.Numerics` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and Learning references out. |
 | `Axiotypic.Numerics.FSharp` | Functions that take the frame last and call the C# methods | Numerics. Put signatures and ownership rules in the `.fsi` file. |
-| [`Axiotypic.Numerics.Data`](../numerics/src/Axiotypic.Numerics.Data/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
-| [`Axiotypic.Numerics.Data.Csv`](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) | CSV reader, writer and schema preview | Data and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md#parser-choice). |
-| `Axiotypic.Learning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
-| `Axiotypic.Learning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | Learning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
+| [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | Numerics and the .NET libraries. No database driver. |
+| [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Data and the .NET libraries. See the [parser comparison](../numerics/src/Axiotypic.DataFrames.Csv/README.md#parser-choice). |
+| `Axiotypic.MachineLearning` | Fitted numeric operations independent of frame names, validation and metrics | Numerics. Keep existing tensor, sparse and text entry points. |
+| `Axiotypic.MachineLearning.Modeling` | Named recipes, encoding, validation of a frame, prediction and saved models | Learning and Modeling, as in the [dependency plan](machine-learning-execution.md#dependency-direction). |
 
 These are proposed boundaries. Create a project when its first consumer or an optional dependency requires it.
 Numerics defines `IFrameField` with a name and element type. The non-generic `ColumnRef` implements it and
@@ -219,12 +219,12 @@ outside this plan. A batch reader can bound import memory without making a whole
   `pnpm lint`. Check the examples against the implementation, then update the owning package guides and remove the
   proposal labels only for APIs people can install.
 
-[frames]: ../numerics/src/Axiotypic.Numerics/IReadOnlyDataFrame.cs
-[lookup]: ../numerics/src/Axiotypic.Modeling/FrameExtensions.cs
+[frames]: ../numerics/src/Axiotypic.DataFrames/IReadOnlyDataFrame.cs
+[lookup]: ../numerics/src/Axiotypic.Statistics.Modeling/FrameExtensions.cs
 [source]: ../plot/src/Axiotypic.Plot/Source.cs
-[scaler]: ../learning/src/Axiotypic.Learning/Standardizer.cs
-[builder]: ../numerics/src/Axiotypic.Modeling/DesignMatrixBuilder.cs
-[validation]: ../learning/src/Axiotypic.Learning/README.md#validate-a-plan
-[sparse]: ../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero
+[scaler]: ../learning/src/Axiotypic.MachineLearning/Standardizer.cs
+[builder]: ../numerics/src/Axiotypic.Statistics.Modeling/DesignMatrixBuilder.cs
+[validation]: ../learning/src/Axiotypic.MachineLearning/README.md#validate-a-plan
+[sparse]: ../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero
 [fast]: ../CONTRIBUTING.md#run-the-fast-tests-while-you-work
 [api]: ../CONTRIBUTING.md#public-api-baselines

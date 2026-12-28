@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Sample Include="../../samples/*/*.fsx" />
+    <!-- Publish Modeling before its consumers. A later incremental publish can remove their shared dependencies. -->
+    <SampleLibrary Include="../../src/Axiotypic.MachineLearning.Modeling/Axiotypic.MachineLearning.Modeling.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.MachineLearning.Bayesian/Axiotypic.MachineLearning.Bayesian.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.MachineLearning.Explainability.Plot/Axiotypic.MachineLearning.Explainability.Plot.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.MachineLearning.GaussianProcesses/Axiotypic.MachineLearning.GaussianProcesses.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.MachineLearning.Trees/Axiotypic.MachineLearning.Trees.csproj" />
+    <SampleLibrary Include="../../../numerics/src/Axiotypic.DataFrames.Csv/Axiotypic.DataFrames.Csv.csproj" />
+    <Content Include="../../samples/BuildTrees.fsx;../../samples/TreeReferences.fsx;../../samples/LearningReferences.fsx"
+             Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../../../numerics/test/ModelingReference/GaussianExample.cs" Link="GaussianExample.cs" />
+    <Compile Include="../../../numerics/test/Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../../../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
+             Link="ReferenceValues/linear_models.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
+  </ItemGroup>
+  <Import Project="../../../eng/samples/SampleTests.targets" />
+</Project>

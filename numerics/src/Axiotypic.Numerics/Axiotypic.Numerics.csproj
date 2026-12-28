@@ -21,25 +21,25 @@
     <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
     <!-- Learning, Modeling, Regression and Bayesian share the reader and writer of saved files. Measurements.Numerics
          shares Selection and the rules for tables of categories. -->
-    <InternalsVisibleTo Include="Axiotypic.Bayesian" />
-    <InternalsVisibleTo Include="Axiotypic.Forecasting" />
-    <InternalsVisibleTo Include="Axiotypic.Learning" />
-    <InternalsVisibleTo Include="Axiotypic.Learning.GaussianProcesses" />
-    <InternalsVisibleTo Include="Axiotypic.Learning.Modeling" />
-    <InternalsVisibleTo Include="Axiotypic.Learning.Modeling.Tests" />
-    <InternalsVisibleTo Include="Axiotypic.Learning.Tests" />
-    <InternalsVisibleTo Include="Axiotypic.Learning.Trees" />
-    <InternalsVisibleTo Include="Axiotypic.Learning.Trees.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Forecasting" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.GaussianProcesses" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Measurements.Numerics" />
-    <InternalsVisibleTo Include="Axiotypic.Modeling" />
-    <InternalsVisibleTo Include="Axiotypic.Modeling.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Modeling.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.AutomaticDifferentiation" />
     <!-- Import fields retain source and null rules when FrameSchema captures a ColumnRef. -->
-    <InternalsVisibleTo Include="Axiotypic.Numerics.Data" />
-    <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses" />
-    <InternalsVisibleTo Include="Axiotypic.Numerics.GaussianProcesses.Tests" />
-    <InternalsVisibleTo Include="Axiotypic.Numerics.Regression" />
-    <InternalsVisibleTo Include="Axiotypic.Numerics.Regression.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.DataFrames.Import" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.GaussianProcesses.Tests" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Regression" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Regression.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Numerics.Tests" />
     <!-- Plot shares the column index but copies values only when a caller requests a column. -->
     <InternalsVisibleTo Include="Axiotypic.Plot" />

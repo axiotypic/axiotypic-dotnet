@@ -1,7 +1,7 @@
-# Move from NetMC to Axiotypic.Bayesian
+# Move from NetMC to Axiotypic.Statistics.Bayesian
 
 This guide gives the replacement for each call of [NetMC](https://github.com/frankbuckley/netmc). It is for people who
-have a program or saved draws from that library. The examples work with version 0.24.0 of `Axiotypic.Bayesian`. The
+have a program or saved draws from that library. The examples work with version 0.24.0 of `Axiotypic.Statistics.Bayesian`. The
 guide says where a later version differs.
 
 Both libraries fit the same models and sample them with NUTS. [All the conditions for the move](#what-was-checked) pass
@@ -20,11 +20,11 @@ from the published packages, so no kind of model has to stay on NetMC. Only an
 The examples need these namespaces. Most programs need only the first two.
 
 ```csharp
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;                   // The numbers of successes and trials
-using Axiotypic.Bayesian.Sampling;          // ILogDensity and NutsTermination
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;                   // The numbers of successes and trials
+using Axiotypic.Statistics.Bayesian.Sampling;          // ILogDensity and NutsTermination
 using Axiotypic.Numerics;                   // The import of a NetMC file, up to version 0.24.0
-using Axiotypic.Numerics.GaussianProcesses; // Curves
+using Axiotypic.Statistics.GaussianProcesses; // Curves
 using System.Numerics.Tensors;              // Curves and matrices
 ```
 
@@ -93,7 +93,7 @@ data. The numbers of trials belong to the data and not to the distribution.
 | `model.Observe("y", new Normal(mean, sd), y)` | The same. Counts need a `Response`, as above. |
 | `model.Deterministic("name", value)` | The same |
 | `new Dimension("group", 8)` | The same. You can also give a name for each element. |
-| `model.Compile()`, `ILogDensity`, `Dimension` | `model.Compile()`, `ILogDensity` in `Axiotypic.Bayesian.Sampling`, `CoordinateCount` |
+| `model.Compile()`, `ILogDensity`, `Dimension` | `model.Compile()`, `ILogDensity` in `Axiotypic.Statistics.Bayesian.Sampling`, `CoordinateCount` |
 
 Names can hold spaces in both. In an update, a [new variable needs a new name](#update-a-fit).
 
@@ -119,7 +119,7 @@ model.Observe("successes", counts, Response.Binomial(successes, trials));
 
 | NetMC | Axiotypic |
 | --- | --- |
-| `Exp`, `Log`, `LogGamma`, `Sum` | The same, in `Axiotypic.Bayesian.Functions` |
+| `Exp`, `Log`, `LogGamma`, `Sum` | The same, in `Axiotypic.Statistics.Bayesian.Functions` |
 | `Sigmoid(x)` | `Functions.Logistic(x)` |
 | `LogSigmoid(x)` | `Functions.LogLogistic(x)` |
 | `LogOneMinus(Sigmoid(x))` | `Functions.Log1mLogistic(x)` |
@@ -491,9 +491,9 @@ could not do any of this.
 | `Normal`, `HalfNormal`, `LogNormal`, `Beta` | The same names |
 | `Binomial`, `BetaBinomial` | The same names, with the trials in `Response.Binomial` |
 | `Distribution`, `Support` | [`CustomDistribution` and `DistributionSupport`](#use-a-distribution-of-your-own), after version 0.24.0 |
-| `Hsgp` | `HilbertSpaceBasis` in `Axiotypic.Numerics.GaussianProcesses` |
+| `Hsgp` | `HilbertSpaceBasis` in `Axiotypic.Statistics.GaussianProcesses` |
 | `GaussianProcess` | `ApproximateGaussianProcess` |
-| `ILogDensity` | `ILogDensity` in `Axiotypic.Bayesian.Sampling` |
+| `ILogDensity` | `ILogDensity` in `Axiotypic.Statistics.Bayesian.Sampling` |
 | `Posterior` | `Posterior`, `UpdatedPosterior`, `ResampledPosterior` or `ImportedPosterior`. All are `ParameterDraws`. |
 | `PosteriorVariable` | `VariableDraws` |
 | `ElementSummary` | `ElementSummary`, with more columns |
@@ -533,7 +533,7 @@ draw by draw. NetMC uses the generator xoshiro256++, and this library uses Philo
 gives other draws here, from the same distribution.
 
 [custom]: Custom-models.md#define-a-distribution
-[design]: ../numerics/src/Axiotypic.Modeling/README.md
+[design]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md
 [interval]: Curves.md#choose-the-interval-and-the-number-of-functions
 [moves]: Updates.md#resample-and-move
 [predict]: Updates.md#predict-before-and-after-an-update

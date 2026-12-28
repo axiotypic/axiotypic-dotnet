@@ -11,7 +11,8 @@ shows how.
 `Stats` provides descriptive statistics, correlations and checked sums. Call them on the values or by name:
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 double[] before = [12.1, 11.4, 13.0, 12.6, 11.9];
 double[] after = [13.2, 12.0, 13.9, 13.1, 12.7];
@@ -26,7 +27,8 @@ int truncated = counts.Mean();                            // 1
 
 ```fsharp
 open System
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let before = [| 12.1; 11.4; 13.0; 12.6; 11.9 |]
 let mean = Stats.Mean<float>(ReadOnlySpan before) // 12.2
@@ -51,7 +53,8 @@ Use `MeanAsDouble`, `VarianceAsDouble` and `PopulationVarianceAsDouble` to keep 
 series, on arrays and spans, and on sequences through `Sequence`.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 var x = Series.Wrap([1, 2]);
 double mean = x.MeanAsDouble();                     // 1.5
@@ -63,7 +66,8 @@ int truncated = x.Mean();                           // 1
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let x = Series.Wrap [| 1; 2 |]
 let mean = x.MeanAsDouble()                           // 1.5
@@ -96,8 +100,8 @@ Both `series.SumChecked()` and LINQ's `series.AsEnumerable().Sum()` throw `Overf
 | `Axiotypic.Numerics` | Series, data frames, and summaries such as `Mean`, `Quantile` and `PearsonCorrelation` |
 | `Axiotypic.Numerics.LinearAlgebra` | [Matrices and factorizations](#dense-linear-algebra), [sparse matrices](#sparse-matrices) and [least squares](#least-squares-and-multiple-linear-regression) |
 | `Axiotypic.Numerics.RandomNumbers` | [Random number generators and their streams](#random-numbers-and-sampling) |
-| `Axiotypic.Numerics.Distributions` | [Probability distributions](#distributions) |
-| `Axiotypic.Numerics.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
+| `Axiotypic.Statistics.Distributions` | [Probability distributions](#distributions) |
+| `Axiotypic.Statistics` | [Hypothesis tests](#hypothesis-tests), [tests of an even spread](#tests-of-an-even-spread), [bootstrap, jackknife and permutation tests](#bootstrap-jackknife-and-permutation-tests), [linear regression](#simple-linear-regression), the [shape of a sample](#shape-of-a-sample), [density curves](#density-curves), and measures for [columns](#every-pair-of-columns) and [tables of counts](#tables-of-counts) |
 | `Axiotypic.Numerics.Optimization` | [Optimization and root finding](#optimization-and-root-finding) |
 | `Axiotypic.Numerics.Integration` | [Numerical integration](#numerical-integration) |
 | `Axiotypic.Numerics.DifferentialEquations` | [Ordinary differential equations](#ordinary-differential-equations) |
@@ -112,10 +116,10 @@ shaped, for example, as `[0, 2]`. A null series gives the default tensor span (r
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
 
 var data = Series.Create([1d, 10d, 3d, 20d, 5d, 30d]);
 var x = data.AsReadOnlyTensorSpan([3], [2]); // 1, 3, 5
@@ -256,7 +260,7 @@ that needs more values than the sample has is NaN. A missing value makes every s
 
 ## Shape of a sample
 
-These statistics are for figures and summaries. They are in `Axiotypic.Numerics.Statistics`, and each accepts a span,
+These statistics are for figures and summaries. They are in `Axiotypic.Statistics`, and each accepts a span,
 a rank-one tensor or a series.
 
 | Call | Result |
@@ -268,8 +272,7 @@ a rank-one tensor or a series.
 | `SampleShape.InterquartileRange(sample)` | The distance between the quantiles at 0.25 and 0.75 |
 
 ```csharp
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 double[] sample = [3, 1, 2, 3, 3];
 var distribution = EmpiricalDistribution.Create(sample);
@@ -287,8 +290,7 @@ var range = SampleShape.InterquartileRange(skewed);                        // 4 
 
 ```fsharp
 open System
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let sample = [| 3.0; 1.0; 2.0; 3.0; 3.0 |]
 let distribution = EmpiricalDistribution.Create(ReadOnlySpan sample)
@@ -322,7 +324,7 @@ default. A missing value makes this, the median absolute deviation and every dot
 curve centered on it, and averages them. The area under the result is 1 to within 0.0001.
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 double[] deviations = [0.2, 0.4, 0.5, 0.9, 1.1, 1.6, 2.5];
 var curve = KernelDensity.Estimate(deviations, new KernelDensityOptions { Lower = 0 });
@@ -334,7 +336,7 @@ var mode = curve.Mode;                     // 0.1975, the position of the highes
 
 ```fsharp
 open System
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let deviations = [| 0.2; 0.4; 0.5; 0.9; 1.1; 1.6; 2.5 |]
 let curve = KernelDensity.Estimate(ReadOnlySpan deviations, KernelDensityOptions(Lower = 0.0))
@@ -385,7 +387,7 @@ Each of these methods measures how strongly two variables go together. Choose on
 | How strongly do two sets of categories go together, from a table of counts? | [`ContingencyTableStatistics`](#tables-of-counts) | See its table |
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 
 double[] hours = [1, 2, 2, 3];
 double[] scores = [1, 3, 2, 4];
@@ -407,7 +409,8 @@ var pointBiserial = Stats.PearsonCorrelation(passed, marks); // 0.894
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let hours = Series.Create [| 1.0; 2.0; 2.0; 3.0 |]
 let scores = Series.Create [| 1.0; 3.0; 2.0; 4.0 |]
@@ -459,9 +462,9 @@ If the means are far apart, all permutations can give concordance correlations t
 correlation instead. It has the same unrounded permutation p-value because only the covariance changes.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
 
 double[] dose = [0, 0, 1, 1, 2, 2, 3, 3];
 double[] effect = [1, 2, 2, 3, 5, 4, 6, 6];
@@ -478,7 +481,7 @@ observation, such as a person, and each column one thing you measured. Older chi
 so shoe size goes with reading. The partial correlation asks whether it still does among children of the same age.
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 // One child in each row: age, shoe size and reading score.
@@ -506,8 +509,8 @@ var allowingForAge = partial[1, 2]; // 0.027
 ```
 
 ```fsharp
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let columns: IReadOnlySeries<float>[] =
     [| Series.Create [| 6.0; 6.0; 7.0; 7.0; 8.0; 8.0; 9.0; 9.0 |]
@@ -548,8 +551,7 @@ A correlation of 1 does not mean that two measurements agree. A scale that alway
 correlation of 1 with a correct one. The measures of agreement ask whether the numbers themselves are the same.
 
 ```csharp
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 double[] scale = [1, 2, 3];
@@ -574,8 +576,8 @@ var consistency = ColumnStatistics.IntraclassCorrelation(table, IntraclassCorrel
 ```
 
 ```fsharp
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let scale = Series.Create [| 1.0; 2.0; 3.0 |]
 let other = Series.Create [| 2.0; 3.0; 4.0 |]
@@ -625,7 +627,7 @@ Use a rank-two `ReadOnlyTensorSpan<T>` with one observation per row and one feat
 The input can have padding or strided features. Distances and merge heights use double precision.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 double[] points = [0, 0,  0, 1,  8, 8,  8, 9];
@@ -674,7 +676,8 @@ Each result follows the corresponding span kernel's missing-value and sample-siz
 output shapes, precision and errors.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 int[] data = [1, 10, 2, 20, 3, 30, 4, 40, 5, 50, 6, 60];
@@ -784,6 +787,7 @@ increasing knots. Each curve owns its samples and accepts queries in any order.
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 var curve = Interpolation.Pchip([0, 1, 3, 4, 6], [1, 2, 5, 5, 7]);
 double plateau = curve.Evaluate(3.5); // 5
@@ -896,9 +900,9 @@ inference, Learning and [resampling from a seed](#bootstrap-jackknife-and-permut
 `RandomStreamOperation` values. Record `PhiloxStreams.Scheme` and the four arguments to repeat a draw sequence.
 
 ```csharp
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 var rng = new Pcg64Dxsm(seed: 12345);
 var normal = new NormalDistribution(100, 15);
@@ -967,9 +971,9 @@ Supply a statistic that accepts read-only spans and returns a `double`. For rand
 or a seed and worker count. To replay a run, use the same overload, seed and stream.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
 var interval = Bootstrap.ConfidenceInterval(sample, Stats.Mean,
@@ -1014,8 +1018,7 @@ var median = Bootstrap.ConfidenceInterval(sample, x => x.Median(),
 
 ```fsharp
 open System
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let sample = [| 3.; 1.; -5.; 3.; 12.; 2.; 9.; 17.; 39. |]
 let median =
@@ -1082,7 +1085,7 @@ calculate in `double`. Degrees of freedom can be fractions, from 0.01 to 1e15.
 | `Minimum`, `Maximum` | `support` | The limits of the values, which can be infinite |
 
 ```csharp
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 
 var t = new StudentTDistribution(degreesOfFreedom: 24);
 var pValue = 2 * t.UpperProbability(Math.Abs(statistic)); // Two-sided.
@@ -1175,7 +1178,7 @@ rate for a shape of 1, and otherwise 0. For a beta distribution it is the same w
 of 1. At 1 the two shapes swap.
 
 ```csharp
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 
 var cost = new TriangularDistribution(low: 80, mode: 100, high: 150);
@@ -1186,7 +1189,7 @@ double[] costs = cost.Sample(10_000, new Philox(seed: 42));
 ```
 
 ```fsharp
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Numerics.RandomNumbers
 
 let cost = TriangularDistribution(low = 80., mode = 100., high = 150.)
@@ -1212,7 +1215,7 @@ let median = prior.Quantile 0.5                // 0.180
 let overHalf = prior.UpperProbability 0.5      // 0.020
 ```
 
-The distributions in `Axiotypic.Bayesian` can use different sampling methods, so the same seed can give different values
+The distributions in `Axiotypic.Statistics.Bayesian` can use different sampling methods, so the same seed can give different values
 there.
 
 No value of a triangular distribution is below `low` or above `high`. If the estimates are values that the amount can
@@ -1307,7 +1310,7 @@ what `NextBinomial` takes, including zero trials and a probability of 0 or 1. A 
 | `UpperQuantile(p)` | `isf` | The smallest count whose `UpperProbability` is at most `p` |
 
 ```csharp
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
 
 var calls = new PoissonDistribution(mean: 6); // Calls in an hour.
@@ -1323,7 +1326,7 @@ var limit = faults.UpperQuantile(0.01);                                // 11, so
 ```
 
 ```fsharp
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Numerics.RandomNumbers
 
 let calls = PoissonDistribution(mean = 6.)  // Calls in an hour.
@@ -1363,7 +1366,7 @@ likely, and a larger η favors weaker correlations. It works with the lower Chol
 `CorrelationCholesky` converts between that factor and q(q − 1)/2 unconstrained numbers, where q is the order.
 
 ```csharp
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
 using System.Numerics.Tensors;
@@ -1380,7 +1383,7 @@ CorrelationCholesky.Unconstrain(factor, t);
 ```fsharp
 open System
 open System.Numerics.Tensors
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.RandomNumbers
 
@@ -1420,7 +1423,7 @@ measures how strongly the rows and the columns of that table go together.
 
 ```csharp
 using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 // In the rows, 30 people who got a reminder and 30 who did not. In the columns, whether they returned a form.
 var returned = Matrix.Create<int>([20, 10, 10, 20], 2, 2);
@@ -1436,7 +1439,7 @@ var polychoric = ContingencyTableStatistics.PolychoricCorrelation(answers); // 0
 ```fsharp
 open System
 open Axiotypic.Numerics.LinearAlgebra
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let returned = Matrix.Create(ReadOnlySpan [| 20; 10; 10; 20 |], 2, 2)
 let phi = ContingencyTableStatistics.Phi returned // 0.333
@@ -1481,7 +1484,7 @@ zero first.
 | `ChiSquaredTest.Independence(table)` | `chi2_contingency` | Are the rows and columns of a table independent? |
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 double[] treated = [10.2, 11.5, 9.8, 12.1, 10.9];
 double[] control = [8.9, 9.4, 10.1, 9.0];
@@ -1518,7 +1521,7 @@ and column totals. Other types may need extra storage proportional to the number
 or two series with one response in `y` for each predictor value in `x`. The element types can differ.
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 int[] x = [0, 1, 1, 3, 3, 4];
 double[] y = [1, 3, 5, 3, 4, 7];
@@ -1568,7 +1571,7 @@ A response can be a span or a rank-one tensor. Use `MultipleLinearRegression.Fit
 keeps the coefficients and scaling information and skips the per-observation diagnostics and coefficient covariance.
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using System.Numerics.Tensors;
 
 double[] data = [0, 0, 1, 1, 2, 0, 3, 1, 4, 0, 5, 1];
@@ -1606,7 +1609,7 @@ Singular values at or below this fraction of the largest are discarded. The same
 A small p-value is evidence against normality. The input span or series stays in its original order.
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 int[] sample = [0, 1, 1, 2, 0, 1, 2, 3, 1];
 var result = ShapiroWilkTest.Normality(sample);
@@ -1636,7 +1639,7 @@ ranks of each chain among all the draws spread evenly too. The two need differen
 ### PIT values
 
 ```csharp
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 double[] pit = [0.42, 0.003, 0.88, 0.991, 0.17, 0.996, 0.65, 0.008];
 var test = UniformityTest.PitValues(pit);
@@ -1645,7 +1648,7 @@ var contributions = test.Contributions;  // -5.50, -3.04, -4.58, 21.44, -5.20, -
 ```
 
 ```fsharp
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let test = UniformityTest.PitValues [| 0.42; 0.003; 0.88; 0.991; 0.17; 0.996; 0.65; 0.008 |]
 let p = test.PValue // 0.0142
@@ -1686,7 +1689,7 @@ number and size of samples. `Compare` ranks the draws and gives a curve for each
 
 ```csharp
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 
 var rng = new Philox(42);
 var band = RankBand.Create(sampleCount: 4, sampleSize: 250, rng); // targets 95% simultaneous coverage
@@ -1707,7 +1710,7 @@ var third = curves.GetCurve(2);   // its height at each of band.Points, between 
 ```fsharp
 open System
 open Axiotypic.Numerics.RandomNumbers
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 
 let rng = Philox 42
 let band = RankBand.Create(4, 250, rng)
@@ -1936,7 +1939,7 @@ int position = lookup.IndexOf("b"); // 1
 ```
 
 `IndexOf` returns −1 for missing and unknown values. Use `CategorySet.IsMissing(value)` to distinguish
-the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Modeling/README.md)
+the two cases. The [Modeling builder](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Statistics.Modeling/README.md)
 uses this distinction to preserve missing rows and reject previously unseen levels.
 
 ## Series storage
@@ -1967,8 +1970,8 @@ and the two decimal places in `12.50` when it passes through JSON.
 ```csharp
 using System.Text.Json;
 using Axiotypic;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Serialization;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Serialization;
 
 NaValue<decimal>[] fees = [0m, NaValue<decimal>.Na, 12.50m];
 DataFrame frame = [Series.Create(fees, name: "fee")];
@@ -1982,8 +1985,8 @@ byte scale = copy.Rows[2][0].ToNaDecimal().Value.Scale; // 2
 ```fsharp
 open System.Text.Json
 open Axiotypic
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Serialization
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.Serialization
 
 let present (value: decimal) = NaValue<decimal>.op_Implicit(value)
 let fees = [| present 0M; NaValue<decimal>.Na; present 12.50M |]
@@ -2090,7 +2093,7 @@ double second = row[1].ToFloat64(); // 48
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 let age = ReadOnlySeries.Create([| 34; 51 |], name = "age")
 let income = ReadOnlySeries.Create([| 31.5; 48.0 |], name = "income")
@@ -2122,6 +2125,7 @@ Console.WriteLine(trial);
 open System
 open Axiotypic
 open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 let present (value: float) = NaFloat<float>.op_Implicit value
 let dose = Series.Create([| present 1234.5678; NaFloat<float>.Na; present 0.5 |], name = "dose")
@@ -2181,7 +2185,8 @@ To reuse that requirement, give it a name with `Col.Named<double>("hours")`. A r
 The examples ask for the site first even though it is the second column.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 var site = Col.Named<string>("site");
 var hours = Col.Named<double>("hours");
@@ -2199,7 +2204,8 @@ var first = visits.Column<double>(0);     // the same series as visits.Column(ho
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let site = Col.Named<string>("site")
 let hours = Col.Named<float>("hours")
@@ -2258,7 +2264,7 @@ Keep visits with a recorded duration and convert hours to minutes. A zero counts
 Use the same selection for the frame and the weights so that each weight stays with its visit.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 var site = Col.Named<string>("site");
 var hours = Col.Named<double>("hours");
@@ -2281,8 +2287,8 @@ var report = visits.SelectColumns(site, hours)
 The F# pipeline uses the `Axiotypic.Numerics.FSharp` package.
 
 ```fsharp
-open Axiotypic.Numerics
-open Axiotypic.Numerics.FSharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
 
 let site = Col.Named<string>("site")
 let hours = Col.Named<float>("hours")
@@ -2341,11 +2347,12 @@ must match `Length`. The copy rejects a series whose `IsCategorical` flag disagr
 ### Clean and group rows
 
 Each row represents a participant. Trim the site names before grouping so that `" A "` and `"A"` count
-toward the same site. Omit missing hours only from the mean. See also the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics.FSharp/README.md#clean-and-group-rows).
+toward the same site. Omit missing hours only from the mean. See also the [F# example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames.FSharp/README.md#clean-and-group-rows).
 
 ```csharp
 using System.Collections.Generic;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 var site = Col.Named<string>("site");
 var hours = Col.Named<double>("hours");

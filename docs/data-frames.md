@@ -5,9 +5,9 @@
 
 **Proposal.** Keep the [Numerics frames and series](../numerics/src/Axiotypic.Numerics/README.md#data-frames).
 Give them a common way to read typed columns, apply rules and explain which observations an analysis used.
-The [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) has a draft API for importing records
-and database results. The [CSV adapter](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) uses the same
-draft schema. The [Learning adapter](../learning/src/Axiotypic.Learning.Modeling/README.md) supports
+The [Data project](../numerics/src/Axiotypic.DataFrames.Import/README.md) has a draft API for importing records
+and database results. The [CSV adapter](../numerics/src/Axiotypic.DataFrames.Csv/README.md) uses the same
+draft schema. The [Learning adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md) supports
 feature preparation, ridge regression and prediction from a saved fit.
 
 A researcher receives attendance records from two sites and wants to summarize hours by site, then predict a test
@@ -33,7 +33,8 @@ Use [Numerics](../numerics/src/Axiotypic.Numerics/README.md#bind-columns-by-name
 series of an exact type or to bind several columns in one pass.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 
 ReadOnlyDataFrame frame =
 [
@@ -47,7 +48,8 @@ double mean = times.Mean(); // 1
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let frame =
     ReadOnlyDataFrame.Create(
@@ -61,7 +63,7 @@ let times = frame.Bind(fields).Column(hours)
 let mean = times.Mean<float>() // 1
 ```
 
-[Modeling](../numerics/src/Axiotypic.Modeling/FrameExtensions.cs) forwards `RequireUniqueSeries` to `Column`.
+[Modeling](../numerics/src/Axiotypic.Statistics.Modeling/FrameExtensions.cs) forwards `RequireUniqueSeries` to `Column`.
 [Plot](../plot/src/Axiotypic.Plot/Source.cs) uses the same name index as `Bind` and still copies each column
 when first asked for its values. A binding itself shares the series. Bind again to see a replacement.
 
@@ -70,7 +72,7 @@ when first asked for its values. A binding itself shares the series. Bind again 
 Use `frame.Column<double>("hours")` for one calculation. For repeated work, name each requirement once. A column
 reference says what to look for. It holds no data, so another frame can supply the same column in another position.
 The next examples start afresh and share these declarations. For `NullAs` and the import methods, reference
-the [Data project](../numerics/src/Axiotypic.Numerics.Data/README.md) and open `Axiotypic.Numerics.Data`.
+the [Data project](../numerics/src/Axiotypic.DataFrames.Import/README.md) and open `Axiotypic.DataFrames.Import`.
 
 ```csharp
 var caseId = Col.Named<string>("case");
@@ -133,8 +135,8 @@ let readVisits (command: System.Data.Common.DbCommand) (ct: System.Threading.Can
 
 ### Read and write CSV
 
-Reference the [CSV project](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md) and import
-`Axiotypic.Numerics.Data.Csv`. The same schema describes the input and output files.
+Reference the [CSV project](../numerics/src/Axiotypic.DataFrames.Csv/README.md) and import
+`Axiotypic.DataFrames.Csv`. The same schema describes the input and output files.
 Here `stream` and `output` are separate streams owned by the caller.
 
 ```csharp
@@ -208,8 +210,8 @@ on each batch would change the analysis.
 Process and release each batch to bound the memory used by the importer. Collecting every frame keeps all
 its values in memory. Sorting or grouping a batch only considers its rows. A group may span several batches.
 
-See the [record and query examples](../numerics/src/Axiotypic.Numerics.Data/README.md#read-in-batches)
-and the [CSV rules](../numerics/src/Axiotypic.Numerics.Data.Csv/README.md#read-in-batches) for cancellation,
+See the [record and query examples](../numerics/src/Axiotypic.DataFrames.Import/README.md#read-in-batches)
+and the [CSV rules](../numerics/src/Axiotypic.DataFrames.Csv/README.md#read-in-batches) for cancellation,
 error positions and ownership.
 
 ### Missing fields, bad fields and failed reads
@@ -249,7 +251,7 @@ show how to select, drop, rename and compute columns, and how to select, copy or
 Calls that produce a frame run immediately and return a `ReadOnlyDataFrame`.
 
 Trim the site names before grouping. The [C#](../numerics/src/Axiotypic.Numerics/README.md#clean-and-group-rows)
-and [F#](../numerics/src/Axiotypic.Numerics.FSharp/README.md#clean-and-group-rows) examples build the input in memory.
+and [F#](../numerics/src/Axiotypic.DataFrames.FSharp/README.md#clean-and-group-rows) examples build the input in memory.
 
 ```csharp
 var bySite = train
@@ -321,7 +323,7 @@ resolve name collisions, handle gaps and interpret the source positions.
 
 `FilterRows` accepts a Boolean mask or a predicate. Reject a mask of the wrong length. For a three-valued predicate,
 reject an unknown result unless the caller chooses to keep or discard it. `IsPresent` always yields true or false.
-Use the [existing missing test](../numerics/src/Axiotypic.Numerics/CategorySet.cs) for NA and floating NaN.
+Use the [existing missing test](../numerics/src/Axiotypic.DataFrames/CategorySet.cs) for NA and floating NaN.
 Infinity counts as present. Check finiteness when an estimator requires it.
 
 ### Keep rows aligned
@@ -366,9 +368,9 @@ merges incompatible labeled keys without a new definition. Numeric storage alone
 
 ## Fit a recipe on training rows
 
-The draft [Learning.Modeling adapter](../learning/src/Axiotypic.Learning.Modeling/README.md#fit-a-feature-plan)
+The draft [Learning.Modeling adapter](../learning/src/Axiotypic.MachineLearning.Modeling/README.md#fit-a-feature-plan)
 supports [separate transformations for different columns][compose]. It uses [Learning's fitted transforms][learn]
-and [Modeling's design schema][model]. Open `Axiotypic.Learning.Modeling` and use the column references above.
+and [Modeling's design schema][model]. Open `Axiotypic.MachineLearning.Modeling` and use the column references above.
 Only `Fit` reads training values. The resulting encoder can transform other rows without changing what it learned.
 
 ```csharp
@@ -435,7 +437,7 @@ population variance here from 1 to 0.8. It cannot tell us why an observation is 
 
 ### Inspect a transformation without a model
 
-Use the same recipe to create a [design matrix](../numerics/src/Axiotypic.Modeling/DesignMatrix.cs) for another
+Use the same recipe to create a [design matrix](../numerics/src/Axiotypic.Statistics.Modeling/DesignMatrix.cs) for another
 consumer. For this example, `newVisits` contains the two rows above. Use the fitted recipe on both frames. Pass
 the original plan to cross-validation so each split still fits its own recipe.
 
@@ -467,7 +469,7 @@ Keep the initial interface independent of estimators, file formats and data prov
 
 ### Fit and validate ridge regression
 
-Open `Axiotypic.Learning` as well as the adapter. Use the five visits in `train` and the feature plan above.
+Open `Axiotypic.MachineLearning` as well as the adapter. Use the five visits in `train` and the feature plan above.
 Each of the five folds tests one visit. The encoder and ridge coefficients use the four other visits.
 Then fit the plan on all five rows for future predictions.
 
@@ -531,5 +533,5 @@ and load in the other. A reader can make predictions without opening the origina
 [storage]: ../numerics/src/Axiotypic.Numerics/README.md#series-storage
 [compose]: https://scikit-learn.org/stable/modules/generated/sklearn.compose.ColumnTransformer.html
 [leak]: https://scikit-learn.org/stable/common_pitfalls.html#data-leakage
-[learn]: ../learning/src/Axiotypic.Learning/README.md
-[model]: ../numerics/src/Axiotypic.Modeling/README.md#predict-on-new-rows
+[learn]: ../learning/src/Axiotypic.MachineLearning/README.md
+[model]: ../numerics/src/Axiotypic.Statistics.Modeling/README.md#predict-on-new-rows

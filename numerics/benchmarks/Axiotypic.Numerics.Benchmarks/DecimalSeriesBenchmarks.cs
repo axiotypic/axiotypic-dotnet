@@ -3,7 +3,8 @@
 
 using System.Numerics;
 using System.Text.Json;
-using Axiotypic.Numerics.Serialization;
+using Axiotypic.DataFrames;
+using Axiotypic.DataFrames.Serialization;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Engines;
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj
+#:project ../../src/Axiotypic.Statistics.Forecasting/Axiotypic.Statistics.Forecasting.csproj
 #:include ../Income.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Content;
-using Axiotypic.Forecasting;
+using Axiotypic.Statistics.Forecasting;
 
 // Repeat last year's monthly income. Use all five years to estimate the size of a typical change.
 var method = Forecasters.LastSeason(season: 12);

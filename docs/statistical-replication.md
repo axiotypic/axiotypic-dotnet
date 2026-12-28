@@ -1,8 +1,8 @@
 # Replicating a statistical analysis in Axiotypic
 
 **Design, partly built.** The types for a plan, a check, a run, a record and a replay exist in
-`Axiotypic.Modeling.Plans`, and `WaldLogit` and `FrequentistComparison` exist in Regression. The [Modeling
-guide](../numerics/src/Axiotypic.Modeling/README.md) says how to use them. `BayesianLogit`, `NutsRecipe`,
+`Axiotypic.Statistics.Modeling.Plans`, and `WaldLogit` and `FrequentistComparison` exist in Regression. The [Modeling
+guide](../numerics/src/Axiotypic.Statistics.Modeling/README.md) says how to use them. `BayesianLogit`, `NutsRecipe`,
 `CoefficientPrior` and `BayesianComparison` are proposals.
 
 Make the scientific question portable across studies. Save a versioned `AnalysisPlan` before fitting, bind it
@@ -191,14 +191,14 @@ execution. A second formula language would create a second set of semantics to t
 
 | Owner | Public types | Responsibility |
 | --- | --- | --- |
-| Axiotypic.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
-| Axiotypic.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
-| Axiotypic.Numerics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
-| Axiotypic.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
+| Axiotypic.Statistics.Modeling | `AnalysisPlan`, `StudyData`, `SampleRule`, `BinomialGrid`, `RunRequest`, `ParentRun`, `BoundAnalysis`, `Estimand`, `Profile` | Specify inputs, bind a fresh `RegressionSpec`, resolve scientific quantities and validate alignment |
+| Axiotypic.Statistics.Modeling | `MethodSpec`, `MethodValues`, `AnalysisRun`, `MethodOutcome`, `ReportedEffect`, `RunRecord`, `RunEnvironment`, `PlanDifference`, `PlanChange`, `RunIssue`, `IssueScope` | Store immutable method descriptions, run facts, results and deviations without depending on either engine |
+| Axiotypic.Statistics.Regression | `WaldLogit`, `CountFitOptions`, `MixedFitOptions`, `RefitPolicy`, `FrequentistComparison` | Resolve optimizer controls, compute estimates and tests, record refits and compare independent effects |
+| Axiotypic.Statistics.Bayesian | `BayesianLogit`, `NutsRecipe`, `SamplingRecord`, `BayesianComparison` | Construct registered graphs, run NUTS, retain initialization and diagnostics, compare posterior quantities |
 | Axiotypic.Numerics | Existing `PhiloxStreams` and saved-file infrastructure | Register permanent operation IDs, validate bounded input and support deterministic encoding |
 
-In Modeling, the types in the table are in the namespace `Axiotypic.Modeling.Plans`, except `Profile`, which is in
-`Axiotypic.Modeling`.
+In Modeling, the types in the table are in the namespace `Axiotypic.Statistics.Modeling.Plans`, except `Profile`, which is in
+`Axiotypic.Statistics.Modeling`.
 
 Both languages consume the same CLR types. Keep the F# computation expression as an optional way of building graphs. Use
 static factories and explicit overloads with unambiguous parameter types. Provide array overloads for descriptors where
@@ -479,11 +479,11 @@ diagonal adaptation, target acceptance, maximum depth and energy threshold.
 ```csharp
 using System;
 using System.IO;
-using Axiotypic.Numerics;
-using Axiotypic.Modeling;
-using Axiotypic.Modeling.Plans;
-using Axiotypic.Numerics.Regression;
-using Axiotypic.Bayesian;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.Statistics.Modeling.Plans;
+using Axiotypic.Statistics.Regression;
+using Axiotypic.Statistics.Bayesian;
 
 var age = Formula.Continuous<double>("age", Center.At(10));
 var group = Formula.Categorical<string>("group",
@@ -574,11 +574,12 @@ see a partial run with `StreamOverlap` on NUTS and a valid Wald comparison.
 
 ```fsharp
 open System.IO
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Modeling.Plans
-open Axiotypic.Numerics.Regression
-open Axiotypic.Bayesian
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Modeling.Plans
+open Axiotypic.Statistics.Regression
+open Axiotypic.Statistics.Bayesian
 
 let plan =
     use file = File.OpenRead "study.plan.json"
@@ -795,7 +796,7 @@ of the sum of the two variance contributions. This allows unequal chain counts a
 For each threshold the method also computes each draw's conditional probability over the opposite sample.
 It requires five observations in the smaller tail on both the raw and effective scales of both studies.
 A jump in the empirical distribution at an endpoint as large as its local probability error can also leave
-that endpoint unresolved. The [repeated-fit check](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision)
+that endpoint unresolved. The [repeated-fit check](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision)
 compares these errors with the spread of individual fits.
 
 ## 5. Validation and inference contracts
@@ -913,7 +914,7 @@ run record preserves already-reported results without fabricating that access.
    outside the current saved posterior. For arbitrary graph code, require a versioned source reference, input manifest
    and replay entry point. Mark it as source-dependent. Never deserialize closures.
 
-[calibration]: ../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
+[calibration]: ../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#monte-carlo-precision
 
 ### Reproducible streams
 
@@ -1361,33 +1362,33 @@ targets above were calculated independently. Compile and execute the examples ag
 first validation step.
 
 [estimable]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics.Regression/DesignRank.cs#L150-L163
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Statistics.Regression/DesignRank.cs#L150-L163
 [linear-quantile]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics/SpanPrimitives.Quantiles.cs#L223-L234
 [regressionformula]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Modeling/Formula.cs#L233-L251
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Statistics.Modeling/Formula.cs#L233-L251
 [rank-tests]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/test/Axiotypic.Numerics.Regression.Tests/DesignRankTests.cs#L450-L472
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/test/Axiotypic.Statistics.Regression.Tests/DesignRankTests.cs#L450-L472
 [default-bootstrap-controls]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics.Regression/README.md#bootstrap-a-nested-test
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Statistics.Regression/README.md#bootstrap-a-nested-test
 [mixed-refits]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics.Regression/MixedBootstrap.cs#L59-L88
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Statistics.Regression/MixedBootstrap.cs#L59-L88
 [grouped-errors]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics.Regression/RegressionFit.cs#L152-L172
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Statistics.Regression/RegressionFit.cs#L152-L172
 [per-chain-warm-up-results]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSample.cs#L33-L49
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsSample.cs#L33-L49
 [posterior-projection]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Bayesian/Posterior.cs#L42-L74
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Statistics.Bayesian/Posterior.cs#L42-L74
 [worker-count]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Bayesian.Tests/SavedPosteriorTests.cs#L444-L451
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/SavedPosteriorTests.cs#L444-L451
 [philoxstreams]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics/PhiloxStreams.cs
 [nutssampler]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs#L59-L66
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsSampler.cs#L59-L66
 [philox]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/numerics/src/Axiotypic.Numerics/PhiloxStreams.cs#L42-L66
 [modelcomparison-compare]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Bayesian/ModelComparison.cs#L115-L151
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/src/Axiotypic.Statistics.Bayesian/ModelComparison.cs#L115-L151
 [training-data-classifications]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/docs/saved-files.md#training-data
 [revision-dea58ba7486c]:
@@ -1397,4 +1398,4 @@ first validation step.
 [logistic-analysis]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/docs/logistic-regression.fsx
 [regression-expression-tests]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Bayesian.Tests/RegressionExpressionTests.cs
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/RegressionExpressionTests.cs

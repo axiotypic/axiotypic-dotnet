@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Regression fits and inference for Axiotypic model specifications.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <ProjectReference Include="../Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <ProjectReference Include="../Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Regression.Tests" />
+  </ItemGroup>
+</Project>

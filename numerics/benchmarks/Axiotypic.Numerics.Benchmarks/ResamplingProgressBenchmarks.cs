@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Numerics.Benchmarks;

@@ -3,7 +3,7 @@
 
 module Income
 
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 // Each line runs from January through December.
 let monthly =

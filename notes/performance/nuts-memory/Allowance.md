@@ -10,7 +10,7 @@ To repeat these measurements, [run the replication script](#replicate-on-another
 
 A cached state holds a model's log density and gradient. Reusing it with another integrator can give the wrong
 first step, even when the models have the same number of coordinates. The
-[fix](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsTrajectory.cs) moved the check from the NUTS transition
+[fix](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsTrajectory.cs) moved the check from the NUTS transition
 to the shared momentum refresh method. NUTS still checks once per transition. WALNUTS now checks before drawing
 momentum too. We measured valid NUTS fits only.
 
@@ -141,7 +141,7 @@ R-hat reached 4.76 at 21,846 coordinates, so the matching draws do not establish
 
 ### What changed
 
-The [workspace](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsWorkspace.cs) keeps up to 16 states per
+The [workspace](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsWorkspace.cs) keeps up to 16 states per
 active chain. The numeric arrays must also fit in 16 MiB. The sampler creates a state only when a trajectory needs
 it. Shallow trees can use fewer slots. Larger trees can still use extra states within a transition.
 
@@ -238,7 +238,7 @@ workspace. Only those two files vary between the four sampler builds.
 ```sh
 set -e
 study=notes/performance/nuts-memory
-src=bayesian/src/Axiotypic.Bayesian/Sampling
+src=bayesian/src/Axiotypic.Statistics.Bayesian/Sampling
 tmp=$(mktemp -d)
 mkdir -p "$tmp/main" "$tmp/old"
 git archive 7484994c | tar -xf - -C "$tmp/main"
@@ -270,7 +270,7 @@ The second build replaces only the workspace in the reference patch.
 
 ```sh
 study=notes/performance/nuts-memory
-src=bayesian/src/Axiotypic.Bayesian/Sampling
+src=bayesian/src/Axiotypic.Statistics.Bayesian/Sampling
 tmp=$(mktemp -d)
 for variant in reference candidate; do
     mkdir -p "$tmp/$variant/$study"

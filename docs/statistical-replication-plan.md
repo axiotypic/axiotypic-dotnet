@@ -105,7 +105,7 @@ Keep the short arithmetic and analytic checks in routine CI. Mark the full repea
 Mark tests that start an external program as functional. Ordinary builds can read committed reference values offline.
 Persist both the per-repeat values and aggregate decision so another implementation can recompute it.
 
-Keep the [repeated-fit reference](../bayesian/test/Axiotypic.Bayesian.Tests/ReplicationSimulation.cs) independent of
+Keep the [repeated-fit reference](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReplicationSimulation.cs) independent of
 the public MCSE calculation and the
 [simulation experiments](bayesian-workflow-plan.md#test-the-analysis-on-constructed-data).
 A repeated fit holds data fixed. A recovery experiment changes the data. Calibration varies truth and data together.
@@ -289,4 +289,4 @@ AOT results and performance before making cross-platform guarantees. See the exi
 [validation-approach]:
   https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/docs/numerical-validation.md
 [posterior-reference-checks]:
-  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs#L197-L224
+  https://github.com/axiotypic/axiotypic-dotnet/blob/dea58ba7486cefd47cd2e751494b73cee64239a6aeab11eca23589297faac3ed/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs#L197-L224

@@ -1,7 +1,7 @@
 # Write your own distributions and expressions
 
 Use this guide if the library has no [distribution](Likelihoods.md) for your data or prior, or if you want to add terms
-to the density yourself. The examples need `using Axiotypic.Bayesian;` and `using Axiotypic.Modeling;`.
+to the density yourself. The examples need `using Axiotypic.Statistics.Bayesian;` and `using Axiotypic.Statistics.Modeling;`.
 
 ## Define a distribution
 
@@ -18,7 +18,7 @@ dotnet fsi bayesian/samples/CustomDistribution/CustomDistribution.fsx
 `CustomDistribution` takes a name, a support, an array of inputs and a formula for the log density of **one value**.
 You can also give it a function to draw that value and an expression for its mean. These shorter examples use the
 sample's normal distribution with a known standard deviation of 1. The draw function uses `NormalDistribution`
-from `Axiotypic.Numerics.Distributions`.
+from `Axiotypic.Statistics.Distributions`.
 
 ```csharp
 static CustomDistribution Gaussian(Expr mu, Expr sd) =>
@@ -194,7 +194,7 @@ are equal for NUTS and can differ after reweighting. Normalize within each draw 
 
 In [NormalMixture][normal-mixture], a precise instrument and a coarse one both measure a known zero. Each reading
 independently comes from the precise instrument with probability p. The [C# model][mixture-csharp] and
-[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Bayesian.Functions` in scope,
+[F# script][mixture-fsharp] give p a uniform prior. With the functions from `Axiotypic.Statistics.Bayesian.Functions` in scope,
 combine the two sources within each row.
 
 ```csharp
@@ -293,8 +293,8 @@ rejects the position with negative infinity and a NaN gradient. The one exceptio
 [custom-sample]: samples/CustomDistribution/README.md
 [custom-csharp]: samples/CustomDistribution/CustomDistribution.cs
 [custom-fsharp]: samples/CustomDistribution/CustomDistribution.fsx
-[expr]: src/Axiotypic.Bayesian/Expr.cs
-[functions]: src/Axiotypic.Bayesian/Functions.cs
-[compiled-model]: src/Axiotypic.Bayesian/CompiledModel.cs
-[row-blocks]: src/Axiotypic.Bayesian/CompiledModel.RowBlocks.cs
+[expr]: src/Axiotypic.Statistics.Bayesian/Expr.cs
+[functions]: src/Axiotypic.Statistics.Bayesian/Functions.cs
+[compiled-model]: src/Axiotypic.Statistics.Bayesian/CompiledModel.cs
+[row-blocks]: src/Axiotypic.Statistics.Bayesian/CompiledModel.RowBlocks.cs
 [row-block-timings]: benchmarks/Row-blocks-performance.md

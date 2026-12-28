@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Bayesian models and inference over Axiotypic numerical data.</Description>
+    <!-- NumericValues uses MemoryMarshal to read query points that are doubles from generic code without a copy. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics.Modeling/Axiotypic.Statistics.Modeling.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian.Tests" />
+    <!-- The F# trial compares the public monitor with the internal run object. -->
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian.FSharp.Tests" />
+    <!-- The comparison replays warm-up and calls the recorded driver. Both entry points stay internal. -->
+    <InternalsVisibleTo Include="Axiotypic.Statistics.Bayesian.NutsComparison" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,174 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Collections.Immutable;
+using System.Numerics.Tensors;
+
+namespace Axiotypic.Statistics.Bayesian;
+
+/// <summary>What the position of a row says about the rows near it.</summary>
+internal enum RowOrder
+{
+    /// <summary>The rows of a chain are the steps of its sampler, in order.</summary>
+    Steps,
+
+    /// <summary>Each chain selected from its own draws. R-hat can compare the chains, but copies need not be neighbors.</summary>
+    SelectedWithinChains,
+
+    /// <summary>The selection ran across all chains, so they can share ancestors.</summary>
+    SelectedAcrossChains,
+}
+
+/// <summary>Named variables with a common set of joint chain and draw indices.</summary>
+public closed class DrawSet
+{
+    private readonly Dictionary<string, VariableDraws> _lookup;
+    private IReadOnlyList<ElementDraws>? _quantities;
+
+    internal ImportanceWeights? Importance { get; }
+
+    internal RowOrder Order { get; }
+
+    internal bool ParticleRows => Order != RowOrder.Steps;
+
+    // F# ignores closed, so only the constructor keeps other assemblies from deriving there.
+    private protected DrawSet(VariableDraws[] variables, ImportanceWeights? importance = null, RowOrder order = RowOrder.Steps)
+    {
+        Importance = importance;
+        Order = order;
+        if (importance is not null || ParticleRows)
+        {
+            variables = Array.ConvertAll(variables, v => v.WithEstimation(importance?.Normalized, order));
+        }
+
+        Variables = Array.AsReadOnly(variables);
+        _lookup = variables.ToDictionary(v => v.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>Gets the number of chains, one for independent prior draws.</summary>
+    public int Chains => Variables[0].Chains;
+    /// <summary>Gets the number of draws per chain.</summary>
+    public int Draws => Variables[0].DrawsPerChain;
+    /// <summary>Gets the variables in declaration order within each kind.</summary>
+    public IReadOnlyList<VariableDraws> Variables { get; }
+    /// <summary>Gets each element of each variable, in the order of <see cref="Summary(double)"/>.</summary>
+    /// <remarks>
+    /// Choose some of them with LINQ in C# or <c>Seq</c> in F#. The first call makes the list, and every call returns the
+    /// same objects.
+    /// </remarks>
+    public IReadOnlyList<ElementDraws> Quantities => LazyInitializer.EnsureInitialized(ref _quantities, ListQuantities);
+    /// <summary>Gets a named variable using ordinal matching.</summary>
+    public VariableDraws this[string name] => _lookup[name];
+
+    private IReadOnlyList<ElementDraws> ListQuantities()
+    {
+        var quantities = new List<ElementDraws>(Variables.Sum(variable => variable.Length));
+        foreach (var variable in Variables)
+        {
+            for (var element = 0; element < variable.Length; element++)
+            {
+                quantities.Add(new ElementDraws(this, variable, element));
+            }
+        }
+
+        return quantities.AsReadOnly();
+    }
+
+    internal VariableDraws? FindVariable(string name) => _lookup.GetValueOrDefault(name);
+
+    private protected VariableDraws[] Select(string[] names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        if (names.Length == 0 || names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+        {
+            throw new ArgumentException("Select one or more distinct variable names.", nameof(names));
+        }
+
+        return Array.ConvertAll(names, name => this[name]);
+    }
+
+    /// <summary>Gets the paired values at one retained chain and draw index.</summary>
+    public JointDraw GetDraw(int chain, int draw)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(chain);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(chain, Chains);
+        ArgumentOutOfRangeException.ThrowIfNegative(draw);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(draw, Draws);
+        return new JointDraw(this, chain, draw);
+    }
+
+    /// <summary>Estimates the probability of a joint event without losing within-draw dependence.</summary>
+    public double Probability(Func<JointDraw, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        var weights = Importance?.Normalized;
+        var chains = Chains;
+        var draws = Draws;
+        var mass = new EventMass(weights?.Length ?? 0);
+        long count = 0;
+        for (var c = 0; c < chains; c++)
+        {
+            for (var d = 0; d < draws; d++)
+            {
+                if (weights is null)
+                {
+                    count += predicate(new JointDraw(this, c, d)) ? 1 : 0;
+                }
+                else
+                {
+                    var weight = weights[c * draws + d];
+                    if (weight > 0)
+                    {
+                        mass.Add(weight, predicate(new JointDraw(this, c, d)));
+                    }
+                }
+            }
+        }
+
+        return weights is null ? count / ((double)chains * draws) : mass.Probability;
+    }
+
+    /// <summary>Summarizes all elements with central 90% intervals and diagnostics for the current weights.</summary>
+    public SummaryTable Summary() => Summary(new SummaryOptions());
+
+    /// <summary>Summarizes all elements with central intervals at the requested level.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The level is outside (0, 1).</exception>
+    public SummaryTable Summary(double level) => Summary(new SummaryOptions(level));
+
+    /// <summary>Summarizes all elements in declaration order with the requested intervals.</summary>
+    /// <exception cref="ArgumentNullException">The options are null.</exception>
+    public SummaryTable Summary(SummaryOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        // Every element has the same draw order and count, so all can share one workspace.
+        var workspace = Variables[0].CreateRankWorkspace();
+        return new SummaryTable(Variables.SelectMany(v => v.Summaries(options, workspace)), options);
+    }
+
+    /// <summary>Exports normalized weights in chain-major order.</summary>
+    public double[] Weights()
+    {
+        if (Importance is not null)
+        {
+            return Importance.Normalized.ToArray();
+        }
+
+        var weights = new double[checked(Chains * Draws)];
+        Array.Fill(weights, 1.0 / weights.Length);
+        return weights;
+    }
+
+    /// <summary>Writes normalized weights to a [chain, draw] tensor.</summary>
+    public void CopyWeightsTo(TensorSpan<double> destination)
+    {
+        VariableDraws.ValidateDestination(destination, [Chains, Draws]);
+        var weight = 1.0 / ((double)Chains * Draws);
+        for (var i = 0; i < Chains; i++)
+        {
+            for (var j = 0; j < Draws; j++)
+            {
+                destination[i, j] = Importance?.Normalized[i * Draws + j] ?? weight;
+            }
+        }
+    }
+}

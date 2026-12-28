@@ -11,8 +11,10 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Core.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Modeling.dll"
-#r "Axiotypic.Numerics.Regression.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.Statistics.Modeling.dll"
+#r "Axiotypic.Statistics.Regression.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
 #r "Axiotypic.Plot.dll"
@@ -22,10 +24,10 @@ open System.IO
 open Axiotypic.Causal
 open Axiotypic.Content
 open Axiotypic.Drawing
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Regression
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Regression
 open Axiotypic.Plot
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 let distance = Series.Create([| 1.; 2.; 3.; 4.; 5.; 6.; 7.; 8. |], name = "Kilometers")
 let time = Series.Create([| 9.; 10.; 12.; 19.; 22.; 21.; 25.; 30. |], name = "Minutes")

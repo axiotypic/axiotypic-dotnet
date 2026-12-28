@@ -7,7 +7,7 @@
 #load "Growth.fs"
 
 open System.Globalization
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 

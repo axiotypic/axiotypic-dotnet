@@ -161,8 +161,8 @@ The following 43 Release tests also passed. They include the barrier that stops 
 separate checks for empty records and a seeded case with nonzero failures, distinct controls and ordered results.
 
 ```sh
-dotnet test --project numerics/test/Axiotypic.Numerics.Regression.Tests/Axiotypic.Numerics.Regression.Tests.csproj \
-    -c Release --filter-class Axiotypic.Numerics.Regression.RefitCancellationTests \
-    --filter-class Axiotypic.Numerics.Regression.FitRecordTests \
-    --filter-class Axiotypic.Numerics.Regression.RegressionPermutationTests
+dotnet test --project numerics/test/Axiotypic.Statistics.Regression.Tests/Axiotypic.Statistics.Regression.Tests.csproj \
+    -c Release --filter-class Axiotypic.Statistics.Regression.RefitCancellationTests \
+    --filter-class Axiotypic.Statistics.Regression.FitRecordTests \
+    --filter-class Axiotypic.Statistics.Regression.RegressionPermutationTests
 ```

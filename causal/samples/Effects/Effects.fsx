@@ -9,10 +9,10 @@
 #load "../References.fsx"
 
 #r "Axiotypic.Core.dll"
-#r "Axiotypic.Numerics.GaussianProcesses.dll"
-#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.Statistics.GaussianProcesses.dll"
+#r "Axiotypic.Statistics.Bayesian.dll"
 #r "Axiotypic.Causal.Bayesian.dll"
-#r "Axiotypic.Numerics.Regression.dll"
+#r "Axiotypic.Statistics.Regression.dll"
 #r "Axiotypic.Causal.Regression.dll"
 #r "Axiotypic.Causal.Plot.dll"
 #r "Axiotypic.Drawing.dll"
@@ -22,7 +22,7 @@
 #load "../TutoringStudy.fs"
 
 open System.IO
-open Axiotypic.Bayesian
+open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal.Bayesian
 open Axiotypic.Causal.Plot
 open Axiotypic.Causal.Regression

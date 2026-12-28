@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Statistics.GaussianProcesses</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../../../eng/test/PinnedCalls.cs" Link="PinnedCalls.cs" />
+    <Using Include="Axiotypic.Testing" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.GaussianProcesses/Axiotypic.Statistics.GaussianProcesses.csproj" />
+    <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="../Axiotypic.Numerics.Tests/ReferenceValues/hilbert_basis.json"
+             Link="ReferenceValues/hilbert_basis.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

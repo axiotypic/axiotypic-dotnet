@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include NormalMixtureModel.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Samples;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Samples;
 
 // Both instruments measure a known zero, with standard deviations of 1 and 5.
 double[] readings = [0.1, -0.2, 4];

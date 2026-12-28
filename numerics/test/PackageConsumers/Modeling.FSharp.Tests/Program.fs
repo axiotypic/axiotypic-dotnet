@@ -8,9 +8,9 @@
 
 open System
 open System.Globalization
-open Axiotypic.Modeling
-open Axiotypic.Numerics
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // Allow rounding in the linear predictors and the predicted means.
 let tolerance = 1e-12

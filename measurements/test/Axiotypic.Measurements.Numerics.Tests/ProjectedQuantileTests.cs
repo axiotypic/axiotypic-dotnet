@@ -2,8 +2,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
 using Axiotypic.Testing;
 
 namespace Axiotypic.Measurements.Numerics.Tests;

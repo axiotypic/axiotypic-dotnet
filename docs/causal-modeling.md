@@ -76,7 +76,7 @@ path through resources.
 
 ### Check an existing formula
 
-Import `Axiotypic.Modeling` for the [formula API](../numerics/src/Axiotypic.Modeling/README.md#specify-a-gaussian-model-with-a-formula)
+Import `Axiotypic.Statistics.Modeling` for the [formula API](../numerics/src/Axiotypic.Statistics.Modeling/README.md#specify-a-gaussian-model-with-a-formula)
 and the proposed `Axiotypic.Causal.Modeling` for the two checks.
 The frame `students` has one row per student. Both predictors are integers coded 0 or 1. The product includes their
 main effects and their interaction, so the difference can vary with prior attainment.
@@ -116,7 +116,7 @@ sets of prediction rows from the same students. A check of a previously bound sp
 inputs, but the specification alone cannot supply the original frame.
 
 ```csharp
-// Also import Axiotypic.Bayesian and the proposed Causal.Regression, Causal.Bayesian and Causal.Plot.
+// Also import Axiotypic.Statistics.Bayesian and the proposed Causal.Regression, Causal.Bayesian and Causal.Plot.
 var binding = question.BindOutcome(recipe, students);
 var comparison = binding.RequirePlan().Compare(treated: 1, control: 0);
 
@@ -139,7 +139,7 @@ Use the same objects from F#. A function that inspects a model only needs a grap
 ```fsharp
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Modeling
 
 let inspect (dag: Dag) tutoring passed (spec: RegressionSpec) =
     let question = dag.TotalEffect(tutoring, passed)
@@ -333,16 +333,16 @@ not determine that coupling.
 
 ## Bind models without guessing their meaning
 
-[RegressionSpec](../numerics/src/Axiotypic.Modeling/RegressionSpec.cs) is the common input to
-[Regression](../numerics/src/Axiotypic.Numerics.Regression/GeneralizedLinearModel.cs) and
-[Bayesian observation](../bayesian/src/Axiotypic.Bayesian/Model.cs). Named formulas, series formulas and the design
+[RegressionSpec](../numerics/src/Axiotypic.Statistics.Modeling/RegressionSpec.cs) is the common input to
+[Regression](../numerics/src/Axiotypic.Statistics.Regression/GeneralizedLinearModel.cs) and
+[Bayesian observation](../bayesian/src/Axiotypic.Statistics.Bayesian/Model.cs). Named formulas, series formulas and the design
 builder all reach this type. Inspect it after binding. Keep a report of the mapping so a user can review which
 inputs the check counted.
 
 | Existing information | How the check uses it |
 | --- | --- |
 | `Response.Name`, family, link | Require the intended outcome and a supported observation unit. A response built from values with no name takes a default name, `response` or `successes`. The bound specification does not record who chose the name, so treat a default name as ambiguous until the caller maps it. |
-| [DesignSchema](../numerics/src/Axiotypic.Modeling/DesignSchema.cs) terms and their `Inputs` | Take the union of source variables. The intercept contributes none. An interaction uses both sources. An indicator column for a category adds no variable. |
+| [DesignSchema](../numerics/src/Axiotypic.Statistics.Modeling/DesignSchema.cs) terms and their `Inputs` | Take the union of source variables. The intercept contributes none. An interaction uses both sources. An indicator column for a category adds no variable. |
 | `DesignInput.Name`, `ItemType`, centers, scales and coding | Match unique ordinal names by default. Preserve the fitted encoding. Reject ambiguous aliases, type conflicts and unsupported levels. Never split a display label at punctuation. |
 | `Varying`, group indices and local designs | List grouping variables and all local inputs. A varying intercept does not by itself justify adjustment for a group. Require an explicit within-group or population target in a later adapter. |
 | `Offset`, `BinomialResponse.Trials`, `TrialsName` | Identify extra dependencies and the unit of analysis. A count of trials can change the weights. Read the denominators themselves, because a common denominator has no `TrialsName`, whether it is one or five. An exposure can itself change with treatment. Decline these fits until the analysis specifies their meaning. |
@@ -367,7 +367,7 @@ var review = question.AdjustFor(prior).CheckOutcome(existingSpec, names);
 Map from graph variables to source names once. Use the map for checking, prediction and plot labels. For an existing
 specification, accept an explicit target frame only after checking names, levels, source rules and treatment support
 against training evidence. Report missing evidence if the original inputs cannot be recovered. A saved
-[regression fit](../numerics/src/Axiotypic.Numerics.Regression/RegressionFit.cs) lacks training observations. A saved
+[regression fit](../numerics/src/Axiotypic.Statistics.Regression/RegressionFit.cs) lacks training observations. A saved
 posterior cannot by itself prove which data or priors generated its draws.
 
 ### Bayesian models built without formulas
@@ -523,12 +523,12 @@ coefficients. Each logistic prediction contributes `p(1 − p) × design row` to
 differences of these derivatives and use the result as weights for `Contrast.Linear`. Take only the standard error
 from that contrast. Center the interval on the probability difference. This preserves the covariance of the two
 predictions. For a bootstrap, recompute the whole comparison per refit and disclose failures. The current
-[PairsBootstrap](../numerics/src/Axiotypic.Numerics.Regression/PairsBootstrap.cs) summarizes coefficients or linear
+[PairsBootstrap](../numerics/src/Axiotypic.Statistics.Regression/PairsBootstrap.cs) summarizes coefficients or linear
 contrasts. It needs an extra calculation per replicate for this nonlinear comparison.
 
 **Bayesian.** The example assigns independent Normal priors with mean 0 and standard deviation 2 to the four logit
 coefficients. At each joint draw it computes both sets of probabilities with
-[RegressionExpressions](../bayesian/src/Axiotypic.Bayesian/RegressionExpressions.cs), then records their average
+[RegressionExpressions](../bayesian/src/Axiotypic.Statistics.Bayesian/RegressionExpressions.cs), then records their average
 difference with `Model.Deterministic`. Keep draws paired. Averaging coefficients first generally changes the answer.
 
 With seed 8128, four chains, 500 warmup iterations and 1,000 retained draws per chain, one run gave a posterior mean

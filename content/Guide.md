@@ -35,7 +35,7 @@ One call to `Write` prints the frame:
 
 ```csharp
 using Axiotypic.Content;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 DataFrame trial =
 [
@@ -50,7 +50,8 @@ page.Write(trial);
 ```fsharp
 open System
 open Axiotypic.Content
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let trial =
     DataFrame.Create(
@@ -535,7 +536,7 @@ table. Start `dotnet fsi`, then enter this:
 #r "nuget: Axiotypic.Numerics"
 
 open Axiotypic.Content
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 
 fsi.AddPrinter(fun (value: IContentSource) -> "\n" + TextContentWriter.Render value);;
 ```

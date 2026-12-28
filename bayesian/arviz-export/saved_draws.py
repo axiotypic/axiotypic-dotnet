@@ -1,4 +1,4 @@
-"""Opens a file of draws that Axiotypic.Bayesian saved as the DataTree that ArviZ uses.
+"""Opens a file of draws that Axiotypic.Statistics.Bayesian saved as the DataTree that ArviZ uses.
 
 docs/saved-files.md describes the file. The file is untrusted: every size, position and name is checked before use,
 and nothing in it can name a type or run code.
@@ -313,7 +313,7 @@ class _Posterior:
         self._schemas = [self._schema(item, i) for i, item in enumerate(_items(content, "schemas"))]
         self._dimensions = [self._dimension(item, i) for i, item in enumerate(_items(content, "dimensions"))]
         self._attributes = {
-            "inference_library": "Axiotypic.Bayesian",
+            "inference_library": "Axiotypic.Statistics.Bayesian",
             "kind": self._kind,
             # As text, because a seed can be too large for a signed integer.
             "seed": str(_integer(content["seed"], "seed")),
@@ -960,7 +960,7 @@ def _shorten(value):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Opens a file of draws that Axiotypic.Bayesian saved.")
+    parser = argparse.ArgumentParser(description="Opens a file of draws that Axiotypic.Statistics.Bayesian saved.")
     parser.add_argument("draws", type=Path, help="the file of saved draws")
     parser.add_argument("--netcdf", type=Path, metavar="FILE", help="write the tree here, and replace any file")
     parser.add_argument(

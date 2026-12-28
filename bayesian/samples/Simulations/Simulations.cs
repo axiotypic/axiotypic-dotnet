@@ -1,5 +1,5 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include Schedule.cs
 #:include Generator.cs
 #:include Candidates.cs
@@ -11,7 +11,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
-namespace Axiotypic.Bayesian.Samples.Simulations;
+namespace Axiotypic.Statistics.Bayesian.Samples.Simulations;
 
 [SuppressMessage("Maintainability", "CA1515", Justification = "The paired F# script references this app to supply its own models.")]
 public static class SimulationExample

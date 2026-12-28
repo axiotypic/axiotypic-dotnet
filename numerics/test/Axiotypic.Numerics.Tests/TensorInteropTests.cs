@@ -2,8 +2,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.LinearAlgebra;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using CommunityToolkit.HighPerformance;
 
 namespace Axiotypic.Numerics;

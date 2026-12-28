@@ -37,7 +37,7 @@ Check the divergence count and rank-normalized R-hat first. Then compare the two
 | Expected | 0.98 | 0.27 | The estimated bias |
 | Simulated | 0.98 | 0.99 | The estimated bias and noise in one new reading |
 
-The table gives [reference values](../../test/Axiotypic.Bayesian.Samples.Tests/ReferenceValues/README.md#customdistribution).
+The table gives [reference values](../../test/Axiotypic.Statistics.Bayesian.Samples.Tests/ReferenceValues/README.md#customdistribution).
 The program estimates them by sampling, so the last digits can differ. Subtracting the estimated bias would correct
 the average error. A single corrected reading would still vary by about a degree.
 

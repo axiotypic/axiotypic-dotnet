@@ -34,5 +34,5 @@ The examples use a short in-memory stream so you can run them without a data fil
 and returns each batch in file order. Write the scores before requesting the next batch to keep memory use
 proportional to the batch size. If a later record fails, scores you already wrote remain.
 
-See [CSV import](../../../numerics/src/Axiotypic.Numerics.Data.Csv/README.md#read-in-batches) for limits
-and [other inputs](../../../numerics/src/Axiotypic.Numerics.Data/README.md#read-in-batches) for query results and records.
+See [CSV import](../../../numerics/src/Axiotypic.DataFrames.Csv/README.md#read-in-batches) for limits
+and [other inputs](../../../numerics/src/Axiotypic.DataFrames.Import/README.md#read-in-batches) for query results and records.

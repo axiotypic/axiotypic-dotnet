@@ -2,14 +2,14 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Xml.Linq;
-using Axiotypic.Bayesian;
 using Axiotypic.Causal.Bayesian;
 using Axiotypic.Causal.Modeling;
 using Axiotypic.Causal.Regression;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
 using Axiotypic.Processes;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 

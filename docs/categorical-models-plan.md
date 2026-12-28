@@ -66,7 +66,7 @@ binary limit of the nominal model.
 ## Packages and dependencies
 
 The [contract decision](https://github.com/axiotypic/axiotypic-dotnet/issues/1037) defines one new library,
-`Axiotypic.Numerics.Categorical`. Keep it unpublished until the package review. The [decision
+`Axiotypic.Statistics.Categorical`. Keep it unpublished until the package review. The [decision
 record](https://github.com/axiotypic/axiotypic-dotnet/pull/1097) explains the package graph, binary compatibility,
 support certificates and two language consumers. Existing Modeling and Regression consumers must retain their dependency
 graphs.
@@ -74,11 +74,11 @@ graphs.
 | Scope | Location and responsibility | Dependencies and existing work |
 | --- | --- | --- |
 | NUM | `numerics/src/Axiotypic.Numerics`. Count laws, small rectangular tests and general numerical kernels | Reuse distributions, statistics, SVD and optimization. Leave table feasibility internal to CAT. |
-| MOD | `Axiotypic.Modeling.Tables` in `numerics/src/Axiotypic.Modeling`. Immutable cells, sampling, support, generators and symbolic expansion | Keep the Modeling reference to Numerics. Produce coding and column recipes. No reference to Regression. |
-| REG | `numerics/src/Axiotypic.Numerics.Regression`. Canonical fits, weighted projection, additional GLMs and binary tools | Consumes Modeling, Numerics and Content. Use shared generalized least squares (GLS) for known covariance. Leave `CountSolver` internal. |
-| CAT | `numerics/src/Axiotypic.Numerics.Categorical`. Rank, numerical basis, table inference, support and joint category fits | Depend directly on Modeling, Numerics and Regression. Leave Plot and Bayesian in consumers. Keep the existing packages independent of CAT. |
-| BAY | `bayesian/src/Axiotypic.Bayesian` and its F# companion. Priors, expressions, integration and diagnostics | Retain Modeling, Numerics and GaussianProcesses. No runtime reference to CAT or Regression. Use independent consumers for cross-engine checks. Share link definitions only where a neutral representation is useful. |
-| PLOT | `plot/src/Axiotypic.Plot` and consumer examples | Keep statistical fitting outside Plot. Pass coordinates, labels and reference lines. Reuse Axiotypic.Bayesian.Plot in consumers and keep Raster optional. For directed examples only, Axiotypic.Causal.Plot can show standardized effects. |
+| MOD | `Axiotypic.Statistics.Modeling.Tables` in `numerics/src/Axiotypic.Statistics.Modeling`. Immutable cells, sampling, support, generators and symbolic expansion | Keep the Modeling reference to Numerics. Produce coding and column recipes. No reference to Regression. |
+| REG | `numerics/src/Axiotypic.Statistics.Regression`. Canonical fits, weighted projection, additional GLMs and binary tools | Consumes Modeling, Numerics and Content. Use shared generalized least squares (GLS) for known covariance. Leave `CountSolver` internal. |
+| CAT | `numerics/src/Axiotypic.Statistics.Categorical`. Rank, numerical basis, table inference, support and joint category fits | Depend directly on Modeling, Numerics and Regression. Leave Plot and Bayesian in consumers. Keep the existing packages independent of CAT. |
+| BAY | `bayesian/src/Axiotypic.Statistics.Bayesian` and its F# companion. Priors, expressions, integration and diagnostics | Retain Modeling, Numerics and GaussianProcesses. No runtime reference to CAT or Regression. Use independent consumers for cross-engine checks. Share link definitions only where a neutral representation is useful. |
+| PLOT | `plot/src/Axiotypic.Plot` and consumer examples | Keep statistical fitting outside Plot. Pass coordinates, labels and reference lines. Reuse Axiotypic.Statistics.Bayesian.Plot in consumers and keep Raster optional. For directed examples only, Axiotypic.Causal.Plot can show standardized effects. |
 | VAL | Owning family’s `test/<Project>.Tests`, `.FSharp.Tests`, `ReferenceValues/`, samples and `test/PackageConsumers` | Place ordinary tests with the owning library. Add C# and F# CAT tests. Put cross-engine consumers in a separate test or sample project. Keep external reference generators outside the test runtime. |
 | INT | Integrator for shared build, filters, package checks, baselines and registration | Update `Axiotypic.slnx`, family filter, shared versions, streams and packaging as needed. Treat these changes as short, separate reviews. |
 
@@ -87,7 +87,7 @@ the [statistical modeling plan](statistical-modelling-plan.md). Preserve `Family
 `FitResult<T>` behavior and the pairwise semantics of `SeriesFormula.Interaction` and `DesignMatrixBuilder.Interaction`.
 Do not reuse a saved tag or silently change its meaning. New table objects stay in memory. Add serialization
 only under a separate versioned design with old-file readers, unsupported-tag tests, explicit training-row availability
-and cross-language round trips. Use the current plan namespace `Axiotypic.Modeling.Plans`. Keep [the existing
+and cross-language round trips. Use the current plan namespace `Axiotypic.Statistics.Modeling.Plans`. Keep [the existing
 replication example](https://github.com/axiotypic/axiotypic-dotnet/issues/491) stable.
 
 **Solver and resource decisions.** Begin with bounded managed feasibility in Categorical. Use HiGHS only as an optional
@@ -100,11 +100,11 @@ candidate columns and 256 MiB of estimated simultaneous buffers. Check these bef
 rank work and the unreduced design. Test each limit at and around its boundary. Treat the limits as starting values for
 measurement. Do not claim a supported capacity from them.
 
-**Current implementation anchors.** Read [design and coding](../numerics/src/Axiotypic.Modeling/README.md), [model
-reduction](../numerics/src/Axiotypic.Modeling/RegressionSpec.cs), [count
-solver](../numerics/src/Axiotypic.Numerics.Regression/CountSolver.cs), [fit
-outputs](../numerics/src/Axiotypic.Numerics.Regression/CountFit.cs), [Bayesian model
-graph](../bayesian/src/Axiotypic.Bayesian/README.md), [linear algebra](../numerics/Linear-algebra.md) and
+**Current implementation anchors.** Read [design and coding](../numerics/src/Axiotypic.Statistics.Modeling/README.md), [model
+reduction](../numerics/src/Axiotypic.Statistics.Modeling/RegressionSpec.cs), [count
+solver](../numerics/src/Axiotypic.Statistics.Regression/CountSolver.cs), [fit
+outputs](../numerics/src/Axiotypic.Statistics.Regression/CountFit.cs), [Bayesian model
+graph](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md), [linear algebra](../numerics/Linear-algebra.md) and
 [optimization](../numerics/Optimization.md).
 
 ## Proposed API contracts
@@ -344,7 +344,7 @@ totals and rank before writing another solver.
 [S13-T1](https://github.com/axiotypic/axiotypic-dotnet/issues/1039) · TableAxis, CountTable.Create,
 CountTable.FromFrame, Margin, Project, Reorder, SamplingPlan
 
-Place immutable axes, sampling and support in Axiotypic.Modeling.Tables in the existing Modeling assembly. Copy long
+Place immutable axes, sampling and support in Axiotypic.Statistics.Modeling.Tables in the existing Modeling assembly. Copy long
 counts in last-axis-fastest order, retain original indices and use checked 64-bit products and aggregation. Separate raw
 observations from keyed cells. Distinguish missing inputs, legal zeros, structural exclusions and empty fixed strata.
 Put offsets on LogLinearSpec. Set up Categorical as a separate unpublished project with direct references to Modeling,
@@ -361,7 +361,7 @@ dependency and that no publication or saved tag is introduced.
 [S13-T2](https://github.com/axiotypic/axiotypic-dotnet/issues/1040) · Generator.Of, GeneratorSet.Maximal,
 LogLinearSpec.Create, Compile, Reduce
 
-Compile symbolic terms in Axiotypic.Modeling.Tables. Canonicalize axis sets, take hierarchical closure and retain
+Compile symbolic terms in Axiotypic.Statistics.Modeling.Tables. Canonicalize axis sets, take hierarchical closure and retain
 required conditioning margins. Return cell-to-row maps, coding and column recipes for arbitrary-order products. Preserve
 the schema ownership of Modeling.Term and pairwise Interaction. Leave numerical rank, basis selection and aliases to T3.
 

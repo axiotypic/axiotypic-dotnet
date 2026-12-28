@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 // Use one counter per worker. Count before calling even if the target throws.
 internal sealed class Counter(ILogDensity target) : ILogDensity

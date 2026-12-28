@@ -3,10 +3,10 @@
 
 using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 using Gallery = Axiotypic.Plot.FSharp.Tests.Gallery;

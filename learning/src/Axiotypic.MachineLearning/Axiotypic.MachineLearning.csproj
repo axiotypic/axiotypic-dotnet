@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <Description>Regression, classification with two labels, word counts from text and model evaluation on .NET tensors.</Description>
+    <!-- PredictionFeatures reads doubles from generic code without a copy. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The rules for characters, which then do not depend on the machine. Only WordReader uses it. -->
+    <PackageReference Include="Meziantou.Framework.Unicode" />
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Tests" />
+    <!-- Grouped linear explanations can need the same unrounded slopes as ridge predictions. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Explainability" />
+    <!-- Frame plans use the same standardization and validation runs as tensor plans. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Modeling" />
+    <!-- The exporter reads the unrounded state of the standardizer, and its tests make that state. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Onnx" />
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Onnx.Tests" />
+    <!-- Boosting divides the rows, checks weights and writes files by the same rules. -->
+    <InternalsVisibleTo Include="Axiotypic.MachineLearning.Trees" />
+  </ItemGroup>
+</Project>

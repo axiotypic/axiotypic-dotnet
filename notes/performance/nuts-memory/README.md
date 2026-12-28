@@ -66,7 +66,7 @@ cost comparison. An identical numerical failure still warrants investigation bef
 
 ## What takes memory
 
-The [sampler](../../../bayesian/src/Axiotypic.Bayesian/Sampling/NutsSampler.cs) discards warm-up draws. For each
+The [sampler](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/NutsSampler.cs) discards warm-up draws. For each
 retained draw it stores one double per unconstrained coordinate and one diagnostic record. On this runtime the record
 takes 48 bytes. With C chains, D draws per chain and P coordinates, these two arrays hold **C × D × (8P + 48) bytes**.
 This excludes array headers, final tuning, model data and temporary storage. A worker limit of one still leaves all
@@ -78,12 +78,12 @@ four chains in the result.
 | Independent normal means | 256 | 8.00 MiB | 7.81 MiB |
 | Logistic curve | 2 | 0.24 MiB | 125.19 MiB |
 
-[Projection](../../../bayesian/src/Axiotypic.Bayesian/Posterior.cs) copies parameters to their declared scales,
+[Projection](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Posterior.cs) copies parameters to their declared scales,
 evaluates named outputs and shares the diagnostics. Some transforms also keep the original coordinates. The raw
 sample and named draws coexist during projection. On the logistic model the median resident set was 188.5 MiB after
 projection, up from a median sampled peak of 62.4 MiB during sampling.
 
-[`CompiledModel.Sample`](../../../bayesian/src/Axiotypic.Bayesian/CompiledModel.cs) projects every named output.
+[`CompiledModel.Sample`](../../../bayesian/src/Axiotypic.Statistics.Bayesian/CompiledModel.cs) projects every named output.
 Calling `Keep` afterward can release unwanted arrays once the original posterior is unreachable. It cannot avoid
 allocating them. If you only need the raw coordinates, use `NutsSampler.Sample` and defer `ToPosterior()`.
 
@@ -115,7 +115,7 @@ this model. It does not implement arbitrary parameter transforms or named output
 
 ## What the prototype changes
 
-A [leapfrog state](../../../bayesian/src/Axiotypic.Bayesian/Sampling/LeapfrogState.cs) holds the current and trial
+A [leapfrog state](../../../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/LeapfrogState.cs) holds the current and trial
 position, momentum and gradient. The two buffers together hold six doubles per coordinate, or 48P bytes per state.
 The sampler at `6774d256` recycled states inside a transition as it joined branches of the trajectory. It started a new
 stack on the next transition.

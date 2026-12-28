@@ -8,7 +8,7 @@ the project, that contain the code, and gives the license under which the code i
 https://github.com/dotnet/runtime
 
 Files:
-- NumericsEnumerableExtensions.cs
+- ../Axiotypic.Statistics/NumericsEnumerableExtensions.cs
 
 The MIT License (MIT)
 

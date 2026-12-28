@@ -1,8 +1,8 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:include TutoringExample.cs
-#:project ../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj
-#:project ../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj
+#:project ../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:project ../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj
 #:project ../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj
 // Licensed to Indelvi under one or more agreements.
@@ -10,8 +10,8 @@
 
 // Run from the repository root with dotnet run --file docs/causal-modeling-reference.cs -c Release --
 // The adjustment decision is by hand. See causal-modeling.md for the same check with a graph.
-using Axiotypic.Bayesian;
 using Axiotypic.Engineering;
+using Axiotypic.Statistics.Bayesian;
 
 var example = TutoringExample.Run(new NutsOptions(8128));
 var difference = example.Difference;

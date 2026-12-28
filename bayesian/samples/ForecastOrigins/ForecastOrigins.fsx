@@ -8,8 +8,8 @@
 open System
 open System.Collections.Generic
 open System.Globalization
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let options = NutsOptions(72200UL, Chains = 4, Warmup = 500, Draws = 2000)

@@ -4,9 +4,9 @@ Why does a model predict a 70% chance of success for one person when it predicts
 additive explanations) divides the difference among the inputs to the model. Each input gets a signed contribution,
 called its Shapley value. The contributions and the starting value add up to the prediction.
 
-`Axiotypic.Learning.Explainability` calculates these values for tabular data in managed .NET. The caller supplies a
+`Axiotypic.MachineLearning.Explainability` calculates these values for tabular data in managed .NET. The caller supplies a
 fitted model, a set of reference rows and one or more rows to explain. No step fits the model again. The [package
-guide](../learning/src/Axiotypic.Learning.Explainability/README.md) shows the calls. This page explains the choices
+guide](../learning/src/Axiotypic.MachineLearning.Explainability/README.md) shows the calls. This page explains the choices
 behind them. The [original paper][paper] and the [SHAP project][shap] describe the method. The [Learning
 stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) tracks the work.
 
@@ -182,24 +182,24 @@ scale. Commit the inputs, generator and expected values. The .NET build and test
 
 ## Trees and figures
 
-- **Trees.** [`TreeShap.Exact`](../learning/src/Axiotypic.Learning.Trees/README.md#explain-a-prediction-with-treeshap)
+- **Trees.** [`TreeShap.Exact`](../learning/src/Axiotypic.MachineLearning.Trees/README.md#explain-a-prediction-with-treeshap)
   walks the saved splits and leaves with the same explicit reference and prediction scale. Training frequencies would
   answer a different question. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
   when [TreeSHAP][tree] costs less than enumeration. The general library stays independent of Trees.
-- **Figures.** A [separate adapter](../learning/src/Axiotypic.Learning.Explainability.Plot/README.md) uses Plot. A
+- **Figures.** A [separate adapter](../learning/src/Axiotypic.MachineLearning.Explainability.Plot/README.md) uses Plot. A
   waterfall shows how the starting value reaches one prediction. For a set of rows, a distribution shows the spread of
   signed contributions and ranks inputs by mean absolute contribution. A ranking can hide differences in direction
   between rows.
 
 [paper]: https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html
 [shap]: https://github.com/shap/shap
-[example]: ../numerics/src/Axiotypic.Numerics.Regression/README.md#fit-logistic-regression
-[r-values]: ../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json
-[transform]: ../numerics/src/Axiotypic.Numerics.Regression/README.md#predict-on-new-rows
+[example]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#fit-logistic-regression
+[r-values]: ../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json
+[transform]: ../numerics/src/Axiotypic.Statistics.Regression/README.md#predict-on-new-rows
 [linear]: https://shap.readthedocs.io/en/latest/generated/shap.LinearExplainer.html
 [causality]: causal-modeling.md
-[regressor]: ../learning/src/Axiotypic.Learning/IRegressionModel.cs
-[classifier]: ../learning/src/Axiotypic.Learning/IBinaryClassificationModel.cs
+[regressor]: ../learning/src/Axiotypic.MachineLearning/IRegressionModel.cs
+[classifier]: ../learning/src/Axiotypic.MachineLearning/IBinaryClassificationModel.cs
 [exact]: https://shap.readthedocs.io/en/latest/generated/shap.ExactExplainer.html
 [permutation]: https://shap.readthedocs.io/en/latest/generated/shap.PermutationExplainer.html
 [streams]: machine-learning-execution.md#random-streams

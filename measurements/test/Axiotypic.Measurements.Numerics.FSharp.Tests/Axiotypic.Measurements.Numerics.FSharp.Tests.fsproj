@@ -11,7 +11,7 @@
     <PackageReference Include="FSharp.Core" />
     <ProjectReference Include="../../src/Axiotypic.Measurements.Numerics/Axiotypic.Measurements.Numerics.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Observations/Axiotypic.Observations.csproj" />
-    <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
+    <ProjectReference Include="../../../numerics/src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj" />
     <ProjectReference Include="../../../values/src/Axiotypic.Values.FSharp/Axiotypic.Values.FSharp.fsproj" />
   </ItemGroup>
 </Project>

@@ -2,6 +2,6 @@
   <ItemGroup>
     <Compile Include="Program.fs" />
     <PackageReference Include="FSharp.Core" />
-    <PackageReference Include="Axiotypic.Modeling" />
+    <PackageReference Include="Axiotypic.Statistics.Modeling" />
   </ItemGroup>
 </Project>

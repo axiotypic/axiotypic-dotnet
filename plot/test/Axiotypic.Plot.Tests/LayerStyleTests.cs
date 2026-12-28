@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Xml.Linq;
 using Axiotypic.Drawing;
 using Axiotypic.Drawing.Raster;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using Axiotypic.Typography.Fonts;
 
 namespace Axiotypic.Plot.Tests;

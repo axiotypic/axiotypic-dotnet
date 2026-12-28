@@ -4,7 +4,7 @@
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using BenchmarkDotNet.Attributes;
 
 namespace Axiotypic.Numerics.Benchmarks;

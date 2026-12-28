@@ -2,9 +2,9 @@
 title: Widely applicable information criterion
 description: Estimate predictive accuracy from the fit to the data and a penalty.
 apis:
-  - Axiotypic.Bayesian.PointwiseLogLikelihood.Waic(System.Threading.CancellationToken)
-  - Axiotypic.Bayesian.PredictiveScore
-  - Axiotypic.Bayesian.PointwiseScore
+  - Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood.Waic(System.Threading.CancellationToken)
+  - Axiotypic.Statistics.Bayesian.PredictiveScore
+  - Axiotypic.Statistics.Bayesian.PointwiseScore
 ---
 
 {{< include _package.qmd >}}
@@ -59,6 +59,6 @@ $-\mathrm{elpd} / n$ when its parameter $\beta$ is 1.
 The test compares each score and penalty with a direct calculation of @eq-waic in the test itself. It uses four
 observations and 240 draws, and requires 12 decimal places. No test compares the results with other software.
 
-See the [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Bayesian.Tests/ModelComparisonTests.cs).
+See the [test](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ModelComparisonTests.cs).
 
 ## References {.unnumbered}

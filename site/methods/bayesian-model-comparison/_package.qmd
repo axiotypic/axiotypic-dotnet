@@ -5,5 +5,5 @@
 
 ## Which versions have this library
 
-Version 0.22.0 and earlier do not include Axiotypic.Bayesian.
+Version 0.22.0 and earlier do not include Axiotypic.Statistics.Bayesian.
 :::

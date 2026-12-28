@@ -2,11 +2,11 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics.LinearAlgebra;
-using static Axiotypic.Bayesian.CalibrationFixture;
+using Axiotypic.Statistics.Bayesian.Sampling;
+using static Axiotypic.Statistics.Bayesian.CalibrationFixture;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 internal static class TrajectoryStudy
 {

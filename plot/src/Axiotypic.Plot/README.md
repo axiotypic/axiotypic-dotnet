@@ -16,7 +16,7 @@ and for the calls that are still proposals.
 
 ```csharp
 using Axiotypic;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
 using Axiotypic.Plot;
 
 int[] x = [0, 1, 10];
@@ -38,7 +38,7 @@ var same = Panel.Create(points, line).Equals(Plots.Points(x, y).Add(line)); // t
 ```fsharp
 open System
 open Axiotypic
-open Axiotypic.Numerics.Statistics
+open Axiotypic.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -790,7 +790,7 @@ This example evaluates a triangular density every half unit. The fifth value is 
 
 ```csharp
 using Axiotypic;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Plot;
 
 var model = new TriangularDistribution(0, 2, 4);
@@ -801,7 +801,7 @@ var density = table.Values<double>("y");
 
 ```fsharp
 open Axiotypic
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot.FSharp
 
 let model = TriangularDistribution(0., 2., 4.)
@@ -912,7 +912,7 @@ comes from the distribution. The vertical coordinate is the observation in its o
 distribution and its parameters explicitly. Plot does not estimate them from the data.
 
 ```csharp
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.Statistics.Distributions;
 using Axiotypic.Plot;
 
 var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
@@ -923,7 +923,7 @@ var observations = table.Values<int>("observed");
 ```
 
 ```fsharp
-open Axiotypic.Numerics.Distributions
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -1147,7 +1147,7 @@ first appearance. The vertical axis measures decimal prices.
 
 ```csharp
 using System.Collections.Immutable;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Plot;
 
 DateOnly[] days = [new(2026, 12, 21), new(2026, 12, 22), new(2026, 12, 23)];
@@ -1164,7 +1164,7 @@ var panel = Plots.Line(x, y).WithX(Axis.Category());
 ```fsharp
 open System
 open System.Collections.Immutable
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -1248,7 +1248,7 @@ Clipping rows to the axis limits during layout does not change `IsEmpty`.
 A `Source` reads typed columns from a Numerics data frame. The axes take the names of the columns as their titles.
 
 ```csharp
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Plot;
 
 var table = new DataFrame(
@@ -1262,7 +1262,7 @@ var figure = Figure.Single(Plots.Points(columns.Column<double>("dose"), columns.
 ```
 
 ```fsharp
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 

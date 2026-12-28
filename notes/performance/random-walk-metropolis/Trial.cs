@@ -1,9 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace MetropolisTrial;
 

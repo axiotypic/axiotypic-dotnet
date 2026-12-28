@@ -1,6 +1,6 @@
 # Compare one regression tree with LightGBM
 
-[TreeComparison.cs](Axiotypic.Learning.Benchmarks/TreeComparison.cs) fits one tree in a fresh process. Both methods
+[TreeComparison.cs](Axiotypic.MachineLearning.Benchmarks/TreeComparison.cs) fits one tree in a fresh process. Both methods
 start from the same row-major matrix of 2,400,000 rows and 48 columns. Each process regenerates the data from Philox
 seed 42. The features are uniform on [0, 1), with one chance in 32 of a missing value. Two thresholds, one missing
 value indicator and a linear term determine the signal. The target includes uniform noise. Both methods receive the
@@ -17,9 +17,9 @@ for your processor. On Apple silicon, extract `lightgbm/lib/lib_lightgbm.dylib` 
 outside the checkout. The library needs the OpenMP runtime. Neither the managed fit nor the tests need LightGBM.
 
 ```shell
-project=learning/benchmarks/Axiotypic.Learning.Benchmarks
+project=learning/benchmarks/Axiotypic.MachineLearning.Benchmarks
 dotnet build "$project" -c Release
-bench="$project/bin/Release/net11.0/Axiotypic.Learning.Benchmarks"
+bench="$project/bin/Release/net11.0/Axiotypic.MachineLearning.Benchmarks"
 /usr/bin/time -l "$bench" --tree managed
 /usr/bin/time -l env DYLD_LIBRARY_PATH=/path/to/library "$bench" --tree lightgbm
 ```

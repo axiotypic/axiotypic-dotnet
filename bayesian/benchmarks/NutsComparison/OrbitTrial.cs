@@ -3,9 +3,9 @@
 
 
 using System.Diagnostics;
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 internal sealed record OrbitReport(double Step, double[] InverseMass, long Starts, long WarmupCalls,
     int WarmupDivergences, int WarmupDepthHits, long SamplingCalls, long NonfiniteCalls, long FixedSteps,

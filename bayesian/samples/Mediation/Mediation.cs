@@ -1,13 +1,13 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include Scenario.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
 // What changes when we raise A by one unit? Compare letting M respond with setting M ourselves.
 using System.Globalization;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Samples;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Samples;
 
 // Synthetic observations. In the fit D depends on the measured M in the same row.
 double[] input = [-1, -1, -1, -1, 0, 0, 0, 0, 1, 1, 1, 1];

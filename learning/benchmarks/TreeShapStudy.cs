@@ -1,5 +1,5 @@
 #!/usr/bin/env -S dotnet --
-#:project ../test/Axiotypic.Learning.Trees.Tests/Axiotypic.Learning.Trees.Tests.csproj
+#:project ../test/Axiotypic.MachineLearning.Trees.Tests/Axiotypic.MachineLearning.Trees.Tests.csproj
 #:property IsPackable=false
 #:property PublishAot=false
 #:property AllowUnsafeBlocks=true
@@ -11,9 +11,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Axiotypic.Learning;
-using Axiotypic.Learning.Explainability;
-using Axiotypic.Learning.Trees;
+using Axiotypic.MachineLearning;
+using Axiotypic.MachineLearning.Explainability;
+using Axiotypic.MachineLearning.Trees;
 
 // Each method and shape gets a fresh process. Read memory before checking against the other methods.
 (int Width, int Depth, int Trees, int References, bool Fitted)[] cases =

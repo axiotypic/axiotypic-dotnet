@@ -1,6 +1,6 @@
 # Multiple correlated varying slopes
 
-The [Bayesian graph](../bayesian/src/Axiotypic.Bayesian/Model.CorrelationPrior.cs) supports multiple slopes, including
+The [Bayesian graph](../bayesian/src/Axiotypic.Statistics.Bayesian/Model.CorrelationPrior.cs) supports multiple slopes, including
 prior simulation and saved pairwise correlations. Numerics has the [transform, its inverse, the density and a
 sampler](../numerics/src/Axiotypic.Numerics/README.md#priors-for-correlation-matrices) as separate operations. The graph
 does not call them.
@@ -23,10 +23,10 @@ different study slope. Those slopes can vary together even after accounting for 
 ### C# formula
 
 ```csharp
-using Axiotypic.Bayesian;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
-using static Axiotypic.Modeling.Formulas.SeriesFormula;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Modeling;
+using Axiotypic.DataFrames;
+using static Axiotypic.Statistics.Modeling.Formulas.SeriesFormula;
 
 var study = Series.Create([-1d, 1, 1, 1, -1, -1], name: "study");
 var terms = Intercept + age10 + study;
@@ -45,11 +45,11 @@ model.Observe("successes", spec, beta, varying: [u]);
 ### F# formula
 
 ```fsharp
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 let study = Series.Create([| -1.; 1.; 1.; 1.; -1.; -1. |], name = "study")
 let terms = Intercept + Effect age10 + Effect study
@@ -232,10 +232,10 @@ on the log prior, multiply its derivative by that multiplier. No dense Jacobian 
 
 | Project | Responsibilities |
 | --- | --- |
-| `Axiotypic.Modeling` | Bind the group index, encoded local design, column order and covariance choice. |
+| `Axiotypic.Statistics.Modeling` | Bind the group index, encoded local design, column order and covariance choice. |
 | `Axiotypic.Numerics` | Concrete factor transforms, log-beta calculations, LKJ density and prior sampling. |
-| `Axiotypic.Bayesian` | Symbolic factor, reverse pass, group effects, likelihood, diagnostics and saved axes. |
-| `Axiotypic.Bayesian.FSharp` | Delegate `correlationMatrix` and `groupEffects` to the same graph. |
+| `Axiotypic.Statistics.Bayesian` | Symbolic factor, reverse pass, group effects, likelihood, diagnostics and saved axes. |
+| `Axiotypic.Statistics.Bayesian.FSharp` | Delegate `correlationMatrix` and `groupEffects` to the same graph. |
 
 Numerics has the following operations. They use `double`, for the first inference path, and follow the existing
 [tensor conventions](statistical-modelling.md#numeric-storage-and-tensor-axes).
@@ -288,7 +288,7 @@ dotnet build numerics/numerics.slnf -c Release
 dotnet fsi --warnaserror+ --exec docs/lkj-reference.fsx
 ```
 
-The script uses the current [Student's t distribution](../numerics/src/Axiotypic.Numerics/Distributions/StudentTDistribution.cs)
+The script uses the current [Student's t distribution](../numerics/src/Axiotypic.Statistics/Distributions/StudentTDistribution.cs)
 as a reference. For `ν = 2α`, `sqrt(ν) f_T(0) = 1/B(1/2, α)`. Drawing `x` from that t distribution and
 setting `t = 2 asinh(x/√ν)` gives the required logit because `x / sqrt(ν + x²)` has the partial
 correlation density. This reference inherits the current distribution's degrees-of-freedom limits.

@@ -6,9 +6,11 @@
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <PackageReference Include="System.Numerics.Tensors" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames/Axiotypic.DataFrames.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Numerics/Axiotypic.Numerics.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics/Axiotypic.Statistics.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Numerics.AutomaticDifferentiation/Axiotypic.Numerics.AutomaticDifferentiation.csproj" />
-    <ProjectReference Include="../../src/Axiotypic.Numerics.FSharp/Axiotypic.Numerics.FSharp.fsproj" />
-    <ProjectReference Include="../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.DataFrames.FSharp/Axiotypic.DataFrames.FSharp.fsproj" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
   </ItemGroup>
 </Project>

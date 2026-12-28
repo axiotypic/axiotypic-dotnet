@@ -3,7 +3,7 @@
 
 using System.Globalization;
 
-namespace Axiotypic.Bayesian.Warnings;
+namespace Axiotypic.Statistics.Bayesian.Warnings;
 
 internal sealed record Cost(int? FirstPass, bool Reversed, bool Error)
 {

@@ -1,9 +1,9 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
 #:property PublishAot=false
-#:property AssemblyName=Axiotypic.Bayesian.NutsComparison
-#:project ../../../src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
-#:include ../../../test/Axiotypic.Bayesian.Tests/CalibrationFixture.cs
+#:property AssemblyName=Axiotypic.Statistics.Bayesian.NutsComparison
+#:project ../../../src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
+#:include ../../../test/Axiotypic.Statistics.Bayesian.Tests/CalibrationFixture.cs
 #:include ../Counter.cs
 #:include Study.cs
 #:include TrajectoryStudy.cs
@@ -12,9 +12,9 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
-using Axiotypic.Bayesian.Comparison;
-using Axiotypic.Modeling;
-using static Axiotypic.Bayesian.CalibrationFixture;
+using Axiotypic.Statistics.Bayesian.Comparison;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Bayesian.CalibrationFixture;
 
 CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
 Family[] families = [Family.Poisson, Family.Gaussian, Family.Binomial];

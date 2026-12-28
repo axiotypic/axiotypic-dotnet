@@ -70,7 +70,7 @@ body:
     attributes:
       label: Directories
       description: Which directories may the work change? Two open tasks should not share one.
-      placeholder: "`numerics/src/Axiotypic.Modeling`, `numerics/test/Axiotypic.Modeling.Tests`"
+      placeholder: "`numerics/src/Axiotypic.Statistics.Modeling`, `numerics/test/Axiotypic.Statistics.Modeling.Tests`"
     validations:
       required: true
   - type: input

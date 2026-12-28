@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 using Axiotypic.Content;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Processes;
 
 namespace Axiotypic.Guides;

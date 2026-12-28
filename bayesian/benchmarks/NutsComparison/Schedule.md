@@ -25,7 +25,7 @@ After 75 initial step-only transitions the windows end at 100 and 150 for 200 wa
 end at 250 and 450. After each boundary, refresh the state, search for a step and restart dual averaging exactly once.
 Each extra smooth update also refreshes the state, including one target evaluation. It keeps dual averaging running
 with the acceptance from the completed trajectory. Only the step changes in the final 50 transitions. Sampling
-freezes both settings. Shorter runs keep the [existing buffer rules](../../src/Axiotypic.Bayesian/Sampling/MassAdaptation.cs).
+freezes both settings. Shorter runs keep the [existing buffer rules](../../src/Axiotypic.Statistics.Bayesian/Sampling/MassAdaptation.cs).
 
 ## Weights and variance
 

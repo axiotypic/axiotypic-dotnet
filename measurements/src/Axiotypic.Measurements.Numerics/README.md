@@ -18,7 +18,7 @@ shows how.
 ```csharp
 using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 
 var frequency = Variable.Categorical(
     new DefinitionId("survey.frequency", 1), MeasurementScale.Ordinal,
@@ -41,7 +41,8 @@ in the definition and the series has no reversible value-label lookup. Use the s
 ```csharp
 using Axiotypic.Measurements;
 using Axiotypic.Measurements.Numerics;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
+using Axiotypic.Statistics;
 using Axiotypic.Observations;
 using Axiotypic.Values.Units;
 
@@ -99,7 +100,8 @@ double interpolated = pair.Values.Quantile(0.5, QuantileMethod.Linear); // 1.5
 ```fsharp
 open Axiotypic.Measurements
 open Axiotypic.Measurements.Numerics
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 let score = Variable.Numeric(DefinitionId("score", 1), MeasurementScale.Interval, NumericDomain(0.0, 10.0))
 let column = MeasuredColumn.Project(score, [| 10.0; 0.0 |], [| true; false |], "score", MissingPolicy.Preserve)
@@ -183,7 +185,7 @@ a mean. The result is `None` when no recorded durations remain after omitting mi
 open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic.Measurements.Numerics
 open Axiotypic.Observations
-open Axiotypic.Numerics.FSharp
+open Axiotypic.Statistics.FSharp
 open Axiotypic.Values.FSharp
 open Axiotypic.Values.Units
 

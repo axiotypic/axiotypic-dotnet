@@ -6,4 +6,6 @@
 #r "Axiotypic.Collections.dll"
 #r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
-#r "Axiotypic.Learning.dll"
+#r "Axiotypic.DataFrames.dll"
+#r "Axiotypic.Statistics.dll"
+#r "Axiotypic.MachineLearning.dll"

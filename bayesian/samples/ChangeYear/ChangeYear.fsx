@@ -8,10 +8,10 @@
 open System
 open System.IO
 open System.Text.Json
-open Axiotypic.Modeling
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Bayesian.Functions
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open type Axiotypic.Statistics.Bayesian.Functions
 
 let data = JsonElement.Parse(File.ReadAllText(Path.Combine(__SOURCE_DIRECTORY__, "coal.json")))
 let start = data.GetProperty("firstYear").GetInt32()

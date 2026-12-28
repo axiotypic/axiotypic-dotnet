@@ -7,10 +7,11 @@
 
 open System
 open Axiotypic.Content
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Numerics.Regression
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // Counts come from observation periods of different lengths. Model the rate per unit of time.
 let events = Series.Create([| 0; 2; 4; 3; 1; 5; 7; 10 |], name = "events")

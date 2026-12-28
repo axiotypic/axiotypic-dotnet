@@ -4,8 +4,8 @@
 namespace Axiotypic.Plot.FSharp
 
 open System
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Distributions
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Distributions
 open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]

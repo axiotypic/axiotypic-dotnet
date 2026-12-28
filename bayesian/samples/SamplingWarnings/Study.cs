@@ -4,11 +4,10 @@
 using System.Numerics.Tensors;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics.Distributions;
 
-namespace Axiotypic.Bayesian.WarningStudy;
+namespace Axiotypic.Statistics.Bayesian.WarningStudy;
 
 // Independent chains with a stationary standard normal marginal at every draw.
 internal sealed record StationaryNormal(int Chains, int Draws, double Correlation)

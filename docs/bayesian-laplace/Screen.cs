@@ -3,10 +3,11 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Axiotypic.Numerics;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.LinearAlgebra;
 using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 
 namespace LogisticComparison;
 

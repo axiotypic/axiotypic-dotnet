@@ -4,9 +4,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Axiotypic.Learning.Trees;
+using Axiotypic.MachineLearning.Trees;
 
-namespace Axiotypic.Learning.Benchmarks;
+namespace Axiotypic.MachineLearning.Benchmarks;
 
 // One call at a time. A second prediction may share the model but never the token or counters.
 internal sealed partial class Probe(bool prediction, string stop = "", int occurrence = 1) : IDisposable

@@ -6,9 +6,10 @@
 #load "../References.fsx"
 
 open System.Globalization
-open Axiotypic.Learning
-open Axiotypic.Learning.Modeling
-open Axiotypic.Numerics
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let hours = Col.Named<float>("hours")

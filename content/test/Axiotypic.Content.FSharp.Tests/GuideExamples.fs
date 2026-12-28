@@ -9,7 +9,8 @@ open System
 open System.IO
 open System.Net
 open Axiotypic.Content
-open Axiotypic.Numerics
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
 
 /// Takes the place of the console, so that no test depends on the one that runs it.
 type GuideConsole = { Out: TextWriter }

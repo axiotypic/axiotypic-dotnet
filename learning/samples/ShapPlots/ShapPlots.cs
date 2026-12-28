@@ -1,12 +1,12 @@
 #!/usr/bin/env -S dotnet --
-#:project ../../src/Axiotypic.Learning.Explainability.Plot/Axiotypic.Learning.Explainability.Plot.csproj
+#:project ../../src/Axiotypic.MachineLearning.Explainability.Plot/Axiotypic.MachineLearning.Explainability.Plot.csproj
 #:include ../AgeAndGroup.cs
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Learning.Explainability.Plot;
-using Axiotypic.Learning.Modeling;
-using Axiotypic.Numerics.Regression;
+using Axiotypic.MachineLearning.Explainability.Plot;
+using Axiotypic.MachineLearning.Modeling;
+using Axiotypic.Statistics.Regression;
 
 var fit = GeneralizedLinearModel.FitBinomial(AgeAndGroup.Spec, tolerance: 1e-13).GetFitOrThrow();
 var result = FormulaShap.Exact(fit, AgeAndGroup.Reference, AgeAndGroup.Queries, FormulaShapOutput.Probability);

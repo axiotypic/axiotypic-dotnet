@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Axiotypic.Numerics.RandomNumbers;
 
-namespace Axiotypic.Bayesian.WarningStudy;
+namespace Axiotypic.Statistics.Bayesian.WarningStudy;
 
 // One path per seed. Prefixes of a path are paired measurements, never independent replicates.
 internal static class StationaryGrid

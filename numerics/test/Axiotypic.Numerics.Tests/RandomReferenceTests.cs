@@ -4,9 +4,10 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Axiotypic.Numerics.Distributions;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
-using Axiotypic.Numerics.Statistics;
+using Axiotypic.Statistics;
+using Axiotypic.Statistics.Distributions;
 
 namespace Axiotypic.Numerics;
 

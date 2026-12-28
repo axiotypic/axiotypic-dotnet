@@ -3,8 +3,8 @@
 
 using System.Diagnostics;
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Sampling;
 
 namespace NutsMemory;
 

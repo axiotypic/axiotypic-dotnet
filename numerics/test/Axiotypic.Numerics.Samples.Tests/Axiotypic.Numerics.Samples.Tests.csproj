@@ -4,12 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
-    <SampleLibrary Include="../../src/Axiotypic.Forecasting/Axiotypic.Forecasting.csproj" />
-    <SampleLibrary Include="../../src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Statistics.Forecasting/Axiotypic.Statistics.Forecasting.csproj" />
+    <SampleLibrary Include="../../src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
     <Content Include="../../samples/BuildForecasting.fsx;../../samples/ForecastingReferences.fsx"
              Link="programs/samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
-    <Content Include="../Axiotypic.Numerics.Regression.Tests/ReferenceValues/linear_models.json"
+    <Content Include="../Axiotypic.Statistics.Regression.Tests/ReferenceValues/linear_models.json"
              Link="linear_models.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />

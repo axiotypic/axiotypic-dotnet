@@ -1,9 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics;
-
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 // Every decision is made on unrounded values. See docs/bayesian-nuts/Comparison.md for the fixed rules.
 internal sealed record Moment(double Estimate, double Expected, double CombinedError)

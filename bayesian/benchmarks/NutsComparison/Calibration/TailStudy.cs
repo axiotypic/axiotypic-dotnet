@@ -2,12 +2,12 @@
 // Indelvi licenses this file to you under the MIT license.
 
 
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.DataFrames;
 using Axiotypic.Numerics.RandomNumbers;
-using static Axiotypic.Bayesian.CalibrationFixture;
+using Axiotypic.Statistics.Modeling;
+using static Axiotypic.Statistics.Bayesian.CalibrationFixture;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 // Independent reference for the group intercept scale. No model graph, derivatives, dynamics or adaptation.
 internal static class TailStudy

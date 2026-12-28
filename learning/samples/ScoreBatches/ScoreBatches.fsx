@@ -6,19 +6,20 @@
 #load "BuildLibraries.fs"
 #load "../References.fsx"
 
-#r "Axiotypic.Numerics.Data.dll"
-#r "Axiotypic.Numerics.Data.Csv.dll"
+#r "Axiotypic.DataFrames.Import.dll"
+#r "Axiotypic.DataFrames.Csv.dll"
 
 open System
 open System.Globalization
 open System.IO
 open System.Text
 open System.Threading
-open Axiotypic.Learning
-open Axiotypic.Learning.Modeling
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Data
-open Axiotypic.Numerics.Data.Csv
+open Axiotypic.MachineLearning
+open Axiotypic.MachineLearning.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.DataFrames.Import
+open Axiotypic.DataFrames.Csv
 
 CultureInfo.CurrentCulture <- CultureInfo.InvariantCulture
 let batchSize = if fsi.CommandLineArgs.Length = 1 then 2 else int fsi.CommandLineArgs[1]

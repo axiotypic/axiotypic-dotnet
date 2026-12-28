@@ -3,9 +3,9 @@
 
 using System.Text;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Modeling;
-using Axiotypic.Numerics;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 

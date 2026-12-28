@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
+    <RootNamespace>Axiotypic.Statistics.Forecasting</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ReferenceValues/LocalLevel/CheckNile.cs" />
+    <Compile Include="../../../eng/test/AllocationCounter.cs" Link="AllocationCounter.cs" />
+    <Compile Include="../Axiotypic.Numerics.Tests/ReferenceFile.cs" Link="ReferenceFile.cs" />
+    <Content Include="ReferenceValues/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/Axiotypic.Statistics.Forecasting/Axiotypic.Statistics.Forecasting.csproj" />
+  </ItemGroup>
+</Project>

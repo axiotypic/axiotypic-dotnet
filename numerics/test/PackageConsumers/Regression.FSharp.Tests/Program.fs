@@ -8,11 +8,12 @@
 
 open System
 open System.Globalization
-open Axiotypic.Modeling
-open Axiotypic.Numerics
-open Axiotypic.Numerics.FSharp
-open Axiotypic.Numerics.Regression
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics
+open Axiotypic.Statistics.FSharp
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // The expected values lie between 0 and 6 and are exactly representable.
 let tolerance = 1e-12

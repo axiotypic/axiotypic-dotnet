@@ -7,7 +7,7 @@ new group, see [Score held-out data](Held-out-data.md).
 
 ## Compare predictive accuracy
 
-Take the fitted [Gaussian regression](src/Axiotypic.Bayesian/README.md#compile-gaussian-regression) as a reference and
+Take the fitted [Gaussian regression](src/Axiotypic.Statistics.Bayesian/README.md#compile-gaussian-regression) as a reference and
 vary the coefficient prior. `target` is its compiled model, and `fit` comes from
 [Predict means and simulate outcomes](Predictions.md#predict-means-and-simulate-outcomes).
 

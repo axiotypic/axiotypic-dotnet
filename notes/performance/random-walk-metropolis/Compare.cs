@@ -1,6 +1,6 @@
 #!/usr/bin/env -S dotnet --
 #:property IsPackable=false
-#:project ../../../bayesian/src/Axiotypic.Bayesian/Axiotypic.Bayesian.csproj
+#:project ../../../bayesian/src/Axiotypic.Statistics.Bayesian/Axiotypic.Statistics.Bayesian.csproj
 #:include ../../../eng/test/AllocationCounter.cs
 #:include Walk.cs
 #:include Targets.cs

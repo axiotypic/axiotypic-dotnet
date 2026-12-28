@@ -9,9 +9,9 @@
 open System
 open System.Globalization
 open System.IO
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open Axiotypic.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open Axiotypic.Statistics.Modeling
 
 type Batch = { Key: string; Successes: int; Trials: int; Original: string; Balanced: string }
 

@@ -79,7 +79,7 @@ and a paired t test from `t.test` on the sleep data of [Student (1908)](https://
 `1 / qnorm(0.75)`, and interquartile ranges from `IQR` with each of its nine types. The samples are the same sleep data,
 one with ties and one with a single value.
 
-The [Regression guide](../../Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how to
+The [Regression guide](../../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values) says how to
 install R and the locked packages. Its commands work in this directory too. To check the files, run:
 
 ```shell

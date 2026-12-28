@@ -6,8 +6,8 @@ module Axiotypic.Causal.Modeling.FSharp.Tests.TutoringTests
 open System
 open Axiotypic.Causal
 open Axiotypic.Causal.Modeling
-open Axiotypic.Modeling
-open Axiotypic.Numerics
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
 open Xunit
 
 [<Fact>]

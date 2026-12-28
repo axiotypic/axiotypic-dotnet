@@ -7,10 +7,10 @@
 
 open System
 open Axiotypic.Content
-open Axiotypic.Modeling
-open Axiotypic.Numerics
-open Axiotypic.Numerics.Regression
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.Statistics.Modeling
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Regression
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 
 // Age is measured in years relative to a reference age. Each school contributes two scores.
 let ages = Series.Create([| -3.; -1.; 0.; 2.; 5.; 1.; -2.; 4.; 3.; -4. |], name = "age")

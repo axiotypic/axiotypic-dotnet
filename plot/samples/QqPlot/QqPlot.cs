@@ -4,8 +4,8 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic;
-using Axiotypic.Numerics.Distributions;
 using Axiotypic.Plot;
+using Axiotypic.Statistics.Distributions;
 
 var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
 var panel = Panel.Create(scores)

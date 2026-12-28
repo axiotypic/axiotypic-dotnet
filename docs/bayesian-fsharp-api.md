@@ -1,6 +1,6 @@
-# Axiotypic.Bayesian.FSharp
+# Axiotypic.Statistics.Bayesian.FSharp
 
-The [optional F# companion](../bayesian/src/Axiotypic.Bayesian.FSharp/README.md) uses the public graph. These examples
+The [optional F# companion](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/README.md) uses the public graph. These examples
 use synthetic data.
 
 A reusable component is an ordinary F# function returning `Step<'T>`. Its arguments describe what it needs.
@@ -19,11 +19,11 @@ same independent deviations with `Covariance.Diagonal`.
 The examples below can share these imports. Only the regression examples need the series factories.
 
 ```fsharp
-open Axiotypic.Numerics
-open Axiotypic.Modeling
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.FSharp
-open type Axiotypic.Modeling.Formulas.SeriesFormula
+open Axiotypic.DataFrames
+open Axiotypic.Statistics.Modeling
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.FSharp
+open type Axiotypic.Statistics.Modeling.Formulas.SeriesFormula
 ```
 
 A model can use the public graph directly without a formula or design matrix.
@@ -262,9 +262,9 @@ which differentiates the joint transformation.
 
 ## Public surface
 
-Open the namespace `Axiotypic.Bayesian.FSharp` so a single `open` brings the functions into scope.
-See the signatures for [model declarations](../bayesian/src/Axiotypic.Bayesian.FSharp/Bayes.fsi) and
-[curves](../bayesian/src/Axiotypic.Bayesian.FSharp/Curves.fsi). Generic group keys follow the constraints of
+Open the namespace `Axiotypic.Statistics.Bayesian.FSharp` so a single `open` brings the functions into scope.
+See the signatures for [model declarations](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/Bayes.fsi) and
+[curves](../bayesian/src/Axiotypic.Statistics.Bayesian.FSharp/Curves.fsi). Generic group keys follow the constraints of
 `IReadOnlySeries<'Key>`. `Step<'T>`, `BayesBuilder` and `OutcomeOptions` live in the companion. Other domain types
 come from the public .NET API shared with C#.
 
@@ -475,7 +475,7 @@ alone cannot reconstruct arbitrary F# computations.
 ## Known answers
 
 These values are for the school model above. The
-[F# tests](../bayesian/test/Axiotypic.Bayesian.FSharp.Tests/BayesTests.fs) build it by hand and with the diagonal formula,
+[F# tests](../bayesian/test/Axiotypic.Statistics.Bayesian.FSharp.Tests/BayesTests.fs) build it by hand and with the diagonal formula,
 and check the log density of both.
 
 - The keys are `[A, B, C]` and the row codes are `[1, 0, 2, 1, 2, 0]`.

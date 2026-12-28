@@ -3,8 +3,8 @@
 
 using System.Collections.Immutable;
 using System.Numerics.Tensors;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
 using Axiotypic.Plot;
 using Axiotypic.Typography;
 

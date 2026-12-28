@@ -3,7 +3,7 @@
 
 using System.Text.Json;
 
-namespace Axiotypic.Bayesian.Comparison;
+namespace Axiotypic.Statistics.Bayesian.Comparison;
 
 internal sealed record Reference(string Name, double Mean, double MeanSquare, double MeanError = 0,
     double MeanSquareError = 0);

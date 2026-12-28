@@ -7,24 +7,24 @@
 Keep CPU training, scoring and model loading usable in a .NET process without a Python installation, native BLAS, a
 device runtime or an ML.NET context. Use the [pinned SDK](../global.json), [net11.0 and AOT
 checks](../Directory.Build.props) and [central tensor package](../Directory.Packages.props). Create an assembly when it
-has a tested consumer or isolates an optional dependency. `Axiotypic.Learning.Neural`, `.FSharp` and `.OnnxRuntime` are
+has a tested consumer or isolates an optional dependency. `Axiotypic.MachineLearning.Neural`, `.FSharp` and `.OnnxRuntime` are
 proposals. The other components exist, though not with every feature named here.
 
 | Component | Direct dependencies and responsibility |
 | --- | --- |
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
-| `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
+| `Axiotypic.Statistics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
 | [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
-| `Axiotypic.Learning` | Content, Numerics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
-| `Axiotypic.Learning.Explainability` | Content and Learning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
-| `Axiotypic.Learning.Explainability.Plot` | Learning.Explainability, Learning.Modeling and Plot. Charts of SHAP contributions. |
-| `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
-| `Axiotypic.Learning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
-| `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
-| `Axiotypic.Learning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
-| `Axiotypic.Learning.Bayesian` | Learning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
-| `Axiotypic.Learning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
-| `Axiotypic.Learning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
+| `Axiotypic.MachineLearning` | Content, Numerics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
+| `Axiotypic.MachineLearning.Explainability` | Content and Learning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
+| `Axiotypic.MachineLearning.Explainability.Plot` | Learning.Explainability, Learning.Modeling and Plot. Charts of SHAP contributions. |
+| `Axiotypic.MachineLearning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
+| `Axiotypic.MachineLearning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
+| `Axiotypic.MachineLearning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
+| `Axiotypic.MachineLearning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Statistics.Regression`. |
+| `Axiotypic.MachineLearning.Bayesian` | Learning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
+| `Axiotypic.MachineLearning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
+| `Axiotypic.MachineLearning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
 
 Place the two numerical extensions in `numerics/src/`. Each references the base library. Keep all Numerics projects free
 of Learning and Bayesian dependencies. Bayesian calls the numerical GP operations directly for curves and can use the
@@ -63,7 +63,7 @@ owns the likelihood, penalty, parameter transforms and sign of the objective.
   representative training layouts against the [dense benchmarks](../numerics/benchmarks/Dense-operations-performance.md)
   before adding specialized kernels. Retain a portable fallback.
 * Use [`SparseMatrix<T>`](../numerics/Sparse-matrices.md) for high-dimensional inputs that are mostly zero, such as
-  text. [`Regressors.SparseRidge`](../learning/src/Axiotypic.Learning/README.md#fit-features-that-are-mostly-zero), both
+  text. [`Regressors.SparseRidge`](../learning/src/Axiotypic.MachineLearning/README.md#fit-features-that-are-mostly-zero), both
   classifiers and validation accept it. Centering can destroy sparsity, so `Transforms.ScaleSparse()` only scales. Do
   not make a dense matrix unless the caller asks for one.
 
@@ -133,7 +133,7 @@ their searches in repetition then split order.
 
 [RandomStreamOperation](../numerics/src/Axiotypic.Numerics/RandomNumbers/RandomStreamOperation.cs) lists the permanent
 operation IDs. [PhiloxStreams](../numerics/src/Axiotypic.Numerics/RandomNumbers/PhiloxStreams.cs) validates each field.
-[Bayesian inference](../bayesian/src/Axiotypic.Bayesian/InferenceStreams.cs) uses the same factory and keeps its
+[Bayesian inference](../bayesian/src/Axiotypic.Statistics.Bayesian/InferenceStreams.cs) uses the same factory and keeps its
 original replay vectors. K-fold validation uses the split operation once per run and reports its seed. Assign each new
 operation a permanent ID.
 
@@ -218,7 +218,7 @@ on the CPU.
 
 | Existing API | Fit |
 | --- | --- |
-| [`ILogDensity`](../bayesian/src/Axiotypic.Bayesian/Sampling/ILogDensity.cs) | Best. An adapter can implement it, and `NutsSampler` needs no change. Chains call it at the same time, so each call needs its own queue and buffers. The draws have no parameter names, because names come only from a `CompiledModel`. |
+| [`ILogDensity`](../bayesian/src/Axiotypic.Statistics.Bayesian/Sampling/ILogDensity.cs) | Best. An adapter can implement it, and `NutsSampler` needs no change. Chains call it at the same time, so each call needs its own queue and buffers. The draws have no parameter names, because names come only from a `CompiledModel`. |
 | `DifferentiationPlan<T>` | Good, but later. It has six operations and plans its memory in advance. Its results are views of CPU memory, so a GPU needs its own evaluation type. |
 | `Matrix` operations on spans | Poor. Each call would copy its data to the GPU and back. |
 | `Kernel` for Gaussian processes | None. Another assembly cannot derive from it. |
@@ -249,7 +249,7 @@ broadcasting, gathers and products with fixed matrices. Neural training needs tw
 shapes, reusable batch inputs and mutable optimizer state. Exact GP conditioning at fixed parameters needs no graph.
 
 1. Keep `ILogDensity.Evaluate(position, gradient)` and its rejection behavior stable. The
-   [comparison tests](../bayesian/test/Axiotypic.Bayesian.Tests/LossGradientTests.cs) use one
+   [comparison tests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/LossGradientTests.cs) use one
    design for Gaussian and binary logistic models. They compare the negated graph value and
    gradient with [summed Numerics losses](../numerics/Optimization.md#batch-losses), standard
    normal priors and central differences. Both coefficients use the identity transform.
@@ -320,8 +320,8 @@ format.
 
 ## ML.NET
 
-A [trial project](../learning/src/Axiotypic.Learning.MLNet) moves data and scores between ML.NET and a fitted pipeline.
-It is not a package. `Axiotypic.Learning` has no dependency on ML.NET.
+A [trial project](../learning/src/Axiotypic.MachineLearning.MLNet) moves data and scores between ML.NET and a fitted pipeline.
+It is not a package. `Axiotypic.MachineLearning` has no dependency on ML.NET.
 
 **Recommendation: do not publish an adapter yet.** The conversions work, and the scores are equal bit for bit. But ML.NET
 cannot save our stage through its public API. [Two files](#what-survives-a-save-and-a-load) do that job, and they need
@@ -336,7 +336,7 @@ little code. The [reasons](#why-not-publish-an-adapter) are below.
 | Platforms in CI | Linux and Windows, each on x64 and Arm64. The tests use only managed code from ML.NET, so none is skipped for want of a native file. |
 | Not run | macOS, and trimmed or Native AOT programs. The ML.NET assemblies are not marked as trimmable, and two of them use `System.Reflection.Emit`. |
 
-The [tests](../learning/test/Axiotypic.Learning.MLNet.Tests) show these rules:
+The [tests](../learning/test/Axiotypic.MachineLearning.MLNet.Tests) show these rules:
 
 * **Reading.** One cursor reads only the columns in use, into batches of a fixed size. The reader copies each row,
   because ML.NET fills the same buffer again. It checks for cancellation before each row. A view need not know its
@@ -363,7 +363,7 @@ stages before ours were one-hot encoding and concatenation.
 
 | Combination | Save | Load | Survives |
 | --- | --- | --- | --- |
-| The ML.NET stages in an ML.NET file, and a ridge, least squares or mean pipeline in [its own file](../learning/src/Axiotypic.Learning/README.md#save-and-load-a-pipeline) | Works | The program loads both and appends our stage | Yes |
+| The ML.NET stages in an ML.NET file, and a ridge, least squares or mean pipeline in [its own file](../learning/src/Axiotypic.MachineLearning/README.md#save-and-load-a-pipeline) | Works | The program loads both and appends our stage | Yes |
 | Our stage in an ML.NET file: alone, last, or before another ML.NET stage | Our stage throws `NotSupportedException`. The [writer](https://github.com/dotnet/machinelearning/blob/6eff5ccedce81728c927bfa0155284aadd38531d/src/Microsoft.ML.Core/Data/ModelSaveContext.cs) that ML.NET passes has no public members for content. | | No |
 | A stage of our own that writes nothing | ML.NET throws `InvalidOperationException` | | No |
 | A custom mapping without a contract name | ML.NET throws `InvalidOperationException` | | No |
@@ -428,16 +428,16 @@ Keep training graphs, posterior draws and arbitrary ONNX execution outside this 
 
 ### Export trial
 
-[`Axiotypic.Learning.Onnx`](../learning/src/Axiotypic.Learning.Onnx/OnnxExporter.cs) exports a standardizer and a ridge
+[`Axiotypic.MachineLearning.Onnx`](../learning/src/Axiotypic.MachineLearning.Onnx/OnnxExporter.cs) exports a standardizer and a ridge
 model as one graph, in double or single precision. It has no package. The
-[tests](../learning/test/Axiotypic.Learning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that was saved
+[tests](../learning/test/Axiotypic.MachineLearning.Onnx.Tests/OnnxExporterTests.cs) compare the pipeline, a copy that was saved
 and loaded, and the graph in ONNX Runtime.
 
 | Tried | Version or platform |
 | --- | --- |
 | Format | IR version 8, opset 13 of the standard domain. Operators `Sub`, `Div`, `MatMul` and `Add` |
 | Runtime | `Microsoft.ML.OnnxRuntime` 1.32.0 on the CPU, with all graph optimizations and with none |
-| Independent check | `onnx` 1.24.0 for Python, with its full checker and its reference evaluator. See the [script](../learning/test/Axiotypic.Learning.Onnx.Tests/ReferenceValues/README.md). |
+| Independent check | `onnx` 1.24.0 for Python, with its full checker and its reference evaluator. See the [script](../learning/test/Axiotypic.MachineLearning.Onnx.Tests/ReferenceValues/README.md). |
 | Platform of the results below | Linux x64 |
 | Other platforms | The runtime package has native files for Windows and Linux on x64 and Arm64, and for macOS on Arm64. It has none for macOS on x64 or for Linux with musl, so the tests skip there. |
 
@@ -496,7 +496,7 @@ come first:
 1. **A user who needs it.** The trial covers one kind of model. The native file already covers other .NET programs.
 2. **A public way to read the standardizer.** The exporter reads internal state, because the public means and scales are
    rounded. Two packages must not share internal members, since their versions could differ. Put the exporter in
-   `Axiotypic.Learning`, or make that state public.
+   `Axiotypic.MachineLearning`, or make that state public.
 3. **A documented difference.** A user must know that the graph has no exact solve and no checks. A graph cannot report
    an error, so a caller must check the input and the output.
 

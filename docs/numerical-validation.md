@@ -14,12 +14,12 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
 | Root finding | SciPy and NumPy on 23 problems, and [199 published problems](#what-the-root-finding-check-does) with roots that mpmath confirms | None that needs work now |
 | Optimizers, differential equations | SciPy on a few standard problems | [Published collections](#later-additions) of hard problems |
-| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
-| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | None that needs work now |
+| Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
+| Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | None that needs work now |
 | Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
-[Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
+[Bayesian](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
 Python generator. The largest gaps are in the models, so the work starts there.
 
 ## Results of a trial
@@ -71,7 +71,7 @@ later run of the same kind of fit compared the two:
 
 The correction applies only when the mean is at least as large as the standard deviation. A smaller mean can come from
 large draws that cancel, and then the deviations round more than the plain sum does.
-[SummaryMeanTests](../bayesian/test/Axiotypic.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
+[SummaryMeanTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/SummaryMeanTests.cs) compares the mean with exact fractions,
 from the smallest `double` to the largest.
 
 What remains is the rounding of the result to `double`. Neighboring values are 0.0001 apart at 1e12 and 0.002 apart at
@@ -116,7 +116,7 @@ long, and an error of 100 failed with no divergences. Finite differences are the
 
 #### What the committed check does
 
-[CalibrationTests](../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) fits varying intercepts and slopes to
+[CalibrationTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs) fits varying intercepts and slopes to
 Gaussian, binomial and Poisson data. Four groups of four rows leave the posterior wide, so an omitted Jacobian moves
 it further. The four binomial rows of a group have 1, 8, 4 and 2 trials, and the Poisson rows have the same numbers as
 exposures. They differ so that a density that reads the wrong row is wrong.
@@ -151,8 +151,8 @@ exposures. They differ so that a density that reads the wrong row is wrong.
   a failure, trial counts read from the next row, exposures ignored and half an event added to each count. The check
   with 500 datasets caught all four.
 - **Constants.** It cannot see a missing factorial or binomial coefficient. Those terms depend only on the data, so they
-  do not change the posterior. [BinomialGraphTests](../bayesian/test/Axiotypic.Bayesian.Tests/BinomialGraphTests.cs) and
-  [PoissonGraphTests](../bayesian/test/Axiotypic.Bayesian.Tests/PoissonGraphTests.cs) compare them with hand
+  do not change the posterior. [BinomialGraphTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/BinomialGraphTests.cs) and
+  [PoissonGraphTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PoissonGraphTests.cs) compare them with hand
   calculations.
 - **Seeds.** Every test run uses the same seed. The [weekly run](../.github/workflows/calibration.yml), which each
   release also makes, takes the number of the workflow run as its seed, so nobody chooses it. Each report gives the
@@ -166,7 +166,7 @@ If a check fails, repeat it with the same seed and look for the cause. Do not ch
 threshold to make it pass. To run the weekly checks yourself, which takes several minutes, use:
 
 ```sh
-dotnet test --project bayesian/test/Axiotypic.Bayesian.Tests -c Release --explicit only --output Detailed \
+dotnet test --project bayesian/test/Axiotypic.Statistics.Bayesian.Tests -c Release --explicit only --output Detailed \
   --show-stdout All
 ```
 
@@ -192,7 +192,7 @@ the combined standard error of both runs.
 
 #### What the posterior check does
 
-[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits the six
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs) fits the six
 posteriors above and the three of [part 8](#8-more-published-posteriors). On four processors they take about 2 minutes
 20 seconds, and 7 to 8 minutes of processor time. So CI runs them on two of its five builds, Ubuntu x64 and Windows
 Arm64. The [full checks](../.github/workflows/full.yml) run them on all five, one of which has no SIMD instructions,
@@ -236,11 +236,11 @@ each of the last two groups.
 
 #### What the NIST posterior check does
 
-[NistMcmcTests](../bayesian/test/Axiotypic.Bayesian.Tests/NistMcmcTests.cs) fits the six MCMC datasets in every test
+[NistMcmcTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NistMcmcTests.cs) fits the six MCMC datasets in every test
 run. Each has 11 values with 9 to 14 constant leading digits.
 
 - **Comparisons.** NIST certifies ten results for each dataset, which makes 60 comparisons.
-- **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
+- **Threshold.** The [guide to the reference values](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#nist-posteriors)
   explains how the digits to require follow from the rounding of the data and from Monte Carlo error. The mean of `mu` may
   differ by 0.0015 for the first four datasets and by 0.0034 for the last. The posterior standard deviation is 0.034.
 - **What limits the digits.** Monte Carlo error decides the threshold for the first five datasets. In the last one,
@@ -256,7 +256,7 @@ run. Each has 11 values with 9 to 14 constant leading digits.
 ### 4. Reproducible R and ArviZ fixtures
 
 A constant that someone copied from R or ArviZ into a C# file is hard to check. Follow the Python pattern instead. The
-[Regression guide](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#check-the-values)
+[Regression guide](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#check-the-values)
 shows how to check values from R.
 
 - Write JSON from committed scripts and record package versions in it.
@@ -264,7 +264,7 @@ shows how to check values from R.
 - Keep the .NET build and tests free of R and Python.
 
 The ArviZ values follow this pattern. The Bayesian guide says how to
-[check them](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#pareto-smoothing).
+[check them](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#pareto-smoothing).
 
 Do this before part 5, which adds the most R output.
 
@@ -273,7 +273,7 @@ Do this before part 5, which adds the most R output.
 ### 5. Real data for regression and mixed models
 
 For regression without group effects, compare six logistic and Poisson fits with R's `glm`. The trial did not record
-which datasets it used, so these are [six others](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets),
+which datasets it used, so these are [six others](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#published-datasets),
 typed from the original publications.
 
 For mixed models, fit the same data with two engines. Agreement between separate implementations is stronger evidence
@@ -289,7 +289,7 @@ than another `lme4` fixture. Choose the data by the rules in [Where real data co
 
 Cover nested and crossed groups, unbalanced data, a variance of zero and binary responses with few rows per group.
 For the last case also record an accurate integral, to show the size of the Laplace error that the
-[Regression README](../numerics/src/Axiotypic.Numerics.Regression/README.md#estimation-and-limits) warns about.
+[Regression README](../numerics/src/Axiotypic.Statistics.Regression/README.md#estimation-and-limits) warns about.
 
 **Done when** the six regression fits agree with `glm`, and each mixed-model response family has at least two real
 datasets whose fits agree with two engines.
@@ -350,7 +350,7 @@ agrees with the draws.
 
 #### What the check of other data does
 
-[CalibrationTests](../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) also fits these three models, which
+[CalibrationTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/CalibrationTests.cs) also fits these three models, which
 have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds are those of
 [part 1](#what-the-committed-check-does).
 
@@ -372,9 +372,9 @@ have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds
 - **Long run.** The first long run, on 4,000 new datasets of each kind, passed. Its smallest p-value was 0.027, among 18.
   About 2 in 100,000 transitions diverged with multivariate normal data, and none with the others.
 - **The fixed answer.**
-  [NegativeBinomialPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/NegativeBinomialPosteriorTests.cs) compares
+  [NegativeBinomialPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/NegativeBinomialPosteriorTests.cs) compares
   80,000 draws with means and mean squares from
-  [numerical integration](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#negative-binomial-posterior).
+  [numerical integration](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#negative-binomial-posterior).
   The four comparisons share a false alarm rate of 0.001, which gives a threshold of 3.66 standard errors. A precision
   that is 10% too large must fail, and was wrong by 15 standard errors.
 
@@ -389,7 +389,7 @@ related programs.
 uses MixedModels.jl, which our Julia scripts already use. Its own tests compare it with SAS, JMP and `lmerTest`.
 
 - **Data.** Use the three synthetic models that already have `pbkrtest` values, and the
-  [NIST mass and resistivity data](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models).
+  [NIST mass and resistivity data](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models).
   Add `pbkrtest` values for the NIST data. The package accepts only REML fits, which rules out the resistance data.
 - **Why the synthetic models matter.** The resistivity data are balanced, and the method leaves their standard errors as
   they were. The mass data have one coefficient, whose standard error rises by 1%. Neither tests the method closely.
@@ -406,9 +406,9 @@ freedom and joint F tests for all five models. Set the limits from the differenc
 
 #### What the small-sample check does
 
-[SmallSampleReferenceTests](../numerics/test/Axiotypic.Numerics.Regression.Tests/SmallSampleReferenceTests.cs) compares
+[SmallSampleReferenceTests](../numerics/test/Axiotypic.Statistics.Regression.Tests/SmallSampleReferenceTests.cs) compares
 the two programs with each other, and then the library with each one. The
-[guide to the values](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#small-sample-tests-of-mixed-models)
+[guide to the values](../numerics/test/Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#small-sample-tests-of-mixed-models)
 gives the models, the limits and how to run the scripts.
 
 - **Agreement.** The two programs agree to a relative 5.7e-8, except on two results for the resistivity data. Exact
@@ -451,7 +451,7 @@ library with each other. Three more posteriors in posteriordb fill that gap.
 
 #### What the three new posteriors add
 
-[PublishedPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/PublishedPosteriorTests.cs) fits them with the rules
+[PublishedPosteriorTests](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/PublishedPosteriorTests.cs) fits them with the rules
 of [part 2](#what-the-posterior-check-does).
 
 - **Result.** The 42 comparisons agree within 1.9 combined standard errors. In a trial, each model also passed with eight
@@ -498,7 +498,7 @@ Run each check below on Gaussian, binomial and Poisson fits, with and without gr
 
 #### What the list does
 
-[DataChangeTests](../numerics/test/Axiotypic.Numerics.Regression.Tests/DataChangeTests.cs) fits 60 rows in ten groups,
+[DataChangeTests](../numerics/test/Axiotypic.Statistics.Regression.Tests/DataChangeTests.cs) fits 60 rows in ten groups,
 makes each change and fits them again. It covers every family without groups, and with groups by every method. Those are
 maximum likelihood and REML for Gaussian data, and the Laplace approximation and adaptive quadrature for counts. The
 nine models need 50 checks.
@@ -570,7 +570,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 
 | Source | Terms found | What we do |
 | --- | --- | --- |
-| posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) |
+| posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Statistics.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
 | SciPy | BSD 3-Clause | Run it to make reference values. Commit its root-finding problems with the [notice](../numerics/test/Axiotypic.Numerics.Tests/THIRD-PARTY-NOTICES.txt) |

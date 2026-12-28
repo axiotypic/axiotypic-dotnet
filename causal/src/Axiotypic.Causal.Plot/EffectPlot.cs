@@ -4,8 +4,8 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
 using Axiotypic.Plot;
 using Axiotypic.Typography;
 

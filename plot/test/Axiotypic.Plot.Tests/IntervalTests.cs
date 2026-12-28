@@ -3,8 +3,8 @@
 
 using System.Globalization;
 using System.Xml.Linq;
+using Axiotypic.DataFrames;
 using Axiotypic.Drawing;
-using Axiotypic.Numerics;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 

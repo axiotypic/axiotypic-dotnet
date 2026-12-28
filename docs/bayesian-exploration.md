@@ -4,14 +4,14 @@ This page gives the design that lets a C# or F# program answer the questions tha
 answers for Python: did the sampler work, what did the model learn, does it predict data like ours, and which model
 predicts best? The [review](bayesian-exploration-review.md) compares the two function by function, and the
 [plan](bayesian-exploration-plan.md) lists the work that is left. Calls marked **proposed** do not exist. For the
-current API, see the [Bayesian guide](../bayesian/src/Axiotypic.Bayesian/README.md).
+current API, see the [Bayesian guide](../bayesian/src/Axiotypic.Statistics.Bayesian/README.md).
 
 ArviZ 1.4.0 has 59 functions for statistics and 38 for plots, apart from its classes and helpers. Match its range of
 questions and do not copy its functions one by one. Some answer the same question twice, some serve Python's data
 structures, and a few give results that are easy to misread. The [review](bayesian-exploration-review.md#statistics)
 accounts for every one.
 
-- **Much of the calculation exists.** `Axiotypic.Bayesian` has summary tables, sampler diagnostics, predictive
+- **Much of the calculation exists.** `Axiotypic.Statistics.Bayesian` has summary tables, sampler diagnostics, predictive
   checks, leave-one-out scores, model rankings and prior sensitivity. The figures show these results.
 - **The statistics need not wait for the figures.** Each picture shows numbers that a caller can also read. Those
   numbers belong in Numerics and Bayesian. Figures need Plot.
@@ -41,9 +41,9 @@ The model has eight schools. Each school's true effect `theta` varies around a c
 
 ```csharp
 using System.Numerics.Tensors;
-using Axiotypic.Bayesian;
-using Axiotypic.Bayesian.Plot;
-using Axiotypic.Modeling;
+using Axiotypic.Statistics.Bayesian;
+using Axiotypic.Statistics.Bayesian.Plot;
+using Axiotypic.Statistics.Modeling;
 using Axiotypic.Plot;
 
 double[] effects = [28, 8, -3, 7, -1, 1, 18, 12];
@@ -189,8 +189,8 @@ that exist today cover the pipelines, so this needs no new F# package.
 ```fsharp
 open System.IO
 open System.Numerics.Tensors
-open Axiotypic.Bayesian
-open Axiotypic.Bayesian.Plot
+open Axiotypic.Statistics.Bayesian
+open Axiotypic.Statistics.Bayesian.Plot
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
 
@@ -285,9 +285,9 @@ them in a report or draw them with another library.
 
 | Namespace | Responsibilities |
 | --- | --- |
-| `Axiotypic.Numerics.Statistics` | Density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples |
-| `Axiotypic.Bayesian` | Summaries, sampler checks, predictive checks, rankings and refits |
-| `Axiotypic.Bayesian.Plot` | Figures of the above |
+| `Axiotypic.Statistics` | Density, empirical distribution, quantile dots, automatic bins, monotone calibration curve, survival curve and scores for predictive samples |
+| `Axiotypic.Statistics.Bayesian` | Summaries, sampler checks, predictive checks, rankings and refits |
+| `Axiotypic.Statistics.Bayesian.Plot` | Figures of the above |
 
 Plot must not depend on Bayesian, as the [plotting plan](plotting-plan.md) says. The name follows the proposed
 [`Axiotypic.Causal.Plot`](causal-modeling.md). A program that needs no figures does not load Plot, Drawing or
@@ -371,7 +371,7 @@ for C# apps in one file. That is why the summary must print well as text, and wh
    can index it and it prints as a table. A second method with a similar name would leave the unreadable result as the
    obvious choice.
 
-3. **Is `Axiotypic.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to
+3. **Is `Axiotypic.Statistics.Bayesian.Plot` the right name?** Yes. It matches the name proposed for causal diagrams. It used to
    clash with a class named `Plot`, which is now [`Plots`](https://github.com/axiotypic/axiotypic-dotnet/issues/602).
 
 4. **Should we calculate a Bayes factor?** Not at first. A Bayes factor compares how well two models predicted the data
