@@ -5,6 +5,11 @@
   <ItemGroup>
     <Sample Include="../../samples/*/*.fsx" />
     <SampleLibrary Include="../../src/Axiotypic.Content/Axiotypic.Content.csproj" />
+    <SampleLibrary Include="../../../causal/src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <SampleLibrary Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
+    <SampleLibrary Include="../../../plot/src/Axiotypic.Plot/Axiotypic.Plot.csproj" />
+    <Content Include="../../../site/examples/_trip-times.md;../../../site/examples/_route.md;../../../site/examples/time-by-distance.svg"
+             Link="TripTimes/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
   </ItemGroup>
   <Import Project="../../../eng/samples/SampleTests.targets" />

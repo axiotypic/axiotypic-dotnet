@@ -16,6 +16,8 @@ regression methods in `Axiotypic.Numerics.Regression`, and the comparison of mod
 The [API reference](api/index.html) describes every public type in these libraries. To install a package, follow
 [use the feed](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/versioning.md#use-the-feed).
 
+For a worked example, see how a regression relates [bicycle trip times](examples/trip-times.qmd) to distance in C# and F#.
+
 ## How to read a method page
 
 Each page has the same sections.
