@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
 
@@ -117,12 +116,11 @@ public static partial class BayesPlots
         }
 
         var x = summary is null ? predictor : $"{predictor} ({summary})";
-        var count = rows.Count == 1 ? "1 point" : string.Create(CultureInfo.InvariantCulture, $"{rows.Count} points");
         return Figure.Single(panel.WithX(axis.WithTitle(x))
                 .WithY(PaddedAxis(bottom, top).WithTitle($"ELPD difference (nats per {unit})")))
             .WithTitle($"{candidate} minus {reference} by {x}")
             .WithDescription(
-                $"One point per held-out {unit}, {count} in all. The horizontal axis shows {x}. " +
+                $"One point per held-out {unit}, {Count(rows.Count, "point")} in all. The horizontal axis shows {x}. " +
                 $"Above zero favors {candidate}. Below zero favors {reference}. The difference in expected log " +
                 $"predictive density is in nats per {unit}. Tied points can overlap. Warnings and exact refits " +
                 "apply to either model. See the paired table for the individual scores.");

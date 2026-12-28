@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
 
@@ -13,6 +12,10 @@ public static partial class BayesPlots
     /// <param name="check">A predictive check with retained responses from equally weighted draws.</param>
     /// <param name="count">Maximum number of simulations, taking draws in turn from each chain.</param>
     /// <param name="options">Options passed to the kernel density estimator for every data set.</param>
+    /// <remarks>
+    /// Data sets of equal values have no curve unless you set <see cref="KernelDensityOptions.Bandwidth"/>. The description
+    /// of the figure counts them.
+    /// </remarks>
     /// <exception cref="ArgumentException">The draws carry importance weights.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The count is not positive.</exception>
     /// <exception cref="InvalidOperationException">The check kept only summary statistics.</exception>
@@ -29,6 +32,7 @@ public static partial class BayesPlots
         var response = simulations[check.Name];
         var observed = KernelDensity.Estimate<double>(check.Observed, options);
         var curves = new Curves();
+        var constant = 0;
         var sample = new double[check.Observed.Length];
         for (var i = 0; i < count && i / simulations.Chains < simulations.Draws; i++)
         {
@@ -40,7 +44,28 @@ public static partial class BayesPlots
             }
 
             var curve = KernelDensity.Estimate<double>(sample, options);
+            if (curve.Points.IsEmpty)
+            {
+                constant++;
+                continue;
+            }
+
             curves.Add(curve.Points.Span, curve.Heights.Span);
+        }
+
+        var values = Count(sample.Length, "observed value");
+        var description = observed.Points.IsEmpty
+            ? $"The {values} of {check.Name} are equal and have no curve. "
+            : $"The thick curve estimates the density of {values} of {check.Name}. ";
+        if (curves.Count > 0)
+        {
+            description += $"There {(curves.Count == 1 ? "is" : "are")} {Count(curves.Count, "thin curve")}, " +
+                "one for each simulated data set of the same size.";
+        }
+
+        if (constant > 0)
+        {
+            description += $"{(curves.Count > 0 ? " Another " : "")}{Count(constant, "simulated data set")} had equal values and no curve.";
         }
 
         var panel = Panel.Create(
@@ -51,9 +76,7 @@ public static partial class BayesPlots
             .WithY(Axis.Linear().WithTitle("Density"));
         return Figure.Single(panel)
             .WithTitle("Observed and simulated densities")
-            .WithDescription(string.Create(CultureInfo.InvariantCulture,
-                $"The thick curve estimates the density of {sample.Length} observed values of {check.Name}. " +
-                $"The {curves.Count} thin curves each show one simulated data set of the same size."));
+            .WithDescription(description);
     }
 
     /// <summary>Plots the empirical distribution of predictive probability integral transform (PIT) values.</summary>
@@ -70,23 +93,38 @@ public static partial class BayesPlots
     }
 
     /// <summary>Plots leave-one-out PIT values for continuous responses and marks the leading observations.</summary>
-    /// <param name="values">Leave-one-out PIT values in observation order.</param>
+    /// <param name="values">Leave-one-out PIT values in observation order, with one value per unit.</param>
     /// <param name="draws">Number of predictions per observation across chains.</param>
     /// <param name="seed">Seed for the finite simulation correction.</param>
-    public static Figure Pit(IReadOnlyList<LooPitValue> values, int draws, ulong seed) =>
-        LeaveOneOut(values, values.CheckCalibration(draws, seed));
+    public static Figure Pit(IReadOnlyList<LooPitValue> values, int draws, ulong seed)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return LeaveOneOut(values, values.CheckCalibration(draws, seed));
+    }
 
     /// <summary>Plots leave-one-out PIT values and marks the leading contributors to the calibration test.</summary>
-    /// <param name="values">Leave-one-out PIT values in observation order.</param>
+    /// <param name="values">Leave-one-out PIT values in observation order, with one value per unit.</param>
     /// <param name="draws">Number of predictions per observation across chains.</param>
     /// <param name="uniforms">For counts, reuse the uniforms that randomized the PIT values.</param>
-    public static Figure Pit(IReadOnlyList<LooPitValue> values, int draws, ReadOnlySpan<double> uniforms) =>
-        LeaveOneOut(values, values.CheckCalibration(draws, uniforms));
+    public static Figure Pit(IReadOnlyList<LooPitValue> values, int draws, ReadOnlySpan<double> uniforms)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return LeaveOneOut(values, values.CheckCalibration(draws, uniforms));
+    }
 
     private static Figure LeaveOneOut(IReadOnlyList<LooPitValue> values, CalibrationReport report)
     {
         // The report uses original unit identifiers, even for a subset in a different order.
-        var byUnit = values.ToDictionary(row => row.Unit, row => row.Value);
+        var byUnit = new Dictionary<int, double>(values.Count);
+        foreach (var row in values)
+        {
+            if (!byUnit.TryAdd(row.Unit, row.Value))
+            {
+                throw new ArgumentException(FormattableString.Invariant($"Unit {row.Unit} has more than one PIT value."),
+                    nameof(values));
+            }
+        }
+
         return PitFigure(values.Select(row => row.Value).ToArray(), report,
             report.LeadingObservations.Select(item => byUnit[item.Position]).ToArray());
     }
@@ -118,12 +156,13 @@ public static partial class BayesPlots
             Mark.Points(Column.Copy(marked), Column.Copy(marked.Select(distribution.CumulativeProbability).ToArray()))
                 .WithKey("leading").WithColor(Accent).WithTitle("Leading observations"));
         var warnings = report.IsLeaveOneOut
-            ? FormattableString.Invariant($" The check flagged {report.ParetoWarnings.Count} Pareto k warnings.")
+            ? $" The check flagged {Count(report.ParetoWarnings.Count, "Pareto k warning")}."
             : "";
         return UnitSquare(panel, "PIT value", "Cumulative fraction")
             .WithTitle(report.IsLeaveOneOut ? "Leave-one-out PIT values" : "Predictive PIT values")
-            .WithDescription(string.Create(CultureInfo.InvariantCulture,
-                $"The steps show the cumulative fraction of {values.Length} PIT values against the uniform diagonal. " +
-                $"Points mark the original values of the {marked.Length} leading observations in the calibration test.{warnings}"));
+            .WithDescription(
+                $"The steps show the cumulative fraction of {Count(values.Length, "PIT value")} against the uniform diagonal. " +
+                "Points mark the original values of the observations that contribute most to the calibration test, " +
+                $"{marked.Length} in all.{warnings}");
     }
 }
