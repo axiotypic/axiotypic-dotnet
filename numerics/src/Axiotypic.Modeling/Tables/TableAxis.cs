@@ -26,6 +26,7 @@ public abstract class TableAxis
     public int LevelCount { get; }
 
     /// <summary>Copies the keys in the supplied order, with the default equality for the key type.</summary>
+    /// <exception cref="ArgumentException">The name is blank or levels are empty, missing or repeated.</exception>
     public static TableAxis Create<T>(string name, T[] levels, string? label = null) where T : notnull, IEquatable<T>
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -42,6 +43,6 @@ public abstract class TableAxis
     private sealed class Ordered<T>(string name, T[] levels, string? label) : TableAxis(name, label, levels.Length)
         where T : notnull, IEquatable<T>
     {
-        internal CategoryLookup<T> Lookup { get; } = new(levels);
+        internal CategoryLookup<T> Lookup { get; } = DesignMatrixBuilder.Lookup<T>(name, levels, null, null);
     }
 }
