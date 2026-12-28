@@ -11,7 +11,7 @@ internal sealed partial class PanelPreparation
         where T : notnull
     {
         var x = data.Kind == MarkKind.RuleX;
-        var column = Column.Copy(new[] { data.Value });
+        var column = data.Coordinate;
         ImmutableArray<RowRun> runs = [new(0, 1)];
         if (!column.IsValid(0))
         {
@@ -61,11 +61,7 @@ internal sealed partial class PanelPreparation
 
         var counts = Column.Share(ImmutableArray.CreateRange(groups, rows => rows.Count));
         ImmutableArray<RowRun> runs = valid.IsEmpty || keys.IsEmpty ? [] : [new(0, keys.Length)];
-        _y.Add(layer.Key!, counts, runs);
-        if (!runs.IsEmpty)
-        {
-            _y.IncludeBaseline(layer.Key!);
-        }
+        var heights = _y.BindHeights(layer.Key!, counts, runs);
 
         var table = new PreparedTable([new PreparedColumn<T>("category", Column.Share(keys)), new PreparedColumn<int>("count", counts)])
         {
@@ -74,7 +70,7 @@ internal sealed partial class PanelPreparation
         };
 
         return new(layer.Key!, MarkKind.Bars, layer.Title,
-            [new PreparedColumn<int>("x", Column.Share([.. Enumerable.Range(0, keys.Length)])), new PreparedColumn<int>("y", counts)],
+            [new PreparedColumn<int>("x", Column.Share([.. Enumerable.Range(0, keys.Length)])), heights],
             runs, new GroupSource(), table);
     }
 

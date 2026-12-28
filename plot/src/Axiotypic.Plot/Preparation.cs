@@ -101,12 +101,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         var runs = FindRuns(data.X, data.Y);
         var bars = data.Kind == MarkKind.Bars;
         var horizontal = _x.Bind(layer.Key!, data.X, runs, bars);
-        // Bar heights are distances from zero. A category index cannot supply a height.
-        var vertical = bars ? _y.BindNumeric(layer.Key!, data.Y, runs) : _y.Bind(layer.Key!, data.Y, runs);
-        if (bars && !runs.IsEmpty)
-        {
-            _y.IncludeBaseline(layer.Key!);
-        }
+        var vertical = bars ? _y.BindHeights(layer.Key!, data.Y, runs) : _y.Bind(layer.Key!, data.Y, runs);
 
         return new(
             layer.Key!,
@@ -122,9 +117,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
         where T : notnull
     {
         ImmutableArray<RowRun> runs = [new(0, x.Values.Length)];
-        _x.CheckFit(layer.Key!);
-        _y.CheckFit(layer.Key!);
-        _x.Add(layer.Key!, x, runs);
+        _x.AddFit(layer.Key!, x, runs);
         var fit = data.Fit;
         var y = ImmutableArray<double>.Empty;
         if (!double.IsFinite(fit.Slope) || !double.IsFinite(fit.Intercept))
@@ -142,7 +135,7 @@ internal sealed partial class PanelPreparation(string key, Panel panel, Immutabl
             y = ImmutableArray.CreateRange(x.Values, value => ((slope * reader.ToExact(value)) + intercept).ToDouble());
             if (y.All(double.IsFinite))
             {
-                _y.Add(layer.Key!, Column.Share(y), runs);
+                _y.AddFit(layer.Key!, Column.Share(y), runs);
             }
             else
             {
@@ -204,6 +197,7 @@ internal sealed partial class ScalePreparation(
 {
     private string AxisKind => _kind switch
     {
+        ScaleKind.Utc => "UTC time",
         ScaleKind.Log10 => "base-10 logarithmic",
         ScaleKind.SquareRoot => "square-root",
         _ => "linear",
@@ -244,13 +238,35 @@ internal sealed partial class ScalePreparation(
         }
     }
 
-    public void CheckFit(string layer)
+    public void AddFit<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+        where T : notnull
     {
-        if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot or ScaleKind.Utc)
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch,
                 $"A fitted line needs linear axes. Sample the fit before drawing it on a {AxisKind} axis.", layer);
+            return;
         }
+
+        Add(layer, column, runs);
+    }
+
+    public PreparedColumn BindHeights<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+        where T : notnull
+    {
+        if (_kind == ScaleKind.Utc)
+        {
+            Report(PlotDiagnosticCode.AxisTypeMismatch, "An instant cannot be a height above zero.", layer);
+            return new PreparedColumn<T>(name, column);
+        }
+
+        var heights = BindContinuous(layer, column, runs);
+        if (!runs.IsEmpty)
+        {
+            IncludeBaseline(layer);
+        }
+
+        return heights;
     }
 
     public void IncludeBaseline(string layer)
@@ -276,6 +292,12 @@ internal sealed partial class ScalePreparation(
     public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
+        if (_kind == ScaleKind.Utc)
+        {
+            AddInstants(layer, column, runs);
+            return;
+        }
+
         RequireNumeric(layer, column.Name);
         var reader = NumberReader.Find<T>();
         if (reader is null || column.Categories is not null)
@@ -369,6 +391,13 @@ internal sealed partial class ScalePreparation(
             return new(smallest, largest);
         }
 
+        if (_kind == ScaleKind.Utc)
+        {
+            var instant = (long)smallest.RoundToInteger();
+            return new(ExactNumber.FromInteger(Math.Max(0, instant - TimeSpan.TicksPerSecond)),
+                ExactNumber.FromInteger(Math.Min(DateTime.MaxValue.Ticks, instant + TimeSpan.TicksPerSecond)));
+        }
+
         // One value has no width to scale by. Put it in the middle of limits that suit its size.
         if (_kind == ScaleKind.Log10)
         {
@@ -387,7 +416,7 @@ internal sealed partial class ScalePreparation(
 
     private void ReportType(string layer, Type type, bool hasCategories)
     {
-        var limits = axis?.Domain is { } domain ? $" with {Describe(domain.ValueType)} limits" : "";
+        var limits = _kind != ScaleKind.Utc && axis?.Domain is { } domain ? $" with {Describe(domain.ValueType)} limits" : "";
         var kind = axis is null ? "is not set, so it is linear" : $"is {AxisKind}{limits}";
         var advice = hasCategories
             ? $"A category is not an amount, so a {AxisKind} axis cannot place it."

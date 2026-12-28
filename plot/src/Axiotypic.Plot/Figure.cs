@@ -188,7 +188,8 @@ public sealed class Figure
     /// An axis infers limits from the smallest and largest values drawn. A single value on a linear axis gets one step
     /// on each side. The step is 1 for zero and for integer types, and a tenth of the magnitude for other types.
     /// A logarithmic axis adds a decade on each side. A square-root axis runs from zero to four times the value,
-    /// or to one for zero. With no values a numeric axis has no inferred limits.
+    /// or to one for zero. A UTC axis adds one second on each side within the supported dates.
+    /// With no values a continuous axis has no inferred limits.
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
@@ -228,7 +229,7 @@ public sealed class Figure
         return Layout(size, style, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Prepares and draws the figure with localized numeric tick labels.</summary>
+    /// <summary>Prepares and draws the figure with localized numeric and UTC tick labels.</summary>
     /// <remarks>Reuse the layout for several outputs. To draw at several sizes, start with <see cref="Prepare"/>.</remarks>
     /// <exception cref="ArgumentNullException">The style or culture is null.</exception>
     /// <exception cref="PlotException">The figure has a problem or the labels do not fit.</exception>

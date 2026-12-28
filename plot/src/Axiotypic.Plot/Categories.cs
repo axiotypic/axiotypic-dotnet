@@ -65,14 +65,14 @@ internal sealed partial class ScalePreparation
     {
         if (!bars && axis?.Categorical != true && !(axis is null && column.Categories is not null))
         {
-            return BindNumeric(layer, column, runs);
+            return BindContinuous(layer, column, runs);
         }
 
         var (indices, _) = Categorize(layer, column, runs, bars ? CategoryUse.Bars : CategoryUse.Positions);
         return new PreparedColumn<int>(name, Column.Copy(indices));
     }
 
-    public PreparedColumn BindNumeric<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    public PreparedColumn BindContinuous<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
         where T : notnull
     {
         Add(layer, column, runs);
@@ -172,7 +172,7 @@ internal sealed partial class ScalePreparation
     {
         AddName(columnName);
         _numeric = true;
-        if (_kind is ScaleKind.Category or ScaleKind.Ordinal)
+        if (_kind is ScaleKind.Category or ScaleKind.Ordinal or ScaleKind.Utc)
         {
             Report(PlotDiagnosticCode.AxisTypeMismatch, "A numeric layer needs a numeric axis.", layer);
         }
