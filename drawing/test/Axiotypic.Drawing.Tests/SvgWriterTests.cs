@@ -55,6 +55,48 @@ public class SvgWriterTests
     }
 
     [Fact]
+    public void APrefixStartsEveryNameAndChangesNothingElse()
+    {
+        var icon = Icon();
+        var picture = Build(builder =>
+        {
+            builder.DrawPicture(icon, Affine2D.Identity);
+            builder.DrawPicture(icon, Affine2D.Translation(40, 0), new(0, 0, 10, 20));
+        });
+
+        var text = Encoding.UTF8.GetString(Write(picture, new() { IdPrefix = "Fig_2-" }));
+        var root = Parse(Encoding.UTF8.GetBytes(text));
+
+        Assert.Equal(
+            ["Fig_2-symbol1", "Fig_2-clip1", "Fig_2-picture1"],
+            root.Descendants().Select(element => Attribute(element, "id")).OfType<string>());
+        Assert.Equal(
+            ["#Fig_2-symbol1", "#Fig_2-symbol1", "#Fig_2-picture1", "#Fig_2-picture1"],
+            root.Descendants(Svg("use")).Select(Reference));
+        Assert.Equal("url(#Fig_2-clip1)", Only(root, "clip-path"));
+        Assert.Equal(Encoding.UTF8.GetString(Write(picture)), text.Replace("Fig_2-", "", StringComparison.Ordinal));
+        Assert.Equal(Write(picture), Write(picture, new() { IdPrefix = "" }));
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("2a")]
+    [InlineData("-a")]
+    [InlineData("_a")]
+    [InlineData("a b")]
+    [InlineData("a)")]
+    [InlineData("a#")]
+    [InlineData("a%41")]
+    [InlineData("a\"")]
+    [InlineData("a\n")]
+    [InlineData("é")]
+    [InlineData("aé")]
+    public void APrefixThatAReferenceWouldHaveToEscapeIsRejected(string prefix)
+    {
+        _ = Assert.Throws<ArgumentException>("value", () => new SvgOptions { IdPrefix = prefix });
+    }
+
+    [Fact]
     public void TheFileDoesNotDependOnTheRunOrTheCulture()
     {
         var picture = RandomPicture(new(20261224), []);
@@ -405,8 +447,7 @@ public class SvgWriterTests
 
         static string Describe(XElement element)
         {
-            var name = XName.Get("href", "http://www.w3.org/1999/xlink");
-            return $"use {element.Attribute(name)!.Value} {Attribute(element, "clip-path")}";
+            return $"use {Reference(element)} {Attribute(element, "clip-path")}";
         }
     }
 
@@ -1078,6 +1119,11 @@ public class SvgWriterTests
     private static XName Svg(string name)
     {
         return XName.Get(name, "http://www.w3.org/2000/svg");
+    }
+
+    private static string Reference(XElement element)
+    {
+        return element.Attribute(XName.Get("href", "http://www.w3.org/1999/xlink"))!.Value;
     }
 
     private static string? Attribute(XElement element, string name)

@@ -4,9 +4,14 @@
     <RootNamespace>Axiotypic.Causal.Plot</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/Axiotypic.Causal.Bayesian/Axiotypic.Causal.Bayesian.csproj" />
     <ProjectReference Include="../../src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Causal.Regression/Axiotypic.Causal.Regression.csproj" />
     <ProjectReference Include="../../../commandline/src/Axiotypic.Processes/Axiotypic.Processes.csproj" />
     <ProjectReference Include="../../../typography/src/Axiotypic.Typography.Fonts.DejaVuSans/Axiotypic.Typography.Fonts.DejaVuSans.csproj" />
     <Content Include="Diagram.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Effects.fsx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj"
+          Link="Axiotypic.Causal.Plot.csproj" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

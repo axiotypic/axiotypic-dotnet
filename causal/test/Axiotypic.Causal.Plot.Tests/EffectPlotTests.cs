@@ -1,0 +1,143 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using System.Globalization;
+using System.Text;
+using System.Xml.Linq;
+using Axiotypic.Drawing;
+using Axiotypic.Numerics;
+using Axiotypic.Plot;
+using Axiotypic.Typography;
+using Axiotypic.Typography.Fonts;
+
+namespace Axiotypic.Causal.Plot;
+
+public sealed class EffectPlotTests
+{
+    private const string Control = "tutoring = 0";
+    private const string Treated = "tutoring = 1";
+    private const string Target = "All 200 training rows, equally weighted";
+    private static readonly SizeD Size = new(840, 400);
+    private static readonly TextStyle Style = new(DejaVuSans.Regular, 14);
+
+    [Fact]
+    public void EachEstimateKeepsItsPointsBoundsAndIntervalKind()
+    {
+        var first = Estimate(0.45, 0.60, 0.15, EffectInterval.Confidence, 0.0059, 0.2941);
+        var second = Estimate(0.47, 0.59, 0.12, EffectInterval.Credible, -0.02, 0.26);
+        var expected = first.Concat(second).ToArray();
+        var plot = CausalPlot.Effects(first, second);
+        Array.Clear(first);
+        Array.Clear(second);
+
+        Assert.Equal(expected, plot.Rows);
+        var prepared = plot.Figure.Prepare();
+        var methods = Column.Copy(["Frequentist", "Bayesian"]);
+        Assert.Equal(Mark.Points(methods, Column.Copy([0.45, 0.47])).WithKey("control").WithTitle(Control),
+            plot.Figure.Panels[0].Layers[0]);
+        Assert.Equal(Mark.Points(methods, Column.Copy([0.60, 0.59])).WithKey("treated").WithTitle(Treated),
+            plot.Figure.Panels[0].Layers[1]);
+        var kinds = new Series<string>(["Confidence interval", "Credible interval"])
+            .WithCategories(CategorySet.CreateOrdered("Confidence interval", "Credible interval"));
+        Assert.Equal(Mark.Points(Column.FromSeries(kinds), Column.Copy([0.15, 0.12]))
+            .WithKey("difference").WithColor(new Rgba32(25, 46, 65, 255)), plot.Figure.Panels[1].Layers[^1]);
+        var intervals = prepared.GetTable("intervals");
+        Assert.Equal(["Confidence interval", "Credible interval"], intervals.Values<string>("position"));
+        Assert.Equal([0.0059, -0.02], intervals.Values<double>("lower"));
+        Assert.Equal([0.2941, 0.26], intervals.Values<double>("upper"));
+        Assert.Contains("vertical error bars", prepared.Summary, StringComparison.Ordinal);
+        Assert.Contains(plot.Figure.Panels[1].Layers, layer => layer.Key == "zero");
+
+        var layout = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        Assert.Equal(2, layout.Panels.Length);
+        Assert.Empty(layout.Diagnostics);
+        using var stream = new MemoryStream();
+        layout.WriteSvg(stream);
+        var svg = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()));
+        Assert.Equal(Target, svg.Root!.Element(svg.Root.Name.Namespace + "title")!.Value);
+        var description = svg.Root.Element(svg.Root.Name.Namespace + "desc")!.Value;
+        Assert.StartsWith(plot.Summary, description, StringComparison.Ordinal);
+        // The SVG writer appends each distinct label drawn on the page to the description.
+        var labels = description.Split('\n').Skip(1);
+        Assert.Contains(Control, labels);
+        Assert.Contains(Treated, labels);
+        Assert.Contains($"{Treated} minus {Control}", labels);
+        Assert.Contains("Confidence interval", labels);
+        Assert.Contains("Credible interval", labels);
+        Assert.Contains(Target, labels);
+        Assert.Contains($"{Treated} minus {Control}", plot.Summary, StringComparison.Ordinal);
+        Assert.Contains("confidence interval", plot.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("credible interval", plot.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("probability", plot.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("zero", plot.Summary, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(Target, plot.Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APointEstimateHasNoInventedIntervalAndKeepsZeroInView()
+    {
+        var rows = Estimate(0.55, 0.15, -0.40);
+        var plot = CausalPlot.Effects(rows);
+        var prepared = plot.Figure.Prepare();
+        Assert.False(prepared.TryGetTable("intervals", out _));
+        Assert.DoesNotContain("interval", plot.Summary, StringComparison.OrdinalIgnoreCase);
+        var panel = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken).Panels[1];
+        Assert.True(panel.Y!.ToPosition(0d) > panel.PlotArea.Y);
+        Assert.True(panel.Y.ToPosition(-0.40) < panel.PlotArea.Bottom);
+    }
+
+    [Fact]
+    public void TwoZeroDifferencesHaveSeparatePositionsAndAVisibleReference()
+    {
+        var plot = CausalPlot.Effects(Estimate(0.4, 0.4, 0), Estimate(0.6, 0.6, 0));
+        var prepared = plot.Figure.Prepare();
+        Assert.Contains("Estimate 1, Estimate 2", prepared.Summary, StringComparison.Ordinal);
+        Assert.Contains("Point estimate 1, Point estimate 2", prepared.Summary, StringComparison.Ordinal);
+        var layout = prepared.Layout(Size, Style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var panel = layout.Panels[1];
+        double zero = panel.Y!.ToPosition(0d);
+        Assert.True(panel.PlotArea.Y < zero && zero < panel.PlotArea.Bottom);
+    }
+
+    [Fact]
+    public void APointEstimateBeforeAnIntervalKeepsItsPlaceInBothPanels()
+    {
+        var point = Estimate(0.4, 0.6, 0.2);
+        var confidence = Estimate(0.45, 0.6, 0.15, EffectInterval.Confidence, 0.01, 0.29);
+        var plot = CausalPlot.Effects(point, confidence);
+        var prepared = plot.Figure.Prepare();
+        Assert.Contains("Estimate, Frequentist", prepared.Summary, StringComparison.Ordinal);
+        Assert.Contains("Point estimate, Confidence interval", prepared.Summary, StringComparison.Ordinal);
+        Assert.Equal(["Confidence interval"], prepared.GetTable("intervals").Values<string>("position"));
+    }
+
+    [Fact]
+    public void AReversedContrastOrDifferentTargetCannotShareAnAxis()
+    {
+        var rows = Estimate(0.4, 0.6, 0.2);
+        var other = Estimate(0.4, 0.6, 0.2);
+        other[2] = new(EffectMeasure.ProbabilityDifference, -0.2, Control, Treated, Target);
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects(rows, other));
+        other[2] = new(EffectMeasure.ProbabilityDifference, 0.2, Treated, Control, "Selected rows");
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects(rows, other));
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects(rows, Estimate(0.5, 0.6, 0.1, target: "Other students")));
+    }
+
+    [Fact]
+    public void AFailedOrIncompleteEstimateCannotAppearAsZero()
+    {
+        var rows = Estimate(0.4, 0.6, 0.2);
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects());
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects(rows, []));
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects([rows[0], rows[0], rows[2]]));
+        Assert.Throws<ArgumentException>(() => CausalPlot.Effects([rows[0], rows[1], null!]));
+    }
+
+    private static EffectRow[] Estimate(double control, double treated, double difference,
+        EffectInterval interval = EffectInterval.None, double? lower = null, double? upper = null, string target = Target) =>
+        [
+            new(EffectMeasure.ControlProbability, control, Treated, Control, target),
+            new(EffectMeasure.TreatedProbability, treated, Treated, Control, target),
+            new(EffectMeasure.ProbabilityDifference, difference, Treated, Control, target, interval, lower, upper)
+        ];
+}
