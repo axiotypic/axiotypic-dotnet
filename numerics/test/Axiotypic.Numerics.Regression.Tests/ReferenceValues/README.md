@@ -276,6 +276,7 @@ Bates is an author of both `lme4` and MixedModels.jl.
 | Crossed readers | 96 scores by five readers across the schools | Two kinds of group, three coefficients, and a joint test of two of their combinations |
 | Mass calibration | [NIST](#gaussian-mixed-models) | Real data with groups of unequal size. The one standard error rises by 1% |
 | Resistivity | [NIST](#gaussian-mixed-models) | Balanced data, for which the method must leave the standard errors as they were |
+| Singular fits | Four sets of scores with a group variance of zero or a correlation of 1 | The Kenward-Roger tests must still work. Only R has these |
 
 Set up R and Julia as described above. Then run these commands from this directory:
 
@@ -292,6 +293,9 @@ it writes. The .NET tests repeat that comparison before they compare the library
   of the likelihood or from the curvature at the data. The library and the R packages use the first for Kenward-Roger
   and the second for Satterthwaite. The Julia package uses the second for both unless told otherwise, so the script
   passes `ExpectedFIM()` for Kenward-Roger. On these models that choice moves some degrees of freedom by up to 10%.
+- **Singular fits.** `mixed_models.R` holds a variance at its limit of zero, checks that the likelihood falls when it
+  rises, and finds the maximum for the others. These four cases compare R with the library only, in
+  [SingularMixedModelTests](../SingularMixedModelTests.cs).
 - **Joint tests.** The package's own `small_sample_ftest` divides by the unadjusted covariance, as its documentation
   says. `pbkrtest` and the library divide by the adjusted one, as Kenward and Roger (1997) do. The two statistics differ
   by up to 3.3% here. The script therefore calculates the statistic itself, from the adjusted covariance, degrees of

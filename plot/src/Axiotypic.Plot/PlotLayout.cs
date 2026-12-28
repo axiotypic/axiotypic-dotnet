@@ -52,11 +52,34 @@ public sealed class PlotLayout : IContentSource
     /// <exception cref="ArgumentNullException">The stream is null.</exception>
     public void WriteSvg(Stream stream)
     {
+        WriteSvg(stream, "");
+    }
+
+    /// <summary>Writes the drawing as SVG that can share an HTML page with other inline SVG. Leaves the stream open.</summary>
+    /// <remarks>
+    /// Give each figure in the page a different prefix. The rest of the file is the same as from
+    /// <see cref="WriteSvg(Stream)"/>.
+    /// </remarks>
+    /// <param name="stream">Where to write the SVG, in UTF-8.</param>
+    /// <param name="idPrefix">
+    /// The text that starts each identifier in the file, such as <c>dose-</c>. An empty prefix counts as none. See
+    /// <see cref="SvgOptions.IdPrefix"/>.
+    /// </param>
+    /// <exception cref="ArgumentNullException">The stream or prefix is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The prefix does not start with an ASCII letter, or holds anything other than ASCII letters, digits, hyphens and
+    /// underscores.
+    /// </exception>
+    public void WriteSvg(Stream stream, string idPrefix)
+    {
         ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(idPrefix);
+        SvgText.CheckIdPrefix(idPrefix, nameof(idPrefix));
         SvgWriter.Write(Picture, stream, new()
         {
             Title = string.IsNullOrWhiteSpace(_title) ? "Plot" : SvgText.ToXml(_title),
             Description = SvgText.ToXml(_description),
+            IdPrefix = idPrefix,
         });
     }
 

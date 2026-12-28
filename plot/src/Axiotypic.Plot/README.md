@@ -477,7 +477,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 ## Put a figure in a page
 
 Add [Axiotypic.Content][content] to write a figure, a panel or a layout with text and tables around it. Each writer takes
-the same calls. HTML holds the image itself. Markdown links to an SVG file in the directory of `Images`.
+the same calls. HTML holds each figure in an `img` element of its own, so it needs no `idPrefix`. Markdown links to an SVG
+file in the directory of `Images`.
 
 ```csharp
 using Axiotypic.Content;
@@ -522,6 +523,44 @@ let writeReport () =
 
 `figure.ToString()` gives the title and the description as text. It never throws for a figure with problems, but lists the
 first ten. It prepares the figure each time, which reads every value.
+
+## Put several figures in one HTML page
+
+Every SVG uses names such as `symbol1` for the shapes that it repeats, and each letter of a label is one of them. If you
+put two figures inline in one page, a browser looks up each name in the whole page. The second figure then shows letters
+from the first. Give each figure a different `idPrefix` to prevent this.
+
+```csharp
+using Axiotypic.Plot;
+
+var dose = Figure.Single(Plots.Points([0, 1, 10], [10.0, -7.0, 22.0])).WithTitle("Dose");
+var weight = Figure.Single(Plots.Line([1, 2, 3], [61.0, 64.0, 70.0])).WithTitle("Weight");
+
+using var page = File.Create("report.html");
+page.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"u8);
+dose.WriteSvg(page, idPrefix: "dose-");
+weight.Layout().WriteSvg(page, idPrefix: "weight-");
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let dose = Plots.points [| 0; 1; 10 |] [| 10.; -7.; 22. |] |> Figure.single |> Figure.withTitle "Dose"
+let weight = Plots.line [| 1; 2; 3 |] [| 61.; 64.; 70. |] |> Figure.single |> Figure.withTitle "Weight"
+
+let writeReport () =
+    use page = System.IO.File.Create "report.html"
+    page.Write("<!DOCTYPE html><meta charset=utf-8><title>Report</title>"B)
+    dose.WriteSvg(page, idPrefix = "dose-")
+    weight.Layout().WriteSvg(page, idPrefix = "weight-")
+
+writeReport ()
+```
+
+Start a prefix with an ASCII letter, and use only ASCII letters, digits, hyphens and underscores. Files in separate `img`
+elements need no prefix. Such an element hides the title and description in the file, so describe the figure in its
+`alt` attribute.
 
 ## Export a PNG
 

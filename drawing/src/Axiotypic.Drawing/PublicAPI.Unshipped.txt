@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Drawing.SvgOptions.IdPrefix.get -> string?
+Axiotypic.Drawing.SvgOptions.IdPrefix.init -> void

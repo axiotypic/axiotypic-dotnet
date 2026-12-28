@@ -23,6 +23,7 @@ Axiotypic.Plot.Figure.WithSharedLegend(bool shared = true) -> Axiotypic.Plot.Fig
 Axiotypic.Plot.Figure.WithSharedX(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WithSharedY(Axiotypic.Plot.AxisSharing sharing = Axiotypic.Plot.AxisSharing.Grid) -> Axiotypic.Plot.Figure!
 Axiotypic.Plot.Figure.WriteSvg(System.IO.Stream! stream) -> void
+Axiotypic.Plot.Figure.WriteSvg(System.IO.Stream! stream, string! idPrefix) -> void
 Axiotypic.Plot.Layer.WithColor(Axiotypic.Drawing.Rgba32 color) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithLineWidth(double width) -> Axiotypic.Plot.Layer!
 Axiotypic.Plot.Layer.WithOpacity(double opacity) -> Axiotypic.Plot.Layer!
@@ -30,6 +31,7 @@ Axiotypic.Plot.Panel.ToContent(Axiotypic.Content.ContentOptions! options) -> Axi
 Axiotypic.Plot.PanelLayout.Bounds.get -> Axiotypic.Drawing.RectD
 Axiotypic.Plot.PlotLayout.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream) -> void
+Axiotypic.Plot.PlotLayout.WriteSvg(System.IO.Stream! stream, string! idPrefix) -> void
 Axiotypic.Plot.PlotScale.FromPositionUtc(double position) -> System.DateTimeOffset
 Axiotypic.Plot.PlotScale.ToPosition(System.DateTime value) -> double
 Axiotypic.Plot.PlotScale.ToPosition(System.DateTimeOffset value) -> double

@@ -118,6 +118,7 @@ observations.Add age
 observations.Add group
 observations.Add successes
 observations.Add trials
+Console.Write observations
 let groupColumn = Col.Named<string>("group")
 let ageColumn = Col.Named<float>("age")
 let inputs = FrameSchema.Create(groupColumn, ageColumn)

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(LibraryTargetFrameworks)</TargetFramework>
-    <Description>Layered diagrams of causal graphs with text summaries.</Description>
+    <Description>Diagrams of causal graphs and plots of standardized probability differences.</Description>
     <IsPackable>false</IsPackable>
     <TrackPublicApi>true</TrackPublicApi>
     <RequireDocumentation>true</RequireDocumentation>

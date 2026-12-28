@@ -398,8 +398,9 @@ This schema has a population line in `x`. The intercept and slope vary by school
 ## The fields of a regression fit
 
 Regression owns `axiotypic.regression-fit`. Version 1 holds the fixed-effect fits: Gaussian, logistic and Poisson.
-Version 2 adds [mixed-effects fits](#a-mixed-effects-fit) and does not change the fields of the others. The library
-writes version 2 and reads both.
+Version 2 adds [mixed-effects fits](#a-mixed-effects-fit) and does not change the fields of the others. Version 3 lets a
+singular mixed fit have a Kenward-Roger adjustment, and changes nothing else. The library writes version 3 and reads all
+three.
 
 Only a successful fit has a file, so there is no field for its outcome. The fields of a fixed-effect fit are:
 
@@ -508,6 +509,11 @@ covariance of the responses, X the population design and E the derivative of V f
 
 A fit can have no such tests. The field then has only `unavailable`, with the reason: `singular`, `notInterior`,
 `indefinite`, `outOfRange`, `unidentified` or `lostDigits`. A loaded fit gives the same error as the original.
+
+A singular fit always has the reason `singular` for `satterthwaite`. In version 2 it has the same reason for
+`kenwardRoger`. In version 3 it has the adjustment there, or one of the last two reasons. It keeps the reason `singular`
+only if it came from a file of version 2, because the adjustment needs the training rows. No other fit can have that
+reason.
 
 **Training data.** A Gaussian mixed fit says `derived`, and the others say `none`. The matrices for the tests are sums
 over all rows, and none has a value for each row or each group. They add 8 ((s + 1) p² + s + 1 + (s + 1)²) bytes for

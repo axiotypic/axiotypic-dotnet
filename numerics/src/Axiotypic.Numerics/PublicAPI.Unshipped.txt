@@ -495,6 +495,8 @@ Axiotypic.Numerics.ColumnRef<T>.Map(System.Func<T, T>! transform) -> Axiotypic.N
 Axiotypic.Numerics.ColumnRef<T>.Map<TResult>(string! name, System.Func<T, TResult>! transform) -> Axiotypic.Numerics.ColumnExpression!
 Axiotypic.Numerics.ColumnRef<T>.Matches(System.Func<T, bool>! predicate) -> Axiotypic.Numerics.RowPredicate!
 Axiotypic.Numerics.ColumnRef<T>.MatchesNullable(System.Func<T, bool?>! predicate, Axiotypic.Numerics.UnknownRowPolicy unknown = Axiotypic.Numerics.UnknownRowPolicy.Reject) -> Axiotypic.Numerics.RowPredicate!
+Axiotypic.Numerics.DataFrame.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.DescriptiveStatistics<T>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(int count, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> double[]!
 Axiotypic.Numerics.Distributions.ContinuousDistribution.Sample(System.Numerics.Tensors.TensorSpan<double> destination, Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> void
@@ -682,6 +684,8 @@ Axiotypic.Numerics.Missing.Propagate = 0 -> Axiotypic.Numerics.Missing
 Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.MissingPlacement.First = 0 -> Axiotypic.Numerics.MissingPlacement
 Axiotypic.Numerics.MissingPlacement.Last = 1 -> Axiotypic.Numerics.MissingPlacement
+Axiotypic.Numerics.ReadOnlyDataFrame.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Numerics.ReadOnlySeries.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.RandomNumbers.IRandomSource
 Axiotypic.Numerics.RandomNumbers.IRandomSource.NextUInt32() -> uint
 Axiotypic.Numerics.RandomNumbers.IRandomSource.NextUInt64() -> ulong
@@ -747,6 +751,7 @@ Axiotypic.Numerics.RowSelection.Count.get -> int
 Axiotypic.Numerics.RowSelection.Indices.get -> System.Collections.Generic.IReadOnlyList<int>!
 Axiotypic.Numerics.RowSelection.InputLength.get -> int
 Axiotypic.Numerics.RowSelection.Then(Axiotypic.Numerics.RowSelection! next) -> Axiotypic.Numerics.RowSelection!
+Axiotypic.Numerics.Series.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.RowSort
 Axiotypic.Numerics.SeriesDataType.NaDecimal = 39 -> Axiotypic.Numerics.SeriesDataType
 Axiotypic.Numerics.SeriesValue.ToNaDecimal() -> Axiotypic.NaValue<decimal>
@@ -818,6 +823,11 @@ Axiotypic.Numerics.UnknownRowPolicy.Keep = 1 -> Axiotypic.Numerics.UnknownRowPol
 Axiotypic.Numerics.UnknownRowPolicy.Reject = 0 -> Axiotypic.Numerics.UnknownRowPolicy
 const Axiotypic.Numerics.RandomNumbers.PhiloxStreams.Scheme = "philox4x64-10-v1" -> string!
 const Axiotypic.Numerics.SeriesDataTypeLabel.NaDecimal = "na_decimal" -> string!
+override Axiotypic.Numerics.DataFrame.ToString() -> string!
+override Axiotypic.Numerics.DescriptiveStatistics<T>.ToString() -> string!
+override Axiotypic.Numerics.ReadOnlyDataFrame.ToString() -> string!
+override Axiotypic.Numerics.ReadOnlySeries.ToString() -> string!
+override Axiotypic.Numerics.Series.ToString() -> string!
 override Axiotypic.Numerics.Distributions.BinomialDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 override Axiotypic.Numerics.Distributions.PoissonDistribution.Sample(Axiotypic.Numerics.RandomNumbers.IRandomSource! rng) -> int
 override Axiotypic.Numerics.FrameIssue.ToString() -> string!
