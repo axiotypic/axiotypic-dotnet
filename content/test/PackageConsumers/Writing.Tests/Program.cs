@@ -59,7 +59,7 @@ catch (ArgumentException)
 
 Console.Write(output);
 
-// A browser has no terminal. Elsewhere the output here is a pipe, so asking the console gives plain text.
+// A browser has no terminal.
 if (!OperatingSystem.IsBrowser())
 {
     using var terminal = new StringWriter { NewLine = "\n" };
@@ -74,8 +74,12 @@ if (!OperatingSystem.IsBrowser())
         throw new InvalidOperationException($"The text for a terminal is different:\n{terminal}");
     }
 
-    using var console = new ConsoleContentWriter(Console.Out);
-    console.WriteLine($"Width {console.Terminal.Width}, escape sequences {console.Terminal.UsesEscapes}");
+    // The checks compare what the program prints in and out of the browser, so this prints nothing.
+    var settings = TerminalSettings.For(Console.Out);
+    if (Console.IsOutputRedirected && (settings.Width is not null || settings.UsesEscapes))
+    {
+        throw new InvalidOperationException($"The redirected output has the settings of a terminal: {settings}");
+    }
 }
 
 #if CHECK_BLOCK_NUMBER
