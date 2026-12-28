@@ -4,9 +4,9 @@
 namespace Axiotypic.Numerics;
 
 /// <summary>
-/// The regularized incomplete gamma function, and the parts of it that the beta function shares. It is written for a
-/// chi-squared distribution, so it takes twice the shape and twice the argument. Halving the smallest numbers would
-/// round them.
+/// The regularized incomplete gamma function, the log gamma and digamma functions, and the parts that the beta function
+/// shares. A method for the incomplete function takes twice the shape, as degrees of freedom, and twice the argument,
+/// because halving the smallest numbers would round them. The other methods take the argument itself.
 /// </summary>
 internal static class GammaFunctions
 {
