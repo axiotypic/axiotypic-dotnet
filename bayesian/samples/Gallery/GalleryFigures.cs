@@ -6,7 +6,6 @@ using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Plot;
 using Axiotypic.Drawing;
 using Axiotypic.Plot;
-using Axiotypic.Plot.Svg;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
 
@@ -49,8 +48,9 @@ internal static class GalleryFigures
         void Save(string name, Figure figure, int height = 540)
         {
             using var stream = File.Create(Path.Combine(directory, name + ".svg"));
-            PlotSvg.Write(figure, stream, new SizeD(864, height), new TextStyle(DejaVuSans.Regular, 14),
+            var layout = figure.Layout(new SizeD(864, height), new TextStyle(DejaVuSans.Regular, 14),
                 CultureInfo.InvariantCulture);
+            layout.WriteSvg(stream);
         }
     }
 
