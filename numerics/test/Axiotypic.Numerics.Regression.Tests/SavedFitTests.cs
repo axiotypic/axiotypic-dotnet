@@ -361,6 +361,7 @@ public sealed class SavedFitTests
     [InlineData("InvalidValue", "\"offset\":\"logExposure\"", "\"offset\":null")]
     [InlineData("UnknownType", "\"offset\":\"logExposure\"", "\"offset\":\"rate\"")]
     [InlineData("UnknownType", "\"family\":\"poisson\"", "\"family\":\"gamma\"")]
+    [InlineData("UnknownType", "\"family\":\"poisson\"", "\"family\":\"multinomial\"")]
     [InlineData("UnknownType", "\"family\":\"poisson\"", "\"family\":\"Poisson\"")]
     [InlineData("UnknownType", "\"link\":\"log\"", "\"link\":\"probit\"")]
     [InlineData("InvalidValue", "\"link\":\"log\"", "\"link\":\"logit\"")]
