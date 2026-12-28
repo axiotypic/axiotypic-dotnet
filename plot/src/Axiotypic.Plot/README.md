@@ -893,6 +893,33 @@ hide caps beyond the limits. Equal endpoints draw a single cap or, without caps,
 The table keeps the original types in `position`, `lower` and `upper`. Each complete interval has one row in
 source order, even when outside the plot. `SourceRows` holds its original index and `OmittedRows` lists missing rows.
 
+## Fill an area to a baseline
+
+Use `Plots.Area` to show how a series moves above and below a target. Here the line from 8 to 12
+crosses the target of 10 halfway between the first two observations. The fill meets the target there.
+
+```csharp
+using Axiotypic.Plot;
+
+var panel = Plots.Area([0, 1, 2, 3], [8, 12, 13, 9], 10);
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open Axiotypic.Plot.FSharp
+
+let panel = Plots.area 10 [| 0; 1; 2; 3 |] [| 8; 12; 13; 9 |]
+let figure = Figure.single panel
+```
+
+For a layer, use `Mark.Area` or `Mark.area`. Each call also accepts columns. In F# use `Plots.areaColumns`
+or `Mark.areaColumns`. Supply a finite baseline in the same numeric type as the heights. On a logarithmic
+axis the baseline must be positive. It contributes to the y limits when at least one pair is complete.
+
+Complete x positions must increase in numeric or UTC order, even across gaps. A missing x or y breaks
+the fill. An isolated observation has no area. The prepared table keeps `x`, `y` and `baseline` for each
+complete pair, along with the original row indices and the indices of omitted pairs.
+
 ## Fill a band
 
 Use `Mark.Band` to fill the space between two curves. Supply the lower and upper values at each numeric or UTC x position.

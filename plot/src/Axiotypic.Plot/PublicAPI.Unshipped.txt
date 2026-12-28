@@ -65,6 +65,8 @@ static Axiotypic.Plot.BandInterval.operator !=(Axiotypic.Plot.BandInterval? left
 static Axiotypic.Plot.BandInterval.operator ==(Axiotypic.Plot.BandInterval? left, Axiotypic.Plot.BandInterval? right) -> bool
 static Axiotypic.Plot.Figure.DefaultTextStyle(double size = 12) -> Axiotypic.Typography.TextStyle!
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
+static Axiotypic.Plot.Mark.Area<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, TY baseline) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.Area<TX, TY>(TX[]! x, TY[]! y, TY baseline) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, Axiotypic.Plot.BandInterval! interval) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!
@@ -85,6 +87,8 @@ static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Residuals(Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult! fit) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Residuals(System.ReadOnlySpan<double> fitted, System.ReadOnlySpan<double> residuals) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.Area<TX, TY>(Axiotypic.Plot.Column<TX>! x, Axiotypic.Plot.Column<TY>! y, TY baseline) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.Area<TX, TY>(TX[]! x, TY[]! y, TY baseline) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Panel!

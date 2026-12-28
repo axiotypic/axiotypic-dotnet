@@ -156,6 +156,9 @@ let ranges () =
     |> Figure.single
     |> Figure.withTitle "Estimates by stage"
 
+let area () =
+    Plots.area 10 [| 0; 1; 2; 3 |] [| 8; 12; 13; 9 |] |> Figure.single |> Figure.withTitle "Values around the target"
+
 let uncertainty () =
     let x = [| 0; 1; 2; 3 |]
     let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)

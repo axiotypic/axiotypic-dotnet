@@ -103,10 +103,15 @@ public sealed class PreparedFigure
                     $"{name} (observed minus fitted), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
+            if (layer.Source is AreaSource area)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (area to baseline {Coordinate(area.Baseline)}), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
             {
-                var column = layer.Channels[0];
-                var position = column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+                var position = Coordinate(layer.Channels[0]);
                 return layer.Kind == MarkKind.RuleY
                     ? $"{name} (horizontal rule at y = {position})."
                     : $"{name} (vertical rule at x = {position}).";
@@ -171,6 +176,9 @@ public sealed class PreparedFigure
         var empty = panel.Layers.All(layer => layer.Runs.IsEmpty);
         return $"{(empty ? "No usable rows. " : "")}{Describe(panel.X, "X")} {Describe(panel.Y, "Y")} {string.Join(" ", layers)}".TrimEnd();
 
+        static string Coordinate(PreparedColumn column) =>
+            column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+
         static string Describe(PreparedScale scale, string name)
         {
             var label = string.IsNullOrWhiteSpace(scale.Title) ? name : scale.Title;
@@ -201,7 +209,7 @@ public sealed class PreparedFigure
     internal ImmutableArray<PreparedPanel> Panels { get; }
 
     /// <summary>Returns the table of the layer that has a key.</summary>
-    /// <param name="key">The key of a layer that draws a statistic, range or band.</param>
+    /// <param name="key">The key of a layer that provides a table.</param>
     /// <exception cref="ArgumentNullException"><paramref name="key"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No layer has the key, several panels use the key or the layer has no table.
