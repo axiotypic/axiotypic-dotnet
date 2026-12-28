@@ -175,10 +175,10 @@ CountTable CountTable.Create(TableAxis[] axes, long[] counts, CellMask? support 
 CountTable CountTable.Project(params TableAxis[] kept)
 SamplingPlan SamplingPlan.FixedBy(params TableAxis[] axes)
 LogLinearSpec LogLinearSpec.Create(CountTable table, GeneratorSet terms,
-    SamplingPlan sampling, Offset? offset = null)
-LogLinearSpec LogLinearSpec.Reduce(Term term)
+    SamplingPlan sampling, Offset? offset = null, int maxTerms = 4096, int maxColumns = 1024)
+LogLinearSpec LogLinearSpec.Reduce(Generator term)
 // Returns column recipes and cell mappings. Numerical rank belongs to the fitter.
-TableDesign LogLinearSpec.Compile(CodingOptions coding)
+TableDesign LogLinearSpec.Compile(CodingOptions? coding = null)
 
 // In Categorical. Margins and observations have distinct result contracts.
 TableFitResult LogLinear.Fit(LogLinearSpec spec, LogLinearOptions options, CancellationToken cancellationToken)
