@@ -73,7 +73,8 @@ public sealed class BetaBinomial : SuccessDistribution
         return new Expr(Operation.BetaBinomial, rows, alpha, beta, data: data);
     }
 
-    internal override bool Accepts(ReadOnlySpan<double> inputs) => inputs[0] > 0 && inputs[1] > 0;
+    internal override bool Accepts(ReadOnlySpan<double> inputs) =>
+        inputs[0] > 0 && inputs[1] > 0 && double.IsFinite(inputs[0] + inputs[1]);
 
     internal override int Draw(ReadOnlySpan<double> inputs, int trials, IRandomSource rng) =>
         Draw(inputs[0], inputs[1], trials, rng);
