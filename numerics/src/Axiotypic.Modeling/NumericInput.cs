@@ -2,24 +2,27 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Modeling;
 
 internal static class NumericInput
 {
-    internal static double[] Copy<T>(string name, IReadOnlySeries<T> series) where T : struct, INumberBase<T>
+    internal static double[] Copy<T>(string name, IReadOnlySeries<T> series,
+        [CallerArgumentExpression(nameof(series))] string? parameter = null) where T : struct, INumberBase<T>
     {
-        ArgumentNullException.ThrowIfNull(series);
+        ArgumentNullException.ThrowIfNull(series, parameter);
         if (series.IsCategorical)
         {
-            throw new ArgumentException($"Supply explicit numeric scores for categorical input '{name}'.", nameof(series));
+            throw new ArgumentException($"Supply explicit numeric scores for categorical input '{name}'.", parameter);
         }
 
-        return Copy(name, series.AsReadOnlySpan());
+        return Copy(name, series.AsReadOnlySpan(), parameter);
     }
 
-    internal static double[] Copy<T>(string name, ReadOnlySpan<T> values) where T : struct, INumberBase<T>
+    internal static double[] Copy<T>(string name, ReadOnlySpan<T> values,
+        [CallerArgumentExpression(nameof(values))] string? parameter = null) where T : struct, INumberBase<T>
     {
         var result = new double[values.Length];
         for (var i = 0; i < values.Length; i++)
@@ -33,7 +36,7 @@ internal static class NumericInput
             result[i] = double.CreateChecked(values[i]);
             if (!double.IsFinite(result[i]))
             {
-                throw new ArgumentException($"Non-finite '{name}' at row {i}.", nameof(values));
+                throw new ArgumentException($"Non-finite '{name}' at row {i}.", parameter);
             }
         }
 

@@ -1,8 +1,10 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Text.Json.Nodes;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Serialization;
 using static Axiotypic.Learning.SavedFiles;
 
@@ -195,6 +197,40 @@ public sealed class SavedTextPipelineTests
             () => Load<ISparseRegressionModel>(Raw(manifest.ToJsonString(), [.. arrays.Values])));
         Assert.DoesNotContain("Smith", error.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("words[0]", error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1UL)]
+    [InlineData(2UL)]
+    public void ChangedNumbersGiveNoOtherException(ulong seed)
+    {
+        // Change random bytes of the manifest or of the arrays, then add a correct checksum.
+        var random = new Philox(seed);
+        byte[][] files = [Save(Pipeline(null)), Save(Pipeline(new FittedSparseScaler([2, 0.5])))];
+        var loads = 0;
+        for (var round = 0; round < 3000; round++)
+        {
+            var bytes = files[round % 2].ToArray();
+            var arrays = bytes.Length - 32 - (2 * (1 + (round % 2)) * sizeof(double));
+            var start = random.NextDouble() < 0.5 ? arrays : 8 + (int)BinaryPrimitives.ReadInt64LittleEndian(bytes);
+            Change(bytes, start, 1 + (round % 3), random);
+            FittedTextPipeline<ISparseRegressionModel> loaded;
+            try
+            {
+                loaded = Load<ISparseRegressionModel>(bytes);
+            }
+            catch (FormatException)
+            {
+                continue;
+            }
+
+            loads++;
+            var error = Record.Exception(() => loaded.Predict(["The café, the bird", ""]));
+            Assert.True(error is null or OverflowException, error?.ToString());
+        }
+
+        // Most changes to the manifest make it invalid, and most changes to a number do not.
+        Assert.InRange(loads, 500, 2500);
     }
 
     private static FittedTextPipeline<SparseRidgeRegressionModel> Pipeline(FittedSparseScaler? scaler) =>

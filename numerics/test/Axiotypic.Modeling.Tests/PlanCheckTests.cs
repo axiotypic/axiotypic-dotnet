@@ -5,6 +5,8 @@ using System.Globalization;
 using System.Numerics;
 using Axiotypic.Modeling.Plans;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
+using Axiotypic.Testing;
 using static Axiotypic.Modeling.Plans.RunIssueCode;
 using static Axiotypic.Modeling.ReplicationStudy;
 
@@ -526,6 +528,50 @@ public sealed class PlanCheckTests
     }
 
     [Fact]
+    public void ManyRowsDetermineTheEstimand()
+    {
+        // The ages have no center and lie close together, so the sums over all the rows round. Each group has thousands of rows,
+        // and they determine both of its coefficients.
+        var random = new Philox(2);
+        var ages = Enumerable.Range(0, 50_000).Select(_ => 1000 + random.NextDouble()).ToArray();
+        var groups = ages.Select(_ => (int)(8 * random.NextDouble())).ToArray();
+        var formula = Formula.Binomial("y", "n").On(Formula.Intercept
+            + Formula.Continuous<double>("age") * Formula.Categorical("group", Coding.Treatment(0), [0, 1, 2, 3, 4, 5, 6, 7]));
+        var plan = AnalysisPlan.Create("p", formula).WithUnit("age", "day").WithSample(SampleRule.RequireComplete("id"))
+            .WithEstimand(Estimand.LogOddsRatio("e", At(1), At(2)));
+        Accept(plan, StudyData.FromFrame("s", "v1", People(ages, groups)).WithUnit("age", "day"), RunRequest.Original(1));
+
+        static Profile At(int group) => Profile.Empty.With("age", 1000.5).With("group", group);
+    }
+
+    [Fact]
+    public void TheMemoryToCheckAnEstimandDoesNotDependOnTheRows()
+    {
+        // Someone else can write a plan with many estimands. Reading all the rows for each one takes minutes.
+        var few = PerEstimand(100);
+        Assert.InRange(PerEstimand(5000), 0, 2 * few);
+
+        static long PerEstimand(int rows) => (Allocated(rows, 60) - Allocated(rows, 20)) / 40;
+
+        static long Allocated(int rows, int estimands)
+        {
+            var plan = AnalysisPlan.Create("p", Formula.Binomial("y", "n").On(Formula.Intercept
+                    + Formula.Continuous<double>("age") * Formula.Categorical("group", Coding.Treatment(0), [0, 1])))
+                .WithUnit("age", "year").WithSample(SampleRule.RequireComplete("id"));
+            for (var i = 0; i < estimands; i++)
+            {
+                plan = plan.WithEstimand(Estimand.LogOddsRatio($"e{i}",
+                    Profile.Empty.With("age", 0.5).With("group", 1), Profile.Empty.With("age", 0.5).With("group", 0)));
+            }
+
+            var ages = Enumerable.Range(0, rows).Select(i => i / 2 % 2 * 1.0).ToArray();
+            var data = StudyData.FromFrame("s", "v1", People(ages, [.. Enumerable.Range(0, rows).Select(i => i % 2)])).WithUnit("age", "year");
+            Accept(plan, data, RunRequest.Original(1));
+            return AllocationCounter.Allocated(() => plan.Check(data, RunRequest.Original(1)));
+        }
+    }
+
+    [Fact]
     public void OneMissingRowCanStopOneEstimandAndNotAnother()
     {
         // Two groups at one age and one group at three. The two estimands are checked in the order of the plan.
@@ -593,6 +639,16 @@ public sealed class PlanCheckTests
         var request = RunRequest.Original(1).WithExpectedGrid(BinomialGrid.Create(["A", "B"], planned, 5));
         return [.. Codes(plan.Check(StudyData.FromFrame("s", "v1", frame).WithUnit("dose", "mg"), request).Issues)];
     }
+
+    // One trial for each person.
+    private static DataFrame People(double[] ages, int[] groups) =>
+    [
+        Series.Create([.. Enumerable.Range(0, ages.Length)], name: "id"),
+        Series.Create(ages, name: "age"),
+        Series.Create(groups, name: "group"),
+        Series.Create([.. groups.Select((group, i) => (group + i) % 2)], name: "y"),
+        Series.Create([.. groups.Select(_ => 1)], name: "n"),
+    ];
 
     private static AnalysisPlan PlanWith(bool allow) =>
         allow ? Plan(effect: Plan().Estimands[0].AllowExtrapolation()) : Plan();

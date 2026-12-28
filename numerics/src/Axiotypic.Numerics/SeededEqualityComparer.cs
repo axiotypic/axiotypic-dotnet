@@ -17,7 +17,7 @@ namespace Axiotypic.Numerics;
 /// therefore list many distinct values that share one hash, and every lookup would search them all.
 /// </remarks>
 internal sealed class SeededEqualityComparer<T> : IEqualityComparer<T>
-    where T : IEquatable<T>
+    where T : notnull
 {
     private SeededEqualityComparer()
     {

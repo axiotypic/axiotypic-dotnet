@@ -31,13 +31,13 @@ public class RangeTests
         Assert.Contains("3 intervals.", prepared.Summary, StringComparison.Ordinal);
         Assert.Contains("40, 10, 70", prepared.Summary, StringComparison.Ordinal);
 
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         var area = layout.Panels[0].PlotArea;
         var rows = SvgFile.Read(layout.Picture).Lines;
         Assert.Equal(3, rows.Length);
-        Check(rows[0], At(1, 1), At(1, 3));
-        Check(rows[1], At(2, 2), At(2, 2));
-        Check(rows[2], At(0, 4), At(0, 7));
+        FixedTextLayout.CheckSegment(rows[0], At(1, 1), At(1, 3));
+        FixedTextLayout.CheckSegment(rows[1], At(2, 2), At(2, 2));
+        FixedTextLayout.CheckSegment(rows[2], At(0, 4), At(0, 7));
 
         // The three category centers are 1/6, 3/6 and 5/6 of the way along their axis.
         PointD At(int category, int end)
@@ -95,18 +95,18 @@ public class RangeTests
         var panel = Panel.Create(layer).WithX(Axis.Linear(new Range<int>(0, 4)).Reverse()).WithY(Axis.Linear(new Range<int>(0, 5)));
         var prepared = Figure.Single(panel).Prepare();
         Assert.Equal([-1, 2, 3, -2, 6, 1], prepared.GetTable("layer-1").Values<int>("lower"));
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         var area = layout.Panels[0].PlotArea;
         var lines = SvgFile.Read(layout.Picture).Lines;
         // One visible cap on each of the first two rows, one for equal ends and none for the crossing.
         // The last two rows are outside the limits on different axes.
         Assert.Equal(6, lines.Length);
-        Check(lines[0], At(0, 1), At(2, 1));
-        Check(lines[1], At(2, 1, -4), At(2, 1, 4));
-        Check(lines[2], At(2, 2), At(4, 2));
-        Check(lines[3], At(2, 2, -4), At(2, 2, 4));
-        Check(lines[4], At(3, 3, -4), At(3, 3, 4));
-        Check(lines[5], At(0, 4), At(4, 4));
+        FixedTextLayout.CheckSegment(lines[0], At(0, 1), At(2, 1));
+        FixedTextLayout.CheckSegment(lines[1], At(2, 1, -4), At(2, 1, 4));
+        FixedTextLayout.CheckSegment(lines[2], At(2, 2), At(4, 2));
+        FixedTextLayout.CheckSegment(lines[3], At(2, 2, -4), At(2, 2, 4));
+        FixedTextLayout.CheckSegment(lines[4], At(3, 3, -4), At(3, 3, 4));
+        FixedTextLayout.CheckSegment(lines[5], At(0, 4), At(4, 4));
 
         PointD At(int x, int y, double offset = 0) =>
             new(area.Right - (area.Width * x / 4), area.Bottom - (area.Height * y / 5) + offset);
@@ -122,14 +122,14 @@ public class RangeTests
         var prepared = Figure.Single(Panel.Create(layer).WithY(Axis.Linear().Reverse())).Prepare();
         Assert.Contains("1 interval.", prepared.Summary, StringComparison.Ordinal);
         Assert.Equal(["9007199254740993"], prepared.GetTable("layer-1").ExactValues("upper"));
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         var area = layout.Panels[0].PlotArea;
         var middle = (area.X + area.Right) / 2;
         var lines = SvgFile.Read(layout.Picture).Lines;
         Assert.Equal(3, lines.Length);
-        Check(lines[0], new(middle, area.Y), new(middle, area.Bottom));
-        Check(lines[1], new(middle - 4, area.Y), new(middle + 4, area.Y));
-        Check(lines[2], new(middle - 4, area.Bottom), new(middle + 4, area.Bottom));
+        FixedTextLayout.CheckSegment(lines[0], new(middle, area.Y), new(middle, area.Bottom));
+        FixedTextLayout.CheckSegment(lines[1], new(middle - 4, area.Y), new(middle + 4, area.Y));
+        FixedTextLayout.CheckSegment(lines[2], new(middle - 4, area.Bottom), new(middle + 4, area.Bottom));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class RangeTests
         Assert.Empty(table.SourceRows);
         Assert.Equal([0, 1], table.OmittedRows);
         Assert.Contains("0 intervals.", prepared.Summary, StringComparison.Ordinal);
-        var panel = Assert.Single(Layout(prepared).Panels);
+        var panel = Assert.Single(FixedTextLayout.Create(prepared).Panels);
         Assert.Null(panel.X);
         Assert.Null(panel.Y);
     }
@@ -169,7 +169,7 @@ public class RangeTests
     {
         var layer = Mark.RangeY([1], [2], [3], caps: true).WithTitle("Limits")
             .WithColor(Colors.Red).WithOpacity(0.5).WithLineWidth(4);
-        var layout = Layout(Figure.Single(Panel.Create(layer)).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(layer)).Prepare());
         var svg = XDocument.Parse(SvgFile.Write(layout.Picture));
         var red = svg.Descendants().Where(e => e.Attribute("stroke")?.Value == "#ff0000");
         Assert.Collection(red, CheckStroke, CheckStroke);
@@ -188,7 +188,7 @@ public class RangeTests
         var bars = Mark.RangeY([1, 2], [1, 2], [3, 2], caps: true)
             .WithColor(Colors.Red).WithOpacity(0.5).WithLineWidth(4);
         var panel = Panel.Create(Mark.RuleY(0), Mark.RuleY(4), bars).WithX(Axis.Linear(new Range<int>(0, 3)));
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         var axes = Assert.Single(layout.Panels);
         using var bitmap = Rasterizer.Render(layout.Picture, cancellationToken: TestContext.Current.CancellationToken);
         var center = bitmap.GetRowSpan((int)axes.Y!.ToPosition(2)).Slice(4 * (int)axes.X!.ToPosition(2), 4);
@@ -223,7 +223,7 @@ public class RangeTests
         {
             var range = Mark.RangeX([2], [1.0], [upper], caps: false).WithColor(Colors.Red).WithLineWidth(4);
             var panel = Panel.Create(Mark.RuleY(0), Mark.RuleY(4), range).WithX(Axis.Linear(new Range<int>(0, 3)));
-            return Layout(Figure.Single(panel).Prepare());
+            return FixedTextLayout.Create(Figure.Single(panel).Prepare());
         }
     }
 
@@ -239,31 +239,13 @@ public class RangeTests
     [Fact]
     public void ShapeAndInfiniteValuesFailAtTheSameStagesAsPoints()
     {
-        Assert.Throws<ArgumentException>(() => Mark.RangeX([1, 2], [0], [1], caps: true));
+        Assert.Throws<ArgumentException>("lower", () => Mark.RangeX([1, 2], [0], [1], caps: true));
+        Assert.Throws<ArgumentException>("upper", () => Mark.RangeX([1, 2], [0, 1], [1], caps: true));
         var layer = Mark.RangeY([1, 2], [0, 1], [1, double.PositiveInfinity], caps: false).WithKey("bars");
         Assert.False(Figure.Single(Panel.Create(layer)).TryPrepare(out _, out var diagnostics));
         var fault = Assert.Single(diagnostics);
         Assert.Equal("bars", fault.Layer);
         Assert.Equal("y", fault.Channel);
         Assert.Equal(1, fault.Row);
-    }
-
-    private static PlotLayout Layout(PreparedFigure prepared)
-    {
-        // Leave glyph outlines out of the geometry checks. The paired gallery also draws the labels.
-        var layout = FigureLayout.Create(prepared, new(1200, 800), new FixedTextMeasurer(), out var faults);
-        Assert.Empty(faults);
-        Assert.NotNull(layout);
-        return layout;
-    }
-
-    private static void Check(PointD[] actual, PointD start, PointD end)
-    {
-        // The SVG writer rounds each coordinate to three decimal places.
-        Assert.Equal(2, actual.Length);
-        Assert.Equal(start.X, actual[0].X, 0.001);
-        Assert.Equal(start.Y, actual[0].Y, 0.001);
-        Assert.Equal(end.X, actual[1].X, 0.001);
-        Assert.Equal(end.Y, actual[1].Y, 0.001);
     }
 }

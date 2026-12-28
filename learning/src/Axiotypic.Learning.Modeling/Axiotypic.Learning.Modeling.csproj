@@ -13,8 +13,4 @@
     <ProjectReference Include="../../../numerics/src/Axiotypic.Numerics.Regression/Axiotypic.Numerics.Regression.csproj" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Bayesian" />
   </ItemGroup>
-  <ItemGroup>
-    <Compile Include="../Axiotypic.Learning.Explainability/CompensatedTotal.cs" Link="Shared/CompensatedTotal.cs" />
-    <Compile Include="../Axiotypic.Learning.Explainability/ExactContributions.cs" Link="Shared/ExactContributions.cs" />
-  </ItemGroup>
 </Project>

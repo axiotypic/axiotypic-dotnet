@@ -105,7 +105,7 @@ public sealed class EarlyStoppingTests
     {
         var (x, y) = NoisyData();
 
-        // Half the fits improve three times and then never again.
+        // The score falls three times and then never again.
         var calls = 0;
         var model = Plan.StopEarly(Splits.Holdout(0.25), patience: 5,
             [(_, _, _) => Math.Max(10 - calls++, 7)]).Fit(x, y, s_options, Token);
@@ -203,8 +203,68 @@ public sealed class EarlyStoppingTests
         var result = Validation.CrossValidateWithModels(plan, x, y, Splits.KFold(4), Metrics.MeanAbsoluteError, s_options, Token);
         Assert.All(result.FoldModels, model => Assert.Equal(24, model.EarlyStopping!.HeldOutRows.Count));
         Assert.InRange(result.PooledScore, 0.1, 0.9);
-        Assert.Throws<ArgumentException>(() => Validation.CrossValidate(Plan.StopEarly(Splits.GroupHoldout(0.2, s_groups)), x, y,
-            Splits.KFold(4), s_options, Token));
+    }
+
+    [Theory]
+    [InlineData("groups")]
+    [InlineData("classes")]
+    [InlineData("fixed")]
+    public void EachFoldOfAValidationDividesItsOwnRowsByTheirLabels(string kind)
+    {
+        var (x, y) = NoisyData();
+        var split = Splits.GroupKFold(4, s_groups);
+        var holdout = kind switch
+        {
+            "groups" => Splits.GroupHoldout(0.25, s_groups),
+            "classes" => Splits.StratifiedHoldout(0.25, Array.ConvertAll(s_groups, group => group % 3)),
+            _ => Splits.FromAssignments(Array.ConvertAll(s_groups, group => group % 5 == 0 ? 0 : -1)),
+        };
+        var plan = Plan.StopEarly(holdout, 10);
+        var result = Validation.CrossValidateWithModels(plan, x, y, split, Metrics.MeanAbsoluteError, s_options, Token);
+        for (var fold = 0; fold < 4; fold++)
+        {
+            // The report gives positions in the training rows of the fold.
+            int[] training = [.. Enumerable.Range(0, RowCount).Where(row => result.FoldAssignments[row] != fold)];
+            int[] heldOut = [.. result.FoldModels[fold].EarlyStopping!.HeldOutRows.Select(position => training[position])];
+            int[] kept = [.. training.Except(heldOut)];
+            switch (kind)
+            {
+                case "groups":
+                    Assert.NotEmpty(heldOut);
+                    Assert.Empty(heldOut.Select(row => s_groups[row]).Intersect(kept.Select(row => s_groups[row])));
+                    break;
+                case "classes":
+                    Assert.All(Enumerable.Range(0, 3), label => Assert.Equal(
+                        training.Count(row => s_groups[row] % 3 == label) / 4.0,
+                        heldOut.Count(row => s_groups[row] % 3 == label), 1.0));
+                    break;
+                default:
+                    Assert.Equal(training.Where(row => s_groups[row] % 5 == 0), heldOut);
+                    break;
+            }
+        }
+
+        // Every method divides the rows of a fold in the same way.
+        var scores = new ValidationScores(ValidationScore.MeanAbsoluteError);
+        double[] ones = [.. Enumerable.Repeat(1.0, RowCount)];
+        Assert.Equal(result.PooledScore, Validation.CrossValidateRepeated(plan, x, y, Splits.Repeat(split, 1), scores,
+            s_options, Token).MeanPooledScore);
+        Assert.Equal(result.PooledScore, Validation.CrossValidate(scores, plan, x, y, split, s_options, Token).PooledScore);
+        Assert.Equal(result.PooledScore, Validation.CrossValidateWeighted(plan, x, y, ones, split, Metrics.MeanAbsoluteError,
+            options: s_options, cancellationToken: Token).PooledScore);
+        Assert.Equal(result.PooledScore, Validation.SelectBest([plan], x, y, split, Metrics.MeanAbsoluteError,
+            BestScore.Smallest, options: s_options, cancellationToken: Token).Scores[0].PooledScore);
+    }
+
+    [Fact]
+    public void AHoldoutForOtherRowsIsRefusedInValidation()
+    {
+        // The holdout has as many labels as a fold has training rows, but they are not the labels of those rows.
+        var (x, y) = NoisyData();
+        var plan = Plan.StopEarly(Splits.GroupHoldout(0.25, s_groups[..120]));
+        var error = Assert.Throws<ArgumentException>(() =>
+            Validation.CrossValidate(plan, x, y, Splits.KFold(4), Metrics.MeanAbsoluteError, s_options, Token));
+        Assert.Contains("120 rows, but the data have 160", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]

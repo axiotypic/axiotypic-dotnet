@@ -22,6 +22,9 @@ each draw of the population mean. Averaging the two visit densities separately a
 the participant two independent intercepts. Each held-out participant gets a separate predictive density,
 even when two participants share a training fit.
 
+For a trend over time, see [VisitTrends](../VisitTrends/README.md). It uses the training days to center the
+predictor and gives each visit its own expected reading while keeping the participant effect shared.
+
 ## Check the result by hand
 
 The mean of a participant's two visits has variance `s = 0.6² + 1/2` around the population mean. Four training

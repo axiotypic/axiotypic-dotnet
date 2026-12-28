@@ -100,8 +100,8 @@ public sealed class TableBlock : Block
     }
 
     /// <summary>
-    /// Whether a terminal that is too narrow can leave out columns from the middle. It then says how many. The default is
-    /// <see langword="false"/>.
+    /// Whether a writer can leave out columns from the middle, because there are more than <see cref="ContentOptions.MaxColumns"/>
+    /// or because a terminal is too narrow. It then says how many. The default is <see langword="false"/>.
     /// </summary>
     public bool CanDropColumns { get; init; }
 

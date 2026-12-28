@@ -1,1 +1,5 @@
 #nullable enable
+Axiotypic.CommandLine.ResultWriter<T>.Content.get -> System.Func<T, Axiotypic.Content.ContentOptions!, Axiotypic.Content.RichContent!>?
+Axiotypic.CommandLine.ResultWriter<T>.Content.init -> void
+static Axiotypic.CommandLine.OutputFormat.Html.get -> Axiotypic.CommandLine.OutputFormat!
+static Axiotypic.CommandLine.OutputFormat.Markdown.get -> Axiotypic.CommandLine.OutputFormat!

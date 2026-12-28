@@ -16,6 +16,7 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IRegressor<TModel> plan, Tensor<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -26,7 +27,7 @@ public static partial class Validation
             RequireWeightedFit, classifier: false, cancellationToken);
         DenseData.ValidateTraining(features.AsReadOnlyTensorSpan(), targets, plan.AcceptsMissingFeatures);
         return RunRepeated(scoring, targets, split, options,
-            FoldFitOf(plan, features, cancellationToken, bindRows: true, fitWeights: scoring.FitWeights),
+            FoldFitOf(plan, features, cancellationToken, fitWeights: scoring.FitWeights),
             cancellationToken);
     }
 
@@ -34,6 +35,7 @@ public static partial class Validation
     /// <remarks>Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseRegressor<TModel> plan, SparseMatrix<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -51,6 +53,7 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         IBinaryClassifier<TModel> plan, Tensor<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -69,6 +72,7 @@ public static partial class Validation
     /// <remarks>Each metric uses 1 for the positive label and its predicted probability. Undefined values appear in the report.
     /// A failed fit or metric stops the run.
     /// See <see cref="ValidationScores"/> for optional training scores, timings and fold models.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<TModel> CrossValidateRepeated<TModel>(
         ISparseBinaryClassifier<TModel> plan, SparseMatrix<double> features, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -86,6 +90,7 @@ public static partial class Validation
     /// <summary>Scores the same predictions several ways, learning the words and any scales within each fold.</summary>
     /// <remarks>Use <see cref="ValidationScores.KeepModels"/> to inspect each fold's words. Text plans accept
     /// scoring weights only. The default score is root mean squared error.</remarks>
+    /// <exception cref="ArgumentException">The plan, data, weights, options or split are invalid.</exception>
     public static RepeatedValidationResult<FittedTextPipeline<TModel>> CrossValidateRepeated<TModel>(
         TextRegressionPipeline<TModel> plan, IReadOnlyList<string> documents, double[] targets,
         SplitSequence split, ValidationScores? scores = null, FitOptions? options = null,
@@ -216,8 +221,7 @@ public static partial class Validation
                 scores[i] = new RepeatedPlanScores([.. draws.Select(r => new PlanScores(r.Metrics, r.Timings))],
                     report?.MeanPooledScore, report?.MeanFoldScore);
                 var score = CheckScore(i, "on average over the repetitions", scores[i].ComparedValue);
-                if (i == 0 || (scoring.Best == BestScore.Smallest ? score < scores[bestIndex].ComparedValue
-                    : score > scores[bestIndex].ComparedValue))
+                if (i == 0 || IsBetter(scoring.Best, score, scores[bestIndex].ComparedValue))
                 {
                     bestIndex = i;
                     best = report;
@@ -233,20 +237,46 @@ public static partial class Validation
     {
         if (rows is SplitSequence.AssignedRows drawn)
         {
-            if (rule is null)
-            {
-                CheckFoldWeights(weights, drawn.Assignments, rows.Count);
-            }
-            else
-            {
-                CheckFoldLabels(rule, targets, drawn.Assignments, split.Rule!, weights, parameter);
-            }
-
+            CheckFolds(rule, targets, drawn.Assignments, split.Rule!, weights, parameter);
             return;
         }
 
         if (weights is null && rule is null)
         {
+            return;
+        }
+
+        // Both boundaries move forward. Remember the last usable row of each class so overlapping histories
+        // need one scan in total, without allocating the training and test arrays for every split.
+        if (rows is IForwardRows forward)
+        {
+            var next = 0;
+            var lastPositive = -1;
+            var lastNegative = -1;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var (start, end) = forward.TrainingRange(i);
+                for (next = Math.Max(start, next); next < end; next++)
+                {
+                    if (weights?[next] == 0)
+                    {
+                        continue;
+                    }
+
+                    if (rule is not null && targets[next] == 1)
+                    {
+                        lastPositive = next;
+                    }
+                    else
+                    {
+                        lastNegative = next;
+                    }
+                }
+
+                Check(i, lastPositive >= start, lastNegative >= start);
+            }
+
             return;
         }
 
@@ -270,15 +300,20 @@ public static partial class Validation
                 }
             }
 
-            if (count == 0)
+            Check(i, positives > 0, count > positives);
+        }
+
+        void Check(int i, bool hasPositive, bool hasNegative)
+        {
+            if (!hasPositive && !hasNegative)
             {
                 throw new ArgumentException($"Every training row of repetition {repetition}, split {i} has weight 0.",
                     nameof(weights));
             }
 
-            if (rule is not null && (positives == 0 || positives == count))
+            if (rule is not null && (!hasPositive || !hasNegative))
             {
-                var missing = positives == 0 ? rule.PositiveLabel : rule.NegativeLabel;
+                var missing = hasPositive ? rule.NegativeLabel : rule.PositiveLabel;
                 var weight = weights is null ? "" : " with positive weight";
                 throw new ArgumentException($"The training rows of repetition {repetition}, split {i} have no examples "
                     + $"of class {missing.ToString(System.Globalization.CultureInfo.InvariantCulture)}{weight}.",

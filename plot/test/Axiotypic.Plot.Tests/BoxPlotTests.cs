@@ -71,7 +71,7 @@ public class BoxPlotTests
         Assert.Equal(["9007199254740992.25"], table.ExactValues("lowerQuartile"));
         Assert.Equal(["9007199254740992.5"], table.ExactValues("median"));
         Assert.Equal(["9007199254740992.75"], table.ExactValues("upperQuartile"));
-        Assert.Equal(9, SvgFile.Read(Layout(prepared).Picture).Lines.Length);
+        Assert.Equal(9, SvgFile.Read(FixedTextLayout.Create(prepared).Picture).Lines.Length);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class BoxPlotTests
         Assert.Equal([90, -20, 90], Assert.Single(table.Values<ImmutableArray<int>>("outliers")));
         Assert.Equal(["10"], table.ExactValues("lowerWhisker"));
         Assert.Equal(["10"], table.ExactValues("upperWhisker"));
-        var points = SvgFile.Read(Layout(prepared).Picture).Points;
+        var points = SvgFile.Read(FixedTextLayout.Create(prepared).Picture).Points;
         Assert.Equal(3, points.Length);
         Assert.Equal(points[0], points[2]);
         Assert.True(points[0].Y < points[1].Y);
@@ -100,7 +100,7 @@ public class BoxPlotTests
         var table = prepared.GetTable("layer-1");
         Assert.Equal(["42"], table.ExactValues("median"));
         Assert.Empty(Assert.Single(table.OutlierRows));
-        var drawing = SvgFile.Read(Layout(prepared).Picture);
+        var drawing = SvgFile.Read(FixedTextLayout.Create(prepared).Picture);
         Assert.Empty(drawing.Points);
         var median = Assert.Single(drawing.Lines);
         Assert.Equal(median[0].Y, median[1].Y);
@@ -122,7 +122,7 @@ public class BoxPlotTests
         Assert.Equal(inside, Assert.Single(table.Values<double>(upper ? "upperWhisker" : "lowerWhisker")));
         Assert.Equal(upper ? 3 : 0, Assert.Single(Assert.Single(table.OutlierRows)));
 
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         var drawing = SvgFile.Read(layout.Picture);
         var position = layout.Panels[0].Y!.ToPosition(inside);
         Assert.DoesNotContain(drawing.Lines.SelectMany(line => line), point => Math.Abs(point.Y - position) < 0.001);
@@ -190,7 +190,7 @@ public class BoxPlotTests
         Assert.All(entries, entry => Assert.True(entry.Lines));
         Assert.False(entries[0].Points);
         Assert.True(entries[1].Points);
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         Assert.Equal(["First", "Second"], layout.Labels.Where(label => label.Role == LabelRole.Legend).Select(label => label.Text));
     }
 
@@ -215,21 +215,21 @@ public class BoxPlotTests
     public void ReversalPlacesTheMedianWhiskersAndOutlierAtTheirDataValues()
     {
         var panel = Plots.BoxPlot([1, 3, 5, 7, 9, 11, 13, 15, 30]).WithY(Axis.Linear(new Range<int>(0, 30)).Reverse());
-        var layout = Layout(Figure.Single(panel).Prepare());
+        var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
         var area = layout.Panels[0].PlotArea;
         var drawing = SvgFile.Read(layout.Picture);
         var lines = drawing.Lines;
         Assert.Equal(9, lines.Length);
-        Check(lines[0], At(0.5, 1), At(0.5, 5));
-        Check(lines[1], At(0.2, 5), At(0.2, 13));
-        Check(lines[2], At(0.8, 5), At(0.8, 13));
-        Check(lines[3], At(0.5, 13), At(0.5, 15));
-        Check(lines[4], At(0.35, 1), At(0.65, 1));
-        Check(lines[5], At(0.2, 5), At(0.8, 5));
-        Check(lines[6], At(0.2, 9), At(0.8, 9));
-        Check(lines[7], At(0.2, 13), At(0.8, 13));
-        Check(lines[8], At(0.35, 15), At(0.65, 15));
-        CheckPoint(Assert.Single(drawing.Points), At(0.5, 30));
+        FixedTextLayout.CheckSegment(lines[0], At(0.5, 1), At(0.5, 5));
+        FixedTextLayout.CheckSegment(lines[1], At(0.2, 5), At(0.2, 13));
+        FixedTextLayout.CheckSegment(lines[2], At(0.8, 5), At(0.8, 13));
+        FixedTextLayout.CheckSegment(lines[3], At(0.5, 13), At(0.5, 15));
+        FixedTextLayout.CheckSegment(lines[4], At(0.35, 1), At(0.65, 1));
+        FixedTextLayout.CheckSegment(lines[5], At(0.2, 5), At(0.8, 5));
+        FixedTextLayout.CheckSegment(lines[6], At(0.2, 9), At(0.8, 9));
+        FixedTextLayout.CheckSegment(lines[7], At(0.2, 13), At(0.8, 13));
+        FixedTextLayout.CheckSegment(lines[8], At(0.35, 15), At(0.65, 15));
+        FixedTextLayout.CheckPoint(At(0.5, 30), Assert.Single(drawing.Points));
 
         PointD At(double x, int value) => new(area.X + (area.Width * x), area.Y + (area.Height * value / 30));
     }
@@ -240,39 +240,17 @@ public class BoxPlotTests
         var panel = Plots.BoxPlot([1, 3, 5, 7, 9, 11, 13, 15, 30]).WithY(Axis.Linear(new Range<int>(3, 11)));
         var prepared = Figure.Single(panel).Prepare();
         Assert.Equal([8], Assert.Single(prepared.GetTable("layer-1").OutlierRows));
-        var layout = Layout(prepared);
+        var layout = FixedTextLayout.Create(prepared);
         var area = layout.Panels[0].PlotArea;
         var drawing = SvgFile.Read(layout.Picture);
         Assert.Empty(drawing.Points);
         Assert.Equal(5, drawing.Lines.Length);
-        Check(drawing.Lines[0], At(0.5, 3), At(0.5, 5));
-        Check(drawing.Lines[1], At(0.2, 5), At(0.2, 11));
-        Check(drawing.Lines[2], At(0.8, 5), At(0.8, 11));
-        Check(drawing.Lines[3], At(0.2, 5), At(0.8, 5));
-        Check(drawing.Lines[4], At(0.2, 9), At(0.8, 9));
+        FixedTextLayout.CheckSegment(drawing.Lines[0], At(0.5, 3), At(0.5, 5));
+        FixedTextLayout.CheckSegment(drawing.Lines[1], At(0.2, 5), At(0.2, 11));
+        FixedTextLayout.CheckSegment(drawing.Lines[2], At(0.8, 5), At(0.8, 11));
+        FixedTextLayout.CheckSegment(drawing.Lines[3], At(0.2, 5), At(0.8, 5));
+        FixedTextLayout.CheckSegment(drawing.Lines[4], At(0.2, 9), At(0.8, 9));
 
         PointD At(double x, int value) => new(area.X + (area.Width * x), area.Bottom - (area.Height * (value - 3) / 8));
-    }
-
-    private static PlotLayout Layout(PreparedFigure prepared)
-    {
-        var layout = FigureLayout.Create(prepared, new(1200, 800), new FixedTextMeasurer(), out var faults);
-        Assert.Empty(faults);
-        Assert.NotNull(layout);
-        return layout;
-    }
-
-    private static void Check(PointD[] actual, PointD start, PointD end)
-    {
-        Assert.Equal(2, actual.Length);
-        CheckPoint(actual[0], start);
-        CheckPoint(actual[1], end);
-    }
-
-    private static void CheckPoint(PointD actual, PointD expected)
-    {
-        // The SVG writer rounds coordinates to three decimal places.
-        Assert.Equal(expected.X, actual.X, 0.001);
-        Assert.Equal(expected.Y, actual.Y, 0.001);
     }
 }

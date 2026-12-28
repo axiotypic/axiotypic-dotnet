@@ -126,14 +126,35 @@ public sealed class ForwardSplitTests
         }
     }
 
-    [Fact]
-    public void InspectingTheInnerHistoryCannotReplaceATrainingRowWithAFutureRow()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void InspectingTheInnerHistoryCannotReplaceATrainingRowWithAFutureRow(bool forward)
     {
-        int[] times = [0, 1, 2, 3, 4];
         double[] y = [1, 2, 3, 4, 5];
-        var outer = Splits.Forward(times, 3, 1, 1, gap: 1);
         MeanRegressor[] plans = [Regressors.Mean()];
-        var result = Validation.EvaluateSelectionRepeated(plans, Column(y), y, outer, rows =>
+        if (forward)
+        {
+            var outer = Splits.Forward<int>([0, 1, 2, 3, 4], 3, 1, 1, gap: 1);
+            var result = Validation.EvaluateSelectionRepeated(plans, Column(y), y, outer, rows =>
+            {
+                Inspect(rows);
+                return Splits.Forward(rows, 1, 1, 1, gap: 1);
+            }, options: s_options, cancellationToken: Token);
+            Assert.Equal(new TestPrediction(0, 0, 4, 2), Assert.Single(result.Outer.Predictions));
+        }
+        else
+        {
+            var outer = Splits.FromAssignments([-1, -1, -1, 0, 0]);
+            var result = Validation.EvaluateSelection(plans, Column(y), y, outer, rows =>
+            {
+                Inspect(rows);
+                return Splits.KFold(3);
+            }, Metrics.RootMeanSquaredError, BestScore.Smallest, options: s_options, cancellationToken: Token);
+            Assert.Equal(2, result.Outer.Predictions[4]);
+        }
+
+        static void Inspect(IReadOnlyList<int> rows)
         {
             try
             {
@@ -148,9 +169,7 @@ public sealed class ForwardSplitTests
             }
 
             Assert.Equal([0, 1, 2], rows);
-            return Splits.Forward(rows, 1, 1, 1, gap: 1);
-        }, options: s_options, cancellationToken: Token);
-        Assert.Equal(new TestPrediction(0, 0, 4, 2), Assert.Single(result.Outer.Predictions));
+        }
     }
 
     [Fact]
@@ -187,6 +206,56 @@ public sealed class ForwardSplitTests
         Assert.Throws<ArgumentException>("rowCount", () => plan.Draw(4, 42));
         Assert.Throws<ArgumentOutOfRangeException>("split", () => plan.Window(1));
         Assert.Throws<ArgumentOutOfRangeException>(() => plan.Draw(3, 42)[-1]);
+    }
+
+    [Fact]
+    public void CheckingWeightsDoesNotBuildEveryOverlappingHistory()
+    {
+        const int Width = 1000;
+        var times = Enumerable.Range(0, 2 * Width + 1).ToArray();
+        var split = Splits.Forward(times, Width, 1, 1, growing: false);
+        var y = new double[times.Length];
+        var features = Column(y);
+        var weights = new double[times.Length];
+        // Every window except the last contains the first weighted row. The last test cannot supply a weight.
+        weights[Width - 1] = weights[^1] = 1;
+        var scores = new ValidationScores(ValidationScore.MeanAbsoluteError).WithWeights(weights);
+        ArgumentException Check() => Assert.Throws<ArgumentException>("weights", () =>
+            Validation.CrossValidateRepeated(Regressors.Mean(), features, y, split, scores, s_options, Token));
+
+        Assert.Contains("split 1000", Check().Message, StringComparison.Ordinal);
+        // Materializing the training indices alone would need more than four million bytes.
+        Assert.InRange(AllocationCounter.Allocated(Check), 0, Width * Width);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 1)]
+    [InlineData(false, 4)]
+    public void ClassChecksMatchExplicitRowsWhenTheHistoryMoves(bool growing, int step)
+    {
+        int[] times = [0, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+        double[] y = [1, 0, 1, 0, 0, 1, 0, 0, 1, 0, 1];
+        var forward = Splits.Forward(times, 3, 1, step, gap: 1, growing: growing);
+        var explicitRows = Splits.FromRows(forward.Draw(times.Length, 42));
+        var scores = new ValidationScores(ValidationScore.MeanAbsoluteError)
+            .WithWeights([1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1]);
+        var features = Column(y);
+        RepeatedValidationResult<PositiveShareClassificationModel> Run(SplitSequence split) =>
+            Validation.CrossValidateRepeated(Classifiers.PositiveShare(), features, y, split, scores, s_options, Token);
+
+        if (growing)
+        {
+            Assert.Equal(Run(explicitRows).Predictions, Run(forward).Predictions);
+        }
+        else
+        {
+            var expected = Assert.Throws<ArgumentException>("weights", () => Run(explicitRows));
+            var actual = Assert.Throws<ArgumentException>("weights", () => Run(forward));
+            Assert.Equal(expected.Message, actual.Message);
+            Assert.Contains("split 1", actual.Message, StringComparison.Ordinal);
+            Assert.Contains("class 1", actual.Message, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

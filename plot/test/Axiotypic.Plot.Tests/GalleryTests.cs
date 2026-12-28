@@ -68,6 +68,16 @@ public class GalleryTests
     }
 
     [Fact]
+    public void Residuals()
+    {
+        var panel = Plots.Residuals([1, 3, 21], [9, -10, 1]);
+        var figure = Figure.Single(panel).WithTitle("Residuals against fitted values");
+
+        Compare("residuals", figure, Gallery.residuals());
+        Assert.Contains("residuals (observed minus fitted), 3 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void QqPlot()
     {
         var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
@@ -180,6 +190,19 @@ public class GalleryTests
         var figure = Figure.Single(Panel.Create(ranges.WithKey("limits"), estimates)).WithTitle("Estimates by stage");
 
         Compare("ranges", figure, Gallery.ranges());
+    }
+
+    [Fact]
+    public void UncertaintyBand()
+    {
+        int[] x = [0, 1, 2, 3];
+        var interval = new BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise);
+        var band = Mark.Band(x, [0, 3, 4, 5], [4, 5, 6, 9], interval).WithKey("limits").WithOpacity(0.3);
+        var line = Mark.Line(Column.Copy(x), Column.Copy<int>([2, 4, 5, 7]));
+        var figure = Figure.Single(Panel.Create(band, line)).WithTitle("Mean response with pointwise confidence limits");
+
+        Compare("uncertainty", figure, Gallery.uncertainty());
+        Assert.Contains("limits (pointwise confidence band for the mean, level 0.95), 4 intervals, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]

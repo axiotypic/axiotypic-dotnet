@@ -26,7 +26,7 @@ public sealed class ForwardSplitSequence<T> : SplitSequence where T : notnull, I
         return _rows.Window(split);
     }
 
-    private sealed class ForwardRows : GeneratedRows
+    private sealed class ForwardRows : GeneratedRows, IForwardRows
     {
         private readonly List<T> _times = [];
         private readonly List<int> _starts = [];
@@ -99,6 +99,12 @@ public sealed class ForwardSplitSequence<T> : SplitSequence where T : notnull, I
             }
         }
 
+        public (int Start, int End) TrainingRange(int index)
+        {
+            var b = Bounds(index);
+            return (_starts[b.TrainingStart], _starts[b.TrainingEnd]);
+        }
+
         public override RowSplit this[int index]
         {
             get
@@ -127,4 +133,10 @@ public sealed class ForwardSplitSequence<T> : SplitSequence where T : notnull, I
             return (_growing ? 0 : offset, end, test, test + _testSize);
         }
     }
+}
+
+// Source row ranges have exclusive ends. Neither boundary moves backward between splits.
+internal interface IForwardRows
+{
+    (int Start, int End) TrainingRange(int index);
 }

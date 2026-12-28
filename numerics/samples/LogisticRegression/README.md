@@ -5,7 +5,7 @@ of success vary by group. The simpler model gives all groups the same slope. The
 the two fits.
 
 The builder, series formula and named formula give the same fit. At age 12, group B has a fitted probability of
-0.7. The last line compares its log odds with those of group A at the same age.
+0.7. The last section compares its log odds with those of group A at the same age.
 
 ## Run the sample
 

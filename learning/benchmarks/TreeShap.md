@@ -81,6 +81,10 @@ waiting for a core. CPU time includes runtime work such as compilation and garba
 enumeration on the eight-input complete ensemble of depth six with 16 reference rows used between 12.53
 and 40.24 ms of CPU time per call across the three runs. Small differences in time are hard to interpret.
 
+The times for enumeration come from a version of `Shap.Exact` that copied the reference rows one value at a time. On a
+4-core x64 machine the current version takes 23.1 ms where that one took 29.4 ms, for ten inputs, 100 reference rows, two
+queries and 20 boosted trees. Run the study again before you compare close cases.
+
 Both memory columns give the highest peak resident set in MiB among the three processes, first after one call
 and then through the repeated calls. They include the runtime, data, model and any fitting. The program reads
 them before checking the results against another method. Depth is the limit for fitted trees.

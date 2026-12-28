@@ -5,6 +5,8 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System
+open Axiotypic.Content
 open Axiotypic.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
@@ -27,30 +29,22 @@ frame.Add time
 let terms = Formula.Intercept + Formula.Continuous<float>("x") + Formula.Continuous<float>("g")
 let named = Formula.Poisson("events").On(terms, offset = Formula.LogExposure("time")).Bind(frame)
 
-for name, spec in [ "Builder", built; "Series", direct; "Frame", named ] do
-    let full = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow()
-    let group = full.Schema.Term("g")
-    let reduced = GeneralizedLinearModel.Fit(spec.Without(group)).GetFitOrThrow()
-    printfn "%s" name
-    printfn "Deviance %.12f" full.Deviance
-    printfn "Score statistic %.12f" (ScoreTest.Compare(reduced, spec).Statistic)
-    printfn "Likelihood ratio %.12f" (LikelihoodRatioTest.Compare(reduced, full).Statistic)
-    printfn "Last fitted count %.12f" full.FittedValues[7]
-    printfn "Last leverage %.12f" full.Leverage[7]
+let results =
+    [
+        for name, spec in [ "Builder", built; "Series", direct; "Frame", named ] do
+            let full = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow()
+            let reduced = GeneralizedLinearModel.Fit(spec.Without(full.Schema.Term("g"))).GetFitOrThrow()
+            let score = ScoreTest.Compare(reduced, spec)
+            let ratio = LikelihoodRatioTest.Compare(reduced, full)
+            {| Name = name; Full = full; Reduced = reduced; Score = score; Ratio = ratio |}
+    ]
 
-    // Small runs illustrate what happens when a resampled fit fails.
-    let bootstrap = ParametricBootstrapTest.Compare(reduced, full, replicates = 32, seed = 173UL)
-    printfn "Bootstrap statistic %.12f" bootstrap.Statistic
-    printfn
-        "Bootstrap runs %d failed %d extreme %d p %.12f"
-        bootstrap.Replicates.Count
-        bootstrap.Failed
-        bootstrap.Extreme
-        bootstrap.PValue
-    let pairs =
-        PairsBootstrap.ConfidenceIntervals(full, replicates = 64, seed = 173UL, contrast = Contrast.ForTerm(group))
-    printfn "Pairs runs %d failed %d" pairs.Replicates.Count pairs.Failed
-    printfn "Log rate ratio %.12f lower limit %.12f" pairs.Intervals[0].Estimate pairs.Intervals[0].Lower
+// Small runs illustrate what happens when a resampled fit fails.
+let fit = results[0].Full
+let group = Contrast.ForTerm(fit.Schema.Term("g"))
+let bootstrap = ParametricBootstrapTest.Compare(results[0].Reduced, fit, replicates = 32, seed = 173UL)
+let pairs = PairsBootstrap.ConfidenceIntervals(fit, replicates = 64, seed = 173UL, contrast = group)
+let sparse = pairs.Intervals[0]
 
 // Two groups with equal exposure and 12 independent observations each.
 let counts =
@@ -61,5 +55,26 @@ let effect = Contrast.ForTerm(rates.Schema.Term("treated"))
 let intervals = PairsBootstrap.ConfidenceIntervals(rates, replicates = 1999, seed = 173UL, contrast = effect)
 if intervals.Failed <> 0 then failwithf "%d failed pairs refits" intervals.Failed
 let interval = intervals.Intervals[0]
-printfn "Equal exposure log rate ratio %.12f" interval.Estimate
-printfn "95%% pairs interval %.12f %.12f" interval.Lower interval.Upper
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.Write fit
+    page.WriteHeading(1, "Do the rates differ between the groups?")
+    page.WriteTable(
+        results,
+        ContentColumn("Model", _.Name),
+        ContentColumn("Deviance", _.Full.Deviance),
+        ContentColumn("Score statistic", _.Score.Statistic),
+        ContentColumn("Likelihood ratio", _.Ratio.Statistic),
+        ContentColumn("Last fitted count", _.Full.FittedValues[7]),
+        ContentColumn("Last leverage", _.Full.Leverage[7])
+    )
+    page.WriteHeading(1, "Small runs in which a fit can fail")
+    page.WriteLineFormat
+        $"The parametric bootstrap made {bootstrap.Replicates.Count} runs. {bootstrap.Failed} failed, and {bootstrap.Extreme} had a likelihood ratio of {bootstrap.Statistic:F3} or more."
+    page.WriteLineFormat $"The p-value is {bootstrap.PValue:F4}."
+    page.WriteLineFormat $"The pairs bootstrap made {pairs.Replicates.Count} runs. {pairs.Failed} failed."
+    page.WriteLineFormat $"The log rate ratio is {sparse.Estimate:F3}, with a lower limit of {sparse.Lower:F3}."
+    page.WriteHeading(1, "Two groups with equal exposure")
+    page.WriteLineFormat
+        $"The log rate ratio is {interval.Estimate:F3}. The 95%% pairs interval is {interval.Lower:F3} to {interval.Upper:F3}."

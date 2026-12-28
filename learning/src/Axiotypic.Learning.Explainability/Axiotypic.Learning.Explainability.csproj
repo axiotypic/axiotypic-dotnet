@@ -6,6 +6,9 @@
   <ItemGroup>
     <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
     <ProjectReference Include="../Axiotypic.Learning/Axiotypic.Learning.csproj" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Bayesian" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Explainability.Plot" />
+    <InternalsVisibleTo Include="Axiotypic.Learning.Modeling" />
     <InternalsVisibleTo Include="Axiotypic.Learning.Trees" />
   </ItemGroup>
 </Project>

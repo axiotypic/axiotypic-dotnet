@@ -56,6 +56,34 @@ public class FigureTests
     }
 
     [Fact]
+    public void AMessageAboutAnUnknownKeyStaysShortAndOnOneLine()
+    {
+        // Keys can come from data. A caller may write the message to a log.
+        var key = "first\nsecond" + new string('k', 10_000);
+        var rules = Enumerable.Range(0, 1_000).Select(i => Mark.RuleY(i).WithKey($"rule {i} {key}")).ToArray();
+        var panel = Panel.Create(rules);
+        var figure = Figure.Single(panel);
+        var grid = Figure.Grid(1, 2, panel, panel);
+        var table = Figure.Single(Plots.Ecdf([1, 2])).Prepare().GetTable("layer-1");
+
+        AssertShort(() => figure.ReplaceLayer(key, rules[0]));
+        AssertShort(() => grid.ReplaceLayer(key, rules[0]));
+        AssertShort(() => grid.ReplaceLayer(key, key, rules[0]));
+        AssertShort(() => grid.ReplaceLayer(rules[0].Key!, rules[0]));
+        AssertShort(() => figure.Prepare().GetTable(key));
+        AssertShort(() => figure.Prepare().GetTable(rules[0].Key!));
+        AssertShort(() => table.Values<int>(key));
+        AssertShort(() => Panel.Create(rules[0], rules[0]));
+
+        static void AssertShort(Func<object> action)
+        {
+            var message = Assert.ThrowsAny<ArgumentException>(action).Message;
+            Assert.InRange(message.Length, 1, 1_200);
+            Assert.DoesNotContain('\n', message);
+        }
+    }
+
+    [Fact]
     public void AFigureFromFSharpWorksInCSharp()
     {
         // The F# functions return the C# types, so nothing converts the figure.

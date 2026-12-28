@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Axiotypic.Drawing;
+using Axiotypic.Numerics;
 using Axiotypic.Typography;
 
 namespace Axiotypic.Plot;
@@ -85,26 +86,43 @@ public sealed class PreparedFigure
         }
     }
 
+    private static string Count(int count, string one, string? many = null)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{count} {(count == 1 ? one : many ?? one + "s")}");
+    }
+
     private static string DescribePanel(PreparedPanel panel)
     {
         var layers = panel.Layers.Select(layer =>
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Source is ResidualSource)
+            {
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (observed minus fitted), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
+            if (layer.Kind is MarkKind.RuleX or MarkKind.RuleY && layer.Channels[0].IsNumeric)
+            {
+                var column = layer.Channels[0];
+                var position = column.ReadShort(0).Double?.ToString("R", CultureInfo.InvariantCulture) ?? column.ReadExact(0).ToString();
+                return layer.Kind == MarkKind.RuleY
+                    ? $"{name} (horizontal rule at y = {position})."
+                    : $"{name} (vertical rule at x = {position}).";
+            }
+
             if (layer.Source is QuantileSource)
             {
-                var unit = count == 1 ? "observation" : "observations";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (Q–Q plot, midpoint probabilities), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+                    $"{name} (Q–Q plot, midpoint probabilities), {Count(count, "observation")}, {layer.Table!.OmittedRows.Length} omitted.");
             }
 
             if (layer.Kind == MarkKind.Ecdf)
             {
                 var size = layer.Table!.SourceRows.Sum(rows => rows.Length);
-                var observations = size == 1 ? "observation" : "observations";
-                var jumps = count == 1 ? "jump" : "jumps";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (empirical cumulative distribution), {size} {observations}, {count} {jumps}.");
+                    $"{name} (empirical cumulative distribution), {Count(size, "observation")}, {Count(count, "jump")}.");
             }
 
             if (layer.Source is FunctionSource)
@@ -120,23 +138,32 @@ public sealed class PreparedFigure
                 var boxes = table.SourceRows.Length;
                 var observations = table.SourceRows.Sum(rows => rows.Length);
                 var outliers = table.OutlierRows.Sum(rows => rows.Length);
-                var boxUnit = boxes == 1 ? "box" : "boxes";
-                var observationUnit = observations == 1 ? "observation" : "observations";
-                var outlierUnit = outliers == 1 ? "outlier" : "outliers";
                 return string.Create(CultureInfo.InvariantCulture,
-                    $"{name} (box plot, linear quartiles), {boxes} {boxUnit}, {observations} {observationUnit}, {outliers} {outlierUnit}, {table.OmittedRows.Length} omitted.");
+                    $"{name} (box plot, linear quartiles), {Count(boxes, "box", "boxes")}, {Count(observations, "observation")}, {Count(outliers, "outlier")}, {table.OmittedRows.Length} omitted.");
             }
 
             if (layer.IsRange || layer.Kind == MarkKind.Band)
             {
+                if (layer.Table!.Interval is { } interval)
+                {
+                    var coverage = interval.Coverage == IntervalCoverage.Pointwise ? "pointwise" : "simultaneous";
+                    var meaning = interval.Kind switch
+                    {
+                        IntervalKind.MeanConfidence => "confidence band for the mean",
+                        IntervalKind.Prediction => "prediction band",
+                        _ => "credible band",
+                    };
+                    return string.Create(CultureInfo.InvariantCulture,
+                        $"{name} ({coverage} {meaning}, level {interval.Level:R}), {Count(count, "interval")}, {layer.Table.OmittedRows.Length} omitted.");
+                }
+
                 var kind = layer.Kind switch
                 {
                     MarkKind.Band => "band",
                     MarkKind.RangeX => layer.Caps ? "horizontal error bars" : "horizontal ranges",
                     _ => layer.Caps ? "vertical error bars" : "vertical ranges",
                 };
-                var unit = count == 1 ? "interval" : "intervals";
-                return string.Create(CultureInfo.InvariantCulture, $"{name} ({kind}), {count} {unit}.");
+                return $"{name} ({kind}), {Count(count, "interval")}.";
             }
 
             return string.Create(CultureInfo.InvariantCulture, $"{name} ({layer.Kind}), {count} rows.");
@@ -208,13 +235,14 @@ public sealed class PreparedFigure
             return table;
         }
 
-        var keys = string.Join(", ", layers.Where(layer => layer.Table is not null).Select(layer => $"'{layer.Key}'"));
+        // Panels can use the same keys.
+        string[] tables = [.. layers.Where(layer => layer.Table is not null).Select(layer => layer.Key!).Distinct()];
         var source = panelKey is null ? "The figure" : $"Panel '{panelKey}'";
         var problem = layer is null
-            ? $"{source} has no layer with the key '{key}'."
-            : $"The layer '{key}' draws the values that it was given, so it has no table.";
+            ? $"{source} has no layer with the key '{MessageText.Describe(key)}'."
+            : $"The layer '{MessageText.Describe(key)}' draws the values that it was given, so it has no table.";
         throw new ArgumentException(
-            $"{problem} {(keys.Length == 0 ? "No layer has a table." : $"The layers with a table are {keys}.")}",
+            $"{problem} {(tables.Length == 0 ? "No layer has a table." : $"The layers with a table are {NameList.Describe(tables, tables.Length)}.")}",
             nameof(key));
     }
 

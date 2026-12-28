@@ -18,8 +18,17 @@ public sealed record ShapLimits
 
     /// <summary>Optional monitor for the prediction batches and pairs of orders in one call.</summary>
     /// <remarks>
-    /// Leave null to reuse the limits without tracking progress. A second explanation with the same monitor
-    /// throws <see cref="InvalidOperationException"/>. Copying the limits also copies the monitor reference.
+    /// Only the methods of <see cref="Shap"/> report progress. Other explanations that take these limits do not use it.
+    /// Leave null to reuse the limits without tracking progress. A second explanation of <see cref="Shap"/> with the
+    /// same monitor throws <see cref="InvalidOperationException"/>. Copying the limits also copies the monitor reference.
     /// </remarks>
     public ShapProgress? Progress { get; init; }
+
+    internal void CheckPositive(string parameter)
+    {
+        if (MaxBatchRows < 1 || MaxEvaluations < 1 || MaxBytes < 1)
+        {
+            throw new ArgumentOutOfRangeException(parameter, "All limits must be positive.");
+        }
+    }
 }

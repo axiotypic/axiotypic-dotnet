@@ -35,10 +35,7 @@ internal sealed class PosteriorBatch
     internal static PosteriorBatch Create(CoefficientDraws source, FormulaRows data, PredictionScale scale,
         DesignSchema schema, ShapLimits limits)
     {
-        if (limits.MaxBatchRows < 1 || limits.MaxEvaluations < 1 || limits.MaxBytes < 1)
-        {
-            throw new ArgumentOutOfRangeException(nameof(limits), "All limits must be positive.");
-        }
+        limits.CheckPositive(nameof(limits));
 
         var inputs = schema.Inputs.Count;
         var subsets = 1 << inputs;
@@ -52,13 +49,7 @@ internal sealed class PosteriorBatch
             throw new NotSupportedException("A prediction batch or result exceeds the maximum array length.");
         }
 
-        // The complete subset needs one row. Only the empty subset can be common to several queries.
-        Int128 scores = n;
-        if (inputs > 0)
-        {
-            scores += (Int128)b * ((long)n * (subsets - 2) + (scale.SharedBase ? 1 : n));
-        }
-
+        var scores = data.Evaluations(scale.SharedBase);
         if (scores * count > limits.MaxEvaluations)
         {
             throw new NotSupportedException($"Need up to {scores * count} scores. The limit is {limits.MaxEvaluations}.");

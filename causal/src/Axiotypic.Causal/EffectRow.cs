@@ -22,8 +22,13 @@ public sealed class EffectRow
             throw new ArgumentOutOfRangeException(nameof(interval));
         }
 
-        double minimum = measure == EffectMeasure.ProbabilityDifference ? -1 : 0;
-        if (!double.IsFinite(value) || value < minimum || value > 1)
+        bool outsideScale = measure switch
+        {
+            EffectMeasure.ControlProbability or EffectMeasure.TreatedProbability => value is < 0 or > 1,
+            EffectMeasure.ProbabilityDifference => value is < -1 or > 1,
+            _ => false
+        };
+        if (!double.IsFinite(value) || outsideScale)
         {
             throw new ArgumentOutOfRangeException(nameof(value));
         }

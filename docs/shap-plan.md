@@ -4,10 +4,11 @@ Why does a model predict a 70% chance of success for one person when it predicts
 additive explanations) divides the difference among the inputs to the model. Each input gets a signed contribution,
 called its Shapley value. The contributions and the starting value add up to the prediction.
 
-We propose a managed .NET package, `Axiotypic.Learning.Explainability`, for tabular data. The caller supplies a
-fitted model, a set of reference rows and one or more rows to explain. No step needs to fit the model again. The
-[original paper][paper] and the [SHAP project][shap] describe the method. The
-[Learning stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) tracks the work.
+`Axiotypic.Learning.Explainability` calculates these values for tabular data in managed .NET. The caller supplies a
+fitted model, a set of reference rows and one or more rows to explain. No step fits the model again. The [package
+guide](../learning/src/Axiotypic.Learning.Explainability/README.md) shows the calls. This page explains the choices
+behind them. The [original paper][paper] and the [SHAP project][shap] describe the method. The [Learning
+stream](https://github.com/axiotypic/axiotypic-dotnet/issues/36) tracks the work.
 
 ## A prediction we can check by hand
 
@@ -57,8 +58,8 @@ establishes [cause and effect][causality].
 
 ## What callers choose and get back
 
-The following calls illustrate the proposed API. Both languages use the same library. Here `model` is a fitted
-regressor, `reference` holds the comparison rows and `rows` holds the rows to explain.
+Both languages use the same library. Here `model` is a fitted regressor, `reference` holds the comparison rows and
+`rows` holds the rows to explain.
 
 ```csharp
 var exact = Shap.Exact(model, reference, rows);
@@ -69,7 +70,7 @@ double first = exact.Values[0, 0];
 ```fsharp
 let exact = Shap.Exact(model, reference, rows)
 let sampled = Shap.Permutation(model, reference, rows, pairs = 128, seed = 42UL)
-let first = exact.Values[0, 0]
+let first = exact.GetValues(0)[0]
 ```
 
 Start with dense matrices of doubles. Require a nonempty reference of the right width. By default each column is
@@ -138,9 +139,9 @@ even though every contribution is wrong.
 
 ## Formulas and posterior draws
 
-Keep the subset calculation independent of how a model makes predictions. A dense adapter builds batches for
-Learning. A formula adapter builds batches of original rows and applies the fitted schema. Put the latter in the
-proposed [Learning integration projects][integration] so that Numerics and Bayesian stay independent of Learning.
+Keep the subset calculation independent of how a model makes predictions. A dense adapter builds batches for Learning. A
+formula adapter builds batches of original rows and applies the fitted schema. The latter belongs in the [Learning
+integration projects][integration], so that Numerics and Bayesian stay independent of Learning.
 
 Use [expected responses][bayes] with the same parameter draw for every subset. For a binomial probability use one
 trial. Preserve the chain, draw index and any posterior weight. Compute the starting value and contributions within
@@ -164,33 +165,31 @@ implementation. A run of the sampler cannot serve as its own reference.
 Start with fixed effects. For a hierarchical fit, first decide whether the comparison holds a fitted group fixed,
 averages over groups or predicts a new group. Each choice changes the prediction to explain.
 
-## Implementation and checks
+## How to check each part
 
-| Part | What to build | Check |
-| --- | --- | --- |
-| Common calculation | Draft the result and limits with exact enumeration and the dense adapters. | Compare every contribution with a separate test that lists all orders for small examples. |
-| Linear shortcut | Reuse the result for additive models and standardized pipelines. | Agree with enumeration on the same scale, including columns with large means and constant columns. |
-| Sampling | Add paired orders, repeatable random streams and standard errors. | Check a three-way interaction with known pair averages and repeat with different worker counts. |
-| Named inputs | Rebuild formula rows with the fitted schema. | Reproduce the four means above and repeat with sum coding. |
-| Posterior draws | Reuse the named inputs for Bayesian regression. | Reconstruct each draw and compare weighted means in both orders of calculation. |
-| Package | Measure time and memory, document limits and exercise the [package checks][package]. | Separate C# and F# consumers reproduce the examples after trimming and Native AOT compilation. |
+| Part | Check |
+| --- | --- |
+| Common calculation | Compare every contribution with a separate test that lists all orders for small examples. |
+| Linear shortcut | Agree with enumeration on the same scale, including columns with large means and constant columns. |
+| Sampling | Check a three-way interaction with known pair averages and repeat with different worker counts. |
+| Named inputs | Reproduce the four means above and repeat with sum coding. |
+| Posterior draws | Reconstruct each draw and compare weighted means in both orders of calculation. |
+| Package | Separate C# and F# consumers reproduce the examples after trimming and Native AOT compilation, in the [package checks][package]. |
 
-The first SHAP package needs the common calculation, linear shortcut and sampling. Develop the formula and
-Bayesian adapters alongside it. Keep `IsPackable` false until each project's own consumer checks pass. Set numerical
-tolerances from the [precision of each reference][validation] before comparing results. For an external check, use
-a pinned Python SHAP environment with [all the reference rows][masker], the same groups and the same output scale.
-Commit the inputs, generator and expected values. The .NET build and tests must run without Python.
+Set numerical tolerances from the [precision of each reference][validation] before comparing results. For an external
+check, use a pinned Python SHAP environment with [all the reference rows][masker], the same groups and the same output
+scale. Commit the inputs, generator and expected values. The .NET build and tests must run without Python.
 
-### Later work
+## Trees and figures
 
-- **Trees.** The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) supports an
-  opt-in [TreeSHAP][tree] method for repeated explanations. Keep the same explicit reference and prediction scale.
-  Reuse the [saved splits and leaves][nodes]. Training frequencies would answer a different question. Bound the
-  traversal and check repeated splits, missing values and loaded models against enumeration. Keep the general
-  library independent of Trees.
-- **Figures.** Use Plot in a separate adapter. Show how the starting value reaches one prediction in a waterfall
-  plot. For a set of rows, show the spread of signed contributions and rank inputs by mean absolute contribution.
-  Label the population and scale. A ranking can hide differences in direction between rows.
+- **Trees.** [`TreeShap.Exact`](../learning/src/Axiotypic.Learning.Trees/README.md#explain-a-prediction-with-treeshap)
+  walks the saved splits and leaves with the same explicit reference and prediction scale. Training frequencies would
+  answer a different question. The [comparison on single and boosted trees](../learning/benchmarks/TreeShap.md) shows
+  when [TreeSHAP][tree] costs less than enumeration. The general library stays independent of Trees.
+- **Figures.** A [separate adapter](../learning/src/Axiotypic.Learning.Explainability.Plot/README.md) uses Plot. A
+  waterfall shows how the starting value reaches one prediction. For a set of rows, a distribution shows the spread of
+  signed contributions and ranks inputs by mean absolute contribution. A ranking can hide differences in direction
+  between rows.
 
 [paper]: https://proceedings.neurips.cc/paper/2017/hash/8a20a8621978632d76c43dfd28b67767-Abstract.html
 [shap]: https://github.com/shap/shap
@@ -210,4 +209,3 @@ Commit the inputs, generator and expected values. The .NET build and tests must 
 [validation]: numerical-validation.md#rules-for-every-reference
 [masker]: https://shap.readthedocs.io/en/latest/generated/shap.maskers.Independent.html
 [tree]: https://shap.readthedocs.io/en/latest/generated/shap.TreeExplainer.html
-[nodes]: ../learning/src/Axiotypic.Learning.Trees/BoostedTreesRegressionModel.cs

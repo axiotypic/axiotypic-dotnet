@@ -1,15 +1,8 @@
 # Rules for saved files
 
-Four libraries save a model to a file, or will do so: design schemas in Modeling, fits in Regression, draws in
-Bayesian, and pipelines, classifiers and boosted trees in Learning. This page gives them one set of rules. A saved file
-outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
-
-Four tasks write the code:
-
-- [S4](https://github.com/axiotypic/axiotypic-dotnet/issues/61) for schemas;
-- [S5](https://github.com/axiotypic/axiotypic-dotnet/issues/62) for fits;
-- [N4](https://github.com/axiotypic/axiotypic-dotnet/issues/73) for draws;
-- [L2](https://github.com/axiotypic/axiotypic-dotnet/issues/84) for pipelines.
+Four libraries save a model to a file: design schemas, analysis plans and run records in Modeling, fits in Regression,
+draws in Bayesian, and pipelines, frame predictors, classifiers and boosted trees in Learning. They share these rules. A
+saved file outlives the program that wrote it, so each rule takes the simple choice that a later version can extend.
 
 Some words used below:
 
@@ -77,8 +70,10 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and
-`axiotypic.boosted-trees`.
+`axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
+`axiotypic.binary-classifier`, `axiotypic.boosted-trees`, `axiotypic.run-record`, `axiotypic.fit-record` and
+`axiotypic.sampling-record`. An `axiotypic.analysis-plan` is [plain JSON](#the-fields-of-an-analysis-plan) and does not
+have this layout.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -281,6 +276,10 @@ took half a minute. The default limits allow about 8,000. A mixed-effects fit fa
 with the cube of the columns and of the variance parameters. A program that loads files from other people should lower
 the limit on columns or on the whole file.
 
+A prediction can also cost more than the load. The exact numbers of a ridge model can have large negative exponents,
+which take no space in the file. In a trial, one prediction from a file of 1.4 MiB used 2.1 GiB of memory. A program
+that predicts with ridge files from other people should limit the memory of its process.
+
 **A long name can have many uses.** A name has no limit of its own, and a short reference such as `[0, 1]` can use it
 again. Look up each name once, then compare positions or objects. Do not store text that repeats a name for each use,
 such as the name of an interaction.
@@ -348,7 +347,7 @@ to read it back, and one to check it before saving starts. This is how the catal
   differ between groups.
 - It can hold groups with no population columns, because a Bayesian model can use groups alone.
 - It saves the column names. The code that builds a name from a key can depend on the current culture.
-- Regression, Bayesian and the later Learning adapter embed it and do not define their own.
+- Regression, Bayesian and the Learning frame adapter embed the same schema.
 
 **Fields of version 1.** `intercept`, `inputs`, `terms` and `columns` are always present. They describe the population
 columns, and all four are empty or `false` if there are none. Each term gives the position of one input, or of two for
@@ -646,9 +645,10 @@ that stands for each group, and the sums use only these. Two more fields are opt
   their common factor, so they are not copied from a training row.
 - `constants` gives the value of each constant column, if the intercept is penalized and a value is not zero.
 
-**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the sums
-of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
-`FormatException`.
+**Checks.** Exponents have fixed bounds, and no fraction can be too large for a `float64`. The reader also checks the
+sums of each pair of columns. Only a solve can show that all sums fit together, so a prediction can still throw
+`FormatException`. The reader does not compare `coefficients` with the numbers that predict, here or in ordinary least
+squares. A changed file can therefore report slopes that it does not use.
 
 **What cannot be saved.** A pipeline with any other model fails with `UnknownStep` before the first byte. This covers a
 Gaussian process, a pipeline inside a pipeline and an application's own model. An application's own regressor can be used
@@ -657,6 +657,41 @@ if it returns a model from this library with the right number of features.
 **Loading.** `Pipeline.Load<TModel>` fails with `UnsupportedContent` if the file holds another type of model.
 `Pipeline.Load<IRegressionModel>` accepts any of them. The property `TrainingData` gives the [training
 data](#training-data) value, and throws `NotSupportedException` for a model that has no saved form.
+
+## The fields of a frame predictor
+
+`Axiotypic.Learning.Modeling` owns `axiotypic.frame-ridge`. Version 1 saves a fitted preparation rule and a ridge
+model for prediction on new frames. The example below describes the [attendance fit](../learning/samples/SavedAttendance/README.md).
+
+| Field | Content |
+| --- | --- |
+| `features` | The number of encoded columns. A treatment with three keys gives two columns. |
+| `elementType` | `float64` |
+| `pipelineVersion` | 2, the version of the [standardizer and ridge fields](#the-fields-of-a-pipeline) |
+| `schema` | An embedded [design schema](#who-owns-the-schema) with one main effect per input in input order. Ridge supplies the intercept. There are no groups or interactions. |
+| `steps` | One preparation step per input in schema order, followed by one `ridge` step. |
+
+Each preparation step gives its `input` name, `version` (1) and `kind`. The name and type must match the
+corresponding schema input. The encoded column names must be distinct and match the coding order.
+
+- `imputeMean` replaces NaN with the finite `fill`. The optional `scaler` holds a one-column `standardizer` with any mean
+  remainder and multiplier. Array names start with the zero-based input position, as in `input0.means`. The schema
+  takes the prepared doubles with center 0 and divisor 1. The reader checks that the mean and scale are finite in
+  the original units, the scale is positive and the standardized fill is finite.
+- `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
+  position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
+  unseen key fails. A missing string always fails.
+
+For the attendance fit, the first step fills missing hours with 1 and scales by the population standard
+deviation. The second step uses A as the reference and makes one indicator for B. The model receives two
+columns, so it needs two slopes and an intercept. The `ridge` step keeps the same exact numbers as a dense
+pipeline. As with a dense pipeline, a prediction can throw `FormatException` if an exact solve finds inconsistent
+sums. The [version 1 fixture](../learning/test/Axiotypic.Learning.Modeling.Tests/SavedFrameRidgeTests.cs) gives
+the full manifest and arrays.
+
+The file omits the original frame, target name and row assignments. Its `trainingData` value follows ridge.
+A fit that needs only the mean reports `none`. A fit with cross products or exact results derived from them
+reports `derived`. Category keys and results from small groups can identify individuals in either case.
 
 ## The fields of a sparse pipeline
 
@@ -742,9 +777,9 @@ sparse pipeline, and `features` is the number of words. The steps are one `wordC
 }
 ```
 
-**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters,
-the marks that follow them, and decimal digits. It is in lower case, and each accent is combined with its letter where
-one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
+**Words.** `words` lists the words in column order. The model counts them in each document. A word is a run of letters
+and decimal digits, with the marks that follow them. It is in lower case, and each accent is combined with its letter
+where one character exists for both (Unicode normalization form C). Everything else in a document ends a word.
 
 **Checks.** There is one word for each feature. Each word is in the form above, and comes after the previous one in the
 order of UTF-16 codes, so none is there twice. The error for a wrong word gives its place and not the word. The words count
@@ -889,10 +924,10 @@ empty.
 each later one starts after the one before. A child comes after its parent and in the same tree, so every prediction
 ends. Each node has exactly one parent, except the first of each tree.
 
-**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the
-edges of bins, and come from the training rows: each is halfway between two neighboring values of a feature, or equals
-one. If the split only separates missing values from the others, the number is the largest finite `float64`. A leaf
-with one row can reveal its target. `start` is the mean or the median of the training targets.
+**Training data.** The file says `derived`, or `none` for a model without trees. The numbers of the splits are the edges
+of bins, and come from the training rows: each is halfway between two values of a feature, equals one, or is the next
+`float64` below one. If the split only separates missing values from the others, the number is the largest finite
+`float64`. A leaf with one row can reveal its target. `start` is the mean or the median of the training targets.
 
 **What is left out.** The file does not hold the settings of the fit, the row counts of the leaves, or the scores and
 rows of early stopping. A loaded model can predict but not continue training.
@@ -1200,7 +1235,8 @@ Modeling owns the format. `Save` indents the text by two spaces and ends each li
 - **Terms use names.** The other formats use positions. A person can read a name, and a plan has few terms.
 - **A number in a profile must fit its input exactly.** A 64-bit integer that a `float64` cannot hold is an error, because
   the design holds the number as a `float64`. A decimal fits if the shortest text of its `float64` gives the same decimal,
-  so `0.1` fits and a number with 20 digits does not.
+  so `0.1` fits and a number with 20 digits does not. A plan writes the shortest text of the `float64`, which is
+  `1.152921504606847E+18` for 2⁶⁰. The reader also takes the exact whole number, and refuses any other.
 - **Compare plans by their content.** The reader accepts other spaces and another order of the fields, and Git can change
   the line ends. Two files can therefore differ and hold the same plan. Load a plan and save it again to get its one form.
 - **Limits.** The limits on the manifest, the whole file, nesting and columns apply. The reader calculates the number of
@@ -1359,20 +1395,20 @@ A changed plan adds this to `parent`:
 
 ## The rules in each format
 
-| Rule | Design schema (S4) | Regression fit (S5) | Posterior draws (N4) | Learning (L2, L11b) |
+| Rule | Design schema | Regression fit | Posterior draws | Learning |
 | --- | --- | --- | --- | --- |
-| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
+| Format | `axiotypic.design-schema` | `axiotypic.regression-fit` | `axiotypic.posterior` | `axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and `axiotypic.boosted-trees` |
 | Older versions | Reads all | Reads all, with any older schema inside | Reads all, with any older schema inside | Reads all |
 | In the manifest | Everything | Family, link, degrees of freedom, single values | Variables, dimensions, labels, seed, random stream scheme, counts, settings, the three kinds of diagnostics, settings of curves | Steps in order, feature count, element type, single values, words, labels and threshold of a classifier. For trees, their number and the starting value. |
 | In arrays | None | Coefficients, covariance and its factor, solver weights, group effects | Draws and their coordinates by chain, raw and normalized weights, the source of each draw, statistics for each transition | Means, scales, weights, slopes, centers, exact ridge numbers, nodes of trees |
 | Element types | None | `float64`, `int32` for exponents | `float64`, `int32`, `uint8` for stop reasons and imported divergences | `float64`. For a dense pipeline also `int32`, `int64` and `uint8` for exact numbers. For trees also `int32` and `bool`. |
 | Limits that matter most | Columns, manifest | Columns, file | File, arrays | File, range of exponents, order of tree nodes |
 | Sizes that must match | Keys, coding, terms and column names | Coefficients, covariance and schema. Group effects and keys. | Chains, draws, variable lengths, labels, weights and sources | Features in every step and in the model. Words and features. Nodes in each array of the trees. |
-| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | Words of a text pipeline, compared by UTF-16 code. Other features are positions until the schema adapter exists. |
+| Keys and comparers | Saved here | From the schema | From the schema, including groups used alone | From the schema for frames. Words of a text pipeline use UTF-16 code units. Other features are positions. |
 | NaN and infinity | Not allowed | Allowed where a fit has no value, or one that a `float64` cannot hold. [Its fields](#the-fields-of-a-regression-fit) are listed above. | NaN for draws with a raw log weight of minus infinity, and for `paretoK` when `tiedMaximum` is true. Infinity in weight checks and in `maximumEnergyIncrease` after a failed step. Minus infinity for raw log weights. | Not allowed, except infinity in the gains of trees |
 | Training data | `none` | `none`. `derived` for Gaussian mixed fits, which keep matrices for small-sample tests. | `none`. `derived` with a curve's value at each training point, with log likelihoods, or with imported variables. | `none`. `derived` for dense ridge, which keeps cross products or exact results made from them, unless it needs only the mean, and for boosted trees, which keep cuts between training values. |
-| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
-| Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | None yet. The adapter will embed one. |
+| Registered names | Input kinds, codings, key types | Families, links, methods | Transforms, sampler, reasons to stop, stream scheme, format of an import | Mean filling, trimmed treatment coding, standardizer, ridge, ordinary least squares, mean, sparse scaler, sparse ridge, word counter, logistic, positive share |
+| Schema | Owns it | Embeds one | Embeds a list, one for each design or set of groups | The frame predictor embeds one. |
 
 Every format can follow every rule. Three need care:
 

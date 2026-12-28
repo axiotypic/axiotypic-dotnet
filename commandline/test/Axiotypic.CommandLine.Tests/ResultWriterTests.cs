@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Axiotypic.Content;
 
 namespace Axiotypic.CommandLine.Tests;
 
@@ -103,6 +104,39 @@ public sealed class ResultWriterTests : IDisposable
         Assert.Contains("-o, --output <json|table>  How to write the result. [default: json]", _output.ToString(), StringComparison.Ordinal);
         var root = new RootCommand { new Command("list") { results.CreateOption(OutputFormat.Json) } };
         Assert.Equal(["json", "table"], root.Parse("list --output ").GetCompletions().Select(completion => completion.Label));
+    }
+
+    [Theory]
+    [InlineData(false, "html|markdown|text")]
+    [InlineData(true, "html|json|markdown|text")]
+    public async Task Content_adds_three_formats_and_JSON_remains_optional(bool json, string formats)
+    {
+        var results = new ResultWriter<Place[]>
+        {
+            Content = (places, options) => options.GetContent(places.Length),
+            Json = json ? PlaceJson.Default.PlaceArray : null,
+        };
+
+        Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Markdown), "list --help"));
+        Assert.Contains($"--output <{formats}>", _output.ToString(), StringComparison.Ordinal);
+        var root = new RootCommand { new Command("list") { results.CreateOption(OutputFormat.Html) } };
+        Assert.Equal(formats, string.Join('|', root.Parse("list --output ").GetCompletions().Select(completion => completion.Label)));
+        Assert.Throws<ArgumentException>(() => results.CreateOption(OutputFormat.Table));
+    }
+
+    [Theory]
+    [InlineData("text", "Two lines\n")]
+    [InlineData("markdown", "## Count\n\n2\n")]
+    public async Task Text_overrides_only_the_plain_text_of_content(string format, string expected)
+    {
+        var results = new ResultWriter<int>
+        {
+            Content = (count, options) => RichContent.Create(new HeadingBlock(2, "Count")).Add(options.GetContent(count)),
+            Text = (_, text) => text.WriteLine($"Two lines"),
+        };
+
+        Assert.Equal(0, await RunAsync(results, writer => writer.CreateOption(OutputFormat.Text), $"list -o {format}", 2));
+        Assert.Equal(expected, _output.ToString());
     }
 
     [Fact]

@@ -1,0 +1,35 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Causal.Modeling;
+using Axiotypic.Numerics.Regression;
+
+namespace Axiotypic.Causal.Regression;
+
+/// <summary>The checked comparison, least-squares fit or diagnostic and estimated means in outcome units.</summary>
+public sealed class GaussianResult
+{
+    internal GaussianResult(OutcomeComparison comparison, FitResult<GaussianFit> fit,
+        IReadOnlyList<EffectRow> summary, double? standardError)
+    {
+        Comparison = comparison;
+        Fit = fit;
+        Summary = summary;
+        StandardError = standardError;
+    }
+
+    /// <summary>Gets the original comparison and its graph check, even when fitting fails.</summary>
+    public OutcomeComparison Comparison { get; }
+
+    /// <summary>Gets the least-squares fit or its original failure diagnostic.</summary>
+    public FitResult<GaussianFit> Fit { get; }
+
+    /// <summary>
+    /// Gets the control mean, treated mean and treated minus control difference. A failed fit gives no rows.
+    /// With residual degrees of freedom the difference has a 95% confidence interval.
+    /// </summary>
+    public IReadOnlyList<EffectRow> Summary { get; }
+
+    /// <summary>Gets the standard error of the difference, or null on failure or without residual degrees of freedom.</summary>
+    public double? StandardError { get; }
+}

@@ -16,7 +16,9 @@ public static class OnnxExporter
     /// <remarks>
     /// The graph uses the rounded coefficients and ordinary floating-point arithmetic. The pipeline itself solves again
     /// with exact arithmetic if large terms cancel, so the two can differ for such a row. Where the pipeline throws,
-    /// for example because a prediction overflows, the graph returns an infinity or NaN.
+    /// for example because a prediction overflows, the graph returns an infinity or NaN. If a value is so far from the
+    /// mean that the subtraction overflows, the pipeline scales first and gives a finite result, and the graph returns an
+    /// infinity or NaN.
     /// </remarks>
     /// <param name="pipeline">The fitted pipeline. The columns of the input keep its order.</param>
     /// <param name="precision">The type of the input, the constants and the output.</param>

@@ -12,7 +12,8 @@ namespace Axiotypic.Plot;
 internal sealed class Categories<T>
     where T : notnull
 {
-    private readonly Dictionary<T, int> _seen = [];
+    // Anyone who supplies the data chooses the keys, and it is easy to choose numbers with the same default hash.
+    private readonly Dictionary<T, int> _seen = new(SeededEqualityComparer<T>.Instance);
     private readonly Column<T> _column;
 
     public Categories(Column<T> column)
@@ -103,7 +104,7 @@ internal sealed partial class ScalePreparation
                 {
                     reportedInfinity = true;
                     Report(PlotDiagnosticCode.InvalidData,
-                        $"Layer '{Preparation.Shorten(layer)}' has an infinite value in row {row} of its {name} channel.", layer, row);
+                        $"Layer '{MessageText.Describe(layer)}' has an infinite value in row {row} of its {name} channel.", layer, row);
                     continue;
                 }
 

@@ -17,9 +17,9 @@ public sealed class FittedNumericFeature : FittedFeature
     /// <summary>Gets the scaler fitted on the filled column, or null for mean filling alone.</summary>
     public FittedStandardizer? Standardizer { get; }
 
-    internal override double[] Prepare(FrameColumnIndex frame, int[]? sourceRows, ReadOnlySpan<double> destination)
+    internal override double[] Prepare(FrameColumnIndex data, int[]? sourceRows, ReadOnlySpan<double> destination)
     {
-        var values = NumericFeature.Read(frame, (ColumnRef<double>)Source, sourceRows);
+        var values = NumericFeature.Read(data, (ColumnRef<double>)Source, sourceRows, nameof(data));
         if (values.Overlaps(destination))
         {
             throw new ArgumentException($"The destination overlaps predictor '{Source.Name}'.", nameof(destination));

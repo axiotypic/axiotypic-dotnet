@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Collections.Immutable;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -11,6 +12,7 @@ namespace Axiotypic.Plot;
 /// per bin if any observation falls within the edges, otherwise it has no columns and no rows. Ranges and bands keep
 /// a position and two bounds per complete row. An empirical distribution has one row per distinct observation.
 /// A Q–Q plot has one row per observation at probability (i + 0.5) / n, with zero-based rank i and included count n.
+/// A residual plot keeps the fitted value and signed residual of each complete pair, in input order.
 /// A sampled function has one row per grid position. A nonfinite result is stored as NaN.
 /// A box plot has one row per observed category. Its outliers column
 /// holds an immutable array of the original values for each box, in the order of <see cref="OutlierRows"/>.
@@ -25,8 +27,11 @@ public sealed class PreparedTable
     /// <summary>Gets the names in column order. Lower and upper retain the edge type. Count is an Int32.</summary>
     public ImmutableArray<string> Names => ImmutableArray.CreateRange(Columns, column => column.Name);
 
-    /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval, jump or rank.</summary>
+    /// <summary>Gets the original zero-based row indices contributing to each category, bin, interval, jump, rank or residual.</summary>
     public ImmutableArray<ImmutableArray<int>> SourceRows { get; internal init; } = [];
+
+    /// <summary>Gets the supplied interval description for an uncertainty band, or null for all other tables.</summary>
+    public BandInterval? Interval { get; internal init; }
 
     /// <summary>Gets the zero-based rows outside each box plot's whiskers, in source order.</summary>
     public ImmutableArray<ImmutableArray<int>> OutlierRows { get; internal init; } = [];
@@ -56,7 +61,7 @@ public sealed class PreparedTable
             return (ImmutableArray<T>)(object)ImmutableArray.CreateRange(fractions.Values, value => value.ToDouble());
         }
 
-        throw new ArgumentException($"Column '{name}' does not contain {typeof(T).Name} values.", nameof(name));
+        throw new ArgumentException($"Column '{MessageText.Describe(name)}' does not contain {typeof(T).Name} values.", nameof(name));
     }
 
     /// <summary>Gets exact values as invariant decimals or fractions, with NaN for gaps in a sampled function.</summary>
@@ -77,7 +82,7 @@ public sealed class PreparedTable
     {
         ArgumentNullException.ThrowIfNull(name);
         return Columns.FirstOrDefault(column => column.Name == name)
-            ?? throw new ArgumentException($"The table has no column named '{name}'.", nameof(name));
+            ?? throw new ArgumentException($"The table has no column named '{MessageText.Describe(name)}'.", nameof(name));
     }
 
     /// <summary>Gets the columns. They have equal lengths.</summary>

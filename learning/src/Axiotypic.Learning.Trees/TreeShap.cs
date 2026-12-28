@@ -41,14 +41,14 @@ public static class TreeShap
             _ => throw new NotSupportedException("Use TreeShap with a fitted regression tree or boosted regression trees."),
         };
         var width = model.FeatureCount;
-        var count = RowCount(reference.Lengths, width, nameof(reference));
-        var queries = RowCount(rows.Lengths, width, nameof(rows));
+        var count = Shap.RowCount(reference.Lengths, width, nameof(reference));
+        var queries = Shap.RowCount(rows.Lengths, width, nameof(rows));
         var depth = Math.Min(width, splits);
         CheckSize(limits, count, queries, width, depth);
         var background = reference.AsReadOnlyTensorSpan();
         var inputs = rows.AsReadOnlyTensorSpan();
-        Validate(background, nameof(reference), cancellationToken);
-        Validate(inputs, nameof(rows), cancellationToken);
+        Shap.CheckFeatures(background, acceptsMissing: true, nameof(reference), cancellationToken);
+        Shap.CheckFeatures(inputs, acceptsMissing: true, nameof(rows), cancellationToken);
 
         var walk = new TreeShapWalk(model, background, inputs, depth, limits.MaxNodeVisits, cancellationToken);
         var baseline = new CompensatedTotal();
@@ -80,35 +80,6 @@ public static class TreeShap
 
         return new ShapResult(baseline.DivideBy(count), predictions, values, columns, offsets,
             ShapOutput.Prediction, null, count, (long)count + queries, 0, ShapMethod.Tree, 0, null, null, walk.Visits);
-    }
-
-    private static int RowCount(ReadOnlySpan<nint> lengths, int width, string name)
-    {
-        if (lengths.Length != 2 || lengths[0] is <= 0 or > int.MaxValue || lengths[1] != width)
-        {
-            throw new ArgumentException($"Expected a nonempty matrix with {width} columns.", name);
-        }
-
-        return (int)lengths[0];
-    }
-
-    private static void Validate(in ReadOnlyTensorSpan<double> matrix, string name, CancellationToken token)
-    {
-        for (var row = 0; row < matrix.Lengths[0]; row++)
-        {
-            for (var column = 0; column < matrix.Lengths[1]; column++)
-            {
-                if ((column & 1023) == 0)
-                {
-                    token.ThrowIfCancellationRequested();
-                }
-
-                if (double.IsInfinity(matrix[row, column]))
-                {
-                    throw new ArgumentException($"Infinite feature at row {row}, column {column}.", name);
-                }
-            }
-        }
     }
 
     private static void CheckSize(TreeShapLimits limits, int count, int queries, int width, int depth)

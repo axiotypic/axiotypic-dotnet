@@ -3,7 +3,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Regression;
@@ -26,23 +26,29 @@ var a = Formula.Continuous<double>("age", center: Center.Mean);
 var factor = Formula.Categorical<string>("group");
 var recipe = Formula.Binomial("hits", "trials").On(Formula.Intercept + (a * factor), Link.Logit);
 
-foreach (var (name, spec) in new[] { ("Builder", built), ("Series", direct), ("Frame", recipe.Bind(frame)) })
+(string Name, RegressionSpec Spec)[] specs = [("Builder", built), ("Series", direct), ("Frame", recipe.Bind(frame))];
+var results = Array.ConvertAll(specs, item =>
 {
-    var full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow();
+    var full = GeneralizedLinearModel.Fit(item.Spec).GetFitOrThrow();
     var interaction = full.Schema.Interaction("age", "group");
-    var reduced = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow();
+    var reduced = GeneralizedLinearModel.Fit(item.Spec.Without(interaction)).GetFitOrThrow();
     var joint = full.WaldTest(Contrast.ForTerm(interaction).EqualTo());
-    var comparison = LikelihoodRatioTest.Compare(reduced, full);
-    Console.WriteLine(name);
-    Print($"Full and reduced ranks {full.Rank} {reduced.Rank}");
-    Print($"Deviance {full.Deviance:F12}");
-    Print($"Wald statistic {joint.Statistic:F12}");
-    Print($"Likelihood ratio p {comparison.PValue:F12}");
+    return (item.Name, Full: full, Reduced: reduced, Joint: joint, Comparison: LikelihoodRatioTest.Compare(reduced, full));
+});
 
-    // Rows 5 and 2 compare groups B and A at age 12, two years above the mean.
-    var change = full.Estimate(Contrast.Difference(spec.Design, 5, 2));
-    Print($"Probability for B at 12 {full.PredictMean(spec.Design)[5]:F12}");
-    Print($"Log odds ratio B to A at 12 {change[0].Estimate:F12}");
-}
+// Rows 5 and 2 compare groups B and A at age 12, two years above the mean.
+var fit = results[0].Full;
+var probability = fit.PredictMean(built.Design)[5];
+var change = fit.Estimate(Contrast.Difference(built.Design, 5, 2))[0];
 
-static void Print(FormattableString line) => Console.WriteLine(line.ToString(CultureInfo.InvariantCulture));
+using var page = new ConsoleContentWriter(Console.Out);
+page.Write(fit);
+page.WriteHeading(1, "Does the effect of age differ by group?");
+page.WriteLine($"The full model has {fit.Rank} coefficients. With one slope for every group, it has {results[0].Reduced.Rank}.");
+page.WriteTable(results,
+    new("Model", result => result.Name),
+    new("Deviance", result => result.Full.Deviance),
+    new("Wald statistic", result => result.Joint.Statistic),
+    new("Likelihood ratio p", result => result.Comparison.PValue));
+page.WriteHeading(1, "Groups A and B at age 12");
+page.WriteLine($"Group B has a fitted probability of {probability:F3}. Its log odds are {change.Estimate:F3} above those of group A.");

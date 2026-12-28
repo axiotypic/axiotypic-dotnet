@@ -10,6 +10,13 @@ open Axiotypic.Plot
 
 [<RequireQualifiedAccess>]
 module Plots =
+    let residuals (fitted: float array) (residuals: float array) : Panel =
+        System.ArgumentNullException.ThrowIfNull(fitted, nameof fitted)
+        System.ArgumentNullException.ThrowIfNull(residuals, nameof residuals)
+        Plots.Residuals(System.ReadOnlySpan<float>(fitted), System.ReadOnlySpan<float>(residuals))
+
+    let residualsOfFit (fit: Axiotypic.Numerics.LinearAlgebra.LeastSquaresResult) : Panel = Plots.Residuals fit
+
     let functionCurve (domain: Axiotypic.Range<float>) (sampleCount: int) (f: float -> float) : Panel =
         System.ArgumentNullException.ThrowIfNull(f, nameof f)
         Plots.Function(System.Func<float, float>(f), domain, sampleCount)

@@ -11,6 +11,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Axiotypic.CommandLine" />
+    <InternalsVisibleTo Include="Axiotypic.CommandLine.Tests" />
     <InternalsVisibleTo Include="Axiotypic.Content.Tests" />
   </ItemGroup>
 

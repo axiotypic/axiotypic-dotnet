@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Plot;
 
@@ -28,10 +29,15 @@ internal sealed partial class PanelPreparation
         var upper = scale.BindContinuous(layer.Key!, data.Upper, runs);
 
         // The painter uses the original row numbers and category indices. The table keeps the caller's category keys.
-        var table = new PreparedTable([Keep("position", data.Positions), Keep("lower", data.Lower), Keep("upper", data.Upper)])
+        var table = new PreparedTable([
+            KeepRows("position", data.Positions, runs, sources.Count),
+            KeepRows("lower", data.Lower, runs, sources.Count),
+            KeepRows("upper", data.Upper, runs, sources.Count),
+        ])
         {
             SourceRows = sources.DrainToImmutable(),
             OmittedRows = omitted.DrainToImmutable(),
+            Interval = data.Interval,
         };
         return new(layer.Key!, data.Kind, layer.Title, [position, lower, upper], runs, new RowSource(), table)
         {
@@ -55,7 +61,7 @@ internal sealed partial class PanelPreparation
                     faults.Add(new(
                         PlotDiagnosticCode.InvalidData,
                         string.Create(CultureInfo.InvariantCulture,
-                            $"Band positions must increase. Check row {row} of layer '{Preparation.Shorten(layer.Key!)}'."),
+                            $"Band positions must increase. Check row {row} of layer '{MessageText.Describe(layer.Key!)}'."),
                         key, layer.Key, "x", row));
                 }
 
@@ -70,29 +76,12 @@ internal sealed partial class PanelPreparation
                 faults.Add(new(
                     PlotDiagnosticCode.InvalidData,
                     string.Create(CultureInfo.InvariantCulture,
-                        $"The lower endpoint exceeds the upper endpoint in row {row} of layer '{Preparation.Shorten(layer.Key!)}'."),
+                        $"The lower endpoint exceeds the upper endpoint in row {row} of layer '{MessageText.Describe(layer.Key!)}'."),
                     key, layer.Key, horizontal ? "x" : "y", row));
             }
 
             sources.Add([row]);
             return true;
-        }
-
-        PreparedColumn Keep<TValue>(string name, Column<TValue> column)
-            where TValue : notnull
-        {
-            if (omitted.Count == 0)
-            {
-                return new PreparedColumn<TValue>(name, column);
-            }
-
-            var kept = ImmutableArray.CreateBuilder<TValue>(sources.Count);
-            foreach (var run in runs)
-            {
-                kept.AddRange(column.Values.AsSpan(run.Start, run.Length));
-            }
-
-            return new PreparedColumn<TValue>(name, Column.Share(kept.MoveToImmutable()));
         }
     }
 }

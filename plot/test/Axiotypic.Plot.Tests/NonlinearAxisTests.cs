@@ -3,6 +3,9 @@
 
 using System.Globalization;
 using System.Numerics;
+using System.Xml.Linq;
+using Axiotypic.Drawing;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
@@ -60,6 +63,110 @@ public class NonlinearAxisTests
                 var mapped = scale.ToPosition(scale.FromPosition<double>(position));
                 Assert.Equal(fraction, (mapped - start) / (end - start), FractionTolerance);
             }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALimitCutsALineWithoutMovingTheRestOfIt(bool reverse)
+    {
+        // Equal ratios are equally far apart on a logarithmic axis, so the straight line from 1 to 1000 passes 10 after a third of
+        // its length. Equal roots are equally far apart on a square-root axis, so the line from 0 to 9 passes 1 after a third.
+        CheckHeight(Axis.Log10(new Range<int>(10, 1000)), 1, 1000);
+        CheckHeight(Axis.SquareRoot(new Range<int>(1, 9)), 0, 9);
+
+        // The same line on its side.
+        var x = Axis.Log10(new Range<int>(1, 100));
+        var flat = FixedTextLayout.Create(Figure.Single(Plots.Line([1, 1000], [0, 3]).WithX(reverse ? x.Reverse() : x).WithY(Axis.Linear(new Range<int>(0, 3)))).Prepare());
+        var place = Assert.Single(flat.Panels);
+        CheckEnds(flat, new(place.X!.ToPosition(1), place.Y!.ToPosition(0)), new(place.X.ToPosition(100), place.Y.ToPosition(2)));
+
+        void CheckHeight(Axis axis, int start, int end)
+        {
+            var panel = Plots.Line([0, 3], [start, end])
+                .WithX(Axis.Linear(new Range<int>(0, 3)))
+                .WithY(reverse ? axis.Reverse() : axis);
+            var layout = FixedTextLayout.Create(Figure.Single(panel).Prepare());
+            var scales = Assert.Single(layout.Panels);
+            var limit = axis.Kind == ScaleKind.Log10 ? 10 : 1;
+            CheckEnds(layout, new(scales.X!.ToPosition(1), scales.Y!.ToPosition(limit)), new(scales.X.ToPosition(3), scales.Y.ToPosition(end)));
+        }
+
+        static void CheckEnds(PlotLayout layout, PointD start, PointD end)
+        {
+            FixedTextLayout.CheckSegment(Assert.Single(SvgFile.Read(layout.Picture).Lines), start, end);
+        }
+    }
+
+    [Fact]
+    public void AnAxisWithinOneDecadeHasTicksAtItsOwnDigits()
+    {
+        var ticks = Ticks.Choose(new(ExactNumber.FromInteger(2), ExactNumber.FromInteger(9)), 5, ScaleKind.Log10);
+
+        // The logarithms of 2, 3 and 4, each divided by the logarithm of 9 / 2.
+        Assert.Equal(["2", "4", "6", "8"], ticks.Select(tick => tick.Label));
+        Assert.All(ticks.Zip([0, 0.46085, 0.73042, 0.92169]), pair => Assert.Equal(pair.Second, pair.First.Fraction, 0.00001));
+    }
+
+    [Fact]
+    public void ALimitCutsABandWithoutMovingTheRestOfIt()
+    {
+        // Both edges rise by a factor of 100. The lower one passes 10 in the middle.
+        var band = Mark.Band([0, 2], [1, 100], [10, 1000]).WithColor(Colors.Blue);
+        var layout = FixedTextLayout.Create(Figure.Single(Panel.Create(band).WithX(Axis.Linear(new Range<int>(0, 2))).WithY(Axis.Log10(new Range<int>(10, 1000)))).Prepare());
+        var place = Assert.Single(layout.Panels);
+        var fill = XDocument.Parse(SvgFile.Write(layout.Picture)).Descendants().Single(element => element.Attribute("fill")?.Value == "#0000ff");
+        var corners = SvgFile.ReadPart(fill.Attribute("d")!.Value.Trim('M', 'Z'));
+        (int X, int Y)[] expected = [(1, 10), (2, 100), (2, 1000), (0, 10)];
+        Assert.Equal(expected.Length, corners.Length);
+        Assert.All(expected.Zip(corners), pair =>
+            FixedTextLayout.CheckPoint(new(place.X!.ToPosition(pair.First.X), place.Y!.ToPosition(pair.First.Y)), pair.Second));
+    }
+
+    [Fact]
+    public void ADoubleHasTheSameShareWithAndWithoutFractions()
+    {
+        var random = new Philox(20261230);
+        var (fast, total) = (0, 0);
+        for (var i = 0; i < 500; i++)
+        {
+            var (first, second) = (Next(), Next());
+            var (start, end) = (Math.Min(first, second), Math.Max(first, second));
+            Check(new(ExactNumber.FromDouble(start), ExactNumber.FromDouble(end)), ScaleKind.Log10);
+            Check(new(ExactNumber.FromInteger(0), ExactNumber.FromDouble(end)), ScaleKind.SquareRoot);
+
+            void Check(PreparedDomain domain, ScaleKind kind)
+            {
+                var scale = new NonlinearScale(domain, kind);
+                double[] values =
+                [
+                    Next(), start, end, Math.BitIncrement(start), Math.BitDecrement(end), start * 2, start / 2,
+                    start * (1 + random.NextDouble()), start * (1 + (1e-8 * random.NextDouble())), start + ((end - start) * random.NextDouble()),
+                ];
+                foreach (var value in values)
+                {
+                    total++;
+                    if (scale.TryShare(value, out var share))
+                    {
+                        fast++;
+                        Assert.Equal(
+                            BitConverter.DoubleToInt64Bits(scale.Share(ExactNumber.FromDouble(value))), BitConverter.DoubleToInt64Bits(share));
+                    }
+                }
+            }
+        }
+
+        Assert.True(fast > 0.7 * total, $"{fast} of {total} values were fast.");
+
+        double Next()
+        {
+            return random.NextInt32(3) switch
+            {
+                0 => random.NextInt32(1, 1000),
+                1 => Math.ScaleB(1 + random.NextDouble(), random.NextInt32(-1040, 1020)),
+                _ => 1 + (100 * random.NextDouble()),
+            };
         }
     }
 

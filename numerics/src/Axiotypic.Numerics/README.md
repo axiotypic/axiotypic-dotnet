@@ -2137,7 +2137,8 @@ Some numbers are rounded to 6 significant digits or to a whole number.
 
 - **Rows.** At most 20 show, from the start and the end, and the table says how many are left out. It reads only the rows
   that it shows, so a long frame costs no more to print than a short one.
-- **Columns.** The text has every column, so a frame with thousands of them gives very long lines.
+- **Columns.** At most 100 show, from the start and the end, and a note says how many are left out. Set `MaxColumns` to
+  change the limit, or to `null` to show them all.
 - **Numbers.** Only floating-point numbers are rounded. A `decimal` keeps all its digits.
 - **Words.** `NA` is a missing value, `NaN` is a number that is not one and `NULL` is a null string. A string that holds
   one of these words looks the same.
@@ -2162,7 +2163,7 @@ use page = new ConsoleContentWriter(Console.Out, ContentOptions(MaxRows = 50, Ma
 page.Write trial
 ```
 
-At a terminal that is too narrow, the writer leaves out columns from the middle and says how many.
+At a terminal that is too narrow, the writer leaves out more columns from the middle and says how many.
 
 ### Bind columns by name and type
 

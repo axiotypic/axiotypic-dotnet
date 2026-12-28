@@ -365,7 +365,7 @@ internal static class PlanFormat
 
         // Two small sets of keys can describe a very wide interaction. Find the width before anything is built from it.
         var description = new PlanFormula(columns, intercept, inputs, terms);
-        if (description.ColumnCount > maxColumns)
+        if (description.IsWiderThan(maxColumns))
         {
             throw SavedFileError.Load(SavedFileError.LimitExceeded, $"The terms at {termsField.Path} go over the limit on columns.");
         }

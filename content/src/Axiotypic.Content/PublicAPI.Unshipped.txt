@@ -51,6 +51,8 @@ Axiotypic.Content.ContentOptions.FormatProvider.init -> void
 Axiotypic.Content.ContentOptions.Formatters.get -> Axiotypic.Content.ContentFormatters!
 Axiotypic.Content.ContentOptions.Formatters.init -> void
 Axiotypic.Content.ContentOptions.GetContent(object? value) -> Axiotypic.Content.RichContent!
+Axiotypic.Content.ContentOptions.MaxColumns.get -> int?
+Axiotypic.Content.ContentOptions.MaxColumns.init -> void
 Axiotypic.Content.ContentOptions.MaxDigits.get -> int?
 Axiotypic.Content.ContentOptions.MaxDigits.init -> void
 Axiotypic.Content.ContentOptions.MaxRows.get -> int?
@@ -78,6 +80,7 @@ Axiotypic.Content.ContentWriter.WriteLine(Axiotypic.Content.RichText! text) -> v
 Axiotypic.Content.ContentWriter.WriteLine(object? value) -> void
 Axiotypic.Content.ContentWriter.WriteLine(string? text) -> void
 Axiotypic.Content.ContentWriter.WriteLineFormat(System.FormattableString! text) -> void
+Axiotypic.Content.ContentWriter.WriteTable<TRow>(System.Collections.Generic.IEnumerable<TRow>! rows, params Axiotypic.Content.ContentColumn<TRow>![]! columns) -> void
 Axiotypic.Content.ContentWriterHandler
 Axiotypic.Content.ContentWriterHandler.AppendFormatted<T>(T value, int alignment = 0, string? format = null) -> void
 Axiotypic.Content.ContentWriterHandler.AppendLiteral(string! value) -> void

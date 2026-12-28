@@ -179,6 +179,36 @@ public sealed class RequestTests
         Assert.Throws<ArgumentOutOfRangeException>(() => result.GetValues(2));
     }
 
+    [Fact]
+    public void TheLayoutOfTheReferenceAndTheBatchSizeDoNotChangeAnExplanation()
+    {
+        // Three reference rows of two columns: by row, by row with a gap, by column, and one row that repeats.
+        var model = new TestRegressor(2, x => (x[0] * x[1]) + x[0]);
+        var rows = Tensor.Create<double>([7, 11], [1, 2]);
+        var dense = Tensor.Create<double>([1, 2, 3, 4, 5, 6], [3, 2]);
+        Tensor<double>[] same = [Tensor.Create<double>([1, 2, 0, 3, 4, 0, 5, 6], [3, 2], [3, 1]),
+            Tensor.Create<double>([1, 3, 5, 2, 4, 6], [3, 2], [1, 3])];
+        Check(dense, same);
+        Check(Tensor.Create<double>([3, 4, 3, 4, 3, 4], [3, 2]), [Tensor.Create<double>([3, 4], [3, 2], [0, 1])]);
+
+        void Check(Tensor<double> expected, Tensor<double>[] layouts)
+        {
+            var exact = Shap.Exact(model, expected, rows, cancellationToken: Token);
+            var sampled = Shap.Permutation(model, expected, rows, 4, 1, cancellationToken: Token);
+            foreach (var reference in layouts.Append(expected))
+            {
+                foreach (var batch in new[] { 1, 2, 3 })
+                {
+                    var limits = new ShapLimits { MaxBatchRows = batch };
+                    Assert.Equal(exact.GetValues(0), Shap.Exact(model, reference, rows, limits: limits,
+                        cancellationToken: Token).GetValues(0));
+                    Assert.Equal(sampled.GetValues(0), Shap.Permutation(model, reference, rows, 4, 1, limits: limits,
+                        cancellationToken: Token).GetValues(0));
+                }
+            }
+        }
+    }
+
     private sealed class SquareModel() : RegressionModel(1)
     {
         protected override void PredictCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)

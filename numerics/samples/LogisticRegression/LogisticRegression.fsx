@@ -5,6 +5,8 @@
 #load "../Build.fsx"
 #load "../References.fsx"
 
+open System
+open Axiotypic.Content
 open Axiotypic.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Numerics.Regression
@@ -38,19 +40,35 @@ let a = Formula.Continuous<float>("age", center = Center.Mean)
 let factor = Formula.Categorical<string>("group")
 let recipe = Formula.Binomial("hits", "trials").On(Formula.Intercept + a * factor, Link.Logit)
 
-for name, spec in [ "Builder", built; "Series", direct; "Frame", recipe.Bind(frame) ] do
-    let full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
-    let interaction = full.Schema.Interaction("age", "group")
-    let reduced = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow()
-    let joint = full.WaldTest(Contrast.ForTerm(interaction).EqualTo())
-    let comparison = LikelihoodRatioTest.Compare(reduced, full)
-    printfn "%s" name
-    printfn "Full and reduced ranks %d %d" full.Rank reduced.Rank
-    printfn "Deviance %.12f" full.Deviance
-    printfn "Wald statistic %.12f" joint.Statistic
-    printfn "Likelihood ratio p %.12f" comparison.PValue
+let results =
+    [
+        for name, spec in [ "Builder", built; "Series", direct; "Frame", recipe.Bind(frame) ] do
+            let full = GeneralizedLinearModel.Fit(spec).GetFitOrThrow()
+            let interaction = full.Schema.Interaction("age", "group")
+            let reduced = GeneralizedLinearModel.Fit(spec.Without(interaction)).GetFitOrThrow()
+            let joint = full.WaldTest(Contrast.ForTerm(interaction).EqualTo())
+            let comparison = LikelihoodRatioTest.Compare(reduced, full)
+            {| Name = name; Full = full; Reduced = reduced; Joint = joint; Comparison = comparison |}
+    ]
 
-    // Rows 5 and 2 compare groups B and A at age 12, two years above the mean.
-    let change = full.Estimate(Contrast.Difference(spec.Design, 5, 2))
-    printfn "Probability for B at 12 %.12f" (full.PredictMean(spec.Design)[5])
-    printfn "Log odds ratio B to A at 12 %.12f" change[0].Estimate
+// Rows 5 and 2 compare groups B and A at age 12, two years above the mean.
+let fit = results[0].Full
+let probability = fit.PredictMean(built.Design)[5]
+let change = fit.Estimate(Contrast.Difference(built.Design, 5, 2))[0]
+
+do
+    use page = new ConsoleContentWriter(Console.Out)
+    page.Write fit
+    page.WriteHeading(1, "Does the effect of age differ by group?")
+    page.WriteLineFormat
+        $"The full model has {fit.Rank} coefficients. With one slope for every group, it has {results[0].Reduced.Rank}."
+    page.WriteTable(
+        results,
+        ContentColumn("Model", _.Name),
+        ContentColumn("Deviance", _.Full.Deviance),
+        ContentColumn("Wald statistic", _.Joint.Statistic),
+        ContentColumn("Likelihood ratio p", _.Comparison.PValue)
+    )
+    page.WriteHeading(1, "Groups A and B at age 12")
+    page.WriteLineFormat
+        $"Group B has a fitted probability of {probability:F3}. Its log odds are {change.Estimate:F3} above those of group A."

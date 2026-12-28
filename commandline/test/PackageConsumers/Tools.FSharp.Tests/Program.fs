@@ -13,15 +13,26 @@ open Axiotypic.CommandLine
 // The two tools in the package's README as one, with a command that waits.
 let count =
     let file = Argument<string>("file", Description = "The file to read.")
+    let counter = ResultWriter<int64>(Content = (fun lines options -> options.GetContent lines))
+    let output = counter.CreateOption OutputFormat.Text
     let command = Command("count", "Count the lines of a file.")
     command.Add file
+    command.Add output
 
     command.SetAction(
         Func<ParseResult, CancellationToken, Task<int>>(fun parsed cancellationToken ->
             task {
                 let input = File.ReadLinesAsync(parsed.GetRequiredValue file, cancellationToken)
                 let! lines = input.LongCountAsync(cancellationToken)
-                do! parsed.InvocationConfiguration.Output.WriteLineAsync((string lines).AsMemory(), cancellationToken)
+
+                do!
+                    counter.WriteAsync(
+                        lines,
+                        parsed.GetRequiredValue output,
+                        parsed.InvocationConfiguration.Output,
+                        cancellationToken
+                    )
+
                 return if lines > 0L then 0 else 1
             })
     )
@@ -114,11 +125,14 @@ let tool =
         ShowsStackTrace = _.GetRequiredValue(trace)
     )
 
-let require arguments exitCode output error =
+let run arguments =
     use outputWriter = new StringWriter()
     use errorWriter = new StringWriter()
     let actual = tool.RunAsync(arguments, outputWriter, errorWriter).GetAwaiter().GetResult()
-    let result = actual, (string outputWriter).Trim(), (string errorWriter).Trim()
+    actual, (string outputWriter).Trim(), (string errorWriter).Trim()
+
+let require arguments exitCode output error =
+    let result = run arguments
 
     if result <> (exitCode, output, error) then
         failwith $"%A{arguments} gave %A{result}. Expected %A{(exitCode, output, error)}."
@@ -139,6 +153,11 @@ try
         0
         (lines [ $"{heading}  Lines"; $"{dashes}  -----"; $"{path}      2"; ""; "2 lines in all" ])
         ""
+
+    require [| "count"; path; "-o"; "markdown" |] 0 "2" ""
+    match run [| "count"; path; "--output"; "html" |] with
+    | 0, page, "" when page.Contains("<p>2</p>", StringComparison.Ordinal) -> ()
+    | result -> failwith $"Expected the count in an HTML page. Got %A{result}."
 
     require [| "list"; path; "-o"; "text" |] 0 $"{path} has 2 lines" ""
 

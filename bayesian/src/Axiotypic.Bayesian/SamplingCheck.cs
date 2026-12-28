@@ -3,12 +3,13 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Content;
 using static Axiotypic.Bayesian.SamplingDiagnostic;
 
 namespace Axiotypic.Bayesian;
 
 /// <summary>The warnings and missing diagnostics of a fit, excluding warm-up.</summary>
-public sealed class SamplingCheck
+public sealed class SamplingCheck : IContentSource
 {
     private readonly List<SamplingFinding> _findings = [];
     private readonly List<UnavailableSamplingCheck> _unavailable = [];
@@ -55,6 +56,51 @@ public sealed class SamplingCheck
 
     /// <summary>Gets the checks that could not run and the reason for each.</summary>
     public IReadOnlyList<UnavailableSamplingCheck> Unavailable { get; }
+
+    /// <summary>Describes the result, with a warning for each finding and for each check that could not run.</summary>
+    /// <param name="options">The culture, and the most findings to show.</param>
+    /// <returns>A paragraph that says whether the check passed, then the warnings.</returns>
+    /// <remarks>
+    /// If there are more findings than <see cref="ContentOptions.MaxRows"/>, it shows the first ones and a warning gives the
+    /// number of the others. It always names every check that could not run.
+    /// </remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (Passed)
+        {
+            return RichContent.Create(new ParagraphBlock(
+                "Every sampling check ran and found no problem. This does not prove that the sampler reached every region."));
+        }
+
+        var shown = Math.Min(Findings.Count, options.MaxRows ?? Findings.Count);
+        var hidden = Findings.Count - shown;
+        List<RichText> warnings = [.. Findings.Take(shown).Select(finding => finding.Describe(options))];
+        if (hidden > 0)
+        {
+            warnings.Add(options.Text($"{hidden} more {(hidden == 1 ? "problem is" : "problems are")} not shown."));
+        }
+
+        warnings.AddRange(Unavailable.Select(missing =>
+            (RichText)$"The check of {SamplingFinding.Name(missing.Diagnostic)} could not run. {missing.Reason}"));
+        return RichContent.Create([
+            new ParagraphBlock(DescribeResult(options)),
+            .. warnings.Select(warning => new CalloutBlock(CalloutKind.Warning, warning)),
+        ]);
+    }
+
+    private RichText DescribeResult(ContentOptions options)
+    {
+        var problems = Findings.Count == 0 ? "no problem"
+            : options.Text($"{Findings.Count} {(Findings.Count == 1 ? "problem" : "problems")}");
+        var result = options.Text($"The sampling check did not pass. It found {problems}");
+        return Unavailable.Count == 0 ? result + "."
+            : result + options.Text($", and {Unavailable.Count} {(Unavailable.Count == 1 ? "check" : "checks")} could not run.");
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 
     private void CheckChains(SamplerDiagnostics sampler, SamplingCheckOptions options)
     {

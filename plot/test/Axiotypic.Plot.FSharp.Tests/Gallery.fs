@@ -57,6 +57,11 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let residuals () =
+    Plots.residuals [| 1.; 3.; 21. |] [| 9.; -10.; 1. |]
+    |> Figure.single
+    |> Figure.withTitle "Residuals against fitted values"
+
 let quantiles () =
     Mark.qqPlot NormalDistribution.Standard [| 1; 0; -1; 0 |]
     |> Mark.withKey "scores"
@@ -150,6 +155,17 @@ let ranges () =
     |> Panel.add (Mark.pointsColumns (Column.ofArray [| 2; 2; 5 |]) stage)
     |> Figure.single
     |> Figure.withTitle "Estimates by stage"
+
+let uncertainty () =
+    let x = [| 0; 1; 2; 3 |]
+    let interval = BandInterval(IntervalKind.MeanConfidence, 0.95, IntervalCoverage.Pointwise)
+    let band =
+        Mark.uncertaintyBand interval x [| 0; 3; 4; 5 |] [| 4; 5; 6; 9 |]
+        |> Mark.withKey "limits"
+        |> Mark.withOpacity 0.3
+
+    let line = Mark.lineColumns (Column.ofArray x) (Column.ofArray [| 2; 4; 5; 7 |])
+    Panel.create [ band; line ] |> Figure.single |> Figure.withTitle "Mean response with pointwise confidence limits"
 
 let band () =
     let x = Column.ofArray [| 0; 1; 2; 3; 4 |]
