@@ -44,4 +44,13 @@ public sealed class ElementDraws
     /// each draw with no weight, because it can be NaN.
     /// </remarks>
     public double[] Draws() => Variable.Draws(Element);
+
+    /// <summary>Estimates an event probability and its Monte Carlo error for this element.</summary>
+    public MonteCarloPrecision ProbabilityPrecision(Func<double, bool> predicate) => Variable.ProbabilityPrecision(predicate, Element);
+
+    /// <summary>Estimates a quantile and its Monte Carlo error for this element.</summary>
+    public MonteCarloPrecision QuantilePrecision(double probability) => Variable.QuantilePrecision(probability, Element);
+
+    /// <summary>Estimates the standard deviation and its Monte Carlo error for this element.</summary>
+    public MonteCarloPrecision StandardDeviationPrecision() => Variable.StandardDeviationPrecision(Element);
 }

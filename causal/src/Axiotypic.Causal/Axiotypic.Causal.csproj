@@ -6,4 +6,7 @@
     <TrackPublicApi>true</TrackPublicApi>
     <RequireDocumentation>true</RequireDocumentation>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../content/src/Axiotypic.Content/Axiotypic.Content.csproj" />
+  </ItemGroup>
 </Project>

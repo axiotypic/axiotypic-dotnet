@@ -14,7 +14,7 @@ namespace Axiotypic.Numerics.Regression;
 /// <summary>Writes and reads the <c>axiotypic.regression-fit</c> format. See <c>docs/saved-files.md</c> for its fields.</summary>
 /// <remarks>
 /// Version 1 holds fixed-effect fits. Version 2 adds mixed-effects fits, which <see cref="MixedFitFormat"/> writes and
-/// reads. The fields of a fixed-effect fit are the same in both.
+/// reads. Version 3 lets a singular one have a Kenward-Roger adjustment. The fields of a fixed-effect fit are the same in all.
 /// </remarks>
 internal static class FitFormat
 {
@@ -23,7 +23,7 @@ internal static class FitFormat
     private const int SmallestExponent = -1074;
     private const int LargestExponent = 1023;
 
-    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 2,
+    private static readonly SavedFormat s_format = new("axiotypic.regression-fit", 3,
         SavedElementType.Float64, SavedElementType.Int32);
 
     private static readonly (Link Link, string Family, string Name)[] s_links =

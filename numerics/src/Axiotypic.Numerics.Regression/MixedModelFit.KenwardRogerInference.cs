@@ -11,8 +11,10 @@ public sealed partial class MixedModelFit
     internal SmallSampleOutcome<KenwardRogerSummary> KenwardRogerOutcome => _kenwardRoger?.Value
         ?? throw new InvalidOperationException("Kenward-Roger inference requires a Gaussian REML fit.");
 
-    /// <summary>Gets the cached Kenward-Roger adjustment for a nonsingular Gaussian REML fit.</summary>
+    /// <summary>Gets the cached Kenward-Roger adjustment for a Gaussian REML fit.</summary>
     /// <remarks>
+    /// <para>A singular fit has an adjustment too, and its tests say so in <see cref="KenwardRogerTTest.IsFitSingular"/> and
+    /// <see cref="KenwardRogerFTest.IsFitSingular"/>.</para>
     /// <para>After a reload this needs a file that was saved with <c>includeKenwardRoger</c>.</para>
     /// <para>See appendix A.1 of
     /// <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>.</para>

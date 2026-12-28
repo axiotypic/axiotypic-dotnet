@@ -91,6 +91,13 @@ public sealed class PreparedFigure
         {
             var count = layer.Runs.Sum(run => run.Length);
             var name = string.IsNullOrWhiteSpace(layer.Title) ? layer.Key : layer.Title;
+            if (layer.Source is QuantileSource)
+            {
+                var unit = count == 1 ? "observation" : "observations";
+                return string.Create(CultureInfo.InvariantCulture,
+                    $"{name} (Q–Q plot, midpoint probabilities), {count} {unit}, {layer.Table!.OmittedRows.Length} omitted.");
+            }
+
             if (layer.Kind == MarkKind.Ecdf)
             {
                 var size = layer.Table!.SourceRows.Sum(rows => rows.Length);

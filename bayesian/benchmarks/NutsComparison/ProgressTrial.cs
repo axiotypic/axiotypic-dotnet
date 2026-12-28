@@ -36,7 +36,7 @@ internal sealed record ProgressTrial(string Model, NutsOptions Settings, bool Mo
 
         var monitor = monitored.Progress!;
         var snapshot = monitor.Read();
-        if (snapshot.Status != ProgressStatus.Completed || snapshot.Chains.Any(c => c.Retained != options.Draws))
+        if (snapshot.Status != SamplingStatus.Completed || snapshot.Chains.Any(c => c.Retained != options.Draws))
         {
             throw new InvalidOperationException("Incomplete progress after sampling.");
         }

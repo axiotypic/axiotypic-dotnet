@@ -49,7 +49,10 @@ public sealed partial class KenwardRogerInference
 
         var (df, _) = Reference(contrast, nameof(hypothesis));
         var t = (estimate - hypothesis.Target[0] / scales[0]) / error;
-        return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
+        return new(estimate * scales[0], error * scales[0], t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)))
+        {
+            IsFitSingular = _fit.IsSingular,
+        };
     }
 
     /// <summary>Tests linearly independent population restrictions with a scaled F statistic.</summary>
@@ -68,7 +71,7 @@ public sealed partial class KenwardRogerInference
         if (q == 1)
         {
             var test = TTest(hypothesis);
-            return new(test.Statistic * test.Statistic, 1, test.DegreesOfFreedom, test.PValue, 1);
+            return new(test.Statistic * test.Statistic, 1, test.DegreesOfFreedom, test.PValue, 1) { IsFitSingular = test.IsFitSingular };
         }
 
         var (contrast, scales) = _fit.NormalizeRestrictions(hypothesis);
@@ -79,7 +82,7 @@ public sealed partial class KenwardRogerInference
         var statistic = _adjusted.WaldStatistic(contrast.EqualTo(targets));
         var (df, scaling) = Reference(contrast, nameof(hypothesis));
         var f = scaling * statistic / q;
-        return new(f, q, df, new FDistribution(q, df).UpperProbability(f), scaling);
+        return new(f, q, df, new FDistribution(q, df).UpperProbability(f), scaling) { IsFitSingular = _fit.IsSingular };
     }
 
     // Moment matching uses the original covariance Phi = B B'. The adjusted covariance

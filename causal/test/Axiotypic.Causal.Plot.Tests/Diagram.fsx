@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+#r "Axiotypic.Content.dll"
 #r "Axiotypic.Causal.dll"
 #r "Axiotypic.Causal.Modeling.dll"
 #r "Axiotypic.Causal.Plot.dll"

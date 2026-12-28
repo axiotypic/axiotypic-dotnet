@@ -143,11 +143,11 @@ public sealed class MixedOriginTests
 
     private static double Square(double value) => value * value;
 
-    private static GroupIndex<int> Groups(int[] keys, string name) =>
+    internal static GroupIndex<int> Groups(int[] keys, string name) =>
         GroupIndex.Create(Series.Create(keys, name: name), keys.Distinct().ToArray());
 
     // Polynomials of time with coefficients that vary between groups about zero, and residuals with SD 1.
-    private static double[] Simulate(int stream, int groups, int times, double[] deviations, double pivot)
+    internal static double[] Simulate(int stream, int groups, int times, double[] deviations, double pivot)
     {
         var random = new Philox(1, (uint)stream);
         var order = deviations.Length;
@@ -171,7 +171,7 @@ public sealed class MixedOriginTests
     // the groups are independent of the residuals, and their covariance is the residual variance plus any covariance of the
     // group effects. So the estimate has the eigenvalues of the sample covariance, but none below the residual variance.
     // Those are pooled with the residuals. The rank is the number of the others.
-    private static (double LogLikelihood, int Rank) Maximum(double[] y, int groups, int times, int order, MixedModelMethod method)
+    internal static (double LogLikelihood, int Rank) Maximum(double[] y, int groups, int times, int order, MixedModelMethod method)
     {
         var basis = new double[order][];
         var logDeterminant = 0.0;

@@ -236,7 +236,9 @@ public sealed class MarkdownContentWriter : ContentWriter
     {
         // The image can fail, so make and save all of it before the document gets any part of its block.
         var address = Images is { } folder
-            ? (_files ??= new(folder)).Save(image.Title, image.Source.MediaType, image.Source.ToBytes())
+            ? LinkAddress.OfFile(
+                folder.LinkPath,
+                (_files ??= new(folder.Directory)).Save(image.Title, image.Source.MediaType is "image/png" ? ".png" : ".svg", image.Source.ToBytes()))
             : null;
         if (image.Title is { Length: > 0 } title)
         {

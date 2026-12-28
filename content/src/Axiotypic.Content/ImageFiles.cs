@@ -6,8 +6,10 @@ using System.Text;
 
 namespace Axiotypic.Content;
 
-/// <summary>The image files of one document. Each has a name of its own, which comes from the title of the image.</summary>
-internal sealed class ImageFiles(ImageFolder folder)
+/// <summary>The files for the images of one document. Each has a name of its own, which comes from the title of the image.</summary>
+/// <param name="directory">The directory for the files.</param>
+/// <param name="makesDirectory">Whether to make the directory if it does not exist.</param>
+internal sealed class ImageFiles(string directory, bool makesDirectory = true)
 {
     private const int LongestName = 60;
     private const string Untitled = "figure";
@@ -17,20 +19,23 @@ internal sealed class ImageFiles(ImageFolder folder)
     // The number to try next for each title. Without it, many images with one title would each try every number again.
     private readonly Dictionary<string, int> _numbers = [];
 
-    /// <summary>Saves an image and gives the address for its link. A file from an earlier run is replaced.</summary>
-    public string Save(string? title, string mediaType, byte[] image)
+    /// <summary>Saves a file and gives its name. A file from an earlier run is replaced.</summary>
+    public string Save(string? title, string extension, byte[] content)
     {
-        var name = NewName(title) + (mediaType is "image/png" ? ".png" : ".svg");
-        _ = Directory.CreateDirectory(folder.Directory);
+        var name = NewName(title) + extension;
+        if (makesDirectory)
+        {
+            _ = Directory.CreateDirectory(directory);
+        }
 
-        // Write beside the old file and then swap, so that no reader finds half an image and a link there is not followed.
-        var path = Path.Combine(folder.Directory, name);
-        var part = Path.Combine(folder.Directory, $"{Path.GetRandomFileName()}.tmp");
+        // Write beside the old file and then swap, so that no reader finds half a file and a link there is not followed.
+        var path = Path.Combine(directory, name);
+        var part = Path.Combine(directory, $"{Path.GetRandomFileName()}.tmp");
         try
         {
             using (var output = new FileStream(part, FileMode.CreateNew, FileAccess.Write))
             {
-                output.Write(image);
+                output.Write(content);
             }
 
             File.Move(part, path, overwrite: true);
@@ -41,7 +46,7 @@ internal sealed class ImageFiles(ImageFolder folder)
             throw;
         }
 
-        return LinkAddress.OfFile(folder.LinkPath, name);
+        return name;
     }
 
     /// <summary>
