@@ -432,9 +432,7 @@ With the model from the globe example, keep the seed and run lengths fixed while
 let compareTarget seed target =
     let settings = NutsOptions(seed, Chains = 4, Warmup = 500, Draws = 1000, TargetAcceptance = target)
     let draws = model.Sample(settings)
-    let check = draws.CheckSampling()
-    check.Findings |> Seq.iter (printfn "%O")
-    check.Unavailable |> Seq.iter (printfn "%O")
+    printfn "%O" (draws.CheckSampling())
     draws
 
 let original = compareTarget 412UL 0.9

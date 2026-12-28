@@ -2,6 +2,7 @@
 #I "../bayesian/test/Axiotypic.Bayesian.Tests/bin/Release/net11.0"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
+#r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Numerics.GaussianProcesses.dll"
 #r "Axiotypic.Modeling.dll"

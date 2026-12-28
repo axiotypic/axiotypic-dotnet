@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 
@@ -199,18 +200,78 @@ public sealed class ModelRankingTests
         var expected = """
             Models ranked by PSIS-LOO on 3 units, best first.
 
-                         ELPD  Difference  Paired SE  Weight  Warnings
-            best        -3.25        0.00       0.00    1.00         0
-            close       -3.50       -0.25       0.66    0.00         2
-            far\u000A  -26.00      -22.75       1.25    0.00         1
+            Model    ELPD  Difference  Paired SE  Weight  Warnings
+            -----  ------  ----------  ---------  ------  --------
+            best    -3.25        0.00       0.00    1.00         0
+            close   -3.50       -0.25       0.66    0.00         2
+            far\n  -26.00      -22.75       1.25    0.00         1
 
-            The score of 'close' is unreliable. 2 of 3 units have a Pareto k above the limit. The largest is 0.93.
-            The score of 'far\u000A' is unreliable. 1 of 3 units has a Pareto k above the limit. For at least one, it could not be estimated.
-            Not clearly worse than 'best': 'close'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
-            The best of several models tends to look better than it is, because luck helps to decide which one comes first.
+            Warning: The score of 'close' is unreliable. 2 of 3 units have a Pareto k above the limit. The largest is 0.93.
+
+            Warning: The score of 'far\n' is unreliable. 1 of 3 units has a Pareto k above the limit. For at least one, it could not be estimated.
+
+            Note: Not clearly worse than 'best': 'close'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
+
+            Note: The best of several models tends to look better than it is, because luck helps to decide which one comes first.
+
             """.ReplaceLineEndings("\n");
         Assert.Equal(expected, ranking.ToString(CultureInfo.InvariantCulture));
-        Assert.Contains("-3,25", ranking.ToString(CultureInfo.GetCultureInfo("de-DE")), StringComparison.Ordinal);
+        var german = ranking.ToString(CultureInfo.GetCultureInfo("de-DE"));
+        Assert.Contains("-3,25", german, StringComparison.Ordinal);
+        Assert.Contains("The largest is 0,93.", german, StringComparison.Ordinal);
+
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            Assert.Equal(expected, $"{ranking}");
+            Assert.Equal(german, ranking.ToString(null));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    [Fact]
+    public void TheContentHoldsEveryNumberAndEveryWarning()
+    {
+        PredictiveScore Waic(double[] elpd, params int[] flagged) => new(Target(elpd.Length), PredictiveCriterion.Waic,
+            [.. elpd.Select((value, i) => new PointwiseScore(i, value, 0, null, flagged.Contains(i)))], null);
+        var scores = new Dictionary<string, PredictiveScore>
+        {
+            ["a"] = Waic([-1, -1.5, -2, -1.25], 2),
+            ["b"] = Waic([-1.5, -1.25, -1, -2], 0, 1, 3),
+            ["c"] = Waic([-4e10, -1, -1, -1]),
+        };
+        var ranking = ModelRanking.Create(scores);
+        var blocks = ranking.ToContent(new() { MaxDigits = 1, MaxRows = 1 }).Blocks;
+
+        var table = Assert.IsType<TableBlock>(blocks[0]);
+        Assert.Equal("Models ranked by WAIC on 4 units, best first.", table.Title!.ToString());
+        Assert.Equal(["Model", "ELPD", "Difference", "Paired SE", "Weight", "Warnings"], table.Columns.Select(c => c.Text.ToString()));
+        Assert.Equal(ranking.Models.Select(model => string.Join(' ', model.Name, Digits(model.Score.Elpd),
+                Digits(model.Comparison.ElpdDifference), Digits(model.Comparison.StandardError), Digits(model.Weight),
+                model.Score.WarningCount.ToString(CultureInfo.InvariantCulture))),
+            table.Rows.Select(row => string.Join(' ', row)));
+        Assert.Contains("-4E+10", table.Rows[2].Select(cell => cell.ToString()));
+        Assert.Empty(table.Notes);
+
+        var callouts = blocks.Skip(1).Cast<CalloutBlock>().ToArray();
+        foreach (var model in ranking.Models.Where(model => model.Score.WarningCount > 0))
+        {
+            var count = model.Score.WarningCount;
+            Assert.Single(callouts, callout => callout.Kind == CalloutKind.Warning && callout.Text.ToString() ==
+                $"The score of '{model.Name}' is unreliable. {count} of 4 units {(count == 1 ? "has" : "have")} " +
+                "a log likelihood that varies too much between draws.");
+        }
+
+        Assert.Equal(2, callouts.Count(callout => callout.Kind == CalloutKind.Warning));
+        Assert.Equal(2, callouts.Count(callout => callout.Kind == CalloutKind.Note));
+        Assert.Throws<ArgumentNullException>("options", () => ranking.ToContent(null!));
+
+        static string Digits(double value) =>
+            value.ToString(Math.Abs(value) < 1e10 ? "F2" : "G6", CultureInfo.InvariantCulture);
     }
 
     [Theory]

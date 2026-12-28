@@ -302,7 +302,9 @@ calls `TextContentWriter`. Say in the pull request how `ToString()` changes. If 
 - **Bayesian.** `SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck`. Warnings become callouts.
   `SummaryTable` keeps its own rule for digits, which follows the Monte Carlo error, and does not use `MaxDigits`. Pass
   names as they are, because `PlanText.Escape` followed by a writer would escape them twice. `TableText` in Bayesian
-  goes.
+  goes. A model can have thousands of quantities, so `MaxRows` limits the findings of `SamplingCheck` and the Pareto k
+  warnings of `CalibrationReport`. Both count what they leave out, and `SamplingCheck` names every check that could not
+  run. `SummaryTable` shows every row, as it did before.
 - **Forecasting.** `BacktestReport`, with its cautions as callouts. Its private `AppendTable` goes.
 - **Learning.** Start with the results of cross-validation and `ShapResult`. A `ShapResult` can hold a value for every
   row and input, so show the mean absolute value for each input, not the whole table. The owner of the

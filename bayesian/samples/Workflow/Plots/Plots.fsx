@@ -8,6 +8,7 @@
 #I "../../bin"
 #r "System.Numerics.Tensors.dll"
 #r "Axiotypic.Collections.dll"
+#r "Axiotypic.Content.dll"
 #r "Axiotypic.Numerics.dll"
 #r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Bayesian.dll"

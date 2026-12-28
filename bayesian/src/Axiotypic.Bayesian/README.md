@@ -58,7 +58,9 @@ estimated mean was much smaller, about 0.0026.
 
 ```text
 90% central interval
+
 name   mean     sd      5%     95%    mcse  ess bulk  ess tail   rhat
+----  -----  -----  ------  ------  ------  --------  --------  -----
 p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 ```
 
@@ -2047,6 +2049,38 @@ The result is a `SummaryTable`. It still implements `IReadOnlyList<ElementSummar
 before. Rebuild compiled callers of `DrawSet.Summary` and `VariableDraws.Summaries` for the new return type. If you
 need an array, call `ToArray()` in C# or `Seq.toArray` in F#.
 
+### Write results with other options
+
+`SummaryTable`, `ModelRanking`, `CalibrationReport` and `SamplingCheck` describe themselves to the writers of
+[Axiotypic.Content](https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md).
+`Console.WriteLine` prints them as plain text in the invariant culture. A writer can fit them to a terminal, put several
+in one report or use another culture:
+
+```csharp
+using Axiotypic.Content;
+
+var options = new ContentOptions { FormatProvider = CultureInfo.GetCultureInfo("de-DE"), MaxRows = null };
+using var page = new ConsoleContentWriter(Console.Out, options);
+page.WriteHeading(1, "School effects");
+page.Write(fit.CheckSampling());
+page.Write(fit.Summary());
+```
+
+```fsharp
+open Axiotypic.Content
+
+let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "de-DE", MaxRows = Nullable())
+use page = new ConsoleContentWriter(Console.Out, options)
+page.WriteHeading(1, "School effects")
+page.Write(fit.CheckSampling())
+page.Write(fit.Summary())
+```
+
+- **Digits.** Each type chooses its own digits, so `MaxDigits` has no effect. The Monte Carlo error sets those of the
+  mean in a summary table.
+- **Rows.** `MaxRows` limits the problems of a sampling check and the Pareto k warnings of a calibration report. Both
+  say how many they leave out. A summary table and a ranking show every row.
+
 ### Choose quantities
 
 `Quantities` lists every element of every variable, in the order of `Summary()`. Choose from it with LINQ in C# or `Seq`
@@ -2093,26 +2127,22 @@ and that would make the whole sum NaN.
 
 ## Check convergence and sampling precision
 
-Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up. Print both lists so that a
-missing record does not look like a clean run.
+Start with `CheckSampling()` after a fit. It checks the retained draws, excluding warm-up.
 
 ```csharp
 var check = posterior.CheckSampling();
-foreach (var finding in check.Findings)
-{
-    Console.WriteLine(finding);
-}
-foreach (var missing in check.Unavailable)
-{
-    Console.WriteLine(missing);
-}
+Console.WriteLine(check);
 ```
 
 ```fsharp
 let check = posterior.CheckSampling()
-check.Findings |> Seq.iter (printfn "%O")
-check.Unavailable |> Seq.iter (printfn "%O")
+printfn "%O" check
 ```
+
+The first line says whether the check passed. A warning follows for each problem and for each check that could not run,
+so a missing record does not look like a clean run. With more than 20 problems, the text shows the first 20 and counts
+the others. `Findings` and `Unavailable` hold them all. To show them all,
+[write the result](#write-results-with-other-options) with `MaxRows` set to `null`.
 
 `Passed` is true only when every check ran and found no problem. **A pass does not prove that the sampler reached
 every region.** For example, all the chains can miss the same mode. Use several chains with different starting points.
@@ -3484,15 +3514,20 @@ void Fit(string name, Func<Model, RealDistribution> declare)
 ```text
 Models ranked by PSIS-LOO on 20 units, best first.
 
-               ELPD  Difference  Paired SE  Weight  Warnings
+Model          ELPD  Difference  Paired SE  Weight  Warnings
+-----------  ------  ----------  ---------  ------  --------
 log-normal   -52.17        0.00       0.00    0.93         0
 exponential  -52.90       -0.73       1.27    0.07         0
 normal       -64.30      -12.13       4.48    0.00         1
 
-The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
-Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
-The best of several models tends to look better than it is, because luck helps to decide which one comes first.
+Warning: The score of 'normal' is unreliable. 1 of 20 units has a Pareto k above the limit. The largest is 1.01.
+
+Note: Not clearly worse than 'log-normal': 'exponential'. Each difference is at most 4 or at most twice its standard error, so it can be due to chance.
+
+Note: The best of several models tends to look better than it is, because luck helps to decide which one comes first.
 ```
+
+`ToString()` uses the invariant culture. For the culture of the machine, call `ranking.ToString(CultureInfo.CurrentCulture)`.
 
 - **Differences.** `Models` runs from best to worst. The `Comparison` of each model is the result of
   `ModelComparison.Compare` with the best model as the reference, and the same checks apply. If the data of two models

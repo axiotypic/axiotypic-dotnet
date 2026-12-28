@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Bayesian.Sampling;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using static Axiotypic.Bayesian.SamplingDiagnostic;
@@ -182,6 +184,107 @@ public sealed class SamplingCheckTests
     }
 
     [Fact]
+    public void APassSaysThatEveryCheckRan()
+    {
+        const string Pass = "Every sampling check ran and found no problem. This does not prove that the sampler reached every region.\n";
+        Assert.Equal(Pass, Fit().CheckSampling().ToString());
+        Assert.Throws<ArgumentNullException>("options", () => Fit().CheckSampling().ToContent(null!));
+    }
+
+    [Fact]
+    public void TheContentHoldsEachFindingAndEachMissingCheck()
+    {
+        SamplingCheck[] results =
+        [
+            Fit(constant: true, termination: NutsTermination.Divergence, energy: draw => draw).CheckSampling(),
+            Fit(termination: NutsTermination.MaximumDepth, draws: 5).CheckSampling(),
+            Fit(draws: 3).CheckSampling(new SamplingCheckOptions(maxRHat: 100)),
+            Fit(draws: 1).CheckSampling(),
+            NetMCImportTests.Import("original").CheckSampling(),
+            // Every diagnostic that has a record is fine here, so only the missing ones keep this from a pass.
+            NetMCImportTests.Import("original").CheckSampling(
+                new SamplingCheckOptions(maxRHat: 10, minEssPerChain: 0, maxDivergencesPerChain: 100)),
+            NetMCImportTests.Import("weighted").CheckSampling(),
+            NetMCImportTests.Import("moved").CheckSampling(),
+        ];
+        Assert.Equal(Enum.GetValues<SamplingDiagnostic>(),
+            results.SelectMany(result => result.Unavailable).Select(item => item.Diagnostic)
+                .Concat(results.SelectMany(result => result.Findings).Select(item => item.Diagnostic)).Distinct().Order());
+        foreach (var result in results)
+        {
+            Assert.False(result.Passed);
+            var blocks = result.ToContent(new() { MaxRows = null }).Blocks;
+            var summary = Assert.Single(Assert.IsType<ParagraphBlock>(blocks[0]).Lines).ToString();
+            Assert.StartsWith("The sampling check did not pass.", summary, StringComparison.Ordinal);
+            Assert.Equal(result.Unavailable.Count > 0, summary.EndsWith("could not run.", StringComparison.Ordinal));
+            var callouts = blocks.Skip(1).Select(block => Assert.IsType<CalloutBlock>(block)).ToArray();
+            Assert.All(callouts, callout => Assert.Equal(CalloutKind.Warning, callout.Kind));
+            Assert.Equal(result.Findings.Count + result.Unavailable.Count, callouts.Length);
+            foreach (var (finding, callout) in result.Findings.Zip(callouts))
+            {
+                var text = callout.Text.ToString();
+                var value = double.IsNaN(finding.Value) ? "undefined" : finding.Value.ToString(CultureInfo.InvariantCulture);
+                Assert.StartsWith($"{finding.Quantity?.Name ?? $"Chain {finding.Chain}"}: {Name(finding.Diagnostic)} {value} (", text,
+                    StringComparison.Ordinal);
+                Assert.Contains($" {finding.Limit.ToString(CultureInfo.InvariantCulture)}). ", text, StringComparison.Ordinal);
+                Assert.EndsWith(finding.Advice, text, StringComparison.Ordinal);
+            }
+
+            Assert.Equal(result.Unavailable.Select(item => $"The check of {Name(item.Diagnostic)} could not run. {item.Reason}"),
+                callouts.Skip(result.Findings.Count).Select(callout => callout.Text.ToString()));
+        }
+
+        static string Name(SamplingDiagnostic diagnostic) => diagnostic switch
+        {
+            Divergences => "divergences",
+            MaximumDepthHits => "depth limit hits",
+            Ebfmi => "E-BFMI",
+            RankNormalizedRHat => "rank R-hat",
+            BulkEffectiveSampleSize => "bulk ESS",
+            _ => "tail ESS",
+        };
+    }
+
+    [Fact]
+    public void AShortListCountsTheOtherFindingsAndStillNamesEachMissingCheck()
+    {
+        var result = Fit(constant: true, draws: 5, termination: NutsTermination.Divergence).CheckSampling(new SamplingCheckOptions(maxRHat: 1));
+        Assert.True(result.Findings.Count >= 2);
+        Assert.Equal(2, result.Unavailable.Count);
+        var texts = result.ToContent(new() { MaxRows = 1 }).Blocks.OfType<CalloutBlock>().Select(callout => callout.Text.ToString()).ToArray();
+        Assert.Equal(4, texts.Length);
+        Assert.StartsWith("Chain 2: divergences 1 (maximum 0).", texts[0], StringComparison.Ordinal);
+        var hidden = result.Findings.Count - 1;
+        Assert.Equal(hidden == 1 ? "1 more problem is not shown." : $"{hidden} more problems are not shown.", texts[1]);
+        Assert.Contains("bulk ESS could not run", texts[2], StringComparison.Ordinal);
+        Assert.Contains("tail ESS could not run", texts[3], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ANameFromDataIsEscapedOnceInEachReport()
+    {
+        const string Name = "a|b\n\u202E";
+        const string Escaped = @"a|b\n\u202E";
+        var score = new PredictiveScore(new ScoringTarget("y", LikelihoodKind.Density, [0, 1], null, null),
+            PredictiveCriterion.PsisLoo, [new(0, -1, 0, 0.9, true), new(1, -2, 0, 0.1, false)], null);
+        (IContentSource Report, int Uses)[] reports =
+        [
+            (new SummaryTable([new ElementSummary(Name, 0, 1, -1, 1, 100, 1)], new SummaryOptions()), 1),
+            // The name is in the table, the warning and the list of close models.
+            (ModelRanking.Create([KeyValuePair.Create("best", score), KeyValuePair.Create(Name, score)]), 3),
+            (Fit(constant: true, name: Name).CheckSampling(), 3),
+        ];
+        foreach (var (report, uses) in reports)
+        {
+            var text = report.ToString()!;
+            Assert.Equal(uses, text.Split(Escaped).Length - 1);
+            Assert.DoesNotContain('\u202E', text);
+            Assert.DoesNotContain(@"\u000A", text, StringComparison.Ordinal);
+            Assert.DoesNotContain(@"\\", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void InvalidLimitsAreRefusedWhenSettingTheOptions()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new SamplingCheckOptions(maxRHat: 0.99));
@@ -205,11 +308,12 @@ public sealed class SamplingCheckTests
 
     // Alter one chain of the second element independently of the transition records in chain 2.
     private static Posterior Fit(Action<double[]>? change = null, Func<int, double>? energy = null,
-        NutsTermination termination = NutsTermination.Turning, bool constant = false, int draws = 1000, int chains = 4)
+        NutsTermination termination = NutsTermination.Turning, bool constant = false, int draws = 1000, int chains = 4,
+        string name = "theta")
     {
         var options = new NutsOptions(682) { Draws = draws, Chains = chains };
         var random = new Philox(682);
-        var variable = new VariableDraws(options.Chains, draws, "theta", 2, new Dimension("site", ["A", "B"]), null, false);
+        var variable = new VariableDraws(options.Chains, draws, name, 2, new Dimension("site", ["A", "B"]), null, false);
         var records = new ReadOnlyMemory<NutsDrawDiagnostics>[options.Chains];
         for (var chain = 0; chain < options.Chains; chain++)
         {

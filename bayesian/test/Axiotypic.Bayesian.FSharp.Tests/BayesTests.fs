@@ -7,6 +7,7 @@ open System
 open System.IO
 open System.Numerics.Tensors
 open Xunit
+open Axiotypic.Content
 open Axiotypic.Numerics
 open Axiotypic.Modeling
 open Axiotypic.Bayesian
@@ -243,12 +244,14 @@ let ``The calibration report prints the same sentences as in C sharp`` () =
     let rows: Collections.Generic.IReadOnlyList<LooPitValue> = [| LooPitValue(9, 0., 0.9, true) |]
     let report = rows.CheckCalibration(3, ReadOnlySpan [| 0.5 |])
 
-    let expected =
-        "The leave-one-out PIT test does not reject an even spread (p = 0.25, level = 0.05). "
-        + "Pareto k warning at position 9 (k = 0.9). The leave-one-out percentiles may be unreliable. "
-        + "Position 9 (PIT 0.125) contributes 1."
-
-    Assert.Equal(expected, sprintf "%O" report)
+    let text = sprintf "%O" report
+    Assert.Equal(TextContentWriter.Render report, text)
+    Assert.StartsWith(
+        "The leave-one-out PIT test does not reject an even spread (p = 0.25, level = 0.05).\n\n"
+        + "Warning: 1 observation has a Pareto k warning. The leave-one-out percentiles may be unreliable.\n",
+        text,
+        StringComparison.Ordinal
+    )
 
 [<Fact>]
 let ``A caller can rank models and mix their predictions`` () =

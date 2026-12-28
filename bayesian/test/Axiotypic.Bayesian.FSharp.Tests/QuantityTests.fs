@@ -6,6 +6,7 @@ module Axiotypic.Bayesian.FSharp.Tests.QuantityTests
 open System
 open Axiotypic.Bayesian
 open Axiotypic.Bayesian.FSharp
+open Axiotypic.Content
 open Xunit
 
 /// QuantityTests.cs makes the same choices with LINQ, and expects the same names and positions.
@@ -90,6 +91,17 @@ let ``Sampler findings point to the quantity and use the pooled ESS limit`` () =
     Assert.Contains("bulk ESS", sprintf "%O" warning)
     let custom = fit.CheckSampling(SamplingCheckOptions(minEssPerChain = 150))
     Assert.Equal(300., (bulk custom).Limit)
+
+    let callouts =
+        (check.ToContent ContentOptions.Default).Blocks
+        |> Seq.choose (function
+            | :? CalloutBlock as callout -> Some(string callout.Text)
+            | _ -> None)
+        |> Seq.toList
+
+    Assert.Equal(check.Findings.Count, callouts.Length)
+    Assert.Contains(callouts, fun text -> text.StartsWith("mu: bulk ESS ", StringComparison.Ordinal))
+    Assert.Equal(TextContentWriter.Render check, sprintf "%O" check)
 
 [<Fact>]
 let ``Trace locates the shifted prediction even without energy or termination reasons`` () =

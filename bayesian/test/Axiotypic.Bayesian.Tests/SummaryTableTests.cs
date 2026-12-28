@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
@@ -28,7 +29,7 @@ public sealed class SummaryTableTests
         Assert.True(double.IsNaN(row.BulkEffectiveSampleSize));
         Assert.True(double.IsNaN(row.TailEffectiveSampleSize));
         Assert.Contains("- means unavailable", central.ToString(), StringComparison.Ordinal);
-        var columns = central.ToString().Split('\n')[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var columns = central.ToString().Split('\n')[4].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(["-", "-", "-"], columns[^3..]);
 
         var shortest = weighted.Summaries(new SummaryOptions(0.5, SummaryInterval.Shortest));
@@ -68,7 +69,7 @@ public sealed class SummaryTableTests
         var table = new SummaryTable([row], new SummaryOptions(Math.BitDecrement(1)));
         var lines = table.ToString().Split('\n');
         Assert.DoesNotContain("100% central interval", lines[0], StringComparison.Ordinal);
-        Assert.Equal(expected, lines[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+        Assert.Equal(expected, lines[4].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
     }
 
     [Fact]
@@ -107,15 +108,77 @@ public sealed class SummaryTableTests
             };
             Assert.Equal(invariant, table.ToString());
             var lines = invariant.Split('\n');
-            Assert.Equal(4, lines.Length);
+            // The rows come after a title, a blank line, the headings and a line. The note on dashes and a line end follow them.
+            Assert.Equal(9, lines.Length);
+            Assert.Empty(lines[^1]);
             Assert.StartsWith("90% central interval", lines[0], StringComparison.Ordinal);
-            Assert.Contains("5%", lines[1], StringComparison.Ordinal);
-            Assert.Contains("95%", lines[1], StringComparison.Ordinal);
-            Assert.Equal("-4.43", lines[2].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
-            Assert.Equal("-4.432", lines[3].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
-            Assert.StartsWith(@"b\u000Ac", lines[3], StringComparison.Ordinal);
-            Assert.Equal(lines[1].Length, lines[2].Length);
-            Assert.Equal(lines[2].Length, lines[3].Length);
+            Assert.Contains("5%", lines[2], StringComparison.Ordinal);
+            Assert.Contains("95%", lines[2], StringComparison.Ordinal);
+            Assert.Equal("-4.43", lines[4].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+            Assert.Equal("-4.432", lines[5].Split(' ', StringSplitOptions.RemoveEmptyEntries)[1]);
+            Assert.StartsWith(@"b\nc", lines[5], StringComparison.Ordinal);
+            Assert.Equal(lines[2].Length, lines[4].Length);
+            Assert.Equal(lines[4].Length, lines[5].Length);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = saved;
+        }
+    }
+
+    [Fact]
+    public void TheContentHoldsEveryNumberWhateverTheLimitsSay()
+    {
+        var first = new ElementSummary("mu", -1234.5678, 3.14159, -1240.123, 1.5E-07, 3600, 1)
+        {
+            BulkEffectiveSampleSize = 3500.4,
+            TailEffectiveSampleSize = 2999.6,
+            RankNormalizedRHat = 1.00149,
+        };
+        var second = new ElementSummary("-", 0.25, 1, 0, 1, double.NaN, double.NaN);
+        var table = new SummaryTable([first, second], new SummaryOptions(0.95));
+
+        // The text of each number is what this table printed before it had content.
+        string[][] expected =
+        [
+            ["mu", "-1234.57", "3.142", "-1240", "1.5E-07", "0.052", "3500", "3000", "1.001"],
+            ["-", "0.25", "1", "0", "1", "-", "-", "-", "-"],
+        ];
+        foreach (var options in new[] { ContentOptions.Default, new() { MaxDigits = 1, MaxRows = 1 }, new() { MaxDigits = null } })
+        {
+            var block = Block(options);
+            Assert.Equal("95% central interval", block.Title!.ToString());
+            Assert.Equal(["name", "mean", "sd", "2.5%", "97.5%", "mcse", "ess bulk", "ess tail", "rhat"],
+                block.Columns.Select(column => column.Text.ToString()));
+            Assert.Equal(expected, block.Rows.Select(row => row.Select(cell => cell.ToString()).ToArray()));
+            Assert.Equal("- means unavailable.", Assert.Single(block.Notes).ToString());
+            Assert.Null(block.RoundedDigits);
+            Assert.Null(block.Omitted);
+            Assert.Equal(CellAlignment.Start, block.Columns[0].Alignment);
+            Assert.All(block.Columns.Skip(1), column => Assert.Equal(CellAlignment.End, column.Alignment));
+        }
+
+        var german = Block(new() { FormatProvider = CultureInfo.GetCultureInfo("de-DE") });
+        Assert.Equal("-1234,57", german.Rows[0][1].ToString());
+        Assert.Equal("2,5%", german.Columns[3].Text.ToString());
+        // A name that is a dash needs no note.
+        Assert.Empty(Assert.IsType<TableBlock>(Assert.Single(new SummaryTable([first with { Name = "-" }], new SummaryOptions())
+            .ToContent(ContentOptions.Default).Blocks)).Notes);
+        Assert.Throws<ArgumentNullException>("options", () => table.ToContent(null!));
+
+        // A table is also a list, so check that a writer finds its content.
+        TableBlock Block(ContentOptions options) => Assert.IsType<TableBlock>(Assert.Single(options.GetContent(table).Blocks));
+    }
+
+    [Fact]
+    public void AProviderWithoutNumbersDoesNotBringInTheCultureOfTheMachine()
+    {
+        var table = new SummaryTable([new ElementSummary("x", 0.25, 1.5, 0, 1, double.NaN, 1)], new SummaryOptions());
+        var saved = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            Assert.Equal(table.ToString(), TextContentWriter.Render(table, new() { FormatProvider = DateTimeFormatInfo.InvariantInfo }));
         }
         finally
         {
