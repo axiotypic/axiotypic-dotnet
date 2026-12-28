@@ -48,6 +48,9 @@ public sealed class CsvTests
         Assert.Equal(5, result.AcceptedCount);
         Assert.Equal(1, result.RejectedCount);
         Assert.Equal([0, 1, 3, 4, 5], result.SourceIndices);
+        var missingFee = result.Frame.SelectRows(fee.Matches(value => !value.HasValue));
+        Assert.Equal([3], missingFee.Apply(result.SourceIndices.ToArray()));
+        Assert.Equal("003", result.Frame.TakeRows(missingFee).Column(id)[0]);
         Assert.Equal(2, result.CountsByReason[FrameImportReason.InvalidFormat]);
         Assert.Equal(["hours", "fee"], result.Issues.Select(issue => issue.Column));
         Assert.Equal(typeof(NaValue<decimal>), result.Issues[1].ExpectedType);
@@ -71,6 +74,29 @@ public sealed class CsvTests
             Assert.Equal<NaValue<decimal>>([0m, 12.50m, NaValue<decimal>.Na, 7.50m, 0m], frame.Column(fee).ToArray());
             Assert.Equal(2, frame.Column(fee)[1].Value.Scale);
             Assert.Equal([5.0, 8, 6, 7, 6], frame.Column(score).ToArray());
+
+            var clean = frame.WithColumn(site.Trim());
+            var groups = clean.GroupByColumns(site);
+            var summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+            Assert.Equal(["A", "B"], summary.Column(site).ToArray());
+            Assert.Equal([3, 2], summary.Column<int>("count").ToArray());
+            Assert.Equal([2, 2], summary.Column<int>("hours_present").ToArray());
+            Assert.Equal([1.0, 1], summary.Column<double>("hours_mean").ToArray());
+            var recorded = clean.DropMissing(fee).Column(fee).Select(value => value.Value).ToArray();
+            Assert.Equal(5m, Series.Create(recorded).Mean());
+
+            var durations = clean.Column(hours).ToArray();
+            foreach (int row in groups.Members(1).Indices)
+            {
+                durations[row] = double.NaN;
+            }
+
+            var emptyB = clean.WithColumn(ReadOnlySeries.Create(durations, "hours")).GroupByColumns(site)
+                .Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+            Assert.Equal(["A", "B"], emptyB.Column(site).ToArray());
+            Assert.Equal([3, 2], emptyB.Column<int>("count").ToArray());
+            Assert.Equal([2, 0], emptyB.Column<int>("hours_present").ToArray());
+            Assert.Equal([1.0, double.NaN], emptyB.Column<double>("hours_mean").ToArray());
         }
     }
 

@@ -74,6 +74,8 @@ internal static class NumberReader
     {
         public override bool IsInteger => true;
 
+        public override bool IsBinaryFloat => false;
+
         public override bool IsFinite(T value)
         {
             return true;
@@ -102,6 +104,8 @@ internal static class NumberReader
     {
         public override bool IsInteger => false;
 
+        public override bool IsBinaryFloat => true;
+
         public override bool IsFinite(T value)
         {
             return T.IsFinite(value);
@@ -123,6 +127,8 @@ internal static class NumberReader
     private sealed class DecimalReader : NumberReader<decimal>
     {
         public override bool IsInteger => false;
+
+        public override bool IsBinaryFloat => false;
 
         public override bool IsFinite(decimal value)
         {
@@ -159,6 +165,8 @@ internal static class NumberReader
     {
         public override bool IsInteger => inner.IsInteger;
 
+        public override bool IsBinaryFloat => inner.IsBinaryFloat;
+
         public override bool IsFinite(TNa value)
         {
             return TNa.IsFinite(value);
@@ -184,6 +192,9 @@ internal abstract class NumberReader<T>
 {
     /// <summary>Gets whether the type holds only whole numbers.</summary>
     public abstract bool IsInteger { get; }
+
+    /// <summary>Gets whether the type is <see cref="double"/> or another binary floating-point type, which all fit in one.</summary>
+    public abstract bool IsBinaryFloat { get; }
 
     /// <summary>Returns false for a missing or infinite value.</summary>
     public abstract bool IsFinite(T value);

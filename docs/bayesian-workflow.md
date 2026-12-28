@@ -134,7 +134,7 @@ Add a table to [comparison and refitting](bayesian-exploration-plan.md#stage-4-c
 responses, trials, grouping and criterion. Require matching ordered unit keys when supplied. Values alone cannot tell
 which of the four batches with five successes was left out.
 
-Read the [batch table and paired score plots](../bayesian/samples/Workflow/Plots/README.md) together. With the
+Read the [batch table and paired score plots](../bayesian/samples/Plots/README.md) together. With the
 original labels, the batches with five successes favor varying rates even though separate rates win overall.
 With balanced labels, the batches at either extreme account for much of the loss from using separate rates.
 The known process is available before prediction. Use the observed count only to diagnose the result.
@@ -202,6 +202,10 @@ Run the [C# and F# simulations](../bayesian/samples/Simulations/README.md) to co
 binomial enumeration and see which ranks detect an omitted Jacobian or ignored data. The tutoring experiment
 varies assignment and outcome curvature independently as in [Section 4.3](https://arxiv.org/pdf/2011.01808#page=20).
 Compare the error in the estimated effect with the prediction error for the same students.
+
+To [inspect a single fit](../bayesian/samples/Simulations/README.md#replay-one-fit-or-try-a-new-stream), copy the
+experiment size and fit seed from its row. Replay uses the original streams. A retry keeps the same data and
+uses new streams for fitting and breaking ties. Keep the original failure in the experiment report.
 
 ## When to change the computation or the model
 

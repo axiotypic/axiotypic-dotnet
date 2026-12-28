@@ -208,6 +208,8 @@ internal sealed partial class ScalePreparation(
     private PreparedDomain? _limits;
     private ExactNumber? _smallest;
     private ExactNumber? _largest;
+    private bool _smallestFromDouble;
+    private bool _largestFromDouble;
     private bool _hasOnlyIntegers = true;
     private string? _columnName;
     private bool _hasSeveralNames;
@@ -344,9 +346,8 @@ internal sealed partial class ScalePreparation(
 
         if (hasValue)
         {
-            var (low, high) = (reader.ToExact(smallest), reader.ToExact(largest));
-            _smallest = _smallest is { } first && first.CompareTo(low) <= 0 ? first : low;
-            _largest = _largest is { } last && last.CompareTo(high) >= 0 ? last : high;
+            Include(reader.ToExact(smallest), reader.IsBinaryFloat);
+            Include(reader.ToExact(largest), reader.IsBinaryFloat);
             _hasOnlyIntegers &= reader.IsInteger;
         }
     }
@@ -354,7 +355,7 @@ internal sealed partial class ScalePreparation(
     public PreparedScale Finish()
     {
         var columnTitle = axis?.Title is null && !_hasSeveralNames ? _columnName : null;
-        var domain = _limits ?? FindLimits();
+        var domain = _limits ?? FindTypedLimits();
         if (_categories.Length > 0)
         {
             domain = new(ExactNumber.FromDecimal(-0.5m), ExactNumber.FromDecimal(_categories.Length - 0.5m));
@@ -378,6 +379,12 @@ internal sealed partial class ScalePreparation(
             _columnName ??= columnName;
         }
     }
+
+    // Limits calculated from one value have the source of that value.
+    private PreparedDomain? FindTypedLimits() =>
+        FindLimits() is { } limits
+            ? limits with { StartFromDouble = _smallestFromDouble, EndFromDouble = _largestFromDouble }
+            : null;
 
     private PreparedDomain? FindLimits()
     {
