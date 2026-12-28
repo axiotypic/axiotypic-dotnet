@@ -12,9 +12,8 @@ questions and do not copy its functions one by one. Some answer the same questio
 structures, and a few give results that are easy to misread. The [review](bayesian-exploration-review.md#statistics)
 accounts for every one.
 
-- **Much of the calculation exists.** `Axiotypic.Bayesian` has summary tables, convergence diagnostics, predictive
-  checks, leave-one-out scores, model rankings and prior sensitivity. A single check of the sampler and figures
-  for these results would make them easier to use together.
+- **Much of the calculation exists.** `Axiotypic.Bayesian` has summary tables, sampler diagnostics, predictive
+  checks, leave-one-out scores, model rankings and prior sensitivity. The proposed figures would show these results.
 - **The statistics need not wait for the figures.** Each picture shows numbers that a caller can also read. Those
   numbers belong in Numerics and Bayesian. Figures need Plot.
 - **ArviZ stays available.** A program can already [open saved draws in ArviZ](../bayesian/arviz-export/README.md). So
@@ -55,8 +54,9 @@ double[] errors = [15, 10, 16, 11, 9, 11, 10, 18];
 var model = new Model();
 var mu = model.Parameter("mu", new Normal(0, 5));
 var tau = model.Parameter("tau", new HalfNormal(5));
-var z = model.Parameter("z", new Normal(0, 1), new Dimension("school", ["A", "B", "C", "D", "E", "F", "G", "H"]));
-var theta = model.Deterministic("theta", mu + tau * z);
+var school = new Dimension("school", ["A", "B", "C", "D", "E", "F", "G", "H"]);
+var z = model.Parameter("z", new Normal(0, 1), school);
+var theta = model.Deterministic("theta", mu + tau * z, school);
 model.Observe("y", new Normal(theta, Expr.Constant(errors)), effects);
 var fit = model.Sample(new NutsOptions(1));
 ```
@@ -69,26 +69,32 @@ foreach (var finding in check.Findings)
 {
     Console.WriteLine(finding);
 }
+foreach (var missing in check.Unavailable)
+{
+    Console.WriteLine(missing);
+}
 
 var chosen = fit.Quantities.Where(q => q.Variable.Name is "mu" or "tau" or "theta");
 Console.WriteLine(chosen.Summary());
 ```
 
-`CheckSampling` is **new**. Use `Quantities` to choose the rows of the summary table. This example shows the
-columns for a run of the model above with 4 chains of 1,000 draws.
+[`CheckSampling`](../bayesian/src/Axiotypic.Bayesian/README.md#check-convergence-and-sampling-precision) reports
+warnings and checks it could not run. Read both lists. Use `Quantities` to choose the rows of the summary table.
+This example shows the columns for a run of the model above with 4 chains of 1,000 draws.
 
 ```text
-             mean     sd      5%     95%   mcse  ess bulk  ess tail   rhat
-mu           4.43   3.17   -0.72    9.77   0.05      3754      2775  1.000
-tau          3.29   2.47    0.27    8.04   0.05      1938      1776  1.001
-theta[A]     5.86   4.95   -1.26   14.35   0.08      3679      3249  1.000
-theta[B]     4.84   4.35   -2.20   11.90   0.07      4328      2947  1.001
-theta[C]     4.10   4.89   -3.86   11.60   0.08      3593      3347  1.002
-theta[D]     4.70   4.60   -2.65   12.15   0.07      4182      3124  1.001
-theta[E]     3.65   4.40   -3.93   10.56   0.07      3972      2755  1.001
-theta[F]     4.13   4.57   -3.33   11.40   0.07      3962      3206  1.000
-theta[G]     6.21   4.79   -0.83   14.83   0.07      4212      3414  1.001
-theta[H]     4.78   4.84   -2.81   12.46   0.08      3839      2773  1.000
+90% central interval
+name      mean     sd       5%    95%   mcse  ess bulk  ess tail   rhat
+mu        4.39  3.299  -0.9704   9.94  0.044      5479      2475  1.001
+tau       3.33  2.514   0.2815   8.11  0.045      2438      1605  1.001
+theta[A]  5.84  5.084   -1.667  14.74  0.074      4870      3530  1.001
+theta[B]  4.85  4.464   -2.324  12.25   0.06      5519      3093  1.001
+theta[C]  3.96  5.053   -4.776  11.76  0.072      5112      3166  1.000
+theta[D]  4.78  4.756   -2.744  12.49  0.067      5068      3303  1.002
+theta[E]  3.69  4.522   -4.051  10.66  0.062      5400      3422  1.001
+theta[F]  4.16  4.731   -3.365  11.65  0.065      5366      3218  1.002
+theta[G]  6.16  4.782   -1.028   14.6  0.071      4631      2846  1.003
+theta[H]  4.77  4.978   -3.059  12.74  0.067      5724      3335  1.002
 ```
 
 ### Look at the draws
@@ -180,9 +186,9 @@ let named names (draws: DrawSet) =
     draws.Quantities |> Seq.filter (fun q -> List.contains q.Variable.Name names)
 
 // Check the sampler and summarize.
-match fit.CheckSampling() with
-| check when check.Passed -> printfn "No problem found"
-| check -> check.Findings |> Seq.iter (printfn "%O")
+let check = fit.CheckSampling()
+check.Findings |> Seq.iter (printfn "%O")
+check.Unavailable |> Seq.iter (printfn "%O")
 
 let chosen = fit |> named [ "mu"; "tau"; "theta" ]
 printfn $"{chosen.Summary()}"
@@ -276,26 +282,22 @@ guide should lead readers from one to the other.
 
 ### Report problems in the result
 
-`CheckSampling` returns findings, and does not throw or write to the console. Each finding has the problem, the quantity
-or chain, the value and the limit that it crossed. The result also lists any check that it could not run. A pass means
-that every check ran and found nothing. It does not prove that the sampler reached every region, and the guide should
-say so.
+`CheckSampling` checks retained draws after warm-up. Each finding identifies the diagnostic, quantity or chain,
+value and limit, and suggests what to do next. `Unavailable` explains why a check could not run. `Passed` is true
+only if every check ran and found no problem. A pass cannot prove that the sampler reached every region.
 
 | Check | Default limit | Where it comes from |
 | --- | --- | --- |
 | Divergences | None allowed | ArviZ reports any |
 | Trajectories that hit the depth limit | None allowed | ArviZ reports any |
 | Rank R-hat | At most 1.01 | [Vehtari et al. 2021](https://doi.org/10.1214/20-BA1221), and the default of ArviZ |
-| Bulk and tail ESS | At least 100 for each chain, so 400 for four | The default of ArviZ. The same paper asks for more than 400 in all, and advises four chains or more. |
+| Bulk and tail ESS | At least 100 times the number of chains, so 400 for four | The default of ArviZ. The same paper asks for more than 400 in all, and advises four chains or more. |
 | E-BFMI | At least 0.3 for each chain | The default of ArviZ |
 
 A warning often means only that the run was too short. In a
 [simulation](bayesian-exploration-review.md#how-often-the-limits-warn-about-a-good-sampler) of correct but slow chains
 with a true ESS of 1,000, the R-hat of about 1 quantity in 100 passed the limit. So each finding says what to do next,
 and for a high R-hat that starts with a longer run.
-
-The Bayesian guide says today that E-BFMI has no limit and gives no warning. The default limit changes that policy, as
-[decided](#decisions) below, so the guide must change with it.
 
 ### Respect weights and the order of the draws
 
