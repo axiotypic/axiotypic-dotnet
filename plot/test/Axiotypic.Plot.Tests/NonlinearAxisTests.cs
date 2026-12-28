@@ -11,6 +11,8 @@ namespace Axiotypic.Plot.Tests;
 
 public class NonlinearAxisTests
 {
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
     // Compare fractions of the page and relative errors in ordinary values. Across 632 decades allow
     // for amplification when exponentiating a rounded page coordinate.
     private const double FractionTolerance = 1e-12;
@@ -67,7 +69,7 @@ public class NonlinearAxisTests
         var first = Plots.Points([1], [0]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot());
         var second = Plots.Points([100m], [9]).WithX(Axis.Log10().Reverse()).WithY(Axis.SquareRoot());
         var grid = Figure.Grid(2, 2, first, null, Panel.Create(), second).WithSharedX().WithSharedY();
-        var layout = grid.Prepare().Layout(new(960, 640), _style, CultureInfo.InvariantCulture);
+        var layout = grid.Prepare().Layout(new(960, 640), _style, CultureInfo.InvariantCulture, Token);
         foreach (var panel in layout.Panels)
         {
             var area = panel.PlotArea;
@@ -163,7 +165,7 @@ public class NonlinearAxisTests
         Assert.Equal("x", Fault(histogram.WithX(Axis.Log10())).Channel);
         var prepared = Figure.Single(counts.WithY(Axis.SquareRoot())).Prepare();
         Assert.Equal([2, 1], prepared.GetTable("layer-1").Values<int>("count"));
-        var placed = prepared.Layout(new(640, 480), _style, CultureInfo.InvariantCulture).Panels[0];
+        var placed = prepared.Layout(new(640, 480), _style, CultureInfo.InvariantCulture, Token).Panels[0];
         Assert.Equal(placed.PlotArea.Bottom, placed.Y!.ToPosition(0));
     }
 
@@ -273,7 +275,7 @@ public class NonlinearAxisTests
     public void ASmallSquareRootAxisCanUseWholeNumberLabelsAtItsEnds()
     {
         var panel = Panel.Create().WithX(Axis.SquareRoot(new Range<int>(0, 1)));
-        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(60, 100), new FixedTextMeasurer(), out var faults);
+        var layout = FigureLayout.Create(Figure.Single(panel).Prepare(), new(60, 100), new FixedTextMeasurer(), out var faults, Token);
         Assert.Empty(faults);
         Assert.NotNull(layout);
         Assert.Equal(["0", "1"], layout.Labels.Select(label => label.Text));

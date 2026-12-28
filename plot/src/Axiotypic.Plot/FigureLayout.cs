@@ -4,6 +4,7 @@
 using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Axiotypic.Drawing;
 
 namespace Axiotypic.Plot;
@@ -75,14 +76,16 @@ internal sealed partial class FigureLayout
 
     /// <summary>Returns the layout with any warnings, or null if a problem prevents drawing.</summary>
     public static PlotLayout? Create(
-        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults)
+        PreparedFigure figure, SizeD size, TextMeasurer text, out ImmutableArray<PlotDiagnostic> faults,
+        CancellationToken cancellationToken = default)
     {
         if (figure.Shape != GridShape.Single)
         {
-            return CreateGrid(figure, size, text, out faults);
+            return CreateGrid(figure, size, text, out faults, cancellationToken);
         }
 
-        var panel = CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults);
+        var panel = CreatePanel(figure.Title, figure.Panels[0], new(0, 0, size.Width, size.Height), text, figure.Theme, out faults,
+            cancellationToken);
         return panel is null ? null : new(panel.Picture, [panel.Panel], panel.Labels, faults, figure);
     }
 
@@ -91,8 +94,9 @@ internal sealed partial class FigureLayout
 
     private static DrawnPanel? CreatePanel(
         string? title, PreparedPanel panel, RectD bounds, TextMeasurer text, PlotTheme theme, out ImmutableArray<PlotDiagnostic> faults,
-        bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
+        CancellationToken cancellationToken, bool sharedLegend = false, (FigureLayout Layout, Margins Margins)? aligned = null)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var problems = ImmutableArray.CreateBuilder<PlotDiagnostic>();
         var valid = Check(title, null);
         valid &= Check(panel.X.Title, "x");
@@ -131,7 +135,7 @@ internal sealed partial class FigureLayout
             return null;
         }
 
-        var result = layout.Draw(margins, bounds, theme, problems);
+        var result = layout.Draw(margins, bounds, theme, problems, cancellationToken);
         faults = result.Diagnostics;
         return result;
 
@@ -444,7 +448,8 @@ internal sealed partial class FigureLayout
     private (double Start, double Length) YTitleColumn =>
         (Padding + _titleStrip, _size.Height - (2 * Padding) - _titleStrip - _legendStrip);
 
-    private DrawnPanel Draw(Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics)
+    private DrawnPanel Draw(
+        Margins margins, RectD bounds, PlotTheme theme, ImmutableArray<PlotDiagnostic>.Builder diagnostics, CancellationToken cancellationToken)
     {
         var area = new RectD(margins.X.Start, margins.Y.Start, margins.X.Length, margins.Y.Length);
         var x = Scale(_panel.X, area.X, area.Right);
@@ -454,12 +459,13 @@ internal sealed partial class FigureLayout
         var placed = new RectD(bounds.X + area.X, bounds.Y + area.Y, area.Width, area.Height);
         var pageX = bounds.X == 0 ? x : Scale(_panel.X, placed.X, placed.Right);
         var pageY = bounds.Y == 0 ? y : Scale(_panel.Y, placed.Bottom, placed.Y);
-        CheckPositions(_panel, pageX, pageY, diagnostics);
+        CheckPositions(_panel, pageX, pageY, diagnostics, cancellationToken);
         CheckStyles(_legend, _ => _panel.Key, diagnostics);
         var labels = PlaceLabels(margins, area, x, y);
-        var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme);
+        var builder = PanelPainter.Paint(_panel, _size, area, x, y, margins.X.Ticks, margins.Y.Ticks, TickLength, theme, cancellationToken);
         foreach (var label in labels)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             _text.Draw(builder, label, theme == PlotTheme.Light ? Colors.Black : Colors.White);
         }
 
@@ -510,13 +516,15 @@ internal sealed partial class FigureLayout
     }
 
     // Compare exact values only when two positions coincide. Keep at most one warning for each axis.
-    private static void CheckPositions(PreparedPanel panel, PlotScale? x, PlotScale? y, ImmutableArray<PlotDiagnostic>.Builder problems)
+    private static void CheckPositions(
+        PreparedPanel panel, PlotScale? x, PlotScale? y, ImmutableArray<PlotDiagnostic>.Builder problems, CancellationToken cancellationToken)
     {
         Check("x", x);
         Check("y", y);
 
         void Check(string name, PlotScale? scale)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (scale is null)
             {
                 return;
@@ -554,6 +562,7 @@ internal sealed partial class FigureLayout
                         {
                             for (var row = run.Start; row < run.Start + run.Length; row++)
                             {
+                                cancellationToken.ThrowIfCancellationRequested();
                                 if (scale.Place(column, row, out var position) == 0)
                                 {
                                     if (layer.Kind == MarkKind.Bars && position == baseline && !column.ReadExact(row).IsZero)
@@ -571,13 +580,14 @@ internal sealed partial class FigureLayout
                 }
 
                 var points = buffer.AsSpan(0, count);
-                if (!IsOrdered(points))
+                if (!IsOrdered(points, cancellationToken))
                 {
-                    points.Sort(static (a, b) => a.Position.CompareTo(b.Position));
+                    Sort(points, cancellationToken);
                 }
 
                 for (var i = 1; i < count; i++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     var previous = points[i - 1];
                     var current = points[i];
                     if (previous.Position == current.Position
@@ -596,8 +606,30 @@ internal sealed partial class FigureLayout
         }
     }
 
+    // An unordered axis can spend most of its time here. Use the same sort and tie order for diagnostics.
+    private static readonly Comparison<Projection> _byPosition = ByPosition(CancellationToken.None);
+
+    private static Comparison<Projection> ByPosition(CancellationToken cancellationToken) => (a, b) =>
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return a.Position.CompareTo(b.Position);
+    };
+
+    private static void Sort(Span<Projection> points, CancellationToken cancellationToken)
+    {
+        try
+        {
+            points.Sort(cancellationToken.CanBeCanceled ? ByPosition(cancellationToken) : _byPosition);
+        }
+        catch (InvalidOperationException error) when (error.InnerException is OperationCanceledException canceled)
+        {
+            // Span.Sort wraps exceptions from its comparison.
+            ExceptionDispatchInfo.Throw(canceled);
+        }
+    }
+
     // Sorted observations already put equal positions together, even on a reversed axis.
-    private static bool IsOrdered(ReadOnlySpan<Projection> points)
+    private static bool IsOrdered(ReadOnlySpan<Projection> points, CancellationToken cancellationToken)
     {
         var descending = points.Length > 1 && points[0].Position > points[^1].Position;
         for (var i = 1; i < points.Length; i++)
@@ -608,6 +640,8 @@ internal sealed partial class FigureLayout
             {
                 return false;
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
         }
 
         return true;

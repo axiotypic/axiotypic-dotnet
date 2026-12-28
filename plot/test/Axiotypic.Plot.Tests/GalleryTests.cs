@@ -291,8 +291,8 @@ public class GalleryTests
         Assert.Equal(left.Diagnostics.Select(Describe), right.Diagnostics.Select(Describe));
 
         var style = new TextStyle(DejaVuSans.Regular, 12) { UnsupportedText = UnsupportedText.Replace };
-        var a = first.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
-        var b = second.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture);
+        var a = first.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
+        var b = second.Prepare().Layout(new(640, 480), style, CultureInfo.InvariantCulture, TestContext.Current.CancellationToken);
         Assert.Equal(a.Diagnostics.Select(Describe), b.Diagnostics.Select(Describe));
         Assert.Equal(SvgFile.Write(a.Picture), SvgFile.Write(b.Picture));
 
