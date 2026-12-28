@@ -25,7 +25,6 @@ open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Plot
 open Axiotypic.Drawing
 open Axiotypic.Plot
-open Axiotypic.Plot.Svg
 open Axiotypic.Typography
 open Axiotypic.Typography.Fonts
 
@@ -34,7 +33,9 @@ Directory.CreateDirectory(directory) |> ignore
 
 let save name height (figure: Figure) =
     use stream = File.Create(Path.Combine(directory, name + ".svg"))
-    PlotSvg.Write(figure, stream, SizeD(864., height), TextStyle(DejaVuSans.Regular, 14.), CultureInfo.InvariantCulture)
+    let style = TextStyle(DejaVuSans.Regular, 14.)
+    let layout = figure.Layout(SizeD(864., height), style, CultureInfo.InvariantCulture)
+    layout.WriteSvg(stream)
 
 // One synthetic reading on each of 50 days.
 let readings =
