@@ -48,6 +48,7 @@ public sealed class PairsBootstrap
     /// <summary>Refits the sampled rows once for all coefficients or for the supplied contrast rows.</summary>
     /// <remarks>
     /// Keeps training transformations and levels fixed. Use only with independent sampling units.
+    /// Cancellation applies to both resampled and delete-one fits. The method waits for the workers to stop before it throws.
     /// A failed bootstrap replicate gives NaN limits and standard errors. A failed delete-one refit
     /// invalidates the BCa limits. See section 3.5 of
     /// <see href="https://doi.org/10.22004/ag.econ.273466">MacKinnon (2006)</see> for the resampling,
@@ -66,6 +67,7 @@ public sealed class PairsBootstrap
             null, cancellationToken);
 
     /// <summary>Records the controls and outcomes of all resampled and BCa delete-one fits.</summary>
+    /// <exception cref="OperationCanceledException">The caller canceled the run. No partial records are returned.</exception>
     public static PairsBootstrap ConfidenceIntervalsRecorded(RegressionFit fit, int replicates, ulong seed,
         RefitPolicy policy, CountFitOptions? options = null, Contrast? contrast = null, double level = 0.95,
         BootstrapIntervalMethod method = BootstrapIntervalMethod.Percentile,
@@ -73,14 +75,16 @@ public sealed class PairsBootstrap
         int maxDegreeOfParallelism = -1, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fit);
+        cancellationToken.ThrowIfCancellationRequested();
         var deleted = method == BootstrapIntervalMethod.BiasCorrectedAndAccelerated ? fit.ObservationCount : 0;
         return ConfidenceIntervalsCore(fit, replicates, seed, contrast, level, method, alternative, maxDegreeOfParallelism,
             BootstrapRefits.Resolve(fit, policy, options, replicates, deleted), cancellationToken);
     }
 
-    private static PairsBootstrap ConfidenceIntervalsCore(RegressionFit fit, int replicates, ulong seed,
+    internal static PairsBootstrap ConfidenceIntervalsCore(RegressionFit fit, int replicates, ulong seed,
         Contrast? contrast, double level, BootstrapIntervalMethod method, AlternativeHypothesis alternative,
-        int maxDegreeOfParallelism, BootstrapRefits? capture, CancellationToken cancellationToken)
+        int maxDegreeOfParallelism, BootstrapRefits? capture, CancellationToken cancellationToken,
+        Action<FitTrial>? trialStarted = null)
     {
         ArgumentNullException.ThrowIfNull(fit);
         ArgumentOutOfRangeException.ThrowIfLessThan(replicates, 2);
@@ -118,7 +122,8 @@ public sealed class PairsBootstrap
         }
 
         var estimates = Evaluate(fit.Coefficients, contrast);
-        var original = GetDifferences(fit, spec, contrast, restore, estimates);
+        var cancellation = new FitCancellation(cancellationToken, trialStarted);
+        var original = GetDifferences(fit, spec, contrast, restore, estimates, cancellation);
         var labels = contrast?.Labels ?? fit.Schema.Columns.Select(c => c.DisplayName).ToImmutableArray();
         var samples = new PairsBootstrapReplicate[replicates];
         var jackknife = new PairsBootstrapReplicate[bca ? n : 0];
@@ -126,29 +131,34 @@ public sealed class PairsBootstrap
         var jackknifeDifferences = new Differences?[jackknife.Length];
         Parallel.For(0, samples.Length, options, i =>
         {
+            cancellation.Check();
             // PAIR occupies a separate Philox seed domain from parametric bootstrap and Bayesian sampling.
             var rng = PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPairsBootstrap, job: i);
             var indices = new int[n];
             for (var j = 0; j < n; j++)
             {
+                cancellation.CheckRow(j);
                 indices[j] = rng.NextInt32(n);
             }
 
-            (samples[i], sampleDifferences[i]) = Refit(spec, indices, contrast, restore, estimates, capture, i);
+            (samples[i], sampleDifferences[i]) = Refit(spec, indices, contrast, restore, estimates, capture, i, cancellation);
         });
 
         Parallel.For(0, jackknife.Length, options, omitted =>
         {
+            cancellation.Check();
             var indices = new int[n - 1];
             for (var j = 0; j < indices.Length; j++)
             {
+                cancellation.CheckRow(j);
                 indices[j] = j < omitted ? j : j + 1;
             }
 
             (jackknife[omitted], jackknifeDifferences[omitted]) =
-                Refit(spec, indices, contrast, restore, estimates, capture, omitted, deleteOne: true);
+                Refit(spec, indices, contrast, restore, estimates, capture, omitted, cancellation, deleteOne: true);
         });
 
+        cancellation.Check();
         var intervals = new BootstrapResult[estimates.Length];
         var column = new double[samples.Length];
         var deleted = new double[jackknife.Length];
@@ -159,7 +169,7 @@ public sealed class PairsBootstrap
         var keptDeleted = new double[jackknife.Length];
         for (var j = 0; j < estimates.Length; j++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            cancellation.Check();
             CopyColumn(samples, j, column);
             CopyColumn(jackknife, j, deleted);
             intervals[j] = Bootstrap.ConfidenceIntervalFromReplicates(estimates[j], column,
@@ -247,6 +257,7 @@ public sealed class PairsBootstrap
             ReplaceColumn(jackknife, j, deletedDifferences, origin);
         }
 
+        cancellation.Check();
         return new PairsBootstrap(seed, labels, intervals, samples, jackknife) { Refits = capture };
     }
 
@@ -283,13 +294,13 @@ public sealed class PairsBootstrap
         contrast is null ? coefficients.AsReadOnlySpan().ToArray() : contrast.Evaluate(coefficients);
 
     private static Differences GetDifferences(RegressionFit fit, RegressionSpec spec, Contrast? contrast, bool restore,
-        double[] origins)
+        double[] origins, FitCancellation cancellation)
     {
         // If the columns nearly depend on each other, a fit can need the correction although one number for each coefficient has
         // enough digits.
         if (fit is GaussianFit { IsCorrected: false } gaussian && !(gaussian.LimitEstimateError().Error <= GaussianFit.SmallError) &&
-            GeneralizedLinearModel.FitCore(spec, correct: true, restore, allowed: 0, checkColumns: false).Value
-                is RegressionFit corrected)
+            GeneralizedLinearModel.FitCore(spec, correct: true, restore, allowed: 0, checkColumns: false,
+                cancellation: cancellation).Value is RegressionFit corrected)
         {
             fit = corrected;
         }
@@ -386,14 +397,15 @@ public sealed class PairsBootstrap
 
     private static (PairsBootstrapReplicate Replicate, Differences? Differences) Refit(RegressionSpec spec,
         ReadOnlySpan<int> indices, Contrast? contrast, bool restore, double[] origins,
-        BootstrapRefits? capture, int index, bool deleteOne = false)
+        BootstrapRefits? capture, int index, FitCancellation cancellation, bool deleteOne = false)
     {
         FitStatus? status = null;
         try
         {
             // If the fit to all the rows keeps the digits that the offsets take from the response, these do too.
+            cancellation.Check();
             var rows = spec.SelectRows(indices);
-            var fit = BootstrapRefits.Fit(rows, true, restore, capture, index, deleteOne);
+            var fit = BootstrapRefits.Fit(rows, true, restore, capture, index, cancellation, deleteOne);
             status = fit.Status;
             if (fit.Value is not RegressionFit refit)
             {
@@ -402,7 +414,7 @@ public sealed class PairsBootstrap
 
             // The replicate comes from one number for each coefficient, and the difference from two.
             var first = refit is GaussianFit gaussian ? gaussian.GetFirstCoefficients() : refit.Coefficients;
-            return (new(status, Evaluate(first, contrast)), GetDifferences(refit, rows, contrast, restore, origins));
+            return (new(status, Evaluate(first, contrast)), GetDifferences(refit, rows, contrast, restore, origins, cancellation));
         }
         catch (ArithmeticException)
         {

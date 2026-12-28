@@ -179,6 +179,12 @@ public sealed class FitRecordTests
         var parallel = ParametricBootstrapTest.CompareRecorded(small, full, 32, 14, RefitPolicy.InheritObserved,
             maxDegreeOfParallelism: 4, cancellationToken: token);
         Assert.Equal(recorded.Replicates.ToArray(), parallel.Replicates.ToArray());
+        Assert.Equal(recorded.Failed, parallel.Failed);
+        Assert.Equal(recorded.Extreme, parallel.Extreme);
+        Assert.Equal(recorded.LowerBound, parallel.LowerBound);
+        Assert.Equal(recorded.UpperBound, parallel.UpperBound);
+        Assert.Equal(smallOptions, parallel.ReducedRefits!.Count);
+        Assert.Equal(largeOptions, parallel.FullRefits!.Count);
         Assert.Equal(RandomStreamOperation.RegressionParametricBootstrap, recorded.Streams.Operation);
         Assert.Equal([0], recorded.ReducedRefits!.Columns.ToArray());
         Assert.Equal([0, 1], recorded.FullRefits!.Columns.ToArray());
@@ -210,7 +216,14 @@ public sealed class FitRecordTests
         var options = new CountFitOptions { MaxIterations = 75, Tolerance = 1e-11 };
         var fit = GeneralizedLinearModel.FitBinomial(original.Specification, options, token).GetFitOrThrow();
         var test = PairsBootstrap.ConfidenceIntervalsRecorded(fit, 20, 55, RefitPolicy.InheritObserved,
-            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, cancellationToken: token);
+            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, maxDegreeOfParallelism: 1, cancellationToken: token);
+        var parallel = PairsBootstrap.ConfidenceIntervalsRecorded(fit, 20, 55, RefitPolicy.InheritObserved,
+            method: BootstrapIntervalMethod.BiasCorrectedAndAccelerated, maxDegreeOfParallelism: 4, cancellationToken: token);
+        Assert.Equal(test.Intervals.ToArray(), parallel.Intervals.ToArray());
+        Assert.Equal(test.Failed, parallel.Failed);
+        Assert.Equal(test.FailedJackknife, parallel.FailedJackknife);
+        Assert.Equal(test.Jackknife.Select(r => r.Estimates[0]), parallel.Jackknife.Select(r => r.Estimates[0]));
+        Assert.Equal(test.Replicates.Select(r => r.Estimates[0]), parallel.Replicates.Select(r => r.Estimates[0]));
         Assert.Equal(RandomStreamOperation.RegressionPairsBootstrap, test.Streams.Operation);
         Assert.Equal(20, test.Streams.Count);
         Assert.Equal(fit.ObservationCount, test.Refits!.Jackknife.Count);
