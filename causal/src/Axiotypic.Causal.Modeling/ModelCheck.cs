@@ -64,4 +64,20 @@ public sealed class ModelCheck
 
     /// <summary>Gets the adjustment formula only for a passing outcome check. This does not fit a model.</summary>
     public AdjustmentFormula? Formula { get; }
+
+    /// <summary>
+    /// Returns a new report for an observation that also uses an input outside the specification.
+    /// It keeps all findings and adds an unverified diagnostic. The original check is unchanged.
+    /// </summary>
+    /// <param name="sourceName">The name of the additional input whose sources cannot be checked.</param>
+    /// <exception cref="ArgumentException">The name is null or blank.</exception>
+    public ModelCheck WithUnverifiedInput(string sourceName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceName);
+        var diagnostic = new ModelDiagnostic(ModelCode.UnverifiedInput,
+            $"The sources of '{sourceName}' are unknown. Include its inputs in the formula and check it again.",
+            [], ModelSeverity.Unverified, sourceName);
+        return new(Graph, Response, Specification, Question, Mode, DeclaredAdjustment, Mapping, Inputs,
+            [.. Diagnostics, diagnostic], null);
+    }
 }

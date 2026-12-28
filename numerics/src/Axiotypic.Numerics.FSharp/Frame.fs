@@ -18,6 +18,8 @@ module Frame =
 
     let describeColumns (frame: IReadOnlyDataFrame) = frame.DescribeColumns()
 
+    let profile (frame: IReadOnlyDataFrame) = frame.Profile()
+
     let check (schema: FrameSchema) (frame: IReadOnlyDataFrame) = frame.Check(schema)
 
     let checkExact (schema: FrameSchema) (frame: IReadOnlyDataFrame) = frame.Check(schema, exact = true)
@@ -53,3 +55,18 @@ module Frame =
     let sliceRows (start: int) (length: int) (frame: IReadOnlyDataFrame) = frame.SliceRows(start, length)
 
     let snapshot (frame: IReadOnlyDataFrame) = frame.Snapshot()
+
+    let dropMissing (columns: ColumnRef list) (frame: IReadOnlyDataFrame) = frame.DropMissing(List.toArray columns)
+
+    let sortRows (order: RowSort list) (frame: IReadOnlyDataFrame) = frame.SortRows(List.toArray order)
+
+    let distinctRows keep (keys: ColumnRef list) (frame: IReadOnlyDataFrame) =
+        frame.DistinctRows(keep, List.toArray keys)
+
+    let groupByColumns (keys: ColumnRef list) (frame: IReadOnlyDataFrame) = frame.GroupByColumns(List.toArray keys)
+
+    let duplicateRows (groups: FrameGroups) = groups.DuplicateRows()
+
+    let members group (groups: FrameGroups) = groups.Members(group)
+
+    let summarize (summaries: GroupSummary list) (groups: FrameGroups) = groups.Summarize(List.toArray summaries)

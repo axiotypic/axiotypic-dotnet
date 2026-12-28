@@ -25,6 +25,9 @@ module Frame =
     /// Describe columns in frame order. Descriptions share category sets with their series.
     val describeColumns: frame: IReadOnlyDataFrame -> IReadOnlyList<ColumnDescription>
 
+    /// Scan each column for missing, present and distinct present counts, in frame order.
+    val profile: frame: IReadOnlyDataFrame -> IReadOnlyList<ColumnProfile>
+
     /// Report all missing, ambiguous and mistyped fields. Ignore additional columns.
     val check: schema: FrameSchema -> frame: IReadOnlyDataFrame -> FrameCheck
 
@@ -78,3 +81,24 @@ module Frame =
 
     /// Copy all values, categories and labels.
     val snapshot: frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Copy rows with present values in all the named columns.
+    val dropMissing: columns: ColumnRef list -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Copy rows in stable key order. Specify missing placement for each key.
+    val sortRows: order: RowSort list -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Keep the first or last row per key in order of first occurrence.
+    val distinctRows: keep: DuplicateRetention -> keys: ColumnRef list -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
+
+    /// Group observed keys once. Keep the source series stable until the last summary.
+    val groupByColumns: keys: ColumnRef list -> frame: IReadOnlyDataFrame -> FrameGroups
+
+    /// Select every input position belonging to a repeated key, including its first occurrence.
+    val duplicateRows: groups: FrameGroups -> RowSelection
+
+    /// Select a zero-based group's input positions in source order.
+    val members: group: int -> groups: FrameGroups -> RowSelection
+
+    /// Return the keys followed by one result column per summary.
+    val summarize: summaries: GroupSummary list -> groups: FrameGroups -> ReadOnlyDataFrame

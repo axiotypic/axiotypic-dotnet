@@ -77,4 +77,7 @@ public enum ModelCode
 
     /// <summary>An input held fixed for the comparison follows treatment in the graph.</summary>
     PostTreatmentInput,
+
+    /// <summary>An additional predictor has sources outside the checked specification.</summary>
+    UnverifiedInput,
 }

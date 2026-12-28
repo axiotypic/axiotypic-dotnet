@@ -2137,8 +2137,36 @@ time order of the draws. Both make the checks unavailable.
 
 ### How often good chains raise a warning
 
-If R-hat is high, **run longer first**. If it stays high, compare the chains and where they started. Even chains
-sampling the right distribution can raise a warning, especially when you check many quantities.
+Rank R-hat compares variation between half chains with variation within them. It checks the ranks of both the draws
+and their distances from the median, so a difference in location or spread can raise a warning. A value above 1.01
+calls for investigation. It does not say how far your estimate is from the truth.
+
+If R-hat is the only warning, **run longer first** with several independent starts. Compare chain ranks, estimates
+and tail probabilities before and after. If disagreement persists, check the starts, scales and parameterization.
+Investigate divergences, depth hits and low E-BFMI separately. Even chains that agree can miss the same mode.
+Use bulk and tail ESS and Monte Carlo error to assess precision. With more chains the minimum ESS also rises.
+
+Each additional quantity gives another chance to warn. In a [simulation with 1,000 normal quantities][rhat-study],
+R-hat warned in 12 of 12 runs with independent quantities and 1 of 12 with correlation 0.9. These small counts
+illustrate how dependence matters. They cannot predict the warning rate for your model.
+
+**Keep the [default of 1.01][rhat-decision] for routine use.** Among [256 NUTS controls][rhat-study], raising
+the limit to 1.02 cleared warnings on six accurate fits. It also let five more inaccurate fits pass all checks.
+
+A tighter limit can help when small differences between chains matter. For an exploratory comparison, a second check
+at 1.02 shows which larger discrepancies remain. Choose a limit in advance, justify it against the precision you need
+and keep the default findings visible.
+
+```csharp
+var sensitivity = posterior.CheckSampling(new SamplingCheckOptions(maxRHat: 1.02));
+```
+
+```fsharp
+let sensitivity = posterior.CheckSampling(SamplingCheckOptions(maxRHat = 1.02))
+```
+
+[rhat-study]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/bayesian-rhat/README.md
+[rhat-decision]: https://github.com/axiotypic/axiotypic-dotnet/issues/949
 
 The [seeded simulation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/bayesian/samples/SamplingWarnings.cs)
 starts four chains of 1,000 draws in the standard normal distribution. Each draw has correlation `r` with the previous

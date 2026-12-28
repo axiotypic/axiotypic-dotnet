@@ -81,13 +81,13 @@ internal sealed partial class ScalePreparation
 
             if (scale._smallest is { } low && scale._largest is { } high)
             {
-                first.Include(low);
-                first.Include(high);
+                first.Include(low, scale._smallestFromDouble);
+                first.Include(high, scale._largestFromDouble);
                 first._hasOnlyIntegers &= scale._hasOnlyIntegers;
             }
         }
 
-        var limits = fixedScale?._limits ?? first.FindLimits();
+        var limits = fixedScale?._limits ?? first.FindTypedLimits();
         foreach (var scale in group)
         {
             scale._kind = first._kind;
