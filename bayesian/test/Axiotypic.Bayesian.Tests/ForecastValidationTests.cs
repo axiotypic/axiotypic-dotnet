@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Modeling;
+
 namespace Axiotypic.Bayesian;
 
 public sealed class ForecastValidationTests
@@ -41,6 +43,82 @@ public sealed class ForecastValidationTests
         }
 
         Assert.Equal(report.Attempts.Sum(a => a.Elpd!.Value), report.Elpd!.Value, 1e-12);
+    }
+
+    [Fact]
+    public void RecordedCutoffsReplayConsecutiveOriginsAfterMoreObservationsArrive()
+    {
+        double[] y = [-0.5, 0.2, 0.1, 0.5, 0.9, -1];
+        var original = Series(y).ValidateForecasts("y", 2, 3, Short, checks: Limits, cancellationToken: Token);
+        int[] cutoffs = [2, 3, 4];
+        var replay = Series([.. y, 100, -100]).ValidateForecastsAt("y", 2, cutoffs, Short, checks: Limits,
+            progress: _ => cutoffs[2] = 6, cancellationToken: Token);
+
+        Assert.Equal(0, replay.ElpdDifference(original));
+        Assert.Equal(original.Target.RowKeys, replay.Target.RowKeys);
+        for (var i = 0; i < original.Attempts.Count; i++)
+        {
+            var expected = original.Attempts[i];
+            var actual = replay.Attempts[i];
+            Assert.Equal(expected.Streams, actual.Streams);
+            Assert.Equal(expected.Keys, actual.Keys);
+            Assert.Equal(expected.SourceOrigin, actual.SourceOrigin);
+            Assert.Equal(expected.Weights, actual.Weights);
+            Assert.Equal(expected.Predictions, actual.Predictions);
+            Assert.Equal(expected.Elpd, actual.Elpd);
+        }
+    }
+
+    [Fact]
+    public void DisjointWindowsAndPairedScoresUseEveryCutoff()
+    {
+        var model = Series([-0.5, 0.2, 0.1, 0.5, 0.9, -1, 0.2, 0.4, 1.1, -0.1]);
+        var report = Run([2, 3, 6, 8]);
+        Assert.True(report.IsComplete);
+        Assert.Equal(["t2", "t3", "t6", "t8"], report.Attempts.Select(a => a.Origin));
+        Assert.Equal(["t7", "t8"], report.Attempts[2].Keys);
+        Assert.Equal(3, report.SeparateOrigins);
+        Assert.Null(report.StandardError);
+        var other = Run([2, 4, 6, 8]);
+        Assert.Equal(4, other.SeparateOrigins);
+        Assert.Null(other.StandardError);
+        Assert.Throws<ArgumentException>("reference", () => report.ElpdDifference(other));
+
+        ForecastValidationReport Run(int[] cutoffs) =>
+            model.ValidateForecastsAt("y", 2, cutoffs, Short, checks: Limits, cancellationToken: Token);
+    }
+
+    [Fact]
+    public void InvalidCutoffsAreRejectedBeforeTheFirstFit()
+    {
+        var model = Series([-0.5, 0.2, 0.1, 0.5, 0.9, -1]);
+        int[][] invalid = [[], [-1], [0], [2, 2], [3, 2], [1, 5], [int.MaxValue]];
+        var started = false;
+        foreach (var cutoffs in invalid)
+        {
+            Assert.Throws<ArgumentException>("trainingCutoffs", () => model.ValidateForecastsAt("y", 2, cutoffs, Short,
+                progress: _ => started = true, cancellationToken: Token));
+        }
+
+        Assert.False(started);
+    }
+
+    [Fact]
+    public void ReplayChecksTheTrialsInsideTheWindowAndIgnoresLaterBatches()
+    {
+        var original = Run([4, 5, 6, 7]);
+        Assert.Equal(0, original.ElpdDifference(Run([4, 5, 6, 7, 8])));
+        Assert.Throws<ArgumentException>("reference", () => original.ElpdDifference(Run([4, 5, 6, 8, 8])));
+
+        static ForecastValidationReport Run(int[] trials)
+        {
+            var model = new Model();
+            var p = model.Parameter("p", new Beta(2, 2));
+            model.Observe("y", new Binomial(p), Response.Binomial(new int[trials.Length], trials));
+            var keys = Enumerable.Range(1, trials.Length).Select(i => $"batch{i}").ToArray();
+            model.IdentifyObservations(new ObservationTarget("y", keys, "successes", "known trial counts"));
+            return model.ValidateForecastsAt("y", 2, [2], Short, checks: Limits, cancellationToken: Token);
+        }
     }
 
     [Fact]

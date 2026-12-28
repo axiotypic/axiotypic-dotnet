@@ -15,6 +15,7 @@
     <Compile Include="SensitivityTests.fs" />
     <Compile Include="QuantityTests.fs" />
     <Compile Include="RefitTests.fs" />
+    <Compile Include="ForecastValidationTests.fs" />
     <Compile Include="CrossValidationTests.fs" />
     <Compile Include="SamplingOperationTests.fs" />
     <Compile Include="ReplicationTests.fs" />

@@ -19,7 +19,7 @@ public sealed class ModelScopeTests
             or nameof(Model.CheckPredictions) or nameof(Model.CheckStatistics) or nameof(Model.CheckSuppliedStatistics)
             or nameof(Model.LogLikelihood) or nameof(Model.LogPrior) or nameof(Model.Sensitivity)
             or nameof(Model.RefitFlagged) or nameof(Model.LeaveOut) or nameof(Model.CrossValidate)
-            or nameof(Model.ValidateForecasts)
+            or nameof(Model.ValidateForecasts) or nameof(Model.ValidateForecastsAt)
             or nameof(Model.PredictExpectedResponse) or nameof(Model.Simulate)
             or nameof(Model.PredictExpectedResponseWithNewGroups) or nameof(Model.PredictGaussianProcess)));
         var scoped = typeof(ModelScope).GetMethods(declared);
