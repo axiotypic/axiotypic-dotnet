@@ -9,6 +9,7 @@
 #r "Axiotypic.Modeling.dll"
 #r "Axiotypic.Numerics.Regression.dll"
 #r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.Content.dll"
 #r "Axiotypic.Causal.dll"
 #r "Axiotypic.Causal.Modeling.dll"
 #r "Axiotypic.Causal.Regression.dll"

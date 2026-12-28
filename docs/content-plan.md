@@ -358,7 +358,8 @@ These rules of the library stay:
 | `SamplingCheck` | A callout for each finding and each check that could not run. A new layout, because only its parts have a `ToString()` today |
 | `BacktestReport` | Three tables, and its cautions as callouts |
 | Regression fits | Coefficients with their errors, tests and intervals. A mixed model adds the standard deviations between groups, and a callout if it is singular |
-| `Dag` and `AdjustmentReport` | Mermaid in Markdown, a list of arrows elsewhere |
+| `Dag` | A Mermaid diagram in Markdown, a list of arrows elsewhere |
+| `AdjustmentReport` | The verdict, and a callout for each finding |
 
 `ToString()` on these types calls `TextContentWriter`, and the private layouts go. `ToString()` must not throw. So a
 figure calls `TryPrepare`, and writes the problems as text if it has any.
