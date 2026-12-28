@@ -182,6 +182,23 @@ public abstract class ContentWriter : IDisposable
     }
 
     /// <summary>
+    /// Writes a table with a row for each item. It is the table that <see cref="TableBlock.Create"/> makes with the
+    /// <see cref="Options"/>.
+    /// </summary>
+    /// <typeparam name="TRow">What each row comes from.</typeparam>
+    /// <param name="rows">The items, which are read once. The table shows them all.</param>
+    /// <param name="columns">The columns, from left to right.</param>
+    /// <remarks>Nothing is written if the table cannot be made. For a title or notes, use <see cref="WriteBlock"/>.</remarks>
+    /// <exception cref="ArgumentException">
+    /// There is no column, a column is null, or the content of a value is more than one paragraph.
+    /// </exception>
+    public void WriteTable<TRow>(IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns)
+    {
+        ThrowIfDisposed();
+        WriteBlock(TableBlock.Create(Options, rows, columns));
+    }
+
+    /// <summary>
     /// Ends the document and flushes the output. It closes the output only if <see cref="CloseOutput"/> is
     /// <see langword="true"/>, and then also if writing the end fails. A second call does nothing.
     /// </summary>

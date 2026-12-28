@@ -101,6 +101,14 @@ public sealed class GaussianFitTests
         Assert.Equal(1.0 / 3, t.PValue, 12);
         Assert.Equal(t.Statistic * t.Statistic, fit.WaldTest(slope.EqualTo()).Statistic, 12);
         Assert.Equal(t.PValue, fit.OverallTest!.Value.PValue, 12);
+        var reduced = GeneralizedLinearModel.FitGaussian(spec.Without(fit.Schema.Term("x"))).GetFitOrThrow();
+        Assert.Equal(3, fit.WaldTest(slope.EqualTo()).Statistic, 1e-12);
+        Assert.Equal(3, fit.CompareNested(reduced).Statistic, 1e-12);
+        var shuffled = RegressionPermutationTest.Compare(reduced, spec, 6, 17, scheme: PermutationScheme.FreedmanLane,
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(3, shuffled.Statistic, 1e-12);
+        Assert.Equal(6, shuffled.Permutations);
+        Assert.Equal(0, shuffled.Failed);
         Assert.Equal(0, fit.TTest(slope.EqualTo([1.5])).Statistic, 12);
         Assert.Equal(1.5, fit.TTest(slope.EqualTo([1])).Estimate, 12);
 
@@ -114,6 +122,7 @@ public sealed class GaussianFitTests
         var observation = fit.GetPredictionIntervals(rows, shifts, level: 0.5)[0];
         Assert.Equal(8, mean.Mean, 12);
         Assert.Equal(8 - Math.Sqrt(3.5), mean.Lower, 12);
+        Assert.Equal(8 - Math.Sqrt(5), observation.Lower, 12);
         Assert.Equal(8 + Math.Sqrt(5), observation.Upper, 12);
     }
 

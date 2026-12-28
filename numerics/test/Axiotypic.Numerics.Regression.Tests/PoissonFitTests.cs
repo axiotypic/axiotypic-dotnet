@@ -60,6 +60,58 @@ public sealed class PoissonFitTests
     }
 
     [Fact]
+    public void TheBuilderAndBothFormulasGiveTheSameFitAndBootstraps()
+    {
+        // The PoissonRegression sample shows these three ways to write one model.
+        var y = Series.Create([0, 2, 4, 3, 1, 5, 7, 10], name: "y");
+        var x = Series.Create([-1d, 0, 1, 2, -1, 0, 1, 2], name: "x");
+        var g = Series.Create([0d, 0, 0, 0, 1, 1, 1, 1], name: "g");
+        var time = Series.Create([1d, 2, 1, 1, 1, 2, 2, 1], name: "time");
+        var design = new DesignMatrixBuilder().Intercept().Continuous(x).Continuous(g).Build();
+        DataFrame frame = [y, x, g, time];
+        var named = Formula.Poisson("y").On(Formula.Intercept + Formula.Continuous<double>("x") + Formula.Continuous<double>("g"),
+            offset: Formula.LogExposure("time"));
+        var expected = Results(Example());
+        Close(expected, Results(new RegressionSpec(design, Response.Poisson(y), Link.Log, Offset.LogExposure(time))));
+        Close(expected, Results(named.Bind(frame)));
+
+        static double[] Results(RegressionSpec spec)
+        {
+            var reference = ModelReference.Linear("poisson");
+            var fit = GeneralizedLinearModel.FitPoisson(spec).GetFitOrThrow();
+            var group = fit.Schema.Term("g");
+            var reduced = GeneralizedLinearModel.FitPoisson(spec.Without(group)).GetFitOrThrow();
+            var bootstrap = ParametricBootstrapTest.Compare(reduced, fit, replicates: 32, seed: 173, cancellationToken: Token);
+            var pairs = PairsBootstrap.ConfidenceIntervals(fit, replicates: 64, seed: 173, contrast: Contrast.ForTerm(group),
+                cancellationToken: Token);
+            reference.Check("likelihoodRatio.statistic", bootstrap.Statistic, 5e-11);
+            reference.Check("coefficients.2", pairs.Intervals[0].Estimate, 5e-12);
+            Assert.True(double.IsNaN(pairs.Intervals[0].Lower));
+            return
+            [
+                fit.Deviance, ScoreTest.Compare(reduced, spec).Statistic, LikelihoodRatioTest.Compare(reduced, fit).Statistic,
+                fit.FittedValues[7], fit.Leverage[7], bootstrap.Failed, bootstrap.Extreme, bootstrap.PValue, pairs.Failed,
+            ];
+        }
+
+        static void Close(double[] expected, double[] actual) =>
+            Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second, 1e-12));
+    }
+
+    [Fact]
+    public void TheLogRateRatioOfTwoGroupsIsTheLogOfTheRatioOfTheirCounts()
+    {
+        // The groups have 12 rows each, with the same exposure, and record 30 and 52 events.
+        var counts = Series.Create([2, 1, 3, 4, 2, 1, 5, 2, 3, 4, 2, 1, 4, 5, 3, 6, 4, 3, 2, 7, 5, 4, 3, 6], name: "events");
+        var treated = Series.Create(Enumerable.Range(0, 24).Select(i => i < 12 ? 0d : 1).ToArray(), name: "treated");
+        var fit = GeneralizedLinearModel.FitPoisson(Poisson(counts).On(Intercept + treated)).GetFitOrThrow();
+        var pairs = PairsBootstrap.ConfidenceIntervals(fit, replicates: 199, seed: 173,
+            contrast: Contrast.ForTerm(fit.Schema.Term("treated")), cancellationToken: Token);
+        Assert.Equal(Math.Log(52.0 / 30), pairs.Intervals[0].Estimate, 1e-9);
+        Assert.Equal(0, pairs.Failed);
+    }
+
+    [Fact]
     public void TheContingencyTableMatchesThePublishedAnalysis()
     {
         // Table 4 and section 3.2 of Nelder and Wedderburn (1972), https://doi.org/10.2307/2344614. Each group of four
