@@ -74,6 +74,7 @@ p     0.639  0.137  0.4015  0.8487  0.0026      2746      2928  1.002
 - Use `Outcome` for different prediction rows, such as a different number of trials. Use `Deterministic` to record
   a calculation, such as the probability of at least one hit. Neither operation adds evidence.
 
+Run the [Globe sample in C# or F#](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe).
 See the [F# version with predictions][fsharp-globe], [how to read the table](#read-a-summary-table) and the
 [checks against exact results][globe-tests].
 

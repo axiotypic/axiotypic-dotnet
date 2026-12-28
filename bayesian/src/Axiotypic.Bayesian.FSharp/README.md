@@ -43,7 +43,8 @@ printfn "Posterior mean of 9p %.2f, mean replicated hits %.2f" (Array.average ex
 The [target acceptance][core-target] defaults to 0.9. To try smaller steps, set `TargetAcceptance = 0.95` in `NutsOptions`.
 Check [sampling diagnostics][core-convergence] before using the draws. The posterior mean probability is 7/11. The
 expected counts in `expected` and the replicated counts in `after` both average 63/11 in theory. Replication adds
-observation noise. See the [executable checks][globe-tests].
+observation noise. Run the [Globe sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Globe)
+or see the [executable checks][globe-tests].
 
 The [multilevel QuickStart][quickstart] compares [four success rates][group-rates]. Compare the first fitted group's
 `rate[0]` with `zeroRate` at the average log odds. For `newRate`, draw one new group per posterior draw. For
