@@ -2,7 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics;
-using static Axiotypic.Bayesian.SavedPosteriorTests;
+using static Axiotypic.Bayesian.SavedPosteriorFiles;
 
 namespace Axiotypic.Bayesian;
 

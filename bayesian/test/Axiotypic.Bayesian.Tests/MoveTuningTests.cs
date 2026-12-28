@@ -430,7 +430,7 @@ public sealed class MoveTuningTests
         var moved = group.ResampleAndMove(weighted, 10, step, cancellationToken: Token);
         double[] before = weighted["e"].Draws(), after = moved["e"].Draws();
         Assert.Equal(copies ? 1000 : 0, after.Where((value, i) => value == before[moved.Ancestors[i]]).Count());
-        foreach (var draws in new[] { moved, SavedPosteriorTests.Reload(moved) })
+        foreach (var draws in new[] { moved, SavedPosteriorFiles.Reload(moved) })
         {
             var next = draws.Reweight(_ => 0, cancellationToken: Token);
             Assert.True(next.UpdateDiagnostics.WeightCheck.Passed);

@@ -5,7 +5,7 @@ using Axiotypic.Modeling;
 using Axiotypic.Modeling.Formulas;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.GaussianProcesses;
-using static Axiotypic.Bayesian.SavedPosteriorTests;
+using static Axiotypic.Bayesian.SavedPosteriorFiles;
 using static Axiotypic.Modeling.Formulas.SeriesFormula;
 
 namespace Axiotypic.Bayesian;
