@@ -3570,6 +3570,52 @@ Use the reported `Unit` as the key. `WithExactRefits` returns a new score, recal
 and marks each replaced unit with `IsExactRefit`. It clears that unit's warning and Pareto k. Check `ExactRefitCount`
 on the score and `HasExactRefits` on a comparison.
 
+### Refit warned LOO units
+
+For one independent scalar response with common distribution inputs, let the model remove each warned row
+or group in turn. Start from a checked full fit. Reserve a range of seeds separate from the original fit.
+
+```csharp
+var report = model.RefitFlagged(loo, new NutsOptions(7150), workers: 2);
+foreach (var attempt in report.Attempts)
+    Console.WriteLine($"{attempt.Original.Unit} {attempt.Status} {attempt.Original.Elpd} {attempt.Elpd}");
+```
+
+```fsharp
+let report = model.RefitFlagged(loo, NutsOptions(7150UL), workers = 2)
+for attempt in report.Attempts do
+    printfn "%d %O %g %O" attempt.Original.Unit attempt.Status attempt.Original.Elpd attempt.Elpd
+```
+
+`Original` keeps every score and Pareto warning. `Score` replaces only units whose training fit passed
+`CheckSampling` and gave a finite log predictive density. For a group the calculation sums log likelihoods
+within each draw, then takes the log of the mean joint likelihood across draws. A replacement still has Monte
+Carlo error. It supplies neither a predictive percentile nor an estimate of a posterior quantity.
+
+Inspect `attempt.Check.Findings` and `attempt.Check.Unavailable` when a check ran, and `attempt.Failure` if
+building, fitting or scoring stopped. Cancellation returns completed work. `Canceled` and `NotStarted` identify
+unfinished units. Their warnings remain. There are no retries or partial draws. Check `report.IsComplete`
+before relying on the revised total.
+
+Each fit runs its chains on one worker. Its seed is the base seed plus the original zero-based score position,
+including positions without warnings. The library rejects overflow and overlap with the original fit. Reserve
+the range across separate calls yourself. The optional `progress` callback runs synchronously on worker threads,
+one call at a time. Completion order does not change the order or streams in `Attempts`.
+
+Use `model.LeaveOut(loo, unit)` to build a training model for a selected unit, even one without a warning.
+Pass the original `Unit` key, which can differ from the row index. Automatic deletion requires fixed priors and
+inputs independent of the withheld data. It refuses row-dependent inputs, custom likelihoods, `AddLogDensity`,
+multiple observation factors, joint Gaussian process observations and scores supplied with `FromValues`.
+
+For learned transformations, use `loo.RefitFlagged(options, rebuild)` or call `rebuild(loo.LeaveOut(unit))`
+for one unit. The [C# and F# examples](https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/Refits)
+fit a center on `split.Training(x)` and apply it to `split.HeldOut(x)`. Supply columns in original row order.
+
+Build a fresh model with any other training factors and call `split.Prepare(model, trainingLaw, heldOutLaw)`.
+It supplies the responses and any corresponding trial counts or reporting ranges. Both laws use the same
+parameters. Keep withheld information out of other responses, priors and derived inputs. The library cannot
+check how you calculated a scalar constant or aligned an external column. Make parallel builders thread-safe.
+
 ### Check calibration with LOO
 
 For each observation, simulate a response at every posterior draw. Use the row likelihoods and keep the predictions in
