@@ -18,14 +18,8 @@ issue and a plan disagree on design, the plan wins. If they disagree on order, b
 1. **Make results easy to read.** The [content stream](https://github.com/axiotypic/axiotypic-dotnet/issues/897) comes
    first among the open streams. Samples and tools format their output by hand today, and that code hides what a sample
    is there to show. It starts with text at a terminal, then the types that hold results, then the samples.
-2. **Ship what is built.** Release Modeling and Regression first, then Learning, then Bayesian. They work and are
-   tested, and what holds them back is packaging. Bayesian depends on Modeling and on the Gaussian process kernels in
-   Numerics, so both ship before it.
-3. **Build Plot beside it.** It is the longest piece of work and shares almost no files with the statistical libraries.
-4. **Gather evidence throughout.** Bayesian should not ship before it passes the comparison with published posteriors.
-   The other validation work and the site can fill any gap in the schedule.
-5. **Forecast after the three releases.** It is new work, and they are not. Two of its tasks depend on nothing else and
-   can start sooner.
+2. **Gather evidence throughout.** The validation work and the site can fill any gap in the schedule.
+3. **Forecast after that.** Two of its tasks depend on nothing else and can start sooner.
 
 Two tasks in the foundations hold up the most later work outside text and plots. Every stream that ships a package needs
 to test it from a separate consumer, and four libraries plan a saved file format. Settle each once.
@@ -50,9 +44,9 @@ There is no second reviewer for now. Frank Buckley reviews every change, so revi
 | [P. Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/40) | `plot/` |
 | [R. First release of Typography, Drawing and Plot](https://github.com/axiotypic/axiotypic-dotnet/issues/41) | `eng/`, `.github/`, consumers and benchmarks of the three families |
 | [W. Website](https://github.com/axiotypic/axiotypic-dotnet/issues/42) | `site/` |
-| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | a new `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
-| [C. Causal modeling](https://github.com/axiotypic/axiotypic-dotnet/issues/577) | a new `causal/` |
-| [K. Text, Markdown and HTML from code](https://github.com/axiotypic/axiotypic-dotnet/issues/897) | a new `content/`, `commandline/`, the `status` command in `sql/`, and the result types of the other libraries |
+| [E. Forecasting](https://github.com/axiotypic/axiotypic-dotnet/issues/232) | `numerics/src/Axiotypic.Forecasting`, and parts of `numerics/` and `globalization/` |
+| [C. Causal modeling](https://github.com/axiotypic/axiotypic-dotnet/issues/577) | `causal/` |
+| [K. Text, Markdown and HTML from code](https://github.com/axiotypic/axiotypic-dotnet/issues/897) | `content/`, `commandline/`, the `status` command in `sql/`, and the result types of the other libraries |
 
 T, D, P and R keep the task numbers in the [plotting implementation
 plan](plotting-implementation-plan.md#the-pull-requests).

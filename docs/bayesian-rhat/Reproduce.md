@@ -128,8 +128,8 @@ pass or warning decision.** Of the 39,636 discrete arrays, 28,166 differed on ta
 For the stationary scalar paths the differences were 248 R-hats, 55 bulk ESS values and 13 tail ESS values. Rechecking
 every difference using the [parity test calculations][parity] with the same conventions brought all 316 within
 tolerance. The ESS differences were confined to 250 draws per chain, with odd half-length 125. The finite lag truncation
-differs at the final pair. For R-hat the .NET calculation ranks exact distances from the median. Subtraction in binary64
-can separate tied distances or introduce ties.
+differs at the final pair. The .NET calculation ranks distances from the nearer of the two central draws. This keeps tied
+distances tied when the median itself rounds.
 
 Tail ESS depends on ties at the upper cutoff. ArviZ uses indicators at or below both interpolated quantiles. The .NET
 upper indicator includes draws equal to the upper order statistic. Complementing a non-strict indicator excludes those

@@ -147,10 +147,10 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
                 BroadcastKernels.Evaluate(node, x, Value(node.Right!), destination);
                 break;
             case Operation.Relu:
-                TensorPrimitives.Max(x, T.Zero, destination);
+                PinnedPrimitives.Max(x, T.Zero, destination);
                 break;
             case Operation.Sum:
-                destination[0] = TensorPrimitives.Sum(x);
+                destination[0] = PinnedPrimitives.Sum(x);
                 break;
             case Operation.GatherRows:
                 for (var i = 0; i < node.Rows; i++)
@@ -194,13 +194,13 @@ public readonly ref struct Evaluation<T> where T : struct, IFloatingPointIeee754
                 AddWherePositive(Value(node), derivative, dx);
                 break;
             case Operation.Sum:
-                TensorPrimitives.Add(dx, derivative[0], dx);
+                PinnedPrimitives.Add(dx, derivative[0], dx);
                 break;
             case Operation.GatherRows:
                 for (var i = 0; i < node.Rows; i++)
                 {
                     var target = dx.Slice(node.Indices![i] * node.Columns, node.Columns);
-                    TensorPrimitives.Add(target, derivative.Slice(i * node.Columns, node.Columns), target);
+                    PinnedPrimitives.Add(target, derivative.Slice(i * node.Columns, node.Columns), target);
                 }
 
                 break;

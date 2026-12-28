@@ -279,26 +279,4 @@ internal static class VectorKernels
     }
 
     private static int Stride(ReadOnlySpan<double> values) => values.Length == 1 ? 0 : 1;
-
-    /// <summary>Returns whether every value is finite. An empty span passes.</summary>
-    /// <remarks>
-    /// <see cref="TensorPrimitives.IsFiniteAll{T}(ReadOnlySpan{T})"/> returns false for an empty span.
-    /// </remarks>
-    public static bool AllFinite(ReadOnlySpan<double> values)
-    {
-        if (values.Length >= MinimumLength)
-        {
-            return TensorPrimitives.IsFiniteAll(values);
-        }
-
-        foreach (var value in values)
-        {
-            if (!double.IsFinite(value))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
 }

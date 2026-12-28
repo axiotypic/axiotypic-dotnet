@@ -310,6 +310,34 @@ public sealed class RefitTests
     }
 
     [Fact]
+    public void ALongRefitHoldsUpNoOtherUnit()
+    {
+        const int units = 8;
+        var score = Warnings([.. Enumerable.Range(0, units).Select(unit => -1.0 - unit),
+            .. Enumerable.Range(0, units).Select(unit => -9.0 - 2 * unit)], [.. Enumerable.Range(0, units)]);
+        using var others = new CountdownEvent(units - 1);
+        var report = score.RefitFlagged(Short, split =>
+        {
+            // Hold the second unit until the other worker has finished all the rest.
+            if (split.Original.Unit == 1 && !others.Wait(TimeSpan.FromSeconds(30), Token))
+            {
+                throw new TimeoutException();
+            }
+
+            return NormalFit(split);
+        }, workers: 2, checks: SchedulingLimits, progress: item =>
+        {
+            if (item.Unit != 1 && item.Status is RefitStatus.Succeeded or RefitStatus.CheckFailed or RefitStatus.Failed)
+            {
+                others.Signal();
+            }
+        }, cancellationToken: Token);
+        Assert.Equal(units, report.Attempts.Count);
+        Assert.All(report.Attempts, attempt => Assert.Null(attempt.Failure));
+        Assert.True(report.IsComplete);
+    }
+
+    [Fact]
     public void CancellationKeepsFinishedChecksAndEveryUnstartedKey()
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
@@ -360,6 +388,8 @@ public sealed class RefitTests
         Assert.Throws<ArgumentOutOfRangeException>(() => score.RefitFlagged(Short, Build, workers: 0, cancellationToken: Token));
         Assert.Throws<OverflowException>(() => score.RefitFlagged(Short with { Seed = ulong.MaxValue - 3 }, Build, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => score.RefitFlagged(Short with { Seed = 38 }, Build, cancellationToken: Token));
+        Assert.Throws<ArgumentOutOfRangeException>("options.Warmup",
+            () => score.RefitFlagged(Short with { Warmup = 0 }, Build, cancellationToken: Token));
         Assert.Equal(0, calls);
     }
 
@@ -371,14 +401,17 @@ public sealed class RefitTests
         return split.Prepare(model, law, law);
     }
 
-    // Two different log likelihoods give an unfit tail. The second unit is constant and needs no refit.
-    private static PredictiveScore Warnings()
+    // The second unit is constant and needs no refit.
+    private static PredictiveScore Warnings() => Warnings([-1, -2, -3, -4, -5, -2, -2, -4, -5, -6], [31, 6, -8, 77, -8, 2]);
+
+    // Two draws whose log likelihoods differ give a unit an unfit tail.
+    private static PredictiveScore Warnings(double[] values, int[] groups)
     {
         var model = new Model();
         model.Parameter("mu", new Normal(0, 1));
         var fit = model.Sample(new NutsOptions(41) { Chains = 1, Warmup = 10, Draws = 2 }, cancellationToken: Token);
-        var terms = new ReadOnlyTensorSpan<double>([-1, -2, -3, -4, -5, -2, -2, -4, -5, -6], [1, 2, 5]);
+        var terms = new ReadOnlyTensorSpan<double>(values, [1, 2, values.Length / 2]);
         return PointwiseLogLikelihood.FromValues(fit, "y", LikelihoodKind.Density, terms,
-            [0, 1, 2, 3, 4, 5], groups: [31, 6, -8, 77, -8, 2]).Loo(Token);
+            groups.Select((_, row) => (double)row).ToArray(), groups: groups).Loo(Token);
     }
 }

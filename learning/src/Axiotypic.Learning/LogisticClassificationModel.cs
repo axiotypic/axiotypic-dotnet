@@ -169,8 +169,8 @@ public sealed class LogisticClassificationModel : BinaryClassificationModel, ISp
         for (var row = 0; row < destination.Length; row++)
         {
             var values = DenseData.ReadRow(features, row, ref buffer);
-            TensorPrimitives.Subtract(values, _centers, centered);
-            destination[row] = _centerLogOdds + TensorPrimitives.Dot<double>(centered, _slopes);
+            PinnedPrimitives.Subtract(values, _centers, centered);
+            destination[row] = _centerLogOdds + PinnedPrimitives.Dot<double>(centered, _slopes);
             if (!double.IsFinite(destination[row]))
             {
                 // A step on the way can overflow even if the result does not.

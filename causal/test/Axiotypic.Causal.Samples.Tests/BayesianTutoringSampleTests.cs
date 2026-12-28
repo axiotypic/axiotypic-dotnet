@@ -88,7 +88,7 @@ public sealed class BayesianTutoringSampleTests
             async Task<string> Run(string extension)
             {
                 var directory = Path.Combine(root.FullName, extension);
-                var result = await SampleProgram.RunSampleAsync("Effects." + extension, TimeSpan.FromMinutes(2), directory);
+                var result = await SampleProgram.RunSampleAsync("Effects." + extension, SampleProgram.DefaultLimit, directory);
                 result.EnsureSuccess();
                 return result.StandardOutput;
             }

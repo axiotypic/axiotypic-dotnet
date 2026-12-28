@@ -246,7 +246,7 @@ defaults also loads with them.
 | Manifest | 16 MiB | About 430,000 keys of 36 characters, the length of a UUID. The parser needs more memory than the text: in a trial, 16 MiB of empty JSON arrays took 368 MiB. |
 | Header | 2 MiB | 4,096 arrays with the longest names and shapes need about 1.2 MiB |
 | Nesting in the manifest | 16 levels | The deepest planned file is a pipeline that embeds a varying block, at 11 levels |
-| Arrays in a file | 4,096, with the manifest and the checksum | About 1,000 model variables with four arrays each |
+| Arrays in a file | 4,096, with the manifest and the checksum | About 2,000 model variables with two arrays each |
 | Columns in a design | 100,000 | The covariance of that many coefficients would need 80 GB |
 
 The limit on columns also covers the total width of all varying blocks, because many blocks can share one wide design.
@@ -1085,6 +1085,20 @@ A file of kind `imported` has only imported variables. It has `weights` and `wei
 weights, and then `moves` is 0. The library calculates that check from the raw weights, because the original file has
 none.
 
+**Moves.** `moves` holds the settings and results of the moves after the last selection:
+
+| Field | Content |
+| --- | --- |
+| `movesPerParticle` | How often each draw moved, from 1 |
+| `stepSize` | The step size of the moves, a finite number above 0 |
+| `maxDepth` | The largest depth of a transition, from 1 to 30 |
+| `transitions` | The number of transitions, which is `movesPerParticle` times the draws of all chains |
+| `divergences`, `maximumDepthHits` | How many transitions diverged, and how many stopped at the largest depth |
+| `meanAcceptance` | The average acceptance of the transitions, from 0 to 1 |
+| `parentAcceptanceRate` | The share of accepted proposals for the fitted values, from 0 to 1. The proposal can be the same fitted draw. |
+| `distinctParents` | How many different fitted draws the result uses, from 1 to the draws of all chains |
+| `rejectedStarts`, `rejectedMass` | How many weighted draws had no finite log density to start from, from 0, and their share of the weight, from 0 to 1. The selection leaves them out. |
+
 **Tuned moves.** `moves` has the optional part `tuning` if the call chose its own step size. A file without it holds moves
 with a step size that the caller fixed.
 
@@ -1125,7 +1139,8 @@ transition ends with `divergence` exactly when its energy increase is above `max
 `divergences` and `maximumDepthHits` cannot exceed `transitions`, since each move stops for only one reason.
 `paretoK` is NaN exactly when `tiedMaximum` is true. A draw with a raw log weight of minus infinity can hold NaN because
 a later parameter has no value there. Any other draw must be finite. The reader does not check that `values` agree with
-`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other.
+`coordinates`, or that `rawLogWeights`, `normalized` and `weightCheck` agree with each other. It also accepts a log
+likelihood above 0 for the kind `probability`.
 
 **What the file leaves out:**
 

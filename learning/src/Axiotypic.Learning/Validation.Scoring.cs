@@ -97,6 +97,48 @@ public static partial class Validation
         }
 
         internal bool KeepModels => Scores?.KeepModels == true;
+
+        // Describe settings only on failure. ForRows keeps the same candidate order and description.
+        internal Func<int, string>? DescribeSettings { get; init; }
+
+        internal string DescribePlan(int index)
+        {
+            var position = index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (DescribeSettings is null)
+            {
+                return position;
+            }
+
+            try
+            {
+                return $"{position} (settings {DescribeSettings(index)})";
+            }
+#pragma warning disable CA1031 // A caller's ToString can throw anything. Preserve the original failure.
+            catch (Exception)
+#pragma warning restore CA1031
+            {
+                return position;
+            }
+        }
+
+        // Scores some rows. If the run compares several plans, a failure or a score of NaN names the plan.
+        internal double Score(int? planIndex, string place, Func<double> score, CancellationToken cancellationToken) =>
+            planIndex is { } plan ? CheckScore(plan, place, NameFailure(plan, place, score, cancellationToken)) : score();
+
+        internal double CheckScore(int plan, string place, double score) => !double.IsNaN(score) ? score
+            : throw new InvalidOperationException($"The score of the plan at index {DescribePlan(plan)} is not a number {place}.");
+
+        internal T NameFailure<T>(int plan, string place, Func<T> action, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                throw new InvalidOperationException($"The plan at index {DescribePlan(plan)} failed {place}: {error.Message}", error);
+            }
+        }
     }
 
     // Each fold writes to its own slot. Only the final pooled score sees predictions from different folds.

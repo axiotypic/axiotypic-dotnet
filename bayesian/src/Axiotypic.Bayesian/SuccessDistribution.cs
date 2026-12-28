@@ -21,7 +21,7 @@ public abstract class SuccessDistribution
 {
     private readonly (string Name, Expr Value)[] _named;
 
-    // Only this library derives from the type for now, so the members below can still change.
+    // Only this library derives from the type, so the members below can change.
     private protected SuccessDistribution(params (string Name, Expr Value)[] inputs)
         : this(Array.ConvertAll(inputs, input => input.Value), inputs)
     {

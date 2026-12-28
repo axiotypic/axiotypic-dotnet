@@ -1,8 +1,8 @@
 # Bayesian workflow in Axiotypic
 
-**Recommendation.** Give an analyst a way to carry the same question, checks and observations across several fits.
-Start with grouped predictive checks and a table showing where two models disagree. Then make it easy to simulate data
-and measure what each model recovers. All three changes can build on the existing sampler.
+Carry the same question, checks and observations across several fits. Use a grouped predictive check to find what a
+model misses, a table of scores by unit to find where two models disagree, and simulated data to measure what each model
+recovers. This page works through all three.
 
 Gelman and colleagues describe [Bayesian workflow](https://arxiv.org/pdf/2011.01808) as a series of decisions. A good
 fit can reveal a bad assumption. A failed fit can reveal which assumption to investigate. The
@@ -90,8 +90,7 @@ Two independent calculations are available for the original labels.
 
 ## What the libraries can do
 
-The middle column describes code in the repository. The last column gives recommendations, including changes to the
-[exploration plan](bayesian-exploration-plan.md). Its proposed APIs are still designs.
+The middle column describes code in the repository. The last column gives recommendations.
 
 | Question from the paper | Available now | What would help |
 | --- | --- | --- |
@@ -103,7 +102,7 @@ The middle column describes code in the repository. The last column gives recomm
 | Which conclusions survive a change? [Sections 7 and 8](https://arxiv.org/pdf/2011.01808#page=36) | [`ModelComparison`][comparison] supplies paired scores by unit. `Deterministic` records a common quantity in each model. [Updates][update] can add evidence. | Put the quantity, uncertainty and checks side by side across versions, including unsuccessful attempts. Distinguish a change in assumptions from an update with new data. |
 | Could someone reproduce this judgment? [Section 9](https://arxiv.org/pdf/2011.01808#page=45) | Saved [draws][save], [random streams][streams] and [sampling records][replay] cover parts of the run. | Associate the code, data version, model choices, results and reason for each revision. Reuse the [replication proposal](statistical-replication.md) for exchange. |
 
-## Changes worth making first
+## Compare several fits
 
 ### 1. Let one check explain several fits
 
@@ -130,10 +129,9 @@ repeats the calculation with up to 5,000 batches.
 
 ### 2. Show where the answer changed
 
-Add a table to [comparison and refitting](bayesian-exploration-plan.md#stage-4-compare-and-refit). Use
-`ModelComparison.ByUnit()` to read the two contributions and their difference. Keep the existing checks on
-responses, trials, grouping and criterion. Require matching ordered unit keys when supplied. Values alone cannot tell
-which of the four batches with five successes was left out.
+Use `ModelComparison.ByUnit()` to read the two contributions and their difference. Declare observation keys on both
+models, so that the comparison can check the order of the units. Values alone cannot tell which of the four batches with
+five successes was left out.
 
 Read the [batch table and paired score plots](../bayesian/samples/BatchPlots/README.md) together. With the
 original labels, the batches with five successes favor varying rates even though separate rates win overall.
@@ -180,11 +178,10 @@ Keep three safeguards.
 **Test.** Check both analytic scores and the change of 0.225 above. Change a held-out response. The training design and
 fit should stay fixed while the score can change. Report failed refits, skipped checks and any uncertain unit matches.
 
-### 3. Make simulation experiments reusable
+### 3. Test the analysis on simulated data
 
-Start with a sample in `bayesian/`. Let the caller supply a generator of truth and data, a function building a fresh
-model from those data and a function extracting the quantities of interest. Run the same generated data through each
-candidate. Keep three purposes distinct.
+Write a generator of truth and data, a function that builds a fresh model from those data and a function that extracts
+the quantities of interest. Run the same generated data through each candidate. Keep three purposes distinct.
 
 | Experiment | Draw truth from | What to look for |
 | --- | --- | --- |
@@ -199,8 +196,7 @@ and randomize ties. Keep finite-difference gradient checks. A rank check can mis
 
 Record a seed and stream for each dataset, fit and prediction. Preserve failures and the data generation settings so a
 single case can be replayed. Bound parallelism across fits and chains. Separate a small fixed-seed test from repeated
-runs measuring coverage. Consider a companion library only after the same code works for two substantially different
-models, such as this one and the [tutoring example](causal-modeling.md#check-the-calculation-with-existing-libraries).
+runs measuring coverage.
 
 Run the [C# and F# simulations](../bayesian/samples/Simulations/README.md) to compare recovery with exact
 binomial enumeration and see which ranks detect an omitted Jacobian or ignored data. The tutoring experiment

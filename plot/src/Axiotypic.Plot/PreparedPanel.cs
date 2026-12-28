@@ -116,6 +116,8 @@ internal sealed record PreparedLayer(
 
     public bool Caps { get; init; }
 
+    public BarGroup? Group { get; init; }
+
     public bool IsRange => Kind is MarkKind.RangeX or MarkKind.RangeY;
 
     public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band;

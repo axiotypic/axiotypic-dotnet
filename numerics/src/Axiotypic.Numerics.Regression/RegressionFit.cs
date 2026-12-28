@@ -419,7 +419,7 @@ public closed class RegressionFit : IContentSource // F# ignores closed, so the 
             z[i] = rhs / r[i * count + i];
         }
 
-        return TensorPrimitives.Dot<double>(z, z);
+        return PinnedPrimitives.Dot<double>(z, z);
     }
 
     /// <summary>Checks that the covariance is F Fᵀ for the factor F that the tests and intervals use.</summary>
@@ -469,7 +469,7 @@ public closed class RegressionFit : IContentSource // F# ignores closed, so the 
                 return false;
             }
 
-            norms[i] = Math.Sqrt(TensorPrimitives.Dot<double>(row, row));
+            norms[i] = Math.Sqrt(PinnedPrimitives.Dot<double>(row, row));
             for (var j = 0; j <= i; j++)
             {
                 var other = factor.AsSpan(j * p, p);
@@ -508,7 +508,7 @@ public closed class RegressionFit : IContentSource // F# ignores closed, so the 
         }
 
         // Compare a large entry in smaller units. Below the normal range each term has only an absolute precision.
-        var product = TensorPrimitives.Dot(row, other);
+        var product = PinnedPrimitives.Dot(row, other);
         var units = Math.Max(exponent, 0);
         var slack = Math.ScaleB(row.Length * double.Epsilon, -units);
         return Math.Abs(Math.ScaleB(saved, -units) - Math.ScaleB(product, exponent - units)) <=

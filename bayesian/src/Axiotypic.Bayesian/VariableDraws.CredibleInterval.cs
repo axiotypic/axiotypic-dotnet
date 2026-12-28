@@ -21,11 +21,7 @@ public sealed partial class VariableDraws
     /// </exception>
     public CredibleInterval ShortestInterval(double level = 0.9, int element = 0)
     {
-        if (level is not (> 0 and < 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(level));
-        }
-
+        SummaryOptions.CheckLevel(level);
         return FindShortestInterval(Draws(element), level, null);
     }
 

@@ -767,7 +767,7 @@ internal static partial class PosteriorFormat
             // Unconstrained coordinates and identity blocks have no column-specific bounds.
             if (_excluded is null && (block is null || block.Transform == ParameterTransform.Identity))
             {
-                if (!VectorKernels.AllFinite(values))
+                if (!Numerics.VectorKernels.AllFinite(values))
                 {
                     throw field.Invalid("finite numbers");
                 }

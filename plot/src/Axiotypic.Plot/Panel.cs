@@ -12,7 +12,7 @@ namespace Axiotypic.Plot;
 /// <remarks>
 /// <para>
 /// A panel never changes, and threads can share one. Each method returns a new panel that shares the layers it keeps. Two
-/// panels are equal when they have equal layers in the same order, and equal axes.
+/// panels are equal when they have equal layers in the same order, equal axes and the same bar layout.
 /// </para>
 /// <para>
 /// Each layer has its own key. A layer without one gets <c>layer-1</c> as the first layer, <c>layer-2</c> as the second,
@@ -22,11 +22,12 @@ namespace Axiotypic.Plot;
 /// </remarks>
 public sealed class Panel : IContentSource
 {
-    private Panel(ImmutableArray<Layer> layers, Axis? x, Axis? y)
+    private Panel(ImmutableArray<Layer> layers, Axis? x, Axis? y, BarLayout barLayout = BarLayout.Overlay)
     {
         Layers = layers;
         X = x;
         Y = y;
+        BarLayout = barLayout;
     }
 
     /// <summary>Gets the layers in paint order. The last one is on top. Each has a key.</summary>
@@ -37,6 +38,8 @@ public sealed class Panel : IContentSource
 
     /// <summary>Gets the vertical axis, or null when it follows from the columns.</summary>
     internal Axis? Y { get; }
+
+    internal BarLayout BarLayout { get; }
 
     /// <summary>Makes a panel from layers in paint order. A panel can start with no layers.</summary>
     /// <exception cref="ArgumentException">A layer is null, or two layers have the same key.</exception>
@@ -102,7 +105,7 @@ public sealed class Panel : IContentSource
             throw UsedTwice(layer.Key!, used, Layers.Length, nameof(layer));
         }
 
-        return new(Layers.Add(layer), X, Y);
+        return new(Layers.Add(layer), X, Y, BarLayout);
     }
 
     /// <summary>Returns a panel with another layer in the place of the one that has a key.</summary>
@@ -136,7 +139,7 @@ public sealed class Panel : IContentSource
             throw UsedTwice(layer.Key!, used, index, nameof(layer));
         }
 
-        return new(Layers.SetItem(index, layer), X, Y);
+        return new(Layers.SetItem(index, layer), X, Y, BarLayout);
     }
 
     /// <summary>Returns a panel with this horizontal axis in place of any earlier one.</summary>
@@ -144,7 +147,7 @@ public sealed class Panel : IContentSource
     public Panel WithX(Axis axis)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        return new(Layers, axis, Y);
+        return new(Layers, axis, Y, BarLayout);
     }
 
     /// <summary>Returns a panel with this vertical axis in place of any earlier one.</summary>
@@ -152,7 +155,20 @@ public sealed class Panel : IContentSource
     public Panel WithY(Axis axis)
     {
         ArgumentNullException.ThrowIfNull(axis);
-        return new(Layers, X, axis);
+        return new(Layers, X, axis, BarLayout);
+    }
+
+    /// <summary>Chooses how the panel arranges bars and counts. Other layers keep their positions.</summary>
+    /// <remarks>The setting applies to layers added later as well. Categories must agree in key and order.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The layout is unknown.</exception>
+    public Panel WithBarLayout(BarLayout layout)
+    {
+        if (!Enum.IsDefined(layout))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layout), layout, "Choose a known bar layout.");
+        }
+
+        return new(Layers, X, Y, layout);
     }
 
     /// <summary>Describes the panel as a figure of its own, which has no title.</summary>
@@ -163,13 +179,14 @@ public sealed class Panel : IContentSource
     /// <remarks>This prepares the panel, which reads every value. It does not lay the panel out.</remarks>
     public override string ToString() => Figure.Single(this).ToString();
 
-    /// <summary>Says whether another panel has equal layers in the same order, and equal axes.</summary>
+    /// <summary>Says whether another panel has equal layers in the same order, equal axes and the same bar layout.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Panel other
                 && Equals(X, other.X)
                 && Equals(Y, other.Y)
+                && BarLayout == other.BarLayout
                 && Layers.AsSpan().SequenceEqual(other.Layers.AsSpan()));
     }
 
@@ -179,6 +196,7 @@ public sealed class Panel : IContentSource
         var hash = new HashCode();
         hash.Add(X);
         hash.Add(Y);
+        hash.Add(BarLayout);
         foreach (var layer in Layers)
         {
             hash.Add(layer);

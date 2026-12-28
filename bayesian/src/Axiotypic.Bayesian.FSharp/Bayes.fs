@@ -72,25 +72,26 @@ module ModelProgram =
     let deterministic name value = Step(fun context -> context.Deterministic(name, value))
 
     let observeValues name (distribution: RealDistribution) (observed: float array) =
-        let data = Array.copy observed
+        let data = Arguments.copy "observed" observed
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<float>(data)))
 
     let observeLogLikelihoods name terms kind (observed: float array) =
-        let data = Array.copy observed
+        let data = Arguments.copy "observed" observed
         Step(fun context -> context.ObserveLogLikelihoods(name, terms, kind, ReadOnlySpan data))
 
     let observeMultivariateNormal name (distribution: MultivariateNormal) (observed: float[,]) =
-        let data = Array2D.copy observed
+        let data = Array2D.copy (Arguments.required "observed" observed)
         Step(fun context -> context.Observe(name, distribution, ReadOnlyTensorSpan<float>(data)))
 
     let observeNumeric name (distribution: RealDistribution) (observed: 'T array) =
-        let data = Array.copy observed
+        let data = Arguments.copy "observed" observed
         Step(fun context -> context.Observe<'T>(name, distribution, ReadOnlySpan<'T>(data)))
 
     let observeSuccesses name (distribution: SuccessDistribution) (counts: BinomialResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
 
-    let dirichletMultinomial shapes = DirichletMultinomial(Array.map DistributionInput.FromExpr shapes)
+    let dirichletMultinomial shapes =
+        DirichletMultinomial(Arguments.required "shapes" shapes |> Array.map DistributionInput.FromExpr)
 
     let observeCategories name (distribution: DirichletMultinomial) (counts: MultinomialResponse) =
         Step(fun context -> context.Observe(name, distribution, counts))
@@ -99,7 +100,7 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, distribution, counts))
 
     let observeCountRanges name (distribution: CountDistribution) (counts: CountRange array) =
-        let data = Array.copy counts
+        let data = Arguments.copy "counts" counts
         Step(fun context -> context.Observe(name, distribution, ReadOnlySpan<CountRange>(data)))
 
     let coefficients name schema prior = Step(fun context -> context.Coefficients(name, schema, prior))
@@ -110,7 +111,8 @@ module ModelProgram =
         (priors: (DesignColumn * RealDistribution) array)
         (defaultPrior: RealDistribution option)
         =
-        let assignments = priors |> Array.map (fun (column, prior) -> struct (column, prior))
+        let assignments =
+            Arguments.required "priors" priors |> Array.map (fun (column, prior) -> struct (column, prior))
         Step(fun context ->
             context.CoefficientsByColumn(name, schema, ReadOnlySpan assignments, Option.toObj defaultPrior))
 
@@ -131,11 +133,11 @@ module ModelProgram =
         Step(fun context -> context.Observe(name, spec, beta, standardDeviation = sd, additionalPredictor = delta))
 
     let observeMixed name spec beta (varying: GroupEffect array) =
-        let effects = Array.copy varying
+        let effects = Arguments.copy "varying" varying
         Step(fun context -> context.Observe(name, spec, beta, varying = effects))
 
     let observeGaussianMixed name spec beta sd (varying: GroupEffect array) =
-        let effects = Array.copy varying
+        let effects = Arguments.copy "varying" varying
         Step(fun context -> context.Observe(name, spec, beta, varying = effects, standardDeviation = sd))
 
     let outcomeValues name (distribution: RealDistribution) count =
@@ -145,19 +147,19 @@ module ModelProgram =
         Step(fun context -> context.Outcome(name, distribution, count))
 
     let outcomeSuccesses name (distribution: SuccessDistribution) (trials: int array) =
-        let totals = Array.copy trials
+        let totals = Arguments.copy "trials" trials
         Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
 
     let outcomeCategories name (distribution: DirichletMultinomial) (trials: int array) =
-        let totals = Array.copy trials
+        let totals = Arguments.copy "trials" trials
         Step(fun context -> context.Outcome(name, distribution, ReadOnlySpan<int>(totals)))
 
     let outcomeCounts name (distribution: CountDistribution) count =
         Step(fun context -> context.Outcome(name, distribution, count))
 
     let outcome name spec rows beta (options: OutcomeOptions) =
-        let trials = Array.copy options.Trials
-        let effects = Array.copy options.Varying
+        let trials = Arguments.copy "options.Trials" options.Trials
+        let effects = Arguments.copy "options.Varying" options.Varying
         Step(fun context ->
             context.Outcome(
                 name,

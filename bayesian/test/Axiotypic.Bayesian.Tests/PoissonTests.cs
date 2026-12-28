@@ -25,12 +25,12 @@ public sealed class PoissonTests
         // The product hides the exponential, so this takes the logarithm of the rate.
         var rate = Build((model, beta) =>
             model.Observe("events", new Poisson(Functions.Exp(Predictor(beta)) * 1), counts));
-        var expected = Evaluate(regression, point);
-        Assert.Equal(expected, Evaluate(log, point));
-        Assert.Equal(expected, Evaluate(mean, point));
+        var expected = Density.Evaluate(regression, point);
+        Assert.Equal(expected, Density.Evaluate(log, point));
+        Assert.Equal(expected, Density.Evaluate(mean, point));
 
         // The rates have a few rounding errors. With 9 events and rates up to 5 they change a result by less than 1e-12.
-        var actual = Evaluate(rate, point);
+        var actual = Density.Evaluate(rate, point);
         for (var i = 0; i < expected.Length; i++)
         {
             Assert.Equal(expected[i], actual[i], 1e-12);
@@ -104,15 +104,15 @@ public sealed class PoissonTests
     {
         var model = new Model();
         model.Observe("events", new Poisson(model.FreeParameter("rate")), Response.Poisson([count]));
-        Assert.Equal([density, derivative], Evaluate(model, [rate]));
+        Assert.Equal([density, derivative], Density.Evaluate(model, [rate]));
     }
 
     // The count divided by the rate overflows, so only the logarithm has a gradient.
     [Fact]
     public void ATinyExposureNeedsTheLogarithm()
     {
-        Assert.Equal([double.NegativeInfinity, double.NaN], Evaluate(Build(x => new Poisson(x * 1e-310)), [1]));
-        var actual = Evaluate(Build(x => new Poisson(Functions.Exp(Functions.Log(x) + Math.Log(1e-310)))), [1]);
+        Assert.Equal([double.NegativeInfinity, double.NaN], Density.Evaluate(Build(x => new Poisson(x * 1e-310)), [1]));
+        var actual = Density.Evaluate(Build(x => new Poisson(Functions.Exp(Functions.Log(x) + Math.Log(1e-310)))), [1]);
         Assert.Equal(-310 * Math.Log(10), actual[0], 1e-11);
         Assert.Equal(1, actual[1], 1e-14);
 
@@ -127,11 +127,11 @@ public sealed class PoissonTests
     [Fact]
     public void ARowWithoutExposureAllowsOnlyACountOfZero()
     {
-        var possible = Evaluate(Build([0, 2, 3]), [1.5]);
+        var possible = Density.Evaluate(Build([0, 2, 3]), [1.5]);
         Assert.Equal(LogProbability(2, 1.5) + LogProbability(3, 3), possible[0], 1e-14);
         // The derivatives for the rates are −1, 2 / 1.5 − 1 and 3 / 3 − 1. The first exposure is zero.
         Assert.Equal((2 / 1.5) - 1, possible[1], 1e-14);
-        Assert.Equal([double.NegativeInfinity, double.NaN], Evaluate(Build([1, 2, 3]), [1.5]));
+        Assert.Equal([double.NegativeInfinity, double.NaN], Density.Evaluate(Build([1, 2, 3]), [1.5]));
 
         static Model Build(int[] counts)
         {
@@ -275,7 +275,7 @@ public sealed class PoissonTests
 
         void Check(Func<Expr, Expr> rate)
         {
-            var actual = Evaluate(Build(u => new Poisson(rate(u))), point);
+            var actual = Density.Evaluate(Build(u => new Poisson(rate(u))), point);
             for (var i = 0; i < expected.Length; i++)
             {
                 Assert.Equal(expected[i], actual[i], 1e-14 * Math.Max(1, Math.Abs(expected[i])));
@@ -308,7 +308,7 @@ public sealed class PoissonTests
         {
             var model = new Model();
             model.Observe("events", new Poisson(rate(model.FreeParameter("x"))), Response.Poisson([1]));
-            var actual = Evaluate(model, [at]);
+            var actual = Density.Evaluate(model, [at]);
             Assert.Equal(expected[0], actual[0], 1e-14 * Math.Max(1, Math.Abs(expected[0])));
             Assert.Equal(expected[1], actual[1], 1e-14);
         }
@@ -323,7 +323,7 @@ public sealed class PoissonTests
         var rate = Functions.Gather(Functions.Exp(log), [0]);
         model.Observe("events", new Poisson(rate), Response.Poisson([1]));
         model.Outcome("next", new Poisson(rate), 1);
-        Assert.True(double.IsFinite(Evaluate(model, [0, 800])[0]));
+        Assert.True(double.IsFinite(Density.Evaluate(model, [0, 800])[0]));
         var draws = model.SamplePrior(20, 5, token);
         Assert.Equal(draws["log"].Draws(0).Select(Math.Exp), model.PredictExpectedResponse(draws, token)["next"].Draws(0));
     }
@@ -366,9 +366,9 @@ public sealed class PoissonTests
     [InlineData("LogNormal")]
     public void APositiveParameterKeepsItsLogarithmWhereItRoundsToZero(string prior)
     {
-        var expected = Evaluate(Build(rate => new Poisson(Functions.Exp(Functions.Log(rate)))), [-800]);
+        var expected = Density.Evaluate(Build(rate => new Poisson(Functions.Exp(Functions.Log(rate)))), [-800]);
         Assert.True(double.IsFinite(expected[0]));
-        Assert.Equal(expected, Evaluate(Build(rate => new Poisson(rate)), [-800]));
+        Assert.Equal(expected, Density.Evaluate(Build(rate => new Poisson(rate)), [-800]));
 
         Model Build(Func<Expr, Poisson> create)
         {
@@ -496,7 +496,7 @@ public sealed class PoissonTests
         var model = new Model();
         var x = model.Parameter("x", new HalfNormal(1));
         var counts = Response.Poisson([1, 2]);
-        var before = Evaluate(model, [0.2]);
+        var before = Density.Evaluate(model, [0.2]);
         Assert.Throws<ArgumentNullException>("rate", () => new Poisson(null!));
         Assert.Throws<ArgumentOutOfRangeException>("rate", () => new Poisson(-0.1));
         Assert.Throws<ArgumentOutOfRangeException>("rate", () => new Poisson(Expr.Constant([0.5, -5e-324])));
@@ -514,15 +514,9 @@ public sealed class PoissonTests
         Assert.Throws<ArgumentException>("distribution", () => model.Outcome("events", foreign, 1));
         Assert.Throws<ArgumentException>("distribution", () => model.Outcome("events", three, 2));
         Assert.Throws<ArgumentOutOfRangeException>("count", () => model.Outcome("events", valid, 0));
-        Assert.Equal(before, Evaluate(model, [0.2]));
+        Assert.Equal(before, Density.Evaluate(model, [0.2]));
         model.Scope("study").Observe("events", valid, counts);
         model.Observe("events", valid, counts);
-    }
-
-    private static double[] Evaluate(Model model, double[] point)
-    {
-        var gradient = new double[point.Length];
-        return [model.Compile().Evaluate(point, gradient), .. gradient];
     }
 
     private static double LogProbability(int count, double rate) =>

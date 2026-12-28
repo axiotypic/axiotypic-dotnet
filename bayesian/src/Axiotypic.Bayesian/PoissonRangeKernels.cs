@@ -34,7 +34,7 @@ internal static class PoissonRangeKernels
             {
                 // P(X < lo) and P(X > hi) are the upper and lower gamma tails, respectively.
                 var below = lo == 0 ? 0 : Tails(lo, rate).Upper;
-                output[i] = CompiledModel.LogOnePlus(-(below + Tails(hi + 1, rate).Lower));
+                output[i] = VectorFunctions.LogOnePlus(-(below + Tails(hi + 1, rate).Lower));
                 continue;
             }
 
@@ -43,7 +43,7 @@ internal static class PoissonRangeKernels
             // The supplied logarithm also keeps its precision when the rate is subnormal.
             var peak = rate < 1 ? output[i] : LogMass(mode, rate);
             var (others, _) = RelativeWeights(lo, hi, mode, rate);
-            output[i] = peak + CompiledModel.LogOnePlus(others);
+            output[i] = peak + VectorFunctions.LogOnePlus(others);
         }
     }
 

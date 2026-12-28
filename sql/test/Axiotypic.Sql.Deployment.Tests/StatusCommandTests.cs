@@ -61,7 +61,7 @@ public sealed class StatusCommandTests
     public void Each_journal_keeps_the_newest_rows_and_counts_the_older_ones(int count, int limit, int omitted)
     {
         var options = ContentOptions.Default with { MaxRows = limit };
-        var content = StatusCommand.Result.Content!(Status(count), options);
+        var content = StatusCommand.Describe(Status(count), options);
         var tables = content.Blocks.OfType<TableBlock>().ToArray();
 
         Assert.Equal(2, tables.Length);
@@ -83,6 +83,7 @@ public sealed class StatusCommandTests
 
         var markdown = await WriteAsync(status, OutputFormat.Markdown);
 
+        Assert.Equal($"shop on server\n  {releases}\n", await WriteAsync(status, OutputFormat.Text));
         Assert.Contains(releases, markdown, StringComparison.Ordinal);
         Assert.Contains(steps, markdown, StringComparison.Ordinal);
     }
@@ -98,6 +99,17 @@ public sealed class StatusCommandTests
         Assert.EndsWith("  Step s5, 2026-12-23 23:02:03Z\n  and 1 earlier step(s). Use --json for all of them.\n", text, StringComparison.Ordinal);
         Assert.DoesNotContain("v6", text, StringComparison.Ordinal);
         Assert.Equal(status.ToJson() + "\n", await WriteAsync(status, OutputFormat.Json));
+    }
+
+    [Fact]
+    public async Task Text_keeps_a_step_name_with_a_line_break_on_one_line()
+    {
+        var status = Status(1);
+        status = status with { Steps = [status.Steps[0] with { Id = "s1\n  Step s2" }] };
+
+        var text = await WriteAsync(status, OutputFormat.Text);
+
+        Assert.EndsWith("  Step s1\\n  Step s2, 2026-12-27 23:02:03Z\n", text, StringComparison.Ordinal);
     }
 
     private static DatabaseStatus Status(int count)
@@ -117,7 +129,7 @@ public sealed class StatusCommandTests
     private static async Task<string> WriteAsync(DatabaseStatus status, OutputFormat format)
     {
         using var output = new StringWriter { NewLine = "\n" };
-        await StatusCommand.Result.WriteAsync(status, format, output, TestContext.Current.CancellationToken);
+        await StatusCommand.WriteAsync(status, format, output, TestContext.Current.CancellationToken);
         return output.ToString();
     }
 

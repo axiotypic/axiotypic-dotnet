@@ -62,9 +62,10 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
     /// <returns>A table with every row. Its title names the interval.</returns>
     /// <remarks>
     /// The error is the Monte Carlo standard error of the mean. The effective sample sizes are for the bulk and
-    /// the tails. R-hat is rank normalized. The error sets the last digit of the mean, and each other column has its own
-    /// number of digits, so <see cref="ContentOptions.MaxDigits"/> has no effect. Neither has
-    /// <see cref="ContentOptions.MaxRows"/>. Use the rows or <see cref="ToDataFrame"/> for calculations.
+    /// the tails. R-hat is rank normalized. The error sets the last digit of the mean, and the standard deviation can add
+    /// digits to the limits of the interval. Each other column has its own number of digits, so
+    /// <see cref="ContentOptions.MaxDigits"/> has no effect. Neither has <see cref="ContentOptions.MaxRows"/>. Use the
+    /// rows or <see cref="ToDataFrame"/> for calculations.
     /// </remarks>
     public RichContent ToContent(ContentOptions options)
     {
@@ -103,8 +104,8 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
             row.Name,
             Mean(row.Mean, error, options),
             ContentNumbers.Show(row.StandardDeviation, "G4", options),
-            ContentNumbers.Show(row.Lower, "G4", options),
-            ContentNumbers.Show(row.Upper, "G4", options),
+            Limit(row.Lower, row.StandardDeviation, options),
+            Limit(row.Upper, row.StandardDeviation, options),
             ContentNumbers.Show(error, "G2", options),
             ContentNumbers.Show(row.BulkEffectiveSampleSize, "F0", options),
             ContentNumbers.Show(row.TailEffectiveSampleSize, "F0", options),
@@ -129,5 +130,18 @@ public sealed class SummaryTable : IReadOnlyList<ElementSummary>, IContentSource
         // Use significant digits for scales that would need many zeros in fixed-point notation.
         var digits = mean == 0 ? 1 : Math.Clamp(1 + places + (int)Math.Floor(Math.Log10(Math.Abs(mean))), 1, 17);
         return ContentNumbers.Show(mean, "G" + digits.ToString(CultureInfo.InvariantCulture), options);
+    }
+
+    // Four digits, or more if four would hide a tenth of the standard deviation.
+    private static RichText Limit(double value, double deviation, ContentOptions options)
+    {
+        var digits = 4;
+        if (deviation > 0 && double.IsFinite(deviation) && double.IsFinite(value) && value != 0)
+        {
+            var places = (int)Math.Floor(Math.Log10(Math.Abs(value))) - (int)Math.Floor(Math.Log10(deviation));
+            digits = Math.Clamp(2 + places, 4, 17);
+        }
+
+        return ContentNumbers.Show(value, "G" + digits.ToString(CultureInfo.InvariantCulture), options);
     }
 }

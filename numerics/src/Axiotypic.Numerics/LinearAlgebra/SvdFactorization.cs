@@ -38,7 +38,7 @@ public sealed class SvdFactorization
         for (; j < count && _values[j] != 0; j++)
         {
             var column = work.AsSpan(j * height, height);
-            TensorPrimitives.Divide<double>(column, _norms[j].Value, column);
+            PinnedPrimitives.Divide<double>(column, _norms[j].Value, column);
         }
 
         JacobiSvd.CompleteBasis(work, height, j, count);
@@ -328,7 +328,7 @@ public sealed class SvdFactorization
         var direct = double.IsNormal(divisor);
         if (direct)
         {
-            TensorPrimitives.Divide(projections, divisor, quotients);
+            PinnedPrimitives.Divide(projections, divisor, quotients);
         }
 
         for (var j = 0; j < projections.Length; j++)

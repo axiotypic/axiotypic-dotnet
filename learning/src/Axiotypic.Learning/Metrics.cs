@@ -62,8 +62,8 @@ public static partial class Metrics
         ReadOnlySpan<double> weights)
     {
         var errors = new double[targets.Length];
-        TensorPrimitives.Subtract(targets, predictions, errors);
-        TensorPrimitives.Abs(errors, errors);
+        PinnedPrimitives.Subtract(targets, predictions, errors);
+        PinnedPrimitives.Abs(errors, errors);
         var median = Median(errors, weights);
         if (double.IsFinite(median))
         {
@@ -116,7 +116,7 @@ public static partial class Metrics
             // Shift both sides of the ratio into the normal range before division.
             var shift = Math.ScaleB(1, 80);
             var shifted = new double[targets.Length];
-            TensorPrimitives.Multiply(targets, shift, shifted);
+            PinnedPrimitives.Multiply(targets, shift, shifted);
             spread = Stats.PopulationStandardDeviation<double>(shifted);
             rms *= shift;
         }
@@ -177,8 +177,8 @@ public static partial class Metrics
         ReadOnlySpan<double> predictions, ReadOnlySpan<double> weights, bool squared)
     {
         var errors = new double[targets.Length];
-        TensorPrimitives.Subtract(targets, predictions, errors);
-        TensorPrimitives.Abs(errors, errors);
+        PinnedPrimitives.Subtract(targets, predictions, errors);
+        PinnedPrimitives.Abs(errors, errors);
         var largest = TensorPrimitives.Max<double>(errors);
         if (largest == 0)
         {
@@ -192,7 +192,7 @@ public static partial class Metrics
             RowWeights.ScaleB(errors, -exponent, errors);
             if (squared)
             {
-                TensorPrimitives.Multiply(errors, errors, errors);
+                PinnedPrimitives.Multiply(errors, errors, errors);
             }
 
             // A very small mean can lose the digits of squares that are smaller still.

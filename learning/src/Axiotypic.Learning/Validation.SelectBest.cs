@@ -155,9 +155,17 @@ public static partial class Validation
         scoring.CheckRows(rows);
         if (scoring.FitWeights is not null)
         {
-            foreach (var candidate in candidates)
+            for (var i = 0; i < candidates.Length; i++)
             {
-                requireWeightedFit(candidate);
+                try
+                {
+                    requireWeightedFit(candidates[i]);
+                }
+                catch (NotSupportedException error) when (scoring.DescribeSettings is not null)
+                {
+                    throw new NotSupportedException($"The plan at index {scoring.DescribePlan(i)} cannot use weights: "
+                        + error.Message, error);
+                }
             }
         }
 
@@ -165,35 +173,17 @@ public static partial class Validation
     }
 
     // The metric gets 1 for the positive label, so scores compare only if every plan means the same label by that.
-    private static LabelRule SharedLabels<TPlan>(TPlan[] plans, Func<TPlan, LabelRule> ruleOf)
+    private static LabelRule SharedLabels<TPlan>(TPlan[] plans, Func<TPlan, LabelRule> ruleOf, Scoring scoring)
     {
         var first = ruleOf(plans[0]);
         var other = Array.FindIndex(plans, plan => ruleOf(plan) is var rule
             && (rule.PositiveLabel != first.PositiveLabel || rule.NegativeLabel != first.NegativeLabel));
         return other < 0 ? first
-            : throw new ArgumentException($"The plan at index {other} has other labels than the first plan.", nameof(plans));
+            : throw new ArgumentException($"The plan at index {scoring.DescribePlan(other)} has other labels than the "
+                + "first plan.", scoring.DescribeSettings is null ? nameof(plans) : "plan");
     }
 
     // An equal score does not replace an earlier plan.
     private static bool IsBetter(BestScore best, double score, double other) =>
         best == BestScore.Smallest ? score < other : score > other;
-
-    // Scores some rows. If the run compares several plans, a failure or a score of NaN names the plan.
-    private static double Score(int? planIndex, string place, Func<double> score, CancellationToken cancellationToken) =>
-        planIndex is { } plan ? CheckScore(plan, place, NameFailure(plan, place, score, cancellationToken)) : score();
-
-    private static double CheckScore(int plan, string place, double score) => !double.IsNaN(score) ? score
-        : throw new InvalidOperationException($"The score of the plan at index {plan} is not a number {place}.");
-
-    private static T NameFailure<T>(int plan, string place, Func<T> action, CancellationToken cancellationToken)
-    {
-        try
-        {
-            return action();
-        }
-        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            throw new InvalidOperationException($"The plan at index {plan} failed {place}: {error.Message}", error);
-        }
-    }
 }

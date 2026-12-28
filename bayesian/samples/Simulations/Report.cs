@@ -8,6 +8,10 @@ namespace Axiotypic.Bayesian.Samples.Simulations;
 
 internal static class Report
 {
+    // The experiment expects blocked jobs, because some datasets cannot be fitted.
+    internal static int ExitCode(Result[] results) =>
+        results.All(row => row.Outcome is Outcome.Completed or Outcome.Blocked) ? 0 : 1;
+
     internal static string Format(Result[] results, bool full = false)
     {
         var text = new StringBuilder();

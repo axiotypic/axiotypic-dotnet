@@ -116,11 +116,11 @@ internal abstract class LogisticDesign
 
         _ownRatios = null;
         ScaleColumns(ratios);
-        TensorPrimitives.Divide(slopes, ratios, slopes);
-        TensorPrimitives.Multiply(Factors, ratios, Factors);
-        TensorPrimitives.Divide(BoundFactors, ratios, BoundFactors);
-        TensorPrimitives.Multiply(Penalties, ratios, Penalties);
-        TensorPrimitives.Multiply(Penalties, ratios, Penalties);
+        PinnedPrimitives.Divide(slopes, ratios, slopes);
+        PinnedPrimitives.Multiply(Factors, ratios, Factors);
+        PinnedPrimitives.Divide(BoundFactors, ratios, BoundFactors);
+        PinnedPrimitives.Multiply(Penalties, ratios, Penalties);
+        PinnedPrimitives.Multiply(Penalties, ratios, Penalties);
         return true;
     }
 
@@ -151,8 +151,8 @@ internal sealed class DenseLogisticDesign : LogisticDesign
         for (var i = 0; i < Rows; i++)
         {
             var row = DenseData.ReadRow(features, i, ref buffer);
-            TensorPrimitives.Min(smallest, row, smallest);
-            TensorPrimitives.Max(largest, row, largest);
+            PinnedPrimitives.Min(smallest, row, smallest);
+            PinnedPrimitives.Max(largest, row, largest);
         }
 
         var units = new double[Columns];
@@ -169,14 +169,14 @@ internal sealed class DenseLogisticDesign : LogisticDesign
             var row = DenseData.ReadRow(features, i, ref buffer);
             if (weights.IsEmpty)
             {
-                TensorPrimitives.MultiplyAdd(row, units, sums, sums);
+                PinnedPrimitives.MultiplyAdd(row, units, sums, sums);
             }
             else
             {
                 // Apply the units before the weight so that even the largest feature remains in range.
                 var scaled = _values.AsSpan(i * Columns, Columns);
-                TensorPrimitives.Multiply(row, units, scaled);
-                TensorPrimitives.MultiplyAdd(scaled, weights[i], sums, sums);
+                PinnedPrimitives.Multiply(row, units, scaled);
+                PinnedPrimitives.MultiplyAdd(scaled, weights[i], sums, sums);
             }
         }
 
@@ -196,14 +196,14 @@ internal sealed class DenseLogisticDesign : LogisticDesign
             var row = _values.AsSpan(i * Columns, Columns);
             if (weights.IsEmpty)
             {
-                TensorPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, shifts, row);
-                TensorPrimitives.MultiplyAdd(row, row, squares, squares);
+                PinnedPrimitives.MultiplyAdd(DenseData.ReadRow(features, i, ref buffer), units, shifts, row);
+                PinnedPrimitives.MultiplyAdd(row, row, squares, squares);
             }
             else
             {
-                TensorPrimitives.Add(row, shifts, row);
-                TensorPrimitives.Multiply(row, row, scratch);
-                TensorPrimitives.MultiplyAdd(scratch, weights[i], squares, squares);
+                PinnedPrimitives.Add(row, shifts, row);
+                PinnedPrimitives.Multiply(row, row, scratch);
+                PinnedPrimitives.MultiplyAdd(scratch, weights[i], squares, squares);
             }
         }
 
@@ -211,7 +211,7 @@ internal sealed class DenseLogisticDesign : LogisticDesign
         ScaleColumns(Factors);
 
         // From here on, the factors turn a scaled slope into one for the original column.
-        TensorPrimitives.Multiply(Factors, units, Factors);
+        PinnedPrimitives.Multiply(Factors, units, Factors);
     }
 
     internal override void Multiply(ReadOnlySpan<double> slopes, Span<double> destination) =>
@@ -226,7 +226,7 @@ internal sealed class DenseLogisticDesign : LogisticDesign
         for (var i = 0; i < Rows; i++)
         {
             var row = _values.AsSpan(i * Columns, Columns);
-            TensorPrimitives.Multiply(row, ratios, row);
+            PinnedPrimitives.Multiply(row, ratios, row);
         }
     }
 }
@@ -330,14 +330,14 @@ internal sealed class SparseLogisticDesign : LogisticDesign
             values[k] = (values[k] - shifts[columns[k]]) * Factors[columns[k]];
         }
 
-        TensorPrimitives.Multiply(_offsets, Factors, _offsets);
-        TensorPrimitives.Multiply(shifts, Factors, shifts);
+        PinnedPrimitives.Multiply(_offsets, Factors, _offsets);
+        PinnedPrimitives.Multiply(shifts, Factors, shifts);
         _values = filled.Count == 0
             ? SparseMatrix.FromCompressedRows<double>(Rows, Columns, features.RowOffsets, columns, values)
             : Fill(features, values, filled, shifts, length);
 
         // From here on, the factors turn a scaled slope into one for the original column.
-        TensorPrimitives.Multiply(Factors, units, Factors);
+        PinnedPrimitives.Multiply(Factors, units, Factors);
     }
 
     // The values in the pattern of the features, with an entry in every row of the filled columns. Those are in order.
@@ -378,18 +378,18 @@ internal sealed class SparseLogisticDesign : LogisticDesign
     internal override void Multiply(ReadOnlySpan<double> slopes, Span<double> destination)
     {
         Matrix.MultiplyVector(_values, slopes, destination);
-        TensorPrimitives.Subtract(destination, TensorPrimitives.Dot(_offsets, slopes), destination);
+        PinnedPrimitives.Subtract(destination, PinnedPrimitives.Dot(_offsets, slopes), destination);
     }
 
     internal override void MultiplyTransposed(ReadOnlySpan<double> residuals, Span<double> destination)
     {
         Matrix.MultiplyVector(_values, residuals, destination, 1, 0, transpose: true);
-        TensorPrimitives.MultiplyAdd(_offsets, -TensorPrimitives.Sum(residuals), destination, destination);
+        PinnedPrimitives.MultiplyAdd(_offsets, -PinnedPrimitives.Sum(residuals), destination, destination);
     }
 
     private protected override void ScaleColumns(ReadOnlySpan<double> ratios)
     {
         _values = _values.ScaleColumns(ratios);
-        TensorPrimitives.Multiply(_offsets, ratios, _offsets);
+        PinnedPrimitives.Multiply(_offsets, ratios, _offsets);
     }
 }

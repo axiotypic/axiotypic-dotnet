@@ -64,7 +64,7 @@ let compareScenarios label fixedM =
     let after = simulate fit 1. 2 fixedM |> meanD
     printfn "%-12s %15.4f %15.4f %8.4f" label before after (after - before)
 
-let highest = fit.Summary() |> Seq.map _.RHat |> Seq.max
+let highest = fit.Summary() |> Seq.map _.RankNormalizedRHat |> Seq.max
 printfn "%d divergences, highest R-hat %.3f" fit.Divergences highest
 printfn "mediator       mean D at A=0   mean D at A=1   change"
 compareScenarios "responds" None

@@ -53,7 +53,7 @@ would also need the failure reports and safeguards below.
 
 ## Which density to approximate
 
-McElreath’s [`quap`][quap] takes formulas for priors and observations, finds a mode and uses the curvature there to
+McElreath's [`quap`][quap] takes formulas for priors and observations, finds a mode and uses the curvature there to
 approximate the posterior. Its [defaults][defaults] use BFGS and leave automatic conversion of bounded parameters off.
 The appeal for teaching is moving from a model straight to predictions. A Gaussian fitted directly to a probability can
 put mass outside its support.
@@ -107,7 +107,7 @@ than none. The exact result favors nine misses. Drawing more often from this Gau
 
 To reproduce the table, average `9p` and `(1 − p)⁹` over each distribution. The exact answers are `9a/(a + b)` and the
 product of `(b + j)/(a + b + j)` for `j = 0,…,8`. For Laplace, apply the inverse logit to the Gaussian before averaging.
-Simpson’s rule over ten standard deviations on either side, with 2,048 and 4,096 subintervals, gives the same displayed
+Simpson's rule over ten standard deviations on either side, with 2,048 and 4,096 subintervals, gives the same displayed
 digits. Using just the transformed center would hide the error in expected hits.
 
 ### Two peaks
@@ -124,7 +124,7 @@ The number of starts reaching each one does not estimate its posterior mass.
   pays for every evaluation, including rejected line search steps. Keep the unused parameter check from NUTS. Report
   the start, stop reason, iterations, evaluations, final target and gradient norm. Return no draws if optimization
   fails or the result is nonfinite. Limiting the Gaussian example to one step leaves a gradient infinity norm of 5.
-- **Curvature.** Use fresh central differences of the gradient, two calls per coordinate. The optimizer’s limited
+- **Curvature.** Use fresh central differences of the gradient, two calls per coordinate. The optimizer's limited
   history cannot supply a reliable posterior covariance. The three examples used gradient tolerance `1e-9` and
   difference step `1e-5`. In general, scale the steps and check step sensitivity and symmetry. For `d` coordinates
   a dense matrix needs O(d²) storage, Cholesky costs O(d³) and each draw costs O(d²) before transforms and predictions.
@@ -143,7 +143,7 @@ of unconstrained coordinates.
   through `Predictions.Source`. The [evidence checks][reuse] currently test for `Posterior`. Extend them to reject
   an earlier approximation after adding evidence.
   Exclude updates and NUTS model comparison until their assumptions have been checked separately.
-- **Summaries.** Label estimates and predictive intervals “Laplace, local approximation” even for a single variable.
+- **Summaries.** Label estimates and predictive intervals "Laplace, local approximation" even for a single variable.
   Show the draw count and fit diagnostics. Give independent draws their own row order. The default `RowOrder.Steps`
   triggers [chain diagnostics](../bayesian/src/Axiotypic.Bayesian/VariableDraws.cs). Make R-hat, chain ESS, energy and
   divergences unavailable. Monte Carlo error here measures only precision under the fitted Gaussian.
