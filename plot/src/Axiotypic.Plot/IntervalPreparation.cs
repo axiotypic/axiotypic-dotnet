@@ -132,15 +132,22 @@ internal sealed partial class PanelPreparation
         if (included > 0)
         {
             _x.CheckValue(edges[0], layer.Key!);
-            _x.Include(edges[0]);
-            _x.Include(edges[^1]);
+            _x.Include(edges[0], data.Bins.FromDouble);
+            _x.Include(edges[^1], data.Bins.FromDouble);
             _y.IncludeBaseline(layer.Key!);
             for (var i = 0; i < groups.Length; i++)
             {
                 var count = ExactNumber.FromInteger(groups[i].Count);
                 var height = count / (ExactNumber.FromInteger(included) * (edges[i + 1] - edges[i]));
                 density.Add(height);
-                _y.Include(data.Scale == HistogramScale.Count ? count : height);
+                if (data.Scale == HistogramScale.Count)
+                {
+                    _y.Include(count);
+                }
+                else
+                {
+                    _y.Include(height, data.Bins.FromDouble);
+                }
             }
         }
 

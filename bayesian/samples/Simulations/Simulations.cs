@@ -9,23 +9,50 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Axiotypic.Bayesian.Samples.Simulations;
 
 [SuppressMessage("Maintainability", "CA1515", Justification = "The paired F# script references this app to supply its own models.")]
 public static class SimulationExample
 {
-    private static void Main(string[] args) => Print(args.Contains("--full"), Candidates.Rate, Candidates.Tutoring);
+    private static int Main(string[] args) => Print(args, Candidates.Rate, Candidates.Tutoring);
 
-    public static void Print(bool full, Func<int, int, bool, bool, Model> rate,
+    public static int Print(string[] args, Func<int, int, bool, bool, Model> rate,
         Func<int[], int[], bool, Model> tutoring)
     {
+        ArgumentNullException.ThrowIfNull(args);
         using var cancellation = new CancellationTokenSource();
         Console.CancelKeyPress += Cancel;
         try
         {
-            var results = Experiments.Run(full, rate, tutoring, cancellation.Token);
-            Console.Write(Report.Format(results, full));
+            if (args is [] or ["--full"])
+            {
+                var full = args.Length == 1;
+                var results = Experiments.Run(Experiments.Plan(full), rate, tutoring, cancellation.Token);
+                Console.Write(Report.Format(results, full));
+                return 0;
+            }
+
+            if (args is ["--replay" or "--retry", "short" or "full", var value]
+                && ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var seed))
+            {
+                var full = args[1] == "full";
+                var jobs = Experiments.Plan(full, attempts: 2);
+                var job = Schedule.Select(jobs, seed, args[0] == "--retry");
+                if (job is null)
+                {
+                    Console.Error.WriteLine("No such fit or reserved retry. Check the experiment size and fit seed.");
+                    return 2;
+                }
+
+                var result = Experiments.Run([job], rate, tutoring, cancellation.Token)[0];
+                Console.Write(Report.Single(result, full));
+                return result.Outcome == Outcome.Completed ? 0 : 1;
+            }
+
+            Console.Error.WriteLine("Usage: [--full] or (--replay | --retry) (short | full) <fit seed>");
+            return 2;
         }
         finally
         {

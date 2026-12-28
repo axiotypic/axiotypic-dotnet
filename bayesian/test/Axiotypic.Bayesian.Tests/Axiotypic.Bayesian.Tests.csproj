@@ -9,6 +9,7 @@
              LinkBase="NutsComparison" />
     <Compile Include="../../benchmarks/NutsComparison/Calibration/*.cs"
              Exclude="../../benchmarks/NutsComparison/Calibration/Run.cs" LinkBase="NutsComparison/Calibration" />
+    <Compile Include="../../samples/SamplingWarnings/*.cs" LinkBase="SamplingWarnings" />
     <Compile Include="../../../notes/performance/nuts-target-acceptance/*.cs"
              Exclude="../../../notes/performance/nuts-target-acceptance/Compare.cs"
              LinkBase="NutsAcceptance" />

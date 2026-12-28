@@ -146,7 +146,7 @@ internal static class FoldAssignment
         return assignments;
     }
 
-    private static int[] Order(int count, Philox? random)
+    internal static int[] Order(int count, Philox? random)
     {
         var order = Enumerable.Range(0, count).ToArray();
         random?.Shuffle<int>(order.AsSpan());

@@ -1,0 +1,5 @@
+group,subset,n,first2000,first4000,unresolved,reversed,errorAtPass,extraToPass
+scalar,any,128,126,2,0,0,5,1031.25
+scalar,only,52,50,2,0,0,2,1076.923076923077
+benefit,any,15,14,0,1,0,2,1000
+benefit,only,8,8,0,0,0,1,1000

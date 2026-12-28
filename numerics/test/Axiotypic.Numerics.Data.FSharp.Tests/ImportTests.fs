@@ -72,6 +72,29 @@ let ``typed records and a reordered result set preserve zero, missing values and
             Assert.Equal(12.50M, fees[1].Value)
             Assert.False(fees[2].HasValue)
             Assert.Equal(7., bound.Column(score)[3])
+
+            let clean = frame.WithColumn(site.Trim())
+            let groups = clean.GroupByColumns(site)
+            let summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+            Assert.Equal<string>([| "A"; "B" |], summary.Column(site))
+            Assert.Equal<int>([| 3; 2 |], summary.Column<int>("count"))
+            Assert.Equal<int>([| 2; 2 |], summary.Column<int>("hours_present"))
+            Assert.Equal<float>([| 1.; 1. |], summary.Column<float>("hours_mean"))
+            let recorded = clean.DropMissing(fee).Column(fee) |> Seq.map (fun value -> value.Value) |> Seq.toArray
+            Assert.Equal(5M, Series.Create(recorded).Mean<decimal>())
+
+            let durations = clean.Column(hours) |> Seq.toArray
+            for row in groups.Members(1).Indices do
+                durations[row] <- nan
+
+            let changed = clean.WithColumn(ReadOnlySeries.Create<float>(durations, "hours"))
+            let emptyB =
+                changed.GroupByColumns(site).Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit))
+            Assert.Equal<string>([| "A"; "B" |], emptyB.Column(site))
+            Assert.Equal<int>([| 3; 2 |], emptyB.Column<int>("count"))
+            Assert.Equal<int>([| 2; 0 |], emptyB.Column<int>("hours_present"))
+            Assert.Equal(1., emptyB.Column<float>("hours_mean")[0])
+            Assert.True(System.Double.IsNaN(emptyB.Column<float>("hours_mean")[1]))
         Assert.False(reader.IsClosed)
     }
 
