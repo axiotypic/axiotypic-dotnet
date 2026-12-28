@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Numerics.Tensors;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Typography;
 using Axiotypic.Typography.Fonts;
@@ -64,6 +65,19 @@ public class GalleryTests
 
         Compare("utc", figure, Gallery.utc());
         Assert.Contains("Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QqPlot()
+    {
+        var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
+        var panel = Panel.Create(scores)
+            .WithX(Axis.Linear(new Range<int>(-2, 2)).WithTitle("Standard normal quantile"))
+            .WithY(Axis.Linear(new Range<int>(-2, 2)).WithTitle("Observed score"));
+        var figure = Figure.Single(panel).WithTitle("Normal quantile comparison");
+
+        Compare("quantiles", figure, Gallery.quantiles());
+        Assert.Contains("(Q–Q plot, midpoint probabilities), 4 observations, 0 omitted.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
