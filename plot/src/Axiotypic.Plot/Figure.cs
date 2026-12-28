@@ -181,14 +181,15 @@ public sealed class Figure
     /// <summary>Checks the figure and works out its limits and tables. It chooses no size and draws nothing.</summary>
     /// <remarks>
     /// <para>
-    /// The limits of an axis with none of its own are the smallest and the largest value that the layers draw. If there is
-    /// only one value, they are one step to each side of it. The step is 1 for zero and for integer types, and a tenth of the
-    /// magnitude for other types. With no values a linear axis has no limits, and that is not a problem.
+    /// An axis infers limits from the smallest and largest values drawn. A single value on a linear axis gets one step
+    /// on each side. The step is 1 for zero and for integer types, and a tenth of the magnitude for other types.
+    /// A logarithmic axis adds a decade on each side. A square-root axis runs from zero to four times the value,
+    /// or to one for zero. With no values a numeric axis has no inferred limits.
     /// </para>
     /// <para>
     /// A point, line, bar or rectangle skips a row with a missing coordinate. Such a row does not count for the limits and
     /// breaks a line. Counts and histograms reject missing values unless you request <see cref="MissingValues.Omit"/>.
-    /// Linear axes compare values exactly, even when the layers have different number types.
+    /// Numeric axes compare values exactly, even when the layers have different number types.
     /// </para>
     /// </remarks>
     /// <exception cref="PlotException">The figure has a problem. The exception lists every one that was found.</exception>

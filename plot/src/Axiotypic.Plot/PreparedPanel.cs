@@ -18,6 +18,8 @@ internal sealed record PreparedPanel(string Key, PreparedScale X, PreparedScale 
 internal enum ScaleKind
 {
     Linear,
+    Log10,
+    SquareRoot,
     Category,
     Ordinal,
 }

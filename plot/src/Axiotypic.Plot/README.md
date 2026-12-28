@@ -258,13 +258,13 @@ Test the code of a diagnostic and never its message. Rows count from zero.
 | --- | --- |
 | A missing value | Leaves out the whole row, so its other value does not change the limits. A line has a gap there. |
 | An infinite value | Reports `InvalidData` for each one. If the other value of the row is missing, the row is left out instead. |
-| Text, dates, `char`, `bool` or categories on a linear axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
-| No complete rows to draw | Keeps any declared categories and fixed limits. A linear axis with no limits of its own then has none. |
-| One distinct value | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
+| Text, dates, `char`, `bool` or categories on a numeric axis | Reports `AxisTypeMismatch`. A series with declared categories gets a category axis by default. |
+| No complete rows to draw | Keeps any declared categories and fixed limits. A numeric axis with no limits of its own then has none. |
+| One distinct value on a linear axis | Sets the limits one step to each side. The step is 1 for zero and for integer types. For other types it is a tenth of the value. |
 | Several number types on one axis | Compares them exactly, so `0.1m` and `0.1` are different values. |
 | A fixed axis that starts and ends at one value | Reports `InvalidData`. |
 
-A linear axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`, `double`, `NFloat`, `decimal`,
+A numeric axis takes the integer types, `BigInteger`, `Half`, `BFloat16`, `float`, `double`, `NFloat`, `decimal`,
 `NaInt<T>` and `NaFloat<T>`. It takes no other type, even one that implements `INumber<T>`, because a conversion might
 round it without saying so.
 
@@ -275,6 +275,51 @@ exact limits and rounds each height once to the nearest `double`. Calling `Predi
 slope. Read them with `table.Values<double>("intercept")` and `table.Values<double>("slope")`. For an unknown key
 or a layer without a table, `GetTable` throws `ArgumentException`. Use `TryGetTable` to get false and a null table
 instead. Both methods reject a null key.
+
+## Use a logarithmic or square-root axis
+
+Use a base-10 logarithm for positive values across orders of magnitude. Use a square root for nonnegative
+values such as counts. The doses 1, 10 and 100 are equally spaced, as are counts 0, 1, 4 and 9.
+The tick labels, summary and range table keep the original units.
+
+```csharp
+using Axiotypic;
+using Axiotypic.Plot;
+
+var limits = Mark.RangeY([1, 10, 100], [0, 1, 4], [1, 4, 9], caps: false).WithKey("limits");
+var panel = Panel.Create(limits)
+    .WithX(Axis.Log10().WithTitle("Dose (mg)"))
+    .WithY(Axis.SquareRoot(new Range<int>(0, 9)).WithTitle("Count"));
+var figure = Figure.Single(panel);
+```
+
+```fsharp
+open Axiotypic
+open Axiotypic.Plot.FSharp
+
+let figure =
+    Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)")
+    |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count")
+    |> Figure.single
+```
+
+Pass a range to either C# factory to fix the limits. In F# use `Axis.log10Between` or `Axis.squareRootBetween`.
+Without a range, a single positive value *v* gets limits *v*/10 to 10*v* on a log axis and 0 to 4*v* on a
+square-root axis. A lone zero on a square-root axis gets 0 to 1. Missing rows still break lines and bands.
+
+`Prepare` reports `InvalidData` for a limit or complete row outside the scale's mathematical domain, even if
+fixed limits would clip the row. This includes zero on a log axis, so use a linear or square-root height axis
+for bars, counts and histograms. A histogram's horizontal axis places the bin edges. The bins and densities
+stay in data units. `Mark.FittedLine` requires linear axes and reports `AxisTypeMismatch` otherwise.
+To draw a curve, sample the fit at enough values and use `Mark.Line`.
+
+Logarithms and square roots use double precision. The two limits map exactly to the ends of the plot.
+`FromPosition<T>` rounds the inverse to the nearest value of the requested type, with ties to even.
+Extrapolating below the zero of a square-root scale throws `ArgumentOutOfRangeException`. Extrapolating
+more than 1,024 decades past a log limit throws `OverflowException`.
 
 ## Draw a figure
 
@@ -352,8 +397,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
   declines as Arabic script. It also declines the negative sign of many of them. `Layout` then reports `UnsupportedLabel`
   for each such tick. Pass `CultureInfo.InvariantCulture`, or a copy of the culture with its `NumberDecimalSeparator` and
   `NegativeSign` replaced.
-- **Ticks.** They are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11. Each one is calculated
-  without rounding, so every platform gets the same ticks.
+- **Ticks.** Linear ticks are 1, 2, 2.5 or 5 times a power of ten apart. A linear axis with limits has 2 to 11.
+  A logarithmic axis favors powers of ten. A square-root axis favors equally spaced roots.
 - **Small pages.** If the labels of an axis would touch, the layout tries fewer ticks, up to twice. A page is refused only
   when no step for one axis fits together with any step for the other, or when a title is too long. The layout then
   reports `NotEnoughSpace` for each title and axis that does not fit. A larger page is never refused when a smaller one
@@ -361,8 +406,8 @@ match prepared |> Figure.tryLayout (SizeD(640., 480.)) style with
 - **Limits.** A point on a limit is drawn whole, and a point outside the limits is left out. A line is cut where it leaves
   the plot area.
 - **Gaps.** A line has a gap at a missing value. A row with a gap on each side is drawn as a dot.
-- **Positions.** `ToPosition` takes any number type of a linear axis. It calculates how far along the axis a value is without
-  rounding, and then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
+- **Positions.** `ToPosition` takes any supported number type. On a linear axis it calculates the fraction of the axis
+  exactly, then rounds to a `double`. Two values that are far closer together than the axis is long can still get one
   position. The layout reports `PrecisionLoss` once per affected axis. `FromPosition<T>` maps a page coordinate back
   to a value. It rounds integer results to the nearest whole number, with ties to even. `Axis.Reverse()` reverses the
   direction without changing the limits.
@@ -447,7 +492,7 @@ falls inside the edges, the table has no columns or source groups. The lists of 
 appearance of each value. Counts and histograms reject missing values. To omit them, pass a column and
 `MissingValues.Omit` to `Mark.Counts` or `Mark.Histogram`. The table then lists them in `OmittedRows`.
 
-Use `Mark.Bars` for one numeric height per category. Heights need a linear axis and start at zero. If a nonzero
+Use `Mark.Bars` for one numeric height per category. Heights start at zero on a linear or square-root axis. If a nonzero
 height rounds to the same position as its baseline, the layout reports `PrecisionLoss`. Use `Mark.Rectangles` for
 two opposite corners and `Mark.RuleX` or `Mark.RuleY` for a line across the panel.
 

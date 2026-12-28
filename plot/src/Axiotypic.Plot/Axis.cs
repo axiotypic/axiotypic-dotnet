@@ -11,23 +11,25 @@ public sealed class Axis
 {
     private static readonly Axis _linear = new(null, null);
 
-    private Axis(Domain? domain, string? title, bool reversed = false, bool categorical = false)
+    private Axis(Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear)
     {
         Domain = domain;
         Reversed = reversed;
-        Categorical = categorical;
+        Kind = kind;
         Title = title;
     }
 
     internal bool Reversed { get; }
 
-    internal bool Categorical { get; }
+    internal ScaleKind Kind { get; }
+
+    internal bool Categorical => Kind == ScaleKind.Category;
 
     /// <summary>Makes an axis with one equally spaced position per category, in declared or first appearance order.</summary>
-    public static Axis Category() => new(null, null, categorical: true);
+    public static Axis Category() => new(null, null, kind: ScaleKind.Category);
 
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
-    public Axis Reverse() => new(Domain, Title, !Reversed, Categorical);
+    public Axis Reverse() => new(Domain, Title, !Reversed, Kind);
 
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
@@ -49,6 +51,30 @@ public sealed class Axis
         return new(Domain.Create(domain, nameof(domain)), null);
     }
 
+    /// <summary>Makes a base-10 logarithmic axis that takes its limits from positive data.</summary>
+    public static Axis Log10() => new(null, null, kind: ScaleKind.Log10);
+
+    /// <summary>Makes a base-10 logarithmic axis. Preparation checks that the limits and data are positive.</summary>
+    /// <typeparam name="T">The type of the limits.</typeparam>
+    /// <exception cref="ArgumentException"><paramref name="domain"/> is empty or has an infinite limit.</exception>
+    public static Axis Log10<T>(Range<T> domain)
+        where T : INumber<T>, IMinMaxValue<T>
+    {
+        return new(Domain.Create(domain, nameof(domain)), null, kind: ScaleKind.Log10);
+    }
+
+    /// <summary>Makes a square-root axis that takes its limits from nonnegative data.</summary>
+    public static Axis SquareRoot() => new(null, null, kind: ScaleKind.SquareRoot);
+
+    /// <summary>Makes a square-root axis. Preparation checks that the limits and data are nonnegative.</summary>
+    /// <typeparam name="T">The type of the limits.</typeparam>
+    /// <exception cref="ArgumentException"><paramref name="domain"/> is empty or has an infinite limit.</exception>
+    public static Axis SquareRoot<T>(Range<T> domain)
+        where T : INumber<T>, IMinMaxValue<T>
+    {
+        return new(Domain.Create(domain, nameof(domain)), null, kind: ScaleKind.SquareRoot);
+    }
+
     /// <summary>Returns an axis with this title and the same limits.</summary>
     /// <remarks>
     /// An axis with no title takes the name of its columns, if all those with a name have the same one. Give it an empty title
@@ -58,20 +84,20 @@ public sealed class Axis
     public Axis WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Domain, title, Reversed, Categorical);
+        return new(Domain, title, Reversed, Kind);
     }
 
     /// <summary>Says whether another axis has the same kind, direction, title and typed limits.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
-            || (obj is Axis other && Reversed == other.Reversed && Categorical == other.Categorical
+            || (obj is Axis other && Reversed == other.Reversed && Kind == other.Kind
                 && Title == other.Title && Equals(Domain, other.Domain));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain, Reversed, Categorical);
+        return HashCode.Combine(Title, Domain, Reversed, Kind);
     }
 }

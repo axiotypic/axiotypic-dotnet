@@ -145,7 +145,7 @@ internal sealed partial class FigureLayout
             _panel.Y,
             bottom - below - top,
             FitY,
-            domain => Sparse(domain).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
+            domain => Sparse(domain, _panel.Y.Kind).MinBy(ticks => PageFor(HalvesY(ticks), RoomY(ticks), top, top, below)));
 
         if (space?.Narrow == true)
         {
@@ -194,7 +194,7 @@ internal sealed partial class FigureLayout
         ImmutableArray<Tick> ChooseLeastX(PreparedDomain domain, double left)
         {
             // The fewest ticks do not always need the least room, because the labels of a step of 2.5 are longer than those of 2.
-            return Sparse(domain).MinBy(ticks => NeedX(ticks, left));
+            return Sparse(domain, _panel.X.Kind).MinBy(ticks => NeedX(ticks, left));
         }
 
         // Of the ticks that fit, this keeps the present ones if no others have shorter labels, and then prefers more ticks.
@@ -202,7 +202,7 @@ internal sealed partial class FigureLayout
         {
             return _panel.Y.Domain is not { } domain || !_panel.Y.Categories.IsEmpty
                 ? axis
-                : Sparse(domain).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
+                : Sparse(domain, _panel.Y.Kind).Reverse().Select(FitY).Where(other => other.Fits || !axis.Fits)
                     .Prepend(axis).MinBy(other => WidthY(other.Ticks))!;
         }
     }
@@ -242,7 +242,8 @@ internal sealed partial class FigureLayout
         return ImmutableArray.CreateRange(ticks, tick => tick with { Label = _text.Format(tick.Label) });
     }
 
-    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain) => Ticks.ListSparse(domain).Select(Localize);
+    private IEnumerable<ImmutableArray<Tick>> Sparse(PreparedDomain domain, ScaleKind kind) =>
+        Ticks.ListSparse(domain, kind).Select(Localize);
 
     /// <summary>Lays an axis out at most three times. The second has fewer ticks, and the third is the last resort.</summary>
     /// <param name="scale">The scale, possibly without limits.</param>
@@ -270,11 +271,11 @@ internal sealed partial class FigureLayout
         // The length can be negative, and huge text can make this NaN. Both give the fewest intervals.
         var wanted = length / (LinesPerInterval * _lineHeight);
         var intervals = wanted >= MinIntervals ? (int)Math.Min(wanted, MaxIntervals) : MinIntervals;
-        var fit = arrange(Localize(Ticks.Choose(domain, intervals)));
+        var fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind)));
         for (var attempt = 2; attempt < MaxAttempts && !fit.Fits; attempt++)
         {
             intervals /= 2;
-            fit = arrange(Localize(Ticks.Choose(domain, intervals)));
+            fit = arrange(Localize(Ticks.Choose(domain, intervals, scale.Kind)));
         }
 
         return fit.Fits ? fit : arrange(chooseLast(domain));
@@ -451,7 +452,7 @@ internal sealed partial class FigureLayout
                 (start, end) = (end, start);
             }
 
-            return scale.Domain is { } domain ? new(domain, start, end) : null;
+            return scale.Domain is { } domain ? new(domain, start, end, scale.Kind) : null;
         }
     }
 

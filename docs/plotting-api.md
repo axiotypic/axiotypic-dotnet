@@ -352,6 +352,17 @@ tables and description unchanged. Reject a varying line color within one path un
 are defined. Give matching instruments the same color and dash across sites, even when a site lacks
 a series. Preserve row order within a group. A stable sort by time is an explicit transformation.
 
+## Logarithmic and square-root axes
+
+Use `Axis.Log10()` for positive amounts or `Axis.SquareRoot()` for nonnegative amounts. The F# values are
+`Axis.log10` and `Axis.squareRoot`. Both accept the same numeric types as a linear axis. They infer limits
+before projecting the data and accept fixed ranges and reversed directions. See the
+[paired examples and domain rules](../plot/src/Axiotypic.Plot/README.md#use-a-logarithmic-or-square-root-axis).
+
+Keep statistics, tables, ticks and summaries in data units. Reject an invalid coordinate on a complete row
+with `InvalidData`, even outside fixed limits. A log axis cannot place the baseline of a bar. A two-point
+fitted line on either transformed axis gives `AxisTypeMismatch`. Sample the function explicitly in data space.
+
 ## Units and measurement scales
 
 Support F# units at the point where values and limits meet. `MeasuredPlot` keeps both units through

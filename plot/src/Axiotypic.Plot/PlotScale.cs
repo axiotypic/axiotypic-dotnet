@@ -13,21 +13,28 @@ public sealed class PlotScale
     private readonly ExactNumber _width;
     private readonly double _start;
     private readonly double _end;
+    private readonly NonlinearScale? _nonlinear;
 
     // The same limits in each short form that both have. They find the same shares, but far faster.
     private readonly Limits<double>? _doubles;
     private readonly Limits<Int128>? _counts;
 
-    /// <summary>Makes a scale that is linear.</summary>
+    /// <summary>Makes a scale between two page positions.</summary>
     /// <param name="domain">The limits.</param>
     /// <param name="start">The position of the start of the domain.</param>
     /// <param name="end">The position of the end. It is the smaller one for an axis that points up.</param>
-    internal PlotScale(PreparedDomain domain, double start, double end)
+    /// <param name="kind">How to space the values.</param>
+    internal PlotScale(PreparedDomain domain, double start, double end, ScaleKind kind = ScaleKind.Linear)
     {
         _domain = domain;
         _width = domain.End - domain.Start;
         _start = start;
         _end = end;
+        if (kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
+        {
+            _nonlinear = new(domain, kind);
+            return;
+        }
 
         var (first, last) = (domain.Start.ToShort(), domain.End.ToShort());
         _doubles = first.Double is { } firstDouble && last.Double is { } lastDouble
@@ -44,8 +51,8 @@ public sealed class PlotScale
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The value can have another number type than the axis or the data. How far it is along the axis is calculated without
-    /// rounding, then rounded to a double, and so is the position. Two values that are very close can therefore share a
+    /// The value can have another number type than the axis or the data. A linear scale rounds the fraction of the axis
+    /// once to double. Logarithms and square roots use double precision. Two values that are very close can share a
     /// position. The two limits are exactly at the two ends of <see cref="PanelLayout.PlotArea"/>.
     /// </para>
     /// <para>
@@ -53,9 +60,10 @@ public sealed class PlotScale
     /// position rounds to it. A position therefore does not tell whether a point is drawn. Compare the value with the limits.
     /// </para>
     /// </remarks>
-    /// <typeparam name="T">A number type that a linear axis takes.</typeparam>
+    /// <typeparam name="T">A number type that a numeric axis takes.</typeparam>
     /// <exception cref="ArgumentException">
-    /// <paramref name="value"/> is missing or infinite, or a linear axis does not take its type.
+    /// <paramref name="value"/> is missing, infinite, of an unsupported type, nonpositive on a logarithmic axis
+    /// or negative on a square-root axis.
     /// </exception>
     /// <exception cref="OverflowException">The value is so far outside the limits that no double can hold its position.</exception>
     public double ToPosition<T>(T value)
@@ -64,7 +72,7 @@ public sealed class PlotScale
         ArgumentNullException.ThrowIfNull(value);
         if (NumberReader.Find<T>() is not { } reader)
         {
-            throw new ArgumentException($"A linear axis takes no {typeof(T).Name} values.", nameof(value));
+            throw new ArgumentException($"A numeric axis takes no {typeof(T).Name} values.", nameof(value));
         }
 
         if (!T.IsFinite(value))
@@ -82,12 +90,13 @@ public sealed class PlotScale
 
     /// <summary>Returns the value at a finite page position, extrapolating outside the axis.</summary>
     /// <remarks>
-    /// The inverse uses the exact ratio of page distances and rounds once to the nearest value of the requested type,
-    /// with ties to even. For a double on a page up to 10,000 units with an axis at least 100 units
+    /// The inverse uses the exact ratio of page distances. Logarithms and square roots use double precision.
+    /// Conversion to the requested type rounds to nearest with ties to even. For a linear scale and a double
+    /// on a page up to 10,000 units with an axis at least 100 units
     /// long, allow 1e-12 of the domain width plus one rounding of the result for a round trip within the limits.
     /// Category centers have zero-based integer positions in the declared order.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The position is not finite.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The position is not finite or would require a negative square root.</exception>
     /// <exception cref="NotSupportedException">There is no conversion to the requested type.</exception>
     /// <exception cref="OverflowException">The result is out of range.</exception>
     public T FromPosition<T>(double position)
@@ -101,7 +110,7 @@ public sealed class PlotScale
         var reader = NumberReader.Find<T>() ?? throw new NotSupportedException($"No scale conversion to {typeof(T).Name}.");
         var origin = ExactNumber.FromDouble(_start);
         var share = (ExactNumber.FromDouble(position) - origin) / (ExactNumber.FromDouble(_end) - origin);
-        var result = reader.FromExact(_domain.Start + (share * _width));
+        var result = reader.FromExact(_nonlinear?.Invert(share) ?? _domain.Start + (share * _width));
         return T.IsFinite(result) ? result : throw new OverflowException("The position maps outside the requested type.");
     }
 
@@ -115,7 +124,7 @@ public sealed class PlotScale
     /// <summary>Returns the position, which is infinite or NaN for a value that is too far outside the domain.</summary>
     internal double ToPosition(ExactNumber value)
     {
-        return PositionAt(value.ToShare(_domain.Start, _width));
+        return PositionAt(_nonlinear?.Share(value) ?? value.ToShare(_domain.Start, _width));
     }
 
     /// <summary>Returns the position of a share of the axis. The marks, the ticks and the labels all use this.</summary>

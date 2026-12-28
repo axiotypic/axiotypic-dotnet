@@ -44,6 +44,14 @@ let sharedGrid () =
     |> Figure.withSharedY AxisSharing.Row
     |> Figure.withSharedLegend true
 
+let nonlinear () =
+    Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
+    |> Mark.withKey "limits"
+    |> Panel.single
+    |> Panel.withX (Axis.log10 |> Axis.withTitle "Dose (mg)")
+    |> Panel.withY (Axis.squareRootBetween (Range<int>(0, 9)) |> Axis.withTitle "Count")
+    |> Figure.single
+
 let fit () =
     let x = [| 0; 1; 10 |]
     let y = [| 10.; -7.; 22. |]
