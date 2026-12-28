@@ -19,9 +19,9 @@ the solution.
 
 ## Algorithm
 
-The norm of $A$ is easy to find. The norm of $A^{-1}$ would need the whole inverse, so the code estimates it from the
-factors of $A$. The method began with @hager1984. Higham changed it to make it more reliable and published it as
-Algorithm 674 [@higham1988]. We read neither paper. This page follows the account of both methods in
+The code computes the norm of $A$ from its columns and estimates the norm of $A^{-1}$ from the factors of $A$.
+The method began with @hager1984. Higham changed it to make it more reliable and published it as Algorithm 674
+[@higham1988]. This page follows the account of both methods in
 @higham1990 [section 1], and LAPACK's
 [`dlacn2`](https://github.com/Reference-LAPACK/lapack/blob/v3.12.1/SRC/dlacn2.f), to which Higham contributed.
 
@@ -41,7 +41,7 @@ of the absolute values in $x$. The method looks for an $x$ that makes this ratio
 
 ### Check for cancellation
 
-Entries of $B$ with opposite signs can cancel in every step above. The method therefore tries one more vector
+For $n > 1$, entries of $B$ with opposite signs can cancel in every step above. The method therefore tries one more vector
 [@higham1990, equation 3]:
 
 $$ v_i = (-1)^{i+1} \Bigl( 1 + \frac{i - 1}{n - 1} \Bigr) , \qquad i = 1, \dots, n . $$ {#eq-condition-vector}
@@ -61,16 +61,16 @@ for this page. The comparison here is with @higham1990 and `dlacn2`.
 
 | Difference | Reason |
 | --- | --- |
-| The code multiplies each right-hand side by a power of two near $\lVert A \rVert_1$. `dlacn2` leaves the scale to the routines that solve the systems. | The solutions then have the size of the condition number, whatever the units of $A$, and are less likely to be too large for a `double`. |
+| The code scales each right-hand side by a power of two near $\lVert A \rVert_1$, limited to $[2^{-900}, 1]$. `dlacn2` leaves the scale to the routines that solve the systems. | Scaling down when $A$ is small reduces the risk of overflow in the solves. |
 | If a new column gives a smaller estimate, the code keeps the larger one. `dlacn2` keeps the new one. | Not recorded in the source code. @higham1990 [section 1] says that only rounding can cause this. |
-| The code returns 0 if $U$ has a zero pivot or if the condition number is outside the range of a `double`. It never returns more than 1. | The definition gives these limits, but rounding could pass them. |
+| The code returns 0 if $U$ has a zero pivot or the estimated condition number overflows. It never returns more than 1. | A zero pivot prevents a solve. The upper limit follows from the definition. |
 
 : Differences from the sources {tbl-colwidths="[60,40]"}
 
 ## Accuracy and limits
 
-- **The result is an upper bound.** The estimate of $\lVert A^{-1} \rVert_1$ is never too large, so the result is never
-  below $r$, except by rounding. A small result is therefore a reliable warning.
+- **The result is an upper bound in exact arithmetic.** Each trial gives a lower bound on $\lVert A^{-1} \rVert_1$
+  and therefore an upper bound on $r$. Rounding and overflow can break that bound.
 - **The bound is usually close.** In practice, the estimate is almost always within a factor of 3
   [@higham2000, section 1].
 - **It can fail.** There are matrices for which the estimate is too small by any factor

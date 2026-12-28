@@ -1,17 +1,21 @@
 # Dense linear algebra
 
-A matrix is a rank-two `ReadOnlyTensorSpan<T>`. Strided, padded and transposed inputs preserve their logical indices.
-Call `AsReadOnlyTensorSpan()` to pass a `NumericMatrix<T>`. Factorizations require real, finite entries. Each reads the
-input in double precision and owns the factors. Conversion can round large integers or decimals. A method that returns a
-factor, such as `GetQ()`, creates a new `NumericMatrix<double>`. Changes to the caller's buffer or to a returned factor
-do not affect later solves. [Work with a factor](#work-with-a-factor) shows how to read one.
+Products and factorizations read a rank-two `ReadOnlyTensorSpan<T>`. Strided, padded and transposed inputs preserve
+their logical indices. A contiguous `NumericMatrix<T>` exposes this view through `AsReadOnlyTensorSpan()`. For a matrix
+with padding between rows, pass the original strided tensor or copy the entries with `ToArray()` first.
+
+Factorizations require real, finite entries in the part of the matrix they read. Each converts the input to double
+precision and owns the factors. Conversion can round large integers or decimals. A method such as `GetQ()` returns a
+new `NumericMatrix<double>`. Changes to the input or to the returned matrix do not affect later solves.
+[Work with a factor](#work-with-a-factor) shows how to read one.
 
 ## Matrix products
 
 `Matrix.Multiply` contracts the inner dimensions of two matrices. For an m by k left operand and a k by n right
 operand, supply an m by n destination. The scaled form computes C = α op(A) op(B) + β C. Transposition applies
 before checking the shapes. `Matrix.MultiplyVector` uses the same convention for a vector and writes only the
-required prefix of the destination span.
+required prefix of the destination span. Each dimension must fit in an `int`, even if a zero stride repeats one row or
+column. A larger dimension throws `NumericsArgumentException`.
 
 ```csharp
 using Axiotypic.Numerics.LinearAlgebra;
@@ -72,6 +76,10 @@ rejected. The coefficient matrix of a triangular solve must be disjoint from the
 sides for finite values before writing. A later arithmetic failure can leave previously solved columns in the
 destination. A batch with zero columns is valid. The solver processes up to 32 columns at a time using pooled workspace.
 
+An LU or Cholesky solve keeps separate binary exponents when an intermediate would overflow or lose digits to
+underflow. Batched solves and inverses retry individual columns after underflow or the current group of columns
+after overflow. A final entry outside the finite range of `double` still throws `OverflowException`.
+
 `LogDeterminant()` evaluates 2 Σ log Lᵢᵢ for A. It separates powers of two and compensates the sum, avoiding overflow in
 a product of diagonal entries. The [F# Gaussian process example](../docs/machine-learning-reference.fsx) combines these
 operations to predict a mean and joint covariance without materializing L or computing an inverse.
@@ -118,7 +126,7 @@ solution by up to about 2e-10 of its size. At 2⁻⁵² or less, it can change e
   [Higham](https://doi.org/10.1145/50063.214386). It tries a few directions, and the bad one may not be among them. The
   result is [almost never](https://doi.org/10.1137/S0895479899356080) more than three times the true value, but nothing
   limits it. For one positive definite matrix of order 5, this library and LAPACK both return 0.997, and the true value
-  is 2e-13. The result is not below the true value, except by rounding.
+  is 2e-13. In exact arithmetic the estimate is an upper bound on the true reciprocal condition number.
 - **LU can lose accuracy for a matrix far from singular.** This is rare. It happens if entries of U are much larger than
   those of A. To check a solution x of A x = b, compute b − A x.
 - **It takes as long as several solves.** The factorization does not store it.
@@ -161,11 +169,9 @@ let standardError = sqrt covariance[1, 1] // 0.5
   about 1e-4.
 - **For a symmetric positive definite matrix, use Cholesky.** The two triangles of the result are exactly equal. At order
   1,024 it takes about [half the time of LU](benchmarks/Linear-algebra-performance.md#inverses).
-- **The inverse can be inaccurate.** `GetInverse` does not check for a
-  [nearly singular matrix](#nearly-singular-systems). If a component underflows during a triangular solve, `GetInverse`
-  repeats that column with a separate binary exponent for each component. If an intermediate overflows, it retries
-  the affected group of columns the same way. The factor and the returned inverse still have the range and precision
-  of `double`.
+- **The inverse can be inaccurate.** `GetInverse` does not check for a [nearly singular matrix](#nearly-singular-systems).
+  Even with [recovery from overflow and underflow](#multiple-right-hand-sides), the factor and the returned inverse
+  have the range and precision of `double`.
 - **LU needs a square matrix without a zero pivot.** Otherwise the method throws `InvalidOperationException`. For a
   rectangular or singular matrix, use the pseudoinverse from the
   [singular value decomposition](#singular-value-decomposition).
@@ -201,6 +207,10 @@ tall systems with full column rank and returns a least-squares solution for the 
 columns could be nearly dependent. A zero diagonal or a ratio of smallest to largest absolute diagonal at most m × 2⁻⁵²
 is treated as rank deficient. This is a numerical screening rule, sensitive to column scaling. Wide and numerically
 rank-deficient solves throw `InvalidOperationException`. They can still be factored and inspected.
+
+If a reflection overflows, acts on a very small vector or detects a loss of range in the leading entry, `Solve` and
+`SolveMany` repeat the transformation with separate binary exponents. They keep those exponents through the triangular
+solve so that division by R can bring a tiny or large projection back into range.
 
 For scaled columns, residual diagnostics and regression inference, see
 [least squares and multiple linear regression](Least-squares.md).
@@ -254,9 +264,9 @@ let values = Array.zeroCreate<float> (lower.RowCount * lower.ColumnCount)
 lower.AsReadOnlyTensorSpan().FlattenTo(Span values) // [2, 0, 1, 2]
 ```
 
-`==`, `Equals` and `=` in F# compare whether two matrices share storage, not their entries. Two calls of `GetL()`
-therefore return matrices that are not equal. To compare entries, copy each matrix into an array as above, and use
-`SequenceEqual` in C# or `=` in F#.
+`==`, `Equals` and `=` in F# compare the storage and shape of the two views. Two calls of `GetL()` therefore return
+unequal matrices. To compare values, check both dimensions and compare corresponding rows with `SequenceEqual` in C#.
+In F#, compare the two arrays returned by `ToArray()` with `=`.
 
 Also copy the entries to print or save them. The text of a matrix is only the name of its type, and `JsonSerializer`
 writes only its numbers of rows and columns.
@@ -391,7 +401,7 @@ let factor =
 let x = factor.Solve(ReadOnlySpan [| 8.0; 12.0 |]) // [1, 2]
 ```
 
-These methods take a triangle: `CholeskyFactorization.Create` and `CreatePivoted`, and
+The triangle argument is available on `CholeskyFactorization.Create`, `TryCreate` and `CreatePivoted`, and on
 `SymmetricEigenDecomposition.Create` and `ComputeEigenvalues`. `Matrix.Gram` and `Matrix.SymmetricRankK` write identical
 triangles, so their results need no choice.
 

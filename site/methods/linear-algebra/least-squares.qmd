@@ -16,7 +16,8 @@ $$ \min_x \; \lVert b - A x \rVert_2 . $$ {#eq-ls-problem}
 
 If no column is a linear combination of the others, there is one solution. If one is, many vectors $x$ give the same
 residual, and one of them is the shortest [@golub1965, equations 1.1 and 1.2]. `Solve` needs the first case.
-`SolveMinimumNorm` finds the shortest solution in either case.
+`SolveMinimumNorm` finds the shortest solution in the retained singular subspace. Discarding a positive singular
+value can increase the residual.
 
 At a solution, the residual is at right angles to every column of $A$, so $A^\top r = 0$. This gives the *normal
 equations* $A^\top A x = A^\top b$ [@golub1965, equation 1.3]. The code does not form $A^\top A$, because its condition
@@ -84,7 +85,8 @@ $R^\top y = d$ from the first row down. Each $d_i$ is 1 or $-1$, whichever makes
 $\lvert y_i \rvert$ is the estimate of $\lVert R^{-1} \rVert_1$. LINPACK has a method of this kind. @higham1987
 [section 3] describes it, and also the shorter version that our code uses. Higham names @cline1979 as the source. We did
 not read that paper. If the estimate of $\kappa_1$ is at least $2^{26}$, `RidgeRegressor` goes on with a more precise
-method.
+method. A weighted fit with fewer than 32 groups of varying predictors uses $2^{10}$ instead. Multiplying the rows
+by the square roots of the weights introduces another rounding error.
 
 ### Shortest solution
 
@@ -94,9 +96,9 @@ The method works on the original columns. Dividing a column by a constant would 
 
 ### Fitted values and residuals
 
-The code calculates these from the original design and the rounded coefficients. Each sum carries its rounding error
-along. The residuals can then have correct digits when they are much smaller than the responses. The source code names
-no source for this.
+`Solve` evaluates each row with the scaled design and weights before restoring the original units.
+`SolveMinimumNorm` uses the original design and the returned coefficients. Both methods compensate for rounding
+in products and sums, so a small residual can survive even when the fitted value rounds to the response.
 
 ## Departures
 

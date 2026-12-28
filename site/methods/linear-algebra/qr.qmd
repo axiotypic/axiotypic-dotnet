@@ -33,7 +33,8 @@ to that of $a_1$, and let $e_1 = (1, 0, \dots, 0)$. The reflection is
 $$ H = I - \tau\, v v^\top , \qquad \tau = 1 - \frac{a_1}{\beta} , \qquad v = \frac{a - \beta e_1}{a_1 - \beta} . $$ {#eq-qr-reflection}
 
 Then $H a = \beta e_1$, and $\beta$ is entry $k$ on the diagonal of $R$. With this sign for $\beta$, the subtraction
-$a_1 - \beta$ adds two numbers of the same sign, so it loses no digits.
+$a_1 - \beta$ adds two numbers of the same sign, avoiding cancellation. If the entries after $a_1$ are all zero, the
+code skips the reflection and keeps $a_1$ on the diagonal.
 
 @businger1965 scale $v$ in another way, and the product $\tau v v^\top$ is the same. The form above has $v_1 = 1$, so the
 code need not store $v_1$. LAPACK's
@@ -51,13 +52,17 @@ The code applies the reflections to $b$, and then solves the triangular system w
 last row up. This is the procedure `solve` of @businger1965 [section 4]. [The page on LU](lu.qmd) describes how the code
 solves a triangular system.
 
+Even when the solution fits in a `double`, an entry of $Q^\top b$ can overflow or lose precision before division by
+the diagonal of $R$. If a reflection acts on a very small vector, produces a subnormal leading entry or overflows,
+the solver uses separate binary exponents for the components. It does the same when a leading zero could hide a
+product that underflowed.
+
 ## Departures
 
 | Difference | Reason |
 | --- | --- |
 | The code measures the length of each remaining column again at every step. The paper subtracts the square of the entry that left the column. | The subtraction can cancel most digits. @drmac2006 [sections 2 and 3] show that software can then choose the wrong column. When they measured the lengths again, the problem went away. |
 | The code goes on if the remaining part of a column is zero. The paper stops with an error. It also needs $m \ge n$, and the code does not. | Not recorded in the source code. Wide matrices and matrices with dependent columns can then be factored, but `Solve` rejects them. |
-| If only the first entry of $a$ is not zero, the code makes no reflection, and $r_{kk}$ keeps its sign. | Not recorded in the source code. LAPACK's `dlarfg` does the same. |
 | `Solve` throws if the smallest absolute value on the diagonal of $R$ is at most $m \times 2^{-52}$ of the largest. The paper decides from the size of the first correction. | Not recorded in the source code. |
 | `Solve` does not improve the solution afterward. The paper repeats the solution with the residual $b - A x$ until the correction is small. | Not recorded in the source code. The [least-squares solver](least-squares.qmd) makes a correction. |
 | The code divides $a$ by a power of two before it finds $\sigma$. | The squares, or $a_1 - \beta$, can be too large or too small for a `double` when $r_{kk}$ is not. |

@@ -8,10 +8,10 @@ namespace Axiotypic.Numerics.LinearAlgebra;
 
 /// <summary>Real eigendecomposition of a finite symmetric matrix, A = Q diag(λ) Qᵀ.</summary>
 /// <remarks>
-/// A matrix of order 16 or more is first reduced to tridiagonal form, and QL sweeps then find the eigenvalues. See
+/// For order 16 or more the solver first tries reduction to tridiagonal form followed by QL sweeps. See
 /// <see href="https://doi.org/10.1007/BF02161841">Martin, Reinsch and Wilkinson (1968)</see> and
-/// <see href="https://doi.org/10.1007/BF02166681">Bowdler, Martin, Reinsch and Wilkinson (1968)</see>. A smaller
-/// matrix, or one whose variables have very different scales, uses Jacobi rotations. See
+/// <see href="https://doi.org/10.1007/BF02166681">Bowdler, Martin, Reinsch and Wilkinson (1968)</see>. It uses Jacobi
+/// rotations for smaller matrices, when reduction could lose too much accuracy or when QL fails to converge. See
 /// <see href="https://doi.org/10.1007/BF02165223">Rutishauser (1966)</see> and
 /// <see href="https://doi.org/10.1137/0613074">Demmel and Veselić (1992)</see>.
 /// </remarks>
@@ -37,6 +37,8 @@ public sealed class SymmetricEigenDecomposition
     /// If rounding can make the triangles differ, choose one with
     /// <see cref="Create{T}(in ReadOnlyTensorSpan{T}, Triangle)"/>.
     /// </remarks>
+    /// <exception cref="NumericsArgumentException">The input is not a nonempty symmetric matrix of finite real numbers
+    /// after conversion to double precision.</exception>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static SymmetricEigenDecomposition Create<T>(in ReadOnlyTensorSpan<T> matrix)
@@ -75,6 +77,8 @@ public sealed class SymmetricEigenDecomposition
     }
 
     /// <summary>Computes ascending eigenvalues without accumulating eigenvectors.</summary>
+    /// <exception cref="NumericsArgumentException">The input is not a nonempty symmetric matrix of finite real numbers
+    /// after conversion to double precision.</exception>
     /// <exception cref="InvalidOperationException">The Jacobi iteration did not converge.</exception>
     /// <exception cref="OverflowException">A result exceeds the range of double precision.</exception>
     public static double[] ComputeEigenvalues<T>(in ReadOnlyTensorSpan<T> matrix)
@@ -263,7 +267,7 @@ public sealed class SymmetricEigenDecomposition
                         continue;
                     }
 
-                    // Use the small root of t² + (y - x) / off * t - 1 = 0.
+                    // Use the root of t² + (y - x) / off * t - 1 = 0 with |t| ≤ 1.
                     // Scaling before subtraction also handles opposite large diagonals.
                     var scale = Math.Max(Math.Abs(off), Math.Max(Math.Abs(x), Math.Abs(y)));
                     var delta = y / scale - x / scale;
