@@ -15,7 +15,7 @@ public sealed class PlotSampleTests
 
     [Fact]
     public Task Histogram() =>
-        CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 4/15.");
+        CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.26666666666666666.");
 
     [Fact]
     public Task OrderedCounts() =>
