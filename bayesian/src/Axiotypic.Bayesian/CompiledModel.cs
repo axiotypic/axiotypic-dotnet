@@ -7,7 +7,7 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
-/// <summary>An immutable evaluation order for a scalar log density and its reverse-mode gradient.</summary>
+/// <summary>A model that is ready to sample. It evaluates the log density of a position and its gradient.</summary>
 /// <remarks>
 /// The forward pass retains each intermediate value. The backward pass adds all downstream contributions
 /// before visiting a shared operand. See Baydin et al., Automatic Differentiation in Machine Learning

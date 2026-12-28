@@ -10,7 +10,8 @@ namespace Axiotypic.Bayesian;
 /// The vector approximations of the exponential and the logarithm are within a few units in the last place of
 /// <see cref="Math"/>.
 /// The result for an element does not depend on the address of the data or on the values beside it, because
-/// <see cref="ExponentialKernels"/> takes the exponentials.
+/// <see cref="ExponentialKernels"/> takes the exponentials. An element that is alone in its span can round differently from
+/// one in a longer span.
 /// </remarks>
 internal static class VectorFunctions
 {

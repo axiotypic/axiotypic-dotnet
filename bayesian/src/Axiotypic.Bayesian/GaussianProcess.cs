@@ -42,7 +42,7 @@ internal static class CurveInputs
         inputs.Distinct(SeededEqualityComparer<double>.Instance).Count() != inputs.Length;
 }
 
-/// <summary>An exact, zero-mean latent Gaussian process on a finite set of real inputs.</summary>
+/// <summary>An exact latent Gaussian process with mean zero on a finite set of real inputs.</summary>
 public sealed class GaussianProcess
 {
     private readonly Dictionary<double, int> _index;

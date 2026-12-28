@@ -11,7 +11,7 @@ public sealed partial class PointwiseLogLikelihood
     /// <summary>Estimates leave-one-unit-out predictive accuracy with Pareto-smoothed importance sampling.</summary>
     /// <remarks>
     /// See Vehtari et al. (2024), https://jmlr.org/papers/v25/19-556.html.
-    /// Check each Pareto k. An unfit tail has positive infinity and returns an unsmoothed estimate.
+    /// Check each Pareto k. If the tail cannot be fitted, k is positive infinity and the estimate is not smoothed.
     /// Constant likelihoods need no smoothing and have negative infinity.
     /// </remarks>
     /// <exception cref="InvalidOperationException">There are fewer than two draws.</exception>

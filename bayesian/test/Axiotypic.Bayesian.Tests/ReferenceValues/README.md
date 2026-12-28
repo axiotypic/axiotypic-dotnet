@@ -2,7 +2,7 @@
 
 The Bayesian tests compare their results with the JSON and CSV files in this directory. Python and R scripts write
 them. The .NET build and tests only read the files, so they do not need Python, R or the network.
-The [NetMC files](netmc/README.md) have their own page.
+The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have their own pages.
 
 | Script | Writes | Contents |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ The [NetMC files](netmc/README.md) have their own page.
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
+| `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
 | `replication.R` | `replication.csv` | [Grouped binomial replication](#grouped-binomial-replication) with Wald intervals and posterior grid integration. |
@@ -49,6 +50,7 @@ uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
+uv run --locked log_sum_exp.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
 ```
@@ -106,6 +108,7 @@ stops if the two disagree. This checks that the script has the right formula.
 | `studentPrior`, `studentData` | Log density and derivatives for degrees of freedom, location, scale and any free coordinate | Values at the center and in both tails, with degrees of freedom from 1e-10 to 1e15 |
 | `halfStudentPrior`, `halfStudentData` | As for Student t, with a fixed center and the change of variables for a prior | Zero, log coordinates of ±1000 and the half-Cauchy case |
 | `negativeBinomial`, `negativeBinomialLog` | Log probability and derivatives for the mean or log mean and the precision | Zero events, the largest count, precisions near the Poisson limit and log means of ±1000 |
+| `negativeBinomialRanges` | Log of a sum of negative binomial probabilities, and its derivatives | Both limits included, ranges that start at zero, means from 1e-300 to 1e300, precisions from 1e-100 to 1e100 and log means of ±1000 |
 
 The beta and log-normal densities include the change of variables from the value to its coordinate. For observed values
 it is the change back, from the coordinate to the value. The JSON holds the log of that term as `jacobian`. The tests
@@ -217,8 +220,7 @@ for density in [lambda s: sqrt(2 / pi) * exp(-s * s / 2), lambda s: exp(-s)]:
 
 ## Sums of logarithms
 
-`log_sum_exp.py` writes `log_sum_exp.json`, which [`LogSumExpTests`](../LogSumExpTests.cs) reads. Run it with
-`uv run --locked log_sum_exp.py`. It adds up the exponentials directly. mpmath has exponents of any size, so none of them
+`log_sum_exp.py` adds up the exponentials directly. mpmath has exponents of any size, so none of them
 rounds to zero or overflows, and 60 digits are enough. The script stops if SciPy's `logsumexp` disagrees.
 
 | List | Checks | Cases |

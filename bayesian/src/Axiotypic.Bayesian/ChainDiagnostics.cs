@@ -16,7 +16,7 @@ namespace Axiotypic.Bayesian;
 /// </remarks>
 public static partial class ChainDiagnostics
 {
-    // Mixed chains need few lags. Past this many, one transform costs less than summing each lag.
+    // Chains that mix well need few lags. Past this many, one transform costs less than summing each lag.
     private const int DirectLags = 64;
 
     /// <summary>Compares between- and within-chain variation after splitting each chain in half.</summary>
@@ -192,7 +192,7 @@ public static partial class ChainDiagnostics
         }
 
         // With odd half-chain lengths and positive pairs throughout, ArviZ Stats 1.4.0 keeps one more
-        // pair than R posterior. Keep the existing posterior convention for bulk and tail ESS.
+        // pair than R posterior. Bulk and tail ESS follow R's posterior here.
         var last = n - (truncation == Truncation.ArviZ ? 4 : 5);
         var tau = -1.0;
         var bound = double.PositiveInfinity;

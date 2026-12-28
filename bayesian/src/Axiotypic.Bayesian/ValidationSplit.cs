@@ -96,8 +96,8 @@ public sealed class ValidationSplit
             copy.Observe(_target.Name, train ? training : heldOut, Select(_target.Data!, rows)));
     }
 
-    /// <summary>Builds training and held-out laws for success counts, keeping the corresponding trial counts.</summary>
-    /// <remarks>Supply the model without this response and two laws using its parameters. The model remains unchanged.</remarks>
+    /// <summary>Builds training and held-out distributions for success counts, keeping the corresponding trial counts.</summary>
+    /// <remarks>Supply the model without this response and two distributions that use its parameters. The model remains unchanged.</remarks>
     /// <exception cref="ArgumentException">The family, parameters or rows are incompatible.</exception>
     public ValidationModel Prepare(Model model, SuccessDistribution training, SuccessDistribution heldOut)
     {
@@ -106,8 +106,8 @@ public sealed class ValidationSplit
             copy.Observe(_target.Name, train ? training : heldOut, Response.Binomial(Counts(rows), Select(_target.Trials!, rows))));
     }
 
-    /// <summary>Builds training and held-out laws for event counts, preserving any reporting ranges.</summary>
-    /// <remarks>Supply the model without this response and two laws using its parameters. The model remains unchanged.</remarks>
+    /// <summary>Builds training and held-out distributions for event counts, preserving any reporting ranges.</summary>
+    /// <remarks>Supply the model without this response and two distributions that use its parameters. The model remains unchanged.</remarks>
     /// <exception cref="ArgumentException">The family, parameters or rows are incompatible.</exception>
     public ValidationModel Prepare(Model model, CountDistribution training, CountDistribution heldOut)
     {

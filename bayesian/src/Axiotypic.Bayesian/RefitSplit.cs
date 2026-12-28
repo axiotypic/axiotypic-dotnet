@@ -49,14 +49,14 @@ public sealed class RefitSplit
     public RefitModel Prepare(Model model, RealDistribution training, RealDistribution heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));
 
-    /// <summary>Builds training and held-out laws for success counts, keeping the corresponding trial counts.</summary>
-    /// <remarks>Supply the model without this response and two laws using its parameters. The model remains unchanged.</remarks>
+    /// <summary>Builds training and held-out distributions for success counts, keeping the corresponding trial counts.</summary>
+    /// <remarks>Supply the model without this response and two distributions that use its parameters. The model remains unchanged.</remarks>
     /// <exception cref="ArgumentException">The family, parameters or rows are incompatible.</exception>
     public RefitModel Prepare(Model model, SuccessDistribution training, SuccessDistribution heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));
 
-    /// <summary>Builds training and held-out laws for event counts, preserving any reporting ranges.</summary>
-    /// <remarks>Supply the model without this response and two laws using its parameters. The model remains unchanged.</remarks>
+    /// <summary>Builds training and held-out distributions for event counts, preserving any reporting ranges.</summary>
+    /// <remarks>Supply the model without this response and two distributions that use its parameters. The model remains unchanged.</remarks>
     /// <exception cref="ArgumentException">The family, parameters or rows are incompatible.</exception>
     public RefitModel Prepare(Model model, CountDistribution training, CountDistribution heldOut) =>
         new(this, Rows.Prepare(model, training, heldOut));

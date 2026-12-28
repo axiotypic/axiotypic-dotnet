@@ -5,7 +5,7 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian.Sampling;
 
-// The comparison counts evaluations during the independent replay, outside the timed driver.
+// The program in bayesian/benchmarks/NutsComparison counts evaluations during the independent replay, outside the timed driver.
 internal interface IStepSearchObserver
 {
     void Starting(int iteration);
@@ -193,7 +193,7 @@ public static class NutsWarmup
     }
 }
 
-// Only the comparison supplies a different optimizer or collects tuning paths.
+// Only the program in bayesian/benchmarks/NutsComparison supplies a different optimizer or collects tuning paths.
 internal delegate IStepAdaptation StepFactory(double initial, double target);
 
 internal readonly record struct WarmupStep(double StepSize, double MeanAcceptance, double? SmoothedStepSize);

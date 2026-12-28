@@ -16,7 +16,7 @@ public sealed record NutsOptions(ulong Seed)
     public int Warmup { get; init; } = 500;
     /// <summary>Gets the number of retained transitions.</summary>
     public int Draws { get; init; } = 1000;
-    /// <summary>Whether to estimate a diagonal inverse mass when warm-up has at least 20 iterations.</summary>
+    /// <summary>Whether warm-up learns a scale for each coordinate, the diagonal of the inverse mass. It needs at least 20 transitions.</summary>
     public bool AdaptMass { get; init; } = true;
     /// <summary>Gets the target mean acceptance for step-size adaptation. The default is 0.9.</summary>
     /// <remarks>

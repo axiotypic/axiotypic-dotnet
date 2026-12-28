@@ -8,10 +8,10 @@ namespace Axiotypic.Bayesian;
 public sealed record MoveDiagnostics(int MovesPerParticle, double StepSize, int MaxDepth, long Transitions,
     long Divergences, long MaximumDepthHits, double MeanAcceptance, double ParentAcceptanceRate, int DistinctParents)
 {
-    /// <summary>Gets the number of finite-weight proposals outside the numerical domain of the NUTS target.</summary>
+    /// <summary>Gets how many draws with weight had no finite log density to start a move from.</summary>
     public int RejectedStarts { get; internal init; }
 
-    /// <summary>Gets the fraction of raw selection mass excluded by the conditional target check.</summary>
+    /// <summary>Gets the fraction of the weight that those draws held.</summary>
     /// <remarks>Each chain selects on its own, so this is the average of the fractions of the chains.</remarks>
     public double RejectedMass { get; internal init; }
 

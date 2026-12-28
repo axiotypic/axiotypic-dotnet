@@ -151,7 +151,7 @@ public sealed class LeapfrogIntegrator
     /// <returns>False for a non-finite proposal. The state then retains its entire previous value.</returns>
     /// <remarks>
     /// Within a sampling trajectory, treat failure as a divergence and stop. Retry with a different
-    /// step size only outside that trajectory, for example during a warmup step-size search.
+    /// step size only outside that trajectory, for example during a search for the step size in warm-up.
     /// </remarks>
     public bool TryStep(LeapfrogState state, double stepSize)
     {
