@@ -87,13 +87,14 @@ public sealed record LabelRule
     internal string? FindOnlyLabel(int rows, int positiveRows) =>
         positiveRows == 0 ? Text(NegativeLabel) : positiveRows == rows ? Text(PositiveLabel) : null;
 
+    internal bool IsPositive(double probability) => TieIsPositive ? probability >= Threshold : probability > Threshold;
+
     // Replaces each probability with a label.
     internal void Apply(Span<double> probabilities)
     {
         for (var row = 0; row < probabilities.Length; row++)
         {
-            var isPositive = TieIsPositive ? probabilities[row] >= Threshold : probabilities[row] > Threshold;
-            probabilities[row] = isPositive ? PositiveLabel : NegativeLabel;
+            probabilities[row] = IsPositive(probabilities[row]) ? PositiveLabel : NegativeLabel;
         }
     }
 

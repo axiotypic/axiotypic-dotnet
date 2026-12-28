@@ -192,7 +192,7 @@ public static partial class Validation
         FitOptions? options, FoldFit<TModel> fit, CancellationToken cancellationToken, LabelRule? rule = null)
     {
         var run = FitOptions.Resolve(options);
-        var actual = rule is null ? targets : BinaryTargets.EncodeTraining(rule, targets);
+        var actual = rule is null ? targets : scoring.EncodeTraining(rule, targets);
         var assignments = AssignFolds(split, targets.Length, run.Seed!.Value);
         if (rule is not null)
         {

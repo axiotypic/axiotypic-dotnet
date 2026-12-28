@@ -477,8 +477,8 @@ folds that a seed gives.
 ### Score yes-or-no predictions
 
 [The metrics](../learning/src/Axiotypic.Learning/README.md#score-yes-or-no-predictions) take spans of numbers and can score
-the output of any program. For a fitted classifier, use `model.LabelRule.EncodeTargets(targets)` once and reuse the
-result for every metric. Give `CrossValidate` the original labels. It applies the same rule before scoring each fold.
+the output of any program. For probability and ranking metrics, use `model.LabelRule.EncodeTargets(targets)` once and
+reuse the result. Give `CrossValidate` and [decision tables](#score-a-fixed-decision-rule) the original labels.
 
 | Choice | Rule | Reason |
 | --- | --- | --- |
@@ -489,6 +489,23 @@ result for every metric. Give `CrossValidate` the original labels. It applies th
 | Average precision | Add precision times the increase in recall. Do not join the points with straight lines. | [Straight lines between the points are too optimistic](https://doi.org/10.1145/1143844.1143874). |
 | Log loss | Return infinity if an outcome with probability 0 happened. | Moving the probability would hide the fault, and the size of the loss would depend on how far it moved. |
 | Shares and calibration groups | Without weights, `TopShare` rounds to whole rows and `Divide` gives the first groups any extra rows. With weights, both cut by total weight, even for weights of 1. Leave out rows of weight 0. | Rescaling all weights must preserve precision and recall. Use `Top(count)` for a fixed number of rows. |
+
+### Score a fixed decision rule
+
+`Metrics.DecisionsFromLabels` and `Metrics.DecisionsFromProbabilities` return the same
+[table of counts and costs](../learning/src/Axiotypic.Learning/README.md#count-decisions-and-their-costs) when the
+labels follow the rule. Separate names distinguish a probability of 1 from the label 1. For example, when 0 is
+the positive label, a probability of 1 means the model is certain the event occurred.
+
+Each cell keeps a row count and a sum of weights. A zero weight leaves the count intact. The sums stay separate
+so a large weight in one class cannot erase a small weight in the other. Rates and mean costs divide before
+rounding the totals to doubles. A zero denominator gives `NaN`. F1 uses the counts directly, so it is zero when
+the rule misses every event and never raises an alarm.
+
+In validation, a decision score uses the same probabilities as log loss. The positive and negative labels must
+match the classifier's labels. The score can specify its own threshold and tie rule. Each set of predictions
+needs only one table per distinct rule. Training, test and pooled scores use separate tables. A primary
+decision score compares pooled predictions and follows the usual rules for undefined scores.
 
 `double.LogP1` rounds 1 + x before it takes the logarithm. At a probability of 10⁻¹² the result is wrong in the fifth
 digit, so the log loss uses the function in Numerics instead.
