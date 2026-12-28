@@ -80,6 +80,8 @@ public sealed class GaussianFitTests
         Assert.Equal(2, fit.Rank);
         Assert.Equal(1, fit.DegreesOfFreedom);
         Assert.True(fit.HasResidualVariance);
+        Assert.Equal(3, fit.Coefficients[0], 1e-12);
+        Assert.Equal(1.5, fit.Coefficients[1], 1e-12);
         Assert.Equal(scalar.Intercept, fit.Coefficients[0], 12);
         Assert.Equal(scalar.Slope, fit.Coefficients[1], 12);
         Assert.Equal(1.5, fit.ResidualSumOfSquares, 12);
