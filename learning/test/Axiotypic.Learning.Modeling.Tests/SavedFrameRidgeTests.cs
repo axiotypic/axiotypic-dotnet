@@ -241,6 +241,30 @@ public sealed class SavedFrameRidgeTests
         AssertWord("InvalidReference", () => Load(Wrap("derived", VersionOne, Arrays[1..])));
     }
 
+    [Theory]
+    [InlineData(1, double.Epsilon, double.Epsilon)]
+    [InlineData(0, 1, double.Epsilon)]
+    [InlineData(0, double.Epsilon, 2)]
+    public void ConvertedMeansAndScalesMustBeRepresentable(double mean, double scale, double multiplier)
+    {
+        // Each number is finite. Changing units makes the mean or scale infinite, or rounds the scale to zero.
+        var content = VersionOne.Replace("""{"kind":"standardizer",""",
+            """{"kind":"standardizer","multipliers":{"array":"units"},""", StringComparison.Ordinal);
+        var arrays = Arrays;
+        arrays[0] = Vector("input0.means", mean);
+        arrays[1] = Vector("input0.scales", scale);
+        var bytes = Wrap("derived", content, [.. arrays, Vector("units", multiplier)]);
+        AssertWord("InvalidValue", () => Load(bytes));
+    }
+
+    [Fact]
+    public void TheSavedScalerMustBeAbleToTransformItsOwnFill()
+    {
+        // The replacement for a missing observation is a fitted mean. It must be usable at prediction time.
+        var content = VersionOne.Replace("\"fill\":1", "\"fill\":1.7976931348623157e308", StringComparison.Ordinal);
+        AssertWord("InvalidValue", () => Load(Wrap("derived", content, Arrays)));
+    }
+
     [Fact]
     public void RejectsTruncationCorruptionAndTrailingBytes()
     {

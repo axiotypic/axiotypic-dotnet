@@ -40,12 +40,14 @@ public sealed class FittedFrameRidge
 
     /// <summary>Predicts in input order. A frame with the required predictors and no rows gives an empty array.</summary>
     /// <exception cref="ArgumentException">A predictor is incompatible or the matrix is too large.</exception>
+    /// <exception cref="FormatException">An exact solve finds inconsistent sums in a loaded model.</exception>
     /// <exception cref="OverflowException">A scaled value or prediction is outside the finite double range.</exception>
     public double[] Predict(IReadOnlyDataFrame data) => Predict(data, null);
 
     /// <summary>Writes one prediction per row after all predictions succeed.</summary>
     /// <exception cref="ArgumentException">The data cannot be encoded, the destination length is wrong
     /// or the destination overlaps an input predictor.</exception>
+    /// <exception cref="FormatException">An exact solve finds inconsistent sums in a loaded model.</exception>
     /// <exception cref="OverflowException">A scaled value or prediction is outside the finite double range.</exception>
     public void PredictInto(IReadOnlyDataFrame data, Span<double> destination)
     {

@@ -156,14 +156,31 @@ internal static class FrameRidgeFormat
                     throw step.Invalid("a double input without further scaling");
                 }
 
+                var fill = step.Required("fill");
+                var replacement = fill.FiniteNumber();
                 FittedStandardizer? scaler = null;
                 if (step.Optional("scaler") is { } saved)
                 {
                     RequireKind(saved, PipelineFormat.StandardizerKind);
                     scaler = PipelineFormat.ReadStandardizer(file, saved, 1);
+                    if (!double.IsFinite(scaler.Means[0]) || !double.IsFinite(scaler.Scales[0]) || scaler.Scales[0] <= 0)
+                    {
+                        throw saved.Invalid("a finite mean and a finite positive scale in the input units");
+                    }
+
+                    // A missing value must be usable with this scaler, including its rounding corrections.
+                    Span<double> probe = [replacement];
+                    try
+                    {
+                        scaler.TransformColumn(probe, input.Name, null);
+                    }
+                    catch (OverflowException)
+                    {
+                        throw fill.Invalid("a replacement that stays finite after standardization");
+                    }
                 }
 
-                return new FittedNumericFeature(Col.Named<double>(input.Name), step.Required("fill").FiniteNumber(), scaler);
+                return new FittedNumericFeature(Col.Named<double>(input.Name), replacement, scaler);
             case Treatment:
                 step.CheckObject("input", "version", "kind", "unknownLast");
                 if (input is not CategoricalInput<string> { Kind: CodingKind.Treatment } category

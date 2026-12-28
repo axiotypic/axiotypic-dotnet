@@ -77,8 +77,8 @@ The top level has exactly two fields:
   embedded in a fit.
 
 The names of the formats are `axiotypic.design-schema`, `axiotypic.regression-fit`, `axiotypic.posterior`,
-`axiotypic.pipeline`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`, `axiotypic.binary-classifier` and
-`axiotypic.boosted-trees`.
+`axiotypic.pipeline`, `axiotypic.frame-ridge`, `axiotypic.sparse-pipeline`, `axiotypic.text-pipeline`,
+`axiotypic.binary-classifier` and `axiotypic.boosted-trees`.
 
 This is a logistic regression with one numeric input, one category and an intercept. The long numbers come from a real
 fit of 16 made-up rows.
@@ -676,7 +676,8 @@ corresponding schema input. The encoded column names must be distinct and match 
 
 - `imputeMean` replaces NaN with the finite `fill`. The optional `scaler` holds a one-column `standardizer` with any mean
   remainder and multiplier. Array names start with the zero-based input position, as in `input0.means`. The schema
-  takes the prepared doubles with center 0 and divisor 1.
+  takes the prepared doubles with center 0 and divisor 1. The reader checks that the mean and scale are finite in
+  the original units, the scale is positive and the standardized fill is finite.
 - `trimTreatment` trims text and matches keys using `ordinal` or `ordinalIgnoreCase`. The schema holds the reference
   position. If `unknownLast` is true, the final key represents unseen values and cannot be the reference. Otherwise an
   unseen key fails. A missing string always fails.
@@ -684,8 +685,9 @@ corresponding schema input. The encoded column names must be distinct and match 
 For the attendance fit, the first step fills missing hours with 1 and scales by the population standard
 deviation. The second step uses A as the reference and makes one indicator for B. The model receives two
 columns, so it needs two slopes and an intercept. The `ridge` step keeps the same exact numbers as a dense
-pipeline. The [version 1 fixture](../learning/test/Axiotypic.Learning.Modeling.Tests/SavedFrameRidgeTests.cs)
-gives the full manifest and arrays.
+pipeline. As with a dense pipeline, a prediction can throw `FormatException` if an exact solve finds inconsistent
+sums. The [version 1 fixture](../learning/test/Axiotypic.Learning.Modeling.Tests/SavedFrameRidgeTests.cs) gives
+the full manifest and arrays.
 
 The file omits the original frame, target name and row assignments. Its `trainingData` value follows ridge.
 A fit that needs only the mean reports `none`. A fit with cross products or exact results derived from them

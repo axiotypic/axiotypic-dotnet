@@ -66,3 +66,39 @@ let BothDirectionsApplyColumnLimitsAndLeaveTheStreamOpen () =
     stream.SetLength(stream.Length - 1L)
     stream.Position <- 0L
     Assert.Throws<FormatException>(fun () -> FittedFrameRidge.Load(stream) |> ignore) |> ignore
+
+[<Fact>]
+let ExactSlopesPreserveTheInterceptWhenLargeProductsCancel () =
+    // The columns have mean zero and scale one. With penalty 4, the slopes are 2 and 2/3.
+    let x = [| -1.; -1.; 1.; 1.; -1.; -1.; 1.; 1. |]
+    let y = [| -1.; 1.; -1.; 1.; -1.; 1.; -1.; 1. |]
+    let score = Array.map2 (fun a b -> 1. + 3. * a + b) x y
+    let rows =
+        ReadOnlyDataFrame.Create(
+            ReadOnlySeries.Create(x, "x"),
+            ReadOnlySeries.Create(y, "y"),
+            ReadOnlySeries.Create(score, "score")
+        )
+
+    let features =
+        Features.Combine(
+            Col.Named<float>("x").ImputeMean().Standardize(),
+            Col.Named<float>("y").ImputeMean().Standardize()
+        )
+
+    let original = features.Then(Regressors.Ridge 4.).Fit(rows, Col.Named<float>("score"))
+    let reload (model: FittedFrameRidge) =
+        use stream = new MemoryStream()
+        stream.WriteByte(42uy)
+        model.Save(stream)
+        stream.Position <- 1L
+        FittedFrameRidge.Load(stream)
+
+    // The large products cancel exactly. The intercept would be lost using just the rounded slopes.
+    let large = Math.ScaleB(1., 100)
+    let query =
+        ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| -3. * large |], "y"), ReadOnlySeries.Create([| large |], "x"))
+
+    let loaded = reload original
+    Assert.Equal<float>([| 1. |], loaded.Predict(query))
+    Assert.Equal<float>([| 1. |], (reload loaded).Predict(query))
