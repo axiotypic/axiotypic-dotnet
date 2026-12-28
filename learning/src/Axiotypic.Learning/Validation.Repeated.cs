@@ -153,7 +153,7 @@ public static partial class Validation
             var variable = split.Rule?.VariableTestCount == true;
             if (keepPredictions && (repetition == 0 || variable))
             {
-                var tests = rows is SplitSequence.AssignedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
+                var tests = rows is SplitSequence.GeneratedRows drawn ? drawn.TestCount : rows.Sum(row => (long)row.Test.Length);
                 var limit = variable ? Array.MaxLength - _tests : Array.MaxLength / split.Repetitions;
                 if (tests > limit)
                 {

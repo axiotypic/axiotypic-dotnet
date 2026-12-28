@@ -351,7 +351,7 @@ Keep the whole fitted pipeline so the model uses the same training means and sca
 
 1. A [split](#divide-the-rows) such as `KFold` says which rows to hold out. Validation uses the run seed to split row
    indices once. Apply each selection to every aligned input. Keep stable row IDs. Reuse the same splits across
-   candidates. Keep groups intact and use forward splits with a gap where time order matters.
+   candidates. Keep groups intact and use [forward splits](#test-on-later-time-points) where time order matters.
 2. Fit the whole pipeline on the training partition. Use held-out data only for scoring.
    Generate cross-fitted encodings for target-dependent preprocessing. Reserve inner validation
    for early stopping, calibration, threshold selection and search.
@@ -593,10 +593,10 @@ See [random streams](machine-learning-execution.md#random-streams) for the seeds
 
 ### Compare plans on repeated splits
 
-Use `SelectBestRepeated` to choose a plan and fit it to all development rows. To estimate how well this
-procedure predicts new observations, use `EvaluateSelectionRepeated`. Each outer split holds its test rows
-out of both the choice and the refit. Both methods take the same kinds of plans and scores as
-`CrossValidateRepeated`. Either level can use `Splits.Repeat` or `Splits.FromRows`.
+Use `SelectBestRepeated` to choose a plan and fit it to all development rows. To estimate how well this procedure
+predicts new observations, use `EvaluateSelectionRepeated`. Each outer split holds its test rows out of both the choice
+and the refit. Both methods take the same kinds of plans and scores as `CrossValidateRepeated`. Either level can use
+`Splits.Repeat`, `Splits.FromRows` or [`Splits.Forward`](#test-on-later-time-points).
 
 Here each search compares two ridge penalties on two draws of two folds. The outer evaluation runs six
 such searches. The separate call to `SelectBestRepeated` chooses a penalty for the model to use.
@@ -642,6 +642,71 @@ the [grouped example](#divide-the-rows), use `rows => Splits.Repeat(rule.ForRows
 rows in `estimate.Outer.Repetitions[s.Repetition].Splits[s.Split]`. Its `Scores` give the inner results by
 candidate and repetition. Only the outer refits can be retained. To replay the inner draws, rebuild the
 sequence from the training indices and pass `s.Seed` to its `Draw` method.
+
+### Test on later time points
+
+Suppose you must predict next month's sales before this month's sales are known. Leave a gap of one month between the
+last month used for training and the month you predict. `Splits.KFold(3, shuffle: false)` still trains on every other
+fold. If it tests on April through June, the fit can use July. `Splits.Forward` uses only the history before the gap.
+
+Supply one time per row, in the same order as the features and targets. Times must never go backward. Use immutable
+values such as dates or period numbers. Missing and nonfinite times are invalid. Use the same time for all rows that
+become available together. A comparison of zero keeps them together, even at the edge of a gap. All sizes count
+**distinct observed times**. If January and March are consecutive in the data, a step of one moves from January to
+March. Use only features that were available when you would have made the prediction.
+
+Here `x` and `y` have ten rows. Each test covers two time points and starts two points after the previous test.
+
+```csharp
+var times = Enumerable.Range(0, 10).ToArray();
+var forward = Splits.Forward(times, initialTrainingSize: 4, testSize: 2, step: 2, gap: 1);
+var report = Validation.CrossValidateRepeated(plan, x, y, forward);
+var window = forward.Window(1);
+var rows = report.Repetitions[0].Splits[1];
+```
+
+```fsharp
+let times = [| 0..9 |]
+let forward = Splits.Forward(times, initialTrainingSize = 4, testSize = 2, step = 2, gap = 1)
+let report = Validation.CrossValidateRepeated(plan, x, y, forward)
+let window = forward.Window 1
+let rows = report.Repetitions[0].Splits[1]
+```
+
+| Split | Growing training rows | Fixed training rows | Gap | Test rows |
+| --- | --- | --- | --- | --- |
+| 0 | 0 through 3 | 0 through 3 | 4 | 5 and 6 |
+| 1 | 0 through 5 | 2 through 5 | 6 | 7 and 8 |
+
+Training grows by default. Set `growing` to `false` to keep the most recent four time points. The last
+test would have only row 9, so the sequence skips it. If even the first test cannot fit, the call fails.
+The initial size, test size and step must be positive. The gap defaults to zero and cannot be negative.
+
+`TrainingStart`, `TrainingEnd`, `TestStart` and `TestEnd` give the inclusive times. `TrainingRows` and `TestRows` give
+the source indices. A step of one here would put row 6 in two tests. Both predictions appear in `report.Predictions`
+with different split indices. The [pooled score](#repeat-validation-or-choose-both-sides-of-a-split) uses their mean.
+
+To [test the selection procedure](#compare-plans-on-repeated-splits), build each inner sequence from the
+times of the outer training rows alone. With the same ten rows, the first inner fit uses rows 0 and 1,
+skips row 2 and predicts row 3. Even the last inner test must finish before the outer gap.
+
+```csharp
+var estimate = Validation.EvaluateSelectionRepeated(plans, x, y, forward, training =>
+    Splits.Forward(training.Select(i => times[i]).ToArray(), 2, 1, 1, gap: 1));
+```
+
+```fsharp
+let estimate =
+    Validation.EvaluateSelectionRepeated(
+        plans, x, y, forward,
+        (fun training ->
+            let history = training |> Seq.map (fun i -> times[i]) |> Seq.toArray
+            Splits.Forward(history, 2, 1, 1, gap = 1) :> SplitSequence))
+```
+
+[Backtesting](../numerics/src/Axiotypic.Forecasting/README.md#test-a-method-on-past-data) moves the end
+of the training history in the same way. Use Forecasting for errors by forecast horizon, totals over several
+periods or prediction interval coverage.
 
 ### Score yes-or-no predictions
 
