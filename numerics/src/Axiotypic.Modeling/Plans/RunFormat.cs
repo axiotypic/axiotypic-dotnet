@@ -26,7 +26,8 @@ internal static class RunFormat
             plans.Add(CreateArray(EarlierPlanArray, parent.Plan));
         }
 
-        SavedFile.Write(destination, s_format, SavedTrainingData.Derived, writer => Write(writer, record), plans, limits);
+        var limit = Math.Min(limits.MaxManifestBytes, limits.MaxFileBytes);
+        SavedFile.Write(destination, s_format, SavedTrainingData.Derived, writer => Write(writer, record, limit), plans, limits);
 
         SavedArray CreateArray(string name, AnalysisPlan plan)
         {
@@ -61,7 +62,7 @@ internal static class RunFormat
         }
     }
 
-    private static void Write(Utf8JsonWriter writer, RunRecord record)
+    private static void Write(Utf8JsonWriter writer, RunRecord record, long limit)
     {
         writer.WriteStartObject();
         s_format.Write(writer);
@@ -153,6 +154,12 @@ internal static class RunFormat
             WriteText("estimand", note.EstimandId);
             WriteText("method", note.MethodId);
             writer.WriteEndObject();
+
+            // Each cell can repeat one long population ID. Stop before building an oversized manifest in memory.
+            if (writer.BytesCommitted + writer.BytesPending > limit)
+            {
+                throw SavedFileError.Save(SavedFileError.LimitExceeded, "The manifest is too long.");
+            }
         }
 
         writer.WriteEndArray();
@@ -399,7 +406,12 @@ internal static class RunFormat
     /// <summary>Reads the notes, and accepts only those that the binder can give for this plan.</summary>
     private static RunIssue[] ReadNotes(SavedField field, AnalysisPlan plan)
     {
-        var estimands = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
+        var canExtrapolate = plan.Estimands.Where(estimand => estimand.AllowsExtrapolation).Select(estimand => estimand.Id).ToHashSet(StringComparer.Ordinal);
+        if (plan.Population is { AllowsExtrapolation: true } population)
+        {
+            canExtrapolate.Add(population.Id);
+        }
+
         var notes = field.Items(item =>
         {
             item.CheckObject("code", "message", "column", "estimand", "method");
@@ -415,7 +427,7 @@ internal static class RunFormat
             var isPossible = (note.MethodId is not null) == (note.Scope == IssueScope.Method) && note.Code switch
             {
                 RunIssueCode.TransformLearned => number is { IsLearned: true } && note.EstimandId is null,
-                RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && estimands.Contains(id) && (note.Column is null || number is not null),
+                RunIssueCode.OutsideObservedRange => note.EstimandId is { } id && canExtrapolate.Contains(id) && (note.Column is null || number is not null),
                 RunIssueCode.PlanChanged or RunIssueCode.SuspectedReuse or RunIssueCode.ReuseNotChecked or RunIssueCode.StreamOverlap or
                     RunIssueCode.StreamIdentityUnknown =>
                     note is { Column: null, EstimandId: null },
