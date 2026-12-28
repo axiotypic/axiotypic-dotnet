@@ -78,7 +78,7 @@ package yet, but you can build it from source.
 | Directory | Family |
 | --- | --- |
 | `bayesian/` | [Bayesian inference](bayesian/src/Axiotypic.Bayesian/README.md), [F# computation expressions](bayesian/src/Axiotypic.Bayesian.FSharp/README.md), [figures](bayesian/src/Axiotypic.Bayesian.Plot/README.md) (in development, no package yet) and [how to move from NetMC](bayesian/Move-from-NetMC.md) |
-| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md), [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md) and [effect estimates](causal/src/Axiotypic.Causal.Regression/README.md) (in development, no package yet) |
+| `causal/` | [Causal graphs and conditional independence](causal/src/Axiotypic.Causal/README.md), [graph diagrams](causal/src/Axiotypic.Causal.Plot/README.md), [regression checks](causal/src/Axiotypic.Causal.Modeling/README.md), [frequentist estimates](causal/src/Axiotypic.Causal.Regression/README.md) and [Bayesian estimates](causal/src/Axiotypic.Causal.Bayesian/README.md) (in development, no package yet) |
 | `collections/` | [Value-equality collections and pooled array builders](collections/src/Axiotypic.Collections/README.md) |
 | `commandline/` | [Errors, cancellation, exit codes and results for command-line tools](commandline/src/Axiotypic.CommandLine/README.md), and [finding, running and stopping other programs](commandline/src/Axiotypic.Processes/README.md) |
 | `content/` | [Values that describe themselves, written as plain text](content/src/Axiotypic.Content/README.md) |
