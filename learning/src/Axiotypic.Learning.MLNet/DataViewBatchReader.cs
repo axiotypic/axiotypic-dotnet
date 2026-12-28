@@ -31,12 +31,23 @@ public sealed class DataViewBatchReader : IDisposable
     /// <exception cref="ArgumentException">A column is absent or has another type.</exception>
     public DataViewBatchReader(IDataView view, string features = "Features", string? label = null,
         int batchRows = DefaultBatchRows, CancellationToken cancellationToken = default)
+        : this(view, features, label, batchRows, null, cancellationToken)
+    {
+    }
+
+    internal DataViewBatchReader(IDataView view, string features, string? label, int batchRows, IRegressionModel? model,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(view);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchRows);
         cancellationToken.ThrowIfCancellationRequested();
         var featureColumn = Columns.Find(view.Schema, features);
         FeatureCount = FeatureReader.CheckWidth(featureColumn);
+        if (model is not null)
+        {
+            DataViews.CheckWidth(model, FeatureCount, features);
+        }
+
         List<DataViewSchema.Column> active = [featureColumn];
         if (label is not null)
         {

@@ -90,6 +90,44 @@ public sealed class BoostedTreesTests
             RegressionLoss.GetHuberThreshold([-double.MaxValue, -double.MaxValue, double.MaxValue, double.MaxValue]));
     }
 
+    [Theory]
+    [InlineData("squared")]
+    [InlineData("absolute")]
+    public void AScoreOutsideTheDoubleRangeThrows(string name)
+    {
+        Assert.Throws<OverflowException>(() => Loss(name).Score([double.MaxValue], [double.MinValue], [1]));
+    }
+
+    [Fact]
+    public void AFiniteHuberThresholdCanHaveADistanceOutsideTheDoubleRange()
+    {
+        // Only one of the three targets differs from the median, by twice the largest double.
+        var threshold = RegressionLoss.GetHuberThreshold([double.MaxValue, double.MaxValue, double.MinValue]);
+        Assert.True(threshold.UsesMeanDeviation);
+        Assert.Equal(2 * 1.345 / 3, threshold.Value / double.MaxValue, 14);
+    }
+
+    [Fact]
+    public void TheHuberThresholdCanBePositiveEvenWhenTheMeanDistanceRoundsToZero()
+    {
+        // The mean distance is 0.4 of the smallest double. Multiplying by 1.345 takes it above half.
+        var threshold = RegressionLoss.GetHuberThreshold([0, 0, 0, 0, 2 * double.Epsilon]);
+        Assert.True(threshold.UsesMeanDeviation);
+        Assert.Equal(double.Epsilon, threshold.Value);
+        Assert.Throws<OverflowException>(() => RegressionLoss.GetHuberThreshold([0, 0, double.Epsilon]));
+    }
+
+    [Fact]
+    public void AFiniteHuberScoreCanHaveAnErrorOrLossOutsideTheDoubleRange()
+    {
+        // The difference is twice the largest double. The linear part of the loss takes a quarter of it.
+        Assert.Equal(double.MaxValue / 2, RegressionLoss.Huber(0.25).Score([double.MaxValue], [double.MinValue], [1]));
+
+        // Only the first row has an error. Its loss is 2^1199 and its share of the weight rounds to zero.
+        var large = Math.ScaleB(1, 600);
+        Assert.Equal(0.5, RegressionLoss.Huber(large).Score([large, 0], [0, 0], [1 / large, large]));
+    }
+
     [Fact]
     public void EachLossScoresPredictionsInItsOwnWay()
     {
@@ -164,6 +202,21 @@ public sealed class BoostedTreesTests
         else
         {
             AssertClose([20.0 / 3], model.Predict(Column(1)), 1e-12);
+        }
+    }
+
+    [Theory]
+    [InlineData(60)]
+    [InlineData(1023)]
+    public void AUnitWeightStillMakesALeafBesideAMuchLargerWeight(int power)
+    {
+        // Adding 1 to the larger weight rounds back to that weight. Both children still meet the minimum.
+        double[] weights = [Math.ScaleB(1, power), 1];
+        foreach (var x in new[] { Column(1, 2), Column(2, 1), Column(1, double.NaN) })
+        {
+            var model = TreeRegressors.BoostedTrees(1, 1).FitWeighted(x, [0, 1], weights, cancellationToken: Token);
+            Assert.Equal([0.0, 1], model.Predict(x));
+            Assert.Equal(1, model.TotalGains[0]);
         }
     }
 

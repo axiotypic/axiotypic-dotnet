@@ -118,6 +118,30 @@ public sealed class ExactTests
     }
 
     [Fact]
+    public void OpposingChangesKeepTheDifferenceBetweenTheEndpoints()
+    {
+        // Both mixed rows have the same score. In either order the total change is 3 - 1,
+        // shared equally, even though neither endpoint survives subtraction from 1e20.
+        var model = new TestRegressor(2, x => x[0] == x[1] ? 1 + 2 * x[0] : 1e20);
+        var reference = Tensor.Create<double>([0, 0], [1, 2]);
+        var rows = Tensor.Create<double>([1, 1], [1, 2]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal<double>([1, 1], result.GetValues(0));
+    }
+
+    [Fact]
+    public void RecoveringTheRoundingErrorCanOverflowEvenWhenTheChangeFits()
+    {
+        var model = new TestRegressor(1, x => x[0]);
+        var reference = Tensor.Create<double>([double.MaxValue], [1, 1]);
+        // The change rounds to the even neighbor of -MaxValue. Subtracting the query from
+        // that rounded change would overshoot -MaxValue by half a unit in the last place.
+        var rows = Tensor.Create<double>([Math.ScaleB(3, 970)], [1, 1]);
+        var result = Shap.Exact(model, reference, rows, cancellationToken: Token);
+        Assert.Equal(Math.BitIncrement(-double.MaxValue), result.Values[0, 0]);
+    }
+
+    [Fact]
     public void TheAverageCanFitEvenIfASingleChangeOverflows()
     {
         var model = new TestRegressor(2, x => x[0] * x[1] == 1 ? double.MaxValue : -double.MaxValue);

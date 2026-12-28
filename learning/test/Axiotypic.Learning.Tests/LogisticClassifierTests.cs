@@ -243,6 +243,26 @@ public sealed class LogisticClassifierTests
         Assert.Equal(without.Intercept, model.Intercept, 1e-3);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(17)]
+    public void OppositeFeaturesKeepTheInterceptWhenCenteringRoundsAwayTheMeans(int width)
+    {
+        // Identical columns have equal slopes, so the two opposite inputs leave just the intercept.
+        // Subtracting the means of 1 first rounds both differences back to the inputs.
+        var x = Tensor.Create(new double[2 * width], [2, width]);
+        x[1, 0] = x[1, width - 1] = 2;
+        var model = Classifiers.Logistic(1).Fit(x, [0, 1], cancellationToken: Token);
+        Assert.Equal(model.Slopes[0], model.Slopes[^1]);
+        Assert.True(model.Intercept < -0.5);
+        var large = Math.ScaleB(1, 60);
+        var query = Tensor.Create(new double[width], [1, width]);
+        query[0, 0] = large;
+        query[0, width - 1] = -large;
+        Assert.Equal(model.Intercept, Assert.Single(model.PredictLogOdds(query)));
+        Assert.Equal(0, Assert.Single(model.PredictLabels(query)));
+    }
+
     [Fact]
     public void APredictionThatOverflowsOnTheWayIsExact()
     {

@@ -29,27 +29,45 @@ public sealed class WordCounter
     public int MinDocuments { get; }
 
     /// <summary>Learns the words of the training documents.</summary>
+    /// <remarks>Stores information per distinct word. Only a text pipeline also needs the counts per document.</remarks>
     /// <param name="documents">The training documents. An empty one is allowed.</param>
     /// <exception cref="ArgumentException">A document is null, or no word occurs in enough documents.</exception>
     public FittedWordCounter Fit(IReadOnlyList<string> documents)
     {
         ArgumentNullException.ThrowIfNull(documents);
-        return FitAndCount(documents, CancellationToken.None).Words;
+        return Learn(documents, null, CancellationToken.None).Words;
     }
 
     /// <summary>Learns the words, and counts them in the same pass over the text.</summary>
     internal (FittedWordCounter Words, SparseMatrix<double> Counts) FitAndCount(IReadOnlyList<string> documents,
         CancellationToken cancellationToken)
     {
+        var counts = new WordCounts();
+        var (words, kept, total) = Learn(documents, counts, cancellationToken);
+        var columnOf = new int[total];
+        Array.Fill(columnOf, -1);
+        for (var column = 0; column < kept.Length; column++)
+        {
+            columnOf[kept[column]] = column;
+        }
+
+        return (words, counts.ToMatrix(kept.Length, columnOf));
+    }
+
+    private (FittedWordCounter Words, int[] Kept, int Total) Learn(IReadOnlyList<string> documents, WordCounts? counts,
+        CancellationToken cancellationToken)
+    {
         // Number the words in the order in which they appear, and sort them once the list is complete.
         var found = new List<string>();
         var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
         var lookup = numbers.GetAlternateLookup<ReadOnlySpan<char>>();
-        var counts = new WordCounts();
+        // For a minimum above one, count each word just once per document even if it occurs many times.
+        List<(int LastDocument, int Count)>? frequencies = MinDocuments > 1 ? [] : null;
+        var row = 0;
         foreach (var document in documents)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var reader = new WordReader(FittedWordCounter.Check(document, counts.DocumentCount, nameof(documents)));
+            var reader = new WordReader(FittedWordCounter.Check(document, row, nameof(documents)));
             while (reader.TryRead(out var word))
             {
                 // A word that is in the list needs no folding, because folding it again changes nothing.
@@ -61,17 +79,24 @@ public sealed class WordCounter
                         number = found.Count;
                         numbers.Add(folded, number);
                         found.Add(folded);
+                        frequencies?.Add((-1, 0));
                     }
                 }
 
-                counts.Add(number);
+                if (frequencies is not null && frequencies[number].LastDocument != row)
+                {
+                    frequencies[number] = (row, frequencies[number].Count + 1);
+                }
+
+                counts?.Add(number);
             }
 
-            counts.EndDocument();
+            counts?.EndDocument();
+            row++;
         }
 
-        var documentsWith = counts.DocumentsWithEachWord();
-        int[] kept = [.. Enumerable.Range(0, found.Count).Where(number => documentsWith[number] >= MinDocuments)];
+        int[] kept = [.. Enumerable.Range(0, found.Count)
+            .Where(number => frequencies is null || frequencies[number].Count >= MinDocuments)];
         if (kept.Length == 0)
         {
             throw new ArgumentException(MinDocuments == 1 ? "The documents contain no words."
@@ -80,13 +105,6 @@ public sealed class WordCounter
 
         string[] words = [.. kept.Select(number => found[number])];
         Array.Sort(words, kept, StringComparer.Ordinal);
-        var columnOf = new int[found.Count];
-        Array.Fill(columnOf, -1);
-        for (var column = 0; column < kept.Length; column++)
-        {
-            columnOf[kept[column]] = column;
-        }
-
-        return (new FittedWordCounter(words, CurrentUnicodeVersion), counts.ToMatrix(kept.Length, columnOf));
+        return (new FittedWordCounter(words, CurrentUnicodeVersion), kept, found.Count);
     }
 }

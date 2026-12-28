@@ -102,12 +102,11 @@ regressor or classifier. It has its own name, because F# 11 cannot choose betwee
 a function passes on a parameter without a type. A sparse regressor can also opt in through `AcceptsMissingFeatures`. A
 stored NaN means a missing value. An unstored entry is zero. `ScaleSparse` requires finite values.
 
-Documents are a list of strings. `Transforms.CountWords()` learns a list of words and returns a `SparseMatrix<double>` of
-counts. `TextPipeline` joins it to an optional `ScaleSparse()` and a sparse regressor, so the fitted model takes
-documents. It is a third class, for the same reason as `SparsePipeline`: an overload of `SparsePipeline.Start` would break
-F# 11 code that passes on a parameter without a type. A plan for documents has no interface yet, because there is only
-one. `Validation.CrossValidate`, `SelectBest` and `EvaluateSelection` accept the plan and learn the words inside
-each fold. See [selection on documents](#selection-on-documents).
+Documents are a list of strings. `Transforms.CountWords().Fit(documents)` learns the vocabulary. Its `Transform` method
+returns a `SparseMatrix<double>` of counts. `TextPipeline` learns the vocabulary and counts words in one pass, then
+optionally scales the columns before fitting a sparse regressor. A separate class keeps F# 11 calls to
+`SparsePipeline.Start` unambiguous when the caller passes a parameter without a type. `Validation.CrossValidate`,
+`SelectBest` and `EvaluateSelection` learn the words inside each fold. See [selection on documents](#selection-on-documents).
 
 * **Fixed rule.** The caller cannot supply a function that splits text, because a saved file cannot hold one.
 * **Same words on every machine.** .NET takes its rules for case and equal characters from the operating system, and has
@@ -145,8 +144,9 @@ transform contract for selectors depending on `y`. An immutable `Then` appends a
 Only an estimator may terminate a prediction pipeline. Reject a second estimator or incompatible
 input type at compile time where possible. Check dimensionality and names before allocation.
 
-* **Shapes.** Use `[observation, feature]`, `[observation]` targets and scalar predictions, `[observation, class]`
-  probabilities and `[observation, output]` multi-output predictions. Preserve the batch axis for one row. Reject empty
+* **Shapes.** Use `[observation, feature]` for inputs and `[observation]` for targets, scalar predictions and the
+  probability of the positive label. Reserve `[observation, class]` for multiclass probabilities and
+  `[observation, output]` for multiple outputs. Preserve the batch axis for one row. Reject empty
   training data, wrong rank and inconsistent lengths. Accept zero prediction rows with the fitted width. Require an
   exact logical output shape and reject overlapping writes. Leave padding untouched.
 * **Ownership.** `Tensor.Create` can wrap mutable storage. Borrow through the call only. A fitted value owns all state
@@ -227,11 +227,10 @@ public interface IBinaryClassificationModel
 
 Standardization learns each training column's mean and **population** standard deviation. The scaler and mean
 regressor use compensated arithmetic to preserve small variations around a large offset. For example, an equal mix
-of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. For shifted columns, preserve the center's
-rounding remainder alongside the reported mean when saving a fitted transform. For a constant feature use scale one
-after centering and record it. Exclude a declared intercept. Fit numeric mean imputation before standardization when
-requested. Compute that mean from observed training values and fail on an all-missing column. Default training rejects
-missing values and infinities. Never discard a row implicitly.
+of 10¹² and 10¹² + 1 centers at 10¹² + 0.5 and standardizes to −1 and 1. A saved transform keeps the rounding remainder
+of the mean and uses scale one for a constant feature. The standardizer rejects missing values and infinities. For a
+data frame, `ImputeMean()` fills missing values before standardization. It uses the observed training values and
+rejects an all-missing column.
 
 With intercept `b` and transformed features `Z`, minimize `||y − b − Zw||² + λ||w||²`. Use a finite positive `λ` for
 ridge. By default the intercept is unpenalized, so it absorbs constant training columns. Omit those columns from the
@@ -273,10 +272,10 @@ comments in [RidgeRefinement](../learning/src/Axiotypic.Learning/RidgeRefinement
 
 Use `Regressors.OrdinaryLeastSquares()` for an unpenalized fit. It requires full column rank. For a
 [minimum-norm solution](../numerics/Least-squares.md#minimum-norm-solutions), call `LeastSquares.SolveMinimumNorm`
-directly with the full design, including any intercept column. Check memory for the augmented matrix, especially for
-wide problems. `Regressors.SparseRidge` solves the same problem by iteration and leaves the intercept without a penalty.
-A later dual solver must agree with both on the loss and the intercept. Keep inferential tests for unpenalized models
-out of the ridge result.
+directly with the full design, including any intercept column.
+
+For wide problems, check the memory needed by the augmented matrix in dense ridge regression.
+`Regressors.SparseRidge` solves the ridge problem by iteration, with a positive slope penalty and no intercept penalty.
 
 **Logistic regression.** With targets of 0 and 1, weights `aᵢ` (one by default) and log odds `ηᵢ = b + zᵢ·w`, minimize
 `Σ aᵢ [log(1 + exp(ηᵢ)) − yᵢ ηᵢ] + (λ/2)||w||²`. The intercept has no penalty. The half follows scikit-learn. It makes

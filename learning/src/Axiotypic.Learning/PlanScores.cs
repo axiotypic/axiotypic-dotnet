@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>The scores of one of the plans that were compared.</summary>
@@ -10,7 +12,8 @@ public sealed class PlanScores
     {
         Metrics = metrics;
         Timings = timings;
-        FoldScores = Array.AsReadOnly<double>([.. metrics[0].FoldScores.Select(score => score.Value)]);
+        FoldScores = ImmutableCollectionsMarshal.AsImmutableArray<double>(
+            [.. metrics[0].FoldScores.Select(score => score.Value)]);
         MeanFoldScore = metrics[0].MeanFoldScore;
         PooledScore = metrics[0].PooledScore.Value;
     }

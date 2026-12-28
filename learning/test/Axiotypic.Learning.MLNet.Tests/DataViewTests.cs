@@ -125,6 +125,19 @@ public sealed class DataViewTests
     }
 
     [Fact]
+    public void PredictionChecksTheWidthBeforeAllocatingABatch()
+    {
+        const int width = 1 << 24;
+        var view = new ArrayDataView(DataViewBatchReader.DefaultBatchRows,
+        [
+            ArrayColumn.Create("Features", new VectorDataViewType(NumberDataViewType.Double, width),
+                (int _, ref VBuffer<double> _) => throw new InvalidOperationException()),
+        ]);
+
+        Assert.Throws<ArgumentException>("features", () => Example.Pipeline.Predict(view, cancellationToken: Token));
+    }
+
+    [Fact]
     public void AColumnOfTheWrongTypeIsRefusedBeforeTheFirstRow()
     {
         var context = new MLContext(seed: 1);

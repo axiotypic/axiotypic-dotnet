@@ -94,6 +94,12 @@ public sealed class KeyColumnTests
     }
 
     [Fact]
+    public void ALabelCannotBecomeEmptyOnTheWayToMLNet()
+    {
+        Assert.Throws<ArgumentException>("labels", () => new KeyColumn([null!, ""], [0, 1]));
+    }
+
+    [Fact]
     public void AColumnWithoutKeysOrLabelsIsRefused()
     {
         var unlabeled = new ArrayDataView(1, [ArrayColumn.Create("Key", new KeyDataViewType(typeof(uint), 2),

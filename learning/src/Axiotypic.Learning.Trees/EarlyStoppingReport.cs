@@ -1,6 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+using Axiotypic.Collections.Generic;
+
 namespace Axiotypic.Learning.Trees;
 
 /// <summary>The scores on held-out rows that decided how many trees a model keeps.</summary>
@@ -8,8 +11,9 @@ public sealed class EarlyStoppingReport
 {
     internal EarlyStoppingReport(int[] heldOutRows, List<double>[] scores)
     {
-        HeldOutRows = Array.AsReadOnly(heldOutRows);
-        Scores = Array.AsReadOnly(Array.ConvertAll(scores, IReadOnlyList<double> (values) => values.AsReadOnly()));
+        HeldOutRows = ImmutableCollectionsMarshal.AsImmutableArray(heldOutRows);
+        Scores = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(scores,
+            IReadOnlyList<double> (values) => ReadOnlyListCollection.CreateUnsafe(values)));
     }
 
     /// <summary>Gets the positions of the held-out rows, in increasing order. No tree used them.</summary>

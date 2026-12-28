@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
+
 namespace Axiotypic.Learning;
 
 /// <summary>One primary measure for choosing a plan and optional measures for reporting.</summary>
@@ -23,7 +25,7 @@ public sealed class ValidationScores
             }
         }
 
-        All = Array.AsReadOnly(scores);
+        All = ImmutableCollectionsMarshal.AsImmutableArray(scores);
     }
 
     private ValidationScores(ValidationScores source, double[] weights, WeightUse weightUse)
