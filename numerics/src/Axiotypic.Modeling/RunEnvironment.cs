@@ -57,6 +57,10 @@ public sealed class RunEnvironment
     /// </remarks>
     public int VectorBits { get; }
 
+    internal bool IsSameAs(RunEnvironment other) =>
+        (LibraryVersion, Runtime, OperatingSystem, Architecture, VectorBits) ==
+        (other.LibraryVersion, other.Runtime, other.OperatingSystem, other.Architecture, other.VectorBits);
+
     /// <summary>Lists the facts on one line, in English and in the same form in every culture.</summary>
     public override string ToString() => string.Create(CultureInfo.InvariantCulture,
         $"Axiotypic {LibraryVersion}, {Runtime}, {OperatingSystem}, {Architecture}, {(VectorBits == 0 ? "no" : $"{VectorBits}-bit")} vectors");
