@@ -311,7 +311,8 @@ public sealed class PreparedFigure
         ArgumentNullException.ThrowIfNull(style);
         ArgumentNullException.ThrowIfNull(culture);
         cancellationToken.ThrowIfCancellationRequested();
-        var result = FigureLayout.Create(this, size, new LabelMeasurer(style, culture), out var faults, cancellationToken);
+        var text = new LabelMeasurer(style, culture, cancellationToken);
+        var result = FigureLayout.Create(this, size, text, out var faults, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         layout = result;
         diagnostics = faults;

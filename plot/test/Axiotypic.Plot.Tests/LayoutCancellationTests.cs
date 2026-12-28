@@ -58,6 +58,21 @@ public class LayoutCancellationTests
     }
 
     [Fact]
+    public void AStopBetweenLabelsReachesEachPanelAndItsCachedMeasurements()
+    {
+        using var source = new CancellationTokenSource();
+        var text = new LabelMeasurer(_style, _culture, source.Token);
+        var panel = text.ForPanel();
+        Assert.True(text.Measure("First") > 0);
+        Assert.True(panel.Measure("First") > 0);
+        source.Cancel();
+
+        Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(() => text.Measure("Next")).CancellationToken);
+        Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(() => panel.Measure("Next")).CancellationToken);
+        Assert.Equal(source.Token, Assert.Throws<OperationCanceledException>(() => panel.Measure("First")).CancellationToken);
+    }
+
+    [Fact]
     public void AReaderFailureIsPreservedEvenIfCancellationArrives()
     {
         using var source = new CancellationTokenSource();
