@@ -18,6 +18,7 @@ internal static class PlanFormat
     private const string Binomial = "binomial";
     private const string Logit = "logit";
     private const string LogOddsRatio = "logOddsRatio";
+    private const string UnknownStreams = "unknown";
 
     private static readonly SavedFormat s_format = new("axiotypic.analysis-plan", 2);
 
@@ -241,6 +242,10 @@ internal static class PlanFormat
                 writer.WriteNumber("count", streams.Count);
                 writer.WriteEndObject();
             }
+            else if (method.IsRandomized)
+            {
+                writer.WriteString("streams", UnknownStreams);
+            }
 
             writer.WriteEndObject();
         }
@@ -446,6 +451,12 @@ internal static class PlanFormat
         if (field.Optional("streams") is not { } streams)
         {
             return method;
+        }
+
+        if (streams.Value.ValueKind == JsonValueKind.String)
+        {
+            RequireWord(streams, UnknownStreams);
+            return method.WithUnknownStreams();
         }
 
         streams.CheckObject("scheme", "operation", "count");
