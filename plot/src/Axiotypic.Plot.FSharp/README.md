@@ -17,6 +17,9 @@ one to the C# method `Panel.Create`.
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
 
+Use `Plots.qqPlot NormalDistribution.Standard scores` to compare scores with normal quantiles. The
+[Q–Q plot table][quantiles] keeps each observation and source index, including ties.
+
 Use `Plots.boxPlot values` for one sample or `Plots.boxPlotBy categories values` to compare groups.
 The [box plot table][box-plots] gives exact quartiles, whiskers and the source rows of outliers.
 
@@ -74,6 +77,7 @@ See the [API design][plotting-api] for the proposed calls in both languages.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
+[quantiles]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compare-sample-and-theoretical-quantiles
 [box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure

@@ -291,7 +291,7 @@ internal sealed partial class ScalePreparation(
     }
 
     /// <summary>Reports a type that the axis cannot place and each infinite value, and takes the others into the limits.</summary>
-    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs)
+    public void Add<T>(string layer, Column<T> column, ImmutableArray<RowRun> runs, int[]? sourceRows = null)
         where T : notnull
     {
         if (_kind == ScaleKind.Utc)
@@ -335,7 +335,7 @@ internal sealed partial class ScalePreparation(
 
                 if (_kind is ScaleKind.Log10 or ScaleKind.SquareRoot)
                 {
-                    CheckValue(reader.ToExact(value), layer, row);
+                    CheckValue(reader.ToExact(value), layer, sourceRows?[row] ?? row);
                 }
 
                 smallest = !hasValue || Comparer<T>.Default.Compare(value, smallest) < 0 ? value : smallest;

@@ -10,6 +10,7 @@ open Microsoft.FSharp.Data.UnitSystems.SI.UnitSymbols
 open Axiotypic
 open Axiotypic.Drawing
 open Axiotypic.Numerics
+open Axiotypic.Numerics.Distributions
 open Axiotypic.Numerics.Statistics
 open Axiotypic.Plot
 open Axiotypic.Plot.FSharp
@@ -55,6 +56,15 @@ let utc () =
     |> Panel.single
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
+
+let quantiles () =
+    Mark.qqPlot NormalDistribution.Standard [| 1; 0; -1; 0 |]
+    |> Mark.withKey "scores"
+    |> Panel.single
+    |> Panel.withX (Axis.linearBetween (Range<int>(-2, 2)) |> Axis.withTitle "Standard normal quantile")
+    |> Panel.withY (Axis.linearBetween (Range<int>(-2, 2)) |> Axis.withTitle "Observed score")
+    |> Figure.single
+    |> Figure.withTitle "Normal quantile comparison"
 
 let ecdf () =
     Mark.ecdf [| 4; 1; 2; 2; 4; 4 |]

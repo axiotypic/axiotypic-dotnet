@@ -643,6 +643,46 @@ value is an outlier. `SourceRows` lists all the original indices for each box.
 `OutlierRows` lists just the outliers in input order. For observations of type `T`, read their values in that same
 order with `Values<ImmutableArray<T>>("outliers")` from `System.Collections.Immutable`.
 
+## Compare sample and theoretical quantiles
+
+A Q–Q plot compares sorted observations with the quantiles of a continuous distribution. The horizontal coordinate
+comes from the distribution. The vertical coordinate is the observation in its original numeric type. Give the
+distribution and its parameters explicitly. Plot does not estimate them from the data.
+
+```csharp
+using Axiotypic.Numerics.Distributions;
+using Axiotypic.Plot;
+
+var scores = Mark.QqPlot([1, 0, -1, 0], NormalDistribution.Standard).WithKey("scores");
+var table = Figure.Single(Panel.Create(scores)).Prepare().GetTable("scores");
+var probabilities = table.ExactValues("probability");
+var quantiles = table.Values<double>("theoretical");
+var observations = table.Values<int>("observed");
+```
+
+```fsharp
+open Axiotypic.Numerics.Distributions
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let scores = Mark.qqPlot NormalDistribution.Standard [| 1; 0; -1; 0 |] |> Mark.withKey "scores"
+let prepared = scores |> Panel.single |> Figure.single |> Figure.prepare
+let table = prepared.GetTable("scores")
+let probabilities = table.ExactValues("probability")
+let quantiles = table.Values<float>("theoretical")
+let observations = table.Values<int>("observed")
+```
+
+For zero-based rank i among n included observations, the probability is (i + 0.5) / n. Here the probabilities are
+1/8, 3/8, 5/8 and 7/8. The two zeros have different horizontal positions. Each `SourceRows` entry holds one
+original index. In this example the indices are 2, 1, 3 and 0. The probabilities are exact fractions and
+the distribution supplies quantiles as doubles.
+
+Use `Plots.QqPlot` or `Plots.qqPlot` to make a panel in one call. Missing observations fail preparation by default.
+To omit them, pass a column and `MissingValues.Omit` to `Mark.QqPlot` or `Mark.qqPlotColumn`. The table lists
+the skipped indices in `OmittedRows`. An empty sample has no points. A single observation pairs with the median.
+Preparation rejects infinite observations and nonfinite theoretical quantiles.
+
 ## Style a layer
 
 Use thin, translucent strokes for simulated curves and draw the observations last. Each call returns a new layer with

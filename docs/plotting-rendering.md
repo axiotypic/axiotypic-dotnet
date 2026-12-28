@@ -205,8 +205,11 @@ source mapping or calendar grid is supplied.
   describe a parameter. They cannot supply a confidence band for the fitted mean. Require explicit
   lower and upper series with their level and meaning for mean, prediction and credible intervals.
   For posterior curves retain draw weights and distinguish pointwise from simultaneous coverage.
-* **Functions.** Start with an explicit domain and sample count. For Q–Q plots use, for example,
-  `(i + 0.5) / n` for zero-based ranks and record this convention. Model tail probabilities with the
+* **Q–Q plots.** Sort the included observations in their original type. Give each tied observation a separate
+  rank in source order. Record the exact probability `(i + 0.5) / n` for zero-based rank i among n observations.
+  Use the distribution's quantile through the median. Above it, pass `(n - i - 0.5) / n` directly to
+  `UpperQuantile` to avoid losing precision by subtracting a rounded probability from one.
+* **Functions.** Start with an explicit domain and sample count. Model tail probabilities with the
   distribution's upper-tail methods. Split discontinuities. Later bound adaptive sampling by screen
   error, recursion depth and evaluation count. Keep functions out of persisted data.
 * **Time.** `Resampler` omits empty periods and an integer mean truncates. Choose a fractional result
