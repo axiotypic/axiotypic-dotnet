@@ -39,7 +39,7 @@ public sealed class CountRangeTests
         model.Observe("y", new Poisson(rate), counts);
         counts[1] = new CountRange(0);
         // The second row still rules out a zero rate.
-        Assert.Equal([double.NegativeInfinity, double.NaN], Evaluate(model, 0));
+        Assert.Equal([double.NegativeInfinity, double.NaN], Density.Evaluate(model, 0));
     }
 
     [Theory]
@@ -49,8 +49,8 @@ public sealed class CountRangeTests
     {
         var model = new Model();
         model.Observe("y", new Poisson(model.FreeParameter("rate")), [new CountRange(lower, 9)]);
-        Assert.Equal([density, slope], Evaluate(model, 0));
-        Assert.Equal([double.NegativeInfinity, double.NaN], Evaluate(model, -double.Epsilon));
+        Assert.Equal([density, slope], Density.Evaluate(model, 0));
+        Assert.Equal([double.NegativeInfinity, double.NaN], Density.Evaluate(model, -double.Epsilon));
     }
 
     [Fact]
@@ -59,10 +59,10 @@ public sealed class CountRangeTests
         var model = new Model();
         model.Observe("y", new Poisson(model.FreeParameter("rate")), [new CountRange(1, int.MaxValue)]);
         // At rate one, the omitted upper tail is smaller than the smallest double. Only zero matters.
-        var actual = Evaluate(model, 1);
+        var actual = Density.Evaluate(model, 1);
         Assert.Equal(Math.Log(1 - Math.Exp(-1)), actual[0], 1e-14);
         Assert.Equal(1 / (Math.E - 1), actual[1], 1e-14);
-        Assert.Equal([-double.MaxValue, -1], Evaluate(model, double.MaxValue));
+        Assert.Equal([-double.MaxValue, -1], Density.Evaluate(model, double.MaxValue));
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public sealed class CountRangeTests
 
         // Each probability is μ to first order. Although the log slope 1/μ overflows, the weight
         // is about μ, so each derivative is one. This subnormal mean has about four digits.
-        var actual = Evaluate(model, 1e-320);
+        var actual = Density.Evaluate(model, 1e-320);
         Assert.Equal(2e-320, actual[0], 1e-322);
         Assert.Equal(2, actual[1], 0.01);
     }
@@ -139,7 +139,7 @@ public sealed class CountRangeTests
         // For precision one the probability is q - q^(upper+1), with q = m/(1+m).
         var q = M / (1 + M);
         var tail = Math.Exp(-2147483648.0 * ((1 / M) - (0.5 / (M * M))));
-        var actual = Evaluate(model, M);
+        var actual = Density.Evaluate(model, M);
         Assert.Equal(Math.Log(q - tail), actual[0], 1e-12);
         Assert.Equal((q - (2147483648.0 * tail)) / ((q - tail) * (1 + M)), M * actual[1], 1e-12);
     }
@@ -251,8 +251,8 @@ public sealed class CountRangeTests
         var token = TestContext.Current.CancellationToken;
         var exact = Fit(null);
         var singletons = Fit(new CountRange(1, 1));
-        Assert.Equal(Evaluate(exact.Model, -800), Evaluate(singletons.Model, -800));
-        Assert.Equal(Evaluate(exact.Model, 1.25), Evaluate(singletons.Model, 1.25));
+        Assert.Equal(Density.Evaluate(exact.Model, -800), Density.Evaluate(singletons.Model, -800));
+        Assert.Equal(Density.Evaluate(exact.Model, 1.25), Density.Evaluate(singletons.Model, 1.25));
         Assert.Equal(0, ModelComparison.Compare(exact.Score, singletons.Score).ElpdDifference);
         var range = Fit(new CountRange(1, 9)).Score;
         Assert.Equal(0, ModelComparison.Compare(range, Fit(new CountRange(1, 9)).Score).ElpdDifference);
@@ -277,11 +277,5 @@ public sealed class CountRangeTests
             var fit = model.Sample(new NutsOptions(83) { Chains = 1, Warmup = 50, Draws = 32 }, cancellationToken: token);
             return (model, model.LogLikelihood(fit, "y", token).ByGroup([0, 0]).Loo(token));
         }
-    }
-
-    private static double[] Evaluate(Model model, double x)
-    {
-        var gradient = new double[1];
-        return [model.Compile().Evaluate([x], gradient), gradient[0]];
     }
 }

@@ -1,11 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Runtime.CompilerServices;
-
-// The comparison replays warm-up as well as the recorded driver. Keep both experimental entry points internal.
-[assembly: InternalsVisibleTo("Axiotypic.Bayesian.NutsComparison")]
-
 namespace Axiotypic.Bayesian.Sampling;
 
 // One pair per coordinate, with the sample count shared by the whole window.

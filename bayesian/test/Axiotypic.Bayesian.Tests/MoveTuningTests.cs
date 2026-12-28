@@ -415,6 +415,30 @@ public sealed class MoveTuningTests
         Assert.True(moved.UpdateDiagnostics.RefitRecommended);
     }
 
+    // The same model with a fixed step size, which nothing tunes. At 0.1 every draw moves. At 0.5 and 1 none does.
+    [Theory]
+    [InlineData(0.1, false)]
+    [InlineData(0.5, true)]
+    [InlineData(1, true)]
+    public void AFixedStepThatLeavesTheDrawsInPlaceKeepsTheFailedWeightCheck(double step, bool copies)
+    {
+        var group = Prior(3, 1000).BeginUpdate();
+        var effect = group.Parameter("e", new Normal(group.Retain("c"), 1));
+        group.AddLogLikelihood(-10_000 * Functions.Exp(effect));
+        var weighted = group.Update(cancellationToken: Token);
+        Assert.True(weighted.UpdateDiagnostics.RefitRecommended);
+        var moved = group.ResampleAndMove(weighted, 10, step, cancellationToken: Token);
+        double[] before = weighted["e"].Draws(), after = moved["e"].Draws();
+        Assert.Equal(copies ? 1000 : 0, after.Where((value, i) => value == before[moved.Ancestors[i]]).Count());
+        foreach (var draws in new[] { moved, SavedPosteriorFiles.Reload(moved) })
+        {
+            var next = draws.Reweight(_ => 0, cancellationToken: Token);
+            Assert.True(next.UpdateDiagnostics.WeightCheck.Passed);
+            Assert.Equal(copies, next.UpdateDiagnostics.EarlierWeightFailure);
+            Assert.Equal(copies, next.UpdateDiagnostics.RefitRecommended);
+        }
+    }
+
     [Fact]
     public void NoValidStartThrowsAndLeavesTheWeightedDraws()
     {

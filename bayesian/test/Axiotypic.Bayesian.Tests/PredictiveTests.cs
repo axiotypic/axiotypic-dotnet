@@ -73,6 +73,16 @@ public sealed class PredictiveTests
     }
 
     [Fact]
+    public void AnOutcomeTooLargeForAnArrayNamesItself()
+    {
+        var model = new Model();
+        model.Outcome("wide", new Normal(model.Parameter("mu", new Normal(0, 1)), 1), 1_000_000);
+        var draws = model.SamplePrior(3000, 1, TestContext.Current.CancellationToken);
+        var error = Assert.Throws<OverflowException>(() => model.Simulate(draws, 2, TestContext.Current.CancellationToken));
+        Assert.Contains("'wide' has 1000000 values and 3000 draws", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ScalarGaussianBroadcastsWithSharedUncertaintyAndIndependentNoise()
     {
         var token = TestContext.Current.CancellationToken;

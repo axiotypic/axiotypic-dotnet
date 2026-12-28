@@ -48,7 +48,7 @@ public sealed class ModelEvidence
             return priorProbability;
         }
 
-        var logOdds = Math.Log(priorProbability) - CompiledModel.LogOnePlus(-priorProbability);
+        var logOdds = Math.Log(priorProbability) - VectorFunctions.LogOnePlus(-priorProbability);
         return VariableDraws.Logistic(LogEvidence - other.LogEvidence + logOdds);
     }
 

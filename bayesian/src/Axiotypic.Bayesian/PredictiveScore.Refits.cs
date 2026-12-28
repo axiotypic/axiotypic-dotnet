@@ -55,7 +55,7 @@ public sealed partial class PredictiveScore
     /// <param name="checks">Sampling limits, or null for the default limits.</param>
     /// <param name="progress">Optional synchronous, serialized reports from worker threads. The callback must not throw.</param>
     /// <param name="cancellationToken">Stops scheduling and interrupts fitting and scoring. Returns the partial report.</param>
-    /// <exception cref="ArgumentException">A worker or chain count is invalid, or a seed repeats the original fit.</exception>
+    /// <exception cref="ArgumentException">The worker count or a fit setting is invalid, or a seed repeats the original fit.</exception>
     /// <exception cref="InvalidOperationException">The score lacks scalar LOO rows or training data.</exception>
     /// <exception cref="OverflowException">The seed schedule or aggregate score overflows.</exception>
     public RefitReport RefitFlagged(NutsOptions options, Func<RefitSplit, RefitModel> rebuild, int workers = 1,
@@ -73,7 +73,7 @@ public sealed partial class PredictiveScore
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(rebuild);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
+        options.Check(nameof(options));
         var attempts = new RefitAttempt[indices.Length];
         var jobs = new RefitJob[indices.Length];
         for (var slot = 0; slot < attempts.Length; slot++)

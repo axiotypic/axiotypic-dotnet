@@ -61,7 +61,7 @@ last restart, 56 of 80 chains settled with Adam and 18 with dual averaging. Both
 With 500 transitions, 80 and 79 chains settled respectively, but Adam settled earlier only on the two normal
 models. It passed 13 fits against 15 for dual averaging. The trial missed the decision rule.
 
-All [80 fits](Adam/results.jsonl) completed. The rows include the 22 fits that failed at least one accuracy
+All [80 fits](FinalStep/results.jsonl) completed. The rows include the 22 fits that failed at least one accuracy
 check. The settled count is out of 16 chains. Update is the median after the last restart, with 11 or 51
 assigned to a miss. SD measures variation in log step across seeds. Warm and retained are mean acceptance
 probabilities. Pass seeds show the last digit of each passing seed. Calls are gradient evaluations, with
@@ -108,5 +108,5 @@ To reproduce the table, run the following command. Pass a different results file
 summarize a new run.
 
 ```shell
-dotnet run --file bayesian/benchmarks/NutsComparison/Adam/Summarize.cs -c Release --
+dotnet run --file bayesian/benchmarks/NutsComparison/FinalStep/Summarize.cs -c Release --
 ```

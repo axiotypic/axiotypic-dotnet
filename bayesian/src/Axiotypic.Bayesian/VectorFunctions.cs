@@ -10,7 +10,8 @@ namespace Axiotypic.Bayesian;
 /// The vector approximations of the exponential and the logarithm are within a few units in the last place of
 /// <see cref="Math"/>.
 /// The result for an element does not depend on the address of the data or on the values beside it, because
-/// <see cref="ExponentialKernels"/> takes the exponentials.
+/// <see cref="ExponentialKernels"/> takes the exponentials. An element that is alone in its span can round differently from
+/// one in a longer span.
 /// </remarks>
 internal static class VectorFunctions
 {
@@ -53,6 +54,15 @@ internal static class VectorFunctions
             PinnedPrimitives.Min(logits, 0.0, output);
             PinnedPrimitives.Subtract(output, sum, output);
         }
+    }
+
+    /// <summary>
+    /// Returns log(1 + x). Unlike double.LogP1, it corrects the rounding error in 1 + x, including when the sum rounds to 1.
+    /// </summary>
+    public static double LogOnePlus(double x)
+    {
+        var sum = 1 + x;
+        return Math.Log(sum) - (((sum - 1) - x) / sum);
     }
 
     /// <summary>Writes log(1 + x). The destination may be the input.</summary>
@@ -125,7 +135,7 @@ internal static class VectorFunctions
         }
     }
 
-    // log(1 + x), correcting the rounding error in 1 + x as CompiledModel.LogOnePlus does. The
+    // log(1 + x), correcting the rounding error in 1 + x as the scalar method does. The
     // destination may be the input or the sum, which is scratch like the correction.
     private static void LogOnePlus(ReadOnlySpan<double> x, Span<double> destination, Span<double> sum, Span<double> correction)
     {

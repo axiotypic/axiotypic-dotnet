@@ -144,7 +144,9 @@ public sealed class GaussianProcessTests
         var selected = curve.At([0.5, 2, 2, 0]);
         model.Observe("y", new Normal(selected, 0.6), [0.5, 1, 1.5, 0]);
         model.Deterministic("selected", selected);
-        Assert.Throws<ArgumentException>(() => curve.At([1]));
+        Assert.Throws<ArgumentException>("inputs", () => curve.At([1]));
+        Assert.Throws<ArgumentException>("inputs", () => curve.At([]));
+        Assert.Throws<ArgumentException>("inputs", () => curve.At<int>([]));
         var graph = model.Compile();
         Assert.Equal(5, graph.CoordinateCount);
         GraphTests.CheckGradient(graph, [-0.1, 0.2, -1.2, 0.7, 0.45], 2e-7);

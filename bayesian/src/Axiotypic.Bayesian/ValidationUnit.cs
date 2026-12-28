@@ -60,7 +60,7 @@ public sealed class ValidationUnit
             throw new ArgumentException("Supply one expected response per visit in the unit's row order.", nameof(means));
         }
 
-        if (!VectorKernels.AllFinite(means))
+        if (!Numerics.VectorKernels.AllFinite(means))
         {
             throw new ArgumentOutOfRangeException(nameof(means));
         }

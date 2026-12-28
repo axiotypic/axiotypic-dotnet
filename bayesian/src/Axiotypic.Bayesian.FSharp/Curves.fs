@@ -10,7 +10,7 @@ open Axiotypic.Numerics.GaussianProcesses
 [<AutoOpen>]
 module CurveProgram =
     let gaussianProcessWith name (inputs: float array) lengthScale variance kernel jitter =
-        let points = Array.copy inputs
+        let points = Arguments.copy "inputs" inputs
         Step.ofFunc (
             Func<ModelScope, _>(fun context ->
                 context.GaussianProcess(name, ReadOnlySpan<float>(points), lengthScale, variance, kernel, jitter))
@@ -30,8 +30,8 @@ module CurveProgram =
         kernel
         jitter
         =
-        let points = Array.copy inputs
-        let values = Array.copy observed
+        let points = Arguments.copy "inputs" inputs
+        let values = Arguments.copy "observed" observed
         Step.ofFunc (
             Func<ModelScope, unit>(fun context ->
                 context.ObserveGaussianProcess(
@@ -60,7 +60,7 @@ module CurveProgram =
             0.
 
     let approximateGaussianProcess name (inputs: float array) (basis: HilbertSpaceBasis) lengthScale variance =
-        let points = Array.copy inputs
+        let points = Arguments.copy "inputs" inputs
         Step.ofFunc (
             Func<ModelScope, _>(fun context ->
                 context.ApproximateGaussianProcess(name, ReadOnlySpan<float>(points), basis, lengthScale, variance))

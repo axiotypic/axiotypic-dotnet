@@ -31,7 +31,7 @@ public static class SimulationExample
                 var full = args.Length == 1;
                 var results = Experiments.Run(Experiments.Plan(full), rate, tutoring, cancellation.Token);
                 Console.Write(Report.Format(results, full));
-                return 0;
+                return Report.ExitCode(results);
             }
 
             if (args is ["--replay" or "--retry", "short" or "full", var value]

@@ -1,9 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using Axiotypic.Numerics.Distributions;
-using Axiotypic.Numerics.RandomNumbers;
-
 namespace Axiotypic.Bayesian;
 
 /// <summary>Checks each continuous distribution for data, simulated outcomes, updates and leave-one-out scores.</summary>
@@ -52,10 +49,7 @@ public sealed class ObservedDistributionTests
         Assert.True(double.IsFinite(score.Elpd));
 
         // The name of the distribution and the terms survive a file.
-        using var file = new MemoryStream();
-        fit.WithLogLikelihoods(log).Save(file);
-        file.Position = 0;
-        var saved = ParameterDraws.Load<Posterior>(file).LogLikelihood("y");
+        var saved = SavedPosteriorFiles.Reload(fit.WithLogLikelihoods(log)).LogLikelihood("y");
         Assert.Equal(name, saved.Distribution);
         Assert.Equal(score.Elpd, saved.Loo(token).Elpd);
     }
@@ -80,7 +74,7 @@ public sealed class ObservedDistributionTests
             {
                 foreach (var (row, value) in inputs.Index())
                 {
-                    var expected = Draw(name, value, rng);
+                    var expected = PriorDistributionTests.Next(name, value, Second, rng);
                     var actual = simulated[outcome].ChainValues(0)[draw, row];
                     Assert.Equal(expected, actual, 1e-12 * Math.Max(1, Math.Abs(expected)));
                     var mean = Moments(name, value).Mean;
@@ -128,8 +122,8 @@ public sealed class ObservedDistributionTests
             Assert.Equal(weights[i] / total, actual[i] / actual.Sum(), 12);
             Assert.Equal(Moments(name, inputs[i]).Mean, means[i], 12);
             // Observations come before outcomes in the stream.
-            _ = s_observed.Sum(_ => Draw(name, inputs[i], rng));
-            Assert.Equal(Draw(name, inputs[i], rng), simulated[i], 12);
+            _ = s_observed.Sum(_ => PriorDistributionTests.Next(name, inputs[i], Second, rng));
+            Assert.Equal(PriorDistributionTests.Next(name, inputs[i], Second, rng), simulated[i], 12);
         }
     }
 
@@ -517,21 +511,67 @@ public sealed class ObservedDistributionTests
             raw[4] - (4 * mean * raw[3]) + (6 * mean * mean * raw[2]) - (3 * Math.Pow(mean, 4)));
     }
 
-    // One value from the published methods, without the code under test.
-    private static double Draw(string name, double input, IRandomSource rng)
+    // A constant shape needs no derivative, so its density skips one. The other derivatives must not change.
+    [Theory]
+    [InlineData("StudentT", false)]
+    [InlineData("StudentT", true)]
+    [InlineData("HalfStudentT", true)]
+    [InlineData("Gamma", false)]
+    [InlineData("Gamma", true)]
+    public void AConstantShapeGivesTheDerivativesOfAParameterWithItsValue(string name, bool prior)
     {
-        if (name == "Beta")
+        foreach (var shape in new[] { 1, 2.5, 40 })
         {
-            var first = PositiveAndUnitPriorTests.NextLogGamma(rng, input);
-            return 1 / (1 + Math.Exp(PositiveAndUnitPriorTests.NextLogGamma(rng, Second) - first));
-        }
+            foreach (var x in new[] { -3, 0.2, 2.6 })
+            {
+                double[] point = prior ? [0.3, -0.4, x] : [0.3, -0.4];
+                var constant = new double[point.Length];
+                var parameter = new double[point.Length + 1];
+                Declare(null).Evaluate(point, constant);
+                Declare(shape).Evaluate([shape, .. point], parameter);
+                Assert.Equal(constant, parameter[1..]);
+                Assert.True(double.IsFinite(parameter[0]));
 
-        var z = NormalDistribution.Standard.Sample(rng);
-        return name switch
-        {
-            "Normal" => 0.3 + (input * z),
-            "HalfNormal" => Math.Abs(input * z),
-            _ => Math.Exp(0.3 + (input * z)),
-        };
+                CompiledModel Declare(double? free)
+                {
+                    var model = new Model();
+                    DistributionInput input = free is null ? shape : model.Parameter("shape", new Normal(0, 1));
+                    var location = model.Parameter("location", new Normal(0, 1));
+                    var scale = model.Parameter("scale", new HalfNormal(1));
+                    RealDistribution distribution = name switch
+                    {
+                        "StudentT" => new StudentT(input, location, scale),
+                        "HalfStudentT" => new HalfStudentT(input, scale),
+                        _ => new Gamma(input, scale),
+                    };
+                    if (prior)
+                    {
+                        model.Parameter("x", distribution);
+                    }
+                    else
+                    {
+                        model.Observe("y", distribution, [0.001, 0.4, 2, 90]);
+                    }
+
+                    return model.Compile();
+                }
+            }
+        }
+    }
+
+    // A density can calculate a term once for all rows that share it. An invalid row must not take its place.
+    [Theory]
+    [InlineData("StudentT", -1.5386881313, -1.8255379881)]
+    [InlineData("Gamma", -1.2846828705, -0.5518149192)]
+    public void AnInvalidFirstRowLeavesTheOtherRowsUnchanged(string name, double second, double third)
+    {
+        // The expected values are ln(3/8) - 2.5 ln(1 + 1/(4 s²)) - ln(s) and 2.5 ln(b) - ln Γ(2.5) - b, for 1 and 2.
+        var model = new Model();
+        var row = model.Parameter("shift", new Normal(0, 1e-12)) + Expr.Constant([-1.0, 1, 2]);
+        RealDistribution distribution = name == "Gamma" ? new Gamma(2.5, row) : new StudentT(4, 0, row);
+        model.Deterministic("valid", Functions.Gather(distribution.LogDensities([1, 1, 1]), [1, 2]));
+        var valid = model.SamplePrior(1, 3, TestContext.Current.CancellationToken).GetDraw(0, 0);
+        Assert.Equal(second, valid["valid", 0], 1e-9);
+        Assert.Equal(third, valid["valid", 1], 1e-9);
     }
 }

@@ -17,7 +17,7 @@ placing those 100 trials. Both use the same fitted draws and the same counts.
 | Where the 100 trials go | Probability per trial | Expected successes out of 200 | Central 90% interval for expected successes |
 | --- | --- | ---: | ---: |
 | Spread over many new groups | `planRate` | `planCount` ≈ 78 | 57 to 97 |
-| Together in one new group | `oneGroupRate` | `oneGroupCount` ≈ 78 | 44 to 106 |
+| Together in one new group | `oneGroupRate` | `oneGroupCount` ≈ 78 | 43 to 107 |
 
 For the first row, integrate over possible new groups within each draw. For the second, all 100 trials share one
 fresh group effect. The means are close, but uncertainty about that one group widens the interval. Both intervals

@@ -15,7 +15,7 @@ public sealed partial class Model
     /// to integrate a fresh effect across visits. Builders and scorers can run concurrently across folds.
     /// Cancellation returns completed work and identifies interrupted and unstarted folds.
     /// </remarks>
-    /// <exception cref="ArgumentException">The response, partition or sampler schedule is invalid.</exception>
+    /// <exception cref="ArgumentException">The response, partition, worker count or a fit setting is invalid.</exception>
     /// <exception cref="InvalidOperationException">The response is unsupported or automatic deletion would be unsafe.</exception>
     /// <exception cref="OverflowException">The seed range or total score overflows.</exception>
     public CrossValidationReport CrossValidate(string name, ReadOnlySpan<int> folds, NutsOptions options,
@@ -23,7 +23,7 @@ public sealed partial class Model
         SamplingCheckOptions? checks = null, Action<RefitProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.Chains);
+        options.Check(nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(workers);
         var target = ValidationTarget(name);
 

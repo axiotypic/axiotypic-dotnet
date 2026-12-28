@@ -62,7 +62,7 @@ public sealed class InfluenceTests
         // The first two outcomes are both 1. Their identities still matter.
         var swapped = new ObservationTarget("y", ["b", "a", "c", "d"], "measurement", "common mean");
         Assert.Throws<ArgumentException>(() => Run(new InfluenceTarget(swapped, "mu", "measurement"), ["a"]));
-        Assert.Throws<ArgumentException>(() => new InfluenceTarget(Observations, "mu", "measurement",
+        Assert.Throws<ArgumentException>("requiredPopulations", () => new InfluenceTarget(Observations, "mu", "measurement",
             new PredictionGroups(["b", "a", "c", "d"], ["A", "B", "B", "A"])));
         Assert.Throws<ArgumentException>(() => Run(Mean, ["a", "missing"]));
         Assert.Throws<ArgumentException>(() => Run(Mean, ["a", "a"]));

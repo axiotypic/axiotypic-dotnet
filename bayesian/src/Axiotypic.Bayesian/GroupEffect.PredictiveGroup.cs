@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Modeling;
+using Axiotypic.Numerics;
 
 namespace Axiotypic.Bayesian;
 
@@ -9,6 +10,10 @@ public sealed partial class GroupEffect
 {
     /// <summary>Maps a snapshot of future keys and opts into simulation for unseen groups.</summary>
     /// <remarks>Only for OutcomeWithNewGroups. Use ForRows for strict fitted-key prediction.</remarks>
+    /// <exception cref="ArgumentException">
+    /// The design has another schema than the fitted local design, or the keys have another type, do not give one group per
+    /// row, or include a missing key.
+    /// </exception>
     public PredictiveGroup ForPrediction<T>(DesignMatrix design, ReadOnlySpan<T> keys)
         where T : notnull, IEquatable<T>
     {
@@ -16,6 +21,20 @@ public sealed partial class GroupEffect
         if (Block.Groups is not GroupIndex<T> fitted)
         {
             throw new ArgumentException("Use the training group key type.", nameof(keys));
+        }
+
+        CheckSchema(design);
+        if (keys.IsEmpty || keys.Length != design.RowCount)
+        {
+            throw new ArgumentException($"Supply one key for each of the {design.RowCount} prediction rows.", nameof(keys));
+        }
+
+        for (var i = 0; i < keys.Length; i++)
+        {
+            if (CategorySet.IsMissing(keys[i]))
+            {
+                throw new ArgumentException($"The key for row {i} is missing.", nameof(keys));
+            }
         }
 
         return new PredictiveGroup<T>(this, design, fitted.MapIncludingNew(keys));

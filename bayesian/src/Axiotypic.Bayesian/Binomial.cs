@@ -238,7 +238,7 @@ internal static class BinomialKernels
     {
         // The correction in LogOnePlus divides by 1 − p.
         1 => (0, double.NegativeInfinity),
-        >= 0 and < 1 => (Math.Log(p), CompiledModel.LogOnePlus(-p)),
+        >= 0 and < 1 => (Math.Log(p), VectorFunctions.LogOnePlus(-p)),
         _ => (double.NaN, double.NaN),
     };
 
@@ -255,7 +255,7 @@ internal static class BinomialKernels
 
     // When p is small, keep p in ln(1 - p). When p is near one, form 1 - p before rounding p.
     internal static double LogOneMinusExp(double x) => x < -Math.Log(2)
-        ? CompiledModel.LogOnePlus(-Math.Exp(x)) : Math.Log(-ExpMinusOne(x));
+        ? VectorFunctions.LogOnePlus(-Math.Exp(x)) : Math.Log(-ExpMinusOne(x));
 
     // Neither double.ExpM1 nor a plain subtraction keeps the digits of a small x. Here the error of the rounded exponential
     // is in both the difference and its logarithm, and it cancels.

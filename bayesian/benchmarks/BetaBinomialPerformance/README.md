@@ -43,7 +43,7 @@ Run from the repository root with the SDK in `global.json`. For the baseline, co
 in a checkout of `2fbad585`.
 
 ```shell
-dotnet run --file bayesian/test/BetaBinomialPerformance/Measure.cs -c Release --
+dotnet run --file bayesian/benchmarks/BetaBinomialPerformance/Measure.cs -c Release --
 ```
 
 The machine ran Windows x64 on an Intel Core i9-14900K with .NET SDK 11.0.101. Each Release JIT process used logical
