@@ -8,6 +8,7 @@ For time buckets such as monthly means, see the [time-series resampler](src/Axio
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 double[] sample = [3, 1, -5, 3, 12, 2, 9, 17, 39];
@@ -90,6 +91,7 @@ Deleting one observation can give a misleadingly small change for statistics suc
 
 ```csharp
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 double[] x = [4, 9, 1, 5];

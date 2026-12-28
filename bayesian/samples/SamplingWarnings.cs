@@ -14,7 +14,7 @@ using System.Numerics.Tensors;
 using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Warnings;
 using Axiotypic.Bayesian.WarningStudy;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 const int Chains = 4;
 const int Draws = 1000;

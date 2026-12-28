@@ -4,7 +4,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
-using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian.WarningStudy;
 

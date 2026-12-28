@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 
 namespace Axiotypic.Numerics;

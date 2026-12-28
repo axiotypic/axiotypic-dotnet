@@ -2,7 +2,7 @@
 title: Singular value decomposition
 description: Find the rank and pseudoinverse of a matrix, or the shortest solution of a least-squares problem.
 apis:
-  - Axiotypic.Numerics.SvdFactorization
+  - Axiotypic.Numerics.LinearAlgebra.SvdFactorization
 ---
 
 ## Definition

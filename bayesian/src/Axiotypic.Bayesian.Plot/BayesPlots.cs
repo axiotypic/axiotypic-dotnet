@@ -4,6 +4,7 @@
 using System.Globalization;
 using Axiotypic.Drawing;
 using Axiotypic.Numerics;
+using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Numerics.Statistics;
 using Axiotypic.Plot;
 

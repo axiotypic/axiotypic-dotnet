@@ -3,6 +3,7 @@
 
 using System.Numerics.Tensors;
 using Axiotypic.Numerics.Distributions;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics.Regression;
 

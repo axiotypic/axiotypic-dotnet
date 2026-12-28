@@ -67,6 +67,8 @@ static Axiotypic.Forecasting.BacktestPrediction.operator !=(Axiotypic.Forecastin
 static Axiotypic.Forecasting.BacktestPrediction.operator ==(Axiotypic.Forecasting.BacktestPrediction left, Axiotypic.Forecasting.BacktestPrediction right) -> bool
 static Axiotypic.Forecasting.Forecasters.LastSeason(int season) -> Axiotypic.Forecasting.Forecaster!
 static Axiotypic.Forecasting.Forecasters.LastValue() -> Axiotypic.Forecasting.Forecaster!
+static Axiotypic.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance) -> Axiotypic.Forecasting.Forecaster!
+static Axiotypic.Forecasting.Forecasters.LocalLevel(double levelVariance, double measurementVariance, double initialLevel, double initialVariance) -> Axiotypic.Forecasting.Forecaster!
 static Axiotypic.Forecasting.ForecastValue.FromPoint(double point) -> Axiotypic.Forecasting.ForecastValue!
 static Axiotypic.Forecasting.ForecastValue.FromStudentT(double point, double standardError, double degreesOfFreedom) -> Axiotypic.Forecasting.ForecastValue!
 ~override Axiotypic.Forecasting.BacktestPrediction.Equals(object obj) -> bool

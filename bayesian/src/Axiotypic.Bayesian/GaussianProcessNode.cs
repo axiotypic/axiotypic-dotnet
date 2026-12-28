@@ -3,9 +3,9 @@
 
 using System.Numerics;
 using System.Numerics.Tensors;
-using Axiotypic.Numerics;
 using Axiotypic.Numerics.Distributions;
 using Axiotypic.Numerics.GaussianProcesses;
+using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Bayesian;
 

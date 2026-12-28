@@ -1,1 +1,5 @@
 #nullable enable
+*REMOVED*static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.FromStore(string! value) -> Axiotypic.Values.Text.LikePattern
+*REMOVED*static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.ToStore(Axiotypic.Values.Text.LikePattern value) -> string!
+static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.FromStore(string! value) -> Axiotypic.Values.LikePattern
+static Axiotypic.Values.EntityFrameworkCore.LikePatternToStringConverter.ToStore(Axiotypic.Values.LikePattern value) -> string!

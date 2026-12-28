@@ -9,7 +9,7 @@ namespace Axiotypic.Causal.Plot;
 /// <summary>A directed arrow between two node boundaries.</summary>
 public sealed class DiagramArrow
 {
-    internal DiagramArrow(Variable from, Variable to, ImmutableArray<PointD> points, bool isHighlighted)
+    internal DiagramArrow(DagVariable from, DagVariable to, ImmutableArray<PointD> points, bool isHighlighted)
     {
         From = from;
         To = to;
@@ -18,10 +18,10 @@ public sealed class DiagramArrow
     }
 
     /// <summary>Gets the cause.</summary>
-    public Variable From { get; }
+    public DagVariable From { get; }
 
     /// <summary>Gets the effect.</summary>
-    public Variable To { get; }
+    public DagVariable To { get; }
 
     /// <summary>Gets the route from the cause's outline to the arrow tip on the effect's outline.</summary>
     public ImmutableArray<PointD> Points { get; }

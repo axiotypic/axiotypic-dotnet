@@ -1,0 +1,70 @@
+#!/usr/bin/env -S dotnet fsi
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+#load "../../../eng/samples/Sample.fs"
+#load "../Gallery/BuildPlot.fs"
+
+#I "../bin"
+#r "System.Numerics.Tensors.dll"
+#r "Axiotypic.Collections.dll"
+#r "Axiotypic.Numerics.dll"
+#r "Axiotypic.Modeling.dll"
+#r "Axiotypic.Bayesian.dll"
+#r "Axiotypic.Drawing.dll"
+#r "Axiotypic.Typography.dll"
+#r "Axiotypic.Typography.Fonts.DejaVuSans.dll"
+#r "Axiotypic.Plot.dll"
+#r "Axiotypic.Bayesian.Plot.dll"
+
+open System
+open System.Globalization
+open System.IO
+open Axiotypic.Bayesian
+open Axiotypic.Bayesian.Plot
+open Axiotypic.Drawing
+open Axiotypic.Numerics.RandomNumbers
+open Axiotypic.Typography
+open Axiotypic.Typography.Fonts
+
+// The tests stage the fixed two-chain record beside the program.
+let readFit () =
+    let staged = Path.Combine(__SOURCE_DIRECTORY__, "shifted.json")
+    let path =
+        if File.Exists staged then
+            staged
+        else
+            Path.Combine(__SOURCE_DIRECTORY__, "../../test/Axiotypic.Bayesian.Tests/ReferenceValues/netmc/shifted.json")
+    use input = File.OpenRead path
+    ImportedPosterior.FromNetMC(input, PhiloxStreams.Scheme)
+
+let fit = readFit ()
+let batch = fit.BeginUpdate()
+let mean = 2. * batch.Fitted "level" + 1.
+batch.Outcome("next", Normal(mean, Expr.FromDouble 1.), 1)
+let next = (batch.PredictExpectedResponse fit).Quantities |> Seq.exactlyOne
+let trace = fit.Trace next
+
+// The table and the check are available without the plotting project.
+printfn $"Chain | Retained draw | Expected response ({trace.Quantity.Name}) | Diverged | Energy | Termination"
+for row in trace.Rows do
+    let energy = if row.Energy.HasValue then row.Energy.Value.ToString(CultureInfo.InvariantCulture) else "unavailable"
+    let termination = if row.Termination.HasValue then string row.Termination.Value else "unavailable"
+    let diverged = if row.Diverged then "yes" else "no"
+    let value = row.Value.ToString(CultureInfo.InvariantCulture)
+    printfn $"{row.Chain} | {row.Draw} | {value} | {diverged} | {energy} | {termination}"
+
+for finding in trace.Check.Findings do
+    printfn "Finding | %O" finding
+
+for missing in trace.Check.Unavailable do
+    printfn "Unavailable | %O" missing
+
+let save directory =
+    let folder = Directory.CreateDirectory(directory)
+    use output = File.Create(Path.Combine(folder.FullName, "ChainPredictions.svg"))
+    let style = TextStyle(DejaVuSans.Regular, 14.)
+    let layout = BayesPlots.Trace(trace).Layout(SizeD(800., 560.), style, CultureInfo.InvariantCulture)
+    layout.WriteSvg(output)
+
+save (defaultArg (Array.tryItem 1 fsi.CommandLineArgs) "artifacts/plots")

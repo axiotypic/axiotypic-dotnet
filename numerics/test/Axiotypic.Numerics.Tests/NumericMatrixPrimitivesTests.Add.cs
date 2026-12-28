@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Numerics.LinearAlgebra;
 using CommunityToolkit.HighPerformance;
 
 namespace Axiotypic.Numerics;

@@ -3,7 +3,7 @@
 Forecast the next months of a series, with a range for each month and for the year. Then test how well the method would
 have worked in the past.
 
-This library is in development and has no package yet. It holds two simple forecasts and the test. The
+This library is in development and has no package yet. It offers two baselines, a changing level and backtests. The
 [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md) describes what comes next.
 
 | Method | What it says about next June |
@@ -11,7 +11,7 @@ This library is in development and has no package yet. It holds two simple forec
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
 
-Every test reports both methods so you can compare them with your own.
+Every backtest reports both baselines so you can compare them with your chosen method.
 
 ## Forecast a year
 
@@ -53,6 +53,30 @@ let hasRange, struct (low, high) = total.TryGetInterval(0.90)
 is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper` in C#, or `low` and `high` in F#.
 `GetInterval` gives the same ends, or NaN for both if there is no range. Both calls require a level greater than 0 and
 less than 1.
+
+## Track a changing level
+
+Use `LocalLevel` when the underlying level can change and each observation has measurement error. Supply the
+variance of a change per period and the variance of a measurement error. Both are fixed. The method assumes
+independent normal changes and errors and accounts for the changes shared by the periods in a total.
+
+```csharp
+var readings = Series.Create([10.0, 12, 11, 13]);
+var level = Forecasters.LocalLevel(levelVariance: 0.5, measurementVariance: 1, initialLevel: 10, initialVariance: 1);
+var next = level.Fit(readings).Forecast(3);
+var threeMonths = next.Total.Point; // 36
+```
+
+```fsharp
+let readings = Axiotypic.Numerics.Series.Create([| 10.0; 12.0; 11.0; 13.0 |])
+let level = Forecasters.LocalLevel(levelVariance = 0.5, measurementVariance = 1.0, initialLevel = 10.0, initialVariance = 1.0)
+let next = level.Fit(readings).Forecast(3)
+let threeMonths = next.Total.Point
+```
+
+The starting level and variance describe the first row before its reading. Omit both to start with an unknown level.
+The first known reading then sets the estimate. Keep a row for every month, including missing ones. A gap after a
+reading increases the variance by the number of missed changes times the variance of one change.
 
 ## What a range means
 

@@ -55,7 +55,10 @@ nested <- nlme::lme(value ~ 1, random = ~ 1 | year/half, data = as.data.frame(ca
 gauge <- measurements("handbook/datasets/MPC61.DAT",
                       "2ab7c750254435982b166a7005c767d1c509ae7e220221302e3b82f5c0d40bb9", 50)
 probes <- with(gauge$rows, list(run = V1 - 1, wafer = V2, probe = V3, value = round(V8 - 100, 4)))
-crossed <- lme4::lmer(value ~ run + (1 | wafer) + (1 | probe), data = as.data.frame(probes))
+# After the search, lme4 can estimate second derivatives, only to warn if they look wrong. Here the likelihood is so
+# flat that the estimate for wafers is mostly rounding error. The analysis of variance below checks the fit instead.
+crossed <- lme4::lmer(value ~ run + (1 | wafer) + (1 | probe), data = as.data.frame(probes),
+                      control = lme4::lmerControl(calc.derivs = FALSE))
 
 # Each wafer meets each probe six times per run. Balance gives a check on the optimizer: remove the three main
 # effects, then subtract the residual mean square from each group mean square and divide by 60 rows per group.

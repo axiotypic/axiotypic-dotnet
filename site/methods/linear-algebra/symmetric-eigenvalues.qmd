@@ -2,7 +2,7 @@
 title: Symmetric eigenvalues
 description: Find the eigenvalues and eigenvectors of a symmetric matrix, such as a covariance matrix.
 apis:
-  - Axiotypic.Numerics.SymmetricEigenDecomposition
+  - Axiotypic.Numerics.LinearAlgebra.SymmetricEigenDecomposition
 ---
 
 ## Definition

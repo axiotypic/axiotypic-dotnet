@@ -4,6 +4,7 @@
 using System.Numerics;
 using System.Numerics.Tensors;
 using System.Text.Json;
+using Axiotypic.Numerics.LinearAlgebra;
 
 namespace Axiotypic.Numerics;
 

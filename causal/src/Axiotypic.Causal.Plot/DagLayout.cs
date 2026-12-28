@@ -9,27 +9,27 @@ namespace Axiotypic.Causal.Plot;
 /// <summary>Immutable placement constraints for a graph. Coordinates are node centers in page units, with y down.</summary>
 public sealed class DagLayout
 {
-    private DagLayout(Dag graph, ImmutableDictionary<Variable, PointD> pins)
+    private DagLayout(Dag graph, ImmutableDictionary<DagVariable, PointD> pins)
     {
         Graph = graph;
         Pins = pins;
     }
 
     internal Dag Graph { get; }
-    internal ImmutableDictionary<Variable, PointD> Pins { get; }
+    internal ImmutableDictionary<DagVariable, PointD> Pins { get; }
 
     /// <summary>Starts a layout with causes above effects and unpinned variables in declaration order within a layer.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="graph"/> is null.</exception>
     public static DagLayout Layered(Dag graph)
     {
         ArgumentNullException.ThrowIfNull(graph);
-        return new(graph, ImmutableDictionary<Variable, PointD>.Empty);
+        return new(graph, ImmutableDictionary<DagVariable, PointD>.Empty);
     }
 
     /// <summary>Returns a layout that fixes or replaces the center of one variable.</summary>
     /// <exception cref="ArgumentException">The variable does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not finite.</exception>
-    public DagLayout Pin(Variable variable, double x, double y)
+    public DagLayout Pin(DagVariable variable, double x, double y)
     {
         Graph.Parents(variable);
         return new(Graph, Pins.SetItem(variable, new PointD(x, y)));

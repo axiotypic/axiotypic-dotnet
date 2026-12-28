@@ -2,7 +2,7 @@
 title: QR factorization
 description: Solve a linear least-squares problem, or find an orthonormal basis for the columns of a matrix.
 apis:
-  - Axiotypic.Numerics.QrFactorization
+  - Axiotypic.Numerics.LinearAlgebra.QrFactorization
 ---
 
 ## Definition
