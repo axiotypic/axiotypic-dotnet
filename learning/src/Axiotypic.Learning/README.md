@@ -65,10 +65,10 @@ standalone transform.
 | `Regressors.Ridge(penalty)` | Minimize the sum of squared residuals plus a positive penalty times the sum of squared slopes using augmented QR. Set `penalizeIntercept` to include the intercept. |
 | `Regressors.SparseRidge(penalty)` | Minimize the same loss for a [sparse matrix](#fit-features-that-are-mostly-zero), with no penalty on the intercept. `SparsePipeline` can [scale its columns](#scale-sparse-columns). |
 
-Constant training columns get zero slopes when the intercept has no penalty. If every feature is constant, the model
-then predicts the mean of the targets. With a penalty on the intercept, ridge fits the intercept and the constant
-columns as one effect and then divides it between them. Columns that are exact multiples of each other also share an
-effect. If two columns are `x` and `2x`, the second slope is twice the first.
+In ridge regression, constant columns get zero slopes when the intercept has no penalty. If every feature is constant,
+the model then predicts the mean of the targets. With a penalty on the intercept, ridge fits the intercept and the
+constant columns as one effect and then divides it between them. Columns that are exact multiples of each other also
+share an effect. If two columns are `x` and `2x`, the second slope is twice the first.
 
 Ridge first estimates the slopes with QR. If large terms nearly cancel in the intercept or in a training prediction, it
 solves again for the affected slopes from exact sums.
@@ -196,8 +196,8 @@ smallest normal double, about 2 × 10⁻³⁰⁸.
 
 ## Turn documents into word counts
 
-`Transforms.CountWords()` learns a list of words from training documents. The result has one row for each document and
-one column for each word, as a [`SparseMatrix<double>`][sparse-matrices].
+`Transforms.CountWords().Fit(notes)` learns a vocabulary without storing a row of counts for each document.
+`Transform` returns a [`SparseMatrix<double>`][sparse-matrices] with one row per document and one column per word.
 
 ```csharp
 using Axiotypic.Learning;
@@ -224,7 +224,8 @@ let noteCounts = counter.Transform notes
 printfn $"{noteCounts[1, 6]}" // 2, because the second document has "The" and "the"
 ```
 
-**What is a word.** A word is a run of letters and digits, with their accents, in lower case. Anything else ends it, so
+**Word boundaries.** A word starts with a letter or decimal digit. Further letters, decimal digits and combining marks
+belong to the same word. The counter converts it to lower case. Anything else ends it, so
 `don't` gives `don` and `t`, and `ice-cream` gives `ice` and `cream`. A word can have one character. The two ways to
 encode a letter such as `é` give the same word, but `cafe` and `café` are different words. The rule finds no words
 inside a run of letters, so it does not suit languages that are written without spaces, such as Chinese and Japanese.
@@ -242,7 +243,8 @@ gives a row of zeros. `Fit` accepts an empty document too, but throws `ArgumentE
 
 ### Fit a model to documents
 
-A `TextPipeline` joins the word counts to a sparse regressor. The fitted model then takes documents.
+A `TextPipeline` learns the vocabulary and counts words in one pass over the training documents. It fits a sparse
+regressor to the counts. The fitted model then takes documents.
 
 ```csharp
 string[] orders = ["red apple", "green apple", "red pear", "green pear plum", "red plum", "fig apple"];
@@ -304,11 +306,14 @@ let fitted = plan.FitNumeric(matrix [| -1; 0; 1 |], [| 1; 4; 4 |])
 let score = fitted.Predict(matrix [| 2.f |])[0] // 4.5
 ```
 
-`FitNumeric` always copies its features and targets into new arrays of doubles, so use `Fit` if they are doubles
-already. Predictions copy only features of another type. Each value is converted once. The conversion can round, for
-example a `long` beyond 2⁵³ or a `decimal` such as `0.1m`. In a prediction, an infinity, a value outside the range of a
-`double` or a missing value that the model cannot handle raises `ArgumentException` for `features`. A destination that
-overlaps the features raises it for `destination`. `PredictInto` then leaves the destination unchanged.
+`FitNumeric` copies the features and targets into arrays of doubles, so use `Fit` if they are doubles already.
+Predictions copy only features of another type. Conversion can round, for example a `long` beyond 2⁵³ or a `decimal`
+such as `0.1m`. Both fitting and prediction reject a `BigInteger` outside the range of a `double`, even if it rounds to
+a finite value.
+
+A value that cannot be converted to a finite double raises `ArgumentException` for `features` or `targets`. Models that
+accept missing features treat them as NaN. A destination that overlaps the features raises `ArgumentException` for
+`destination`. In these cases `PredictInto` leaves the destination unchanged.
 
 For a dense classifier, `PredictProbabilities`, `PredictLabels` and `PredictLogOdds` accept the same numeric features as
 `FitNumeric`. So do their `Into` forms. The numeric methods extend `IRegressionModel` and `IBinaryClassificationModel`,

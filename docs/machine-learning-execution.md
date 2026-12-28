@@ -15,13 +15,14 @@ proposals. The other components exist, though not with every feature named here.
 | `Axiotypic.Numerics` | Numerical primitives, reusable matrix operations, solver diagnostics and the [shared stream registry](#random-streams). The [optimizers](../numerics/Optimization.md) include parameter blocks, SGD and Adam in `Axiotypic.Numerics.Optimization`. |
 | `Axiotypic.Numerics.GaussianProcesses` | Numerics. Stream D owns kernels, spectral densities, basis evaluation and spectral scaling for both Bayesian and Learning. |
 | [`Axiotypic.Numerics.AutomaticDifferentiation`](../numerics/src/Axiotypic.Numerics.AutomaticDifferentiation/README.md) | Numerics. Stream E's development assembly implements dense operation plans and reverse-mode rules. |
-| `Axiotypic.Learning` | Content and Numerics. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Use L-BFGS for penalized logistic regression. |
+| `Axiotypic.Learning` | Content, Numerics and Meziantou.Framework.Unicode. Plans, fitted transforms, estimators, evaluation, CPU options and native model state. Penalized logistic regression uses L-BFGS. |
 | `Axiotypic.Learning.Explainability` | Content and Learning. [SHAP values](shap-plan.md) for fitted regressors and classifiers. Keep formula and posterior adapters in the integration projects below. |
-| `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Conditioning, approximation algorithms, diagnostics and probabilistic predictions. Use L-BFGS and L-BFGS-B for hyperparameter fitting. |
+| `Axiotypic.Learning.Explainability.Plot` | Learning.Explainability, Learning.Modeling and Plot. Charts of SHAP contributions. |
+| `Axiotypic.Learning.GaussianProcesses` | Learning, Numerics and Numerics.GaussianProcesses. Exact conditioning and prediction with fixed parameters. Approximation and parameter fitting are proposed. |
 | `Axiotypic.Learning.Trees` | Learning and Learning.Explainability. Train and score [boosted trees](machine-learning-plan.md#boosted-trees) in managed .NET. Only the comparison benchmark needs LightGBM. |
 | `Axiotypic.Learning.Neural` | Learning, Numerics and Numerics.AutomaticDifferentiation. Layers, batches, training steps, inference snapshots and checkpoints. |
 | `Axiotypic.Learning.Modeling` | Learning, Learning.Explainability, Modeling and Numerics.Regression. Bind named feature recipes. Adapt schema-aware fits from `Axiotypic.Numerics.Regression`. |
-| `Axiotypic.Learning.Bayesian` | Learning, Bayesian and the requisite model packages. Map priors, posterior predictions and compatible parameters. |
+| `Axiotypic.Learning.Bayesian` | Learning.Modeling and Bayesian. Explain predictions across posterior draws and summarize their contributions. |
 | `Axiotypic.Learning.FSharp` | Learning and FSharp.Core. Optional functional helpers. Keep direct F# access to all extensions. |
 | `Axiotypic.Learning.MLNet`, `.Onnx`, `.OnnxRuntime` | Separate adapters for ML.NET, ONNX graph interchange and optional runtime execution. Only the last needs ONNX Runtime. |
 
@@ -325,9 +326,9 @@ The [tests](../learning/test/Axiotypic.Learning.MLNet.Tests) show these rules:
   number of rows. A fit reads the view once and holds all of its rows.
 * **Vectors.** Single and Double vectors with a fixed length work. An entry that a sparse row leaves out is zero. A
   value that is not finite is an error that names the row and the slot.
-* **Keys.** ML.NET key 0 is a missing key, and becomes `null`. Key 1 is the first label. A key is not a quantity, so
-  the reader refuses a key as a feature or a label. Turn it into slots with `OneHotEncoding` or `MapKeyToVector` first.
-  A missing key then gives a row of zeros.
+* **Keys.** ML.NET key 0 is missing and becomes `null`. Key 1 is the first label. Labels must be distinct and non-null.
+  The reader refuses keys as numeric features or labels. Turn a key into slots with `OneHotEncoding` or
+  `MapKeyToVector` first. A missing key then gives a row of zeros.
 * **Least squares and slots.** If every row has a kind, its slots add up to 1. `OrdinaryLeastSquares` has an intercept,
   so it refuses such columns. Ridge accepts them.
 * **Scores.** `Score` is Single, because the ML.NET regression evaluator needs that type. A score that Single cannot
