@@ -8,6 +8,9 @@ namespace Axiotypic.Modeling;
 
 public sealed class PlanDifferenceTests
 {
+    /// <summary>The text of the streams of the NUTS method in the plan of the example.</summary>
+    internal const string NutsStreams = "{\n        \"scheme\": \"philox4x64-10-v1\",\n        \"operation\": \"bayesianFit\",\n        \"count\": 4\n      }";
+
     // One change to the text of the plan, and the difference that it makes.
     public static TheoryData<string, string, PlanPart, string?, string?, string?, string?> OneChange => new()
     {
@@ -29,6 +32,10 @@ public sealed class PlanDifferenceTests
         { "\"draws\": 2000,", "\"draws\": 2000, \"thin\": 3,", PlanPart.Method, "nuts", "settings.thin", null, "3" },
         { "\"maxIterations\": 50,", "", PlanPart.Method, "wald", "settings.maxIterations", "50", null },
         { "\"count\": 4", "\"count\": 2", PlanPart.Method, "nuts", "streams.count", "4", "2" },
+        {
+            NutsStreams, "\"unknown\"", PlanPart.Method, "nuts", "streams",
+            """{"scheme":"philox4x64-10-v1","operation":"bayesianFit","count":4}""", "\"unknown\""
+        },
     };
 
     [Theory]

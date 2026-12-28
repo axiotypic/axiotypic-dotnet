@@ -223,6 +223,47 @@ let ``A replication with the seed of the first study blocks only the random meth
     Assert.False(bound.IsBlocked "wald")
 
 [<Fact>]
+let ``A method with unknown streams is blocked in a replication`` () =
+    let sampler = MethodSpec.Create("stan", "stan-logit", 1, "B-A-at-12").WithUnknownStreams()
+    Assert.True sampler.IsRandomized
+    Assert.True((Option.ofObj (sampler.FindStreams 9203UL)).IsNone)
+
+    let plan = createPlan().WithMethod sampler
+    let data, request = List.head (studies ())
+    let bound = plan.Bind(data, request)
+    let run = bound.StartRun()
+    run.Record(MethodOutcome.Failed(bound, "stan", "No chain finished."))
+    let bound = replicate (run.Finish()) 9203UL
+
+    Assert.Equal<(RunIssueCode * string option) list>(
+        [ RunIssueCode.StreamIdentityUnknown, Some "nuts"; RunIssueCode.StreamIdentityUnknown, Some "stan" ],
+        [ for note in bound.Notes -> note.Code, Option.ofObj note.MethodId ]
+    )
+
+    Assert.False(bound.IsBlocked "wald")
+
+[<Fact>]
+let ``A copy with new keys in reverse order is suspected`` () =
+    let original = createRecord (createPlan ())
+    let _, request = List.head (studies ())
+    // The rows of the first study from last to first, with the keys x1 to x9.
+    let copy = frame "x" "CBA" [| 12.0; 10.0; 8.0 |] [| 8; 6; 4; 7; 5; 3; 4; 3; 2 |] 10
+    let data = StudyData.FromFrame("copy", "v1", copy).WithUnit("age", "year")
+
+    let request =
+        RunRequest
+            .Replicate(original, 9203UL, "Other schools and other pupils")
+            .WithExpectedGrid(nonNull request.ExpectedGrid)
+
+    let issue = Assert.Single(original.Plan.Check(data, request).Issues)
+    Assert.Equal((RunIssueCode.SuspectedReuse, IssueScope.Comparison), (issue.Code, issue.Scope))
+    Assert.True issue.IsBlocking
+
+    // The issue is about the comparison, so each method can still run.
+    let bound = original.Plan.Bind(data, request)
+    Assert.False(bound.IsBlocked "wald" || bound.IsBlocked "nuts")
+
+[<Fact>]
 let ``A replication with a changed plan says what changed and why`` () =
     let original = createRecord (createPlan ())
     let plan = createPlan().WithMethod(MethodSpec.Create("score", "score-logit", 1, "B-A-at-12"))
