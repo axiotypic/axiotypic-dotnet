@@ -159,31 +159,34 @@ kernel operation. Compute the full covariance only on explicit request.
   throws `InvalidOperationException` and names the row. For example, 2⁵² + 1 is exact but its square root
   rounds to 2²⁶, so the fit would treat a noisy observation as noiseless and understate uncertainty.
   Zero noise requests interpolation. Both tolerances grow for subnormal variances.
-* **Refinement.** When terms nearly cancel, the covariance is close to singular or a value is near the limits of
-  the double range, the likelihood, means and covariances are recomputed from the original kernel terms at higher
-  precision. This can add O(n³) work. A smooth kernel with little noise gives a covariance close to singular, so
-  every variance near the training rows needs it, and with still less noise every mean. Evaluating the training
-  covariances takes most of the time. The fitted model keeps up to 64 MiB of them for later predictions, which
-  covers every pair of about 750 rows for one squared exponential. Distant queries are almost independent,
-  so a joint prediction refines most of its pairs. Each pair adds O(n) products at high precision. See the
-  [timings](../learning/benchmarks/Learning-performance.md#little-noise). With a squared exponential alone and
-  values near one, the covariances of a query more than about 24 length scales from every training row can lose
-  digits or round to zero. Its mean then comes from covariances scaled by 2⁵¹², and rounds to zero from about 39
-  length scales. A variance equals the prior variance once a bound proves that the training data change it by less
-  than rounding does, which holds beyond about 9 length scales. So the variance of a distant query needs no higher
-  precision, and its mean needs it only where nearby means would: when the terms nearly cancel or there is too
-  little noise. The mean can also need it when the responses and the prior variance differ by more than about 120
-  orders of magnitude. The covariance between a distant query and another query can need it up to about 67 length
-  scales, where the training covariances are treated as zero. In a sum with a linear kernel, a mean also needs it
-  where the terms of a covariance nearly cancel, and a distant variance wherever the covariances lose digits. A sum
-  of other kernels can need it for the variance from about 47 to 67 length scales, if the exact prior variance lies
-  halfway between two doubles. A noiseless observation has zero posterior variance at its input. The comments in
+* **Refinement.** When terms nearly cancel, the covariance is close to singular or a value is near the limits of the
+  double range, the likelihood, means and covariances are recomputed from the original kernel terms at higher precision.
+  This can add O(n³) work. A smooth kernel with little noise gives a covariance close to singular. Every variance near
+  the training rows needs higher precision if the noise is less than n × 2⁻²⁶ of the largest training variance, which is
+  about 1.5 × 10⁻⁶ at 100 rows. With more noise, the noise itself limits the effect of rounding errors on a variance.
+  Every mean needs higher precision if the noise is less than about 1.5 × 10⁻⁸ of that variance. Evaluating the training
+  covariances takes most of the time. The fitted model keeps up to 64 MiB of them for later predictions, which covers
+  every pair of about 750 rows for one squared exponential. Distant queries are almost independent, so a joint
+  prediction refines most of its pairs. It then refines the variances too, because a correlation could otherwise be
+  above 1. Each pair adds O(n) products at high precision. See the
+  [timings](../learning/benchmarks/Learning-performance.md#little-noise). With a squared exponential alone and values
+  near one, the covariances of a query more than about 24 length scales from every training row can lose digits or round
+  to zero. Its mean then comes from covariances scaled by 2⁵¹², and rounds to zero from about 39 length scales. A
+  variance equals the prior variance once a bound proves that the training data change it by less than rounding does,
+  which holds beyond about 9 length scales. So the variance of a distant query needs no higher precision, and its mean
+  needs it only where nearby means would: when the terms nearly cancel or there is too little noise. The mean can also
+  need it when the responses and the prior variance differ by more than about 120 orders of magnitude. The covariance
+  between a distant query and another query can need it up to about 67 length scales, where the training covariances are
+  treated as zero. In a sum with a linear kernel, a mean also needs it where the terms of a covariance nearly cancel,
+  and a distant variance wherever the covariances lose digits. A sum of other kernels can need it for the variance from
+  about 47 to 67 length scales, if the exact prior variance lies halfway between two doubles. A noiseless observation
+  has zero posterior variance at its input. The comments in
   [GaussianProcessRegressors](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessRegressors.cs),
   [GaussianProcessCondition](../learning/src/Axiotypic.Learning.GaussianProcesses/GaussianProcessCondition.cs),
   [ExactGaussianProcessModel](../learning/src/Axiotypic.Learning.GaussianProcesses/ExactGaussianProcessModel.cs),
   [TrainingSystem](../learning/src/Axiotypic.Learning.GaussianProcesses/TrainingSystem.cs),
-  [QueryProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs) and the
-  [kernel project](../numerics/src/Axiotypic.Numerics.GaussianProcesses) give the tests and error bounds.
+  [QueryProjection](../learning/src/Axiotypic.Learning.GaussianProcesses/QueryProjection.cs) and the [kernel
+  project](../numerics/src/Axiotypic.Numerics.GaussianProcesses) give the tests and error bounds.
 * **Failures.** A result outside the double range throws `OverflowException`. A result within rounding error
   of the largest double can be returned or can throw. Refinement that does not converge in 256 steps throws
   `InvalidOperationException`.

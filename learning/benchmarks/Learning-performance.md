@@ -233,28 +233,31 @@ a model keeps after a refined prediction.
 ### Little noise
 
 [RefinedGaussianProcessBenchmarks](Axiotypic.Learning.Benchmarks/RefinedGaussianProcessBenchmarks.cs) fits the same
-curve with noise variance 10⁻⁶ and predicts at 10 points. The training covariance is then close to singular, so the
-model refines every variance at high precision. These means are not close to zero, so they need no refinement and
-`PredictInto` costs the same as with more noise. Every mean needs it once the noise variance is below about 1.5 × 10⁻⁸
-of the kernel variance. The first prediction evaluates each pair of training rows to more than 1,000 bits. The model
-keeps the results, so later predictions take less time. FitAndPredictLatent includes the fit.
+curve with noise variance 10⁻⁷ and predicts at 10 points. The training covariance is then close to singular, so the
+model refines every variance at high precision. A variance needs this if the noise variance is less than `n` × 2⁻²⁶ of
+the largest training variance, for `n` training rows. That is about 1.5 × 10⁻⁶ at 100 rows. These means are not close to
+zero, so they need no refinement and `PredictInto` costs the same as with more noise. Every mean needs it once the noise
+variance is below about 1.5 × 10⁻⁸ of the kernel variance. The first prediction evaluates each pair of training rows to
+more than 1,000 bits. The model keeps the results, so later predictions take less time. FitAndPredictLatent includes the
+fit.
 
-These figures are indicative only. They come from a shared machine (Intel Core i9-14900K, .NET 11.0.1) while other
-processes were active, with one launch, one warmup iteration and three measurement iterations.
+These figures are indicative only. They come from a shared virtual machine (four cores of an Intel Xeon at 2.3 GHz, .NET
+11.0.1) on 28 December 2026, with one launch, one warmup iteration and three measurement iterations.
 
 | Method | Training rows | Mean (ms) | StdDev (ms) | Allocated (MiB) |
 | --- | ---: | ---: | ---: | ---: |
-| Fit | 32 | 0.022 | 0.0002 | 0.02 |
-| FitAndPredictLatent | 32 | 41.7 | 1.74 | 42.6 |
-| PredictLatent | 32 | 21.8 | 0.38 | 24.9 |
-| Fit | 100 | 0.339 | 0.0053 | 0.16 |
-| FitAndPredictLatent | 100 | 346.1 | 4.71 | 329.4 |
-| PredictLatent | 100 | 114.3 | 0.41 | 153.3 |
+| Fit | 32 | 0.017 | 0.00003 | 0.02 |
+| FitAndPredictLatent | 32 | 44.4 | 0.13 | 38.4 |
+| PredictLatent | 32 | 20.5 | 0.08 | 20.6 |
+| Fit | 100 | 0.131 | 0.0009 | 0.16 |
+| FitAndPredictLatent | 100 | 364.8 | 2.54 | 328.8 |
+| PredictLatent | 100 | 111.7 | 0.13 | 151.8 |
 
-With noise variance 0.01 the same 10 points took about 0.13 ms at 100 rows. The cost grows with the square of the number
-of rows. One query took 2.8 s at 300 rows for the first prediction and 0.13 s for the next. At 750 rows the two took 19
-s and 0.8 s. A model keeps at most 64 MiB of training covariances. Beyond about 750 rows it evaluates the rest again for
-each prediction, so at 900 rows the second query still took 13 s.
+The cost grows with the square of the number of rows. In single runs on the same machine, one query took 2.7 s at 300
+rows for the first prediction and 0.07 s for the next. At 750 rows the two took 14 s and 0.4 s. A model keeps at most 64
+MiB of training covariances. Beyond about 750 rows it evaluates the rest again for each prediction, so at 900 rows the
+second query still took 11 s. With noise variance 10⁻⁴ the variances needed no refinement, and one query took 0.3 ms at
+400 rows.
 
 `PredictJointLatent` refines most pairs of queries even with more noise, because distant queries are almost independent.
 The pairs of one query share its corrections. With 100 rows of five uniform random features, length scale 0.2 and noise
