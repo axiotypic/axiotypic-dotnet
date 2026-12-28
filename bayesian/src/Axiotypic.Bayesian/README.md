@@ -3862,12 +3862,30 @@ For a new participant, use `split.PrepareJoint` with a continuous training law. 
 log density per unit and population draw. Here `unit.NormalLogDensity(draw["mu"], 1, 0.6)` integrates one fresh
 normal intercept shared by all visits. It requires neither a fitted participant effect nor another random stream.
 
+When visit times differ, the [VisitTrends example][visit-trends] fits a level and a slope. Use the training
+center again for prediction. The two means follow `unit.Rows`, which gives original row indices even when visits
+from several participants are interleaved. The new participant still gets one shared effect.
+
+```csharp
+var level = draw["level"];
+var slope = draw["slope"];
+double Expected(int row) => level + slope * (day[row] - center);
+return unit.NormalLogDensity([Expected(unit.Rows[0]), Expected(unit.Rows[1])], 1, 0.6);
+```
+
+```fsharp
+let expected row = draw["level"] + draw["slope"] * (day[row] - center)
+let means = [| expected unit.Rows[0]; expected unit.Rows[1] |]
+unit.NormalLogDensity(System.ReadOnlySpan means, 1., 0.6)
+```
+
 Inspect `report.Attempts` for the fold keys, streams, sampling checks and failures. The first fold seen uses
 the supplied seed and each subsequent fold adds one, regardless of labels or worker order. Reserve a fresh range
 for each run. A failed or interrupted fold contributes no scores. Other successful units remain available, and
 `report.Elpd` is available only when every fold succeeds.
 
 [group-folds]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/GroupFolds
+[visit-trends]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/bayesian/samples/VisitTrends
 
 ### Check calibration with LOO
 
