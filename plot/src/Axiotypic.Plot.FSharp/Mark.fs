@@ -45,6 +45,15 @@ module Mark =
 
     let counts (missing: MissingValues) (values: Column<'T>) : Layer = Mark.Counts(values, missing)
 
+    let boxPlot (values: 'T array) : Layer = Mark.BoxPlot values
+
+    let boxPlotColumn (missing: MissingValues) (values: Column<'T>) : Layer = Mark.BoxPlot(values, missing)
+
+    let boxPlotBy (categories: 'Key array) (values: 'T array) : Layer = Mark.BoxPlot(categories, values)
+
+    let boxPlotByColumns (missing: MissingValues) (categories: Column<'Key>) (values: Column<'T>) : Layer =
+        Mark.BoxPlot(categories, values, missing)
+
     let bars (categories: 'T array) (heights: 'Y array) : Layer = Mark.Bars(categories, heights)
 
     let ruleX (value: 'T) : Layer = Mark.RuleX value

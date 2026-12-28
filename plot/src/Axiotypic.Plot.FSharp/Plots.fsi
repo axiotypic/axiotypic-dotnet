@@ -49,5 +49,19 @@ module Plots =
     /// Copies a series and counts each category.
     val counts: values: IReadOnlySeries<'T> -> Panel when 'T :> IEquatable<'T>
 
+    /// Copies a numeric sample for a vertical box plot with linear quartiles.
+    val boxPlot: values: 'T array -> Panel when 'T: not null
+
+    /// Draws a vertical box plot, optionally omitting missing values.
+    val boxPlotColumn: missing: MissingValues -> values: Column<'T> -> Panel when 'T: not null
+
+    /// Copies numeric observations for a box plot per category.
+    val boxPlotBy: categories: 'Key array -> values: 'T array -> Panel when 'Key: not null and 'T: not null
+
+    /// Draws a box per observed category, optionally omitting incomplete rows.
+    val boxPlotByColumns:
+        missing: MissingValues -> categories: Column<'Key> -> values: Column<'T> -> Panel
+            when 'Key: not null and 'T: not null
+
     /// Draws a bar from zero for each complete row. A category with two heights fails preparation.
     val bars: categories: 'T array -> heights: 'Y array -> Panel when 'T: not null and 'Y: not null

@@ -17,7 +17,10 @@ one to the C# method `Panel.Create`.
 Use `Plots.ecdf values` to see the fraction of observations at or below each value.
 The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ECDFs, ranges and rules also take
+Use `Plots.boxPlot values` for one sample or `Plots.boxPlotBy categories values` to compare groups.
+The [box plot table][box-plots] gives exact quartiles, whiskers and the source rows of outliers.
+
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ECDFs, ranges, box plots and rules also take
 `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
@@ -71,6 +74,7 @@ See the [API design][plotting-api] for the proposed calls in both languages.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
 [ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
+[box-plots]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#draw-box-plots
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer

@@ -1,0 +1,67 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Plot;
+
+public static partial class Mark
+{
+    /// <summary>Copies a numeric sample for one vertical box plot. Missing values fail preparation.</summary>
+    public static Layer BoxPlot<T>(T[] values)
+        where T : notnull
+    {
+        return BoxPlot(Column.Copy(values));
+    }
+
+    /// <summary>Draws a box for a numeric sample. Missing values fail preparation.</summary>
+    public static Layer BoxPlot<T>(Column<T> values)
+        where T : notnull
+    {
+        return BoxPlot(values, MissingValues.Reject);
+    }
+
+    /// <summary>Draws one box with linear quartiles and whiskers to the last observations within 1.5 interquartile ranges.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The missing value policy is unknown.</exception>
+    public static Layer BoxPlot<T>(Column<T> values, MissingValues missing)
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return BoxPlot(Column.Share<string>([.. Enumerable.Repeat("Sample", values.Values.Length)]), values, missing);
+    }
+
+    /// <summary>Copies numeric observations for a vertical box plot per category. Missing rows fail preparation.</summary>
+    /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
+    public static Layer BoxPlot<TKey, T>(TKey[] categories, T[] values)
+        where TKey : notnull
+        where T : notnull
+    {
+        return BoxPlot(Column.Copy(categories), Column.Copy(values));
+    }
+
+    /// <summary>Draws a box per observed category, with linear quartiles and points beyond the whiskers.</summary>
+    /// <remarks>A row needs both a category and a value. By default a missing row fails preparation.</remarks>
+    /// <exception cref="ArgumentException">The columns have different lengths.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The missing value policy is unknown.</exception>
+    public static Layer BoxPlot<TKey, T>(Column<TKey> categories, Column<T> values, MissingValues missing = MissingValues.Reject)
+        where TKey : notnull
+        where T : notnull
+    {
+        ArgumentNullException.ThrowIfNull(categories);
+        ArgumentNullException.ThrowIfNull(values);
+        CheckMissing(missing);
+        if (categories.Values.Length != values.Values.Length)
+        {
+            throw new ArgumentException("Give a category for every observation.", nameof(categories));
+        }
+
+        return new(new BoxPlotData<TKey, T>(categories, values, missing));
+    }
+}
+
+internal sealed record BoxPlotData<TKey, T>(Column<TKey> Categories, Column<T> Values, MissingValues Missing) : MarkData
+    where TKey : notnull
+    where T : notnull
+{
+    public override bool SupportsLineWidth => true;
+
+    public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.BoxPlot(layer, this);
+}
