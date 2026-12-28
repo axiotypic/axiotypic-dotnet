@@ -139,6 +139,57 @@ public sealed class DecisionTests
     }
 
     [Fact]
+    public void EqualBalancedAccuraciesKeepTheFirstPlan()
+    {
+        // The columns give log odds for two plans. Of two events and six negatives, the first
+        // detects one event and rejects two negatives. The second detects none and rejects five.
+        double[] labels = [1, 1, 0, 0, 0, 0, 0, 0];
+        var features = Tensor.Create(new double[]
+        {
+             1, -1,
+            -1, -1,
+            -1, -1,
+            -1, -1,
+             1, -1,
+             1, -1,
+             1, -1,
+             1,  1,
+        }, [8, 2]);
+        var scores = new ValidationScores(ValidationScore.BalancedAccuracy(new LabelRule()));
+        var result = Validation.SelectBest(scores, [new ColumnPlan(0), new ColumnPlan(1)], features, labels,
+            Splits.FromAssignments([0, 1, 0, 1, 0, 1, 0, 1]), cancellationToken: TestContext.Current.CancellationToken);
+
+        // (1/2 + 2/6) / 2 and (0/2 + 5/6) / 2 are both 5/12.
+        Assert.Equal(0, result.BestIndex);
+        Assert.All(result.Scores, score => Assert.Equal(5.0 / 12, score.PooledScore));
+    }
+
+    [Fact]
+    public void RepeatedFractionalWeightsAccumulateWithoutAllocating()
+    {
+        var cell = new ConfusionMatrix.Cell();
+        var before = AllocationCounter.Start();
+        for (var i = 0; i < 1_000_000; i++)
+        {
+            cell.Add(0.1);
+        }
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(0, allocated);
+        Assert.Equal(100_000, cell.Weight.GetSum());
+    }
+
+    [Fact]
+    public void AThirdWeightScaleCanBreakAHalfwayTie()
+    {
+        const double large = 9007199254740992;
+        // Adding one puts the total halfway between large and large + 2. Even the smallest
+        // positive weight then changes the correctly rounded sum.
+        var table = Metrics.DecisionsFromLabels([0, 0, 0], [1, 1, 1], new LabelRule(), [large, 1, double.Epsilon]);
+        Assert.Equal(large + 2, table.FalsePositiveWeight);
+    }
+
+    [Fact]
     public void AThresholdAtEitherEndpointCanIncludeOrExcludeItsTies()
     {
         double[] probabilities = [0, 0, 1, 1];
@@ -266,5 +317,22 @@ public sealed class DecisionTests
                 x, s_labels, Splits.FromAssignments([0, 1, 0, 1]), cancellationToken: TestContext.Current.CancellationToken));
         Assert.Contains("Precision", error.Message, StringComparison.Ordinal);
         Assert.Contains("fold 0", error.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class ColumnPlan(int column) : BinaryClassifier<ColumnModel>
+    {
+        protected override ColumnModel FitCore(in ReadOnlyTensorSpan<double> features, ReadOnlySpan<double> targets,
+            FitOptions options, CancellationToken cancellationToken) => new(column, LabelRule);
+    }
+
+    private sealed class ColumnModel(int column, LabelRule rule) : BinaryClassificationModel(2, rule)
+    {
+        protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination)
+        {
+            for (var row = 0; row < destination.Length; row++)
+            {
+                destination[row] = features[row, column];
+            }
+        }
     }
 }

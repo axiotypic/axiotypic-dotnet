@@ -38,10 +38,15 @@ public sealed class ConfusionMatrix
         _total = Add(correct, errors);
         TotalWeight = _total.GetSum();
         Accuracy = correct.GetSum(_total);
-        Sensitivity = Share(hits, _falseNegative);
-        Specificity = Share(correctNegatives, _falsePositive);
-        Precision = Share(hits, _falsePositive);
-        F1 = Share(Add(hits, hits), errors);
+        var positives = Add(hits, _falseNegative);
+        var negatives = Add(correctNegatives, _falsePositive);
+        Sensitivity = Ratio(hits, positives);
+        Specificity = Ratio(correctNegatives, negatives);
+        Precision = Ratio(hits, Add(hits, _falsePositive));
+        var twiceHits = Add(hits, hits);
+        F1 = Ratio(twiceHits, Add(twiceHits, errors));
+
+        BalancedAccuracy = MeanRate(hits, positives, correctNegatives, negatives);
     }
 
     /// <summary>Gets the number of rows, including those with zero weight.</summary>
@@ -89,8 +94,8 @@ public sealed class ConfusionMatrix
     /// <summary>Gets the share of predicted positives that were positive, or NaN if none were predicted.</summary>
     public double Precision { get; }
 
-    /// <summary>Gets the mean of sensitivity and specificity, or NaN if either is undefined.</summary>
-    public double BalancedAccuracy => (Sensitivity + Specificity) / 2;
+    /// <summary>Gets the mean of the unrounded sensitivity and specificity, or NaN if either is undefined.</summary>
+    public double BalancedAccuracy { get; }
 
     /// <summary>Gets twice the true positives divided by twice the true positives plus both kinds of error.</summary>
     /// <remarks>Returns NaN only when there are no actual or predicted positives of positive weight.</remarks>
@@ -135,10 +140,24 @@ public sealed class ConfusionMatrix
         return first;
     }
 
-    private static double Share(ExactProductSum part, ExactProductSum rest)
+    private static double Ratio(ExactProductSum part, ExactProductSum total) =>
+        total.Sign == 0 ? double.NaN : part.GetSum(total);
+
+    private static double MeanRate(ExactProductSum hits, ExactProductSum positives,
+        ExactProductSum correctNegatives, ExactProductSum negatives)
     {
-        var total = Add(part, rest);
-        return total.Sign == 0 ? double.NaN : part.GetSum(total);
+        if (positives.Sign == 0 || negatives.Sign == 0)
+        {
+            return double.NaN;
+        }
+
+        // Use a common denominator for (TP / P + TN / N) / 2. Rounding the two
+        // rates first can make equally good plans compare differently.
+        hits.Multiply(negatives);
+        correctNegatives.Multiply(positives);
+        var pairs = positives;
+        pairs.Multiply(negatives);
+        return Add(hits, correctNegatives).GetSum(Add(pairs, pairs));
     }
 
     // A single scale for all four cells can erase an entire class. Keep each sum separately.
@@ -146,6 +165,7 @@ public sealed class ConfusionMatrix
     internal struct Cell
     {
         private double _sum;
+        private double _correction;
         private ExactProductSum _extra;
 
         internal int Count { get; private set; }
@@ -156,6 +176,7 @@ public sealed class ConfusionMatrix
             {
                 var weight = _extra;
                 weight.AddProduct(_sum, 1);
+                weight.AddProduct(_correction, 1);
                 return weight;
             }
         }
@@ -170,8 +191,16 @@ public sealed class ConfusionMatrix
                 return;
             }
 
-            _extra.AddProduct(FloatingPointSummation<double>.RoundingError(_sum, weight, next), 1);
+            var error = FloatingPointSummation<double>.RoundingError(_sum, weight, next);
             _sum = next;
+            if (error != 0)
+            {
+                // Repeated fractional weights often round on every row. Only the part
+                // that the correction cannot hold needs arbitrary precision.
+                var corrected = _correction + error;
+                _extra.AddProduct(FloatingPointSummation<double>.RoundingError(_correction, error, corrected), 1);
+                _correction = corrected;
+            }
         }
     }
 }
