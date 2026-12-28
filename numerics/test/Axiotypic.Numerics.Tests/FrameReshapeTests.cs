@@ -104,6 +104,40 @@ public sealed class FrameReshapeTests
     }
 
     [Fact]
+    public void CombiningObservationsCannotHideAnUndeclaredCategory()
+    {
+        int[] codes = [1, 2, 1];
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create(["a", "a", "a"], "measure"),
+            ReadOnlySeries.Create(codes, "value", ReadOnlyCategorySet.CreateOrdered(1, 2)),
+        ];
+        codes[2] = 3; // The read-only series shares this array. Keeping the first code would hide the bad input.
+        var calls = 0;
+        var error = Assert.Throws<ArgumentException>("frame", () =>
+            frame.PivotWider(Name, Col.Named<int>("value"), 1, (first, _) =>
+            {
+                calls++;
+                return first;
+            }));
+        Assert.Contains("row 2", error.Message, StringComparison.Ordinal);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void CombiningCategoriesAllowsMissingInputsAndChecksTheResult()
+    {
+        ReadOnlyDataFrame frame =
+        [
+            ReadOnlySeries.Create(["a", "a"], "measure"),
+            ReadOnlySeries.Create([double.NaN, 2d], "value", ReadOnlyCategorySet.CreateOrdered(1d, 2d)),
+        ];
+        var result = frame.PivotWider(Name, Value, 1, (x, y) => double.IsNaN(x) ? y : x);
+        Assert.Equal(2d, result.Column<double>("a")[0]);
+        Assert.Throws<NumericsArgumentException>(() => frame.PivotWider(Name, Value, 1, (_, _) => 3d));
+    }
+
+    [Fact]
     public void CheckWidthAndCellCountBeforeCombiningAnyValues()
     {
         var data = Observations([1, 1, 2], ["a", "a", "b"], [1, 2, 3]);

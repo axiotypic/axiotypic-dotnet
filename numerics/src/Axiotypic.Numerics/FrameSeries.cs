@@ -18,7 +18,7 @@ internal abstract class FrameSeries
 
     internal abstract ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length, string parameterName = "frame");
 
-    internal abstract ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot);
+    internal abstract ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot, string parameterName = "frame");
 
     internal abstract void CheckAppend(IReadOnlySeries first, IReadOnlySeries second);
 
@@ -87,14 +87,14 @@ internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : 
         return view.Name == name ? view : view.WithName(name);
     }
 
-    internal override ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot)
+    internal override ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot, string parameterName = "frame")
     {
         var typed = (IReadOnlySeries<T>)source;
-        var values = Values(typed, "frame");
+        var values = Values(typed, parameterName);
         var result = snapshot ? values.ToArray() : RowSelection.Gather(values, positions);
         return source is ReadOnlySeries<T> readOnly
             ? readOnly.WithCopiedMetadata(result)
-            : WithCopiedMetadata(typed, result, source.Name, "frame");
+            : WithCopiedMetadata(typed, result, source.Name, parameterName);
     }
 
     internal static IReadOnlyCategorySet<T>? Categories(IReadOnlySeries<T> source, string parameterName)

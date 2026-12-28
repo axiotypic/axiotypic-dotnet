@@ -61,6 +61,23 @@ public sealed class FrameJoinTests
     }
 
     [Fact]
+    public void AnUnrepresentableGapFailsBeforeAllocatingTheMatchingPairs()
+    {
+        var keys = new int[1025];
+        keys[^1] = 1;
+        var left = Ids(keys);
+        var right = Ids(new int[1024]).WithColumn(ReadOnlySeries.Create(new int[1024], "count"));
+
+        var before = AllocationCounter.Start();
+        var error = Record.Exception(() => left.Join(right, Id, Id, JoinKind.Left, JoinRelationship.ManyToMany, 1_048_577));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal("right", Assert.IsType<ArgumentException>(error).ParamName);
+        // The two position arrays alone would use 8 MiB. Only the input index is needed to find the gap.
+        Assert.InRange(allocated, 0, 1 << 20);
+    }
+
+    [Fact]
     public void AProductAboveIntMaxValueFailsWithoutCreatingThePairs()
     {
         var repeated = Ids(new int[46341]);

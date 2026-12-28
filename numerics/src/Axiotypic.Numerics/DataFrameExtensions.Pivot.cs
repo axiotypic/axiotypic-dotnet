@@ -94,6 +94,18 @@ public static partial class DataFrameExtensions
         }
 
         var input = FrameSeries<T>.Values(series, nameof(frame));
+        // A combining function can discard an invalid code before the output series checks its categories.
+        if (combine is not null && FrameSeries<T>.Categories(series, nameof(frame)) is { IsEmpty: false } categories)
+        {
+            for (int i = 0; i < input.Length; i++)
+            {
+                if (!CategorySet.IsMissing(input[i]))
+                {
+                    CheckCategory(categories, input[i], i, nameof(frame));
+                }
+            }
+        }
+
         var operations = (FrameSeries<T>)Series.OperationsFor(series);
         // A stamp per column distinguishes an absent cell from an observed NA without a full grid of flags.
         var stamps = new int[headings.Count];

@@ -39,6 +39,19 @@ let LeftJoinRetainsPositionsAndFillsOnlyTheUnmatchedFee () =
     Assert.Equal<int>([| 2; 3 |], matched.Column(id))
 
 [<Fact>]
+let RepeatedMissingDecimalKeysNeitherMatchNorViolateUniqueness () =
+    let key = Col.Named<NaValue<decimal>>("key")
+    let missing = NaValue<decimal>.Na
+    let present = NaValue<decimal>.op_Implicit 0M
+    let keys (values: NaValue<decimal> array) = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(values, "key"))
+    let left = keys [| missing; present; missing |]
+    let right = keys [| missing; missing; present |]
+    let result = left |> Frame.joinWithPositions JoinKind.Left JoinRelationship.OneToOne 3 key key right
+    Assert.Equal<int>([| -1; 2; -1 |], result.RightRows)
+    let inner = left |> Frame.join JoinKind.Inner JoinRelationship.OneToOne 1 key key right
+    Assert.Equal<NaValue<decimal>>([| present |], inner.Column(key))
+
+[<Fact>]
 let RepeatedLookupsNeedBothPermissionAndSpace () =
     let sites = ReadOnlyDataFrame.Create(ReadOnlySeries.Create([| "B"; "B" |], "site"))
     let join relationship limit = visits.Join(sites, site, site, JoinKind.Left, relationship, limit)

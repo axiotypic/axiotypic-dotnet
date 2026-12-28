@@ -94,7 +94,7 @@ public static partial class DataFrameExtensions
             }
         }
 
-        var (leftRows, rightRows, gaps) = MatchRows(leftSeries, rightSeries, kind, relationship, maxRows);
+        var (heads, next, total, gaps) = CountMatches(leftSeries, rightSeries, kind, relationship, maxRows);
         if (gaps)
         {
             for (int i = 0; i < b.Count; i++)
@@ -106,11 +106,12 @@ public static partial class DataFrameExtensions
             }
         }
 
+        var (leftRows, rightRows) = ExpandMatches(heads, next, total, kind);
         var columns = new List<ReadOnlySeries>(checked(a.Count + b.Count - 1));
         for (int i = 0; i < a.Count; i++)
         {
             var series = a[i].Series;
-            columns.Add(Series.OperationsFor(series).Copy(series, leftRows, snapshot: false));
+            columns.Add(Series.OperationsFor(series).Copy(series, leftRows, snapshot: false, nameof(left)));
         }
 
         for (int i = 0; i < b.Count; i++)
@@ -119,7 +120,9 @@ public static partial class DataFrameExtensions
             {
                 var series = b[i].Series;
                 var operations = Series.OperationsFor(series);
-                columns.Add(gaps ? operations.CopyWithGaps(series, rightRows) : operations.Copy(series, rightRows, snapshot: false));
+                columns.Add(gaps
+                    ? operations.CopyWithGaps(series, rightRows)
+                    : operations.Copy(series, rightRows, snapshot: false, nameof(right)));
             }
         }
 
@@ -129,7 +132,7 @@ public static partial class DataFrameExtensions
     private static FrameColumnIndex NamedColumns(IReadOnlyDataFrame frame, string parameterName)
     {
         ArgumentNullException.ThrowIfNull(frame, parameterName);
-        var index = IndexColumns(frame);
+        var index = IndexColumns(frame, parameterName);
         for (int i = 0; i < index.Count; i++)
         {
             var name = index[i].Name;
@@ -142,8 +145,9 @@ public static partial class DataFrameExtensions
         return index;
     }
 
-    private static (int[] Left, int[] Right, bool Gaps) MatchRows<T>(IReadOnlySeries<T> left, IReadOnlySeries<T> right,
-        JoinKind kind, JoinRelationship relationship, int maxRows) where T : IEquatable<T>
+    private static (int[] Heads, int[]? Next, int Total, bool Gaps) CountMatches<T>(
+        IReadOnlySeries<T> left, IReadOnlySeries<T> right, JoinKind kind, JoinRelationship relationship, int maxRows)
+        where T : IEquatable<T>
     {
         var a = FrameSeries<T>.Categories(left, nameof(left));
         var b = FrameSeries<T>.Categories(right, nameof(right));
@@ -223,8 +227,19 @@ public static partial class DataFrameExtensions
             }
         }
 
-        var leftRows = new int[(int)total];
-        var rightRows = new int[(int)total];
+        return (heads, next, (int)total, gaps);
+    }
+
+    private static (int[] Left, int[] Right) ExpandMatches(int[] heads, int[]? next, int total, JoinKind kind)
+    {
+        // A left join keeps every row. If the count did not grow, each head is already the right position.
+        if (kind == JoinKind.Left && total == heads.Length)
+        {
+            return (Enumerable.Range(0, total).ToArray(), heads);
+        }
+
+        var leftRows = new int[total];
+        var rightRows = new int[total];
         int output = 0;
         for (int i = 0; i < heads.Length; i++)
         {
@@ -243,7 +258,7 @@ public static partial class DataFrameExtensions
             while (row >= 0);
         }
 
-        return (leftRows, rightRows, gaps);
+        return (leftRows, rightRows);
     }
 
     private static void CheckCategory<T>(IReadOnlyCategorySet<T>? categories, T key, int row, string parameterName)
