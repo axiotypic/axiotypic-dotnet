@@ -1,0 +1,8 @@
+rule,accurate,baseline,blocked,removed,added,faultLosses,shortLosses,controlLosses,totalLosses,gains,unknown,qualifies
+Default,164,16,16,0,0,0,0,0,0,0,0,False
+Limit102,164,16,10,6,0,12,49,40,101,0,0,False
+Limit105,164,16,10,6,0,19,51,40,110,0,0,False
+Limit110,164,16,10,6,0,19,51,40,110,0,0,False
+Lookup,164,16,11,5,0,1,45,36,82,0,0,False
+Advisory,164,16,10,6,0,19,51,40,110,0,0,False
+Precision,164,16,10,6,0,17,50,40,107,3,0,False

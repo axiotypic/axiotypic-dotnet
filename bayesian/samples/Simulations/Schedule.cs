@@ -49,26 +49,55 @@ internal static class Schedule
                 var data = generate(scenario, dataSeed);
                 foreach (var candidate in design.Candidates)
                 {
-                    for (var attempt = 0; attempt < attempts; attempt++)
+                    var id = new JobId(scenario, i, candidate, 0, 0);
+                    var options = new NutsOptions(NextSeed())
                     {
-                        var id = new JobId(scenario, i, candidate, 0, attempt);
-                        var options = new NutsOptions(NextSeed())
-                        {
-                            Chains = 4,
-                            Warmup = 200,
-                            Draws = 1000,
-                            TargetAcceptance = 0.9,
-                            MaxDegreeOfParallelism = 1
-                        };
-                        jobs.Add(new(id, data, dataSeed, options, NextSeed(), NextSeed()));
-                    }
+                        Chains = 4,
+                        Warmup = 200,
+                        Draws = 1000,
+                        TargetAcceptance = 0.9,
+                        MaxDegreeOfParallelism = 1
+                    };
+                    jobs.Add(new(id, data, dataSeed, options, NextSeed(), NextSeed()));
                 }
+            }
+        }
+
+        // Reserve retries only after the entire first pass. Increasing the budget must
+        // leave every existing slot, generated dataset and stream assignment intact.
+        var originals = jobs.Count;
+        for (var attempt = 1; attempt < attempts && originals > 0; attempt++)
+        {
+            for (var i = 0; i < originals; i++)
+            {
+                var job = jobs[i];
+                jobs.Add(job with
+                {
+                    Id = job.Id with { Attempt = attempt },
+                    Options = job.Options with { Seed = NextSeed() },
+                    ParameterTies = NextSeed(),
+                    LikelihoodTies = NextSeed()
+                });
             }
         }
 
         return [.. jobs];
 
         ulong NextSeed() => checked(seed++);
+    }
+
+    // The fit seed is unique within a plan. For a retry, select the next reserved
+    // attempt by identity, even if the caller changed the execution order.
+    internal static Job? Select(Job[] jobs, ulong fitSeed, bool retry)
+    {
+        var job = Array.Find(jobs, item => item.Options.Seed == fitSeed);
+        if (job is null || !retry)
+        {
+            return job;
+        }
+
+        var next = job.Id with { Attempt = checked(job.Id.Attempt + 1) };
+        return Array.Find(jobs, item => item.Id == next);
     }
 
     internal static Result[] Run(Job[] jobs, int workers, bool reverse,

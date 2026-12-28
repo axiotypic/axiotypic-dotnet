@@ -72,6 +72,29 @@ public sealed class RecordTests
             Assert.Equal([0, 2, 0, 2, double.NaN], bound.Column(hours).ToArray());
             Assert.Equal<NaValue<decimal>>([0m, 12.50m, NaValue<decimal>.Na, 7.50m, 0m], bound.Column(fee).ToArray());
             Assert.Equal([5.0, 8, 6, 7, 6], bound.Column(score).ToArray());
+
+            var clean = frame.WithColumn(site.Trim());
+            var groups = clean.GroupByColumns(site);
+            var summary = groups.Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+            Assert.Equal(["A", "B"], summary.Column(site).ToArray());
+            Assert.Equal([3, 2], summary.Column<int>("count").ToArray());
+            Assert.Equal([2, 2], summary.Column<int>("hours_present").ToArray());
+            Assert.Equal([1.0, 1], summary.Column<double>("hours_mean").ToArray());
+            var recorded = clean.DropMissing(fee).Column(fee).Select(value => value.Value).ToArray();
+            Assert.Equal(5m, Series.Create(recorded).Mean());
+
+            var durations = clean.Column(hours).ToArray();
+            foreach (int row in groups.Members(1).Indices)
+            {
+                durations[row] = double.NaN;
+            }
+
+            var emptyB = clean.WithColumn(ReadOnlySeries.Create(durations, "hours")).GroupByColumns(site)
+                .Summarize(Rows.Count(), hours.CountPresent(), hours.Mean(Missing.Omit));
+            Assert.Equal(["A", "B"], emptyB.Column(site).ToArray());
+            Assert.Equal([3, 2], emptyB.Column<int>("count").ToArray());
+            Assert.Equal([2, 0], emptyB.Column<int>("hours_present").ToArray());
+            Assert.Equal([1.0, double.NaN], emptyB.Column<double>("hours_mean").ToArray());
         }
     }
 

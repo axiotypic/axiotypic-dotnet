@@ -224,6 +224,61 @@ An F# function that passes on both a generator and a level must state the type o
 For a cheap statistic of a small sample, a generator can be faster than one worker, because each replicate has to set up
 its stream. The [measurements](benchmarks/Statistical-resampling-performance.md#several-workers) show where workers help.
 
+### Track progress and cancel
+
+Pass a fresh `ResamplingProgress` to a seeded call. A display timer can call `Read()` while the worker runs.
+It gets the latest counts across all workers, even if it misses earlier updates. The monitor keeps no samples or
+history. Here `sample` is the array above and `token` is the caller's cancellation token.
+
+```csharp
+var progress = new ResamplingProgress();
+var work = Task.Run(() => Bootstrap.ConfidenceInterval(
+    sample, x => x.Median(), iterations: 1_999, seed: 811, maxDegreeOfParallelism: 2,
+    progress: progress, cancellationToken: token), token);
+var snapshot = progress.Read();
+var result = await work;
+```
+
+```fsharp
+open System.Threading.Tasks
+
+let progress = ResamplingProgress()
+
+let compute () =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> Stats.Median<float> x),
+        iterations = 1_999,
+        seed = 811UL,
+        maxDegreeOfParallelism = 2,
+        progress = progress,
+        cancellationToken = token
+    )
+
+let work = Task.Run(compute, token)
+let snapshot = progress.Read()
+// In a task expression, use let! result = work.
+```
+
+Use the same argument with `Bootstrap.Mean`, `Bootstrap.Replicates` and all three seeded permutation tests.
+The examples above still work without the monitor.
+
+- `TotalReplicates` is null until the call validates its inputs. It then gives the number of draws or exact
+  assignments. For two groups of two observations, `TwoSample` visits six assignments even with a budget of 100.
+- `CompletedReplicates` counts each replicate that returns a value, including a nonfinite value. A statistic that
+  throws does not count. The original estimate and the delete-one estimates for BCa do not count either.
+- `IntervalStarted` becomes true when the bootstrap starts calculating the interval. It stays true through any BCa
+  work and after the call ends. Even with every replicate counted, the call can still fail or be canceled.
+
+Cancel the source of `token` to stop the calculation. Each worker checks the token between replicates. A long
+statistic can capture the same token and call `token.ThrowIfCancellationRequested()` inside its own loop.
+Otherwise the worker must wait for that statistic to return. The final interval calculation can also delay
+cancellation. A worker failure takes precedence over a worker observing cancellation.
+
+Keep the arrays unchanged until you await the original task. The synchronous call waits for all its workers
+before it returns or throws. Only a successful return gives a result. After a failure or cancellation you can
+still read the last counts. Reusing the monitor for another call throws `InvalidOperationException`.
+
 ## Inputs and reproducibility
 
 Methods that take observations accept a span, a rank-one tensor (including strided views) or a series.

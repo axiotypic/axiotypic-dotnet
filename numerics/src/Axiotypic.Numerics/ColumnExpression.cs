@@ -3,7 +3,7 @@
 
 namespace Axiotypic.Numerics;
 
-/// <summary>A named calculation made with a column reference's Map method. WithColumn runs it against the input frame.</summary>
+/// <summary>A named calculation on a column. WithColumn runs it against the input frame.</summary>
 public sealed class ColumnExpression
 {
     internal ColumnExpression(string name, Func<FrameColumnIndex, ReadOnlySeries> evaluate) =>
