@@ -27,6 +27,22 @@ The script stops if two programs differ by more than a relative 1e-9. The .NET t
 forecast. Both limits were set before the comparison. The series are simulated in the script, so no dataset needs a
 license.
 
+## Changing level
+
+`LocalLevelTests` also checks a synthetic history against statsmodels 0.14.6. Keep this check separate from the
+version used by the scripts above. The model is `UnobservedComponents(y, "local level", use_exact_diffuse=True)`
+with no burn-in. Call `filter([1.0, 0.5])` with the measurement variance first. Use
+`[NaN, 10, NaN, NaN, 14, 9, NaN]` for `y`. Compare `filtered_state`, `filtered_state_cov` and the cumulative sum of
+`llf_obs` after the first reading. The absolute tolerance is 1e−12. The initial gap contributes zero and the first
+reading contributes `−log(2π)/2`. The finite checks use a separate batch calculation with a Cholesky factorization.
+
+For a local check with the [Nile series](https://www.statsmodels.org/stable/datasets/generated/nile.html), use
+`statsmodels.datasets.nile.load_pandas().data.volume` and `filter([15099.0, 1469.1])` with the same initialization.
+The 100 observations cover 1871 through 1970. Statsmodels describes the data as public domain. The reference on
+December 28, 2026, with statsmodels 0.14.6, was −633.4645636488787. Compare the fixed-variance log likelihood to
+1e−9 and separately check that it is within 0.00005 of −633.4646. The observations stay outside the repository.
+This checks the likelihood at specified settings. Estimating the settings requires a separate fit.
+
 ## Simulations
 
 `simulations.json` holds reference values for the .NET simulations. The tests allow four standard errors plus 0.001
