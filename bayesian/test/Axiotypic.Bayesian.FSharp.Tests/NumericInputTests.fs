@@ -172,3 +172,29 @@ let ``Likelihood expressions accept numeric inputs and return one term per row``
     Assert.Equal(2, Binomial(0.5).LogProbabilities(trials).Length)
     Assert.Equal(2, DirichletMultinomial(shapes).LogProbabilities(counts).Length)
     Assert.Equal(2, joint.LogDensities(matrix).Length)
+
+let private absent<'T when 'T: not struct> = Unchecked.defaultof<'T>
+
+[<Fact>]
+let ``a null array is refused under the name of the argument`` () =
+    let normal = Normal(0., 1.)
+    let one = Expr.FromDouble 1.
+    let refuses name (action: unit -> obj) = Assert.Throws<ArgumentNullException>(name, Func<obj>(action)) |> ignore
+    refuses "observed" (fun () -> observeValues "y" normal absent)
+    refuses "observed" (fun () -> observeNumeric "y" normal absent<int array>)
+    refuses "observed" (fun () -> observeLogLikelihoods "y" one LikelihoodKind.Density absent)
+    refuses "observed" (fun () -> observeMultivariateNormal "y" absent absent)
+    refuses "counts" (fun () -> observeCountRanges "y" (Poisson one) absent)
+    refuses "trials" (fun () -> outcomeSuccesses "y" absent absent)
+    refuses "trials" (fun () -> outcomeCategories "y" absent absent)
+    refuses "shapes" (fun () -> dirichletMultinomial absent)
+    refuses "priors" (fun () -> coefficientsByColumn "beta" absent absent None)
+    refuses "varying" (fun () -> observeMixed "y" absent absent absent)
+    refuses "varying" (fun () -> observeGaussianMixed "y" absent absent absent absent)
+    refuses "options.Trials" (fun () ->
+        outcome "y" absent absent absent { OutcomeOptions.Default with Trials = absent })
+    refuses "options.Varying" (fun () ->
+        outcome "y" absent absent absent { OutcomeOptions.Default with Varying = absent })
+    refuses "inputs" (fun () -> gaussianProcess "f" absent one one)
+    refuses "observed" (fun () -> observeGaussianProcess "y" [| 0. |] absent one one one)
+    refuses "inputs" (fun () -> approximateGaussianProcess "f" absent absent one one)
