@@ -1,8 +1,8 @@
 # A plan for forecasting and financial planning
 
 **Accepted on 23 December 2026.** Add what someone needs to forecast income, spending or demand, put a tested range on a
-yearly total, and turn the result into a budget. Most of this follows the releases of Modeling and Regression, Learning
-and Bayesian, which the [workplan](workplan.md#why-this-order) puts first.
+yearly total, and turn the result into a budget. The [workplan](workplan.md#why-this-order) says where it comes in the
+order of work.
 
 The [forecasting stream](https://github.com/axiotypic/axiotypic-dotnet/issues/232) holds the tasks and shows what is built.
 
@@ -10,14 +10,14 @@ Pricing of options, portfolio choice and market risk are [out of scope](#later-o
 
 ## Questions to answer
 
-| Question | What answers it | Today |
-| --- | --- | --- |
-| What will each month of next year look like? | A forecast with a level, a trend and a season | Nothing. `MovingAverage.Exponential` smooths past values but gives no forecast range |
-| What is a likely range for the whole year? | Many simulated years, each added up | Nothing |
-| Which method would have worked best last year? | A test that fits on the past and scores the months after it | K-fold only, which [misleads here](#results-of-a-trial) |
-| Did a price rise or a campaign change demand? | Regression with errors that allow for dependence between months | Regression, but its errors assume independent rows |
-| What if demand falls by 10%? | The same calculation run with other inputs | Works now, in ordinary C# or F# |
-| How do we spread a budget over 12 months? | A split that adds up to the exact total | `Money` divides, but the rounded parts can miss the total |
+| Question | What answers it |
+| --- | --- |
+| What will each month of next year look like? | A forecast with a level, a trend and a season |
+| What is a likely range for the whole year? | Many simulated years, each added up |
+| Which method would have worked best last year? | A test that fits on the past and scores the months after it. K-fold [misleads here](#results-of-a-trial) |
+| Did a price rise or a campaign change demand? | Regression with errors that allow for dependence between months |
+| What if demand falls by 10%? | The same calculation run with other inputs |
+| How do we spread a budget over 12 months? | A split that adds up to the exact total |
 
 ## Results of a trial
 
@@ -115,7 +115,7 @@ let struct (low, high) = forecast.Total.GetInterval(level = 0.90)
 | Part | Project | Depends on |
 | --- | --- | --- |
 | Periods, lags, changes and rolling statistics | `Axiotypic.Numerics` | Nothing new |
-| Simple forecasts, tests on past data and the filter | A new `numerics/src/Axiotypic.Forecasting` | Numerics |
+| Simple forecasts, tests on past data and the filter | `numerics/src/Axiotypic.Forecasting` | Numerics |
 | Errors that allow for dependence | `Axiotypic.Numerics.Regression` | Modeling, Numerics |
 | Exact splits of an amount | `Axiotypic.Globalization`, beside `Money` | Nothing new |
 
@@ -326,8 +326,7 @@ is still needed. Choose one by the rules in
 
 Accepting the plan settled three choices:
 
-1. Forecasting is in scope, and it waits for the three releases. Parts 1 and 5 depend on nothing else, so they can start
-   sooner.
+1. Forecasting is in scope.
 2. One filter is the engine. It means less code and fewer disagreements between methods. Exponential smoothing alone
    would be quicker to build.
 3. Forecasting is its own library in the `numerics` family.
