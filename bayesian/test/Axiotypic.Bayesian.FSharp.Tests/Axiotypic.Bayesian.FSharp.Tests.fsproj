@@ -13,6 +13,7 @@
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />
     <Compile Include="ReferencePopulationTests.fs" />
     <Compile Include="SensitivityTests.fs" />
+    <Compile Include="ModelEvidenceTests.fs" />
     <Compile Include="QuantityTests.fs" />
     <Compile Include="RefitTests.fs" />
     <Compile Include="CrossValidationTests.fs" />
