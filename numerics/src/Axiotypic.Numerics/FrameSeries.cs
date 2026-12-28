@@ -19,9 +19,17 @@ internal abstract class FrameSeries
     internal abstract ReadOnlySeries View(IReadOnlySeries source, string? name, int start, int length, string parameterName = "frame");
 
     internal abstract ReadOnlySeries Copy(IReadOnlySeries source, ReadOnlySpan<int> positions, bool snapshot);
+
+    internal abstract void CheckAppend(IReadOnlySeries first, IReadOnlySeries second);
+
+    internal abstract ReadOnlySeries Append(IReadOnlySeries first, IReadOnlySeries second);
+
+    internal abstract void RequireMissing(string name, string parameterName);
+
+    internal abstract ReadOnlySeries CopyWithGaps(IReadOnlySeries source, ReadOnlySpan<int> positions);
 }
 
-internal sealed class FrameSeries<T> : FrameSeries where T : IEquatable<T>
+internal sealed partial class FrameSeries<T>(T missing) : FrameSeries where T : IEquatable<T>
 {
     internal override ColumnRef Reference(string name) => new ColumnRef<T>(name);
 
