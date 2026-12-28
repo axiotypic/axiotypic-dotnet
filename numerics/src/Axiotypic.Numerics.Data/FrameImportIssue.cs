@@ -6,13 +6,15 @@ namespace Axiotypic.Numerics.Data;
 /// <summary>One rejected field, without the raw value, provider details or a conversion exception.</summary>
 public sealed class FrameImportIssue
 {
-    internal FrameImportIssue(string source, int recordIndex, ColumnBuffer column, FrameImportReason reason)
+    internal FrameImportIssue(string source, int recordIndex, ColumnBuffer? column, FrameImportReason reason,
+        long? startLine, int? inputColumn)
     {
         Source = source;
         RecordIndex = recordIndex;
-        InputColumn = column.Ordinal;
-        Column = column.Field.Name;
-        ExpectedType = column.Field.ItemType;
+        StartLine = startLine;
+        InputColumn = inputColumn ?? column?.Ordinal;
+        Column = column?.Field.Name ?? string.Empty;
+        ExpectedType = column?.Field.ItemType ?? typeof(string);
         Reason = reason;
     }
 
@@ -22,13 +24,16 @@ public sealed class FrameImportIssue
     /// <summary>Gets the zero-based position in the input, including earlier rejected records.</summary>
     public int RecordIndex { get; }
 
+    /// <summary>Gets the one-based physical line where a text record starts, including the header, or null for other sources.</summary>
+    public long? StartLine { get; }
+
     /// <summary>Gets the zero-based source ordinal, or null for a record selector.</summary>
     public int? InputColumn { get; }
 
-    /// <summary>Gets the logical name of the destination column.</summary>
+    /// <summary>Gets the logical destination name, or an empty string for an input without a destination.</summary>
     public string Column { get; }
 
-    /// <summary>Gets the destination element type.</summary>
+    /// <summary>Gets the destination element type, or the string type for an unbound text field.</summary>
     public Type ExpectedType { get; }
 
     /// <summary>Gets the reason this field was rejected.</summary>

@@ -801,6 +801,11 @@ two optional ones of `standardizer`.
 **Label rule.** The probabilities are those of `positiveLabel`. A row gets that label if its probability is above
 `threshold`, and `negativeLabel` if it is below. `tieIsPositive` says which label a probability equal to `threshold` gives.
 
+After [choosing a threshold](machine-learning-api.md#choose-and-test-a-decision-threshold), call `Save` on the
+selection. It writes the refitted classifier with the chosen `labelRule` in the same version 1 format. The usual
+loader restores the decision at a tie. The file omits the other thresholds, scores and held-out probabilities.
+Saving the underlying probability model directly preserves its original rule.
+
 **Steps.** There is one `logistic` step alone, or a transform and then a classifier. The transform is a `standardizer`,
 as in [a pipeline](#the-fields-of-a-pipeline), or a `sparseScaler`, as in
 [a sparse pipeline](#the-fields-of-a-sparse-pipeline). The classifier is one of these:

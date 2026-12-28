@@ -91,7 +91,12 @@ public sealed class ContentFormatters
 public closed class Block;
 
 public sealed class HeadingBlock(int level, RichText text) : Block;
-public sealed class ParagraphBlock(RichText text) : Block;
+
+public sealed class ParagraphBlock(RichText text) : Block
+{
+    public ImmutableArray<RichText> Lines { get; }
+}
+
 public sealed class ListBlock(ListKind kind, params RichText[] items) : Block;
 public sealed class CodeBlock(string text, string? language = null) : Block;
 public sealed class CalloutBlock(CalloutKind kind, RichText text) : Block;
@@ -107,14 +112,18 @@ public sealed class ImageSource
 {
     public static ImageSource Svg(Action<Stream> write);
     public static ImageSource Png(Action<Stream> write);
+    public string MediaType { get; }
+    public void WriteTo(Stream output);
 }
 
 public sealed class TableBlock(IEnumerable<TableHeading> columns, IEnumerable<IEnumerable<RichText>> rows) : Block
 {
+    public TableBlock(TableBlock table); // a copy, to set the properties below on a table from Create
     public static TableBlock Create<TRow>(ContentOptions options, IEnumerable<TRow> rows, params ContentColumn<TRow>[] columns);
     public RichText? Title { get; init; }
     public RichText? EmptyText { get; init; }
     public ImmutableArray<RichText> Notes { get; init; }
+    public int? RoundedDigits { get; init; } // set by Create if a number lost digits, and the writer adds the note
     public OmittedRows? Omitted { get; init; } // where rows are left out, and how many
     public bool CanDropColumns { get; init; }
 }
@@ -124,7 +133,7 @@ public sealed record OmittedRows(int Index, long Count);
 
 public sealed class ContentColumn<TRow>(string heading, Func<TRow, object?> value)
 {
-    public CellAlignment Alignment { get; init; }
+    public CellAlignment? Alignment { get; init; } // null sends a column of numbers to the end
     public string? Format { get; init; }
 }
 
@@ -135,10 +144,12 @@ public sealed class RichText
     public static RichText Emphasis(string text);
     public static RichText Code(string text);
     public static RichText Link(string text, Uri target);
+    public static RichText FromString(string text); // the same as the conversion
     public static RichText FromRuns(params TextRun[] runs);
     public ImmutableArray<TextRun> Runs { get; }
     public static implicit operator RichText(string text);
     public static RichText operator +(RichText left, RichText right);
+    public static RichText Add(RichText left, RichText right); // the same as +
 }
 
 public sealed record TextRun(string Text, RunStyle Style = RunStyle.Plain, Uri? Target = null);
@@ -162,12 +173,22 @@ Two names differ from the first sketch:
 `TableBlock.Create` never leaves out a row, whatever `MaxRows` says. Only a type of unlimited size reads `MaxRows`, and
 it sets `Omitted`.
 
+Stage 1 added a few members to the first list. These four change how the types are used:
+
+- **A copy of a table.** An object initializer cannot follow a call to `Create`, so nothing could give such a table a
+  title. `new TableBlock(table) { Title = "Doses" }` can, and F# writes `TableBlock(table, Title = "Doses")`.
+- **`RoundedDigits`.** If the note about rounding were one of the `Notes`, a caller who set `Notes` would lose it.
+- **Alignment that follows the values.** Otherwise each sample would have to align its own columns, which stage 3 removes.
+- **`ParagraphBlock.Lines`** in place of a single text. A paragraph from `WriteLine` has several lines, and a writer from
+  outside the library needs to see them.
+
 ### Writers
 
 The [design](content-plan.md#2-borrow-from-textwriter-but-do-not-derive-from-it) lists the members of `ContentWriter`.
-F# also needs `WriteLineFormat`, which matches `WriteFormat`. `CloseOutput` is `false`, so a writer leaves its output
-open unless the caller asks it to close it. Each writer takes a `TextWriter` and optional `ContentOptions`, and has a
-static `Render(object? value, ContentOptions? options = null)`.
+F# also needs `WriteLineFormat`, which matches `WriteFormat`. A derived class can override `WriteEnd` to write what ends
+the document. `CloseOutput` is `false`, so a writer leaves its output open unless the caller asks it to close it. Each
+writer takes a `TextWriter` and optional `ContentOptions`, and has a static
+`Render(object? value, ContentOptions? options = null)`.
 
 ```csharp
 public sealed class TextContentWriter : ContentWriter;

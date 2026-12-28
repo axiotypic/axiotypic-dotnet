@@ -1,0 +1,22 @@
+{
+  // Compare each package's API with this release. Advance it once a release is on the feed.
+  "baseline": "v0.24.0",
+
+  "releaseOrder": ["Axiotypic.Content"],
+
+  // The package must depend on nothing, because most of the other libraries will depend on it.
+  "packages": {
+    "Axiotypic.Content": []
+  },
+
+  "consumers": {
+    "Writing.Tests": ["Axiotypic.Content"]
+  },
+  "trimmedConsumers": ["Writing.Tests"],
+  "browserConsumers": ["Writing.Tests"],
+
+  // A block does not know the culture, so a number in its text must not compile.
+  "failingBuilds": [
+    { "consumer": "Writing.Tests", "property": "CheckBlockNumber", "error": "error CS0619:.*Use options\\.Text" }
+  ]
+}

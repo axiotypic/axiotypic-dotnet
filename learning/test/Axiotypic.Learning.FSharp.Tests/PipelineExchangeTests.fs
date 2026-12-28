@@ -129,6 +129,12 @@ let private saveAll folder =
     let alone = logistic.Fit(sparse uneven, ReadOnlySpan labels)
     saveClassifier "classifierAlone" alone.Save (Array.append (outputs alone) (sparseOutputs alone))
 
+    let plan = start.Then(Classifiers.PositiveShare(LabelRule(3., -2., 0.5, false)))
+    let search = ThresholdSearch(ValidationScore.TotalCost(LabelRule(3., -2.), 1., 4.))
+    let selected = Validation.SelectThreshold(plan, uneven, labels, Splits.KFold(2, shuffle = false), search)
+    let probabilities = selected.ProbabilityModel.PredictProbabilities newRows
+    saveClassifier "threshold" selected.Save (Array.append probabilities (selected.PredictLabels newRows))
+
 let private check<'Model when 'Model :> IRegressionModel> folder name =
     use file = File.OpenRead(Path.Combine(folder, name + ".pipeline"))
     let pipeline = Pipeline.Load<'Model> file
@@ -162,11 +168,21 @@ let private checkClassifiers folder =
     check "classifierAlone" LogisticClassificationModel.Load _.LabelRule (fun model ->
         Array.append (outputs model) (sparseOutputs model))
 
+    use file = File.OpenRead(Path.Combine(folder, "threshold.pipeline"))
+    let model = Pipeline.LoadClassifier<PositiveShareClassificationModel> file
+    Assert.Equal(LabelRule(3., -2., 0.5, true), model.LabelRule)
+    let probabilities = model.PredictProbabilities newRows
+    let labels = model.PredictLabels newRows
+    Assert.All(probabilities, fun p -> Assert.Equal(0.5, p))
+    Assert.All(labels, fun label -> Assert.Equal(3., label))
+    let expected = File.ReadAllBytes(Path.Combine(folder, "threshold.bits"))
+    Assert.Equal<byte>(expected, bits (Array.append probabilities labels))
+
 [<Fact>]
 let Save () =
     inFolder (fun folder ->
         saveAll folder
-        Assert.Equal(22, Directory.GetFiles(folder).Length))
+        Assert.Equal(24, Directory.GetFiles(folder).Length))
 
 [<Fact>]
 let Load () =

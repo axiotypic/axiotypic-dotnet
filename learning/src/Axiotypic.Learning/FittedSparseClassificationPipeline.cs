@@ -7,7 +7,7 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Learning;
 
 /// <summary>Fitted column scales and the classification model trained on the scaled features.</summary>
-public sealed class FittedSparseClassificationPipeline<TModel> : ISparseBinaryClassificationModel
+public sealed class FittedSparseClassificationPipeline<TModel> : ISparseBinaryClassificationModel, ISaveWithLabelRule
     where TModel : ISparseBinaryClassificationModel
 {
     internal FittedSparseClassificationPipeline(FittedSparseScaler scaler, TModel model)
@@ -44,6 +44,9 @@ public sealed class FittedSparseClassificationPipeline<TModel> : ISparseBinaryCl
     /// steps have different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, Scaler, Model, limits ?? SavedFileLimits.Default);
+
+    void ISaveWithLabelRule.Save(Stream destination, SavedFileLimits limits, LabelRule rule) =>
+        BinaryClassifierFormat.Save(destination, Scaler, Model, limits, rule);
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException">The features have another number of columns than the training data, or a value

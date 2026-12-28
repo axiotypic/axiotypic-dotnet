@@ -32,7 +32,7 @@ public sealed class PipelineExchangeTests
     public void Save() => InFolder(folder =>
     {
         SaveAll(folder);
-        Assert.Equal(22, Directory.GetFiles(folder).Length);
+        Assert.Equal(24, Directory.GetFiles(folder).Length);
     });
 
     [Fact]
@@ -62,6 +62,17 @@ public sealed class PipelineExchangeTests
             model => model.LabelRule, model => SparseOutputs(model));
         CheckClassifier("classifierAlone", LogisticClassificationModel.Load,
             model => model.LabelRule, model => [.. Outputs(model), .. SparseOutputs(model)]);
+
+        using (var file = File.OpenRead(Path.Combine(folder, "threshold.pipeline")))
+        {
+            var model = Pipeline.LoadClassifier<PositiveShareClassificationModel>(file);
+            Assert.Equal(new LabelRule(3, -2, 0.5, true), model.LabelRule);
+            var probabilities = model.PredictProbabilities(NewRows());
+            var labels = model.PredictLabels(NewRows());
+            Assert.All(probabilities, p => Assert.Equal(0.5, p));
+            Assert.All(labels, label => Assert.Equal(3, label));
+            Assert.Equal(File.ReadAllBytes(Path.Combine(folder, "threshold.bits")), Bits([.. probabilities, .. labels]));
+        }
 
         void CheckClassifier<TModel>(string name, Func<Stream, SavedFileLimits?, TModel> load, Func<TModel, LabelRule> rule,
             Func<TModel, double[]> predict)
@@ -126,6 +137,13 @@ public sealed class PipelineExchangeTests
         SaveClassifier("sparseClassifier", sparseClassifier.Save, SparseOutputs(sparseClassifier));
         var alone = logistic.Fit(Sparse(Matrix(s_uneven, 2)), labels);
         SaveClassifier("classifierAlone", alone.Save, [.. Outputs(alone), .. SparseOutputs(alone)]);
+
+        var plan = start.Then(Classifiers.PositiveShare(new LabelRule(3, -2, 0.5, false)));
+        var search = new ThresholdSearch(ValidationScore.TotalCost(new LabelRule(3, -2), 1, 4));
+        var selected = Validation.SelectThreshold(plan, Matrix(s_uneven, 2), labels, Splits.KFold(2, shuffle: false),
+            search, cancellationToken: TestContext.Current.CancellationToken);
+        SaveClassifier("threshold", selected.Save,
+            [.. selected.ProbabilityModel.PredictProbabilities(NewRows()), .. selected.PredictLabels(NewRows())]);
 
         void SaveClassifier(string name, Action<Stream, SavedFileLimits?> save, double[] outputs)
         {

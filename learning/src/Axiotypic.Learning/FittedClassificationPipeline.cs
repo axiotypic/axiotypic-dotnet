@@ -8,7 +8,7 @@ using Axiotypic.Numerics.Serialization;
 namespace Axiotypic.Learning;
 
 /// <summary>A fitted transformation and the classification model trained on its output.</summary>
-public sealed class FittedClassificationPipeline<TModel> : BinaryClassificationModel
+public sealed class FittedClassificationPipeline<TModel> : BinaryClassificationModel, ISaveWithLabelRule
     where TModel : IBinaryClassificationModel
 {
     internal FittedClassificationPipeline(FittedStandardizer standardizer, TModel model)
@@ -39,6 +39,9 @@ public sealed class FittedClassificationPipeline<TModel> : BinaryClassificationM
     /// steps have different numbers of features, or the file exceeds a limit.</exception>
     public void Save(Stream destination, SavedFileLimits? limits = null) =>
         BinaryClassifierFormat.Save(destination, Standardizer, Model, limits ?? SavedFileLimits.Default);
+
+    void ISaveWithLabelRule.Save(Stream destination, SavedFileLimits limits, LabelRule rule) =>
+        BinaryClassifierFormat.Save(destination, Standardizer, Model, limits, rule);
 
     /// <inheritdoc/>
     protected override void PredictLogOddsCore(in ReadOnlyTensorSpan<double> features, Span<double> destination) =>

@@ -7,11 +7,25 @@ namespace Axiotypic.Numerics.Data;
 public sealed class FrameImportException : Exception
 {
     internal FrameImportException(FrameImportIssue issue)
-        : base($"Record {issue.RecordIndex}, column '{issue.Column}' expected {issue.ExpectedType}. Reason: {issue.Reason}.")
+        : base(Describe(issue))
     {
         Issue = issue;
     }
 
     /// <summary>Gets the failing position and the field rule that failed.</summary>
     public FrameImportIssue Issue { get; }
+
+    private static string Describe(FrameImportIssue issue)
+    {
+        string record = issue.StartLine is { } line
+            ? $"Record {issue.RecordIndex} starting on line {line}"
+            : $"Record {issue.RecordIndex}";
+        if (issue.Reason == FrameImportReason.WrongFieldCount)
+        {
+            return $"{record} differs from the header width at input column {issue.InputColumn}.";
+        }
+
+        string column = issue.Column.Length == 0 ? $"input column {issue.InputColumn}" : $"column '{issue.Column}'";
+        return $"{record}, {column} expected {issue.ExpectedType}. Reason: {issue.Reason}.";
+    }
 }

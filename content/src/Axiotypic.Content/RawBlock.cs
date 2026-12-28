@@ -1,0 +1,35 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+namespace Axiotypic.Content;
+
+/// <summary>Markup for one format, with other content for the rest.</summary>
+/// <remarks>
+/// <b>No writer escapes the markup.</b> If it holds a value that somebody else may have written, escape that value for the
+/// format first. Otherwise it can change the page around it, or run a script there.
+/// </remarks>
+public sealed class RawBlock : Block
+{
+    /// <param name="mediaType">The format of the markup, such as <c>text/markdown</c> or <c>text/html</c>.</param>
+    /// <param name="markup">The markup. No writer escapes it.</param>
+    /// <param name="otherwise">What a writer for any other format writes. Text and a terminal always use this.</param>
+    /// <exception cref="ArgumentException">The format is empty.</exception>
+    public RawBlock(string mediaType, string markup, RichContent otherwise)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
+        ArgumentNullException.ThrowIfNull(markup);
+        ArgumentNullException.ThrowIfNull(otherwise);
+        (MediaType, Markup, Otherwise) = (mediaType, markup, otherwise);
+    }
+
+    /// <summary>The format of the markup.</summary>
+    public string MediaType { get; }
+
+    /// <summary>The markup. Nothing has escaped it.</summary>
+    public string Markup { get; }
+
+    /// <summary>What a writer for any other format writes.</summary>
+    public RichContent Otherwise { get; }
+
+    internal override Block Nest(int level) => level is 0 ? this : new RawBlock(MediaType, Markup, Otherwise.Nest(level));
+}
