@@ -282,12 +282,16 @@ parameterOn               : string -> Dimension -> RealDistribution -> Step<Expr
 parameterBy               : string -> GroupIndex -> RealDistribution -> Step<Expr>
 deterministic             : string -> Expr -> Step<Expr>
 observeValues             : string -> RealDistribution -> float array -> Step<unit>
+observeLogLikelihoods     : string -> Expr -> LikelihoodKind -> float array -> Step<unit>
+observeMultivariateNormal : string -> MultivariateNormal -> float[,] -> Step<unit>
 observeNumeric            : string -> RealDistribution -> 'T array -> Step<unit>
 observeSuccesses          : string -> SuccessDistribution -> BinomialResponse -> Step<unit>
 observeCounts             : string -> CountDistribution -> PoissonResponse -> Step<unit>
+observeCountRanges        : string -> CountDistribution -> CountRange array -> Step<unit>
 dirichletMultinomial      : Expr array -> DirichletMultinomial
 observeCategories         : string -> DirichletMultinomial -> MultinomialResponse -> Step<unit>
 outcomeValues             : string -> RealDistribution -> int -> Step<unit>
+outcomeMultivariateNormal : string -> MultivariateNormal -> int -> Step<unit>
 outcomeSuccesses          : string -> SuccessDistribution -> int array -> Step<unit>
 outcomeCounts             : string -> CountDistribution -> int -> Step<unit>
 outcomeCategories         : string -> DirichletMultinomial -> int array -> Step<unit>
@@ -298,6 +302,8 @@ observeGaussianProcess    : string -> float array -> float array -> Expr -> Expr
 approximateGaussianProcess: string -> float array -> HilbertSpaceBasis -> Expr -> Expr -> Step<ApproximateGaussianProcess>
 
 coefficients              : string -> DesignSchema -> RealDistribution -> Step<CoefficientExpr>
+coefficientsByColumn      : string -> DesignSchema -> (DesignColumn * RealDistribution) array
+                            -> RealDistribution option -> Step<CoefficientExpr>
 designColumn              : DesignMatrix -> DesignColumn -> Expr
 byRow                     : GroupIndex -> Expr -> Expr
 
@@ -315,10 +321,10 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 - `parameter` declares a scalar. `parameterOn` declares a vector on a named dimension. `parameterBy` takes that
   dimension from the group's ordered keys. A scalar prior on a vector means a separate variate per coordinate. Validate
   vector priors against the dimension. For a learned Gaussian scale use `Normal(0., scale)`.
-- These functions take any `RealDistribution`: `Normal`, `HalfNormal`, `LogNormal` or `Beta`. The model chooses the
-  [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values that the distribution allows.
-  Each input of a distribution is one value for all elements, or one for each. The core README gives the [mean and
-  variance](../bayesian/src/Axiotypic.Bayesian/README.md#use-log-normal-and-beta-priors).
+- These functions take any `RealDistribution`, including a
+  [custom distribution](../bayesian/src/Axiotypic.Bayesian/README.md#define-a-distribution). The model chooses the
+  [coordinate](../bayesian/src/Axiotypic.Bayesian/README.md#choose-a-prior) from the values the distribution allows.
+  Each input has one value for all elements or one for each.
 - An operator takes a float on either side of an expression, as in `1. - rate`. A function such as `observeGaussian`
   needs an expression, so pass `Expr.FromDouble 1.`.
 - A distribution takes a number or an expression for each `DistributionInput`. Mix them in either order, for example
@@ -329,15 +335,14 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
 - In `let spread scale = HalfNormal scale`, F# infers `DistributionInput` for `scale`. Calling `spread 1.` then gives
   warning FS3391. Write `let spread (scale: float) = HalfNormal scale` for a numeric helper, or use `(scale: Expr)`
   to accept an expression.
-- `BetaBinomial` and `Binomial` have another base type, `SuccessDistribution`, for successes in known numbers of trials.
-  `Poisson` is a `CountDistribution`, for counts with no known upper limit. A model accepts both types for data and not
-  as a prior. After `open type` of `SeriesFormula`, write `new Binomial(p)` and `new Poisson(rate)`, because that type
-  has a `Binomial` and a `Poisson` too.
+- `SuccessDistribution` and `CountDistribution` describe data. A prior requires a continuous distribution.
+  After `open type` of `SeriesFormula`, write `new Binomial(p)` and `new Poisson(rate)`, because that type has a
+  `Binomial` and a `Poisson` too.
 - `observeSuccesses` takes any `SuccessDistribution`: a `Binomial` whose probability is [any
   expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-probability), or a `BetaBinomial` for
   [counts that vary more](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-that-vary-more-than-a-binomial).
-- `observeCounts` takes any `CountDistribution`, such as a `Poisson` whose rate is [any
-  expression](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-with-any-rate).
+- `observeCounts` takes a `Poisson` or `NegativeBinomial` for counts with no known upper limit. Both also work with
+  `observeCountRanges` for [exact counts and inclusive ranges](../bayesian/src/Axiotypic.Bayesian/README.md#fit-counts-reported-as-ranges).
 - `observeCategories` takes [totals that are divided among
   categories](../bayesian/src/Axiotypic.Bayesian/README.md#divide-a-total-among-categories). `dirichletMultinomial`
   makes its distribution from one shape per category. The array can hold arithmetic, such as `0.3 * size`.
@@ -346,7 +351,13 @@ observeGaussianWithEffects: string -> RegressionSpec -> CoefficientExpr -> Expr 
   refuses a value that the [distribution cannot give](../bayesian/src/Axiotypic.Bayesian/README.md#fit-continuous-data).
   `observeNumeric` does the same for an array of [another number
   type](../bayesian/src/Axiotypic.Bayesian/README.md#pass-other-number-types).
-- `coefficients` calls `Model.Coefficients` and also takes any `RealDistribution`. The core `CoefficientExpr` carries
+- `observeMultivariateNormal` takes a matrix with one joint likelihood per row. Use `nan` for missing measurements.
+  `outcomeMultivariateNormal` takes a row count and predicts complete rows.
+- `observeLogLikelihoods` takes one log probability or log density per observation, including all constants.
+  This supports fitting and scoring. Simulation and expected responses require a distribution.
+- `coefficients` takes any `RealDistribution`. Use `coefficientsByColumn` to assign different scalar priors to
+  design columns. Pass `None` if every column has a prior or `Some prior` to cover omitted columns.
+  The core `CoefficientExpr` carries
   `Schema` and symbolic `Values`. A numerical [`CoefficientVector`](statistical-modelling.md#contrasts-and-hypotheses)
   holds fixed values. Reject a vector from another schema even if its width matches.
 - `groupEffects` binds a prior to one varying block. `observeMixed` takes one contribution per block
@@ -461,9 +472,8 @@ alone cannot reconstruct arbitrary F# computations.
    school, use `GroupEffect.ForPrediction` and register `ModelScope.OutcomeWithNewGroups` via `Step.ofFunc`.
    [Seeded prediction](../bayesian/src/Axiotypic.Bayesian/README.md#predict-for-previously-unseen-groups) reuses the
    same pair of deviations for each distinct new key and joint draw, using that draw's scales and correlation factor.
-3. Return probabilities for expected proportions. Multiply by the new trial counts for expected counts.
-   Draw binomial counts only when simulating observations. Learning from new counts requires an update
-   or refit. Prediction alone leaves the posterior unchanged.
+3. For binomial rows, `PredictMean` gives the probability per trial and `PredictExpectedResponse` gives the
+   expected number of successes. `Simulate` draws counts. Learning from new counts requires an update or refit.
 
 ## Known answers
 

@@ -397,7 +397,7 @@ internal static partial class PosteriorFormat
             var energy = Values<double>(field.Required("energy"), shape, double.IsFinite, "finite numbers");
             var meanAcceptance = Values<double>(field.Required("meanAcceptance"), shape, value => value is >= 0 and <= 1,
                 "numbers from 0 to 1");
-            // The energy is infinite after a step that failed.
+            // A failed step can give an infinite increase even though the selected state has finite energy.
             var increase = Values<double>(field.Required("maximumEnergyIncrease"), shape, value => value >= 0,
                 "numbers of zero or more");
             var depth = Values<int>(field.Required("depth"), shape, value => value >= 0 && value <= options.MaxDepth,
@@ -512,7 +512,7 @@ internal static partial class PosteriorFormat
                 : throw Unknown(kernel, "kernel");
         }
 
-        // Groups have keys, and the points of a curve have no names.
+        // Groups already have keys. Other dimensions can give each element a name, even on training rows.
         private static Dimension ReadElementNames(SavedField field, SavedField list, string name, int length)
         {
             if (field.Optional("schema") is not null)
@@ -764,6 +764,17 @@ internal static partial class PosteriorFormat
 
         private void CheckDraws(SavedField field, ReadOnlySpan<double> values, ModelParameter? block = null)
         {
+            // Unconstrained coordinates and identity blocks have no column-specific bounds.
+            if (_excluded is null && (block is null || block.Transform == ParameterTransform.Identity))
+            {
+                if (!VectorKernels.AllFinite(values))
+                {
+                    throw field.Invalid("finite numbers");
+                }
+
+                return;
+            }
+
             var length = values.Length / _chains / _draws;
             for (var i = 0; i < values.Length; i++)
             {
@@ -808,9 +819,11 @@ internal static partial class PosteriorFormat
                 throw SavedFileError.Load(SavedFileError.DimensionMismatch, $"The number of transitions at {field.Path} does not agree.");
             }
 
+            // A transition that diverged cannot also have stopped at the depth limit.
+            var divergences = Whole(field.Required("divergences"), 0, transitions);
+            var depthHits = Whole(field.Required("maximumDepthHits"), 0, transitions - divergences);
             return new MoveDiagnostics(sweeps, Positive(field.Required("stepSize")), Whole(field.Required("maxDepth"), 1, 30),
-                transitions, Whole(field.Required("divergences"), 0, transitions),
-                Whole(field.Required("maximumDepthHits"), 0, transitions), Fraction(field.Required("meanAcceptance")),
+                transitions, divergences, depthHits, Fraction(field.Required("meanAcceptance")),
                 Fraction(field.Required("parentAcceptanceRate")), Whole(field.Required("distinctParents"), 1, (int)particles))
             {
                 RejectedStarts = Whole(field.Required("rejectedStarts"), 0),

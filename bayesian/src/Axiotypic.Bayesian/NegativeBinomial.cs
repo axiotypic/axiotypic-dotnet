@@ -105,17 +105,18 @@ internal static partial class NegativeBinomialKernels
 
             var logMean = log ? means[j] : Math.Log(m);
             var p = m > r ? (r / m) / (1 + (r / m)) : 1 / (1 + (m / r));
-            double meanSlope, precisionSlope;
+            var weight = upstream.IsEmpty ? 0 : upstream[i];
+            double meanChange, precisionSlope;
             if (!upper.IsEmpty && upper[i] != k)
             {
-                var range = Range(k, upper[i], m, logMean, r, p, log, !dr.IsEmpty);
+                var range = Range(k, upper[i], m, logMean, r, p, log, !dr.IsEmpty, weight);
                 if (upstream.IsEmpty)
                 {
                     output[i] = range.Value;
                     continue;
                 }
 
-                meanSlope = range.Mean;
+                meanChange = range.MeanChange;
                 precisionSlope = range.Precision;
             }
             else
@@ -127,20 +128,27 @@ internal static partial class NegativeBinomialKernels
                     continue;
                 }
 
-                meanSlope = log ? -excess : k == 0 ? -p : -excess / m;
+                meanChange = !log && k == 0 ? -weight * p : MeanChange(weight, -excess, m, log);
                 precisionSlope = dr.IsEmpty ? 0 : PrecisionSlope(k, m, r, excess, ratio);
             }
 
             if (!dm.IsEmpty)
             {
-                dm[j] += upstream[i] * meanSlope;
+                dm[j] += meanChange;
             }
 
             if (!dr.IsEmpty)
             {
-                dr[h] += upstream[i] * precisionSlope;
+                dr[h] += weight * precisionSlope;
             }
         }
+    }
+
+    private static double MeanChange(double weight, double logSlope, double mean, bool log)
+    {
+        // For a tiny mean, dividing by it before applying a mixture weight can overflow.
+        var slope = log ? logSlope : logSlope / mean;
+        return log || double.IsFinite(slope) ? weight * slope : weight * logSlope / mean;
     }
 
     private static (double Excess, double Ratio) Deviations(double k, double m, double logMean, double r, double p)

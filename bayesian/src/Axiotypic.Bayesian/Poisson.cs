@@ -135,14 +135,14 @@ internal static class PoissonKernels
             }
 
             var row = rates.Length == 1 ? 0 : i;
-            var change = upstream[i] * ((counts[i] == 0 ? 0 : counts[i] / rates[row]) - 1);
-            if (!double.IsFinite(change))
-            {
-                // The slope at a tiny rate overflows, but a small weight can bring it back into range.
-                change = (upstream[i] * counts[i] / rates[row]) - upstream[i];
-            }
-
-            target[row] += change;
+            target[row] += WeightedSlope(upstream[i], counts[i], rates[row]);
         }
+    }
+
+    internal static double WeightedSlope(double weight, double count, double rate)
+    {
+        // The slope at a tiny rate can overflow even when its weighted contribution fits.
+        var change = weight * ((count == 0 ? 0 : count / rate) - 1);
+        return double.IsFinite(change) ? change : (weight * count / rate) - weight;
     }
 }

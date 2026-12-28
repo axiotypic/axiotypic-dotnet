@@ -177,9 +177,29 @@ public sealed class LeapfrogIntegrator
         Velocity(p, q);
         VectorKernels.Multiply(q, new ReadOnlySpan<double>(in stepSize), q);
         VectorKernels.Add(state.Position, q, q);
-        if (!VectorKernels.AllFinite(q) || !VectorKernels.AllFinite(p))
+        if (!VectorKernels.AllFinite(p))
         {
             return false;
+        }
+
+        if (!VectorKernels.AllFinite(q))
+        {
+            // W p can overflow even when W (h p) fits. Use the full metric again, including any rotation.
+            // EvaluateTrial overwrites this scratch space before the target sees it.
+            var drift = state.TrialGradient;
+            VectorKernels.Multiply(p, new ReadOnlySpan<double>(in stepSize), drift);
+            Velocity(drift, drift);
+            for (var i = 0; i < q.Length; i++)
+            {
+                if (!double.IsFinite(q[i]))
+                {
+                    q[i] = state.Position[i] + drift[i];
+                    if (!double.IsFinite(q[i]))
+                    {
+                        return false;
+                    }
+                }
+            }
         }
 
         var logDensity = EvaluateTrial(state);
@@ -207,7 +227,9 @@ public sealed class LeapfrogIntegrator
         for (var i = 0; i < inverseMass.Length; i++)
         {
             var p = momentum[i];
-            kinetic += (0.5 * p) * (inverseMass[i] * p);
+            // Halve the velocity only if it would overflow. Halving it unconditionally can lose subnormal terms.
+            var velocity = inverseMass[i] * p;
+            kinetic += double.IsInfinity(velocity) ? p * (inverseMass[i] * (0.5 * p)) : (0.5 * p) * velocity;
         }
 
         return kinetic;
