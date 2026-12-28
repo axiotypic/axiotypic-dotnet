@@ -673,6 +673,7 @@ words:
   - trimmable
   - triu
   - Tsang
+  - tstutils
   - ttest
   - tukey
   - uharfbuzz

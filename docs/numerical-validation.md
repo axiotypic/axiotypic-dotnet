@@ -12,7 +12,8 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Distributions, linear algebra, least squares | mpmath to 50 digits, NumPy, SciPy, all 11 NIST linear datasets | Ill-conditioned matrices with known factors |
 | Nonlinear least squares | All 27 NIST datasets | None that needs work now |
 | Descriptive statistics and tests | NumPy, SciPy, pandas, all 9 NIST univariate and all 11 analysis of variance datasets | None that needs work now |
-| Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems, starting with [root finding](#10-published-root-finding-problems) |
+| Root finding | SciPy and NumPy on 23 problems, and [199 published problems](#what-the-root-finding-check-does) with roots that mpmath confirms | None that needs work now |
+| Optimizers, differential equations | SciPy on a few standard problems | [Published collections](#later-additions) of hard problems |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | None that needs work now |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines. [Small-sample tests](#what-the-small-sample-check-does) also from MixedModelsSmallSample.jl | None that needs work now |
 | Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [nine published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | None that needs work now |
@@ -534,6 +535,27 @@ and a known root, so the expected value does not come from another solver.
 
 **Done when** `RootFinding.Brent` and `RootFinding.Bisection` both solve all 199 problems.
 
+#### What the root-finding check does
+
+[RootFindingProblemTests](../numerics/test/Axiotypic.Numerics.Tests/Optimization/RootFindingProblemTests.cs) solves every
+problem with both methods, within their default limit of 200 steps.
+[A script](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md#published-root-finding-problems) reads
+the problems from SciPy and confirms the roots with mpmath.
+
+- **Tolerance.** The search uses an absolute tolerance of 1e-20 and a relative one of 1e-14. The trial used an absolute
+  tolerance of 1e-14. That allows an error in the ninth digit of the smallest root other than zero, which is 1.2e-6.
+- **Rounding.** Each function is calculated in `double`, so rounding can move the point where its sign changes. The test
+  allows a further 2e-14 of the root for this. The script checks that every function has the right
+  sign at that distance.
+- **Flat functions.** With the smaller tolerance, x¹⁹ also rounds to zero around its root. The test accepts any point
+  where the calculated function is zero, but only if the listed root is zero.
+- **Deliberate errors.** In trials, the test failed for seven of fourteen errors. One was a Brent–Dekker step without the
+  rule that falls back to bisection. Another multiplied two function values to compare their signs, and the product
+  rounded to zero. Each of these two made only one of the older tests fail.
+- **Limits.** The other seven errors still gave a root within the tolerance, so this test cannot see them. The older
+  tests found six. The last one removed the smallest step that Brent–Dekker may take, and the function calls rose by 8%.
+  No test sets a limit on the calls for these problems.
+
 ## Rules for every reference
 
 - Prefer certified or exact values, then two independent programs, then one program.
@@ -551,7 +573,7 @@ This repository uses the MIT License, so settle the terms of each dataset before
 | posteriordb | BSD 3-Clause for the repository. A dataset under another license names it in its own entry. The entries above name none | Commit summaries and data with the [notice](../bayesian/test/Axiotypic.Bayesian.Tests/THIRD-PARTY-NOTICES.txt), after [checking each source](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#published-posteriors) |
 | SuiteSparse matrices | CC BY 4.0 | Commit with attribution |
 | Random123 | BSD-style, three clauses | Commit the vectors with the notice |
-| SciPy | BSD 3-Clause | Run it to make reference values. Keep the notice with any problem definitions that we copy |
+| SciPy | BSD 3-Clause | Run it to make reference values. Commit its root-finding problems with the [notice](../numerics/test/Axiotypic.Numerics.Tests/THIRD-PARTY-NOTICES.txt) |
 | MixedModelsSmallSample.jl | MIT | Run it to make reference values. Do not copy its data files |
 | NIST | No reuse statement on the pages checked | Continue the current practice of recording source URLs |
 | Scans of old articles on Zenodo | Marked CC0 1.0 by the uploader | Type the values from the scan. Cite the article, link the scan, and record its license mark and the authors' years of death |
