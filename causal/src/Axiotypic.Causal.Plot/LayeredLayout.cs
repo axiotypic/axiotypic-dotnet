@@ -14,7 +14,7 @@ internal static class LayeredLayout
     internal static double FitTolerance(double em) => 1e-12 * em;
 
     internal static DiagramLayout Draw(DagLayout layout, ImmutableDictionary<Variable, string> labels,
-        OpenTrail? trail, SizeD page, TextStyle style)
+        DiagramView view, SizeD page, TextStyle style)
     {
         var graph = layout.Graph;
         var lines = new Dictionary<Variable, TextLine>();
@@ -56,7 +56,7 @@ internal static class LayeredLayout
             var layer = layers[ranks[variable]];
             if (layout.Pins.TryGetValue(variable, out var pin))
             {
-                layer.Fixed.Add(new(variable, lines[variable].Text, pin, new SizeD(widths[variable], height)));
+                layer.Fixed.Add(new(variable, lines[variable].Text, pin, new SizeD(widths[variable], height), view));
             }
             else
             {
@@ -68,13 +68,23 @@ internal static class LayeredLayout
         var placed = new Dictionary<Variable, DiagramNode>();
         foreach (var layer in layers)
         {
-            layer.Place(placed, lines, widths, height, page.Width, em);
+            layer.Place(placed, lines, widths, height, page.Width, em, view);
         }
 
         ImmutableArray<DiagramNode> nodes = [.. graph.Variables.Select(variable => placed[variable])];
-        var arrows = ArrowRouting.Route(graph, trail, layers, ranks, placed, page.Width, em);
-        var picture = DiagramDrawing.Draw(page, nodes, lines, arrows, em);
-        return new(picture, nodes, arrows, DiagramText.Describe(graph, nodes, arrows, trail));
+        // Route the full graph so hidden arrows still reserve their ports and lanes.
+        var arrows = ArrowRouting.Route(graph, view.Path, layers, ranks, placed, page.Width, em);
+        ImmutableArray<DiagramArrow> hidden = [];
+        if (!view.Hidden.IsEmpty)
+        {
+            bool IsHidden(DiagramArrow arrow) => view.Hidden.Contains((arrow.From, arrow.To));
+            hidden = [.. arrows.Where(IsHidden)];
+            arrows = arrows.RemoveAll(IsHidden);
+        }
+
+        var picture = DiagramDrawing.Draw(page, nodes, lines, arrows, style, view.Caption);
+        var summary = DiagramText.Describe(graph, nodes, arrows, hidden, view);
+        return new(picture, nodes, arrows, hidden, view.Caption, summary);
     }
 
     // Include overhangs and fallback glyphs as well as the advance and the font's line metrics.
@@ -137,7 +147,7 @@ internal static class LayeredLayout
         internal double Right { get; set; } = double.NegativeInfinity;
 
         internal void Place(Dictionary<Variable, DiagramNode> placed, Dictionary<Variable, TextLine> lines,
-            Dictionary<Variable, double> widths, double height, double pageWidth, double em)
+            Dictionary<Variable, double> widths, double height, double pageWidth, double em, DiagramView view)
         {
             double edge = em / 4;
             double tolerance = FitTolerance(em);
@@ -195,7 +205,7 @@ internal static class LayeredLayout
                     var variable = Free[i];
                     double width = widths[variable];
                     var center = new PointD(cursor + width / 2, Top + height / 2);
-                    Add(new(variable, lines[variable].Text, center, new SizeD(width, height)));
+                    Add(new(variable, lines[variable].Text, center, new SizeD(width, height), view));
                     cursor += width + em + extra;
                 }
             }

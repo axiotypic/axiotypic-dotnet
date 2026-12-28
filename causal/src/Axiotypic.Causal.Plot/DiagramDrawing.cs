@@ -11,8 +11,9 @@ namespace Axiotypic.Causal.Plot;
 internal static class DiagramDrawing
 {
     internal static Picture Draw(SizeD size, ImmutableArray<DiagramNode> nodes, Dictionary<Variable, TextLine> lines,
-        ImmutableArray<DiagramArrow> arrows, double em)
+        ImmutableArray<DiagramArrow> arrows, TextStyle style, string? caption)
     {
+        double em = style.Size;
         var page = new PictureBuilder(size);
         var ink = new Rgba32(25, 46, 65, 255);
         var normal = new Pen(new Rgba32(67, 88, 105, 255), 0.1 * em) { Join = LineJoin.Round };
@@ -42,21 +43,73 @@ internal static class DiagramDrawing
         foreach (var node in nodes)
         {
             var box = node.Bounds;
-            var outline = new PathBuilder();
-            outline.MoveTo(new PointD(box.X, box.Y));
-            outline.LineTo(new PointD(box.Right, box.Y));
-            outline.LineTo(new PointD(box.Right, box.Bottom));
-            outline.LineTo(new PointD(box.X, box.Bottom));
-            outline.Close();
             page.FillRectangle(box, new Rgba32(246, 249, 251, 255));
-            page.DrawPath(outline.Build(), node.Variable.IsLatent ? dashed : solid);
+            var border = node.Variable.IsLatent ? dashed : solid;
+            Outline(page, box, border, 0);
+            if (node.IsAdjusted)
+            {
+                Outline(page, box, border, 0.22 * em);
+            }
 
             var line = lines[node.Variable];
-            var text = LayeredLayout.Measure(line);
-            var baseline = new PointD(node.Center.X - text.X - text.Width / 2, node.Center.Y - text.Y - text.Height / 2);
-            page.DrawText(line, baseline, ink);
+            double y = node.Center.Y;
+            if (node.IsTreatment || node.IsOutcome)
+            {
+                // Use the existing vertical padding. Changing a node's size would move the rest of the graph.
+                var role = Fit(node.IsTreatment ? "Treatment" : "Outcome", style, 0.64, box.Width - 0.4 * em, 0.7 * em);
+                double gap = 0.04 * em;
+                Center(page, role, node.Center.X, y - (LayeredLayout.Measure(line).Height + gap) / 2, accent.Color);
+                y += (LayeredLayout.Measure(role).Height + gap) / 2;
+            }
+
+            Center(page, line, node.Center.X, y, ink);
+        }
+
+        if (caption is not null)
+        {
+            double top = nodes.Min(node => node.Bounds.Y);
+            double bottom = size.Height - nodes.Max(node => node.Bounds.Bottom);
+            double space = Math.Max(top, bottom);
+            var line = Fit(caption, style, 0.85, size.Width - em, space - 0.3 * em);
+            double y = bottom >= top ? size.Height - space / 2 : space / 2;
+            Center(page, line, size.Width / 2, y, ink);
         }
 
         return page.Build();
+    }
+
+    private static void Outline(PictureBuilder page, RectD box, Pen pen, double inset)
+    {
+        var path = new PathBuilder();
+        path.MoveTo(new PointD(box.X + inset, box.Y + inset));
+        path.LineTo(new PointD(box.Right - inset, box.Y + inset));
+        path.LineTo(new PointD(box.Right - inset, box.Bottom - inset));
+        path.LineTo(new PointD(box.X + inset, box.Bottom - inset));
+        path.Close();
+        page.DrawPath(path.Build(), pen);
+    }
+
+    private static void Center(PictureBuilder page, TextLine line, double x, double y, Rgba32 ink)
+    {
+        var text = LayeredLayout.Measure(line);
+        page.DrawText(line, new PointD(x - text.X - text.Width / 2, y - text.Y - text.Height / 2), ink);
+    }
+
+    private static TextLine Fit(string text, TextStyle style, double scale, double width, double height)
+    {
+        var box = LayeredLayout.Measure(TextLayout.SingleLine(text, style));
+        scale = Math.Min(scale, Math.Min(width / box.Width, height / box.Height));
+        if (scale < 0.4)
+        {
+            throw new InvalidOperationException("Leave more room for the diagram labels and caption on this page.");
+        }
+
+        return TextLayout.SingleLine(text, new TextStyle(style.Face, style.Size * scale)
+        {
+            FallbackFaces = style.FallbackFaces,
+            UnsupportedText = style.UnsupportedText,
+            Language = style.Language,
+            Features = style.Features,
+        });
     }
 }
