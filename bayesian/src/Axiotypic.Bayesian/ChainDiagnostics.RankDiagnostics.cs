@@ -14,7 +14,8 @@ public static partial class ChainDiagnostics
     /// <remarks>Uses average ranks for ties. Odd chains lose the middle draw after computing the
     /// pooled median and quantiles. R-hat needs four draws per chain and ESS needs six.
     /// Non-finite draws or constant retained draws give undefined diagnostics. If folding
-    /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone.</remarks>
+    /// produces a constant, the rank-normalized R-hat uses the unfolded scores alone. If most
+    /// draws share the lowest or the highest value, the tail ESS uses the other tail alone.</remarks>
     public static RankDiagnostics EvaluateRanks(ReadOnlyTensorSpan<double> chains) => EvaluateRanks(chains, null);
 
     // Samples of the same shape can share the normal scores of their ranks. The array starts with zeros.
@@ -41,6 +42,7 @@ public static partial class ChainDiagnostics
     public static double BulkEffectiveSampleSize(IReadOnlyList<double[]> chains) => BulkEffectiveSampleSize(Pack(chains));
 
     /// <summary>Returns the smaller ESS of the lower 5% and upper 5% indicators, including ties.</summary>
+    /// <remarks>If every draw has the same value of one indicator, returns the ESS of the other.</remarks>
     public static double TailEffectiveSampleSize(ReadOnlyTensorSpan<double> chains) =>
         RankEstimates(chains, rHat: false, bulk: false, tail: true).TailEffectiveSampleSize;
 
@@ -91,7 +93,8 @@ public static partial class ChainDiagnostics
                 transformed[indices[i]] = sorted[i] >= upper ? 1 : 0;
             }
 
-            tailSize = Math.Min(left, Calculate(matrix, true, Truncation.Posterior).EffectiveSampleSize);
+            // An indicator that never varies says nothing, so it must not hide the size of the other tail.
+            tailSize = double.MinNumber(left, Calculate(matrix, true, Truncation.Posterior).EffectiveSampleSize);
         }
 
         if (!rHat && !bulk)
