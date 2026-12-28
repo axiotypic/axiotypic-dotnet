@@ -30,6 +30,10 @@ public sealed class PlotSampleTests
             "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
 
     [Fact]
+    public Task Ecdf() =>
+        CheckBothAsync("Ecdf", Gallery.ecdf(), "Observed values", "Readings (empirical cumulative distribution), 6 observations, 3 jumps.");
+
+    [Fact]
     public Task NonlinearAxes() =>
         CheckBothAsync(
             "NonlinearAxes",

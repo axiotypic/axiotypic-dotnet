@@ -14,7 +14,10 @@ languages][compose-a-figure].
 `Panel.create` takes a list, an array or a sequence of layers, and `Panel.single` takes one. F# cannot pass layers one by
 one to the C# method `Panel.Create`.
 
-Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ranges and rules also take
+Use `Plots.ecdf values` to see the fraction of observations at or below each value.
+The [empirical distribution table][ecdf] gives the count, probability and source rows at each jump.
+
+Use `Mark.withColor` and `Mark.withOpacity` on any layer. Lines, fitted lines, ECDFs, ranges and rules also take
 `Mark.withLineWidth`. See [how to style a layer][layer-style] for ranges, defaults and a complete example.
 
 `Figure.grid 2 2 [ Some first; Some second; None; Some last ]` arranges existing panels in row order.
@@ -67,6 +70,7 @@ F# removes units when it compiles. The finished panel has none, so nothing check
 See the [API design][plotting-api] for the proposed calls in both languages.
 
 [plot]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md
+[ecdf]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#read-an-empirical-cumulative-distribution
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [compose-a-figure]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#compose-a-figure
 [layer-style]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/src/Axiotypic.Plot/README.md#style-a-layer
