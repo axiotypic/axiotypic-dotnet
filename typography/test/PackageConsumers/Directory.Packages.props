@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageVersion Include="Axiotypic.Typography" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="Axiotypic.Typography.Fonts.DejaVuSans" Version="$(AxiotypicVersion)" />
+    <PackageVersion Include="Axiotypic.Typography.Fonts.NotoSansMath" Version="$(AxiotypicVersion)" />
     <PackageVersion Include="SharpAstro.Codecs.Abstractions" Version="4.7.2921" />
     <PackageVersion Include="SharpAstro.Color.Icc" Version="4.0.2641" />
     <PackageVersion Include="SharpAstro.Fonts" Version="3.2.1951" />

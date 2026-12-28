@@ -229,8 +229,11 @@ let options = ContentOptions(Formatters = formatters)
 
 ## Values that somebody else wrote
 
-- Text shows as it is. A control character, or one that reverses the direction of text, shows as an escape such as
+- Text shows as it is. A control character, or one that changes the direction of text, shows as an escape such as
   `\u001B`.
+- Some cultures put an invisible direction mark in a number or a date, such as before the minus sign in Hebrew. The mark
+  stays there. So give the writer the number itself, or use `options.Text($"{value:F2}")`. In text from `ToString`, the
+  mark shows as `\u200E`.
 - A link must be an `http`, `https` or `mailto` address. Any other fails where you make it.
 - Text cannot add markup in Markdown or HTML. Quarto replaces a shortcode such as `{{< env HOME >}}` even inside code, so
   the Markdown writer uses HTML for code that holds one. If Quarto makes a PDF or a Word file, a code block like that is

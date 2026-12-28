@@ -410,8 +410,9 @@ that are not Unicode, nested headings, Windows or macOS, and nobody clicked a li
 Most values come from data that somebody else may have written. Follow the
 [coding standards](coding-standards.md#input-from-outside).
 
-- **Terminal.** Escape control characters and characters that reverse the direction of text, as `DisplayText` does. The
-  one exception is a line break in text given to `Write`.
+- **Terminal.** Escape control characters and characters that reverse the direction of text, as `DisplayText` does. There
+  are two exceptions. A line break stays in text given to `Write`. An invisible direction mark (U+061C, U+200E or
+  U+200F) stays where .NET puts it in a number or a date, as it does in Arabic, Hebrew, Persian and Urdu.
 - **Markdown.** Escape every character that CommonMark, GitHub or Pandoc gives a meaning. Two spaces, a pipe or a line
   break in a value must not change the table around it. The trial also escaped characters that did not need it, such as
   the colon. The page looks right, but its source is harder to read, so stage 4 should escape those only where they

@@ -13,7 +13,6 @@
 #r "Axiotypic.Bayesian.dll"
 #r "Axiotypic.Drawing.dll"
 #r "Axiotypic.Typography.dll"
-#r "Axiotypic.Typography.Fonts.DejaVuSans.dll"
 #r "Axiotypic.Plot.dll"
 #r "Axiotypic.Bayesian.Plot.dll"
 
@@ -24,8 +23,7 @@ open Axiotypic.Bayesian
 open Axiotypic.Bayesian.Plot
 open Axiotypic.Drawing
 open Axiotypic.Numerics.RandomNumbers
-open Axiotypic.Typography
-open Axiotypic.Typography.Fonts
+open Axiotypic.Plot
 
 // The tests stage the fixed two-chain record beside the program.
 let readFit () =
@@ -63,7 +61,7 @@ for missing in trace.Check.Unavailable do
 let save directory =
     let folder = Directory.CreateDirectory(directory)
     use output = File.Create(Path.Combine(folder.FullName, "ChainPredictions.svg"))
-    let style = TextStyle(DejaVuSans.Regular, 14.)
+    let style = Figure.DefaultTextStyle(14.)
     let layout = BayesPlots.Trace(trace).Layout(SizeD(800., 560.), style, CultureInfo.InvariantCulture)
     layout.WriteSvg(output)
 

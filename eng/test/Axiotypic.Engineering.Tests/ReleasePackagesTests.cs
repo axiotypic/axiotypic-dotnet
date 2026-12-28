@@ -10,7 +10,7 @@ public sealed class ReleasePackagesTests : IDisposable
     private static readonly string s_fontLicense =
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Licenses", "DejaVuSans.txt"));
 
-    /// <summary>The one package that states its license as a file.</summary>
+    /// <summary>One of the packages that state their license as a file.</summary>
     private static readonly SamplePackage s_font = new("Axiotypic.Typography.Fonts.DejaVuSans")
     {
         License = """<license type="file">LICENSE.txt</license>""",
@@ -88,6 +88,19 @@ public sealed class ReleasePackagesTests : IDisposable
     {
         Assert.Single(Read(s_font));
         Assert.Single(Read(s_font with { LicenseText = s_fontLicense.ReplaceLineEndings("\r\n") }));
+    }
+
+    [Fact]
+    public void ChecksEachFontPackageAgainstItsOwnLicense()
+    {
+        const string id = "Axiotypic.Typography.Fonts.NotoSansMath";
+        var license = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Licenses", "NotoSansMath.txt"));
+
+        Assert.Single(Read(s_font with { Id = id, LicenseText = license }));
+        Rejected.With($"{id} must state its license as one file", () => Read(s_font with { Id = id }));
+        Rejected.With(
+            "Axiotypic.Typography.Fonts.DejaVuSans must state its license as one file",
+            () => Read(s_font with { LicenseText = license }));
     }
 
     [Fact]

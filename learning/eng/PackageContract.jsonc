@@ -8,8 +8,9 @@
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
   "packages": {
-    "Axiotypic.Learning": ["Axiotypic.Numerics", "Meziantou.Framework.Unicode", "System.Numerics.Tensors"],
+    "Axiotypic.Learning": ["Axiotypic.Content", "Axiotypic.Numerics", "Meziantou.Framework.Unicode", "System.Numerics.Tensors"],
     "Axiotypic.Learning.Explainability": [
+      "Axiotypic.Content",
       "Axiotypic.Learning",
       "Meziantou.Framework.Unicode",
       "System.Numerics.Tensors"
@@ -35,6 +36,7 @@
   // Every consumer must resolve exactly the common graph plus its own additions. Pipelines.Tests adds nothing, so it
   // shows that a C# program needs no FSharp.Core, and that Learning does not bring in the Gaussian process packages.
   "commonGraph": [
+    "Axiotypic.Content",
     "Axiotypic.Learning",
     "Axiotypic.Numerics",
     "Axiotypic.Collections",

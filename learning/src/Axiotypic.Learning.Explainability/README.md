@@ -57,6 +57,30 @@ For a fitted binary classifier, call `Shap.ExactBinary(model, reference, rows, S
 The method averages the scores on the chosen scale. For example, the mean of the log odds can differ from the log
 odds of the mean probability. Multiply contributions on the probability scale by 100 to get percentage points.
 
+## Rank inputs across rows
+
+Print the result to see the mean absolute SHAP value of each input, largest first. The table uses zero-based
+input numbers. A group of columns counts as one input. The note gives the method, number of explained rows and
+base value. To show only the five largest contributions in a Markdown report, set `MaxRows` on the writer.
+
+```csharp
+using Axiotypic.Content;
+
+Console.Write(result);
+var markdown = MarkdownContentWriter.Render(result, new ContentOptions { MaxRows = 5 });
+```
+
+```fsharp
+open Axiotypic.Content
+
+System.Console.Write(result)
+let markdown = MarkdownContentWriter.Render(result, ContentOptions(MaxRows = 5))
+```
+
+If an input adds 2 to one prediction and subtracts 4 from another, its mean absolute contribution is 3.
+Use `GetValues(row)` to see the direction in each row. The default table shows up to 20 inputs and reports
+how many it left out. The row limit affects only the display. Every query contributes to the ranking.
+
 ## Choose the comparison
 
 Use a nonempty reference matrix and one or more rows to explain. Both must have the columns the model expects,

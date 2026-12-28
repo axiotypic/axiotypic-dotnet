@@ -17,7 +17,7 @@ public class TestFontTests
     {
         var fonts = Fonts();
 
-        Assert.Equal(6, fonts.Count);
+        Assert.Equal(7, fonts.Count);
         Assert.All(fonts, font =>
         {
             var bytes = File.ReadAllBytes(Path.Combine(s_fonts, font.Key));
@@ -89,7 +89,7 @@ public class TestFontTests
                 digest => Assert.Matches("^[0-9a-f]{16}\\z", digest.GetString()));
             Assert.All(table.Value.GetProperty("advances").EnumerateArray(), advance => Assert.True(advance.GetInt32() >= 0));
         });
-        Assert.Equal(15_690, tables.Values.Sum(table => table.GetProperty("outlines").GetArrayLength()));
+        Assert.Equal(20_704, tables.Values.Sum(table => table.GetProperty("outlines").GetArrayLength()));
     }
 
     [Fact]
@@ -98,7 +98,7 @@ public class TestFontTests
         var tables = Read("glyphs.json").GetProperty("fonts").EnumerateArray().ToDictionary(entry => Text(entry, "file"));
         var outlines = Read("outlines.json").GetProperty("outlines").EnumerateArray().ToArray();
 
-        Assert.Equal(10, outlines.Length);
+        Assert.Equal(11, outlines.Length);
         Assert.All(outlines, outline =>
         {
             var contours = outline.GetProperty("contours").EnumerateArray().Select(contour => contour.GetString());
