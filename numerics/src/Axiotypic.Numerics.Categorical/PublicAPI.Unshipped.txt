@@ -1,1 +1,23 @@
 #nullable enable
+Axiotypic.Numerics.Categorical.LogLinearOptions
+Axiotypic.Numerics.Categorical.LogLinearOptions.<Clone>$() -> Axiotypic.Numerics.Categorical.LogLinearOptions!
+Axiotypic.Numerics.Categorical.LogLinearOptions.Coding.get -> Axiotypic.Modeling.Tables.CodingOptions!
+Axiotypic.Numerics.Categorical.LogLinearOptions.Coding.init -> void
+Axiotypic.Numerics.Categorical.LogLinearOptions.Counts.get -> Axiotypic.Numerics.Regression.CountFitOptions!
+Axiotypic.Numerics.Categorical.LogLinearOptions.Counts.init -> void
+Axiotypic.Numerics.Categorical.LogLinearOptions.Equals(Axiotypic.Numerics.Categorical.LogLinearOptions? other) -> bool
+Axiotypic.Numerics.Categorical.LogLinearOptions.LogLinearOptions() -> void
+Axiotypic.Numerics.Categorical.LogLinearOptions.MaxWorkspaceBytes.get -> long
+Axiotypic.Numerics.Categorical.LogLinearOptions.MaxWorkspaceBytes.init -> void
+Axiotypic.Numerics.Categorical.TableBasis
+Axiotypic.Numerics.Categorical.TableBasis.BasisToCandidate.get -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.Categorical.TableBasis.CandidateToBasis.get -> System.ReadOnlySpan<int>
+Axiotypic.Numerics.Categorical.TableBasis.ColumnRank.get -> Axiotypic.Numerics.Regression.DesignRank!
+Axiotypic.Numerics.Categorical.TableBasis.Design.get -> Axiotypic.Modeling.Tables.TableDesign!
+Axiotypic.Numerics.Categorical.TableBasis.Matrix.get -> Axiotypic.Modeling.DesignMatrix!
+const Axiotypic.Numerics.Categorical.LogLinearOptions.DefaultMaxWorkspaceBytes = 268435456 -> long
+override Axiotypic.Numerics.Categorical.LogLinearOptions.Equals(object? obj) -> bool
+override Axiotypic.Numerics.Categorical.LogLinearOptions.GetHashCode() -> int
+override Axiotypic.Numerics.Categorical.LogLinearOptions.ToString() -> string!
+static Axiotypic.Numerics.Categorical.LogLinearOptions.operator !=(Axiotypic.Numerics.Categorical.LogLinearOptions? left, Axiotypic.Numerics.Categorical.LogLinearOptions? right) -> bool
+static Axiotypic.Numerics.Categorical.LogLinearOptions.operator ==(Axiotypic.Numerics.Categorical.LogLinearOptions? left, Axiotypic.Numerics.Categorical.LogLinearOptions? right) -> bool
