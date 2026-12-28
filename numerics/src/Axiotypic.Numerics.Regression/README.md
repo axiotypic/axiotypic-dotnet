@@ -1133,21 +1133,24 @@ values to the maximum of the likelihood. The degrees of freedom therefore stay a
 orders of magnitude larger than the residual variance. The estimate and its standard error come from the fit itself. If
 the fit stopped early, they keep its error.
 
-Singular fits and poorly identified covariance parameters cannot supply these tests, and a request throws
-`InvalidOperationException`. For example, two rows per group at the same two predictor values cannot identify an
-unstructured intercept and slope, and two terms for the same groups share one variance. If the population columns can
-fit every group mean, the data say nothing about the variance between the groups. If they can fit the intercept or the
-slope of each group separately, the data say nothing about the covariance between a varying intercept and slope. This
-applies even where the contrast variance is estimable. Remove the redundant term to test the contrast. When the residual
-variance is very small, rounding can hide such a redundancy between a varying slope and a repeated intercept.
+Singular fits cannot supply these tests, and a request throws `InvalidOperationException`. Use the
+[Kenward-Roger adjustment](#singular-fits) for them.
+
+Poorly identified covariance parameters also give this exception. For example, two rows per group at the same two
+predictor values cannot identify an unstructured intercept and slope, and two terms for the same groups share one
+variance. If the population columns can fit every group mean, the data say nothing about the variance between the
+groups. If they can fit the intercept or the slope of each group separately, the data say nothing about the covariance
+between a varying intercept and slope. This applies even where the contrast variance is estimable. Remove the redundant
+term to test the contrast. When the residual variance is very small, rounding can hide such a redundancy between a
+varying slope and a repeated intercept.
 
 A request also throws if the test has fewer than 0.01 degrees of freedom, where the t and F distributions of the library
 start. The data then say almost nothing about the variance of the contrast. This can happen when the population columns
 take up nearly all differences between a few groups.
 
-A request also throws when the fit is too far from the maximum, or when the maximum has a group
-variance of zero that the fit did not reach. An identified model can fail in this way after a fit
-with a loose `tolerance`. Refit it with a smaller one before you remove a term.
+A request also throws when the fit is too far from the maximum, or when the maximum has a group variance of zero that
+the fit did not reach. An identified model can fail in this way after a fit with a loose `tolerance`. Refit it with a
+smaller one. If the new fit is singular, use the [Kenward-Roger adjustment](#singular-fits).
 
 A steep trend over a predictor that is far from zero, such as a time in Unix seconds, has an intercept and a slope
 whose terms nearly cancel. If those terms are more than about 1e14 times the residual standard deviation, rounding can
@@ -1178,10 +1181,10 @@ var multiplier = jointTest.Scaling;
 The first request computes and caches the adjustment. The original `fit.Covariance` and Satterthwaite tests remain
 available. The t test uses the adjusted standard error. A single restriction gives its squared t statistic with
 scaling one. For independent joint restrictions the reported F statistic includes the moment-matched multiplier.
-Degrees of freedom depend on the restrictions. ML and count models require a different method. A singular covariance or
-unidentifiable variance components cannot supply the adjustment. The components count as unidentifiable if rounding
-could change the adjusted variances or the degrees of freedom by more than about 1%. A test with fewer than 0.01 degrees
-of freedom has no result. In each case the request throws `InvalidOperationException`.
+Degrees of freedom depend on the restrictions. ML and count models require a different method. Unidentifiable variance
+components cannot supply the adjustment. The components count as unidentifiable if rounding could change the adjusted
+variances or the degrees of freedom by more than about 1%. A test with fewer than 0.01 degrees of freedom has no result.
+In each case the request throws `InvalidOperationException`.
 
 The implementation uses the linear covariance components of the Gaussian model and expected
 REML information. It projects the group design using the joint penalized system, avoiding an
@@ -1195,6 +1198,34 @@ checks both approximations against [lmerTest](https://doi.org/10.18637/jss.v082.
 [second script](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/mixed_models.jl)
 repeats the tests with [MixedModelsSmallSample.jl](https://github.com/ArnoStrouwen/MixedModelsSmallSample.jl), a
 separate implementation in Julia.
+
+#### Singular fits
+
+A fit is *singular* if it estimates a group variance as zero, or a correlation between group effects as exactly 1 or -1.
+This is common with few groups. It does not show that the groups are equal. The adjustment works for these fits too, and
+the property `IsFitSingular` of each test says that the fit was singular:
+
+```csharp
+var arm = fit.KenwardRoger.GetCoefficientTest(1);
+if (arm.IsFitSingular)
+{
+    Console.WriteLine("The fit is singular. See the limits below before you rely on this test.");
+}
+```
+
+- **Method.** The adjustment uses the fitted covariance, and still counts every variance and covariance as uncertain. So
+  does [pbkrtest](https://hojsgaard.github.io/pbkrtest/reference/kr-modcomp.html), and the tests of the library compare
+  the two. The result does not jump as a group variance reaches zero.
+- **Limits.** The method has no firm theory behind it for a singular fit. See section 7 of [Halekoh and Højsgaard
+  (2014)](https://doi.org/10.18637/jss.v059.i09). Over all data sets in simulations with 6 to 20 groups, the test
+  rejected a true hypothesis 0.0% to 5.1% of the time at a level of 5%. The low rates came from few groups that differ
+  little, where the test can also miss a real effect. If the groups differ a lot but look alike by chance, a singular
+  fit hides that, and the test for that data set can reject too often.
+- **Keep the terms of your design.** Do not remove a group term only because its estimated variance is zero. Without the
+  term, the test counts the rows of a group as independent. In one simulated example with six groups of five rows in two
+  arms, that raised the degrees of freedom from 4 to 28 and lowered the p-value from 0.077 to 0.025.
+- **Satterthwaite tests.** They give an error for a singular fit. Their usual formula ignores a variance of zero, which
+  has the same effect as removing the term.
 
 #### Bootstrap comparisons of mixed models
 
@@ -1296,7 +1327,8 @@ results have the same bits as those of the original.
 A member that needs the rows throws `InvalidOperationException` with a message that starts with `TrainingDataRequired`.
 Check `fit.HasTrainingRows` first if your code accepts both kinds of fit. `fit.TrainingData` describes the file, so it is
 `Derived` for every Gaussian fit, with or without its rows.
-If a fit has no small-sample tests, for example because it is singular, a loaded copy gives the same error.
+If a fit has no small-sample tests of a kind, a loaded copy gives the same error. Version 0.24.0 had no Kenward-Roger
+adjustment for a singular fit, so a file from that version cannot give one. Fit the model again.
 
 - **Time and memory.** `Save` prepares the Satterthwaite tests of a Gaussian fit, as the first test does. The
   Kenward-Roger adjustment needs memory that grows with the square of the number of group effects, so you ask for it.

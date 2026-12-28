@@ -2,6 +2,10 @@
 *REMOVED*Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
 *REMOVED*Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange!
 *REMOVED*Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.PhiloxStreamRange?
+Axiotypic.Numerics.Regression.KenwardRogerFTest.IsFitSingular.get -> bool
+Axiotypic.Numerics.Regression.KenwardRogerFTest.IsFitSingular.init -> void
+Axiotypic.Numerics.Regression.KenwardRogerTTest.IsFitSingular.get -> bool
+Axiotypic.Numerics.Regression.KenwardRogerTTest.IsFitSingular.init -> void
 Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?

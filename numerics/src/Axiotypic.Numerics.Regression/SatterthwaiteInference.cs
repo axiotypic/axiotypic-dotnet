@@ -25,9 +25,11 @@ internal static class SatterthwaiteInference
 
     internal static string Describe(SmallSampleProblem problem) => problem switch
     {
-        SmallSampleProblem.Singular => "Satterthwaite inference requires an interior covariance estimate.",
+        SmallSampleProblem.Singular => "Satterthwaite's method has no test for a singular fit, where a group variance is near " +
+            "zero or group effects are perfectly correlated. Use KenwardRoger, which needs a REML fit. Do not remove a group term " +
+            "that belongs to the design only because its estimated variance is zero.",
         SmallSampleProblem.NotInterior => "The fit is not close enough to an interior maximum of the likelihood. " +
-            "Refit with a smaller tolerance, or remove a group term whose variance is near zero.",
+            "Refit with a smaller tolerance. If the new fit is singular, use KenwardRoger, which needs a REML fit.",
         SmallSampleProblem.Indefinite => "The observed information is not positive definite.",
         SmallSampleProblem.OutOfRange => "Could not evaluate the Gaussian likelihood at the optimum.",
         SmallSampleProblem.LostDigits => RegressionFit.LostDigits,

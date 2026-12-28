@@ -29,6 +29,8 @@ public sealed class SavedMixedFitTests
         """{"format":"axiotypic.design-schema","version":1,"intercept":true,"inputs":[{"name":"x","kind":"continuous","type":"float64","center":0,"divisor":1}]""" +
         ""","terms":[[0]],"columns":["Intercept","x"],"groups":[{"name":"school","type":"int32","comparer":"default","keys":[3,1,2]}],"varying":[{"group":0,"covariance":"diagonal"}]}}""";
 
+    private static string Newest(string content) => Replace(content, "\"version\":2,\"method\"", "\"version\":3,\"method\"");
+
     // Quadrature needs a block with one column, which has a design of its own.
     private static readonly string s_quadrature = Replace(
         Replace(Counts, "\"method\":\"laplace\"", "\"method\":\"adaptiveQuadrature\",\"quadratureOrder\":9"),
@@ -78,9 +80,11 @@ public sealed class SavedMixedFitTests
     [Fact]
     public void AGaussianFileHasTheDocumentedText()
     {
-        var bytes = Wrap(VersionTwo, Arrays(), "derived");
-        var fit = Load(bytes);
-        Assert.Equal(bytes, Save(fit, includeKenwardRoger: true));
+        // Version 3 has the same fields for a fit like this one, and a loaded fit saves as the newest version.
+        var fit = Load(Wrap(VersionTwo, Arrays(), "derived"));
+        var newest = Wrap(Newest(VersionTwo), Arrays(), "derived");
+        Assert.Equal(newest, Save(fit, includeKenwardRoger: true));
+        Assert.Equal(newest, Save(Load(newest), includeKenwardRoger: true));
         Assert.Equal((MixedModelMethod.RestrictedMaximumLikelihood, MixedModelFactorization.Sparse, 12, 7, 0d),
             (fit.Method, fit.Factorization, fit.ObservationCount, fit.Iterations, fit.ProjectedGradientNorm));
         Assert.Equal((SavedTrainingData.Derived, 1d, -21.5, false), (fit.TrainingData, fit.Dispersion, fit.LogLikelihood, fit.IsSingular));
@@ -104,9 +108,8 @@ public sealed class SavedMixedFitTests
     [Fact]
     public void ACountFileHasTheDocumentedText()
     {
-        var bytes = Wrap(Counts, CountArrays());
-        var fit = Load(bytes);
-        Assert.Equal(bytes, Save(fit));
+        var fit = Load(Wrap(Counts, CountArrays()));
+        Assert.Equal(Wrap(Newest(Counts), CountArrays()), Save(fit));
         Assert.Equal((SavedTrainingData.None, true), (fit.TrainingData, fit.IsSingular));
         var rows = fit.Schema.Transform(new ReadOnlyDataFrame([ReadOnlySeries.Create([1d], name: "x")]));
         var mapped = fit.Varying[0].ForRows(rows, Assert.IsType<GroupIndex<int>>(fit.Varying[0].Groups).Map([1]));
@@ -116,9 +119,8 @@ public sealed class SavedMixedFitTests
     [Fact]
     public void AQuadratureFileHasTheDocumentedText()
     {
-        var bytes = Wrap(s_quadrature, QuadratureArrays());
-        var fit = Load(bytes);
-        Assert.Equal(bytes, Save(fit));
+        var fit = Load(Wrap(s_quadrature, QuadratureArrays()));
+        Assert.Equal(Wrap(Newest(s_quadrature), QuadratureArrays()), Save(fit));
         Assert.Equal((MixedModelMethod.AdaptiveQuadrature, 9, SavedTrainingData.None), (fit.Method, fit.QuadratureOrder, fit.TrainingData));
         Assert.Equal(1, Load(Wrap(Counts, CountArrays())).QuadratureOrder);
         Assert.Equal(0, Load(Wrap(VersionTwo, Arrays(), "derived")).QuadratureOrder);
@@ -273,7 +275,7 @@ public sealed class SavedMixedFitTests
     }
 
     [Theory]
-    [InlineData("UnknownVersion", "\"version\":2,", "\"version\":3,\"later\":0,")]
+    [InlineData("UnknownVersion", "\"version\":2,", "\"version\":4,\"later\":0,")]
     [InlineData("UnsupportedContent", "\"version\":2,", "\"version\":1,")] // Version 1 has no mixed fits.
     [InlineData("UnsupportedContent", "\"method\":\"restrictedMaximumLikelihood\",", "")]
     [InlineData("UnknownType", "\"method\":\"restrictedMaximumLikelihood\"", "\"method\":\"bayes\"")]
@@ -335,6 +337,46 @@ public sealed class SavedMixedFitTests
         AssertWord("UnknownType", Wrap(Replace(content, "{\"unavailable\":\"singular\"}", "{\"unavailable\":\"other\"}"), arrays, "derived"));
         AssertWord("UnknownField", Wrap(Replace(content, "{\"unavailable\":\"singular\"}", "{\"unavailable\":\"singular\",\"root\":1}"), arrays, "derived"));
         AssertWord("InvalidValue", Wrap(content, arrays, "none"));
+    }
+
+    [Fact]
+    public void FilesOfVersionTwoStillLoad()
+    {
+        // Version 0.24.0 wrote both files. The first holds the balanced design of the README.
+        var fit = Load(File.ReadAllBytes(Path.Combine("SavedFits", "mixed.v2.fit")));
+        var test = fit.KenwardRoger.GetCoefficientTest(0);
+        Assert.Equal((4, 3, false), (test.Estimate, Math.Round(test.DegreesOfFreedom, 8), test.IsFitSingular));
+        Assert.Equal(Math.Sqrt(5.0 / 3), test.StandardError, 1e-7);
+        Assert.Equal(3, fit.GetCoefficientTest(0).DegreesOfFreedom, 1e-6);
+
+        // That version had no adjustment for a singular fit, so the file cannot give one, and neither can a copy of it.
+        var singular = Load(File.ReadAllBytes(Path.Combine("SavedFits", "singular.v2.fit")));
+        Assert.Equal((true, 2d), (singular.IsSingular, singular.Coefficients[0]));
+        foreach (var old in new[] { singular, Load(Save(singular, includeKenwardRoger: true)) })
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => old.KenwardRoger);
+            Assert.Contains("Fit the model again", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void OnlyVersionThreeHasAnAdjustmentForASingularFit()
+    {
+        var unavailable = VersionTwo.IndexOf("{\"root\"", StringComparison.Ordinal);
+        var end = VersionTwo.IndexOf(",\"kenwardRoger\"", StringComparison.Ordinal);
+        var content = Replace($"{VersionTwo[..unavailable]}{{\"unavailable\":\"singular\"}}{VersionTwo[end..]}",
+            "\"singular\":false", "\"singular\":true");
+        var arrays = Arrays().Where(item => !item.Key.StartsWith("satterthwaite", StringComparison.Ordinal)).ToDictionary();
+        AssertWord("InvalidValue", Wrap(content, arrays, "derived"));
+        var test = Load(Wrap(Newest(content), arrays, "derived")).KenwardRoger.GetCoefficientTest(0);
+        Assert.Equal((4, 2, 4, true), (test.Estimate, test.StandardError, test.DegreesOfFreedom, test.IsFitSingular));
+
+        // A fit that is not singular needs another reason for having no adjustment.
+        var start = VersionTwo.IndexOf("{\"covariance\":{\"array\":\"kenwardRoger", StringComparison.Ordinal);
+        end = VersionTwo.IndexOf(",\"schema\"", StringComparison.Ordinal);
+        arrays = Arrays().Where(item => !item.Key.StartsWith("kenwardRoger", StringComparison.Ordinal)).ToDictionary();
+        AssertWord("InvalidValue", Wrap(Newest($"{VersionTwo[..start]}{{\"unavailable\":\"singular\"}}{VersionTwo[end..]}"), arrays, "derived"));
+        Assert.NotNull(Load(Wrap(Newest($"{VersionTwo[..start]}{{\"unavailable\":\"unidentified\"}}{VersionTwo[end..]}"), arrays, "derived")));
     }
 
     [Theory]

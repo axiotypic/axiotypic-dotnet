@@ -62,7 +62,7 @@ public sealed class SavedFitTests
     [Fact]
     public void ACountFileHasTheDocumentedText()
     {
-        // Version 2 has the same fields for a fit like this one, and a loaded fit saves as the newest version.
+        // Later versions have the same fields for a fit like this one, and a loaded fit saves as the newest version.
         var fit = Load<PoissonFit>(Wrap(VersionOneCount, CountArrays()));
         var newest = Wrap(Newest(VersionOneCount), CountArrays());
         Assert.Equal(newest, Save(fit));
@@ -346,8 +346,8 @@ public sealed class SavedFitTests
     [Theory]
     [InlineData("UnknownFormat", "axiotypic.regression-fit", "axiotypic.pipeline")]
     [InlineData("UnknownFormat", "axiotypic.design-schema", "axiotypic.regression-fit")]
-    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":3,\"family\"")]
-    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":3,\"later\":0,\"family\"")]
+    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":4,\"family\"")]
+    [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":4,\"later\":0,\"family\"")]
     [InlineData("UnknownVersion", "\"version\":1,\"family\"", "\"version\":0,\"family\"")]
     [InlineData("UnknownVersion", "\"version\":1,\"intercept\"", "\"version\":2,\"intercept\"")]
     [InlineData("InvalidValue", "\"version\":1,\"family\"", "\"version\":\"1\",\"family\"")]
@@ -698,7 +698,7 @@ public sealed class SavedFitTests
         Assert.Throws<ArgumentNullException>(() => GeneralizedLinearModel.Load<RegressionFit>(null!));
     }
 
-    private static string Newest(string content) => Replace(content, "\"version\":1,\"family\"", "\"version\":2,\"family\"");
+    private static string Newest(string content) => Replace(content, "\"version\":1,\"family\"", "\"version\":3,\"family\"");
 
     private static DesignMatrix Rows(RegressionFit fit, double x) =>
         fit.Schema.Transform(new ReadOnlyDataFrame([ReadOnlySeries.Create([x], name: "x")]));

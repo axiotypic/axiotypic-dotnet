@@ -11,6 +11,13 @@ namespace Axiotypic.Numerics.Regression;
 public readonly record struct KenwardRogerTTest(double Estimate, double StandardError, double Statistic,
     double DegreesOfFreedom, double PValue)
 {
+    /// <summary>Gets whether the fit has a group variance near zero, or group effects that are perfectly correlated.</summary>
+    /// <remarks>
+    /// The test still counts that variance or correlation as uncertain, but the method has no firm theory for such a fit. See
+    /// section 7 of <see href="https://doi.org/10.18637/jss.v059.i09">Halekoh and Højsgaard (2014)</see>.
+    /// </remarks>
+    public bool IsFitSingular { get; init; }
+
     /// <summary>Gets the two-sided interval centered on the population contrast estimate.</summary>
     public (double Lower, double Upper) GetConfidenceInterval(double level = 0.95)
         => MixedModelFit.ConfidenceInterval(Estimate, StandardError, DegreesOfFreedom, level);
