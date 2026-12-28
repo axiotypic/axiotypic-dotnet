@@ -10,9 +10,9 @@
 // A small group's own rate is a noisy estimate. This model also learns how far groups vary, and uses that to pull
 // each estimate toward the average: a long way for small groups, hardly at all for large ones.
 
-using System.Globalization;
 using Axiotypic.Bayesian;
 using Axiotypic.Bayesian.Samples;
+using Axiotypic.Content;
 using Axiotypic.Modeling;
 
 int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
@@ -62,28 +62,39 @@ UpdatedPosterior AverageRates(UpdatedPosterior draws)
     return next.Update();
 }
 
-Print([.. fit.Summary(), prediction["zeroRate"].Summary(), prediction["newRate"].Summary(),
-    prediction["populationRate"].Summary(), .. populations.Summary()]);
-Console.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
+// Compare the three sets of draws at the same precision. RankNormalizedRHat can detect differences
+// in spread even when the chains have the same mean. RHat is the classic split statistic on the original scale.
+ElementSummary[] rows = [.. fit.Summary(), prediction["zeroRate"].Summary(), prediction["newRate"].Summary(),
+    prediction["populationRate"].Summary(), .. populations.Summary()];
+using var page = new ConsoleContentWriter(Console.Out);
+page.WriteTable(rows,
+    new("Variable", row => row.Name),
+    new("Mean", row => row.Mean) { Format = "F4" },
+    new("SD", row => row.StandardDeviation) { Format = "F4" },
+    new("5%", row => row.Lower) { Format = "F4" },
+    new("95%", row => row.Upper) { Format = "F4" },
+    new("R-hat", row => row.RankNormalizedRHat) { Format = "F3" },
+    new("Bulk ESS", row => row.BulkEffectiveSampleSize) { Format = "F0" },
+    new("Tail ESS", row => row.TailEffectiveSampleSize) { Format = "F0" },
+    new("Mean ESS", row => row.EffectiveSampleSize) { Format = "F0" });
+page.WriteLine($"{fit.Chains} chains of {fit.Draws} draws, {fit.Divergences} divergences");
 var unfitted = plan.Where(cell => cell.Group >= trials.Length).Sum(cell => cell.Trials);
-Console.WriteLine($"{unfitted} of the {planned} planned trials are in groups that the model did not fit");
+page.WriteLine($"{unfitted} of the {planned} planned trials are in groups that the model did not fit");
 
 // Cell counts weight the groups within a draw. Draw weights then average the results across draws.
 var example = ReferencePopulation.TwoDraws([(0, 1), (1, 3)])["average"];
 var averages = example.Draws();
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"Cell counts 1 and 3 within each draw {averages[0]:F4} {averages[1]:F4}{Environment.NewLine}" +
-    $"Equal draw weights across draws {averages.Average():F4}{Environment.NewLine}" +
-    $"Draw weights 3 and 1 across draws {example.Summary().Mean:F4}"));
+page.WriteLine($"Cell counts 1 and 3 give {averages[0]:F4} in the first draw and {averages[1]:F4} in the second.");
+page.WriteLine($"Equal draw weights give {averages.Average():F4}. Weights of 3 and 1 give {example.Summary().Mean:F4}.");
 
 // Summary takes the weighted mean across draws after GroupPrediction has averaged over groups within each draw.
 var before = GroupPrediction.Predict(prior)["allOrNone"].Summary().Mean;
 var after = prediction["allOrNone"].Summaries(new SummaryOptions(interval: SummaryInterval.Shortest));
-Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-    $"Probability of zero or ten successes in ten trials in one new group{Environment.NewLine}" +
-    $"prior {before:F4}{Environment.NewLine}posterior {after[0].Mean:F4}{Environment.NewLine}" +
-    $"Uncertainty about this probability after fitting"));
-Console.WriteLine(after);
+page.WriteLine("Probability of zero or ten successes in ten trials in one new group");
+(string Stage, double Probability)[] events = [("Prior", before), ("Posterior", after[0].Mean)];
+page.WriteTable(events, new("Stage", row => row.Stage), new("Probability", row => row.Probability) { Format = "F4" });
+page.WriteLine("Uncertainty about this probability after fitting");
+page.Write(after);
 
 // Read back the saved draws without fitting again. Close and remove the example file even if loading fails.
 var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
@@ -96,20 +107,5 @@ using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite,
     var same = loaded.Summary().SequenceEqual(fit.Summary())
         && replay.Summary().SequenceEqual(prediction.Summary())
         && AverageRates(replay).Summary().SequenceEqual(populations.Summary());
-    Console.WriteLine($"Same answers from the saved file: {same}");
-}
-
-// RankNormalizedRHat can detect differences in spread even when the chains have the same mean.
-// RHat is the classic split statistic on the original scale.
-static void Print(IEnumerable<ElementSummary> rows)
-{
-    Console.WriteLine("variable           mean       sd       5%      95% rank-normalized R-hat  bulk ESS  tail ESS  mean ESS");
-    foreach (var row in rows)
-    {
-        Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
-            $"{row.Name,-14} {row.Mean,8:F4} {row.StandardDeviation,8:F4} {row.Lower,8:F4} {row.Upper,8:F4} " +
-            $"{row.RankNormalizedRHat,21:F3} {row.BulkEffectiveSampleSize,9:F0} {row.TailEffectiveSampleSize,9:F0} {row.EffectiveSampleSize,9:F0}"));
-    }
-
-    Console.WriteLine("NaN means the update has no rank diagnostics. ESS is effective sample size.");
+    page.WriteLine($"Same answers from the saved file: {same}");
 }

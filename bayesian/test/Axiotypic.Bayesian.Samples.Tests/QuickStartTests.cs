@@ -1,7 +1,6 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
-using System.Globalization;
 using System.Text.Json;
 
 namespace Axiotypic.Bayesian.Samples;
@@ -26,21 +25,26 @@ public sealed class QuickStartTests
         Assert.NotNull(reference);
         Assert.Equal(19, reference.Length);
 
+        var table = new SampleTable(lines, "Variable");
+        string[] statistics = ["Mean", "SD", "5%", "95%"];
         foreach (var row in reference)
         {
-            var printed = Numbers(lines, row.Name);
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < statistics.Length; i++)
             {
+                var printed = table.Number(row.Name, statistics[i]);
                 var bound = 5 * row.Error[i] * Math.Sqrt(1 + (1 / 200.0));
-                Assert.True(Math.Abs(printed[i] - row.Average[i]) <= bound,
-                    $"{row.Name}, column {i + 1}: {printed[i]} is not within {bound:F4} of {row.Average[i]}.");
+                Assert.True(Math.Abs(printed - row.Average[i]) <= bound,
+                    $"{row.Name}, {statistics[i]}: {printed} is not within {bound:F4} of {row.Average[i]}.");
             }
 
             if (row.Name != "newRate")
             {
-                Assert.True(printed[4] is > 0 and < 1.05, $"{row.Name}: rank-normalized R-hat {printed[4]}");
-                Assert.True(double.IsFinite(printed[5]) && printed[5] > 0, $"{row.Name}: bulk ESS {printed[5]}");
-                Assert.True(double.IsFinite(printed[6]) && printed[6] > 0, $"{row.Name}: tail ESS {printed[6]}");
+                var rhat = table.Number(row.Name, "R-hat");
+                var bulk = table.Number(row.Name, "Bulk ESS");
+                var tail = table.Number(row.Name, "Tail ESS");
+                Assert.True(rhat is > 0 and < 1.05, $"{row.Name}: rank-normalized R-hat {rhat}");
+                Assert.True(double.IsFinite(bulk) && bulk > 0, $"{row.Name}: bulk ESS {bulk}");
+                Assert.True(double.IsFinite(tail) && tail > 0, $"{row.Name}: tail ESS {tail}");
             }
         }
     }
@@ -51,23 +55,27 @@ public sealed class QuickStartTests
     public async Task RatesAndPredictiveEventsAgreeWithQuadrature(string sample)
     {
         var lines = await SampleProgram.OutputAsync(sample);
-        var zero = Numbers(lines, "zeroRate");
-        var fresh = Numbers(lines, "newRate");
-        var population = Numbers(lines, "populationRate");
+        var table = new SampleTable(lines, "Variable");
         // These three predictions come from an update. None has rank diagnostics.
-        foreach (var row in new[] { zero, fresh, population })
+        foreach (var row in new[] { "zeroRate", "newRate", "populationRate" })
         {
-            Assert.Equal(8, row.Length);
-            Assert.All(row[4..7], value => Assert.True(double.IsNaN(value)));
-            Assert.True(double.IsFinite(row[7]) && row[7] > 0);
+            Assert.True(double.IsNaN(table.Number(row, "R-hat")));
+            Assert.True(double.IsNaN(table.Number(row, "Bulk ESS")));
+            Assert.True(double.IsNaN(table.Number(row, "Tail ESS")));
+            var ess = table.Number(row, "Mean ESS");
+            Assert.True(double.IsFinite(ess) && ess > 0);
         }
 
-        Assert.Equal(0.442, zero[0], 0.016);
-        Assert.Equal(0.448, population[0], 0.016);
-        Assert.Equal(0.448, fresh[0], 0.017);
-        Assert.True(fresh[2] < population[2] && population[2] < population[3] && population[3] < fresh[3]);
-        Assert.Equal(0.188, Assert.Single(Numbers(lines, "prior")), 0.019);
-        Assert.Equal(0.035, Assert.Single(Numbers(lines, "posterior")), 0.012);
+        Assert.Equal(0.442, table.Number("zeroRate", "Mean"), 0.016);
+        Assert.Equal(0.448, table.Number("populationRate", "Mean"), 0.016);
+        Assert.Equal(0.448, table.Number("newRate", "Mean"), 0.017);
+        Assert.True(table.Number("newRate", "5%") < table.Number("populationRate", "5%"));
+        Assert.True(table.Number("populationRate", "5%") < table.Number("populationRate", "95%"));
+        Assert.True(table.Number("populationRate", "95%") < table.Number("newRate", "95%"));
+
+        var events = new SampleTable(lines, "Stage");
+        Assert.Equal(0.188, events.Number("Prior", "Probability"), 0.019);
+        Assert.Equal(0.035, events.Number("Posterior", "Probability"), 0.012);
     }
 
     [Theory]
@@ -77,39 +85,39 @@ public sealed class QuickStartTests
     {
         var lines = await SampleProgram.OutputAsync(sample);
         int[] trials = [12, 45, 8, 110, 30, 22, 64, 5];
-        var plan = Numbers(lines, "planRate");
-        var shared = Numbers(lines, "oneGroupRate");
-        Check(Numbers(lines, "studyRate"), [.. trials.Select((n, group) => (n / 296.0, $"rate[{group}]"))]);
-        Check(plan, [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "populationRate")]);
-        Check(shared, [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "newRate")]);
-        CheckCount(plan, Numbers(lines, "planCount"));
-        CheckCount(shared, Numbers(lines, "oneGroupCount"));
+        var table = new SampleTable(lines, "Variable");
+        Check("studyRate", [.. trials.Select((n, group) => (n / 296.0, $"rate[{group}]"))]);
+        Check("planRate", [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "populationRate")]);
+        Check("oneGroupRate", [(0.3, "rate[2]"), (0.2, "rate[4]"), (0.5, "newRate")]);
+        CheckCount("planRate", "planCount");
+        CheckCount("oneGroupRate", "oneGroupCount");
 
         // With the same fitted cells, sharing one new effect adds uncertainty about that group.
-        Assert.True(shared[1] > plan[1]);
-        Assert.True(shared[2] < plan[2] && shared[3] > plan[3]);
+        Assert.True(table.Number("oneGroupRate", "SD") > table.Number("planRate", "SD"));
+        Assert.True(table.Number("oneGroupRate", "5%") < table.Number("planRate", "5%"));
+        Assert.True(table.Number("oneGroupRate", "95%") > table.Number("planRate", "95%"));
         Assert.Contains("100 of the 200 planned trials are in groups that the model did not fit", lines);
 
         // The mean, standard deviation and both quantiles scale by the number of trials. Allow for rounding.
-        static void CheckCount(double[] rate, double[] count)
+        void CheckCount(string rate, string count)
         {
-            for (var i = 0; i < 4; i++)
+            foreach (var column in new[] { "Mean", "SD", "5%", "95%" })
             {
-                Assert.Equal(200 * rate[i], count[i], (200 * 0.00005) + 0.00005 + 1e-9);
+                Assert.Equal(200 * table.Number(rate, column), table.Number(count, column), (200 * 0.00005) + 0.00005 + 1e-9);
             }
         }
 
         // All rows use the same draws, so the mean of an average is the average of the means. The other tests compare
         // those means with NetMC and quadrature. Each printed number is rounded by at most 0.00005.
-        void Check(double[] average, (double Share, string Name)[] cells)
+        void Check(string average, (double Share, string Name)[] cells)
         {
-            var rows = cells.Select(cell => (cell.Share, Row: Numbers(lines, cell.Name))).ToArray();
-            Assert.Equal(rows.Sum(cell => cell.Share * cell.Row[0]), average[0], 0.0001 + 1e-9);
+            var mean = table.Number(average, "Mean");
+            Assert.Equal(cells.Sum(cell => cell.Share * table.Number(cell.Name, "Mean")), mean, 0.0001 + 1e-9);
 
             // Averaging within each draw lets errors in different groups offset each other. Averaging the standard
             // deviations of the groups would not.
-            Assert.True(average[1] < rows.Sum(cell => cell.Share * cell.Row[1]));
-            Assert.True(average[2] < average[0] && average[0] < average[3]);
+            Assert.True(table.Number(average, "SD") < cells.Sum(cell => cell.Share * table.Number(cell.Name, "SD")));
+            Assert.True(table.Number(average, "5%") < mean && mean < table.Number(average, "95%"));
         }
     }
 
@@ -120,9 +128,8 @@ public sealed class QuickStartTests
     {
         // ReferenceValues/README.md works these out by hand.
         var lines = await SampleProgram.OutputAsync(sample);
-        Assert.Contains("Cell counts 1 and 3 within each draw 0.6500 0.3500", lines);
-        Assert.Contains("Equal draw weights across draws 0.5000", lines);
-        Assert.Contains("Draw weights 3 and 1 across draws 0.5750", lines);
+        Assert.Contains("Cell counts 1 and 3 give 0.6500 in the first draw and 0.3500 in the second.", lines);
+        Assert.Contains("Equal draw weights give 0.5000. Weights of 3 and 1 give 0.5750.", lines);
     }
 
     [Theory]
@@ -135,15 +142,9 @@ public sealed class QuickStartTests
     public async Task BothLanguagesPrintTheSame()
     {
         var lines = await SampleProgram.OutputAsync(CSharp);
-        Assert.EndsWith("rank-normalized R-hat  bulk ESS  tail ESS  mean ESS", lines[0], StringComparison.Ordinal);
+        Assert.Contains("90% shortest interval", lines);
+        Assert.Equal("-", new SampleTable(lines, "name")["allOrNone", "rhat"]);
         Assert.Equal(lines, await SampleProgram.OutputAsync(FSharp));
-    }
-
-    private static double[] Numbers(string[] lines, string name)
-    {
-        var line = Assert.Single(lines, line => line.StartsWith(name + " ", StringComparison.Ordinal));
-        return [.. line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)
-            .Select(text => double.Parse(text, CultureInfo.InvariantCulture))];
     }
 
     /// <summary>The mean, standard deviation, 5% and 95% quantiles, averaged over runs, and their spread between runs.</summary>
