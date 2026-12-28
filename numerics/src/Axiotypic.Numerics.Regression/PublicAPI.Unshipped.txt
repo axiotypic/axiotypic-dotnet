@@ -6,14 +6,20 @@ Axiotypic.Numerics.Regression.KenwardRogerFTest.IsFitSingular.get -> bool
 Axiotypic.Numerics.Regression.KenwardRogerFTest.IsFitSingular.init -> void
 Axiotypic.Numerics.Regression.KenwardRogerTTest.IsFitSingular.get -> bool
 Axiotypic.Numerics.Regression.KenwardRogerTTest.IsFitSingular.init -> void
+Axiotypic.Numerics.Regression.MixedModelFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.Regression.PairsBootstrap.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
 Axiotypic.Numerics.Regression.ParametricBootstrapTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange!
+Axiotypic.Numerics.Regression.RegressionFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.Regression.RegressionPermutationTest.Streams.get -> Axiotypic.Numerics.RandomNumbers.PhiloxStreamRange?
+Axiotypic.Numerics.Regression.RobustInference.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Numerics.Regression.WaldLogit
 Axiotypic.Numerics.Regression.WaldLogitResult
 Axiotypic.Numerics.Regression.WaldLogitResult.Fit.get -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.BinomialFit!>?
 Axiotypic.Numerics.Regression.WaldLogitResult.Outcome.get -> Axiotypic.Modeling.Plans.MethodOutcome!
 const Axiotypic.Numerics.Regression.WaldLogit.Kind = "wald-logit" -> string!
+override Axiotypic.Numerics.Regression.MixedModelFit.ToString() -> string!
+override Axiotypic.Numerics.Regression.RobustInference.ToString() -> string!
+override sealed Axiotypic.Numerics.Regression.RegressionFit.ToString() -> string!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, Axiotypic.Numerics.Regression.MixedFitOptions! options, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.RecordedFit<Axiotypic.Numerics.Regression.MixedModelFit!>!
 static Axiotypic.Numerics.Regression.GeneralizedLinearMixedModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken, Axiotypic.Numerics.Regression.MixedModelMethod method = Axiotypic.Numerics.Regression.MixedModelMethod.Automatic, int maxIterations = 300, double tolerance = 1E-06, Axiotypic.Numerics.Regression.MixedModelFactorization factorization = Axiotypic.Numerics.Regression.MixedModelFactorization.Automatic, int quadratureOrder = 25) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.MixedModelFit!>
 static Axiotypic.Numerics.Regression.GeneralizedLinearModel.Fit(Axiotypic.Modeling.RegressionSpec! spec, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Regression.FitResult<Axiotypic.Numerics.Regression.RegressionFit!>

@@ -56,6 +56,16 @@ let utc () =
     |> Panel.withX (Axis.utc |> Axis.withTitle "Date")
     |> Figure.single
 
+let ecdf () =
+    Mark.ecdf [| 4; 1; 2; 2; 4; 4 |]
+    |> Mark.withKey "readings"
+    |> Mark.withTitle "Readings"
+    |> Panel.single
+    |> Panel.withX (Axis.linearBetween (Range<int>(0, 5)) |> Axis.withTitle "Value")
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Cumulative probability")
+    |> Figure.single
+    |> Figure.withTitle "Observed values"
+
 let nonlinear () =
     Mark.rangeY false [| 1; 10; 100 |] [| 0; 1; 4 |] [| 1; 4; 9 |]
     |> Mark.withKey "limits"
@@ -80,6 +90,14 @@ let stages () =
     let levels = CategorySet.CreateOrdered(ReadOnlySpan<int>([| 40; 10; 70 |]))
     let stages = Series.Create([| 70; 40; 70 |], "stage", levels)
     Plots.counts stages |> Figure.single |> Figure.withTitle "Responses by stage"
+
+let boxes () =
+    let routes = [| "North"; "South"; "North"; "South"; "North"; "South"; "North"; "South"; "North" |]
+    let minutes = [| 2; 3; 3; 5; 4; 7; 5; 9; 14 |]
+    Plots.boxPlotBy routes minutes
+    |> Panel.withY (Axis.linear |> Axis.withTitle "Wait (min)")
+    |> Figure.single
+    |> Figure.withTitle "Waiting times by route"
 
 let histogram () =
     [| 0.; 1.; 1.; 2.; 4. |]

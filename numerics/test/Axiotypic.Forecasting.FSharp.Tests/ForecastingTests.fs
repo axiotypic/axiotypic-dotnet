@@ -6,6 +6,8 @@ module Axiotypic.Forecasting.FSharp.Tests.ForecastingTests
 
 open System
 open System.Globalization
+open System.IO
+open Axiotypic.Content
 open Axiotypic.Forecasting
 open Axiotypic.Numerics
 open Xunit
@@ -63,6 +65,21 @@ let ``a method written in F# can be tested on past data`` () =
     Assert.Equal(2, report.SeparateOrigins)
     Assert.True report.BeatsSimpleForecasts
     Assert.Contains("Drift", report.ToString CultureInfo.InvariantCulture, StringComparison.Ordinal)
+
+[<Fact>]
+let ``a report can be part of a page`` () =
+    let report = Backtest.Run(Drift(), income, horizon = 12, origins = 24, season = 12)
+    let german = CultureInfo.GetCultureInfo "de-DE"
+    use output = new StringWriter(NewLine = "\n")
+    use page = new TextContentWriter(output, ContentOptions(FormatProvider = german))
+    page.WriteHeading(1, "Income")
+    page.Write report
+
+    Assert.Equal("Income\n======\n\n" + report.ToString german, output.ToString())
+
+    let tables = report.ToContent(ContentOptions.Default).Blocks |> Seq.filter (fun block -> block :? TableBlock)
+
+    Assert.Equal(3, Seq.length tables)
 
 [<Fact>]
 let ``the local level keeps calendar gaps and forecasts the total`` () =

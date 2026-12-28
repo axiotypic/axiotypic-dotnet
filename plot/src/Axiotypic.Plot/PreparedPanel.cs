@@ -108,7 +108,9 @@ internal sealed record PreparedLayer(
 
     public bool UsesFill => Kind is MarkKind.Bars or MarkKind.Rectangles or MarkKind.Band;
 
-    public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.RuleX or MarkKind.RuleY;
+    public bool UsesPoints => Kind == MarkKind.Points || (Kind == MarkKind.BoxPlot && Table!.OutlierRows.Any(rows => !rows.IsEmpty));
+
+    public bool UsesStroke => IsRange || Kind is MarkKind.Line or MarkKind.Ecdf or MarkKind.RuleX or MarkKind.RuleY or MarkKind.BoxPlot;
 }
 
 /// <summary>Neighboring rows of a layer.</summary>
@@ -153,7 +155,7 @@ internal sealed record PreparedColumn<T>(string Name, Column<T> Values) : Prepar
     }
 }
 
-/// <summary>Histogram densities can be nonterminating fractions, or too large or small for a double.</summary>
+/// <summary>Exact calculations such as histogram densities and interpolated quartiles.</summary>
 internal sealed record FractionColumn(string Name, ImmutableArray<ExactNumber> Values) : PreparedColumn(Name)
 {
     public override bool IsNumeric => true;
