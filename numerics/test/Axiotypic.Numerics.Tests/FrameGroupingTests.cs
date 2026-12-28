@@ -174,6 +174,51 @@ public sealed class FrameGroupingTests
     }
 
     [Fact]
+    public void RandomSortsMatchAStableSortOfTheValues()
+    {
+        var random = new Pcg64Dxsm(20261228);
+        double[] pool = [double.NaN, double.NegativeInfinity, -1.5, -0.0, 0.0, 2, double.PositiveInfinity];
+        NaValue<string>[] levels = ["low", "medium", "high", "unused"];
+        for (var trial = 0; trial < 500; trial++)
+        {
+            var count = random.NextInt32(60);
+            double[] x = [.. Enumerable.Range(0, count).Select(_ => pool[random.NextInt32(pool.Length)])];
+            NaInt<int>[] n = [.. x.Select(_ => random.NextInt32(4) == 0 ? NaInt<int>.Na : random.NextInt32(-3, 4))];
+            NaValue<string>[] stage =
+                [.. x.Select(_ => random.NextInt32(4) == 0 ? default : levels[random.NextInt32(3)])];
+            var frame = ReadOnlyDataFrame.Create(ReadOnlySeries.Create(x, "x"), ReadOnlySeries.Create(n, "n"),
+                Series.Create(stage, "stage", CategorySet.CreateOrdered(levels)).AsReadOnly(),
+                ReadOnlySeries.Create(Enumerable.Range(0, count).ToArray(), "row"));
+
+            // The reference sorts numbers, with NaN for a missing key.
+            (ColumnRef Column, double[] Values)[] keys =
+            [
+                (Col.Named<double>("x"), x),
+                (Col.Named<NaInt<int>>("n"), [.. n.Select(value => value.IsNa ? double.NaN : (int)value)]),
+                (Col.Named<NaValue<string>>("stage"),
+                    [.. stage.Select(value => value.HasValue ? Array.IndexOf(levels, value) : double.NaN)]),
+            ];
+            keys = [.. keys.OrderBy(_ => random.NextUInt32())];
+            var expected = Enumerable.Range(0, count).OrderBy(_ => 0);
+            var order = new List<RowSort>();
+            foreach (var (column, values) in keys.Take(1 + random.NextInt32(keys.Length)))
+            {
+                var missing = random.NextInt32(2) == 0 ? MissingPlacement.First : MissingPlacement.Last;
+                var descending = random.NextInt32(2) == 0;
+                order.Add(descending ? column.Descending(missing) : column.Ascending(missing));
+                expected = missing == MissingPlacement.First
+                    ? expected.ThenByDescending(row => double.IsNaN(values[row]))
+                    : expected.ThenBy(row => double.IsNaN(values[row]));
+                expected = descending
+                    ? expected.ThenByDescending(row => values[row])
+                    : expected.ThenBy(row => values[row]);
+            }
+
+            Assert.Equal(expected, frame.SortRows([.. order]).Column<int>("row").ToArray());
+        }
+    }
+
+    [Fact]
     public void MissingKeysFormOneGroupAndAbsenceDoesNotBecomeZero()
     {
         var site = Col.Named<NaValue<string>>("site");

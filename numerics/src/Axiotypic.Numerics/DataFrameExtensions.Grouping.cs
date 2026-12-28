@@ -59,21 +59,14 @@ public static partial class DataFrameExtensions
             ranks[i] = Series.OperationsFor(series).KeyCodes(series, sort: true);
         }
 
+        // Sort by the last key first. Each pass is stable, so ties in an earlier key keep the order of the later ones.
         var positions = Enumerable.Range(0, index.RowCount).ToArray();
-        Array.Sort(positions, (a, b) =>
+        var sorted = new int[positions.Length];
+        for (int i = order.Length - 1; i >= 0; i--)
         {
-            for (int i = 0; i < order.Length; i++)
-            {
-                int comparison = order[i].Compare(ranks[i][a], ranks[i][b]);
-                if (comparison != 0)
-                {
-                    return comparison;
-                }
-            }
-
-            // Array.Sort need not be stable. Break a complete tie with the original position.
-            return a.CompareTo(b);
-        });
+            order[i].Sort(positions, ranks[i], sorted);
+            (positions, sorted) = (sorted, positions);
+        }
 
         return CopyRows(frame, index, positions);
     }
