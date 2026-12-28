@@ -265,11 +265,15 @@ public abstract class ContinuousDistribution
     private protected virtual bool TrySampleMany(Span<double> destination, IRandomSource rng) => false;
 
     /// <summary>
-    /// Checks degrees of freedom. Over the range allowed, the results are tested and every calculation ends soon.
+    /// Gets whether the distributions accept these degrees of freedom. Over this range the results are tested and every
+    /// calculation ends soon.
     /// </summary>
+    internal static bool AcceptsDegreesOfFreedom(double value) => value is >= 0.01 and <= 1e15;
+
+    /// <summary>Checks degrees of freedom.</summary>
     private protected static double ValidateDegreesOfFreedom(double value, string name)
     {
-        return value is >= 0.01 and <= 1e15
+        return AcceptsDegreesOfFreedom(value)
             ? value
             : throw new ArgumentOutOfRangeException(name, value, "The value must be between 0.01 and 1e15.");
     }

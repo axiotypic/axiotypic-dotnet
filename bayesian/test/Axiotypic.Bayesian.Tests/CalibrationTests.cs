@@ -5,6 +5,7 @@ using System.Globalization;
 using Axiotypic.Bayesian.Sampling;
 using Axiotypic.Modeling;
 using static Axiotypic.Bayesian.CalibrationFixture;
+using static Axiotypic.Bayesian.OutcomeCalibrationFixture;
 
 namespace Axiotypic.Bayesian;
 
@@ -19,6 +20,42 @@ public sealed class CalibrationTests
     {
         var result = Run(family, Short, Seed);
         Assert.True(result.Passes, result.Report);
+    }
+
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData((int)Outcome.NegativeBinomial)]
+    [InlineData((int)Outcome.StudentT)]
+    [InlineData((int)Outcome.MultivariateNormal)]
+    public void AModelOfOtherDataIsCalibrated(int outcome)
+    {
+        var result = Run((Outcome)outcome, Short, Seed);
+        Assert.True(result.Passes, result.Report);
+    }
+
+    // Poisson counts vary less than these, so the fit is too sure of the intercept.
+    // Normal values have no heavy tails, so the fit takes them for a larger scale.
+    [Theory]
+    [Trait("Tier", "Slow")]
+    [InlineData((int)Outcome.NegativeBinomial, "intercept")]
+    [InlineData((int)Outcome.StudentT, "scale")]
+    public void ASimplerDistributionFails(int outcome, string quantity)
+    {
+        var result = Run((Outcome)outcome, Short, Seed, simpler: true);
+        Assert.True(result.Rejects(quantity), result.Report);
+    }
+
+    // Each column alone is still right, and a correlation that no data inform keeps its prior. Both are calibrated, so
+    // only the log likelihood shows that the fit ignores the correlation.
+    [Fact]
+    [Trait("Tier", "Slow")]
+    public void OnlyTheLogLikelihoodRevealsAnIgnoredCorrelation()
+    {
+        var result = Run(Outcome.MultivariateNormal, Short, Seed, simpler: true);
+        foreach (var quantity in result.Quantities)
+        {
+            Assert.True(result.Rejects(quantity) == (quantity == "log likelihood"), result.Report);
+        }
     }
 
     // This error widens the posterior without moving its center, so a check of the average rank would miss it.
@@ -53,10 +90,18 @@ public sealed class CalibrationTests
     [InlineData(Family.Poisson)]
     public void TheHierarchicalModelIsCalibratedInALongRun(Family family)
     {
-        var seed = Environment.GetEnvironmentVariable("CALIBRATION_SEED") is { Length: > 0 } text
-            ? uint.Parse(text, CultureInfo.InvariantCulture)
-            : Seed;
-        var result = Run(family, Long, seed);
+        var result = Run(family, Long, LongRunSeed());
+        Assert.True(result.Passes, result.Report);
+    }
+
+    [Theory(Explicit = true)]
+    [Trait("Tier", "Acceptance")]
+    [InlineData((int)Outcome.NegativeBinomial)]
+    [InlineData((int)Outcome.StudentT)]
+    [InlineData((int)Outcome.MultivariateNormal)]
+    public void AModelOfOtherDataIsCalibratedInALongRun(int outcome)
+    {
+        var result = Run((Outcome)outcome, Long, LongRunSeed());
         Assert.True(result.Passes, result.Report);
     }
 
@@ -106,31 +151,59 @@ public sealed class CalibrationTests
         }
     }
 
+    private static uint LongRunSeed()
+    {
+        return Environment.GetEnvironmentVariable("CALIBRATION_SEED") is { Length: > 0 } text
+            ? uint.Parse(text, CultureInfo.InvariantCulture)
+            : Seed;
+    }
+
     private static Result Run(Family family, Settings settings, uint seed, Fault? fault = null)
     {
         var token = TestContext.Current.CancellationToken;
+        var (ranks, divergences) = Repeat(family.ToString(), settings, seed,
+            i => Rank(family, settings, seed, i, fault ?? new(), token));
+        return Write(Summarize(family, settings, seed, ranks, divergences));
+    }
+
+    private static Result Run(Outcome outcome, Settings settings, uint seed, bool simpler = false)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (ranks, divergences) = Repeat(outcome.ToString(), settings, seed,
+            i => OutcomeCalibrationFixture.Rank(outcome, settings, seed, i, simpler, token));
+        return Write(Summarize(outcome.ToString(), Quantities(outcome), settings, seed, ranks, divergences));
+    }
+
+    private static Result Write(Result result)
+    {
+        TestContext.Current.TestOutputHelper?.WriteLine(result.Report);
+        return result;
+    }
+
+    private static (int[][] Ranks, int Divergences) Repeat(string name, Settings settings, uint seed,
+        Func<int, (int[] Ranks, int Divergences)> rank)
+    {
+        var token = TestContext.Current.CancellationToken;
         var output = TestContext.Current.TestOutputHelper;
-        output?.WriteLine($"Starting {family} with seed {seed}. {settings}.");
+        output?.WriteLine($"Starting {name} with seed {seed}. {settings}.");
         var ranks = new int[settings.Datasets][];
         var divergences = 0;
         Parallel.For(0, settings.Datasets, new ParallelOptions { CancellationToken = token }, i =>
         {
             try
             {
-                (ranks[i], var diverged) = Rank(family, settings, seed, i, fault ?? new(), token);
+                (ranks[i], var diverged) = rank(i);
                 Interlocked.Add(ref divergences, diverged);
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 // The report below never appears, so record which dataset to repeat.
-                output?.WriteLine($"{family} dataset {i} of seed {seed} failed. {e.GetType().Name}: {e.Message}");
+                output?.WriteLine($"{name} dataset {i} of seed {seed} failed. {e.GetType().Name}: {e.Message}");
                 throw;
             }
         });
 
-        var result = Summarize(family, settings, seed, ranks, divergences);
-        output?.WriteLine(result.Report);
-        return result;
+        return (ranks, divergences);
     }
 
     private static (int[] Ranks, int Divergences) Rank(Family family, Settings settings, uint seed, int index,

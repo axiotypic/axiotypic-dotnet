@@ -10,10 +10,14 @@ namespace Axiotypic.Learning.Trees;
 // The state of one fit. Every tree shares the bins, which come from all the training rows.
 internal sealed class BoostingRun
 {
+    // Predicting rows outside the sample walks the tree for each row. Check between blocks of those walks.
+    private const int PredictionBlock = 4096;
+
     private readonly BoostedTreesRegressor _plan;
     private readonly RegressionLoss _loss;
     private readonly BinnedColumn[] _columns;
     private readonly TreeBuilder _builder;
+    private readonly CancellationToken _cancellationToken;
     private readonly ulong _seed;
     private readonly int _width;
     private readonly double[] _targets;
@@ -33,6 +37,7 @@ internal sealed class BoostingRun
         ReadOnlySpan<double> weights, FitOptions options, CancellationToken cancellationToken)
     {
         _plan = plan;
+        _cancellationToken = cancellationToken;
         _loss = plan.Loss;
         _seed = options.Seed!.Value;
         _width = (int)features.Lengths[1];
@@ -60,6 +65,7 @@ internal sealed class BoostingRun
 
     internal void AddTree()
     {
+        _cancellationToken.ThrowIfCancellationRequested();
         SampleRows();
         var candidates = SampleColumns();
         TensorPrimitives.Subtract(_targets, _predictions, _errors);
@@ -69,6 +75,7 @@ internal sealed class BoostingRun
         }
 
         _loss.ClipErrors(_errors);
+        _cancellationToken.ThrowIfCancellationRequested();
         _builder.Fit(_errors, _sampledRows, candidates);
         var root = _nodes.Count;
         _roots.Add(root);
@@ -82,6 +89,7 @@ internal sealed class BoostingRun
                 continue;
             }
 
+            _cancellationToken.ThrowIfCancellationRequested();
             var rows = _builder.Rows.Slice(_builder.Starts[i], node.Rows);
             var value = _plan.LearningRate * (_loss.UsesMedian ? GetMedianError(rows) : node.Value);
             if (!double.IsFinite(value))
@@ -96,8 +104,15 @@ internal sealed class BoostingRun
             }
         }
 
-        foreach (var row in _builder.Rows[_sampledRows..])
+        var remaining = _builder.Rows[_sampledRows..];
+        for (var i = 0; i < remaining.Length; i++)
         {
+            if (i % PredictionBlock == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var row = remaining[i];
             _predictions[row] += _nodes[root + FindLeaf(row)].Number;
         }
     }
@@ -108,6 +123,11 @@ internal sealed class BoostingRun
         var nodes = CollectionsMarshal.AsSpan(_nodes);
         for (var row = 0; row < predictions.Length; row++)
         {
+            if (row % PredictionBlock == 0)
+            {
+                _cancellationToken.ThrowIfCancellationRequested();
+            }
+
             predictions[row] += BoostedNode.GetValue(nodes, _roots[^1], features.Slice(row * _width, _width));
         }
     }

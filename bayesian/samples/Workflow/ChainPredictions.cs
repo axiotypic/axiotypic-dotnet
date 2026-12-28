@@ -37,9 +37,14 @@ foreach (var row in trace.Rows)
         $"{row.Chain} | {row.Draw} | {row.Value} | {diverged} | {energy} | {termination}"));
 }
 
+foreach (var finding in trace.Check.Findings)
+{
+    Console.WriteLine($"Finding | {finding}");
+}
+
 foreach (var missing in trace.Check.Unavailable)
 {
-    Console.WriteLine(missing);
+    Console.WriteLine($"Unavailable | {missing}");
 }
 
 var directory = Directory.CreateDirectory(args.FirstOrDefault() ?? "artifacts/plots");

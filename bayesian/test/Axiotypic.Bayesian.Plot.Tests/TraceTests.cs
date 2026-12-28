@@ -35,7 +35,8 @@ public sealed class TraceTests
         Assert.Single(figure.Panels[0].Layers);
         Assert.Equal(2, figure.Panels[1].Layers.Length);
         var text = Description(figure);
-        Assert.Contains("Chain 1 diverged at draw 3.", text, StringComparison.Ordinal);
+        Assert.Contains("Chain 1 diverged at draw 3, where next[0] was 29.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("warning", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Sampling checks did not pass.", text, StringComparison.Ordinal);
         Assert.All(trace.Check.Unavailable, check => Assert.Contains(check.ToString(), text, StringComparison.Ordinal));
     }

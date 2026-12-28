@@ -54,6 +54,12 @@ internal static class CalibrationFixture
     internal static Result Summarize(Family family, Settings settings, uint seed, int[][] ranks, int divergences)
     {
         var quantities = family == Family.Gaussian ? GaussianQuantities : CountQuantities;
+        return Summarize(family.ToString(), quantities, settings, seed, ranks, divergences);
+    }
+
+    internal static Result Summarize(string name, string[] quantities, Settings settings, uint seed, int[][] ranks,
+        int divergences)
+    {
         var counts = quantities.Select(_ => new int[Bins]).ToArray();
         foreach (var rank in ranks)
         {
@@ -63,7 +69,7 @@ internal static class CalibrationFixture
             }
         }
 
-        return new Result(family, seed, settings, divergences, quantities, counts);
+        return new Result(name, seed, settings, divergences, quantities, counts);
     }
 
     internal static Problem Generate(Family family, Settings settings, uint seed, int index, Fault fault)
@@ -163,7 +169,7 @@ internal static class CalibrationFixture
     }
 
     // Counts the events of a process with one event per unit of time on average. The waits are exponential.
-    private static int NextPoisson(Philox rng, double mean)
+    internal static int NextPoisson(Philox rng, double mean)
     {
         var events = 0;
         for (var time = NextWait(); time < mean; time += NextWait())
@@ -180,7 +186,7 @@ internal static class CalibrationFixture
     }
 
     // The Box-Muller transform.
-    private static double NextNormal(Philox rng)
+    internal static double NextNormal(Philox rng)
     {
         var radius = Math.Sqrt(-2 * Math.Log(1 - rng.NextDouble()));
         return radius * Math.Cos(2 * Math.PI * rng.NextDouble());
@@ -273,7 +279,7 @@ internal static class CalibrationFixture
     internal sealed record Fault(string? OmittedJacobian = null, bool IgnoresData = false, int ExtraSize = 0);
 
     /// <summary>The number of ranks in each bin, for each quantity.</summary>
-    internal sealed class Result(Family family, uint seed, Settings settings, int divergences, string[] quantities,
+    internal sealed class Result(string name, uint seed, Settings settings, int divergences, string[] quantities,
         int[][] counts)
     {
         private readonly double[] _p = [.. counts.Select(c => ChiSquaredTest.GoodnessOfFit<int>(c).PValue)];
@@ -289,7 +295,7 @@ internal static class CalibrationFixture
             {
                 var report = new StringBuilder();
                 report.AppendLine(CultureInfo.InvariantCulture,
-                    $"{family}. Seed {seed}. {settings}. {divergences} divergences.");
+                    $"{name}. Seed {seed}. {settings}. {divergences} divergences.");
                 report.AppendLine(CultureInfo.InvariantCulture,
                     $"Each p-value should be at least {FalseAlarmRate / _p.Length:G3}. Then the ranks, low to high:");
                 for (var j = 0; j < _p.Length; j++)

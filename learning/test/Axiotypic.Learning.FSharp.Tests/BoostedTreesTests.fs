@@ -181,3 +181,40 @@ let ``early stopping from F# holds out whole groups and keeps the best number of
     let heldOut = report.HeldOutRows |> Seq.countBy (fun row -> groups[row]) |> Seq.map snd
     Assert.All(heldOut, fun rows -> Assert.Equal(4, rows))
     Assert.Equal(3, model.TotalGains.Length)
+
+[<Fact>]
+let ``the third tree finishes but the model keeps the first`` () =
+    let x = matrix 1 [| 1.; 2.; 3.; 4. |]
+    let y = [| 2.5; 0.; 10.; 7.5 |]
+    let tree = TreeRegressors.RegressionTree(maxLeaves = 2)
+    let plan = TreeRegressors.BoostedTrees(trees = 8, learningRate = 0.5, tree = tree)
+    let stopping = plan.StopEarly(Splits.FromAssignments [| 0; -1; -1; 0 |], patience = 2)
+    let progress = BoostingProgress()
+    let token = TestContext.Current.CancellationToken
+    let options = FitOptions(Seed = 848UL, MaxDegreeOfParallelism = 2)
+    let model = stopping.FitWithProgress(x, y, progress, options = options, cancellationToken = token)
+    let last = progress.Read()
+    Assert.Equal(BoostingPhase.TreeCompleted, last.Phase)
+    Assert.Equal(3, last.CompletedTrees)
+    Assert.Equal(Nullable 1, last.BestTreeCount)
+    Assert.Equal(Nullable 0., last.BestScore)
+    Assert.Equal(Nullable 1.875, last.Score)
+    Assert.Equal(1, model.TreeCount)
+    Assert.Equal(2.5, (nonNull model.EarlyStopping).Scores[0][0])
+
+[<Fact>]
+let ``a fixed weighted fit reports every tree and no held-out score`` () =
+    let x, y = data 120
+    let weights = Array.init y.Length (fun i -> float (i % 3))
+    let plan = TreeRegressors.BoostedTrees(trees = 4, rowShare = 0.7)
+    let progress = BoostingProgress()
+    let token = TestContext.Current.CancellationToken
+    let options = FitOptions(Seed = 848UL)
+    let expected = plan.FitWeighted(x, y, weights, options, token)
+    let model = plan.FitWithProgress(x, y, progress, weights, options, token)
+    let last = progress.Read()
+    Assert.Equal(model.TreeCount, last.CompletedTrees)
+    Assert.Equal(plan.Trees, last.TreeLimit)
+    Assert.False(last.Score.HasValue)
+    Assert.False(last.BestTreeCount.HasValue)
+    Assert.Equal<byte>(bits (expected.Predict x), bits (model.Predict x))

@@ -819,6 +819,155 @@ public sealed partial class MixedModelTests
         Assert.Equal(19, test.DegreesOfFreedom, 6);
     }
 
+    [Theory]
+    [InlineData(new[] { 0, 0, 0, 1, 1, 1, 2, 2, 2 }, new[] { -1, -3, 1 }, false)]
+    [InlineData(new[] { 0, 0, 0, 0, 1, 1, 1, 2, 2, 2 }, new[] { -3, 3, 0 }, true)]
+    public void PopulationColumnsThatFitEveryGroupMeanLeaveNoSmallSampleInference(int[] keys, int[] groupValues, bool covariate)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentNullException.ThrowIfNull(groupValues);
+        // The intercept, x and arm fit the means of the three groups exactly, so the likelihood is the same for every group
+        // variance. Rounding leaves about 1e-33 of its information. In the first design the adjusted covariance is then not
+        // positive definite. In the second it can be, with a variance of about 1e16 in place of 1.
+        double[] scores = [2, 2, 9, 7, 4, 7, 8, 12, 11, 5];
+        var columns = new DesignMatrixBuilder().Intercept()
+            .Continuous("x", keys.Select(g => (double)groupValues[g]).ToArray())
+            .Continuous("arm", keys.Select(g => g == 1 ? 1.0 : 0.0).ToArray());
+        var design = (covariate ? columns.Continuous("within", keys.Select((_, i) => i % 3.0).ToArray()) : columns).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(scores.AsSpan()[..keys.Length]), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder(keys.Length).Intercept().Build());
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            var last = fit.Schema.Columns.Count - 1;
+            Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(last));
+            var error = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger.GetCoefficientTest(last));
+            Assert.Equal("The REML variance components are not identifiable.", error.Message);
+
+            // A file can hold the fit. A loaded copy gives the same reason.
+            using var stream = new MemoryStream();
+            fit.Save(stream, includeKenwardRoger: true);
+            stream.Position = 0;
+            var loaded = Load(stream);
+            Assert.Equal(error.Message, Assert.Throws<InvalidOperationException>(() => loaded.KenwardRoger).Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(new[] { 5, 7, 9, 6, 10, 8, -3, -4, -6, -3, -6, -6, 0, 2, 4, 5, 4, 7, 9, 8, 5, 4, 3, 2 })]
+    [InlineData(new[] { 7, 5, 8, 8, 9, 11, -4, -4, -6, -6, -6, -3, 0, 0, 3, 3, 5, 9, 10, 8, 4, 7, 5, 0 })]
+    [InlineData(new[] { 7, 8, 7, 7, 8, 10, -5, -6, -6, -4, -4, -3, -1, 1, 3, 3, 7, 9, 10, 8, 4, 6, 5, 0 })]
+    public void PopulationColumnsThatFitAnInterceptOrSlopeInEveryGroupLeaveNoSmallSampleInference(int[] scores)
+    {
+        ArgumentNullException.ThrowIfNull(scores);
+        // The population columns fit the slope in each of the first two groups and the intercept in each of the last two. The first
+        // two groups then give information about the variance of the intercepts, and the last two about that of the slopes. No
+        // group gives any about the covariance. Only rounding is left of its information, about 1e-16. Without a check for that,
+        // some adjusted variances for these scores are more than 1e15 times the usual ones.
+        var keys = Enumerable.Range(0, 24).Select(i => i / 6).ToArray();
+        double[] pattern = [-2, -1, 0, 0, 1, 2];
+        double[] times = [.. keys.Select((_, i) => pattern[i % 6])];
+        double[] Intercept(params int[] groups) => [.. keys.Select(g => groups.Contains(g) ? 1.0 : 0.0)];
+        double[] Slope(params int[] groups) => [.. keys.Select((g, i) => groups.Contains(g) ? times[i] : 0.0)];
+        var design = new DesignMatrixBuilder()
+            .Continuous("intercept01", Intercept(0, 1)).Continuous("intercept2", Intercept(2)).Continuous("intercept3", Intercept(3))
+            .Continuous("slope0", Slope(0)).Continuous("slope1", Slope(1)).Continuous("slope23", Slope(2, 3)).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian(scores.Select(y => (double)y).ToArray()), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder().Intercept().Continuous("time", times).Build(), Covariance.Unstructured);
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            Assert.Throws<InvalidOperationException>(() => fit.GetCoefficientTest(0));
+            var error = Assert.Throws<InvalidOperationException>(() => fit.KenwardRoger);
+            Assert.Equal("The REML variance components are not identifiable.", error.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.03, true)]
+    [InlineData(0.001, false)]
+    public void AnAdjustmentThatRoundingCanChangeIsRefused(double slope, bool accurate)
+    {
+        // The population columns almost fit the slope in each of the first two groups and the intercept in each of the last two, so
+        // the data say little about the covariance. In the factor below, the slopes are almost a multiple of the intercepts, so the
+        // data also say little about their own part. More than rounding is left of each, but both magnify the rounding error. For
+        // the largest ratio of an adjusted variance to the usual one, the error was 3% with 0.001 and is 0.003% with 0.03 (mpmath,
+        // 50 digits, from the whole covariance matrix of the scores). The likelihood hardly depends on the last entry of the
+        // factor, so rounding could decide where a fit stops. Set the factor instead.
+        double[] scores = [9, 11, 12, 12, 14, 13, -7, -5, -9, -7, -7, -7, 0, 3, 5, 4, 9, 10, 13, 9, 7, 6, 6, 2];
+        double[] pattern = [-2, -1, 0, 0, 1, 2];
+        var keys = Enumerable.Range(0, scores.Length).Select(i => i / 6).ToArray();
+        double[] times = [.. keys.Select((_, i) => pattern[i % 6])];
+        int[][] fitted = [[0, 1], [2], [3], [0], [1], [2, 3]];
+        var columns = new DesignMatrixBuilder();
+        for (var j = 0; j < fitted.Length; j++)
+        {
+            var column = keys.Select((g, i) => (fitted[j].Contains(g) ? j < 3 ? 1 : times[i] : 0)
+                + 1e-5 * ((i * (j + 2) * 5 + 3 * j + i * i) % 7 - 3));
+            columns = columns.Continuous($"x{j}", column.ToArray());
+        }
+
+        var spec = new RegressionSpec(columns.Build(), Response.Gaussian(scores), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder().Intercept().Continuous("time", times).Build(), Covariance.Unstructured);
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Assert.False(fit.IsSingular);
+            var covariance = new double[fitted.Length * fitted.Length];
+            fit.Covariance.FlattenTo(covariance);
+            var estimates = new MixedEstimates(fit.Coefficients, covariance, fit.CovarianceFactor, fit.Dispersion,
+                fit.LogLikelihood, fit.Varying, fit.Factorization);
+            var atFactor = new MixedModelFit(fit.Specification, fit.Method, fit.QuadratureOrder, 1, 0, estimates, [2.5, 2.1, slope]);
+            if (accurate)
+            {
+                Assert.True(double.IsFinite(atFactor.KenwardRoger.Covariance[0, 0]));
+            }
+            else
+            {
+                var error = Assert.Throws<InvalidOperationException>(() => atFactor.KenwardRoger);
+                Assert.Equal("The REML variance components are not identifiable.", error.Message);
+            }
+        }
+    }
+
+    [Fact]
+    public void AContrastWithAlmostNoDegreesOfFreedomHasNoSmallSampleTest()
+    {
+        // Within the groups x varies little, so the population design takes up nearly all differences between them. The definitions
+        // of both methods give 0.00694, 0.00837 and 0.00716 degrees of freedom for the coefficients, and Kenward and Roger's
+        // gives 0.00418 for x and arm together (mpmath, 50 digits, from the whole covariance matrix of the scores). The t and F
+        // distributions start at 0.01.
+        int[] keys = [0, 0, 0, 1, 1, 1, 2, 2, 2];
+        var design = new DesignMatrixBuilder().Intercept().Continuous("x", [2.0, 3, 2, 1, 2, 3, -3, -3, -3])
+            .Continuous("arm", keys.Select(g => g == 1 ? 1.0 : 0.0).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Gaussian([6d, 6, 0, 13, 11, 12, 12, 17, 10]), Link.Identity)
+            .WithVarying(Groups(keys), new DesignMatrixBuilder(keys.Length).Intercept().Build());
+        foreach (var factorization in s_factorizations)
+        {
+            var fit = Fit(spec, factorization: factorization).GetFitOrThrow();
+            Success(fit);
+            Assert.False(fit.IsSingular);
+            var both = Contrast.Stack(Contrast.ForColumn(fit.Schema.Columns[1]), Contrast.ForColumn(fit.Schema.Columns[2])).EqualTo();
+            Refused(() => fit.KenwardRoger.WaldTest(both));
+            for (var i = 0; i < 3; i++)
+            {
+                var single = Contrast.ForColumn(fit.Schema.Columns[i]);
+                Refused(() => fit.KenwardRoger.TTest(single.EqualTo()));
+                Refused(() => fit.KenwardRoger.WaldTest(single.EqualTo()));
+                Refused(() => fit.TTest(single.EqualTo()));
+                Refused(() => fit.WaldTest(single.EqualTo()));
+                Refused(() => fit.Estimate(single)[0]);
+            }
+        }
+
+        static void Refused(Func<object> test) => Assert.Contains("degrees of freedom",
+            Assert.Throws<InvalidOperationException>(test).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void KenwardRogerRejectsInvalidHypothesesAndOtherMethods()
     {

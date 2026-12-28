@@ -38,13 +38,14 @@ public sealed class MixedContrastEstimate
     /// <summary>Gets the row-by-row covariance at the fitted variance components.</summary>
     public ReadOnlyTensorSpan<double> Covariance => new(_covariance, [_values.Length, _values.Length]);
     /// <summary>Tests one contrast against zero using its own degrees of freedom.</summary>
+    /// <exception cref="InvalidOperationException">The test has fewer than 0.01 degrees of freedom.</exception>
     public SatterthwaiteTTest this[int row] => Test(row, 0, nameof(row));
 
     internal SatterthwaiteTTest Test(int row, double target, string parameter)
     {
         var weights = Contrast.RowSpan(row);
         var variance = Covariance[row, row];
-        var df = _inference.DegreesOfFreedom(weights, variance, parameter);
+        var df = SatterthwaiteSummary.CheckDegreesOfFreedom(_inference.DegreesOfFreedom(weights, variance, parameter));
         var error = Math.Sqrt(variance);
         var t = (_values[row] - target) / error;
         return new(_values[row], error, t, df, 2 * new StudentTDistribution(df).UpperProbability(Math.Abs(t)));
@@ -86,7 +87,7 @@ public sealed class MixedContrastEstimate
             degrees[k] = _inference.DegreesOfFreedom(weights, errors[k] * errors[k], parameter);
         }
 
-        var df = SatterthwaiteSummary.JointDegreesOfFreedom(degrees);
+        var df = SatterthwaiteSummary.CheckDegreesOfFreedom(SatterthwaiteSummary.JointDegreesOfFreedom(degrees));
         return new(f, n, df, new FDistribution(n, df).UpperProbability(f));
     }
 }

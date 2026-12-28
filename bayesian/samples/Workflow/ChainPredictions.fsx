@@ -54,8 +54,11 @@ for row in trace.Rows do
     let value = row.Value.ToString(CultureInfo.InvariantCulture)
     printfn $"{row.Chain} | {row.Draw} | {value} | {diverged} | {energy} | {termination}"
 
+for finding in trace.Check.Findings do
+    printfn "Finding | %O" finding
+
 for missing in trace.Check.Unavailable do
-    printfn "%O" missing
+    printfn "Unavailable | %O" missing
 
 let save directory =
     let folder = Directory.CreateDirectory(directory)

@@ -15,7 +15,7 @@ done. The [validation issue](https://github.com/axiotypic/axiotypic-dotnet/issue
 | Root finding, optimizers, differential equations | SciPy on a few standard problems | Published collections of hard problems, starting with [root finding](#10-published-root-finding-problems) |
 | Logistic and Poisson regression | R's `glm` on small synthetic examples and [six published datasets](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#published-datasets), which mpmath also fits | [One list of checks](#9-one-list-of-checks-for-every-regression-model) for every family, with and without groups |
 | Mixed models | `lme4`, `lmerTest` and `pbkrtest` on synthetic data, closed-form balanced designs, and real [Gaussian](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#gaussian-mixed-models), [binary](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#binary-mixed-models) and [count](../numerics/test/Axiotypic.Numerics.Regression.Tests/ReferenceValues/README.md#poisson-mixed-models) data, each fitted with two engines | Small-sample tests of unbalanced data [from a program that does not use `lme4`](#7-a-second-program-for-kenward-roger) |
-| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | Fits to [negative binomial, Student t and multivariate normal data](#6-calibration-for-more-kinds-of-data), and [published posteriors](#8-more-published-posteriors) for Gaussian processes and mixtures |
+| Bayesian models and NUTS | Conjugate and Gaussian targets, finite differences, R and ArviZ values for diagnostics, [calibration](#what-the-committed-check-does) of a hierarchical model with Gaussian, binomial and Poisson data and of [three other kinds of data](#what-the-check-of-other-data-does), a negative binomial posterior from numerical integration, [six published posteriors](#what-the-posterior-check-does), [six NIST posteriors](#what-the-nist-posterior-check-does) | [Published posteriors](#8-more-published-posteriors) for Gaussian processes and mixtures |
 
 The [Numerics](../numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/README.md) and
 [Bayesian](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md) guides to reference values list every
@@ -138,7 +138,8 @@ exposures. They differ so that a density that reads the wrong row is wrong.
   of data, shared between its quantities. A quantity fails if its p-value is below 0.000125 with Gaussian data, or
   0.000143 with counts. The true levels differ a little. The chi-squared distribution is an approximation: with 500
   datasets and uniform ranks, the exact chances are 0.000133 and 0.000153. Any correlation left between the draws
-  after thinning also changes the ranks. With three kinds of data, about 3 weekly runs in 1,000 should fail by chance.
+  after thinning also changes the ranks. With these three kinds of data and the
+  [three others](#what-the-check-of-other-data-does), about 6 weekly runs in 1,000 should fail by chance.
 - **Power for the priors.** Without the Jacobian of a group scale, the density has no finite integral. Chains drift
   until the scale rounds to zero, and the library stops with an error. An omitted correlation Jacobian fails the test
   of ranks. An omitted residual scale Jacobian is harder to see. 500 datasets missed it in all six trials, so only the
@@ -304,7 +305,7 @@ More distribution tables and comparisons with Math.NET Numerics would add little
 ## Second round
 
 These parts were added on 28 December 2026. They follow a comparison with how SciPy, scikit-learn, Stan and R packages
-test their own code. Part 6 comes first because it covers models whose fitted results have no independent check today.
+test their own code. Part 6 comes first because no test compared fits to those kinds of data with a known answer.
 Part 7 is next because, for unbalanced data, the small-sample tests rest on one group of related programs.
 
 Throwaway programs tried parts 8, 9 and 10 against the source in this repository, and part of 7. They are not in the
@@ -312,7 +313,6 @@ repository. The first step of each of these parts is to reproduce its result fro
 
 | Part | Trial | Result |
 | --- | --- | --- |
-| 6 | None | Not tried |
 | 7 | One experiment of 50 rows, against the `lmerTest` and SAS results stored in the tests of the Julia package | Degrees of freedom agree with `lmerTest` to a relative 2e-10 for Kenward-Roger, and with SAS to 1.4e-7 for Satterthwaite. The package itself was not run |
 | 8 | Three posteriors with 60,000 draws each | All 42 comparisons within 1.9 combined standard errors |
 | 9 | 28 checks on six small models | Largest relative difference 8e-10 |
@@ -321,8 +321,8 @@ repository. The first step of each of these parts is to reproduce its result fro
 ### 6. Calibration for more kinds of data
 
 The tests compare the negative binomial, Student t and multivariate normal densities and their gradients with reference
-values. They also fit models that use them, but no test compares such a fit with a known answer. Extend the
-[calibration](#1-simulation-based-calibration) to all three.
+values. That does not show that a fitted model is right. Extend the [calibration](#1-simulation-based-calibration) to all
+three.
 
 | Data | Estimate | Error that must fail |
 | --- | --- | --- |
@@ -334,7 +334,7 @@ values. They also fit models that use them, but no test compares such a fit with
   and thresholds in advance.
 - **Size.** Start with the present sizes, 500 datasets in every test run and 4,000 weekly. Time them on the CI runner
   first. The weekly job stops after 30 minutes.
-- **Power.** Nobody has tried the three errors yet. If 500 datasets miss one, move that check to the weekly run.
+- **Power.** If 500 datasets miss one of the errors, move that check to the weekly run.
 - **False alarms.** Each kind of data has a 0.001 chance of failing when the code is correct. With six kinds, about 6
   weekly runs in 1,000 should fail by chance, instead of 3.
 - **A fixed answer.** Calibration tests many fits together and gives no expected value for any one of them. A negative
@@ -343,6 +343,36 @@ values. They also fit models that use them, but no test compares such a fit with
 
 **Done when** the correct models pass, each error in the table fails, and the integrated negative binomial posterior
 agrees with the draws.
+
+#### What the check of other data does
+
+[CalibrationTests](../bayesian/test/Axiotypic.Bayesian.Tests/CalibrationTests.cs) also fits these three models, which
+have no groups. Each dataset has 16 rows. The sizes, chains, threshold and seeds are those of
+[part 1](#what-the-committed-check-does).
+
+| Data | Model | Quantities |
+| --- | --- | --- |
+| Negative binomial | The log of the mean is a line, plus the log of an exposure that differs between rows. The precision is unknown | 4 |
+| Student t | The location is a line and the scale is unknown. There are four degrees of freedom | 4 |
+| Multivariate normal | Three columns with unknown means, standard deviations and correlations. Every second row lacks one or two values | 10 |
+
+- **Independence.** The test has its own generators and densities. A negative binomial count is a Poisson count whose
+  rate varies as a gamma value. The correlations are uniform draws. The test keeps each set of three with a probability
+  equal to the determinant of its matrix, which gives the LKJ(2) prior.
+- **Deliberate errors.** All three run with 500 datasets in every test run. A Poisson fit is too sure of the intercept.
+  A normal fit overstates the scale. A fit that ignores the correlation is still right for each column alone, and the
+  correlations keep their priors. So only the log likelihood reveals it, and the test requires exactly that.
+- **Smaller errors.** In trials, 500 datasets also caught exposures read from the next row, a precision 25% too large and
+  standard deviations 10% too large. Five degrees of freedom instead of four, and standard deviations 5% too large,
+  failed only narrowly, so another seed could miss them. The check missed an LKJ(1) prior in place of LKJ(2).
+- **Long run.** The first long run, on 4,000 new datasets of each kind, passed. Its smallest p-value was 0.027, among 18.
+  About 2 in 100,000 transitions diverged with multivariate normal data, and none with the others.
+- **The fixed answer.**
+  [NegativeBinomialPosteriorTests](../bayesian/test/Axiotypic.Bayesian.Tests/NegativeBinomialPosteriorTests.cs) compares
+  80,000 draws with means and mean squares from
+  [numerical integration](../bayesian/test/Axiotypic.Bayesian.Tests/ReferenceValues/README.md#negative-binomial-posterior).
+  The four comparisons share a false alarm rate of 0.001, which gives a threshold of 3.66 standard errors. A precision
+  that is 10% too large must fail, and was wrong by 15 standard errors.
 
 ### 7. A second program for Kenward-Roger
 
