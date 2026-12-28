@@ -22,6 +22,10 @@ public sealed class PlotSampleTests
         CheckBothAsync("OrderedCounts", Gallery.stages(), "Responses by stage", "stage categories include 40, 10, 70.");
 
     [Fact]
+    public Task BoxPlots() =>
+        CheckBothAsync("BoxPlots", Gallery.boxes(), "Waiting times by route", "2 boxes, 9 observations, 1 outlier, 0 omitted.");
+
+    [Fact]
     public Task UtcAxis() =>
         CheckBothAsync(
             "UtcAxis",

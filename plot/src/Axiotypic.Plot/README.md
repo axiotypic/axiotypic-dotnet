@@ -596,6 +596,53 @@ show zero. Preparation rejects that axis and infinite readings.
 To omit missing readings, pass a column and `MissingValues.Omit` to `Mark.Ecdf` or use
 `Mark.ecdfColumn MissingValues.Omit`. The table lists their indices in `OmittedRows`.
 
+## Draw box plots
+
+Compare samples with one vertical box per observed category. Omit the category argument for a single box labeled
+`Sample`. For a panel in one call use `Plots.BoxPlot` in C# or `Plots.boxPlot` and `Plots.boxPlotBy` in F#.
+
+```csharp
+using Axiotypic.Plot;
+
+var waits = Mark.BoxPlot([2, 3, 4, 5, 14]).WithKey("wait");
+var table = Figure.Single(Panel.Create(waits)).Prepare().GetTable("wait");
+var median = table.ExactValues("median")[0]; // "4"
+var row = table.OutlierRows[0][0]; // 4
+```
+
+```fsharp
+open Axiotypic.Plot
+open Axiotypic.Plot.FSharp
+
+let waits = Mark.boxPlot [| 2; 3; 4; 5; 14 |] |> Mark.withKey "wait"
+let prepared = waits |> Panel.single |> Figure.single |> Figure.prepare
+let table = prepared.GetTable("wait")
+let median = table.ExactValues("median")[0]
+let row = table.OutlierRows[0][0]
+```
+
+For [grouped samples][box-plots], pass categories
+first with `Mark.BoxPlot(categories, values)` or `Mark.boxPlotBy categories values`. The axis follows the declared
+category order or the first appearance of each category. Unused declared levels keep their ticks. A missing category
+or value fails preparation by default. Pass columns and `MissingValues.Omit` to `Mark.BoxPlot` or use
+`Mark.boxPlotColumn` or `Mark.boxPlotByColumns` in F# to record incomplete rows in `OmittedRows` and leave them out.
+
+Each table row gives the `category`, `count` and `method` (`QuantileMethod.Linear`). The five positions are
+`lowerWhisker`, `lowerQuartile`, `median`, `upperQuartile` and `upperWhisker`. Read them with `ExactValues` for
+exact text or `Values<double>` for rounded numbers. Quartiles interpolate at 25%, 50% and 75% of the way from the
+first sorted observation to the last, counting ties. Interpolation and comparisons use exact fractions of the input
+values, including binary floating-point values.
+
+The table gives the outermost observations within 1.5 times the interquartile range of the box, including either
+fence. A whisker appears only when that observation lies beyond the box edge. For example, with 0, 10, 11 and 12,
+the lower quartile is 7.5 and 0 is an outlier. The table keeps 10 as the first observation inside the fences.
+It lies inside the box, so there is no lower whisker to draw.
+
+A single value or a constant sample gives one line at the median. With zero interquartile range, every different
+value is an outlier. `SourceRows` lists all the original indices for each box.
+`OutlierRows` lists just the outliers in input order. For observations of type `T`, read their values in that same
+order with `Values<ImmutableArray<T>>("outliers")` from `System.Collections.Immutable`.
+
 ## Style a layer
 
 Use thin, translucent strokes for simulated curves and draw the observations last. Each call returns a new layer with
@@ -639,7 +686,7 @@ let figure = Panel.create [ simulated; observed ] |> Figure.single
 | --- | --- | --- |
 | `WithColor` | All marks | `Rgba32` with straight alpha, 0 to 255 per channel. The theme chooses the default series color. An explicit color stays the same in both themes. |
 | `WithOpacity` | All marks | A finite factor from 0 to 1 inclusive, default 1. At 0 the layer still contributes to the axes, legend and tables. |
-| `WithLineWidth` | Lines, fitted lines, ECDFs, ranges and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
+| `WithLineWidth` | Lines, fitted lines, ECDFs, ranges, box plots and rules | A finite width in logical page units, greater than 0 and at most 8, default 2. Other marks reject a line width. |
 
 Plot multiplies the color's alpha by the opacity and rounds to the nearest byte, rounding ties up. Each stroke and
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
@@ -913,6 +960,7 @@ Plot draws with [Drawing][drawing] and measures labels with [Typography][typogra
 [Axiotypic.Plot.FSharp][plot.fsharp]. C# callers need no F# runtime.
 
 [numerics]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.Numerics/README.md
+[box-plots]: https://github.com/axiotypic/axiotypic-dotnet/tree/main/plot/samples/BoxPlots
 [gallery]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/plot/README.md
 [plotting-plan]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-plan.md
 [plotting-api]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/plotting-api.md

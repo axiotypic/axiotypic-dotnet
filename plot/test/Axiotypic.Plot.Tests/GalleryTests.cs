@@ -39,6 +39,17 @@ public class GalleryTests
     }
 
     [Fact]
+    public void BoxPlots()
+    {
+        string[] routes = ["North", "South", "North", "South", "North", "South", "North", "South", "North"];
+        int[] minutes = [2, 3, 3, 5, 4, 7, 5, 9, 14];
+        var panel = Plots.BoxPlot(routes, minutes).WithY(Axis.Linear().WithTitle("Wait (min)"));
+        var figure = Figure.Single(panel).WithTitle("Waiting times by route");
+
+        Compare("boxes", figure, Gallery.boxes());
+    }
+
+    [Fact]
     public void UtcAxis()
     {
         var dates = new[]

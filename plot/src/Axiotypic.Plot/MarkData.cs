@@ -27,6 +27,7 @@ internal enum MarkKind
     RangeX,
     RangeY,
     Band,
+    BoxPlot,
 }
 
 /// <summary>Two columns of equal length. The same row of each gives one position.</summary>

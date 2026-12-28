@@ -34,6 +34,7 @@ Axiotypic.Plot.PreparedFigure.GetTable(string! panelKey, string! key) -> Axiotyp
 Axiotypic.Plot.PreparedFigure.Layout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Plot.PlotLayout!
 Axiotypic.Plot.PreparedFigure.TryGetTable(string! panelKey, string! key, out Axiotypic.Plot.PreparedTable? table) -> bool
 Axiotypic.Plot.PreparedFigure.TryLayout(Axiotypic.Drawing.SizeD size, Axiotypic.Typography.TextStyle! style, System.Globalization.CultureInfo! culture, System.Threading.CancellationToken cancellationToken, out Axiotypic.Plot.PlotLayout? layout, out System.Collections.Immutable.ImmutableArray<Axiotypic.Plot.PlotDiagnostic!> diagnostics) -> bool
+Axiotypic.Plot.PreparedTable.OutlierRows.get -> System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<int>>
 static Axiotypic.Plot.Axis.Log10() -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.Log10<T>(Axiotypic.Range<T> domain) -> Axiotypic.Plot.Axis!
 static Axiotypic.Plot.Axis.SquareRoot() -> Axiotypic.Plot.Axis!
@@ -43,11 +44,21 @@ static Axiotypic.Plot.Axis.Utc<TStart, TEnd>(TStart start, TEnd end) -> Axiotypi
 static Axiotypic.Plot.Figure.Grid(int rows, int columns, params System.ReadOnlySpan<Axiotypic.Plot.Panel?> cells) -> Axiotypic.Plot.Figure!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Band<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Mark.BoxPlot<TKey, T>(TKey[]! categories, T[]! values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeX<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(Axiotypic.Plot.Column<TPosition>! positions, Axiotypic.Plot.Column<T>! lower, Axiotypic.Plot.Column<T>! upper, bool caps) -> Axiotypic.Plot.Layer!
 static Axiotypic.Plot.Mark.RangeY<TPosition, T>(TPosition[]! positions, T[]! lower, T[]! upper, bool caps) -> Axiotypic.Plot.Layer!
+static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.BoxPlot<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.BoxPlot<T>(T[]! values) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.BoxPlot<TKey, T>(Axiotypic.Plot.Column<TKey>! categories, Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
+static Axiotypic.Plot.Plots.BoxPlot<TKey, T>(TKey[]! categories, T[]! values) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Ecdf<T>(Axiotypic.Plot.Column<T>! values, Axiotypic.Plot.MissingValues missing = Axiotypic.Plot.MissingValues.Reject) -> Axiotypic.Plot.Panel!
 static Axiotypic.Plot.Plots.Ecdf<T>(T[]! values) -> Axiotypic.Plot.Panel!
