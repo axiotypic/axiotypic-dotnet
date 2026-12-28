@@ -196,7 +196,8 @@ source mapping or calendar grid is supplied.
   zero-based rank (n − 1)p, including ties. Keep exact fractions through interpolation and comparison to avoid
   rounding an observation onto a fence. For a
   [Tukey-style box](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.boxplot.html),
-  end whiskers at the most extreme observations within 1.5 interquartile ranges of the box, including either fence.
+  record the most extreme observations within 1.5 interquartile ranges of the box, including either fence.
+  Draw a whisker and cap only if its observation extends past the corresponding quartile.
   Draw each outlier at its value and retain every source index, even when points coincide. A constant sample leaves
   one horizontal line. Transform positions after computing the statistics. Clip vertical strokes to the limits and
   draw horizontal edges, medians, caps and points only at their original positions.

@@ -24,21 +24,51 @@ internal static partial class PanelPainter
             var center = x.ToPosition(category);
             var left = x.ToPosition(category - halfWidth);
             var right = x.ToPosition(category + halfWidth);
-            var low = y.Clamped(values.ReadExact(run.Start));
-            var lower = y.Clamped(values.ReadExact(run.Start + 1));
-            var upper = y.Clamped(values.ReadExact(run.Start + 3));
-            var high = y.Clamped(values.ReadExact(run.Start + 4));
+            var low = values.ReadExact(run.Start);
+            var lower = values.ReadExact(run.Start + 1);
+            var median = values.ReadExact(run.Start + 2);
+            var upper = values.ReadExact(run.Start + 3);
+            var high = values.ReadExact(run.Start + 4);
+
+            // Interpolation can put a quartile beyond the last inlier. Whiskers only extend out of the box.
+            var below = low.CompareTo(lower) < 0;
+            var above = high.CompareTo(upper) > 0;
+            var lowerY = y.Clamped(lower);
+            var upperY = y.Clamped(upper);
+            if (below)
+            {
+                Vertical(center, y.Clamped(low), lowerY);
+            }
 
             // Clip the vertical strokes. Never add a horizontal edge at a clipped end.
-            Vertical(center, low, lower);
-            Vertical(left, lower, upper);
-            Vertical(right, lower, upper);
-            Vertical(center, upper, high);
-            Horizontal(0, (left + center) / 2, (right + center) / 2);
-            Horizontal(1, left, right);
+            Vertical(left, lowerY, upperY);
+            Vertical(right, lowerY, upperY);
+            if (above)
+            {
+                Vertical(center, upperY, y.Clamped(high));
+            }
+
+            if (below)
+            {
+                Horizontal(0, (left + center) / 2, (right + center) / 2);
+            }
+
+            if (lower != median)
+            {
+                Horizontal(1, left, right);
+            }
+
             Horizontal(2, left, right);
-            Horizontal(3, left, right);
-            Horizontal(4, (left + center) / 2, (right + center) / 2);
+            if (upper != median)
+            {
+                Horizontal(3, left, right);
+            }
+
+            if (above)
+            {
+                Horizontal(4, (left + center) / 2, (right + center) / 2);
+            }
+
             for (var row = run.Start + 5; row < run.Start + run.Length; row++)
             {
                 cancellationToken.ThrowIfCancellationRequested();

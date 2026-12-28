@@ -633,9 +633,13 @@ exact text or `Values<double>` for rounded numbers. Quartiles interpolate at 25%
 first sorted observation to the last, counting ties. Interpolation and comparisons use exact fractions of the input
 values, including binary floating-point values.
 
-Whiskers reach the outermost observations within 1.5 times the interquartile range of the box. Observations on
-the fences count as inside. A single value or a constant sample gives a line at the median. With zero interquartile
-range, every different value is an outlier. `SourceRows` lists all the original indices for each box.
+The table gives the outermost observations within 1.5 times the interquartile range of the box, including either
+fence. A whisker appears only when that observation lies beyond the box edge. For example, with 0, 10, 11 and 12,
+the lower quartile is 7.5 and 0 is an outlier. The table keeps 10 as the first observation inside the fences.
+It lies inside the box, so there is no lower whisker to draw.
+
+A single value or a constant sample gives one line at the median. With zero interquartile range, every different
+value is an outlier. `SourceRows` lists all the original indices for each box.
 `OutlierRows` lists just the outliers in input order. For observations of type `T`, read their values in that same
 order with `Values<ImmutableArray<T>>("outliers")` from `System.Collections.Immutable`.
 

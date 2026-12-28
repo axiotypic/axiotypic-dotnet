@@ -102,8 +102,39 @@ public class BoxPlotTests
         Assert.Empty(Assert.Single(table.OutlierRows));
         var drawing = SvgFile.Read(Layout(prepared).Picture);
         Assert.Empty(drawing.Points);
-        Assert.NotEmpty(drawing.Lines);
-        Assert.All(drawing.Lines, line => Assert.Equal(line[0].Y, line[1].Y));
+        var median = Assert.Single(drawing.Lines);
+        Assert.Equal(median[0].Y, median[1].Y);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInlierInsideTheBoxDoesNotDrawAnInwardWhisker(bool upper)
+    {
+        // The quartiles are 7.5 and 11.25. Zero is an outlier and the first inlier, 10, is inside the box.
+        // Reflect the sample about 6 and reverse the axis to exercise the other end with the same geometry.
+        int[] values = upper ? [0, 1, 2, 12] : [0, 10, 11, 12];
+        var axis = Axis.Linear(new Range<int>(0, 12));
+        var panel = Plots.BoxPlot(values).WithY(upper ? axis.Reverse() : axis);
+        var prepared = Figure.Single(panel).Prepare();
+        var table = prepared.GetTable("layer-1");
+        var inside = upper ? 2 : 10;
+        Assert.Equal(inside, Assert.Single(table.Values<double>(upper ? "upperWhisker" : "lowerWhisker")));
+        Assert.Equal(upper ? 3 : 0, Assert.Single(Assert.Single(table.OutlierRows)));
+
+        var layout = Layout(prepared);
+        var drawing = SvgFile.Read(layout.Picture);
+        var position = layout.Panels[0].Y!.ToPosition(inside);
+        Assert.DoesNotContain(drawing.Lines.SelectMany(line => line), point => Math.Abs(point.Y - position) < 0.001);
+        Assert.Equal(7, drawing.Lines.Length);
+        Assert.Single(drawing.Points);
+    }
+
+    [Fact]
+    public void GroupedArraysNameTheMissingArgument()
+    {
+        Assert.Throws<ArgumentNullException>("categories", () => Mark.BoxPlot((string[])null!, [1]));
+        Assert.Throws<ArgumentNullException>("values", () => Plots.BoxPlot(["A"], (int[])null!));
     }
 
     [Fact]

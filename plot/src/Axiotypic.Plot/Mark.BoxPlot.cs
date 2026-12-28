@@ -29,12 +29,16 @@ public static partial class Mark
     }
 
     /// <summary>Copies numeric observations for a vertical box plot per category. Missing rows fail preparation.</summary>
+    /// <exception cref="ArgumentNullException">An array is null.</exception>
     /// <exception cref="ArgumentException">The arrays have different lengths.</exception>
     public static Layer BoxPlot<TKey, T>(TKey[] categories, T[] values)
         where TKey : notnull
         where T : notnull
     {
-        return BoxPlot(Column.Copy(categories), Column.Copy(values));
+        ArgumentNullException.ThrowIfNull(categories);
+        ArgumentNullException.ThrowIfNull(values);
+        CheckBoxPlotLengths(categories.Length, values.Length);
+        return new(new BoxPlotData<TKey, T>(Column.Copy(categories), Column.Copy(values), MissingValues.Reject));
     }
 
     /// <summary>Draws a box per observed category, with linear quartiles and points beyond the whiskers.</summary>
@@ -48,12 +52,16 @@ public static partial class Mark
         ArgumentNullException.ThrowIfNull(categories);
         ArgumentNullException.ThrowIfNull(values);
         CheckMissing(missing);
-        if (categories.Values.Length != values.Values.Length)
+        CheckBoxPlotLengths(categories.Values.Length, values.Values.Length);
+        return new(new BoxPlotData<TKey, T>(categories, values, missing));
+    }
+
+    private static void CheckBoxPlotLengths(int categories, int values)
+    {
+        if (categories != values)
         {
             throw new ArgumentException("Give a category for every observation.", nameof(categories));
         }
-
-        return new(new BoxPlotData<TKey, T>(categories, values, missing));
     }
 }
 
