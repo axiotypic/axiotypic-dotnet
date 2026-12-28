@@ -16,6 +16,18 @@ module Axis =
     /// A linear axis with fixed limits. Raises ArgumentException for an empty range or an infinite limit.
     val linearBetween: domain: Range<'T> -> Axis when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
 
+    /// A base-10 logarithmic axis for positive data.
+    val log10: Axis
+
+    /// A base-10 logarithmic axis with fixed positive limits.
+    val log10Between: domain: Range<'T> -> Axis when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
+
+    /// A square-root axis for nonnegative data.
+    val squareRoot: Axis
+
+    /// A square-root axis with fixed nonnegative limits.
+    val squareRootBetween: domain: Range<'T> -> Axis when 'T :> INumber<'T> and 'T :> IMinMaxValue<'T>
+
     /// The axis with a title.
     val withTitle: title: string -> axis: Axis -> Axis
 
