@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 using Axiotypic.Hashing;
 using Axiotypic.Values.Text.Json.Serialization;
 
-namespace Axiotypic.Values.Web;
+namespace Axiotypic.Values;
 
 /// <summary>
 /// Identifies a resource version using one to <see cref="MaxLength"/> visible ASCII characters.

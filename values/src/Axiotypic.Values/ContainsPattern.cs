@@ -5,7 +5,7 @@ using System.Buffers;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Text.Json.Serialization;
 
-namespace Axiotypic.Values.Text;
+namespace Axiotypic.Values;
 
 /// <summary>
 /// Represents a search pattern of letters, digits, whitespace and the symbols <c>* ( ) " &amp; ! |</c>.

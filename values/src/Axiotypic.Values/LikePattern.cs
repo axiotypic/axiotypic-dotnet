@@ -8,7 +8,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using Axiotypic.Values.Text.Json.Serialization;
 
-namespace Axiotypic.Values.Text;
+namespace Axiotypic.Values;
 
 /// <summary>
 /// A wildcard pattern that matches a whole string and can be translated to SQL Server <c>LIKE</c>.

@@ -4,7 +4,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace Axiotypic.Values.Web;
+namespace Axiotypic.Values;
 
 public sealed class EtagTests
 {

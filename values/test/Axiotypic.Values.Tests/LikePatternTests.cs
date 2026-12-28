@@ -3,7 +3,7 @@
 
 using System.Text.Json;
 
-namespace Axiotypic.Values.Text;
+namespace Axiotypic.Values;
 
 public class LikePatternTests
 {
