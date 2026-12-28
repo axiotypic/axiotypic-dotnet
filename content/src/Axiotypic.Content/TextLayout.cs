@@ -222,15 +222,15 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
     {
         if (!terminal.UsesEscapes || (style is TerminalStyles.None && text.Runs.All(run => Style(run) is TerminalStyles.None)))
         {
-            return Show(string.Concat(text.Runs.Select(run => run.Text + Address(run))));
+            return string.Concat(text.Runs.Select(run => DisplayText.Of(run, Encoding) + Show(Address(run))));
         }
 
         var shown = new StringBuilder();
         var parts = new List<(int Length, TerminalStyles Style)>();
         foreach (var run in text.Runs)
         {
-            Add(run.Text, style | Style(run));
-            Add(Address(run), style);
+            Add(DisplayText.Of(run, Encoding), style | Style(run));
+            Add(Show(Address(run)), style);
         }
 
         return new StyledText(shown.ToString(), [.. parts]);
@@ -239,7 +239,6 @@ internal sealed class TextLayout(TextWriter output, ContentOptions options, Term
         {
             if (part.Length > 0)
             {
-                part = Show(part);
                 _ = shown.Append(part);
                 parts.Add((part.Length, partStyle));
             }

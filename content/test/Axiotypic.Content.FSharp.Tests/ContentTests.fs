@@ -242,3 +242,9 @@ let ``The examples of Markdown and HTML in the README compile as they are there`
 let ``Render gives the Markdown or the HTML of one value`` () =
     Assert.Equal("**a**\n", MarkdownContentWriter.Render(RichText.Strong "a"))
     Assert.Equal("<p><strong>a</strong></p>\n", HtmlContentWriter.Render(RichText.Strong "a"))
+
+[<Fact>]
+let ``A negative number in Hebrew keeps its invisible mark, and text from somebody else does not`` () =
+    let options = ContentOptions(FormatProvider = CultureInfo.GetCultureInfo "he-IL")
+    let name = "\u200Ea"
+    Assert.Equal("\\u200Ea \u200E-1.5\n", TextContentWriter.Render(options.Format($"{name} {-1.5:F1}"), options))
