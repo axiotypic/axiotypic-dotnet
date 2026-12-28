@@ -22,7 +22,7 @@ public sealed class StratifiedGroupSplit : ValidationSplit
 
     private StratifiedGroupSplit(StratifiedGroups data)
         : base(data.Folds, data.Shuffle, data.Rows, (_, random) => data.Draw(random).Assignments,
-            rows => new StratifiedGroupSplit(data.ForRows(rows)))
+            rows => new StratifiedGroupSplit(data.ForRows(rows)), variableTestCount: data.Folds == 1 && data.Shuffle)
         => _data = data;
 
     /// <summary>Gets whether the seed decides the order of otherwise tied groups.</summary>
