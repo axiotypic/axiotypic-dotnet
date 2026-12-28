@@ -35,9 +35,6 @@ internal static partial class PanelPainter
     private const double PointRadius = 3;
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
-    private const double PatternWidth = 1;
-    private const double PatternGap = 6;
-    private const double MaxPatternLines = 1000;
 
     // The number of ways to draw a series that do not depend on its color.
     private const int StyleCount = 6;
@@ -151,9 +148,9 @@ internal static partial class PanelPainter
             var height = Math.Min(SampleHeight, row.Height);
             var box = new RectD(left, y - (height / 2), width, height);
             builder.FillRectangle(box, color);
-            if (entry.Pattern && MakePattern(first, box, theme, color) is { } pattern)
+            if (entry.Pattern)
             {
-                builder.DrawPicture(pattern, Affine2D.Identity, box);
+                PaintPattern(builder, first, box, [box], theme, color, CancellationToken.None);
             }
         }
 
@@ -192,74 +189,6 @@ internal static partial class PanelPainter
     }
 
     private static Path2D Symbol(int series) => _symbols[Style(series)];
-
-    /// <summary>
-    /// Draws the pattern that tells the filled marks of a series from those of another without their color. The first style has
-    /// none, so a figure with one series has plain bars.
-    /// </summary>
-    /// <remarks>The lines run across the whole area. Clip them to each mark, so that they continue from one bin to the next.</remarks>
-    private static Picture? MakePattern(PreparedLayer layer, RectD area, PlotTheme theme, Rgba32 color)
-    {
-        var style = Style(layer.Series);
-        if (style == 0)
-        {
-            return null;
-        }
-
-        var (width, height) = (area.Width, area.Height);
-
-        // A page can be so large that lines at the usual distance would never end.
-        var gap = Math.Max(PatternGap, (width + height) / MaxPatternLines);
-        var path = new PathBuilder();
-        if (style is 1 or 4)
-        {
-            AddDiagonals(false);
-        }
-
-        if (style is 2 or 4)
-        {
-            AddDiagonals(true);
-        }
-
-        if (style is 3 or 5)
-        {
-            for (var y = gap / 2; y < height; y += gap)
-            {
-                AddLine(0, y, width, y);
-            }
-        }
-
-        // Keep the theme's ink for its own palette. On a custom fill use a contrasting light or dark pattern.
-        var ink = theme == PlotTheme.Light ? Colors.Black : Background(theme);
-        if (layer.Style.Color is not null)
-        {
-            ink = (299 * color.R) + (587 * color.G) + (114 * color.B) < 128000 ? Colors.White : Colors.Black;
-        }
-
-        ink = ink with { A = color.A };
-        var pen = style == 3
-            ? new Pen(ink, 2 * PatternWidth) { Cap = LineCap.Round, Dashes = [0, gap] }
-            : new Pen(ink, PatternWidth);
-        var builder = new PictureBuilder(default);
-        builder.DrawPath(path.Build(), pen);
-        return builder.Build();
-
-        void AddDiagonals(bool falling)
-        {
-            for (var along = gap / 2; along < width + height; along += gap)
-            {
-                var (left, bottom) = (Math.Max(0, along - height), Math.Min(along, height));
-                var (right, top) = (Math.Min(along, width), Math.Max(0, along - width));
-                AddLine(falling ? width - left : left, bottom, falling ? width - right : right, top);
-            }
-        }
-
-        void AddLine(double x1, double y1, double x2, double y2)
-        {
-            path.MoveTo(new(area.X + x1, area.Y + y1));
-            path.LineTo(new(area.X + x2, area.Y + y2));
-        }
-    }
 
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
@@ -326,15 +255,8 @@ internal static partial class PanelPainter
             case MarkKind.Rectangles:
                 var boxes = FindRectangles(layer, x, y, cancellationToken);
                 builder.FillPath(MakeRectangles(boxes, cancellationToken), color);
-                if (boxes.Count > 0 && MakePattern(layer, area, theme, color) is { } pattern)
-                {
-                    foreach (var (first, last) in boxes)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        builder.DrawPicture(pattern, Affine2D.Identity, RectD.FromCorners(first, last));
-                    }
-                }
-
+                PaintPattern(
+                    builder, layer, area, [.. boxes.Select(box => RectD.FromCorners(box.First, box.Last))], theme, color, cancellationToken);
                 break;
             default:
                 throw new UnreachableException($"No painter for {layer.Kind}.");
