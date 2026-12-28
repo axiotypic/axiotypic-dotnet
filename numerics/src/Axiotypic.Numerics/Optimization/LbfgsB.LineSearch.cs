@@ -29,6 +29,13 @@ public static partial class LbfgsB
                     }
                 }
 
+                if (!double.IsFinite(slope))
+                {
+                    // Even a unit gradient can overflow the sum of large displacements.
+                    // Leave room for every component of the normalized dot product.
+                    divisor = Math.Min(double.MaxValue, divisor * Math.ScaleB(1, Math.ILogB(point.Length) + 1));
+                }
+
                 slope = divisor > 0 ? ScaledSlope(_gradient, divisor) : 0;
             }
 
@@ -54,8 +61,7 @@ public static partial class LbfgsB
                 var trialSlope = trialValue = trialNorm = double.NaN;
                 if (VectorKernels.AllFinite(_trial))
                 {
-                    _trialGradient.Fill(double.NaN);
-                    trialValue = objective(_trial, _trialGradient);
+                    trialValue = Lbfgs.Evaluate(objective, _trial, _trialGradient);
                     evaluations++;
                     trialNorm = ProjectedNorm(_trial, _trialGradient);
                     trialSlope = ScaledSlope(_trialGradient, divisor);
