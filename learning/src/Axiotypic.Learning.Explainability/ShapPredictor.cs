@@ -40,6 +40,7 @@ internal sealed class ShapPredictor
     internal bool AcceptsMissing { get; }
     internal ShapOutput Output { get; }
     internal double? PositiveLabel { get; }
+    internal ShapProgress? Progress { get; set; }
     internal long EvaluationCount => _evaluations;
     internal long BatchCount => _batches;
 
@@ -47,6 +48,7 @@ internal sealed class ShapPredictor
     internal void Score(in ReadOnlyTensorSpan<double> features, Span<double> destination,
         int? reference, int? query, int? subset, CancellationToken token, PermutationStep? step = null)
     {
+        token.ThrowIfCancellationRequested();
         try
         {
             _predict(features, destination);
@@ -62,6 +64,7 @@ internal sealed class ShapPredictor
         CheckScores(destination, reference, query, subset, step, null);
         Interlocked.Increment(ref _batches);
         Interlocked.Add(ref _evaluations, destination.Length);
+        Progress?.CompleteBatch();
     }
 
     private static void CheckScores(ReadOnlySpan<double> scores, int? reference, int? query,

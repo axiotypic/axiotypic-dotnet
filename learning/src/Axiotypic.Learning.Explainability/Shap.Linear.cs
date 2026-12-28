@@ -12,7 +12,7 @@ public static partial class Shap
     /// <param name="reference">Nonempty matrix of equally weighted reference rows on the original input scale.</param>
     /// <param name="rows">Nonempty matrix of rows to explain, with the same columns in the same order.</param>
     /// <param name="groups">A partition of the zero-based column indices, or null for one input per column.</param>
-    /// <param name="limits">Bounds on work and storage, or null for the defaults.</param>
+    /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="cancellationToken">Checked between batches and while computing contributions.</param>
     /// <remarks>
     /// Each column contributes its slope times the difference from its reference mean on the fitted scale.
@@ -22,6 +22,7 @@ public static partial class Shap
     /// <exception cref="ArgumentException">A shape, feature, group or limit is invalid.</exception>
     /// <exception cref="NotSupportedException">An unsupported model, or a request beyond a size limit.</exception>
     /// <exception cref="ArithmeticException">A transformed value, prediction or contribution is nonfinite.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult Linear(IRegressionModel model, Tensor<double> reference, Tensor<double> rows,
         int[][]? groups = null, ShapLimits? limits = null, CancellationToken cancellationToken = default)
@@ -53,7 +54,7 @@ public static partial class Shap
     /// <param name="rows">Nonempty matrix of rows to explain, with the same columns in the same order.</param>
     /// <param name="output">Use <see cref="ShapOutput.LogOdds"/>. For probability see <see cref="ExactBinary"/>.</param>
     /// <param name="groups">A partition of the zero-based column indices, or null for one input per column.</param>
-    /// <param name="limits">Bounds on work and storage, or null for the defaults.</param>
+    /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="cancellationToken">Checked between batches and while computing contributions.</param>
     /// <remarks>
     /// The starting value is the mean of the reference log odds for the positive label. The decision threshold
@@ -63,6 +64,7 @@ public static partial class Shap
     /// <exception cref="ArgumentException">A shape, feature, group, limit or output scale is invalid.</exception>
     /// <exception cref="NotSupportedException">An unsupported model, or a request beyond a size limit.</exception>
     /// <exception cref="ArithmeticException">A transformed value, log odds or contribution is nonfinite.</exception>
+    /// <exception cref="InvalidOperationException">The progress monitor already belongs to an explanation.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static ShapResult LinearBinary(IBinaryClassificationModel model, Tensor<double> reference,
         Tensor<double> rows, ShapOutput output, int[][]? groups = null, ShapLimits? limits = null,
