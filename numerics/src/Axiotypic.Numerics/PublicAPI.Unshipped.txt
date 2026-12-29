@@ -937,6 +937,8 @@ static Axiotypic.Numerics.FrameColumnExtensions.Recode<T>(this Axiotypic.Numeric
 static Axiotypic.Numerics.FrameColumnExtensions.Trim(this Axiotypic.Numerics.ColumnRef<Axiotypic.NaValue<string!>>! column) -> Axiotypic.Numerics.ColumnExpression!
 static Axiotypic.Numerics.FrameColumnExtensions.Trim(this Axiotypic.Numerics.ColumnRef<string!>! column) -> Axiotypic.Numerics.ColumnExpression!
 static Axiotypic.Numerics.FrameSchema.Create(params Axiotypic.Numerics.IFrameField![]! fields) -> Axiotypic.Numerics.FrameSchema!
+static Axiotypic.Numerics.HierarchicalClustering.Fit<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> observations, Axiotypic.Numerics.LinkageMethod method, Axiotypic.Numerics.DistanceMetric metric, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Dendrogram!
+static Axiotypic.Numerics.HierarchicalClustering.FromDistances(System.ReadOnlySpan<double> distances, Axiotypic.Numerics.LinkageMethod method, System.Threading.CancellationToken cancellationToken) -> Axiotypic.Numerics.Dendrogram!
 static Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix) -> Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization!
 static Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.Create<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, Axiotypic.Numerics.LinearAlgebra.Triangle triangle) -> Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization!
 static Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization.CreatePivoted<T>(in System.Numerics.Tensors.ReadOnlyTensorSpan<T> matrix, double relativeTolerance) -> (Axiotypic.Numerics.LinearAlgebra.CholeskyFactorization! Factor, int[]! Permutation)

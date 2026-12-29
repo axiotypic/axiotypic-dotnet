@@ -16,6 +16,7 @@
     <Compile Include="DifferentiationTests.fs" />
     <Compile Include="DistributionTests.fs" />
     <Compile Include="CountStatisticsTests.fs" />
+    <Compile Include="HierarchicalClusteringTests.fs" />
     <Compile Include="IntegrationTests.fs" />
     <Compile Include="InterpolationTests.fs" />
     <Compile Include="KernelDensityTests.fs" />

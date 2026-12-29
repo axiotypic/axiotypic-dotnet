@@ -26,11 +26,17 @@ public static partial class Distances
     /// <exception cref="OverflowException">There are more than 65,536 rows.</exception>
     public static double[] Pairwise<T>(in ReadOnlyTensorSpan<T> observations,
         DistanceMetric metric = DistanceMetric.Euclidean)
+        where T : struct, INumberBase<T> => Pairwise(observations, metric, default);
+
+    internal static double[] Pairwise<T>(in ReadOnlyTensorSpan<T> observations,
+        DistanceMetric metric, ClusteringCancellation cancellation)
         where T : struct, INumberBase<T>
     {
         ValidateMetric(metric);
-        var result = new double[CondensedLength(MatrixLanes<T>.Dimensions(observations).Rows)];
-        Pairwise(observations, result, metric);
+        var length = CondensedLength(MatrixLanes<T>.Dimensions(observations).Rows);
+        cancellation.ThrowIfCancellationRequested();
+        var result = new double[length];
+        ComputeRows(observations, observations, result, metric, triangular: true, cancellation);
         return result;
     }
 
@@ -64,6 +70,7 @@ public static partial class Distances
 
     private static void ComputeRows<T>(in ReadOnlyTensorSpan<T> x, in ReadOnlyTensorSpan<T> y,
         Span<double> destination, DistanceMetric metric, bool triangular,
+        ClusteringCancellation cancellation = default,
         [CallerArgumentExpression(nameof(x))] string? name = null)
         where T : struct, INumberBase<T>
     {
@@ -90,27 +97,35 @@ public static partial class Distances
         }
 
         // The angle metrics prepare each row once. The others read a row of y for each row of x.
+        cancellation.ThrowIfCancellationRequested();
         var isAngle = metric is DistanceMetric.Cosine or DistanceMetric.Correlation;
         using var a = new MatrixLanes<T>(x, reread: false, name);
         using var b = new MatrixLanes<T>(y, reread: !isAngle);
-        if (isAngle && required > 1 && TryComputeAngles(a, b, destination, required, metric, triangular))
+        if (isAngle && required > 1 && TryComputeAngles(a, b, destination, required, metric, triangular, cancellation))
         {
             return;
         }
 
         if (!isAngle && CanUseLanes<T>(a.Count, b.Count, required, a.Length))
         {
-            ComputeInLanes(a, b, destination, metric, triangular);
+            ComputeInLanes(a, b, destination, metric, triangular, cancellation);
             return;
         }
 
+        // Limit a block of scalar pairs by the number of values too. Even one row can be very wide.
+        var block = Math.Clamp(BlockValues / a.Length, 1, BlockRows);
         var index = 0;
         for (var i = 0; i < a.Count; i++)
         {
             var row = a.Get(i);
-            for (var j = triangular ? i + 1 : 0; j < b.Count; j++)
+            for (var j = triangular ? i + 1 : 0; j < b.Count;)
             {
-                destination[index++] = Compute(row, b.Get(j), metric);
+                cancellation.Start(ClusteringStep.DistanceBlock);
+                var end = j + Math.Min(block, b.Count - j);
+                for (; j < end; j++)
+                {
+                    destination[index++] = Compute(row, b.Get(j), metric);
+                }
             }
         }
     }
@@ -118,7 +133,8 @@ public static partial class Distances
     // For cosine and correlation, scaling and centering are properties of a row, independent of its
     // partner. Prepare the rows and their squared lengths with the same arithmetic as for a single pair.
     private static bool TryComputeAngles<T>(in MatrixLanes<T> a, in MatrixLanes<T> b, Span<double> destination,
-        int pairs, DistanceMetric metric, bool triangular) where T : struct, INumberBase<T>
+        int pairs, DistanceMetric metric, bool triangular, ClusteringCancellation cancellation)
+        where T : struct, INumberBase<T>
     {
         // Limit the pooled workspace to 8 MiB. Very wide inputs can still use the pair-at-a-time path.
         var needed = (a.Count + (triangular ? 0L : b.Count)) * (a.Length + 1L);
@@ -134,34 +150,40 @@ public static partial class Distances
         var squaresB = triangular ? squaresA : squares[a.Count..];
         var x = buffer.Values[..(a.Count * length)];
         var y = triangular ? x : buffer.Values.Slice(x.Length, b.Count * length);
-        PrepareRows(a, x, squaresA, metric);
+        PrepareRows(a, x, squaresA, metric, cancellation);
         if (!triangular)
         {
-            PrepareRows(b, y, squaresB, metric);
+            PrepareRows(b, y, squaresB, metric, cancellation);
         }
 
         if (CanUseLanes<double>(a.Count, b.Count, pairs, length))
         {
             using var rowsA = new MatrixLanes<double>(new ReadOnlyTensorSpan<double>(x, [a.Count, length]), reread: true);
             using var rowsB = new MatrixLanes<double>(new ReadOnlyTensorSpan<double>(y, [b.Count, length]), reread: true);
-            ComputeInLanes(rowsA, rowsB, destination, metric, triangular, squaresA, squaresB);
+            ComputeInLanes(rowsA, rowsB, destination, metric, triangular, cancellation, squaresA, squaresB);
             return true;
         }
 
+        var block = Math.Clamp(BlockValues / length, 1, BlockRows);
         var index = 0;
         for (var i = 0; i < a.Count; i++)
         {
             var left = x.Slice(i * length, length);
-            for (var j = triangular ? i + 1 : 0; j < b.Count; j++)
+            for (var j = triangular ? i + 1 : 0; j < b.Count;)
             {
-                var right = y.Slice(j * length, length);
-                double dot = 0;
-                for (var k = 0; k < left.Length; k++)
+                cancellation.Start(ClusteringStep.DistanceBlock);
+                var end = j + Math.Min(block, b.Count - j);
+                for (; j < end; j++)
                 {
-                    dot += left[k] * right[k];
-                }
+                    var right = y.Slice(j * length, length);
+                    double dot = 0;
+                    for (var k = 0; k < left.Length; k++)
+                    {
+                        dot += left[k] * right[k];
+                    }
 
-                destination[index++] = FinishAngle(dot, squaresA[i], squaresB[j]);
+                    destination[index++] = FinishAngle(dot, squaresA[i], squaresB[j]);
+                }
             }
         }
 
@@ -169,11 +191,12 @@ public static partial class Distances
     }
 
     private static void PrepareRows<T>(in MatrixLanes<T> matrix, Span<double> output, Span<double> squares,
-        DistanceMetric metric) where T : struct, INumberBase<T>
+        DistanceMetric metric, ClusteringCancellation cancellation) where T : struct, INumberBase<T>
     {
         var index = 0;
         for (var i = 0; i < matrix.Count; i++)
         {
+            cancellation.Start(ClusteringStep.PrepareRow);
             var row = matrix.Get(i);
             var center = new SampleCenter<T, double>(row, aboutZero: metric == DistanceMetric.Cosine);
             double sum = 0;

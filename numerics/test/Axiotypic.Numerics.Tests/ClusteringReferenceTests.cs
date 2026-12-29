@@ -78,7 +78,8 @@ public sealed class ClusteringReferenceTests
         var rows = reference.GetProperty("rows").GetInt32();
         var x = ReferenceFile.Doubles(reference.GetProperty("x"));
         var observations = new ReadOnlyTensorSpan<double>(x, [rows, x.Length / rows]);
-        var tree = HierarchicalClustering.Fit(observations, method, metric);
+        var token = TestContext.Current.CancellationToken;
+        var tree = HierarchicalClustering.Fit(observations, method, metric, token);
 
         Assert.Equal(rows, tree.ObservationCount);
         Assert.Equal(rows - 1, tree.Merges.Length);
@@ -110,8 +111,9 @@ public sealed class ClusteringReferenceTests
         if (method != LinkageMethod.Ward)
         {
             var input = Distances.Pairwise(observations, metric);
-            var precomputed = HierarchicalClustering.FromDistances(input, method);
+            var precomputed = HierarchicalClustering.FromDistances(input, method, token);
             Assert.True(tree.Merges.SequenceEqual(precomputed.Merges));
+            Assert.True(tree.Leaves.SequenceEqual(precomputed.Leaves));
             Assert.Equal(Distances.Pairwise(observations, metric), input);
         }
     }

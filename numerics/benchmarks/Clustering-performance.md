@@ -68,7 +68,8 @@ of right rows and visits the left rows that pair with them. Once distances are r
 nearest neighbor of one cluster among the remaining clusters. A search repeats scans until two clusters choose
 each other. Only then does the algorithm merge them and update distances to the new cluster.
 
-For a future synchronous cancellation overload, start with these checks.
+The original study suggested these checks. The [comparison of the cancellation overloads](#cancellation-overloads)
+tests them in the library.
 
 - **Construct distances.** Check before allocating the output and at each block of right rows. On wide data add a
   check every 128 left rows within a block. A whole block still took up to 6.91 ms here. The extra check makes
@@ -328,4 +329,128 @@ the unstarted part of the complete trace.
 +                }
 +
                  var row = a.Get(i);
+```
+
+## Cancellation overloads
+
+[ClusteringComparison](Axiotypic.Numerics.Benchmarks/ClusteringComparison.cs) repeats the five
+[cases above](#inputs-and-checks) using the same generator, seed, Euclidean distances and average linkage.
+It compares the library at `953f2f42` with the code that checks for cancellation. It runs each case three times
+to warm up and records nine trials. The control saves one tree per case. The revised build rotates three calls
+in each trial. All 360 complete trees matched the control, including the bits of each height, child IDs, counts
+and leaf order. All 90 separate calls to `Distances.Pairwise` reproduced the distances. The driver checks the
+bits of the supplied distances after each call, including all 126 cancellations.
+
+### Cost of completing a call
+
+Each cell gives **median elapsed milliseconds (median process CPU milliseconds)**. The control uses the
+original library. The other columns use the revised library with the old signature, `CancellationToken.None`
+and a live token that receives no request. From means `FromDistances`. Pairs means `Distances.Pairwise` alone,
+including allocation of the result. It has no token overload. Bytes allocated on the calling thread were
+the same for every complete call in a row.
+
+| Case | Call | Control | Old signature | None | Live | Bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| small | Fit | 0.080 (0.080) | 0.084 (0.085) | 0.084 (0.084) | 0.085 (0.083) | 21,720 |
+| small | From | 0.032 (0.033) | 0.033 (0.033) | 0.033 (0.034) | 0.034 (0.035) | 21,720 |
+| small | Pairs | 0.049 (0.050) | 0.052 (0.053) | n/a | n/a | 16,152 |
+| ties | Fit | 0.888 (0.889) | 0.896 (0.897) | 0.892 (0.929) | 0.917 (1.037) | 282,840 |
+| ties | From | 0.273 (0.281) | 0.294 (0.455) | 0.500 (0.527) | 0.302 (0.444) | 282,840 |
+| ties | Pairs | 0.616 (0.616) | 0.619 (0.586) | n/a | n/a | 261,144 |
+| large | Fit | 66.946 (27.624) | 95.549 (22.479) | 111.103 (23.314) | 111.738 (25.730) | 16,941,272 |
+| large | From | 17.744 (17.136) | 87.439 (21.902) | 34.044 (16.813) | 69.474 (20.734) | 16,941,272 |
+| large | Pairs | 7.972 (7.235) | 36.688 (7.359) | n/a | n/a | 16,769,048 |
+| wide | Fit | 126.353 (55.507) | 281.273 (52.449) | 354.988 (56.050) | 357.617 (56.686) | 16,941,272 |
+| wide | From | 46.245 (20.116) | 119.509 (17.365) | 117.644 (19.745) | 86.331 (16.714) | 16,941,272 |
+| wide | Pairs | 96.031 (35.993) | 143.987 (36.828) | n/a | n/a | 16,769,048 |
+| chain | Fit | 70.193 (28.593) | 169.689 (30.967) | 91.090 (24.400) | 107.622 (24.082) | 16,941,272 |
+| chain | From | 64.118 (24.044) | 115.585 (22.346) | 108.278 (23.757) | 92.080 (22.046) | 16,941,272 |
+| chain | Pairs | 4.173 (4.195) | 4.355 (4.358) | n/a | n/a | 16,769,048 |
+
+Other jobs shared the machine. For the wide input, median elapsed time for `Fit` rose from 126 ms to 358 ms with a
+live token. Process CPU time rose from 55.5 ms to 56.7 ms. For the large input, median CPU time for `FromDistances` rose
+from 17.1 ms to 20.7 ms while that for `Fit` fell from 27.6 ms to 25.7 ms.
+
+Process CPU time includes compilation and garbage collection. It can exceed elapsed time when several threads run.
+The two builds ran in separate processes. These results cannot isolate the cost of a token check.
+
+### Work after a request
+
+Only canceled trials install an observer. It requests cancellation on the calling thread just after the
+specified check, before the work that check allows. Starting another block or returning a tree fails the
+trial. The times include the request, the remainder of the block and catching `OperationCanceledException`
+with the caller's token. A long delay can include time waiting to run.
+
+| Case | Call | Request | Median µs | Longest µs | Work after request |
+| --- | --- | --- | ---: | ---: | --- |
+| large | Fit | Build | 108.5 | 4,494.7 | 32,768 pairs |
+| wide | Fit | Build | 494.0 | 1,227.0 | 32,768 pairs |
+| wide | From | Copy | 160.7 | 218.1 | 262,144 doubles |
+| wide | Fit | Validate | 134.1 | 3,581.7 | 262,144 doubles |
+| wide | From | Validate | 138.9 | 11,220.3 | 262,144 doubles |
+| chain | Fit | Search | 68.2 | 76.6 | 32 scans |
+| chain | From | Search | 70.7 | 122.5 | 32 scans |
+
+In block two of the vectorized path, 128 left rows paired with 256 right rows before the next check.
+That skipped 2,030,720 pairs and all validation. Stopping in chunk two of either copying or validation
+skipped the remaining 1,571,840 doubles in that pass. A stop before scan 33 left 1,984 of the first
+search's 2,048 scans undone. All these requests prevented every merge.
+
+### Repeat the comparison
+
+The run used the same Apple M3 Max, .NET SDK 11.0.101 and Release JIT settings as the earlier study.
+From the repository root, use a POSIX shell. The temporary revised project grants the benchmark access to
+the internal observer. Complete calls use the public APIs. The CSV files record microseconds and bytes.
+The allocation count for cancellations covers the whole call including the observer and exception.
+
+```sh
+study=numerics/benchmarks/Axiotypic.Numerics.Benchmarks
+lib=numerics/src/Axiotypic.Numerics
+tmp=$(mktemp -d)
+for version in control revised; do
+    mkdir -p "$tmp/$version"
+    git archive 953f2f42 | tar -xf - -C "$tmp/$version"
+    cp "$study"/Clustering*.cs "$tmp/$version/$study/"
+    head -n 3 "$study/Program.cs" > "$tmp/$version/$study/Program.cs"
+done
+echo 'Axiotypic.Numerics.Benchmarks.ClusteringComparison.Run(args[0]);' >> "$tmp/control/$study/Program.cs"
+cp "$lib"/HierarchicalClustering.cs "$lib"/Distances.Matrix.cs "$lib"/Distances.Lanes.cs "$tmp/revised/$lib/"
+cat "$lib"/PublicAPI.Shipped.txt "$lib"/PublicAPI.Unshipped.txt |
+    grep -F 'static Axiotypic.Numerics.HierarchicalClustering.' |
+    grep -F 'System.Threading.CancellationToken cancellationToken)' >> "$tmp/revised/$lib/PublicAPI.Unshipped.txt"
+project="$tmp/revised/$lib/Axiotypic.Numerics.csproj"
+sed '/Include="Axiotypic.Numerics.Tests"/a\
+    <InternalsVisibleTo Include="Axiotypic.Numerics.Benchmarks" />
+' "$project" > "$tmp/project"
+mv "$tmp/project" "$project"
+cat >> "$tmp/revised/$study/Program.cs" <<'EOF'
+using Axiotypic.Numerics;
+using Axiotypic.Numerics.Benchmarks;
+
+ClusteringComparison.Run(args[0], (rows, distances, token, started) =>
+{
+    const LinkageMethod method = LinkageMethod.Average;
+    const DistanceMetric metric = DistanceMetric.Euclidean;
+    if (started is null)
+    {
+        return distances.IsEmpty
+            ? HierarchicalClustering.Fit(rows, method, metric, token)
+            : HierarchicalClustering.FromDistances(distances, method, token);
+    }
+
+    var cancellation = new ClusteringCancellation(token, Observe(started));
+    return distances.IsEmpty
+        ? HierarchicalClustering.FitCore(rows, method, metric, cancellation)
+        : HierarchicalClustering.FromDistancesCore(distances, method, cancellation);
+});
+
+static Action<ClusteringStep> Observe(Action<string> started) => step => started(step.ToString());
+EOF
+for version in control revised; do
+    dotnet build "$tmp/$version/$study" -c Release -m:3 || exit 1
+done
+for version in control revised; do
+    dotnet run --no-build --project "$tmp/$version/$study" -c Release -- "$tmp/results" || exit 1
+done
+echo "$tmp/results"
 ```
