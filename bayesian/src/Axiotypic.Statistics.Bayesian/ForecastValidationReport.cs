@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Forecasts from ordered origins with one joint score per window.</summary>
-public sealed class ForecastValidationReport
+public sealed class ForecastValidationReport : IContentSource
 {
     private readonly ScoringTarget _target;
 
@@ -86,4 +88,25 @@ public sealed class ForecastValidationReport
 
         return PredictiveScore.Total(Attempts.Zip(reference.Attempts, (a, b) => a.Elpd!.Value - b.Elpd!.Value).ToArray());
     }
+
+    /// <summary>Describes the forecasts at each origin and why there is no standard error.</summary>
+    /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
+    /// <returns>The attempts and any warnings, with a total only if every origin succeeded.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return AttemptContent.Describe(options, Attempts, attempt => attempt.Status,
+            options.Text($"Forecast horizon of {Horizon} {(Horizon == 1 ? "period" : "periods")}"),
+            new("Origin", attempt => attempt.Origin),
+            new("Status", attempt => AttemptContent.Status(attempt.Status, attempt.Failure)),
+            new("ELPD", attempt => attempt.Elpd) { Format = "G8" },
+            new("Refit reason", attempt => attempt.RefitReason))
+            .WithTotal(Elpd, options)
+            .Add(new CalloutBlock(CalloutKind.Note,
+                "There is no standard error. The training histories overlap and the forecast windows can share observations."));
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 }

@@ -1,10 +1,12 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Checked changes to a named posterior mean after leaving out selected rows.</summary>
-public sealed class InfluenceReport
+public sealed class InfluenceReport : IContentSource
 {
     internal InfluenceReport(InfluenceTarget target, PredictiveScore original, ElementSummary full, RefitAttempt[] attempts)
     {
@@ -25,4 +27,22 @@ public sealed class InfluenceReport
     public IReadOnlyList<InfluenceRow> Rows { get; }
     /// <summary>Gets whether every requested deletion yielded a checked change.</summary>
     public bool IsComplete => Rows.All(row => row.Change.HasValue);
+
+    /// <summary>Describes the full estimate and the effect of each attempted deletion.</summary>
+    /// <param name="options">The culture for numbers and the maximum number of attempts to list.</param>
+    /// <returns>The full mean, then the mean and change after each deletion and warnings about missing results.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return AttemptContent.Describe(options, Rows, row => row.Attempt.Status,
+            options.Text($"Full mean of {Target.Name} ({Target.Scale}) = {Full.Mean:G8}"),
+            new("Omitted row", row => row.RowKey),
+            new("Status", row => AttemptContent.Status(row.Attempt.Status, row.Attempt.Failure)),
+            new("mean", row => row.Omitted?.Mean) { Format = "G8" },
+            new("Change", row => row.Change) { Format = "G8" });
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 }

@@ -5,3 +5,11 @@ Axiotypic.Statistics.Bayesian.SensitivityResult.ToContent(Axiotypic.Content.Cont
 override Axiotypic.Statistics.Bayesian.ModelComparison.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.PredictiveScore.ToString() -> string!
 override Axiotypic.Statistics.Bayesian.SensitivityResult.ToString() -> string!
+Axiotypic.Statistics.Bayesian.CrossValidationReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.InfluenceReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Bayesian.RefitReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Bayesian.CrossValidationReport.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.ForecastValidationReport.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.InfluenceReport.ToString() -> string!
+override Axiotypic.Statistics.Bayesian.RefitReport.ToString() -> string!
