@@ -286,7 +286,7 @@ public sealed class HtmlContentWriter : ContentWriter
         Output.WriteLine("</tr>");
     }
 
-    private void WriteImage(ImageBlock image, byte[] bytes)
+    private void WriteImage(ImageBlock image, ReadOnlySpan<byte> bytes)
     {
         var title = image.Title is { Length: > 0 } text ? $"<figcaption>{Encode(text)}</figcaption>" : "";
         Output.Write($"<figure><img alt=\"{Encode(image.Description)}\" src=\"data:{image.Source.MediaType};base64,");
