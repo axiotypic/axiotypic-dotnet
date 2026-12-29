@@ -16,7 +16,8 @@ namespace Axiotypic.Statistics.Bayesian;
 /// <see cref="Model.Observe(string, CountDistribution, ReadOnlySpan{CountRange})"/> with counts reported as ranges, or
 /// <see cref="Model.Outcome(string, CountDistribution, int)"/> with the number of rows. It cannot be the prior of a
 /// parameter, because the sampler needs a density that changes smoothly. For counts of successes in a known number of
-/// trials, use a <see cref="SuccessDistribution"/>.
+/// trials, use a <see cref="SuccessDistribution"/>. To supply your own log probabilities, use
+/// <see cref="CustomCountDistribution"/>.
 /// </remarks>
 public abstract class CountDistribution
 {
@@ -24,9 +25,15 @@ public abstract class CountDistribution
 
     // Only this library derives from the type, so the members below can change.
     private protected CountDistribution(params (string Name, Expr Value)[] inputs)
+        : this(Array.ConvertAll(inputs, input => input.Value), inputs)
     {
-        _named = inputs;
-        Inputs = Array.ConvertAll(inputs, input => input.Value);
+    }
+
+    // The named expressions can include a mean that is not an input. All of them must fit the rows and the model.
+    private protected CountDistribution(Expr[] inputs, params (string Name, Expr Value)[] named)
+    {
+        _named = named;
+        Inputs = inputs;
     }
 
     /// <summary>Returns one log probability per count, including all constants, without adding evidence.</summary>
@@ -35,23 +42,27 @@ public abstract class CountDistribution
     /// <see cref="Functions.LogSumExp"/> to combine alternatives before calling <see cref="Model.AddLogDensity"/>.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The counts are null.</exception>
-    /// <exception cref="ArgumentException">A count is missing, or the inputs do not fit the rows or each other.</exception>
+    /// <exception cref="ArgumentException">
+    /// A count is missing, the inputs do not fit the rows or each other, or the formula of a
+    /// <see cref="CustomCountDistribution"/> does not give one term per count or uses a parameter that no input depends on.
+    /// </exception>
     public Expr LogProbabilities(PoissonResponse counts)
     {
         ValidateCounts(counts, null, nameof(counts));
-        return LogTerms(counts);
+        return LogTerms(counts, null, nameof(counts));
     }
 
     /// <summary>Copies the ranges and returns one log probability per inclusive range without adding evidence.</summary>
     /// <exception cref="ArgumentOutOfRangeException">There are no rows.</exception>
     /// <exception cref="ArgumentException">
-    /// The inputs do not fit the rows or each other, or the distribution does not support the supplied ranges.
+    /// The inputs do not fit the rows or each other, or the distribution does not support the supplied ranges. A
+    /// <see cref="CustomCountDistribution"/> supports only rows whose two limits are equal.
     /// </exception>
     [OverloadResolutionPriority(-1)]
     public Expr LogProbabilities(ReadOnlySpan<CountRange> counts)
     {
         var (lower, upper) = Limits(counts, null, nameof(counts));
-        return LogTerms(lower, upper);
+        return LogTerms(lower, upper, nameof(counts));
     }
 
     internal void ValidateCounts(PoissonResponse counts, object? owner, string parameter)
@@ -87,8 +98,13 @@ public abstract class CountDistribution
     /// <summary>Gets the name that a log likelihood reports.</summary>
     internal abstract string Name { get; }
 
-    /// <summary>Gets the expected count, common to all rows or one for each.</summary>
-    internal abstract Expr Mean { get; }
+    /// <summary>Gets the expected count, common to all rows or one for each, when supplied.</summary>
+    internal abstract Expr? Mean { get; }
+
+    internal virtual bool CanDraw => true;
+
+    /// <summary>Gets whether a draw needs a mean that fits an <see cref="int"/>.</summary>
+    internal virtual bool ChecksMean => true;
 
     /// <summary>Gets what an error calls an input that <see cref="Accepts"/> refuses.</summary>
     internal abstract string InputName { get; }
@@ -96,12 +112,13 @@ public abstract class CountDistribution
     /// <summary>Returns the log probability of each count, with every constant.</summary>
     /// <param name="counts">Exact counts or lower limits, with no missing value.</param>
     /// <param name="upper">Inclusive upper limits, or null if all counts are exact.</param>
-    internal abstract Expr LogTerms(PoissonResponse counts, int[]? upper = null);
+    /// <param name="parameter">The caller's argument that an error about the distribution names.</param>
+    internal abstract Expr LogTerms(PoissonResponse counts, int[]? upper = null, string? parameter = null);
 
     /// <summary>Returns whether these finite inputs describe a distribution.</summary>
     internal abstract bool Accepts(ReadOnlySpan<double> inputs);
 
-    /// <summary>Draws a count. The caller checks that the mean fits an <see cref="int"/>.</summary>
+    /// <summary>Draws a count. If <see cref="ChecksMean"/> is true, the caller first checks the mean.</summary>
     internal abstract int Draw(ReadOnlySpan<double> inputs, IRandomSource rng);
 
     internal void Validate(object owner, int count, string parameter) =>

@@ -151,3 +151,37 @@ let ``The compiler rejects a limit in the unit of the other axis`` (file: string
         Assert.Equal(1, errors.Split("error FS").Length - 1)
         Assert.Contains(file + diagnostic, errors)
     }
+
+[<Fact>]
+let ``Margins reach the axes that have no fixed limits`` () =
+    let expected =
+        Plots.line [| 0.; 1.; 10. |] [| 0.; 2.; 16. |]
+        |> Panel.withX (Axis.linear |> Axis.withTitle "Time (s)" |> Axis.withMargin 0.1)
+        |> Panel.withY (Axis.linear |> Axis.withMargin 0. |> Axis.withTitle "Distance (m)")
+
+    let marginsFirst = line |> MeasuredPlot.withMargins 0.1 0. |> MeasuredPlot.withTitles "Time (s)" "Distance (m)"
+
+    let titlesFirst = line |> MeasuredPlot.withTitles "Time (s)" "Distance (m)" |> MeasuredPlot.withMargins 0.1 0.
+
+    Assert.Equal(expected, MeasuredPlot.toPanel marginsFirst)
+    Assert.Equal(expected, MeasuredPlot.toPanel titlesFirst)
+
+    let limits panel = (panel |> MeasuredPlot.toPanel |> Figure.single |> Figure.prepare).Summary
+
+    Assert.StartsWith("Time (s) from -1 to 11. Distance (m) from 0 to 16.", limits titlesFirst)
+
+    Assert.StartsWith(
+        "X from 0 to 5. Y from 0 to 16.",
+        limits (line |> MeasuredPlot.withXLimits 0.0<s> 5.0<s> |> MeasuredPlot.withMargins 0.5 0.)
+    )
+
+[<Fact>]
+let ``A margin outside zero to one is rejected at the call`` () =
+    for margin in [ -0.1; 1.1; nan ] do
+        Assert.Throws<ArgumentOutOfRangeException>(fun () -> line |> MeasuredPlot.withMargins margin 0. |> ignore)
+        |> ignore
+
+        Assert.Throws<ArgumentOutOfRangeException>(fun () -> line |> MeasuredPlot.withMargins 0. margin |> ignore)
+        |> ignore
+
+        Assert.Throws<ArgumentOutOfRangeException>(fun () -> Axis.linear |> Axis.withMargin margin |> ignore) |> ignore

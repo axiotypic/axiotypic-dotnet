@@ -437,7 +437,7 @@ public static partial class Stats
             : Reduction.WeightedMean(sorted[lower], sorted[lower + 1], fraction);
     }
 
-    private static void ValidateProbability(double probability, string parameterName)
+    internal static void ValidateProbability(double probability, string parameterName)
     {
         // The pattern also refuses NaN.
         if (probability is not (>= 0.0 and <= 1.0))

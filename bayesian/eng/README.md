@@ -163,14 +163,18 @@ Two files have version 2. [posterior-v2.axiotypic](../test/Fixtures/posterior-v2
 and with a block whose columns have different transforms. The same consumer checks its columns and the values of one
 draw. [posterior-v2-curve.axiotypic](../test/Fixtures/posterior-v2-curve.axiotypic) has an approximate curve. The
 consumer checks its interval and the values of one draw, and calculates the curve from its coefficients for every draw.
-Release 0.24.0 has these two files, so never write them again either. If the format gets another version, add another
-file.
+Release 0.24.0 has these two files, so never write them again either.
 
-The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic` and `curve.axiotypic` from the
+[posterior-v3.axiotypic](../test/Fixtures/posterior-v3.axiotypic) has version 3. It records the likelihood of three
+responses: a Poisson regression with a log exposure, a binomial response, and one with only log likelihoods. The unit
+tests load it, but no consumer does yet, because the baseline release does not have it. Once a release has this file,
+never write it again. If the format gets another version, add another file.
+
+The files are copies of `hierarchical.axiotypic`, `bounded.axiotypic`, `curve.axiotypic` and `counts.axiotypic` from the
 [ArviZ export](../arviz-export/README.md). That directory cannot serve here, because its script overwrites the files.
 
-The checks run the consumers with the files of this checkout, and again with those of the baseline. Both runs need all
-three files. The unit tests load them too, and check that saving them again changes only the version.
+The checks run the consumers with the files of this checkout, and again with those of the baseline. Both runs need the
+three files of versions 1 and 2. The unit tests load all four, and check that saving them again changes only the version.
 
 ## What the checks leave out
 

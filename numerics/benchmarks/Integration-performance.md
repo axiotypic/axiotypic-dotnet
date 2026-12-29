@@ -37,10 +37,12 @@ The last row averages `1 / (1 + exp(-x))` over a normal distribution with mean 0
 
 On Linux, `Math.Exp` runs native code that includes SSE instructions. On the processor used here, a call to it takes
 about 160 ns longer if earlier code used 256-bit registers and no `vzeroupper` instruction followed. The JIT in .NET
-11.0.1 leaves out that instruction in two cases:
+11.0.1 leaves out that instruction in three cases:
 
 - A method uses 256-bit registers only to clear memory and then calls `Math.Exp`. The adaptive rule did this once
   profile-guided optimization (PGO) had inlined the Gaussian.
+- A method uses 256-bit registers only to clear memory and then returns. `Span.Clear` does this for 9 to 128 `double`
+  values, so a later call to `Math.Exp` in its caller can be slow.
 - A method calls a delegate made directly from `Math.Exp`.
 
 The adaptive and composite rules reset the registers before they call the integrand, so they do not have this cost.

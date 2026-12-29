@@ -61,7 +61,71 @@ internal sealed partial class CollectionJsonContext : JsonSerializerContext
     {
         return options.TryGetTypeInfo(typeof(T), out var info)
             ? info
-            : ((IJsonTypeInfoResolver)Default).GetTypeInfo(typeof(T), options) ?? options.GetTypeInfo<T>();
+            : ((IJsonTypeInfoResolver)Default).GetTypeInfo(typeof(T), options)
+                ?? ResolveNullable<T>(options)
+                ?? options.GetTypeInfo<T>();
+    }
+
+    // A [JsonSerializable] entry for each nullable type would not work. The metadata that it generates looks for the
+    // underlying type in the caller's options, which may not have it. The compiler keeps only the branch for T, so a
+    // Native AOT program does not pay for the others.
+    private static JsonTypeInfo? ResolveNullable<T>(JsonSerializerOptions options)
+    {
+        return typeof(T) == typeof(bool?) ? CreateNullable<bool>(options)
+            : typeof(T) == typeof(char?) ? CreateNullable<char>(options)
+            : typeof(T) == typeof(byte?) ? CreateNullable<byte>(options)
+            : typeof(T) == typeof(sbyte?) ? CreateNullable<sbyte>(options)
+            : typeof(T) == typeof(short?) ? CreateNullable<short>(options)
+            : typeof(T) == typeof(ushort?) ? CreateNullable<ushort>(options)
+            : typeof(T) == typeof(int?) ? CreateNullable<int>(options)
+            : typeof(T) == typeof(uint?) ? CreateNullable<uint>(options)
+            : typeof(T) == typeof(long?) ? CreateNullable<long>(options)
+            : typeof(T) == typeof(ulong?) ? CreateNullable<ulong>(options)
+            : typeof(T) == typeof(Int128?) ? CreateNullable<Int128>(options)
+            : typeof(T) == typeof(UInt128?) ? CreateNullable<UInt128>(options)
+            : typeof(T) == typeof(Half?) ? CreateNullable<Half>(options)
+            : typeof(T) == typeof(float?) ? CreateNullable<float>(options)
+            : typeof(T) == typeof(double?) ? CreateNullable<double>(options)
+            : typeof(T) == typeof(decimal?) ? CreateNullable<decimal>(options)
+            : typeof(T) == typeof(Guid?) ? CreateNullable<Guid>(options)
+            : typeof(T) == typeof(DateTime?) ? CreateNullable<DateTime>(options)
+            : typeof(T) == typeof(DateTimeOffset?) ? CreateNullable<DateTimeOffset>(options)
+            : typeof(T) == typeof(DateOnly?) ? CreateNullable<DateOnly>(options)
+            : typeof(T) == typeof(TimeOnly?) ? CreateNullable<TimeOnly>(options)
+            : typeof(T) == typeof(TimeSpan?) ? CreateNullable<TimeSpan>(options)
+            : typeof(T) == typeof(JsonElement?) ? CreateNullable<JsonElement>(options)
+            : null;
+    }
+
+    private static JsonTypeInfo<T?> CreateNullable<T>(JsonSerializerOptions options) where T : struct
+    {
+        // The source generator supplies this method. It finds a converter that the caller added for T? itself.
+        return TryGetTypeInfoForRuntimeCustomConverter<T?>(options, out var custom)
+            ? custom
+            : JsonMetadataServices.CreateValueInfo<T?>(
+                options, new NullableConverter<T>((JsonTypeInfo<T>)Resolve<T>(options)));
+    }
+
+    // The serializer reads and writes null without calling this converter.
+    private sealed class NullableConverter<T>(JsonTypeInfo<T> info) : JsonConverter<T?> where T : struct
+    {
+        public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            try
+            {
+                return JsonSerializer.Deserialize(ref reader, info);
+            }
+            catch (JsonException exception)
+            {
+                // This path starts at the item. The serializer gives a new exception the item's place in the collection.
+                throw new JsonException(null, exception);
+            }
+        }
+
+        public override void Write(Utf8JsonWriter writer, T? value, JsonSerializerOptions options)
+        {
+            JsonSerializer.Serialize(writer, value.GetValueOrDefault(), info);
+        }
     }
 }
 
@@ -75,4 +139,16 @@ internal sealed class CollectionJsonInfo<T>(ConditionalWeakTable<JsonSerializerO
         ArgumentNullException.ThrowIfNull(options);
         return options.IsReadOnly ? _contracts.GetValue(options, create) : create(options);
     }
+
+    // A resolver's caller can change what it returns, so do not share the cached contract.
+    internal JsonTypeInfo<T> Create(JsonSerializerOptions options)
+    {
+        return create(options);
+    }
+}
+
+// Gives JsonTypeInfoResolverExtensions the contract that a converter hides from System.Text.Json.
+internal interface ICollectionJsonConverter
+{
+    JsonTypeInfo CreateContentsInfo(JsonSerializerOptions options);
 }

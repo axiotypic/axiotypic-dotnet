@@ -1,7 +1,7 @@
 figure
 panel panel-1
   x: category [West, East]
-  y: linear from 0 to 3
+  y: linear from 0 to 3.15
   layer layer-1: bars, "Sales"
     source: the caller's rows
     rows 0 to 1

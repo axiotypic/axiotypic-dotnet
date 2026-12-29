@@ -6,20 +6,62 @@ using System.Runtime.CompilerServices;
 
 namespace Axiotypic.MachineLearning.Explainability;
 
-/// <summary>Explains predictions relative to an equally weighted set of reference rows.</summary>
+/// <summary>Explains the difference between a fitted model's prediction and its mean score on reference rows.</summary>
+/// <remarks>
+/// <para>
+/// An input is a column or a group of columns. Imagine starting with the reference rows and replacing one
+/// input at a time with its value from the row to explain (the query). Track the change in mean score at each step.
+/// An input's Shapley value is its average change over all possible orders of these steps. A positive value
+/// raises the score. A negative value lowers it. See <see cref="ShapResult.Values"/> for how the values add up.
+/// Mixing rows can create combinations that never occur in the data. The contributions describe the fitted
+/// model and cannot establish cause and effect.
+/// </para>
+/// <para>
+/// Use <see cref="Exact"/> or <see cref="ExactBinary"/> to consider every subset of inputs. For a supported
+/// additive model, <see cref="Linear"/> or <see cref="LinearBinary"/> gives exact values from the fitted slopes.
+/// For many inputs, <see cref="Permutation"/> and <see cref="PermutationBinary"/> estimate the averages by
+/// sampling orders.
+/// </para>
+/// <para>
+/// Supply the columns in the order and units the fitted model expects. A fitted pipeline applies its own
+/// transformations. Features must be finite, except that models accepting missing values can also take
+/// <see cref="double.NaN"/>. Keep the model, matrices and groups unchanged until the call returns.
+/// Predictor exceptions propagate. If the predictor throws <see cref="OverflowException"/> and its buffer
+/// contains an invalid score, a new overflow exception identifies the row and retains the original cause.
+/// </para>
+/// </remarks>
 public static partial class Shap
 {
     /// <summary>Calculates exact Shapley values for a fitted regressor, including any fitted pipeline steps.</summary>
     /// <param name="model">A fitted model that scores each row independently.</param>
-    /// <param name="reference">Nonempty matrix of reference rows, with one column per feature.</param>
+    /// <param name="reference">Nonempty matrix of equally weighted rows, one column per model feature.</param>
     /// <param name="rows">Nonempty matrix of rows to explain, with the same columns in the same order.</param>
-    /// <param name="groups">A partition of the zero-based column indices, or null for one input per column.</param>
+    /// <param name="groups">Nonempty groups covering each zero-based column index exactly once,
+    /// or null to explain each column separately.</param>
     /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="cancellationToken">Checked between prediction batches and during enumeration.</param>
+    /// <returns>The reference mean, each prediction and one signed contribution per input and query row.</returns>
     /// <remarks>
-    /// The call borrows the matrices and groups. For each subset it takes the included inputs from the query and
-    /// all other inputs together from one reference row at a time. The model's own exceptions propagate.
+    /// For each subset, take the included inputs from the query and all others together from each reference
+    /// row in turn. Average the predictions of these rows. To find the change when an input enters,
+    /// compare the mean for the preceding inputs with the mean after adding that input.
+    /// Each extra input doubles the number of subsets. For large problems, see <see cref="Permutation"/>.
     /// </remarks>
+    /// <example>
+    /// Explain the last row of a standardized ridge regression in the original feature units.
+    /// <code>
+    /// using System.Numerics.Tensors;
+    /// using Axiotypic.MachineLearning;
+    /// using Axiotypic.MachineLearning.Explainability;
+    ///
+    /// var reference = Tensor.Create&lt;double&gt;([8, 1, 8, 7, 12, 1, 12, 7], [4, 2]);
+    /// var rows = Tensor.Create&lt;double&gt;([12, 7], [1, 2]);
+    /// var plan = Pipeline.Start(Transforms.Standardize()).Then(Regressors.Ridge(penalty: 1));
+    /// var model = plan.Fit(reference, [2, 4, 5, 15]);
+    /// var result = Shap.Exact(model, reference, rows);
+    /// var prediction = result.BaseValue + result.Values[0, 0] + result.Values[0, 1]; // 6.5 + 2.8 + 2.4
+    /// </code>
+    /// </example>
     /// <exception cref="ArgumentNullException">The model or either matrix is null.</exception>
     /// <exception cref="ArgumentException">A shape, feature, group or limit is invalid.</exception>
     /// <exception cref="NotSupportedException">More than 30 inputs after grouping, a buffer too large for an array,
@@ -40,12 +82,17 @@ public static partial class Shap
     /// <param name="reference">Nonempty matrix of equally weighted reference rows.</param>
     /// <param name="rows">Nonempty matrix of rows to explain, with the same columns in the same order.</param>
     /// <param name="output">Either <see cref="ShapOutput.Probability"/> or <see cref="ShapOutput.LogOdds"/>.</param>
-    /// <param name="groups">A partition of the zero-based column indices, or null for one input per column.</param>
+    /// <param name="groups">Nonempty groups covering each zero-based column index exactly once,
+    /// or null to explain each column separately.</param>
     /// <param name="limits">Work and storage limits and an optional progress monitor, or null for the defaults.</param>
     /// <param name="cancellationToken">Checked between prediction batches and during enumeration.</param>
+    /// <returns>The reference mean, query scores and signed contributions, all on the selected scale.</returns>
     /// <remarks>
-    /// The call borrows the matrices and groups. It averages predictions on the selected scale before taking
-    /// differences. The decision threshold is irrelevant. The model's own exceptions propagate.
+    /// As in <see cref="Exact"/>, each subset takes its inputs from the query and the rest from the reference.
+    /// The method averages the classifier's scores on the selected scale before taking differences. For example,
+    /// reference probabilities of 0.5 and 0.9 give a base probability of 0.7. On the log odds scale the base is
+    /// <c>(ln(1) + ln(9)) / 2 = ln(3)</c>, which corresponds to a probability of 0.75.
+    /// The decision threshold has no effect.
     /// </remarks>
     /// <exception cref="ArgumentNullException">The model or either matrix is null.</exception>
     /// <exception cref="ArgumentException">A shape, feature, group, limit or output scale is invalid.</exception>

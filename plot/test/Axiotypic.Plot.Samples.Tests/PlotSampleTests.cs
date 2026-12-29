@@ -19,7 +19,7 @@ public sealed class PlotSampleTests
 
     [Fact]
     public Task Histogram() =>
-        CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.26666666666666666.");
+        CheckBothAsync("Histogram", Gallery.histogram(), "Plot", "Y from 0 to 0.28.");
 
     [Fact]
     public Task OrderedCounts() =>
@@ -35,7 +35,7 @@ public sealed class PlotSampleTests
             "UtcAxis",
             Gallery.utc(),
             "Plot",
-            "Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.");
+            "Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.");
 
     [Fact]
     public Task GroupedBars() =>
@@ -83,7 +83,7 @@ public sealed class PlotSampleTests
             "NonlinearAxes",
             Gallery.nonlinear(),
             "Plot",
-            "Dose (mg) (log10) from 1 to 100. Count (square root) from 0 to 9.");
+            "Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.");
 
     [Fact]
     public Task RulesAndRectangles() =>
@@ -135,7 +135,7 @@ public sealed class PlotSampleTests
             "DecimalSecondsAndLargeIntegers",
             Gallery.precise(),
             "Plot",
-            "X from 9007199254740992 to 9007199254740993.");
+            "X from 9007199254740991.95 to 9007199254740993.05.");
 
     [Fact]
     public Task MaskAndOption() =>
@@ -147,7 +147,7 @@ public sealed class PlotSampleTests
             "RecordSelectorsKeepOnlyCompletePairs",
             Gallery.records(),
             "Plot",
-            "X from 1 to 4. Y from 3 to 6.");
+            "X from 0.85 to 4.15. Y from 2.85 to 6.15.");
 
     [Fact]
     public Task NoCompleteRows() =>
@@ -159,7 +159,7 @@ public sealed class PlotSampleTests
 
     [Fact]
     public Task FrameAndTensor() =>
-        CheckBothAsync("FrameAndTensor", Gallery.frame(), "Plot", "dose from 2 to 4. Y from 3 to 5.");
+        CheckBothAsync("FrameAndTensor", Gallery.frame(), "Plot", "dose from 1.9 to 4.1. Y from 2.9 to 5.1.");
 
     [Fact]
     public Task StyledLines() =>

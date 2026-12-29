@@ -3,15 +3,17 @@
 Forecast the next months of a series, with a range for each month and for the year. Then test how well the method would
 have worked in the past.
 
-This library is in development and has no package yet. It offers two baselines, a changing level and backtests. The
-[plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md) describes what comes next.
+This library is in development and has no package yet. It offers two baselines, a changing level, a filter for several
+quantities and backtests. The [plan](https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/forecasting-plan.md)
+describes what comes next.
 
 | Method | What it says about next June |
 | --- | --- |
 | `Forecasters.LastValue()` | The same as the last month you have |
 | `Forecasters.LastSeason(season: 12)` | The same as last June |
+| `Forecasters.LocalLevel()` | The current level, after smoothing out the errors in single months |
 
-Every backtest reports both baselines so you can compare them with your chosen method.
+Every backtest reports the first two so you can compare them with your chosen method.
 
 ## Forecast a year
 
@@ -64,13 +66,68 @@ is infinite. When `hasRange` is true, read `interval.Lower` and `interval.Upper`
 `GetInterval` gives the same ends, or NaN for both if there is no range. Both calls require a level greater than 0 and
 less than 1.
 
-## Track a changing level
+## Simulate whole years
+
+Use `LocalLevel` when a series wanders without a trend or a season, and single months are noisy. You do not have to say
+how fast the level moves. The method tries hundreds of settings, gives each more weight the better it explains the
+history, and simulates whole futures from all of them.
+
+```csharp
+var visits = Series.Create([52.0, 48, 55, 61, 57, double.NaN, 63, 60, 66, 58, 64, 69]);
+var model = Forecasters.LocalLevel().Fit(visits);
+var year = model.Forecast(horizon: 12, paths: 10_000, seed: 42);
+var (low, high) = year.Total.GetInterval(level: 0.90); // 636 to 960
+var fewer = year.PathTotals.Count(total => total < 700);
+var chance = (double)fewer / year.PathCount;           // 15% of the paths total less than 700
+var gain = model.Average.Gain;                         // 0.60
+var bestGain = model.GetBestSetting().Gain;            // 0.59
+```
+
+```fsharp
+let visits = Series.Create([| 52.0; 48.0; 55.0; 61.0; 57.0; nan; 63.0; 60.0; 66.0; 58.0; 64.0; 69.0 |])
+let model = Forecasters.LocalLevel().Fit visits
+let year = model.Forecast(horizon = 12, paths = 10_000, seed = 42UL)
+let struct (low, high) = year.Total.GetInterval(level = 0.90)
+let chance = year.PathTotals |> Seq.averageBy (fun total -> if total < 700.0 then 1.0 else 0.0)
+let gain = model.Average.Gain
+let bestGain = model.GetBestSetting().Gain
+```
+
+- **Each path is one possible year.** `year.GetPath(0)` holds its 12 months. To ask about a running balance or the worst
+  month, work out the answer for each path, then count or average the answers. Do not add up the ranges of the months.
+- **The gain** is the share of each surprise that the level keeps. At 0 the level never moves. At 1 the last month is the
+  best guess for the next.
+- **The best single setting is for comparison.** Other software often reports it. Its range is too narrow because it
+  treats the setting as known, as the table below shows. `GetBestSetting().Model` gives its forecast.
+- **An average can fail to settle.** The method doubles the number of settings up to 4,096. If the average still moves,
+  `IsStable` is false and each forecast throws an exception. A backtest then ends too. `Rounds` holds the diagnostics.
+  The method never uses the best single setting instead.
+- **A seed repeats the paths.** The number of workers does not change them. Path i draws from
+  `PhiloxStreams.Create(seed, RandomStreamOperation.NumericsForecast, run, i)`. Give each forecast in a study its own
+  `run`. A backtest uses 10,000 paths and a seed of 0, as `Forecast(12)` does.
+- **It needs four known values** that are not all the same.
+
+This table shows how often the 90% range held the total of the next 12 months. Each row counts 5,000 simulated series
+with a gain of 0.3. A good 90% range holds about 90% of the totals.
+
+| Months of history | Average, whole paths | Best single setting | Last value | Last season |
+| ---: | ---: | ---: | ---: | ---: |
+| 24 | 91.7% | 75.8% | 100.0% | 58.4% |
+| 36 | 90.4% | 79.9% | 99.9% | 59.1% |
+| 60 | 89.7% | 84.1% | 99.9% | 58.7% |
+| 120 | 89.7% | 87.3% | 100.0% | 57.7% |
+
+Every average settled. The data came from the model that was fitted. Real data will not, so expect less coverage in use.
+`AnnualCoverageTests` repeats the trial with a seed of 235. It runs only on request and takes about 100 minutes
+on four cores.
+
+## Supply the variances of a changing level
 
 Run the [LocalLevel sample](../../samples/LocalLevel/README.md) in C# or F# to see how the range widens each month.
 
-Use `LocalLevel` when the underlying level can change and each observation has measurement error. Supply the
-variance of a change per period and the variance of a measurement error. Both are fixed. The method assumes
-independent normal changes and errors and accounts for the changes shared by the periods in a total.
+If you know how much the level moves, give `LocalLevel` the variance of a change per period and the variance of a
+measurement error. Both are fixed. The method assumes independent normal changes and errors and accounts for the
+changes shared by the periods in a total. It has a formula for each range, so it simulates no paths.
 
 ```csharp
 var readings = Series.Create([10.0, 12, 11, 13]);
@@ -89,6 +146,117 @@ let threeMonths = next.Total.Point
 The starting level and variance describe the first row before its reading. Omit both to start with an unknown level.
 The first known reading then sets the estimate. Keep a row for every month, including missing ones. A gap after a
 reading increases the variance by the number of missed changes times the variance of one change.
+
+## Track several quantities at once
+
+Use `KalmanFilter` when several quantities change together and your readings show only part of them. The quantities
+that you want to know form the **state**. The filter goes through the periods in order. It predicts the state for each
+one, and then corrects the prediction with the readings of that period.
+
+For example, someone walks along a path. Each hour you read their position, with an error of variance 1. Nobody
+measures their speed, which changes from hour to hour. The filter estimates both. The third reading is missing.
+
+```csharp
+using System.Numerics.Tensors;
+using Axiotypic.Statistics.Forecasting.StateSpace;
+
+// The state is a position and a speed. Before the first reading they are about 0 and 1, each with variance 1.
+var start = FilterState.Create([0, 1], new ReadOnlyTensorSpan<double>([1, 0, 0, 1], [2, 2]));
+
+// Each hour the position grows by the speed. The speed then changes by an unknown amount with variance 0.5.
+var move = new StateTransition(new([1, 1, 0, 1], [2, 2]), offset: [0, 0], new([0, 0, 0, 0.5], [2, 2]));
+
+// A reading is 1 times the position plus 0 times the speed, with an error of variance 1.
+var sensor = new StateMeasurement(new([1, 0], [1, 2]), offset: [0], new([1], [1, 1]));
+
+double[] positions = [0.5, 1, double.NaN, 4];
+FilterPeriod[] periods = [.. positions.Select(x => new FilterPeriod(move, sensor, [x]))];
+var last = KalmanFilter.Run(start, StartingTime.FirstPeriod, periods);
+if (!last.Succeeded)
+{
+    throw new InvalidOperationException($"The filter stopped ({last.Status}).");
+}
+
+var position = last.Mean[0]; // 3.86
+var speed = last.Mean[1]; // 1.32, although nobody measured it
+var speedVariance = last.Covariance[1, 1]; // 0.91
+```
+
+```fsharp
+open System
+open Axiotypic.Numerics.LinearAlgebra
+open Axiotypic.Statistics.Forecasting.StateSpace
+
+let start =
+    let covariance = NumericMatrix([| [| 1.0; 0.0 |]; [| 0.0; 1.0 |] |]).AsReadOnlyTensorSpan()
+    FilterState.Create(ReadOnlySpan [| 0.0; 1.0 |], &covariance)
+
+let move =
+    let matrix = NumericMatrix([| [| 1.0; 1.0 |]; [| 0.0; 1.0 |] |]).AsReadOnlyTensorSpan()
+    let changes = NumericMatrix([| [| 0.0; 0.0 |]; [| 0.0; 0.5 |] |]).AsReadOnlyTensorSpan()
+    StateTransition(&matrix, ReadOnlySpan [| 0.0; 0.0 |], &changes)
+
+let sensor =
+    let design = NumericMatrix([| [| 1.0; 0.0 |] |]).AsReadOnlyTensorSpan()
+    let error = NumericMatrix([| [| 1.0 |] |]).AsReadOnlyTensorSpan()
+    StateMeasurement(&design, ReadOnlySpan [| 0.0 |], &error)
+
+let positions = [| 0.5; 1.0; Double.NaN; 4.0 |]
+let periods = [| for x in positions -> FilterPeriod(move, sensor, ReadOnlySpan [| x |]) |]
+let last = KalmanFilter.Run(start, StartingTime.FirstPeriod, periods)
+
+if not last.Succeeded then
+    failwith $"The filter stopped ({last.Status})."
+
+let position = last.Mean[0] // 3.86
+let speed = last.Mean[1] // 1.32, although nobody measured it
+let speedVariance = last.Covariance[ReadOnlySpan [| 1n; 1n |]] // 0.91
+```
+
+In F#, bind each matrix view to a local name and pass its address. An F# caller gives the indexes of a covariance in a
+span.
+
+You supply every setting. The filter does not estimate them from the data.
+
+| Type | What it says | Formula |
+| --- | --- | --- |
+| `FilterState` | The mean m and covariance P of the state | |
+| `StateTransition` | How the state moves to the next period | `Fm + a`, with covariance `FPFᵀ + Q` |
+| `StateMeasurement` | How the readings follow from a state x, with an error e of covariance R | `y = Hx + b + e` |
+| `FilterPeriod` | The transition into a period, its measurement and its readings | |
+
+Each period can have its own transition, measurement and number of readings. The errors of readings in the same period
+can be correlated. Otherwise the calculation assumes that changes and errors are normal, independent of each other,
+independent between periods and independent of the start.
+
+- **Say which period the start describes.** With `StartingTime.FirstPeriod` it describes the first period, before its
+  readings, so the filter does not use the transition of that period. With `StartingTime.PeriodBefore` the state moves
+  once before the first reading. A wrong choice gives different results that can still look reasonable.
+- **Give every period an entry.** Mark each missing reading with NaN. The filter then uses only the other readings of
+  that period and the covariance of their errors. If there are none, the prediction stands and the log likelihood stays
+  the same. `new FilterPeriod(move)` is a period without a measurement. This assumes that no reading is missing
+  because of its value, as when a sensor fails above some limit.
+- **Keep the history if you need it.** `KalmanFilter.RunWithHistory` returns a `FilterUpdate` for each period. It holds
+  the state before the readings (`Prediction`), each reading minus the value predicted for it (`Residual`) and the state
+  after them. A later reading never changes an earlier entry.
+- **Compare two sets of settings by `LogLikelihood`.** This is the natural log of the density that a model gave to all
+  the readings so far, and it is higher for the model that predicted them better. `LogDensity` is the part from one
+  period. Compare only models of the same readings in the same units.
+- **Take one step at a time if a setting depends on a result.** `state.Predict(move)` and `state.Observe(sensor, [4])`
+  are the two steps of the filter. Each returns a new state. To look further ahead, call `Predict` again.
+- **Continue when more readings arrive.** Pass the last result as the start, with `StartingTime.PeriodBefore`.
+- **Check whether it succeeded.** An input with the wrong shape throws. A failure that depends on the values is a
+  `Status`, such as a second exact reading of something already known exactly. The filter stops there, and
+  [the guide to Gaussian conditioning](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Gaussian-conditioning.md#handle-a-failure)
+  explains each one.
+
+The start needs finite variances. If you know nothing about a single level, use `Forecasters.LocalLevel` without a
+starting level instead.
+
+The calculation keeps its intermediate sums exact, so the time rises steeply with the size of the state and with the
+number of readings used together. On one machine, a period with one reading took 0.07 ms for a state of 2 entries, 0.8 ms
+for 10 and 94 ms for 49. If the errors in a period fall into independent groups, call `Observe` once for each group. The
+result is the same apart from rounding.
 
 ## What a range means
 

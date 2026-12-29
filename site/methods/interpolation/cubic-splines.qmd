@@ -1,0 +1,127 @@
+---
+title: Cubic splines
+description: Join samples by a smooth curve whose first and second derivatives are continuous.
+apis:
+  - Axiotypic.Numerics.Interpolation.CubicSpline(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double},Axiotypic.Numerics.SplineBoundaryCondition)
+  - Axiotypic.Numerics.Interpolation.CubicSpline(System.ReadOnlySpan{System.Double},System.ReadOnlySpan{System.Double},System.Double,System.Double)
+  - Axiotypic.Numerics.SplineBoundaryCondition
+---
+
+## Definition
+
+The samples are pairs $(x_0, y_0), \dots, (x_n, y_n)$ with $x_0 < x_1 < \dots < x_n$. The values $x_i$ are the *knots*.
+A cubic spline $S$ passes through every sample. It is a cubic polynomial between each knot and the next, and $S$, $S'$
+and $S''$ have no jumps.
+
+These conditions leave two free choices, one for each end. The caller makes them with a boundary condition or with two
+slopes:
+
+| Choice | Condition |
+| --- | --- |
+| `NotAKnot`, the default | The first two intervals share one cubic, and so do the last two. |
+| `Natural` | $S''(x_0) = S''(x_n) = 0$ |
+| `Periodic` | $S'(x_0) = S'(x_n)$ and $S''(x_0) = S''(x_n)$. The values $y_0$ and $y_n$ must be equal. |
+| Two slopes | $S'(x_0)$ and $S'(x_n)$ have the values that the caller gives. |
+
+: Conditions at the ends {tbl-colwidths="[30,70]"}
+
+The GSL manual [@gsl2021, "1D Interpolation Types"] defines the natural and periodic splines in this way. The SciPy
+reference [@scipy2026, `CubicSpline`, parameter `bc_type`] defines all four. None of the sources that we read says who
+introduced cubic splines or these conditions, so this page names nobody.
+
+## Algorithm
+
+### Equations between the knots
+
+The unknowns are $m_i = S''(x_i) / 6$. Let $h_i = x_{i+1} - x_i$ be the width of an interval and
+$d_i = (y_{i+1} - y_i) / h_i$ the slope of the line across it. The first derivative has no jump at knot $i$ if
+
+$$ h_{i-1} m_{i-1} + 2 (h_{i-1} + h_i) m_i + h_i m_{i+1} = d_i - d_{i-1} , \qquad 0 < i < n . $$ {#eq-spline-system}
+
+GSL's [`cspline.c`](https://sources.debian.org/src/gsl-doc/2.3-1/interpolation/cspline.c) solves the same equations for
+$3 m_i$. @arandiga2022 [section 2.1] derive the equivalent equations for the slopes $S'(x_i)$, which SciPy also uses.
+
+The code divides each equation by $h_{i-1} + h_i$. The two factors beside the 2 on the diagonal then add up to 1.
+@arandiga2022 [section 2.1] show that a system of this kind has exactly one solution. The code eliminates one unknown
+after another from the first row down, without exchanging rows, and then substitutes from the last row up. The time and
+the storage grow in proportion to the number of knots.
+
+### Conditions at the ends
+
+For not-a-knot ends, the third derivative $S'''$ has no jump at $x_1$, so
+
+$$ m_0 = m_1 + \frac{h_0}{h_1} (m_1 - m_2) . $$ {#eq-spline-not-a-knot}
+
+The code uses this to remove $m_0$ from the first equation, and does the same at the other end. The function `spline` of
+GNU Octave 9.4.0, in `scripts/polynomial/spline.m`, removes the ends in this way too. With three knots the curve is one
+parabola, and with four it is one cubic. The code finds these from divided differences, without a system.
+
+The other conditions work as follows:
+
+- **Natural.** $m_0 = m_n = 0$.
+- **Two slopes.** The slope $a$ at the start gives the equation $2 m_0 + m_1 = (d_0 - a) / h_0$. The end has a similar
+  one.
+- **Periodic.** The code first finds the natural spline. It then adds a multiple of a second spline, which is zero at
+  every knot and has $m_0 = m_n = 1$. The multiple makes the slopes at the two ends equal.
+
+Two samples give a straight line, except with two slopes, which give one cubic.
+
+### Evaluation
+
+Let $t = (x - x_i) / h_i$. The curve on interval $i$ is
+
+$$ S(x) = y_i + t \left[ y_{i+1} - y_i - (1 - t)\, h_i^2 \left( (2 - t)\, m_i + (1 + t)\, m_{i+1} \right) \right] . $$ {#eq-spline-value}
+
+The code measures $t$ from the nearer knot, so that rounding is smallest close to a knot. At a knot it returns the
+sample itself. If the caller gave two slopes, the code replaces every $m_i$ by the slope $S'(x_i)$ and uses the
+[Hermite form](pchip.qmd#definition). `Derivative` and `Integral` use the exact formulas for these cubics.
+
+## Departures
+
+The sources solve the same equations, so these differences affect rounding and not the curve that the methods define.
+
+| Difference | Reason |
+| --- | --- |
+| The unknowns are second derivatives. SciPy and @arandiga2022 use slopes. | If the lines across neighboring intervals have equal slopes, the right side of @eq-spline-system is exactly zero. The curve is then exactly straight, even if one interval is far wider than the next. |
+| After solving, the code uses @eq-spline-not-a-knot for $m_0$ only if $h_0 \le h_1$, and otherwise @eq-spline-system for $i = 1$. The last knot is similar. Octave always uses @eq-spline-not-a-knot. | A large ratio $h_0 / h_1$ would enlarge the rounding error. |
+| Four knots with not-a-knot ends use divided differences. Octave solves two equations. | The two equations become almost dependent if the middle knots nearly coincide. |
+| The periodic spline combines two splines with fixed ends. GSL solves one system in which the last unknown is joined to the first. SciPy also splits the problem in two. | Not recorded in the source code. The second spline can use the elimination of the first. |
+| With two chosen slopes, the code turns its solution into slopes and stores those. | The slope at an end could otherwise lose digits if it is much smaller than $d_0$ or $d_{n-1}$. |
+| If the largest $\lvert x_i \rvert$ or $\lvert y_i \rvert$ is outside about $2^{-256}$ to $2^{257}$, the code multiplies that axis by a power of two. If this would change a sample, it throws `ArithmeticException`. | Differences and slopes could overflow or lose digits. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- **Error for a smooth function.** Suppose that the samples come from a function with four continuous derivatives, and
+  that the two chosen slopes are its slopes. If all intervals shrink at a similar rate, the largest error falls with the
+  fourth power of the width [@arandiga2022, corollary 2.4]. That result is for chosen slopes only.
+- **The curve can overshoot.** It can rise above the largest sample or fall below the smallest, most of all beside a
+  steep step. Use [PCHIP](pchip.qmd) if the curve must stay between neighboring samples.
+- **Every sample affects the whole curve.** The effect on a slope fades with distance. With chosen slopes at the ends,
+  the bound of @arandiga2022 [lemma 2.7] on the effect halves with each knot.
+- **A natural spline has no curvature at its ends,** whether or not the function behind the samples has any there.
+- **Beyond the samples** the default result is NaN. With `Extend`, the cubic at the end continues and can grow quickly.
+- **Periodic values.** $y_0$ and $y_n$ must be equal to the last bit, or the call throws. SciPy accepts a small
+  difference.
+
+## Validation
+
+The reference values come from SciPy 1.18.1 with NumPy 2.6.0. In the table, $v$ is a reference value.
+
+| Curves | Reference | Largest difference allowed |
+| --- | --- | --- |
+| Values of 13 curves with 2 to 31 knots, for not-a-knot ends, natural ends and two slopes, inside and beyond the samples | `CubicSpline` | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| Points where the not-a-knot curves reach four levels | `CubicSpline.solve` | The same |
+| Values of four periodic curves with 3 to 17 knots, over several periods | `CubicSpline` | The same |
+| Derivatives and integrals of the not-a-knot, natural and periodic curves. For natural ends, only the first derivative | `CubicSpline` | $10^{-12}$ of the largest value for the curve and any lower derivative |
+| A cubic polynomial, sampled at uneven knots | The polynomial | $10^{-12}$ for not-a-knot ends and $10^{-11}$ for two slopes |
+
+: Comparisons with other calculations {tbl-colwidths="[45,25,30]"}
+
+See the
+[reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/InterpolationReferenceTests.cs)
+and the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/interpolation.py).
+
+## References {.unnumbered}

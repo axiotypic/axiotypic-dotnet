@@ -279,6 +279,66 @@ let Load () =
         check<Posterior> folder "hierarchical" (predictSchools (declareSchools ()))
         check<Posterior> folder "trend" (predictTrend (declareTrend ())))
 
+/// The C# tests cover every kind of draws. This one checks models that the builder declares.
+[<Fact>]
+let ``a reloaded fit refuses a model with another likelihood`` () =
+    let design = DesignMatrixBuilder().Intercept().Continuous("dose", ReadOnlySpan<float> [| 0.; 1.; 2.; 3. |]).Build()
+
+    let declare observeWith =
+        build (
+            bayes {
+                let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
+                do! observeWith beta
+            }
+        )
+
+    let successes = Response.Binomial(ReadOnlySpan [| 1; 2; 4; 7 |], 8)
+    let logistic = RegressionSpec(design, successes, Link.Logit)
+    let counts offset = RegressionSpec(design, Response.Poisson(ReadOnlySpan [| 1; 2; 4; 7 |]), Link.Log, offset)
+    let exposure = Offset.LogExposure(ReadOnlySpan<float> [| 1.; 2.; 2.; 3. |])
+    let fixedOffset = Offset.Fixed(ReadOnlySpan<float> [| 0.; 0.7; 0.7; 1.1 |])
+
+    let reload (draws: Posterior) =
+        use stream = new MemoryStream()
+        draws.Save stream
+        stream.Position <- 0L
+        ParameterDraws.Load<Posterior> stream
+
+    let refuses (expected: string) model draws =
+        let error = Assert.Throws<ArgumentException>(fun () -> (declare model).PredictExpectedResponse draws |> ignore)
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal)
+
+    let model = declare (observe "y" logistic)
+    let original = fit model
+    let loaded = reload original
+
+    loaded
+    |> refuses
+        "The response 'y' has the distribution 'Poisson' in the model and the distribution 'Binomial' in the file."
+        (observe "y" (counts null))
+
+    let withExposure = reload (fit (declare (observe "y" (counts exposure))))
+    let withFixed = reload (fit (declare (observe "y" (counts fixedOffset))))
+
+    withExposure
+    |> refuses
+        "The response 'y' has a fixed offset in the model and a log exposure in the file."
+        (observe "y" (counts fixedOffset))
+
+    withFixed
+    |> refuses
+        "The response 'y' has a log exposure in the model and a fixed offset in the file."
+        (observe "y" (counts exposure))
+
+    // The same regression, and its likelihood written by hand.
+    let byHand (beta: CoefficientExpr) =
+        let chance = Functions.Logistic(logistic.LinearPredictor beta)
+        observeSuccesses "y" (Axiotypic.Statistics.Bayesian.Binomial chance) successes
+
+    let expected = bits (model.PredictExpectedResponse original)
+    Assert.Equal<byte>(expected, bits ((declare (observe "y" logistic)).PredictExpectedResponse loaded))
+    Assert.Equal<byte>(expected, bits ((declare byHand).PredictExpectedResponse loaded))
+
 /// Runs one test above, or its C# twin, in a new process.
 let private run (project: string) (test: string) (folder: string) =
     task {

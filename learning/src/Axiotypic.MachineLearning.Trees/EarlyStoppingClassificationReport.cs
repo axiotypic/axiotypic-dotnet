@@ -10,8 +10,9 @@ namespace Axiotypic.MachineLearning.Trees;
 public sealed class EarlyStoppingClassificationReport
 {
     internal EarlyStoppingClassificationReport(int[] heldOutRows, ValidationScore[] watched, List<double>[] scores,
-        int[] bestTreeCounts, ValidationScore? endedBy)
+        int[] bestTreeCounts, ValidationScore? endedBy, NewCategoryCounts newCategories)
     {
+        NewCategories = newCategories;
         HeldOutRows = ImmutableCollectionsMarshal.AsImmutableArray(heldOutRows);
         Watched = ImmutableCollectionsMarshal.AsImmutableArray(watched);
         Scores = ImmutableCollectionsMarshal.AsImmutableArray(Array.ConvertAll(scores,
@@ -38,4 +39,7 @@ public sealed class EarlyStoppingClassificationReport
     /// <summary>Gets the score that ended the fit, because it ran out of patience first. It is null if the fit reached the
     /// largest number of trees.</summary>
     public ValidationScore? EndedBy { get; }
+
+    /// <summary>Counts the held-out rows with a category that no training row had. Their scores treat it as missing.</summary>
+    public NewCategoryCounts NewCategories { get; }
 }
