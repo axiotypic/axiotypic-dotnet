@@ -1,0 +1,157 @@
+---
+title: Fourier transforms
+description: Split a signal into waves of equally spaced frequencies, and put it together again.
+apis:
+  - Axiotypic.Numerics.SignalProcessing.Fourier
+  - Axiotypic.Numerics.SignalProcessing.FourierPlan
+  - Axiotypic.Numerics.SignalProcessing.RealFourierPlan
+  - Axiotypic.Numerics.SignalProcessing.FourierNormalization
+---
+
+## Definition
+
+The *discrete Fourier transform* of $n$ complex numbers $x_0, \dots, x_{n-1}$ is
+
+$$ X_k = c \sum_{j=0}^{n-1} x_j \, e^{-2 \pi i j k / n} , \qquad 0 \le k < n . $$ {#eq-fourier-forward}
+
+Here $i$ is the imaginary unit. $X_k$ measures how much of the signal is a wave that turns $k$ times over the $n$
+samples. The inverse transform gives the samples back:
+
+$$ x_j = c' \sum_{k=0}^{n-1} X_k \, e^{2 \pi i j k / n} , \qquad c c' = \frac{1}{n} . $$ {#eq-fourier-inverse}
+
+`FourierNormalization` sets the two factors.
+
+| Name | $c$ | $c'$ |
+| --- | --- | --- |
+| `Backward`, the default | $1$ | $1/n$ |
+| `Forward` | $1/n$ | $1$ |
+| `Ortho` | $1/\sqrt{n}$ | $1/\sqrt{n}$ |
+
+: The factors of the transforms {tbl-colwidths="[40,30,30]"}
+
+The signs and the three names are those of SciPy [@scipy2026, tutorial "Discrete Fourier Transforms", section "The
+Discrete Fourier Transform"].
+
+`Frequencies`, `RealFrequencies`, `Shift` and `InverseShift` follow from this definition and need no source. They number
+the values $X_k$ in cycles per unit of time, or move the frequency zero to the middle.
+
+## Algorithm
+
+A direct sum for every $k$ takes a time that grows with $n^2$. A *fast Fourier transform* (FFT) takes a time that grows
+with $n \log n$. The SciPy tutorial says that Gauss knew one in 1805, and that @cooley1965 brought it to light in its
+present form.
+
+`FourierPlan` holds the numbers that depend only on $n$, so that repeated transforms can share them. `Fourier` makes a
+plan for each call.
+
+### Lengths that are powers of two
+
+The transform of $n$ samples is a combination of two transforms of $n/2$ samples: one of the samples with even index,
+and one of those with odd index [@gough1997, section 3]. Repeating this step gives the *radix-2 decimation in time*
+algorithm. The code follows @gough1997 [sections 4.1 and 4.2]:
+
+1. Put the samples in bit-reversed order. The new place of a sample is its old index with the binary digits in reverse.
+2. Join neighboring blocks in pairs, first blocks of one value, then of two, then of four, and so on. One step takes a
+   value $a$ from the first block and $b$ from the second. It writes $a + w b$ and $a - w b$, where $w$ is a root of
+   unity $e^{-2 \pi i j / m}$ and $m$ is the length of the joined block.
+3. The only root in the first round is 1, so the code does not multiply there.
+
+The code computes all roots, and the new place of each sample, when it makes the plan.
+
+### Other lengths
+
+For every other length the code uses Bluestein's algorithm. It rests on the identity $-2jk = (k - j)^2 - j^2 - k^2$.
+With the numbers $w_j = e^{-\pi i j^2 / n}$, @eq-fourier-forward becomes
+
+$$ X_k = c \, w_k \sum_{j=0}^{n-1} (x_j w_j) \, \bar{w}_{k-j} . $$ {#eq-fourier-bluestein}
+
+The bar means the complex conjugate. The sum is a [convolution](convolution.qmd), so transforms of a longer length can
+compute it. That length is the smallest power of two that is at least $2n - 1$. The code pads the products $x_j w_j$
+with zeros, transforms them, multiplies by the stored transform of $\bar{w}$, transforms back, and multiplies by
+$w_k$.
+
+The code replaces $j^2$ by its remainder after division by $2n$ before it computes $w_j$. This does not change $w_j$,
+and the angle stays small enough to be accurate. The `fftblue` class in NumPy 2.6.0 has the same steps, including this
+one.
+
+::: {.callout-note}
+
+## Citation not checked
+
+The source code names Bluestein but no paper. The SciPy reference [@scipy2026, `fft`] names @bluestein1970. We could not
+get that paper or @cooley1965, so nobody has yet compared the code with them for this page. The comparison here is with
+@gough1997 and the source of NumPy. You can check @eq-fourier-bluestein by putting the identity into
+@eq-fourier-forward.
+:::
+
+### Real samples
+
+For real samples, $X_{n-k}$ is the complex conjugate of $X_k$. `RealFourierPlan` therefore returns only the values for
+$k = 0, \dots, \lfloor n/2 \rfloor$.
+
+If $n$ is even, the code packs the samples into $n/2$ complex numbers $z_j = x_{2j} + i x_{2j+1}$ and transforms those.
+@gough1997 [section 7] describes this packing. Let $Z_k$ be the result, with $Z_{n/2} = Z_0$, and let
+$Z'_k = \bar{Z}_{n/2-k}$. Then
+
+$$ X_k = \frac{c}{2} \left[ Z_k + Z'_k - i e^{-2 \pi i k / n} (Z_k - Z'_k) \right] . $$ {#eq-fourier-real}
+
+The inverse undoes these steps. The sources that we could open describe the packing but not this formula, so we derived
+it from @eq-fourier-forward. The SciPy and NumPy values in the tests agree with it. If $n$ is odd, the code runs a
+complex transform of all $n$ samples.
+
+### Inverse transforms
+
+The complex inverse is the forward transform with the results $1, \dots, n-1$ in reverse order. This changes the sign of
+the exponent.
+
+## Departures
+
+The differences are from @gough1997 for powers of two, and from the source of NumPy 2.6.0 for other lengths.
+
+| Difference | Reason |
+| --- | --- |
+| The code uses Bluestein's algorithm for every length that is not a power of two. NumPy splits a length into its factors, and uses Bluestein's algorithm only if it estimates that this is faster. | Not recorded in the source code. |
+| The code computes each root from its own angle. @gough1997 [section 4.2] uses a recurrence that gets each root from the one before. | Not recorded in the source code. In a recurrence, the rounding errors add up. |
+| If the largest part of an input value is above $10^{260}$ or below $10^{-260}$, the code multiplies the input by $2^{-160}$ or $2^{160}$, and removes the factor at the end. | Sums inside the transform could overflow, or lose digits below the normal range. |
+| Above $10^{260}$, a constant signal, a signal with one value that is not zero, and the transform of such a signal have their own formulas. So does a real signal of even length that repeats two values. | A rounding error of one unit in the last place could turn the largest finite number into infinity. |
+
+: Differences from the sources {tbl-colwidths="[60,40]"}
+
+## Accuracy and limits
+
+- A complex transform takes 1 to $2^{29}$ values. A real one takes up to $2^{30}$ samples if the length is even, and up
+  to $2^{29}$ if it is odd.
+- If any input value is NaN or infinite, every result is NaN.
+- A result can still overflow if its true value is too large.
+- Each result can have a rounding error in proportion to the largest values of the signal. A value of $X_k$ that is tiny
+  beside the others can lose all its correct digits.
+- `RealFourierPlan.Inverse` ignores the imaginary part of $X_0$, and of $X_{n/2}$ if $n$ is even. No real signal has
+  such a part. It must still be finite, or every result is NaN.
+
+## Validation
+
+| Comparison | Largest difference allowed |
+| --- | --- |
+| NumPy 2.6.0 and SciPy 1.18.1, 27 lengths from 1 to 257, complex and real, both directions, three normalizations | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| The same programs, selected values for lengths 1009, 2048, 8192 and 65537 | $3 \times 10^{-13} \max(1, \lvert v \rvert)$ |
+| Direct sums of @eq-fourier-forward and @eq-fourier-inverse, 18 lengths from 1 to 127 | $2 \times 10^{-14} n$ |
+| One sample at the end of a signal of length 65537, against its exact transform | $5 \times 10^{-14}$ |
+| Sum of squares before and after an `Ortho` transform, four lengths up to 1500 | $2 \times 10^{-14}$ of the sum |
+| Frequencies from NumPy and SciPy, 13 grids | $2 \times 10^{-15}$ |
+
+: Tests of the transforms. $v$ is the value from the other program. {tbl-colwidths="[70,30]"}
+
+The script that writes the reference values stops if NumPy and SciPy differ by more than about $2 \times 10^{-13}$. The
+direct sums do not use a fast algorithm at all, so they are an independent check.
+
+See the
+[reference tests](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SignalProcessing/SignalReferenceTests.cs),
+the
+[script that writes the reference values](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/ReferenceValues/signal_processing.py),
+and the tests of the
+[complex](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SignalProcessing/ComplexFourierTests.cs)
+and
+[real](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/test/Axiotypic.Numerics.Tests/SignalProcessing/RealFourierTests.cs)
+transforms.
+
+## References {.unnumbered}

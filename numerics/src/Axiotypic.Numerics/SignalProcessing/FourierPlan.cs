@@ -13,6 +13,9 @@ namespace Axiotypic.Numerics.SignalProcessing;
 /// Plans are immutable and safe for concurrent calls with independent buffers. Power-of-two lengths use
 /// radix-2 butterflies. Other lengths use Bluestein's algorithm with pooled convolution storage.
 /// If any input component is non-finite, every output has NaN real and imaginary components.
+/// The radix-2 method follows sections 4.1 and 4.2 of
+/// <see href="https://doi.org/10.5281/zenodo.7898076">Gough (1997)</see>. The SciPy reference names
+/// <see href="https://doi.org/10.1109/TAU.1970.1162132">Bluestein (1970)</see> for the other one.
 /// </remarks>
 public sealed class FourierPlan
 {
