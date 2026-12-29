@@ -73,6 +73,66 @@ internal sealed class SavBuilder(bool bigEndian = false)
         return this;
     }
 
+    // A variable with one cell that declares missing codes. The codes follow, with 8 bytes each. A negative number means that the
+    // first two are the ends of a range.
+    internal SavBuilder WithMissing(string name, int missing, int width = 0, int format = 0) =>
+        Int32(2, width, 0, missing, format, format).Text(name, 8);
+
+    // Labels for the variables with these cells in a row, counted from 1.
+    internal SavBuilder Labels(ReadOnlySpan<int> cells, params ReadOnlySpan<(double Value, string Label)> labels)
+    {
+        _ = Int32(3, labels.Length);
+        foreach (var (value, label) in labels)
+        {
+            _ = Double(value).LabelText(label);
+        }
+
+        return Int32(4, cells.Length).Int32(cells);
+    }
+
+    internal SavBuilder TextLabels(ReadOnlySpan<int> cells, params ReadOnlySpan<(string Value, string Label)> labels)
+    {
+        _ = Int32(3, labels.Length);
+        foreach (var (value, label) in labels)
+        {
+            _ = Text(value, 8).LabelText(label);
+        }
+
+        return Int32(4, cells.Length).Int32(cells);
+    }
+
+    // Labels for a text of more than 8 bytes, as one part of the record that has them.
+    internal SavBuilder LongLabels(string name, int width, params ReadOnlySpan<(string Value, string Label)> labels)
+    {
+        _ = Int32(name.Length).Text(name, 0).Int32(width, labels.Length);
+        foreach (var (value, label) in labels)
+        {
+            _ = Int32(width).Text(value, width).Int32(label.Length).Text(label, 0);
+        }
+
+        return this;
+    }
+
+    internal SavBuilder LongMissing(string name, params ReadOnlySpan<string> codes)
+    {
+        _ = Int32(name.Length).Text(name, 0).Bytes((byte)codes.Length).Int32(8);
+        foreach (string code in codes)
+        {
+            _ = Text(code, 8);
+        }
+
+        return this;
+    }
+
+    private SavBuilder LabelText(string label) => Bytes((byte)label.Length).Text(label, ((label.Length + 8) / 8 * 8) - 1);
+
+    internal SavBuilder Extension(int subtype, Action<SavBuilder> write)
+    {
+        var content = new SavBuilder(bigEndian);
+        write(content);
+        return Int32(7, subtype, 1, content._records.Count).Bytes([.. content._records]);
+    }
+
     internal SavBuilder Extension(int subtype, string text) =>
         Int32(7, subtype, 1, text.Length).Bytes(Encoding.Latin1.GetBytes(text));
 
@@ -104,6 +164,7 @@ internal static class Sav
     internal static object?[] Values(ReadOnlySeries column) => column switch
     {
         ReadOnlySeries<string> texts => [.. texts],
+        ReadOnlySeries<NaValue<string>> texts => [.. texts.Select(value => value.IsNa ? null : value.Value)],
         ReadOnlySeries<double> numbers => [.. numbers.Select(value => double.IsNaN(value) ? null : (object)value)],
         ReadOnlySeries<NaValue<DateOnly>> dates => [.. dates.Select(value =>
             value.IsNa ? null : value.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))],
