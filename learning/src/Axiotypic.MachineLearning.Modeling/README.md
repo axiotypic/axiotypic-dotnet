@@ -322,7 +322,7 @@ defines the comparison. The contributions describe the model and do not establis
 
 ### Choose what to explain
 
-| Fit | Output | What the prediction measures |
+| Fit | Scale | What the prediction measures |
 | --- | --- | --- |
 | Gaussian | `Mean` | Mean response |
 | Binomial | `Probability` | Probability of success in one trial |

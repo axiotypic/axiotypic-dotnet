@@ -1052,7 +1052,17 @@ public readonly struct SeriesValue
     /// <summary>Returns a hash code derived from the data type, the bit pattern and the optional reference.</summary>
     public override int GetHashCode()
     {
-        return HashCode.Combine(_bits, _ref, _kind);
+        // Mixing the default hash after it has folded a number to 32 bits lets a column
+        // of distinct values force every dictionary lookup into the same bucket.
+        int hash = _ref switch
+        {
+            null => SeededHash.Compute(_bits),
+            decimal number => SeededHash.Compute(SeededHash.GetBits(number)),
+            Int128 number => SeededHash.Compute((UInt128)number),
+            UInt128 number => SeededHash.Compute(number),
+            _ => _ref.GetHashCode()
+        };
+        return HashCode.Combine(hash, _kind);
     }
 
     /// <summary>Equality operator. See <see cref="Equals(SeriesValue)"/>.</summary>

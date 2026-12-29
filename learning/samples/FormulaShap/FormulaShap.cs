@@ -29,3 +29,5 @@ for (var row = 0; row < result.Predictions.Length; row++)
 
     Console.WriteLine($"Prediction {100 * result.Predictions[row]:F2}%");
 }
+
+Console.Write(result);

@@ -67,7 +67,8 @@ public sealed partial class Dag : IContentSource
     /// </summary>
     /// <remarks>
     /// Each path is read-only. The search considers parents before children, in arrow declaration order.
-    /// The number of paths can grow exponentially. A limit of zero returns no paths.
+    /// Finding the first path or ruling it out takes linear time in the graph size. The number of paths can
+    /// grow exponentially. A limit of zero returns no paths.
     /// </remarks>
     /// <exception cref="ArgumentException">The endpoints coincide or one does not belong to this graph.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The limit is negative.</exception>
@@ -140,13 +141,20 @@ public sealed partial class Dag : IContentSource
 
     private IEnumerable<IReadOnlyList<DagVariable>> EnumeratePaths(DagVariable first, DagVariable second, int limit)
     {
-        var onPath = new bool[Variables.Count];
+        // If only one neighbor leads to the destination, a path that reaches it must finish
+        // immediately. Even a dense component hanging off that neighbor can be skipped.
+        var lastNeighbor = (_parents[second.Index], _children[second.Index]) switch
+        {
+            ([var parent], []) => parent,
+            ([], [var child]) => child,
+            _ => null
+        };
+        var blocked = new bool[Variables.Count];
         var next = new int[Variables.Count];
-        bool[]? reachable = null;
-        Queue<DagVariable>? pending = null;
-        var searched = false;
         List<DagVariable> path = [first];
-        onPath[first.Index] = true;
+        List<int> deadEnds = [];
+        var successfulDepth = 0;
+        blocked[first.Index] = true;
         while (limit > 0 && path.Count > 0)
         {
             var index = path[^1].Index;
@@ -155,78 +163,51 @@ public sealed partial class Dag : IContentSource
             var position = next[index]++;
             if (position == parents.Count + children.Count)
             {
+                // Until a path succeeds this is ordinary depth-first search. A failed branch
+                // can reach the destination only through a vertex still on the stack.
+                if (path.Count == successfulDepth)
+                {
+                    // Removing a vertex on a successful path can open those branches again.
+                    blocked[index] = false;
+                    successfulDepth--;
+                    foreach (var deadEnd in deadEnds)
+                    {
+                        blocked[deadEnd] = false;
+                    }
+
+                    deadEnds.Clear();
+                }
+                else
+                {
+                    deadEnds.Add(index);
+                }
+
                 path.RemoveAt(path.Count - 1);
-                onPath[index] = false;
                 next[index] = 0;
-                searched = false;
                 continue;
             }
 
-            var neighbor = position < parents.Count ? parents[position] : children[position - parents.Count];
+            DagVariable neighbor;
+            if (path[^1] == lastNeighbor)
+            {
+                neighbor = second;
+                next[index] = parents.Count + children.Count;
+            }
+            else
+            {
+                neighbor = position < parents.Count ? parents[position] : children[position - parents.Count];
+            }
+
             if (neighbor == second)
             {
                 yield return [.. path, second];
+                successfulDepth = path.Count;
                 limit--;
             }
-            else if (!onPath[neighbor.Index])
+            else if (!blocked[neighbor.Index])
             {
-                // At a fork, rule out branches cut off by the current path. Otherwise even a limit of one
-                // could visit every permutation of a dense dead end. A chain needs no extra search.
-                if (parents.Count + children.Count > 2 && !CanFinish(neighbor))
-                {
-                    continue;
-                }
-
-                onPath[neighbor.Index] = true;
+                blocked[neighbor.Index] = true;
                 path.Add(neighbor);
-                searched = false;
-            }
-        }
-
-        bool CanFinish(DagVariable candidate)
-        {
-            // A failed search found the whole component containing the destination. Reuse it
-            // for the remaining branches until the path changes.
-            reachable ??= new bool[onPath.Length];
-            if (searched)
-            {
-                return reachable[candidate.Index];
-            }
-
-            Array.Clear(reachable);
-            pending ??= new();
-            pending.Clear();
-            pending.Enqueue(second);
-            reachable[second.Index] = true;
-            while (pending.TryDequeue(out var current))
-            {
-                if (Visit(_parents[current.Index]) || Visit(_children[current.Index]))
-                {
-                    return true;
-                }
-            }
-
-            searched = true;
-            return false;
-
-            bool Visit(IReadOnlyList<DagVariable> neighbors)
-            {
-                for (var i = 0; i < neighbors.Count; i++)
-                {
-                    var neighbor = neighbors[i];
-                    if (neighbor == candidate)
-                    {
-                        return true;
-                    }
-
-                    if (!onPath[neighbor.Index] && !reachable[neighbor.Index])
-                    {
-                        reachable[neighbor.Index] = true;
-                        pending.Enqueue(neighbor);
-                    }
-                }
-
-                return false;
             }
         }
     }

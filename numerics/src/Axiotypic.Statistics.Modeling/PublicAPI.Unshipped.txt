@@ -1,4 +1,5 @@
 #nullable enable
+Axiotypic.Statistics.Modeling.Plans.RunIssueCode.DrawsUnavailable = 32 -> Axiotypic.Statistics.Modeling.Plans.RunIssueCode
 Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.Statistics.Modeling.PredictionScale.ExpectedCount = 4 -> Axiotypic.Statistics.Modeling.PredictionScale
 Axiotypic.Statistics.Modeling.PredictionScale.ExpectedSuccesses = 2 -> Axiotypic.Statistics.Modeling.PredictionScale

@@ -84,7 +84,7 @@ public sealed class ShapPlot
     public static ShapPlot FromFormula(FormulaShapResult result, string population, string? units = null)
     {
         ArgumentNullException.ThrowIfNull(result);
-        var output = result.Output switch
+        var output = result.Scale switch
         {
             PredictionScale.Mean => "Response mean",
             PredictionScale.Probability => "Probability of success",
@@ -94,7 +94,7 @@ public sealed class ShapPlot
             _ => "Linear predictor",
         };
         return new(result.InputNames.ToArray(), result.GetValues, row => result.BaseValues[row], row => result.Predictions[row],
-            result.Predictions.Length, population, result.ReferenceCount, output, units, result.Output == PredictionScale.Probability);
+            result.Predictions.Length, population, result.ReferenceCount, output, units, result.Scale == PredictionScale.Probability);
     }
 
     /// <summary>Orders the changes for a query by decreasing magnitude, breaking ties in input order.</summary>

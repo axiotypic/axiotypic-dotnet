@@ -5,6 +5,7 @@ module Networks
 
 open System
 open Axiotypic.Causal
+open Axiotypic.Numerics.Conditioning
 open Axiotypic.Numerics.LinearAlgebra
 open Axiotypic.Numerics.RandomNumbers
 open Axiotypic.Statistics.Distributions
@@ -103,6 +104,25 @@ let given name value joint =
         Mean = Array.map2 (fun i change -> joint.Mean[i] - change) rest shift
         Covariance = block.GetInverse().ToArray()
     }
+
+/// The distribution of the other variables after observing several at once. The library does the work.
+let observe (observations: (string * float) list) joint =
+    let observed = observations |> List.map fst |> List.toArray
+    let rest = joint.Names |> Array.except observed
+    let means names = names |> Array.map (fun name -> meanOf name joint)
+
+    let block rows columns =
+        Array2D.init (Array.length rows) (Array.length columns) (fun i j -> covarianceOf rows[i] columns[j] joint)
+        |> NumericMatrix
+
+    let covariance = (block rest rest).AsReadOnlyTensorSpan()
+    let cross = (block rest observed).AsReadOnlyTensorSpan()
+    let variance = (block observed observed).AsReadOnlyTensorSpan()
+    let values = observations |> List.map snd |> List.toArray
+
+    let result = GaussianConditioning.Joint(means rest, &covariance, &cross, means observed, &variance, values)
+
+    { Names = rest; Mean = result.Mean.ToArray(); Covariance = Matrix.Create(result.Covariance).ToArray() }
 
 /// Regresses each variable on all that precede it in the order, whether or not an arrow joins them. A single factor of
 /// the covariance holds every regression. Row i of its inverse, times its diagonal entry i, leaves the error of i.

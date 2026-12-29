@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Statistics;
@@ -91,7 +93,7 @@ public sealed class PosteriorShapTests
         Assert.Equal(9, result.ReferenceCount);
         Assert.Equal(282, result.EvaluationCount);
         Assert.Equal(["age", "group"], result.InputNames.ToArray());
-        Assert.Equal(PredictionScale.Probability, result.Output);
+        Assert.Equal(PredictionScale.Probability, result.Scale);
         Assert.Equal(ShapMethod.Exact, result.Method);
 
         for (var query = 0; query < 2; query++)
@@ -144,6 +146,51 @@ public sealed class PosteriorShapTests
     }
 
     [Fact]
+    public void PosteriorContributionsPrintWithTheirIntervals()
+    {
+        var beta = Tensor.Create(s_beta.SelectMany(row => row).ToArray(), [2, 3, 6]);
+        int[] counts = [1, 20, 10, 39, 29, 1];
+        var weights = Tensor.Create(counts.Select(n => (double)n).ToArray(), [2, 3]);
+        var result = PosteriorShap.ExactFromCoefficients(Spec(), beta, Reference(), Queries(),
+            PredictionScale.Probability, weights, cancellationToken: Token);
+        Assert.Contains("95% credible interval", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal(TextContentWriter.Render(result), result.ToString());
+        Assert.Contains("Exact SHAP on the Probability scale for 2 query rows and 9 reference rows.", result.ToString(), StringComparison.Ordinal);
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxDigits = null }).Blocks));
+        Assert.Equal(["Input", "Posterior mean", "Lower", "Upper"], table.Columns.Select(column => column.Text.ToString()));
+        // Expand integer frequencies into 100 observations. The inverse CDF gives ranks 3 and 98.
+        // All contributions are bounded by one. Allow for rounding in the ordinary reference sum.
+        const double Tolerance = 1e-14;
+        var previous = double.PositiveInfinity;
+        Assert.Equal(2, table.Rows.Length);
+        foreach (var row in table.Rows)
+        {
+            var input = result.InputNames.IndexOf(row[0].ToString());
+            var values = new List<double>();
+            for (var chain = 0; chain < 2; chain++)
+            {
+                for (var draw = 0; draw < 3; draw++)
+                {
+                    var first = result.Values[chain, draw, 0, input];
+                    var second = result.Values[chain, draw, 1, input];
+                    values.AddRange(Enumerable.Repeat((Math.Abs(first) + Math.Abs(second)) / 2, counts[3 * chain + draw]));
+                }
+            }
+
+            values.Sort();
+            Assert.InRange(values.Average(), 0, previous);
+            previous = values.Average();
+            Assert.Equal(previous, double.Parse(row[1].ToString(), CultureInfo.InvariantCulture), Tolerance);
+            Assert.Equal(values[2], double.Parse(row[2].ToString(), CultureInfo.InvariantCulture), Tolerance);
+            Assert.Equal(values[97], double.Parse(row[3].ToString(), CultureInfo.InvariantCulture), Tolerance);
+        }
+
+        var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
+        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal(table.Rows[0][0].ToString(), Assert.Single(limited.Rows)[0].ToString());
+    }
+
+    [Fact]
     public void RepeatedDrawHasZeroSpreadAndAnExcludedDrawKeepsItsPlace()
     {
         var beta = Tensor.Create<double>([.. s_beta[0], .. s_beta[0], .. s_beta[0], .. s_beta[0]], [2, 2, 6]);
@@ -153,6 +200,7 @@ public sealed class PosteriorShapTests
             PredictionScale.Probability, weights, cancellationToken: Token);
         Assert.Equal(0, result.Weights[1, 0]);
         Assert.True(double.IsNaN(result.Values[1, 0, 0, 0]));
+        Assert.DoesNotContain("NaN", result.ToString(), StringComparison.Ordinal);
         Assert.Equal(result.Predictions[0, 0, 1], result.Predictions[1, 1, 1]);
         var summary = result.SummarizeContribution(0, 0);
         Assert.Equal(0.95, summary.Level);

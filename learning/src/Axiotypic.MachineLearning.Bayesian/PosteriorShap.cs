@@ -25,25 +25,25 @@ public static class PosteriorShap
     /// <param name="coefficients">Name of the block declared with the same design schema instance as the specification.</param>
     /// <param name="reference">Nonempty frame of equally weighted original reference rows.</param>
     /// <param name="rows">Nonempty frame of original rows to explain.</param>
-    /// <param name="output">Scale on which predictions and contributions are averaged within each draw.</param>
+    /// <param name="scale">Scale on which predictions and contributions are averaged within each draw.</param>
     /// <param name="offsets">One fixed offset per query if the model used fixed offsets.</param>
     /// <param name="exposure">One positive exposure per query if the model used log exposure. Rates use unit exposure.</param>
     /// <param name="trials">One nonnegative trial count per query for expected successes only.</param>
     /// <param name="limits">Batch, evaluation and storage limits for the entire explanation.</param>
     /// <param name="cancellationToken">Checked between batches, draws and subsets.</param>
     /// <exception cref="KeyNotFoundException">The source lacks the named coefficient block.</exception>
-    /// <exception cref="ArgumentException">The schema, rows, output, measurements or limits are invalid.</exception>
+    /// <exception cref="ArgumentException">The schema, rows, scale, measurements or limits are invalid.</exception>
     /// <exception cref="NotSupportedException">Varying effects, unsupported input types, more than 30 inputs or a limit exceeded.</exception>
     /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static PosteriorShapResult Exact(RegressionSpec spec, ParameterDraws source, string coefficients,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale output, double[]? offsets = null,
+        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale, double[]? offsets = null,
         double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return Explain(spec, new CoefficientDraws(spec.Design.Schema, source, coefficients), reference, rows,
-            output, offsets, exposure, trials, limits, cancellationToken);
+            scale, offsets, exposure, trials, limits, cancellationToken);
     }
 
     /// <summary>Explains supplied joint coefficient draws in the column order of the regression design.</summary>
@@ -51,7 +51,7 @@ public static class PosteriorShap
     /// <param name="coefficients">Joint draws by chain, draw and design column. Only zero-weight draws may contain nonfinite values.</param>
     /// <param name="reference">Nonempty frame of equally weighted original reference rows.</param>
     /// <param name="rows">Nonempty frame of original rows to explain.</param>
-    /// <param name="output">Scale on which predictions and contributions are averaged within each draw.</param>
+    /// <param name="scale">Scale on which predictions and contributions are averaged within each draw.</param>
     /// <param name="weights">Finite nonnegative weights by chain and draw, with at least one positive entry.
     /// Weights are normalized across chains. Null gives equal weights.</param>
     /// <param name="offsets">One fixed offset per query if the model used fixed offsets.</param>
@@ -59,22 +59,22 @@ public static class PosteriorShap
     /// <param name="trials">One nonnegative trial count per query for expected successes only.</param>
     /// <param name="limits">Batch, evaluation and storage limits for the entire explanation.</param>
     /// <param name="cancellationToken">Checked between batches, draws and subsets.</param>
-    /// <exception cref="ArgumentException">A tensor, weight, input, output, measurement or limit is invalid.</exception>
+    /// <exception cref="ArgumentException">A tensor, weight, input, scale, measurement or limit is invalid.</exception>
     /// <exception cref="NotSupportedException">Varying effects, unsupported input types, more than 30 inputs or a limit exceeded.</exception>
     /// <exception cref="OverflowException">A predictor, prediction or contribution exceeds the finite double range.</exception>
     /// <exception cref="OperationCanceledException">The caller canceled the calculation.</exception>
     public static PosteriorShapResult ExactFromCoefficients(RegressionSpec spec, Tensor<double> coefficients,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale output, Tensor<double>? weights = null,
+        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale, Tensor<double>? weights = null,
         double[]? offsets = null, double[]? exposure = null, int[]? trials = null, ShapLimits? limits = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(spec);
         return Explain(spec, new CoefficientDraws(spec.Design.Schema, coefficients, weights), reference, rows,
-            output, offsets, exposure, trials, limits, cancellationToken);
+            scale, offsets, exposure, trials, limits, cancellationToken);
     }
 
     private static PosteriorShapResult Explain(RegressionSpec spec, CoefficientDraws draws,
-        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale output,
+        IReadOnlyDataFrame reference, IReadOnlyDataFrame rows, PredictionScale scale,
         double[]? offsets, double[]? exposure, int[]? trials, ShapLimits? limits, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(reference);
@@ -93,7 +93,7 @@ public static class PosteriorShap
         }
 
         var data = new FormulaRows(schema, reference, rows, token);
-        var scale = new QueryScale(spec.Response.Family, output, data.QueryCount, offsets, exposure, trials);
+        var queryScale = new QueryScale(spec.Response.Family, scale, data.QueryCount, offsets, exposure, trials);
         if ((spec.Offset?.IsLogExposure == false) != (offsets is not null))
         {
             throw new ArgumentException("Supply one finite offset per query only for a fixed offset.", nameof(offsets));
@@ -104,7 +104,7 @@ public static class PosteriorShap
             throw new ArgumentException("Supply one positive finite exposure per query only for log exposure.", nameof(exposure));
         }
 
-        var batch = PosteriorBatch.Create(draws, data, scale, spec, limits ?? new ShapLimits());
+        var batch = PosteriorBatch.Create(draws, data, queryScale, spec, limits ?? new ShapLimits());
         var weights = draws.Weights(token);
         var n = data.QueryCount;
         var bases = new double[n * weights.Length];
@@ -148,7 +148,7 @@ public static class PosteriorShap
         }
 
         token.ThrowIfCancellationRequested();
-        return new PosteriorShapResult(output, schema.Inputs.Select(input => input.Name).ToArray(),
+        return new PosteriorShapResult(scale, schema.Inputs.Select(input => input.Name).ToArray(),
             draws.Chains, draws.Draws, data.ReferenceCount, n, batch.Evaluations, weights, bases, predictions, values);
     }
 }

@@ -2,23 +2,24 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using System.Numerics.Tensors;
+using Axiotypic.Content;
 using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
 /// <summary>Predictions and contributions in query order. The result retains no fit or input rows.</summary>
-public sealed class FormulaShapResult
+public sealed class FormulaShapResult : IContentSource
 {
     private readonly string[] _names;
     private readonly double[] _baseValues;
     private readonly double[] _predictions;
     private readonly double[] _values;
 
-    internal FormulaShapResult(PredictionScale output, string[] names, double[] baseValues,
+    internal FormulaShapResult(PredictionScale scale, string[] names, double[] baseValues,
         double[] predictions, double[] values, int referenceCount, long evaluationCount, long batchCount)
     {
-        Output = output;
+        Scale = scale;
         _names = names;
         _baseValues = baseValues;
         _predictions = predictions;
@@ -29,7 +30,7 @@ public sealed class FormulaShapResult
     }
 
     /// <summary>The scale of the base values, predictions and contributions.</summary>
-    public PredictionScale Output { get; }
+    public PredictionScale Scale { get; }
 
     /// <summary>The method used for every query.</summary>
     public ShapMethod Method { get; } = ShapMethod.Exact;
@@ -61,5 +62,56 @@ public sealed class FormulaShapResult
         ArgumentOutOfRangeException.ThrowIfNegative(row);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(row, _predictions.Length);
         return _values.AsSpan(row * _names.Length, _names.Length);
+    }
+
+    /// <summary>Ranks the original inputs by mean absolute contribution across all queries, largest first.</summary>
+    /// <remarks>Ties keep input order. <see cref="ContentOptions.MaxRows"/> limits the inputs shown.
+    /// A single base value appears only if every query has that value.</remarks>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var shown = Math.Min(_names.Length, options.MaxRows ?? _names.Length);
+        var ranked = Enumerable.Range(0, _names.Length)
+            .Select(i => (Name: _names[i], Mean: MeanAbsolute(_values, i, _names.Length)))
+            .OrderByDescending(item => item.Mean)
+            .Take(shown);
+        var table = TableBlock.Create(options, ranked,
+            new("Input", item => item.Name),
+            new("Mean absolute SHAP", item => item.Mean));
+
+        var digits = table.RoundedDigits;
+        RichText baseline = "The base value varies between queries.";
+        if (_baseValues.All(value => value == _baseValues[0]))
+        {
+            var cell = TableBlock.Create(options, [_baseValues[0]], new ContentColumn<double>("Base value", value => value));
+            baseline = options.Text($"The base value is {cell.Rows[0][0]}.");
+            digits ??= cell.RoundedDigits;
+        }
+
+        return RichContent.Create(new TableBlock(table)
+        {
+            Notes = [Description(options, Method, Scale, _predictions.Length, ReferenceCount), baseline],
+            RoundedDigits = digits,
+            Omitted = shown < _names.Length ? new OmittedRows(shown, _names.Length - shown) : null,
+        });
+    }
+
+    /// <summary>Writes the ranking as plain text with the invariant culture and default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
+    internal static RichText Description(ContentOptions options, ShapMethod method, PredictionScale scale,
+        int queries, int reference) =>
+        options.Text($"{method} SHAP on the {scale} scale for {queries} query {(queries == 1 ? "row" : "rows")} and {reference} reference {(reference == 1 ? "row" : "rows")}.");
+
+    internal static double MeanAbsolute(ReadOnlySpan<double> values, int input, int inputs)
+    {
+        var queries = values.Length / inputs;
+        var total = new CompensatedTotal();
+        for (var row = 0; row < queries; row++)
+        {
+            total.Add(Math.Abs(values[row * inputs + input]));
+        }
+
+        return total.DivideBy(queries);
     }
 }

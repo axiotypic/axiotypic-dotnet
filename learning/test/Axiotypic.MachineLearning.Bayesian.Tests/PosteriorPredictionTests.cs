@@ -161,7 +161,7 @@ public sealed class PosteriorPredictionTests
         Assert.Equal(0.5, large.Weights[0, 0]);
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, beta,
             Rows(0), Rows(1), PredictionScale.Mean, cancellationToken: Token));
-        Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec, beta,
+        Assert.Throws<ArgumentException>("scale", () => PosteriorShap.ExactFromCoefficients(spec, beta,
             Rows(0), Rows(1), PredictionScale.Probability, offsets: [1], cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => PosteriorShap.ExactFromCoefficients(spec,
             Tensor.Create<double>([1], [1, 1, 1]), Rows(0), Rows(1), PredictionScale.Mean, offsets: [1],

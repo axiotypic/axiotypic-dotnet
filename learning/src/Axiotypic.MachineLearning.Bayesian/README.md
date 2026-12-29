@@ -129,7 +129,7 @@ independent draws. Inspect effective sample sizes, especially in the tails for i
 
 - Both frames need at least one row. Match the original input names and types. Column order can differ.
   Keep the frames, tensors and measurement arrays unchanged until the call returns. The result owns its data.
-- Use the [formula output scales](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain).
+- Use the [scales of a formula explanation](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.Modeling/README.md#choose-what-to-explain).
   Supply the same kind of offset as in training, with fresh values for each query. The query's offset,
   exposure and trial count apply to all its comparisons. Rates use one unit of exposure, so queries share
   a reference mean within each draw even when their exposures differ.

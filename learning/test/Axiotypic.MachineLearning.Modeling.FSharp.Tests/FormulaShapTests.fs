@@ -3,6 +3,8 @@
 
 module Axiotypic.MachineLearning.Modeling.FSharp.Tests.FormulaShapTests
 
+open System
+open Axiotypic.Content
 open Axiotypic.MachineLearning.Modeling
 open Axiotypic.Statistics.Modeling
 open Axiotypic.DataFrames
@@ -25,6 +27,8 @@ let AgeAndGroupHaveTheSameContributionsAsInCSharp () =
     query.Add(Series.Create([| "B" |], name = "group"))
     query.Add(Series.Create([| 12. |], name = "age"))
     let result = FormulaShap.Exact(fit, reference, query, PredictionScale.Probability)
+    Assert.Contains("Mean absolute SHAP", result.ToString(), StringComparison.Ordinal)
+    Assert.Equal(TextContentWriter.Render(result), result.ToString())
     let values = result.GetValues(0)
     Assert.Equal("age", result.InputNames[0])
     Assert.Equal("group", result.InputNames[1])

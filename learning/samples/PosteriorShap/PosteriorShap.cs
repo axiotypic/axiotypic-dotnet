@@ -54,3 +54,5 @@ for (var i = 0; i < result.InputNames.Length; i++)
     Console.WriteLine($"Bulk ESS {ranks.BulkEffectiveSampleSize:F1}");
     Console.WriteLine($"Tail ESS {ranks.TailEffectiveSampleSize:F1}");
 }
+
+Console.Write(result);

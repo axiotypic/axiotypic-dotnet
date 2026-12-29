@@ -59,3 +59,5 @@ for i in 0 .. result.InputNames.Length - 1 do
     printfn "Rank R-hat %.5f" ranks.RankNormalizedRHat
     printfn "Bulk ESS %.1f" ranks.BulkEffectiveSampleSize
     printfn "Tail ESS %.1f" ranks.TailEffectiveSampleSize
+
+Console.Write(result)

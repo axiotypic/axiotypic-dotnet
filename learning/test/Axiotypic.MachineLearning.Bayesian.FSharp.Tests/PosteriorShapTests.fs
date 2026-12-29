@@ -4,6 +4,7 @@
 module Axiotypic.MachineLearning.Bayesian.FSharp.Tests.PosteriorShapTests
 
 open System
+open Axiotypic.Content
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.MachineLearning.Bayesian
 open Axiotypic.Statistics.Modeling
@@ -29,6 +30,8 @@ let AgeAndGroupExplainTheProbabilityAtEachJointDraw () =
     query.Add(Series.Create([| "B" |], name = "group"))
     query.Add(Series.Create([| 12. |], name = "age"))
     let result = PosteriorShap.Exact(spec, posterior, "beta", reference, query, PredictionScale.Probability)
+    Assert.Contains("95% credible interval", result.ToString(), StringComparison.Ordinal)
+    Assert.Equal(TextContentWriter.Render(result), result.ToString())
     Assert.Equal("age", result.InputNames[0])
     Assert.Equal("group", result.InputNames[1])
 

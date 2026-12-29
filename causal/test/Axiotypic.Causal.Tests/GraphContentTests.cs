@@ -148,6 +148,15 @@ public sealed class GraphContentTests
     }
 
     [Fact]
+    public void AnIdTooLongForADiagramSurvivesInTheFallbackList()
+    {
+        var builder = new DagBuilder();
+        var id = new string('a', 50_001);
+        builder.Observed(id);
+        Assert.Equal($"- `{id}`\n", MarkdownContentWriter.Render(builder.Build()));
+    }
+
+    [Fact]
     public void AReportGivesItsVerdictAndACalloutForEachFinding()
     {
         var (question, variables) = Tutoring();

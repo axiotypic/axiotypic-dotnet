@@ -980,6 +980,14 @@ must give these predictions:
 | Huber, threshold 1 | None | 4 | 6 |
 | Absolute | None | 0 | 10 |
 
+`TreeClassifiers.BoostedTrees` lowers the log loss instead. Give the same four rows the labels 0, 0, 1 and 1. The start
+is 0, the log odds of one half. The same split must then give these results:
+
+| Second penalty | Log odds for label 0 | Log odds for label 1 | Probability for label 0 | Probability for label 1 |
+| ---: | ---: | ---: | ---: | ---: |
+| None | -2 | 2 | 0.119203 | 0.880797 |
+| 1 | -0.666667 | 0.666667 | 0.339244 | 0.660756 |
+
 ## F# as a release criterion
 
 Follow the [F# component guidelines](https://learn.microsoft.com/en-us/dotnet/fsharp/style-guide/component-design-guidelines)

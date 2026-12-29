@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.MachineLearning.Explainability;
 using Axiotypic.Numerics;
@@ -74,11 +76,53 @@ public sealed class FormulaShapTests
         Assert.Equal(((group - empty) + (both - age)) / 2, contributions[1], ContributionTolerance);
         Assert.Equal(18.28, 100 * contributions[0], 2);
         Assert.Equal(5.05, 100 * contributions[1], 2);
-        Assert.Equal(PredictionScale.Probability, result.Output);
+        Assert.Equal(PredictionScale.Probability, result.Scale);
         Assert.Equal(ShapMethod.Exact, result.Method);
         Assert.Equal(9, result.ReferenceCount);
         Assert.Equal(28, result.EvaluationCount);
         Assert.Equal(16, result.BatchCount);
+    }
+
+    [Fact]
+    public void FormulaContributionsPrintAsARanking()
+    {
+        var result = FormulaShap.Exact(Fit(), Training(), Rows([12, 8], ["B", "A"]), PredictionScale.Probability,
+            cancellationToken: Token);
+        Assert.Contains("Mean absolute SHAP", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal(TextContentWriter.Render(result), result.ToString());
+        Assert.Contains("Exact SHAP on the Probability scale for 2 query rows and 9 reference rows.", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains("The base value is 0.466667.", result.ToString(), StringComparison.Ordinal);
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxDigits = null }).Blocks));
+        Assert.Equal(["age", "group"], table.Rows.Select(row => row[0].ToString()));
+        for (var i = 0; i < result.InputNames.Length; i++)
+        {
+            var mean = (Math.Abs(result.Values[0, i]) + Math.Abs(result.Values[1, i])) / 2;
+            Assert.Equal(mean, double.Parse(table.Rows[i][1].ToString(), CultureInfo.InvariantCulture), ContributionTolerance);
+        }
+
+        var limited = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
+        Assert.Equal(new OmittedRows(1, 1), limited.Omitted);
+        Assert.Equal("age", Assert.Single(limited.Rows)[0].ToString());
+    }
+
+    [Fact]
+    public void TheLargestContributionComesFirstAndItsNameIsEscapedOnlyByTheWriter()
+    {
+        const string Name = "big|\n\u202E";
+        ReadOnlyDataFrame rows =
+        [
+            ReadOnlySeries.Create([1d, 2, 3, 4, 5], name: "small"),
+            ReadOnlySeries.Create([0d, 1, 1, 0, 1], name: Name),
+            ReadOnlySeries.Create([1d, 12, 13, 4, 15], name: "y"),
+        ];
+        var terms = Formula.Continuous<double>("small") + Formula.Continuous<double>(Name);
+        var fit = GeneralizedLinearModel.FitGaussian(Formula.Gaussian("y").On(Formula.Intercept + terms).Bind(rows)).GetFitOrThrow();
+        var result = FormulaShap.Exact(fit, rows, rows, PredictionScale.Mean, cancellationToken: Token);
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal([Name, "small"], table.Rows.Select(row => row[0].ToString()));
+        Assert.Contains(@"big|\n\u202E", result.ToString(), StringComparison.Ordinal);
+        Assert.Contains(@"big\|\\n\\u202E", MarkdownContentWriter.Render(result), StringComparison.Ordinal);
+        Assert.Contains(@"big|\n\u202E", HtmlContentWriter.Render(result), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,6 +133,8 @@ public sealed class FormulaShapTests
         var queries = Rows([12, 12, 12], ["B", "B", "B"]);
         int[] trials = [1, 25, 0];
         var successes = FormulaShap.Exact(fit, reference, queries, PredictionScale.ExpectedSuccesses, trials: trials, cancellationToken: Token);
+        Assert.Contains("The base value varies between queries.", successes.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("The base value is", successes.ToString(), StringComparison.Ordinal);
         var probability = FormulaShap.Exact(fit, reference, queries, PredictionScale.Probability, cancellationToken: Token);
         var logOdds = FormulaShap.Exact(fit, reference, queries, PredictionScale.LinearPredictor, cancellationToken: Token);
         var direct = fit.PredictMean(fit.Schema.Transform(queries));
@@ -153,7 +199,7 @@ public sealed class FormulaShapTests
             probability, cancellationToken: Token));
         Assert.Throws<ArgumentException>("reference", () => FormulaShap.Exact(fit, wrongType, query,
             probability, cancellationToken: Token));
-        Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
+        Assert.Throws<ArgumentException>("scale", () => FormulaShap.Exact(fit, reference, query,
             PredictionScale.Mean, cancellationToken: Token));
         Assert.Throws<ArgumentException>(() => FormulaShap.Exact(fit, reference, query,
             probability, trials: [5], cancellationToken: Token));

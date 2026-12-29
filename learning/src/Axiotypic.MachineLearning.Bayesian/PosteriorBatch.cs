@@ -101,7 +101,7 @@ internal sealed class PosteriorBatch
                     token.ThrowIfCancellationRequested();
                     if (vectors[i] is { } coefficients)
                     {
-                        var scores = _scale.Output == PredictionScale.LinearPredictor
+                        var scores = _scale.Name == PredictionScale.LinearPredictor
                             ? _spec.LinearPredictor(design, coefficients, offset)
                             : _scale.ApplyTrials(_spec.PredictMean(design, coefficients, offset), query,
                                 design, coefficients, offset);

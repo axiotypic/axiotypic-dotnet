@@ -12,10 +12,10 @@ internal sealed class QueryScale
     private readonly double[]? _exposure;
     private readonly int[]? _trials;
 
-    internal QueryScale(Family family, PredictionScale output, int count,
+    internal QueryScale(Family family, PredictionScale scale, int count,
         double[]? offsets, double[]? exposure, int[]? trials)
     {
-        var valid = output switch
+        var valid = scale switch
         {
             PredictionScale.Mean => family == Family.Gaussian,
             PredictionScale.Probability or PredictionScale.ExpectedSuccesses => family == Family.Binomial,
@@ -26,7 +26,7 @@ internal sealed class QueryScale
         };
         if (!valid)
         {
-            throw new ArgumentException("Choose a scale for this response family. Rates require exposure.", nameof(output));
+            throw new ArgumentException("Choose a scale for this response family. Rates require exposure.", nameof(scale));
         }
 
         if (offsets is not null && (offsets.Length != count || exposure is not null || offsets.Any(x => !double.IsFinite(x))))
@@ -39,7 +39,7 @@ internal sealed class QueryScale
             throw new ArgumentException("Supply one positive finite exposure per query.", nameof(exposure));
         }
 
-        if ((output == PredictionScale.ExpectedSuccesses) != (trials is not null) ||
+        if ((scale == PredictionScale.ExpectedSuccesses) != (trials is not null) ||
             (trials is not null && (trials.Length != count || trials.Any(x => x < 0))))
         {
             throw new ArgumentException("Supply one nonnegative trial count per query for expected successes only.", nameof(trials));
@@ -48,20 +48,20 @@ internal sealed class QueryScale
         _offsets = offsets;
         _exposure = exposure;
         _trials = trials;
-        Output = output;
+        Name = scale;
     }
 
-    internal PredictionScale Output { get; }
+    internal PredictionScale Name { get; }
 
     // A rate always compares at unit exposure, even when the query exposures differ.
-    internal bool SharedBase => Output == PredictionScale.Rate || (_offsets is null && _exposure is null && _trials is null);
+    internal bool SharedBase => Name == PredictionScale.Rate || (_offsets is null && _exposure is null && _trials is null);
 
     internal Offset? BatchOffset(int query, int length)
     {
         if (_exposure is not null)
         {
             var values = new double[length];
-            Array.Fill(values, Output == PredictionScale.Rate ? 1 : _exposure[query]);
+            Array.Fill(values, Name == PredictionScale.Rate ? 1 : _exposure[query]);
             return Offset.LogExposure(values);
         }
 
