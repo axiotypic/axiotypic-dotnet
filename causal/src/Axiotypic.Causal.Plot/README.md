@@ -228,7 +228,20 @@ draws of the difference. A point estimate without bounds has no bar. `effects.Ro
 treated and difference rows for each fit, including the unrounded values and bounds. The plot checks that every
 row names the same target and interventions in the same order. An empty summary cannot be plotted.
 
-Use `effects.Summary` for a text version. To draw the two pictures on another surface, call
+Print the title and description of either picture or put its SVG in an HTML page. The diagram keeps its size and
+caption. The effect plot uses the default layout of its figure. Printing text draws no new picture.
+
+```csharp
+Console.Write(effects);
+var html = Axiotypic.Content.HtmlContentWriter.Render(diagram);
+```
+
+```fsharp
+System.Console.Write(effects)
+let html = Axiotypic.Content.HtmlContentWriter.Render(diagram)
+```
+
+Use `effects.Summary` for just the description. To draw the two pictures on another surface, call
 `effects.Compose(diagram, plotSize, style)`. The size applies to the figure alone. The diagram keeps its own size on the
 left. The [F# test program][effects-script] runs both fits and writes both SVGs to a stream.
 
