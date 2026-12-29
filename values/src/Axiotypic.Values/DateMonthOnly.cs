@@ -14,7 +14,8 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Without a format, a value is written as <c>yyyy-MM</c> in the Gregorian calendar, whatever the culture.
+/// Without a format, or with the general format <c>G</c>, a value is written as <c>yyyy-MM</c> in the Gregorian
+/// calendar, whatever the culture.
 /// </para>
 /// <para>
 /// Parsing reads <c>yyyy-MM</c> as a Gregorian month. For other text it uses <see cref="DateOnly"/> with the supplied
@@ -237,7 +238,8 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
     /// <inheritdoc/>
     public string ToString(string? format, IFormatProvider? formatProvider)
     {
-        if (string.IsNullOrEmpty(format))
+        // DateOnly has no general format.
+        if (format is null or "" or "G")
         {
             format = Format;
             formatProvider = CultureInfo.InvariantCulture;
@@ -261,7 +263,8 @@ public readonly record struct DateMonthOnly : ISpanFormattable, ISpanParsable<Da
         ReadOnlySpan<char> format,
         IFormatProvider? provider)
     {
-        if (format.IsEmpty)
+        // DateOnly has no general format.
+        if (format is "" or "G")
         {
             format = Format;
             provider = CultureInfo.InvariantCulture;

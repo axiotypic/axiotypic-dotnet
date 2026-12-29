@@ -194,6 +194,48 @@ public class YearDateTests
         }
     }
 
+    [Theory]
+    [InlineData("2024-03-15", "")]
+    [InlineData("2024-03-15", "th-TH")]
+    [InlineData("2024-03-15", "ar-SA")]
+    [InlineData("2024-03-15", "fa-IR")]
+    [InlineData("0042", "")]
+    [InlineData("0042", "th-TH")]
+    [InlineData("", "")]
+    public void General_format_gives_the_default_text(string text, string name)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var culture = CultureInfo.GetCultureInfo(name);
+        var value = YearDate.Parse(text, CultureInfo.InvariantCulture);
+        Span<char> buffer = stackalloc char[text.Length];
+
+        Assert.Equal(text, value.ToString("G", culture));
+        Assert.True(value.TryFormat(buffer, out var written, "G", culture));
+        Assert.Equal(text.Length, written);
+        Assert.Equal(text, buffer.ToString());
+    }
+
+    [Fact]
+    public void General_format_rejects_a_short_buffer()
+    {
+        Span<char> buffer = stackalloc char[9];
+
+        Assert.False(new YearDate(2024, 3, 15).TryFormat(buffer, out var written, "G", CultureInfo.InvariantCulture));
+        Assert.Equal(0, written);
+    }
+
+    [Theory]
+    [InlineData("g")]
+    [InlineData("q")]
+    public void Unsupported_format_throws_for_a_full_date(string format)
+    {
+        var value = new YearDate(2024, 3, 15);
+
+        _ = Assert.Throws<FormatException>(() => value.ToString(format, CultureInfo.InvariantCulture));
+        _ = Assert.Throws<FormatException>(
+            () => value.TryFormat(new char[32], out _, format, CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void Explicit_format_uses_culture()
     {

@@ -131,6 +131,37 @@ public class DateMonthOnlyTests
         Assert.Equal(month, parsed);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("th-TH")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    public void General_format_gives_the_default_text(string name)
+    {
+        var culture = CultureInfo.GetCultureInfo(name);
+        var month = new DateMonthOnly(new(2024, 2, 1));
+        Span<char> buffer = stackalloc char[7];
+
+        Assert.Equal("2024-02", month.ToString("G", culture));
+        Assert.True(month.TryFormat(buffer, out var written, "G", culture));
+        Assert.Equal(7, written);
+        Assert.Equal("2024-02", buffer.ToString());
+        Assert.False(month.TryFormat(buffer[..6], out written, "G", culture));
+        Assert.Equal(0, written);
+    }
+
+    [Theory]
+    [InlineData("g")]
+    [InlineData("q")]
+    public void Unsupported_format_throws(string format)
+    {
+        var month = new DateMonthOnly(new(2024, 2, 1));
+
+        _ = Assert.Throws<FormatException>(() => month.ToString(format, CultureInfo.InvariantCulture));
+        _ = Assert.Throws<FormatException>(
+            () => month.TryFormat(new char[32], out _, format, CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void Explicit_format_and_other_text_use_culture()
     {

@@ -12,8 +12,8 @@ namespace Axiotypic.Values;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Without a format, a value is written as <c>yyyy-MM-dd</c> or <c>yyyy</c> in the Gregorian calendar, whatever the
-/// culture.
+/// Without a format, or with the general format <c>G</c>, a value is written as <c>yyyy-MM-dd</c> or <c>yyyy</c> in the
+/// Gregorian calendar, whatever the culture.
 /// </para>
 /// <para>
 /// Parsing accepts an empty string, a four-digit year or a full date with an optional time and offset.
@@ -197,7 +197,8 @@ public readonly record struct YearDate : IComparable<YearDate>, ISpanParsable<Ye
             return true;
         }
 
-        if (format.IsEmpty)
+        // DateOnly has no general format.
+        if (format is "" or "G")
         {
             format = FullDateFormat;
             provider = CultureInfo.InvariantCulture;
