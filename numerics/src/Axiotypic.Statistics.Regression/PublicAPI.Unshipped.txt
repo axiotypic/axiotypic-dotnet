@@ -18,3 +18,7 @@ Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.get -> Axiotypi
 Axiotypic.Statistics.Regression.MixedFitOptions.CovarianceMethod.init -> void
 Axiotypic.Statistics.Regression.MixedModelFit.CovarianceMethod.get -> Axiotypic.Statistics.Regression.MixedCovarianceMethod
 static Axiotypic.Statistics.Regression.ErrorMethod.NearbyPeriods(Axiotypic.DataFrames.PeriodSequence! periods) -> Axiotypic.Statistics.Regression.ErrorMethod!
+Axiotypic.Statistics.Regression.EstimableFit.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
+override Axiotypic.Statistics.Regression.EstimableFit.ToString() -> string!
+override Axiotypic.Statistics.Regression.RecordedFit<TFit>.ToString() -> string!

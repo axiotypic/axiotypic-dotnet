@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Modeling.Plans;
 
 /// <summary>The checks that every comparison of a study with its replication needs, whatever the method.</summary>
@@ -93,26 +95,41 @@ internal sealed class StudyPair
         }
     }
 
-    /// <summary>Lists both estimates, the change, other lines about the change, why the studies are independent, and each issue.</summary>
-    public string Describe(RunRecord original, RunRecord replication, string methodId, string estimandId, ReportedEffect? change, params string[] aboutChange)
+    /// <summary>Shows both estimates and the change in a table, then a sentence about the change, the evidence and each issue.</summary>
+    /// <param name="options">Its limit on rows applies to the issues, and never to the estimates.</param>
+    /// <param name="original">The record of the first study.</param>
+    /// <param name="replication">The record of the second study.</param>
+    /// <param name="methodId">The name of the method.</param>
+    /// <param name="estimandId">The name of the estimand.</param>
+    /// <param name="change">The change, or null if there is none.</param>
+    /// <param name="aboutChange">What else to say about the change, or null for nothing.</param>
+    public RichContent ToContent(ContentOptions options, RunRecord original, RunRecord replication, string methodId, string estimandId,
+        ReportedEffect? change, RichText? aboutChange = null)
     {
-        var lines = new List<string>
+        (string Study, ReportedEffect? Effect)[] rows =
+        [
+            ($"Original '{original.StudyId}'", Original),
+            ($"Replication '{replication.StudyId}'", Replication),
+            ("Change", change),
+        ];
+        var content = RichContent.Create(new TableBlock(TableBlock.Create(options, rows, new("Study", row => row.Study),
+            new("Estimate", row => row.Effect is null ? "none" : row.Effect.Estimate),
+            new("Lower", row => row.Effect?.Lower), new("Upper", row => row.Effect?.Upper),
+            new("Level", row => row.Effect?.Level)))
         {
-            $"Estimand '{estimandId}', method '{methodId}'",
-            $"Original '{original.StudyId}': {Show(Original)}",
-            $"Replication '{replication.StudyId}': {Show(Replication)}",
-            $"Change: {Show(change)}",
-        };
-        lines.AddRange(aboutChange);
-        if (Evidence is not null)
+            Title = $"Estimand '{estimandId}', method '{methodId}'",
+            Notes = ["Change is the replication estimate minus the original estimate."],
+        });
+        if (aboutChange is not null)
         {
-            lines.Add($"Why the studies are independent: {Evidence}");
+            content = content.Add(new ParagraphBlock(aboutChange));
         }
 
-        lines.AddRange(Issues.Select(issue => issue.ToString()));
-        return string.Join('\n', lines.Select(PlanText.Escape));
+        if (Evidence is not null)
+        {
+            content = content.Add(new ParagraphBlock($"Why the studies are independent: {Evidence}"));
+        }
 
-        static string Show(ReportedEffect? effect) => effect is null ? "none"
-            : FormattableString.Invariant($"{effect.Estimate}, from {effect.Lower} to {effect.Upper} at level {effect.Level}");
+        return content.WithIssues(options, Issues, inComparison: true);
     }
 }

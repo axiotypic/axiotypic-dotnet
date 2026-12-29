@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
 using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
@@ -43,7 +44,7 @@ namespace Axiotypic.Statistics.Regression;
 /// let difference = estimate.Estimate // 3
 /// </code>
 /// </example>
-public sealed class EstimableFit
+public sealed class EstimableFit : IContentSource
 {
     // This fit uses only the independent columns. Its coefficients depend on which columns were kept, so never return them.
     private readonly RegressionFit _fit;
@@ -92,4 +93,25 @@ public sealed class EstimableFit
 
         return _fit.WaldTest(reduced.EqualTo(target));
     }
+
+    /// <summary>Describes this fit by the rank of its design and a table with a row for each column.</summary>
+    /// <remarks>
+    /// <para>
+    /// If the data give a coefficient a single value, its row has the numbers that <see cref="Estimate"/> gives for
+    /// <see cref="Contrast.ForColumn"/>, with a 95% interval. If not, the row says that it is not estimable. That can also be
+    /// so for a column that is not one of <see cref="DesignRank.AliasedColumns"/>. For another contrast, such as a difference
+    /// between two groups, call <see cref="Estimate"/>.
+    /// </para>
+    /// <para>
+    /// <see cref="Estimate"/> can also refuse a coefficient that has a single value, for example in a Gaussian fit without
+    /// residual degrees of freedom. Its row then says that it is estimable, and a warning gives the reason why there are no
+    /// numbers.
+    /// </para>
+    /// </remarks>
+    /// <param name="options">The culture and the number of digits. The table shows every column of the design, whatever
+    /// <see cref="ContentOptions.MaxRows"/> says.</param>
+    public RichContent ToContent(ContentOptions options) => FitContent.Describe(this, _fit, options);
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as text, in the invariant culture.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
 }
