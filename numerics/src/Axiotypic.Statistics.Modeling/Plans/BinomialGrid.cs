@@ -6,8 +6,12 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.Modeling.Plans;
 
-/// <summary>The rows that a study planned to have: every group at every value of a number, with the same number of trials in each.</summary>
+/// <summary>The expected combinations of group and numeric value, with a common trial count per combination.</summary>
 /// <remarks>
+/// <para>
+/// Two groups and three ages require six rows. With ten trials per pair, the study must
+/// supply sixty trials in all. The six row totals must also be correct individually.
+/// </para>
 /// Write the grid from the protocol, before you look at the data. A grid that is made from the data under test cannot
 /// show that a row is absent. A grid never changes.
 /// </remarks>
