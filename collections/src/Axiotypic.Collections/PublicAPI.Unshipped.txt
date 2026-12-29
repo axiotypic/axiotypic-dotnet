@@ -1,3 +1,1 @@
 #nullable enable
-Axiotypic.Collections.Generic.JsonTypeInfoResolverExtensions
-static Axiotypic.Collections.Generic.JsonTypeInfoResolverExtensions.WithValueCollections(this System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver! resolver) -> System.Text.Json.Serialization.Metadata.IJsonTypeInfoResolver!

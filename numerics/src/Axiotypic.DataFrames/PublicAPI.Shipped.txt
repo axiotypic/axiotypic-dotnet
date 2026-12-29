@@ -51,6 +51,7 @@ Axiotypic.DataFrames.ColumnRef<T>.Map(System.Func<T, T>! transform) -> Axiotypic
 Axiotypic.DataFrames.ColumnRef<T>.Map<TResult>(string! name, System.Func<T, TResult>! transform) -> Axiotypic.DataFrames.ColumnExpression!
 Axiotypic.DataFrames.ColumnRef<T>.Matches(System.Func<T, bool>! predicate) -> Axiotypic.DataFrames.RowPredicate!
 Axiotypic.DataFrames.ColumnRef<T>.MatchesNullable(System.Func<T, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
+Axiotypic.DataFrames.ColumnRef<T>.Summarize<TResult>(string! name, System.Func<System.ReadOnlySpan<T>, TResult>! calculate, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 Axiotypic.DataFrames.DataFrame
 Axiotypic.DataFrames.DataFrame.Add(Axiotypic.DataFrames.Series! item) -> void
 Axiotypic.DataFrames.DataFrame.AsReadOnly() -> Axiotypic.DataFrames.ReadOnlyDataFrame!
@@ -157,9 +158,22 @@ Axiotypic.DataFrames.FrameCheck.IsValid.get -> bool
 Axiotypic.DataFrames.FrameColumnExtensions
 Axiotypic.DataFrames.FrameGroups
 Axiotypic.DataFrames.FrameGroups.Count.get -> int
+Axiotypic.DataFrames.FrameGroups.Difference<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
+Axiotypic.DataFrames.FrameGroups.Difference<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
 Axiotypic.DataFrames.FrameGroups.DuplicateRows() -> Axiotypic.DataFrames.RowSelection!
 Axiotypic.DataFrames.FrameGroups.HasDuplicates.get -> bool
+Axiotypic.DataFrames.FrameGroups.Lag<T, TResult>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<TResult>!
+Axiotypic.DataFrames.FrameGroups.Lag<T>(Axiotypic.DataFrames.ColumnRef<T>! column, int rows) -> Axiotypic.DataFrames.ReadOnlySeries<T>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<decimal>! column) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean(Axiotypic.DataFrames.ColumnRef<decimal>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<Axiotypic.Numerics.NaFloat<T>>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
+Axiotypic.DataFrames.FrameGroups.Mean<T>(Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
 Axiotypic.DataFrames.FrameGroups.Members(int group) -> Axiotypic.DataFrames.RowSelection!
+Axiotypic.DataFrames.FrameGroups.Rank<T>(Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.ReadOnlySeries<double>!
 Axiotypic.DataFrames.FrameGroups.Summarize(params Axiotypic.DataFrames.GroupSummary![]! summaries) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 Axiotypic.DataFrames.FrameIssue
 Axiotypic.DataFrames.FrameIssue.ActualType.get -> System.Type?
@@ -280,6 +294,9 @@ Axiotypic.DataFrames.Missing.Propagate = 0 -> Axiotypic.DataFrames.Missing
 Axiotypic.DataFrames.MissingPlacement
 Axiotypic.DataFrames.MissingPlacement.First = 0 -> Axiotypic.DataFrames.MissingPlacement
 Axiotypic.DataFrames.MissingPlacement.Last = 1 -> Axiotypic.DataFrames.MissingPlacement
+Axiotypic.DataFrames.PeriodSequence
+Axiotypic.DataFrames.PeriodSequence.Count.get -> int
+Axiotypic.DataFrames.PeriodSequence.Frequency.get -> Axiotypic.DataFrames.ResamplingFrequency
 Axiotypic.DataFrames.ReadOnlyCategorySet
 Axiotypic.DataFrames.ReadOnlyCategorySet<T>
 Axiotypic.DataFrames.ReadOnlyCategorySet<T>.Compare(T x, T y) -> int
@@ -400,6 +417,9 @@ Axiotypic.DataFrames.ResamplingOptions.FirstMonthOfYear.get -> int
 Axiotypic.DataFrames.ResamplingOptions.FirstMonthOfYear.init -> void
 Axiotypic.DataFrames.ResamplingOptions.ResamplingOptions() -> void
 Axiotypic.DataFrames.RowPredicate
+Axiotypic.DataFrames.RowPredicate.And(Axiotypic.DataFrames.RowPredicate! other) -> Axiotypic.DataFrames.RowPredicate!
+Axiotypic.DataFrames.RowPredicate.Not() -> Axiotypic.DataFrames.RowPredicate!
+Axiotypic.DataFrames.RowPredicate.Or(Axiotypic.DataFrames.RowPredicate! other) -> Axiotypic.DataFrames.RowPredicate!
 Axiotypic.DataFrames.Rows
 Axiotypic.DataFrames.RowSelection
 Axiotypic.DataFrames.RowSelection.Apply<T>(System.ReadOnlySpan<T> values) -> T[]!
@@ -490,6 +510,7 @@ Axiotypic.DataFrames.SeriesBase.SeriesBase(Axiotypic.DataFrames.SeriesDataType d
 Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.Bool = 14 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.Char = 15 -> Axiotypic.DataFrames.SeriesDataType
+Axiotypic.DataFrames.SeriesDataType.DateOnly = 40 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.DateTime = 12 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.DateTime64 = 11 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.DateTimeOffset = 13 -> Axiotypic.DataFrames.SeriesDataType
@@ -504,6 +525,7 @@ Axiotypic.DataFrames.SeriesDataType.Int64 = 3 -> Axiotypic.DataFrames.SeriesData
 Axiotypic.DataFrames.SeriesDataType.Int8 = 9 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.NaBool = 31 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.NaChar = 32 -> Axiotypic.DataFrames.SeriesDataType
+Axiotypic.DataFrames.SeriesDataType.NaDateOnly = 41 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.NaDateTime = 29 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.NaDateTime64 = 28 -> Axiotypic.DataFrames.SeriesDataType
 Axiotypic.DataFrames.SeriesDataType.NaDateTimeOffset = 30 -> Axiotypic.DataFrames.SeriesDataType
@@ -538,6 +560,7 @@ Axiotypic.DataFrames.SeriesValue.Equals(double other) -> bool
 Axiotypic.DataFrames.SeriesValue.SeriesValue() -> void
 Axiotypic.DataFrames.SeriesValue.ToBoolean() -> bool
 Axiotypic.DataFrames.SeriesValue.ToChar() -> char
+Axiotypic.DataFrames.SeriesValue.ToDateOnly() -> System.DateOnly
 Axiotypic.DataFrames.SeriesValue.ToDateTime() -> System.DateTime
 Axiotypic.DataFrames.SeriesValue.ToDateTime64() -> Axiotypic.DateTime64
 Axiotypic.DataFrames.SeriesValue.ToDateTimeOffset() -> System.DateTimeOffset
@@ -552,6 +575,7 @@ Axiotypic.DataFrames.SeriesValue.ToInt64() -> long
 Axiotypic.DataFrames.SeriesValue.ToInt8() -> sbyte
 Axiotypic.DataFrames.SeriesValue.ToNaBoolean() -> Axiotypic.NaValue<bool>
 Axiotypic.DataFrames.SeriesValue.ToNaChar() -> Axiotypic.NaValue<char>
+Axiotypic.DataFrames.SeriesValue.ToNaDateOnly() -> Axiotypic.NaValue<System.DateOnly>
 Axiotypic.DataFrames.SeriesValue.ToNaDateTime() -> Axiotypic.NaValue<System.DateTime>
 Axiotypic.DataFrames.SeriesValue.ToNaDateTime64() -> Axiotypic.Numerics.NaInt<Axiotypic.DateTime64>
 Axiotypic.DataFrames.SeriesValue.ToNaDateTimeOffset() -> Axiotypic.NaValue<System.DateTimeOffset>
@@ -611,6 +635,7 @@ const Axiotypic.DataFrames.Resampler.PeriodSeriesName = "period" -> string!
 const Axiotypic.DataFrames.Resampler.ValueSeriesName = "value" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.Bool = "bool" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.Char = "char" -> string!
+const Axiotypic.DataFrames.SeriesDataTypeLabel.DateOnly = "date" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.DateTime = "datetime" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.DateTime64 = "datetime64" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.DateTimeOffset = "datetimeoffset" -> string!
@@ -625,6 +650,7 @@ const Axiotypic.DataFrames.SeriesDataTypeLabel.Int64 = "int64" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.Int8 = "int8" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.NaBool = "na_bool" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.NaChar = "na_char" -> string!
+const Axiotypic.DataFrames.SeriesDataTypeLabel.NaDateOnly = "na_date" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.NaDateTime = "na_datetime" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.NaDateTime64 = "na_datetime64" -> string!
 const Axiotypic.DataFrames.SeriesDataTypeLabel.NaDateTimeOffset = "na_datetimeoffset" -> string!
@@ -717,6 +743,12 @@ static Axiotypic.DataFrames.CategorySet.Create<T>(System.Collections.Generic.ISe
 static Axiotypic.DataFrames.CategorySet.Create<T>(System.ReadOnlySpan<T> span) -> Axiotypic.DataFrames.CategorySet<T>!
 static Axiotypic.DataFrames.CategorySet.CreateOrdered<T>(params System.ReadOnlySpan<T> categories) -> Axiotypic.DataFrames.CategorySet<T>!
 static Axiotypic.DataFrames.CategorySet.IsMissing<T>(T value) -> bool
+static Axiotypic.DataFrames.Col.Map<TFirst, TSecond, TResult>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, string! name, System.Func<TFirst, TSecond, TResult>! transform) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.Col.Map<TFirst, TSecond, TThird, TResult>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, string! name, System.Func<TFirst, TSecond, TThird, TResult>! transform) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.Col.Matches<TFirst, TSecond, TThird>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, System.Func<TFirst, TSecond, TThird, bool>! predicate) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.Matches<TFirst, TSecond>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, System.Func<TFirst, TSecond, bool>! predicate) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond, TThird>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, Axiotypic.DataFrames.ColumnRef<TThird>! third, System.Func<TFirst, TSecond, TThird, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
+static Axiotypic.DataFrames.Col.MatchesNullable<TFirst, TSecond>(Axiotypic.DataFrames.ColumnRef<TFirst>! first, Axiotypic.DataFrames.ColumnRef<TSecond>! second, System.Func<TFirst, TSecond, bool?>! predicate, Axiotypic.DataFrames.UnknownRowPolicy unknown = Axiotypic.DataFrames.UnknownRowPolicy.Reject) -> Axiotypic.DataFrames.RowPredicate!
 static Axiotypic.DataFrames.Col.Named<T>(string! name) -> Axiotypic.DataFrames.ColumnRef<T>!
 static Axiotypic.DataFrames.DataFrame.Create(Axiotypic.Collections.Generic.ListCollection<Axiotypic.DataFrames.Series!>! columns) -> Axiotypic.DataFrames.DataFrame!
 static Axiotypic.DataFrames.DataFrame.Create(Axiotypic.Collections.Generic.ListCollection<Axiotypic.DataFrames.Series!>! columns, string? name) -> Axiotypic.DataFrames.DataFrame!
@@ -736,7 +768,9 @@ static Axiotypic.DataFrames.DataFrameExtensions.FilterRows(this Axiotypic.DataFr
 static Axiotypic.DataFrames.DataFrameExtensions.FilterRows(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, bool[]! mask) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.FilterRows(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, System.ReadOnlySpan<bool> mask) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.GroupByColumns(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, params Axiotypic.DataFrames.ColumnRef![]! keys) -> Axiotypic.DataFrames.FrameGroups!
+static Axiotypic.DataFrames.DataFrameExtensions.Join(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.Join<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, Axiotypic.DataFrames.ColumnRef<T>! leftKey, Axiotypic.DataFrames.ColumnRef<T>! rightKey, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, (Axiotypic.DataFrames.ColumnRef! Left, Axiotypic.DataFrames.ColumnRef! Right)[]! keys, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
 static Axiotypic.DataFrames.DataFrameExtensions.JoinWithPositions<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! left, Axiotypic.DataFrames.IReadOnlyDataFrame! right, Axiotypic.DataFrames.ColumnRef<T>! leftKey, Axiotypic.DataFrames.ColumnRef<T>! rightKey, Axiotypic.DataFrames.JoinKind kind, Axiotypic.DataFrames.JoinRelationship relationship, int maxRows) -> Axiotypic.DataFrames.FrameJoin!
 static Axiotypic.DataFrames.DataFrameExtensions.PivotLonger<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, string! namesTo, string! valuesTo, params Axiotypic.DataFrames.ColumnRef<T>![]! columns) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.DataFrameExtensions.PivotWider<T>(this Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.DataFrames.ColumnRef<string!>! namesFrom, Axiotypic.DataFrames.ColumnRef<T>! valuesFrom, int maxColumns, System.Func<T, T, T>? combine = null, int maxCells = 2147483647) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
@@ -771,23 +805,32 @@ static Axiotypic.DataFrames.DataPoint<T>.operator ==(Axiotypic.DataFrames.DataPo
 static Axiotypic.DataFrames.DataPointCollectionExtensions.ToMemory<T>(this System.Collections.Generic.IEnumerable<Axiotypic.DataFrames.DataPoint<T>>! source) -> System.Memory<Axiotypic.DataFrames.DataPoint<T>>
 static Axiotypic.DataFrames.DataPointCollectionExtensions.ToTensor<T>(this System.Collections.Generic.IEnumerable<Axiotypic.DataFrames.DataPoint<T>>! source) -> System.Numerics.Tensors.Tensor<T>!
 static Axiotypic.DataFrames.DataPointCollectionExtensions.ToTensorSpan<T>(this System.Collections.Generic.IEnumerable<Axiotypic.DataFrames.DataPoint<T>>! source) -> System.Numerics.Tensors.TensorSpan<T>
+static Axiotypic.DataFrames.FrameColumnExtensions.AllowMissing(this Axiotypic.DataFrames.ColumnRef! column) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.Ascending(this Axiotypic.DataFrames.ColumnRef! column, Axiotypic.DataFrames.MissingPlacement missing) -> Axiotypic.DataFrames.RowSort!
 static Axiotypic.DataFrames.FrameColumnExtensions.ConvertChecked<T, TResult>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.ColumnRef<TResult>! destination) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.ConvertChecked<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! destination) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.ConvertChecked<TResult>(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.ColumnRef<TResult>! destination) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.FrameColumnExtensions.CountDistinct<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.CountPresent<T>(this Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Descending(this Axiotypic.DataFrames.ColumnRef! column, Axiotypic.DataFrames.MissingPlacement missing) -> Axiotypic.DataFrames.RowSort!
 static Axiotypic.DataFrames.FrameColumnExtensions.FillMissing<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, T replacement) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.FrameColumnExtensions.Max<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Mean(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Mean(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Mean<T>(this Axiotypic.DataFrames.ColumnRef<T>! column) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Mean<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Min<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Recode<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, System.Collections.Generic.IReadOnlyDictionary<T, T>! replacements) -> Axiotypic.DataFrames.ColumnExpression!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<decimal>>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
+static Axiotypic.DataFrames.FrameColumnExtensions.Sum<T>(this Axiotypic.DataFrames.ColumnRef<T>! column, Axiotypic.DataFrames.Missing missing = Axiotypic.DataFrames.Missing.Propagate) -> Axiotypic.DataFrames.GroupSummary!
 static Axiotypic.DataFrames.FrameColumnExtensions.Trim(this Axiotypic.DataFrames.ColumnRef<Axiotypic.NaValue<string!>>! column) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameColumnExtensions.Trim(this Axiotypic.DataFrames.ColumnRef<string!>! column) -> Axiotypic.DataFrames.ColumnExpression!
 static Axiotypic.DataFrames.FrameSchema.Create(params Axiotypic.DataFrames.IFrameField![]! fields) -> Axiotypic.DataFrames.FrameSchema!
 static Axiotypic.DataFrames.HighLowDataPoint<T>.operator !=(Axiotypic.DataFrames.HighLowDataPoint<T> left, Axiotypic.DataFrames.HighLowDataPoint<T> right) -> bool
 static Axiotypic.DataFrames.HighLowDataPoint<T>.operator ==(Axiotypic.DataFrames.HighLowDataPoint<T> left, Axiotypic.DataFrames.HighLowDataPoint<T> right) -> bool
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<Axiotypic.DateTime64> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTime> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
+static Axiotypic.DataFrames.PeriodSequence.Create(System.ReadOnlySpan<System.DateTimeOffset> dates, Axiotypic.DataFrames.ResamplingFrequency frequency) -> Axiotypic.DataFrames.PeriodSequence!
 static Axiotypic.DataFrames.ReadOnlyCategorySet.Create<T>(System.Collections.Generic.IReadOnlySet<T>! set) -> Axiotypic.DataFrames.ReadOnlyCategorySet<T>!
 static Axiotypic.DataFrames.ReadOnlyCategorySet.Create<T>(System.Collections.Generic.IReadOnlySet<T>! set, System.Collections.Generic.IEqualityComparer<T>! comparer) -> Axiotypic.DataFrames.ReadOnlyCategorySet<T>!
 static Axiotypic.DataFrames.ReadOnlyCategorySet.Create<T>(System.ReadOnlySpan<T> span) -> Axiotypic.DataFrames.ReadOnlyCategorySet<T>!
@@ -828,6 +871,8 @@ static Axiotypic.DataFrames.ReadOnlyValueLabelCollection.Create<T>(System.Collec
 static Axiotypic.DataFrames.ReadOnlyValueLabelCollection.Create<T>(System.ReadOnlySpan<Axiotypic.DataFrames.ValueLabel<T>> span) -> Axiotypic.DataFrames.ReadOnlyValueLabelCollection<T>!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<Axiotypic.DateTime64> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<Axiotypic.DateTime64> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method, Axiotypic.DataFrames.ResamplingOptions! options) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateOnly> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
+static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateOnly> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method, Axiotypic.DataFrames.ResamplingOptions! options) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateTime> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateTime> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method, Axiotypic.DataFrames.ResamplingOptions! options) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
 static Axiotypic.DataFrames.Resampler.Resample<T>(System.ReadOnlySpan<System.DateTimeOffset> dates, System.ReadOnlySpan<T> values, Axiotypic.DataFrames.ResamplingFrequency frequency, Axiotypic.DataFrames.ResamplingMethod method) -> Axiotypic.DataFrames.ReadOnlyDataFrame!
@@ -854,10 +899,12 @@ static Axiotypic.DataFrames.Serialization.JsonSerializerOptionsExtensions.AddDef
 static Axiotypic.DataFrames.Serialization.SeriesJsonConverter.Default.get -> Axiotypic.DataFrames.Serialization.SeriesJsonConverter!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadBooleanValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<bool>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadCharValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<char>!
+static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadDateOnlyValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<System.DateOnly>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadDateTimeOffsetValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<System.DateTimeOffset>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadDateTimeValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<System.DateTime>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadNaBooleanValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<Axiotypic.NaValue<bool>>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadNaCharValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<Axiotypic.NaValue<char>>!
+static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadNaDateOnlyValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<Axiotypic.NaValue<System.DateOnly>>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadNaDateTimeOffsetValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<Axiotypic.NaValue<System.DateTimeOffset>>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadNaDateTimeValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<Axiotypic.NaValue<System.DateTime>>!
 static Axiotypic.DataFrames.Serialization.SeriesValuesJsonReader.ReadNaDecimalValues(ref System.Text.Json.Utf8JsonReader reader, int length, Axiotypic.DataFrames.Serialization.SeriesJsonFormat format = Axiotypic.DataFrames.Serialization.SeriesJsonFormat.Default) -> Axiotypic.DataFrames.Series<Axiotypic.NaValue<decimal>>!
@@ -1010,6 +1057,7 @@ static Axiotypic.DataFrames.SeriesValue.explicit operator ulong(Axiotypic.DataFr
 static Axiotypic.DataFrames.SeriesValue.explicit operator ushort(Axiotypic.DataFrames.SeriesValue value) -> ushort
 static Axiotypic.DataFrames.SeriesValue.FromBoolean(bool value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromChar(char value) -> Axiotypic.DataFrames.SeriesValue
+static Axiotypic.DataFrames.SeriesValue.FromDateOnly(System.DateOnly value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromDateTime(System.DateTime value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromDateTime64(Axiotypic.DateTime64 value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromDateTimeOffset(System.DateTimeOffset value) -> Axiotypic.DataFrames.SeriesValue
@@ -1024,6 +1072,7 @@ static Axiotypic.DataFrames.SeriesValue.FromInt64(long value) -> Axiotypic.DataF
 static Axiotypic.DataFrames.SeriesValue.FromInt8(sbyte value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromNaBoolean(Axiotypic.NaValue<bool> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromNaChar(Axiotypic.NaValue<char> value) -> Axiotypic.DataFrames.SeriesValue
+static Axiotypic.DataFrames.SeriesValue.FromNaDateOnly(Axiotypic.NaValue<System.DateOnly> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromNaDateTime(Axiotypic.NaValue<System.DateTime> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromNaDateTime64(Axiotypic.Numerics.NaInt<Axiotypic.DateTime64> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.FromNaDateTimeOffset(Axiotypic.NaValue<System.DateTimeOffset> value) -> Axiotypic.DataFrames.SeriesValue
@@ -1054,6 +1103,7 @@ static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.S
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.NaValue<char> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.NaValue<decimal> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.NaValue<string!> value) -> Axiotypic.DataFrames.SeriesValue
+static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.NaValue<System.DateOnly> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.NaValue<System.DateTime> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.NaValue<System.DateTimeOffset> value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(Axiotypic.Numerics.NaFloat<double> value) -> Axiotypic.DataFrames.SeriesValue
@@ -1081,6 +1131,7 @@ static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.S
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(sbyte value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(short value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(string! value) -> Axiotypic.DataFrames.SeriesValue
+static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(System.DateOnly value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(System.DateTime value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(System.DateTimeOffset value) -> Axiotypic.DataFrames.SeriesValue
 static Axiotypic.DataFrames.SeriesValue.implicit operator Axiotypic.DataFrames.SeriesValue(System.Half value) -> Axiotypic.DataFrames.SeriesValue
@@ -1135,6 +1186,7 @@ virtual Axiotypic.DataFrames.SeriesBase.IsCategorical.get -> bool
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DataPointUInt16.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.DataPoint<ushort>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DataPointUInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.DataPoint<uint>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DataPointUInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.DataPoint<ulong>>
+~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DateOnly.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateOnly>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTime>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DateTime64>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.DateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.DateTimeOffset>
@@ -1146,6 +1198,7 @@ virtual Axiotypic.DataFrames.SeriesBase.IsCategorical.get -> bool
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.Int64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<long>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.NaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<bool>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.NaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<char>>
+~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.NaValueDateOnly.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<System.DateOnly>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.NaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<System.DateTime>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.NaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<System.DateTimeOffset>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.NaValueDecimal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.NaValue<decimal>>
@@ -1156,6 +1209,7 @@ virtual Axiotypic.DataFrames.SeriesBase.IsCategorical.get -> bool
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<bool>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesByte.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<byte>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<char>>
+~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesDateOnly.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<System.DateOnly>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<System.DateTime>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.DateTime64>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<System.DateTimeOffset>>
@@ -1182,6 +1236,7 @@ virtual Axiotypic.DataFrames.SeriesBase.IsCategorical.get -> bool
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaIntUInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.Numerics.NaInt<ulong>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<bool>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<char>>>
+~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaValueDateOnly.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<System.DateOnly>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<System.DateTime>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<System.DateTimeOffset>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.ReadOnlySeriesNaValueDecimal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.ReadOnlySeries<Axiotypic.NaValue<decimal>>>
@@ -1199,6 +1254,7 @@ virtual Axiotypic.DataFrames.SeriesBase.IsCategorical.get -> bool
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<bool>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesByte.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<byte>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<char>>
+~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesDateOnly.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<System.DateOnly>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<System.DateTime>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesDateTime64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.DateTime64>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<System.DateTimeOffset>>
@@ -1225,6 +1281,7 @@ virtual Axiotypic.DataFrames.SeriesBase.IsCategorical.get -> bool
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaIntUInt64.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.Numerics.NaInt<ulong>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaValueBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.NaValue<bool>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaValueChar.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.NaValue<char>>>
+~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaValueDateOnly.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.NaValue<System.DateOnly>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaValueDateTime.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.NaValue<System.DateTime>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaValueDateTimeOffset.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.NaValue<System.DateTimeOffset>>>
 ~Axiotypic.DataFrames.Serialization.DataFrameJsonSerializationContext.SeriesNaValueDecimal.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Axiotypic.DataFrames.Series<Axiotypic.NaValue<decimal>>>
