@@ -7,7 +7,8 @@ using Axiotypic.Statistics.Regression;
 
 namespace Axiotypic.Statistics.Categorical;
 
-/// <summary>Estimates from a table fit, with their large-sample covariance under its sampling plan.</summary>
+/// <summary>Estimates with their joint large-sample covariance. If a sampling plan fixes totals, the covariance allows for
+/// them.</summary>
 public sealed class TableEstimate
 {
     // The largest standard error that counts as rounding, as a share of the size of the terms that cancel in it. Rounding
@@ -22,9 +23,10 @@ public sealed class TableEstimate
     /// <summary>Forms the covariance from one row of independent directions for each value.</summary>
     /// <param name="values">The estimates. This instance keeps the array.</param>
     /// <param name="rows">The rows, one after the other. Those that hold only rounding become zero.</param>
-    /// <param name="sizes">The size of the terms that make each row.</param>
+    /// <param name="sizes">The size of the terms that make each row, or nothing if no terms cancel in the rows.</param>
+    /// <param name="rounding">The largest length of a row that counts as rounding, as a share of its size.</param>
     /// <exception cref="OverflowException">A value or a variance is not finite.</exception>
-    internal TableEstimate(double[] values, double[] rows, ReadOnlySpan<double> sizes)
+    internal TableEstimate(double[] values, double[] rows, ReadOnlySpan<double> sizes, double rounding = Rounding)
     {
         _values = values;
         _errors = new double[values.Length];
@@ -36,14 +38,15 @@ public sealed class TableEstimate
             foreach (var value in row)
                 _errors[i] = double.Hypot(_errors[i], value);
 
-            if (_errors[i] <= Rounding * sizes[i])
+            // An infinite length is below a share of an infinite size, so check this first.
+            if (!double.IsFinite(values[i]) || !double.IsFinite(_errors[i] * _errors[i]))
+                throw new OverflowException($"Estimate {i} or its variance is outside the range of a double.");
+
+            if (!sizes.IsEmpty && _errors[i] <= rounding * sizes[i])
             {
                 _errors[i] = 0;
                 row.Clear();
             }
-
-            if (!double.IsFinite(values[i]) || !double.IsFinite(_errors[i] * _errors[i]))
-                throw new OverflowException($"Estimate {i} or its variance is outside the range of a double.");
 
             _covariance[(i * values.Length) + i] = _errors[i] * _errors[i];
             for (var j = 0; j < i; j++)

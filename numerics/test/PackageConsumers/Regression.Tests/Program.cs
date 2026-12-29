@@ -53,6 +53,27 @@ if (failure != "rank deficient")
 
 Console.WriteLine($"aliased design: {failure}");
 
+// The row at zero stands for two observations. The mean of the predictor stays zero, and the mean response is 13/4.
+var weights = ObservationWeights.Frequency([1, 2, 1]);
+var weighted = Glm.Fit(GlmSpec.Create(design, Response.Gaussian(y), MeanLink.Identity, VarianceLaw.Constant,
+    weights: weights)).GetFitOrThrow();
+Near("weighted fit", "intercept", 3.25, weighted.Coefficients[0]);
+Near("weighted fit", "slope", 1.5, weighted.Coefficients[1]);
+Near("weighted fit", "slope variance", 0.5625, weighted.Covariance[1, 1]);
+
+// The compiler warns if this switch misses a case.
+var refused = Glm.Fit(GlmSpec.From(new RegressionSpec(aliased, Response.Gaussian(y), Link.Identity), weights)) switch
+{
+    ExtendedGlmResult.Fitted => "fit",
+    ExtendedGlmResult.Failure reason => reason.Error.ToString(),
+};
+if (refused != nameof(ExtendedGlmError.RankDeficient))
+{
+    throw new InvalidOperationException($"weighted aliased design: expected a rank-deficient result, found {refused}.");
+}
+
+Console.WriteLine($"weighted aliased design: {refused}");
+
 // A program for the browser has one thread, so there the calling thread must run every replicate.
 var one = Resample(1);
 if (one != Resample(-1) || !(one.StandardError > 0))

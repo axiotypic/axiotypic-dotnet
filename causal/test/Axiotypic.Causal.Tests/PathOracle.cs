@@ -123,6 +123,22 @@ internal sealed class PathOracle
             && !_paths[treatment][outcome].Any(path => !IsDirected(path) && IsOpen(path, set));
     }
 
+    /// <summary>Lists every counterexample to each of the three front-door conditions, in definition order.</summary>
+    public (int[][] Bypasses, int[][] FromTreatment, int[][] ToOutcome) FrontDoorFailures(int treatment, int outcome, int set)
+    {
+        RequireDisjoint(treatment, outcome, set);
+        var members = GraphRecord.Members(set).ToArray();
+        bool Outside(int v) => (set & (1 << v)) == 0;
+
+        // A proper back-door path from the set cannot pass through another member.
+        return (
+            [.. Paths(treatment, outcome).Where(path => IsDirected(path) && path.All(Outside))],
+            [.. members.SelectMany(m => Paths(treatment, m))
+                .Where(path => HasArrow(path[1], treatment) && IsOpen(path, 0))],
+            [.. members.SelectMany(m => Paths(m, outcome))
+                .Where(path => HasArrow(path[1], path[0]) && path.Skip(1).All(Outside) && IsOpen(path, 1 << treatment))]);
+    }
+
     private static void RequireDisjoint(int first, int second, int set)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(first, second);
