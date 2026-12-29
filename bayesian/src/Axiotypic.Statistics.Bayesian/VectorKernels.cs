@@ -213,6 +213,20 @@ internal static class VectorKernels
         }
     }
 
+    // A slope at a tiny rate, scale or mean can overflow even when its weighted contribution fits.
+    internal static double WeightedRatio(double weight, double numerator, double denominator)
+    {
+        var slope = numerator / denominator;
+        if (double.IsFinite(slope))
+        {
+            return weight * slope;
+        }
+
+        // If the product would lose precision at the bottom of the range, divide the weight first.
+        var product = weight * numerator;
+        return double.IsNormal(product) ? product / denominator : weight / denominator * numerator;
+    }
+
     /// <summary>Adds upstream × factor to the target, rounding the product before the sum.</summary>
     public static void AccumulateProduct(Span<double> target, ReadOnlySpan<double> upstream, ReadOnlySpan<double> factor)
     {

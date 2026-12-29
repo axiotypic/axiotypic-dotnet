@@ -171,7 +171,7 @@ internal static class StudentTKernels
             if (!derivatives.IsEmpty)
             {
                 derivatives[k] += upstream[i] * (log ? 0 : slope);
-                derivatives[l] += upstream[i] * (scaleScore / s);
+                derivatives[l] += VectorKernels.WeightedRatio(upstream[i], scaleScore, s);
             }
 
             if (degreesVary)

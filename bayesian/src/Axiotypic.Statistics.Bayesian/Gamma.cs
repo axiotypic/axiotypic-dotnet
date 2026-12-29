@@ -130,7 +130,7 @@ internal static class GammaKernels
 
             if (!derivatives.IsEmpty)
             {
-                derivatives[k] -= upstream[i] * (excess / b);
+                derivatives[k] -= VectorKernels.WeightedRatio(upstream[i], excess, b);
             }
 
             if (shapeVaries)

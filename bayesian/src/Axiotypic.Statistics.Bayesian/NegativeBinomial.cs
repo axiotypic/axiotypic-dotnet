@@ -156,12 +156,8 @@ internal static partial class NegativeBinomialKernels
         }
     }
 
-    private static double MeanChange(double weight, double logSlope, double mean, bool log)
-    {
-        // For a tiny mean, dividing by it before applying a mixture weight can overflow.
-        var slope = log ? logSlope : logSlope / mean;
-        return log || double.IsFinite(slope) ? weight * slope : weight * logSlope / mean;
-    }
+    private static double MeanChange(double weight, double logSlope, double mean, bool log) =>
+        log ? weight * logSlope : VectorKernels.WeightedRatio(weight, logSlope, mean);
 
     private static (double Excess, double Ratio) Deviations(double k, double m, double logMean, double r, double p)
     {

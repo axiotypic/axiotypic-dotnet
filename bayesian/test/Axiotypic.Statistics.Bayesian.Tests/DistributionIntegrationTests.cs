@@ -68,6 +68,31 @@ public sealed class DistributionIntegrationTests
         GraphTests.CheckGradient(model.Compile(), [2, 3, 4, 1.6, -0.4, 0.1, 0.3, 0.2, -0.3, 0.4, 1, -2, 0]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATinyMixtureWeightKeepsTheGradientFinite(bool cauchy)
+    {
+        var model = new Model();
+        var x = model.FreeParameter("x");
+        RealDistribution law = cauchy ? new StudentT(1, 0, x) : new Gamma(1, x);
+        // At 1, mix a unit density equally with f(x) = x / (π (1 + x²)) or x exp(−x).
+        // The derivative of log(1 + f(x)) tends to 1/π or 1, even where 1/x overflows.
+        model.AddLogDensity(Functions.LogAddExp(0, law.LogDensities([1])) - Math.Log(2));
+        var gradient = new double[1];
+        Assert.Equal(-Math.Log(2), model.Compile().Evaluate([1e-310], gradient), 12);
+        Assert.Equal(cauchy ? 1 / Math.PI : 1, gradient[0], 2e-12);
+    }
+
+    [Fact]
+    public void AWeightedSlopeCanFitWhenNeitherIntermediateFits()
+    {
+        // 2^(-1030 - 48 + 1074) = 1/16. The product rounds to zero and the unweighted ratio overflows.
+        var weight = Math.ScaleB(1, -1030);
+        var numerator = Math.ScaleB(1, -48);
+        Assert.Equal(0.0625, VectorKernels.WeightedRatio(weight, numerator, double.Epsilon));
+    }
+
     [Fact]
     public void NegativeBinomialAcceptsExactCountsAndIntervalsTogether()
     {
