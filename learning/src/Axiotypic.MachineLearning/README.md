@@ -1451,6 +1451,10 @@ which names the row. The features and the target of a row with weight 0 must sti
 weight has the same effect as halving the penalty. To use only the ratios, divide the weights by their mean first.
 The mean, least squares and positive share models use only the ratios.
 
+**Standardization.** A weighted fit uses the sum of the weights as the divisor for the mean and variance.
+The transform keeps the rounding error of the mean, so it can center two nearly equal values even when a distant
+outlier has very little weight.
+
 **Which plans accept weights.** Every plan in the table can use scoring weights. For a weighted fit, every step
 must support weights. The search checks all candidates before the first fit. If a step cannot use weights, the
 search throws `NotSupportedException` and names the step.

@@ -101,7 +101,7 @@ public sealed class Standardizer
             for (var j = 0; j < columns; j++)
             {
                 var column = DenseData.ReadColumn(features, j, scratch);
-                scales[j] = Scale(column, weights);
+                scales[j] = Scale(column, weights, out var weightedCenter);
                 if (scales[j] == 0)
                 {
                     if (column.ContainsAnyExcept(column[0]))
@@ -127,11 +127,10 @@ public sealed class Standardizer
                     multipliers[j] = Math.ScaleB(1, 96);
                     PinnedPrimitives.Multiply(column, multipliers[j], scratch);
                     column = scratch;
-                    scales[j] = Scale(column, weights);
+                    scales[j] = Scale(column, weights, out weightedCenter);
                 }
 
-                var (mean, remainder) = weights.IsEmpty
-                    ? TrainingMean.Compute(column, scratch) : WeightedMoments.Mean(column, weights);
+                var (mean, remainder) = weights.IsEmpty ? TrainingMean.Compute(column, scratch) : weightedCenter;
                 if (!double.IsFinite(mean) || !double.IsFinite(scales[j]))
                 {
                     throw new OverflowException($"Column {j} has a nonfinite location or scale.");
@@ -152,15 +151,12 @@ public sealed class Standardizer
 
         return new FittedStandardizer(means, scales, remainders, multipliers);
 
-        static double Scale(ReadOnlySpan<double> column, ReadOnlySpan<double> weights)
+        static double Scale(ReadOnlySpan<double> column, ReadOnlySpan<double> weights,
+            out (double Mean, double Remainder) weightedCenter)
         {
-            if (weights.IsEmpty)
-            {
-                return Stats.PopulationStandardDeviation(column);
-            }
-
-            var (value, exponent) = WeightedMoments.StandardDeviation(column, weights);
-            return Math.ScaleB(value, exponent);
+            weightedCenter = default;
+            return weights.IsEmpty ? Stats.PopulationStandardDeviation(column)
+                : WeightedMoments.Scale(column, weights, out weightedCenter);
         }
     }
 }
