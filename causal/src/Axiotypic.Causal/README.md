@@ -277,8 +277,13 @@ let text = document.Write()
 ### What survives a round trip
 
 `document.Write()` keeps the roles and variable positions. `Dagitty.Write(document.Graph)` writes just the variables,
-latent marks and arrows. Both declare the variables in order of first appearance and write each arrow on its own
-line. DAGitty itself sorts names when it writes a graph. That can change the layout and how a search breaks ties.
+latent marks and arrows. Both .NET writers preserve variable declaration order and group arrows by source.
+
+Grouping arrows can change the order of a variable's parents. In `dag { A B C D B -> C A -> C B -> D A -> D }`,
+a search from `C` to `D` with `SimplePaths` finds `C <- B -> D` first. After a round trip in .NET, it finds
+`C <- A -> D` first because the writer lists the arrows from `A` before those from `B`.
+
+DAGitty itself sorts variable names when it writes a graph. That can change the layout and how a search breaks ties.
 
 - A chain can use either direction, as in `X <- U -> Y`. A group can contain other groups. An arrow between groups
   connects every member of one to every member of the other. Spaces, tabs, line breaks and semicolons separate tokens.

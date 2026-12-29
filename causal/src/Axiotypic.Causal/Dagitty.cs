@@ -8,8 +8,10 @@ namespace Axiotypic.Causal;
 
 /// <summary>A causal graph and the roles and coordinates read with it from DAGitty text.</summary>
 /// <remarks>
-/// The lists are read-only and use the order of first appearance. DAGitty sorts names when it writes a graph.
-/// Reading its output can therefore change declaration order, layout and the way a search breaks ties.
+/// The role lists are read-only and follow the order in which variables first appear. Both .NET writers preserve
+/// variable declaration order and group arrows by source. Reading the text back can change the order of a variable's
+/// parents and which path <see cref="Dag.SimplePaths"/> returns first.
+/// DAGitty itself sorts variable names when it writes a graph. This can change the layout and how a search breaks ties.
 /// </remarks>
 public sealed class Dagitty
 {
@@ -69,7 +71,7 @@ public sealed class Dagitty
     /// <exception cref="InvalidOperationException">The expanded text exceeds 1,000,000 UTF-16 code units.</exception>
     public string Write() => WriteGraph(Graph, _variables);
 
-    /// <summary>Writes a graph as DAGitty text in declaration order, with a separate line for each arrow.</summary>
+    /// <summary>Writes variables in declaration order and groups arrows by source, one arrow per line.</summary>
     /// <param name="graph">The graph to write, including latent marks but without roles or positions.</param>
     /// <param name="omitTimes">Whether to discard declared measurement times, which DAGitty cannot represent.</param>
     /// <exception cref="ArgumentNullException"><paramref name="graph"/> is null.</exception>
