@@ -5,12 +5,12 @@ using Axiotypic.DataFrames;
 
 namespace Axiotypic.MachineLearning.Modeling;
 
-/// <summary>The preparation learned for one source column.</summary>
+/// <summary>Holds the rules learned for one predictor by <see cref="FeaturePlan.Fit"/>.</summary>
 public abstract class FittedFeature
 {
     internal FittedFeature(ColumnRef source) => Source = source;
 
-    /// <summary>Gets the original column requirement.</summary>
+    /// <summary>Gets the name and element type to supply for this predictor in new frames.</summary>
     public ColumnRef Source { get; }
 
     // The schema consumes numeric values and zero-based level positions, one array per predictor.

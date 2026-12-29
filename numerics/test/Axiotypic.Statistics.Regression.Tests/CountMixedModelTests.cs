@@ -66,6 +66,9 @@ public sealed class CountMixedModelTests
             Check(engine, fit.Coefficients.AsReadOnlySpan(), effects.Covariance[0, 0], modes, fit.LogLikelihood, 10);
         }
 
+        // glmmTMB takes second derivatives. MixedModels.jl takes the variance as known.
+        Assert.Equal(MixedCovarianceMethod.Curvature, fit.CovarianceMethod);
+        reference.CheckMatrix("glmmTMB.covariance", fit.Covariance, 2e-7);
         return fit;
 
         void Check(string engine, ReadOnlySpan<double> coefficients, double variance, ReadOnlySpan<double> modes,
