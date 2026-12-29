@@ -40,6 +40,17 @@ public sealed class SimpleForecastTests
     }
 
     [Fact]
+    public void ASeasonalTotalCanCancelEvenWhenTheRepeatedValuesWouldOverflow()
+    {
+        var large = double.MaxValue;
+        var model = Forecasters.LastSeason(3).Fit([1, -large, large, 1, -large, large]);
+
+        // The large values cancel in each full season. A seventh period adds one more unit.
+        Assert.Equal(2, model.Forecast(6).Total.Point);
+        Assert.Equal(3, model.Forecast(7).Total.Point);
+    }
+
+    [Fact]
     public void LastSeasonMatchesAHandCalculation()
     {
         // With a season of 2, the changes are 11 - 10 = 1 and 15 - 12 = 3. The variance of a step is (1 + 9) / 2 = 5,

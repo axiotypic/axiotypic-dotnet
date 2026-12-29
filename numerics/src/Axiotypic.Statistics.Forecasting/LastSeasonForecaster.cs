@@ -126,19 +126,19 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
         {
             var season = last.Length;
             var periods = new ForecastValue[horizon];
-            var points = new double[horizon];
             for (var i = 0; i < horizon; i++)
             {
                 var part = i % season;
-                points[i] = last[part];
-                periods[i] = Create(points[i], gaps[part] + (i / season) + 1.0);
+                periods[i] = Create(last[part], gaps[part] + (i / season) + 1.0);
             }
 
+            var total = new ExactProductSum();
             var variance = 0.0;
             for (var part = 0; part < Math.Min(season, horizon); part++)
             {
                 // The number of periods in the forecast that belong to this part of the season.
                 double count = ((horizon - 1 - part) / season) + 1;
+                total.AddProduct(last[part], count);
 
                 // A step before the first forecast period moves every one of them. The first step after that moves all of
                 // them too, the next moves all but one, and so on. The squares 1 + 4 + ... + n² add up to
@@ -146,7 +146,7 @@ internal sealed class LastSeasonForecaster(string name, int season) : Forecaster
                 variance += (count * count * gaps[part]) + (count * (count + 1.0) * ((2.0 * count) + 1.0) / 6.0);
             }
 
-            return new Forecast(periods, Create(History.Sum(points), variance));
+            return new Forecast(periods, Create(total.GetSum(), variance));
         }
 
         /// <param name="point">The forecast.</param>
