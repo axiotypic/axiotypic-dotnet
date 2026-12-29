@@ -16,8 +16,8 @@ on the marker attribute and the interfaces present:
 - Equality operators `==` / `!=`.
 - `IComparable<TSelf>` members and `<`, `<=`, `>`, `>=` operators (Comparable kind and above). Operators follow
   `CompareTo` and `Equals`, so for a floating-point type NaN equals itself and sorts before every other value.
-- Arithmetic operators `+`, `-`, `++`, `--`, unary `+`, unary `-` (Addable kind and above; unary negation throws
-  `NotImplementedException` for unsigned underlying types).
+- Arithmetic operators `+`, `-`, `++`, `--`, unary `+`, unary `-` (Addable kind and above; for unsigned underlying
+  types, unary negation throws `OverflowException` unless the value is zero).
 - `*`, `/`, `%` operators (Divisible kind).
 - `ISpanFormattable` / `IFormattable` members: `ToString()`, `ToString(string?, IFormatProvider?)`, `TryFormat(...)`.
 - `IParsable<TSelf>` and `ISpanParsable<TSelf>` members: `Parse` / `TryParse` (string and `ReadOnlySpan<char>` overloads).
@@ -95,8 +95,9 @@ controls overflow through its own operators. If `IsValidValue` rejects the resul
 `ArgumentOutOfRangeException`.
 
 For `*`, `/` and `%`, a public operator taking and returning the underlying type takes precedence over an explicit
-generic-math implementation. Other arithmetic operators use generic math. Negating a value that wraps an unsigned type
-(`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`) throws `NotImplementedException`.
+generic-math implementation. Other arithmetic operators use generic math. For a value that wraps an unsigned type
+(`byte`, `ushort`, `uint`, `ulong`, `nuint`, `UInt128` or `char`), unary minus gives the same result as subtracting the
+value from zero. Zero gives zero, and any other value throws `OverflowException`.
 
 For addition alone, use `IAdditionOperators` from `System.Numerics`. For unary minus, require
 `INegatableValue<TSelf>` from `Axiotypic.Values`. Declare it alongside `IAddableValue` or `IDivisibleValue` on a wrapper
@@ -169,9 +170,10 @@ callers constrained to them can still use unary minus. Removing that constraint 
 and could leave explicit implementations of `IUnaryNegationOperators` without their interface. To migrate, opt in to
 `INegatableValue` on suitable types and use the separate constraints above.
 
-Unsigned negation still throws `NotImplementedException`. A change to `NotSupportedException` would describe the
-permanent limitation more precisely, but would break existing handlers and exception assertions. Reserve that change
-for a separate release decision. Keep unsigned values out of generic negation.
+Up to version 0.25.0, unary minus on a value that wraps an unsigned type always threw `NotImplementedException`, even
+for zero. Later versions return zero for zero and throw `OverflowException` for any other value. Rebuild the project that
+declares the wrapper to get this behavior, and update any handler or test that expects `NotImplementedException`. An
+unsigned wrapper still cannot declare `INegatableValue`, because only zero has a negation that it can represent.
 
 ### JSON converters
 
