@@ -95,6 +95,7 @@ public sealed class ContentOptionsTests
     [Theory]
     [InlineData("{0,6}|{1,-6}|{0,1}|{1,4:F1}", "   abc|1.26  |abc| 1.3")]
     [InlineData("{1:0.0}{0}", "1.3abc")]
+    [InlineData("{0 , -5 }|{1 , 5 :F1}", "abc  |  1.3")]
     [InlineData("{{0}}", "{0}")]
     [InlineData("", "")]
     public void ACompositeFormatGivesTheSameTextAsDotNet(string format, string expected)
@@ -113,6 +114,12 @@ public sealed class ContentOptionsTests
     [InlineData("{1}")]
     [InlineData("{-1}")]
     [InlineData("{0,a}")]
+    [InlineData("{0,+3}")]
+    [InlineData("{0,\t3}")]
+    [InlineData("{0:bad{format}")]
+    [InlineData("{0,-2147483648}")]
+    [InlineData("{0,10000000}")]
+    [InlineData("{0\0}")]
     public void AnInvalidCompositeFormatIsRefused(string format) =>
         Assert.Throws<FormatException>(() =>
             ContentOptions.Default.Format(System.Runtime.CompilerServices.FormattableStringFactory.Create(format, "a")));
