@@ -443,7 +443,7 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 | --- | --- | --- |
 | The command returned | What the command wrote | The command's own |
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
-| The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
+| The command line is wrong | Each error on its own line, then any names that System.CommandLine suggests | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
 | An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
