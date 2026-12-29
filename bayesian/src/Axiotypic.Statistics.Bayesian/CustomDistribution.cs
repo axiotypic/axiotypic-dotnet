@@ -33,7 +33,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// </example>
 /// <remarks>
 /// Use this distribution wherever a <see cref="RealDistribution"/> is accepted. The model applies the formula
-/// separately to each element. Each observed element is one unit for <see cref="Model.LogLikelihood"/>.
+/// separately to each element. Each observed element is one unit for <see cref="Model.LogLikelihood(Posterior, string, CancellationToken)"/>.
 /// <para>
 /// Fitting and scoring need only the density. A prior needs a draw function for prior sampling and for new
 /// parameters in an update. An observed or future outcome needs a draw function for simulation and a mean for

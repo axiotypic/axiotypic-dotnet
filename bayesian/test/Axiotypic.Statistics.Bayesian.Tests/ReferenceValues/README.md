@@ -14,6 +14,7 @@ The [NetMC files](netmc/README.md) and the [energy files](energy/README.md) have
 | `published_posteriors.py` | `published_posteriors.json` | Data, posterior means and mean squares from [posteriordb](https://github.com/stan-dev/posteriordb), with their Monte Carlo standard errors. The script checks each average against the 10,000 reference draws from Stan. |
 | `pareto_smoothing.py` | `pareto_smoothing.json` | [Pareto smoothing](#pareto-smoothing) with ArviZ Stats. The file holds the log likelihoods, tail shapes, held-out log densities and package versions. One case also records the weights, their effective sample size and a predictive percentile. |
 | `stacking.py` | `stacking.json` | [Rankings and stacking weights](#stacking-weights) with ArviZ Stats, and the same weights at 40 digits. [`ModelRankingTests`](../ModelRankingTests.cs) reads them. |
+| `group_average.py` | `group_average.json` | [Averages over a group effect](#averages-over-a-group-effect), by numerical integration at 25 digits. [`GroupAverageTests`](../GroupAverageTests.cs) reads them. |
 | `log_sum_exp.py` | `log_sum_exp.json` | [Sums of logarithms](#sums-of-logarithms) at 60 digits. [`LogSumExpTests`](../LogSumExpTests.cs) reads them. |
 | `nist_mcmc.py` | `nist_mcmc.json` | The observations of NIST's six MCMC datasets, with every certified result and the [digits to require](#digits-to-require) of each. [`NistMcmcTests`](../NistMcmcTests.cs) reads them. |
 | `batch_comparison.py` | `batch_comparison.json` | [Workflow batches](#workflow-batches): held-out scores and shares of simulated datasets for three models and two sets of labels. |
@@ -177,6 +178,7 @@ uv run --locked published_posteriors.py
 uv run --locked --group arviz pareto_smoothing.py
 uv run --locked --group arviz stacking.py
 uv run --locked --group arviz precision.py
+uv run --locked group_average.py
 uv run --locked log_sum_exp.py
 uv run --locked nist_mcmc.py
 uv run --locked batch_comparison.py
@@ -194,6 +196,22 @@ from loadings, factor correlations and residual variances. For each row it selec
 the determinant and quadratic form with mpmath at 60 digits. It checks the log density against SciPy and uses
 `mp.diff` to differentiate the total, including the LKJ prior on the logit scale. The absolute tolerance of 1e-12
 allows for rounding in the double precision matrix operations on these small examples.
+
+## Averages over a group effect
+
+Each case is one group with a few or many rows. The script multiplies the likelihoods of the rows at one value of the
+effect and integrates the product over the normal prior of the effect, which has mean 0.3 and standard deviation 1.2.
+All the numbers are invented.
+
+| List | Response | Groups |
+| --- | --- | --- |
+| `yesNo` | Yes or no answers to questions with known slopes and difficulties | Mixed answers, all yes, all no, and 1, 20 or 200 rows |
+| `counts` | Poisson counts with rate exp(effect) | No events, few events and many |
+| `studentT` | Measurements with Student t noise, 4 degrees of freedom and scale 0.25 | Rows close together, and rows so far apart that the product has a shoulder or two peaks |
+
+mpmath integrates between points around each peak. SciPy's adaptive integration must agree to one part in 10⁹. The
+integral stops 30 standard deviations from the mean of the prior, which leaves out less than exp(-440) of its area.
+`LogLikelihood` halves its steps until that changes the logarithm by at most 1e-6, so the tests allow that much.
 
 ## Negative binomial posterior
 

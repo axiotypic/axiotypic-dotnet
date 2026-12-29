@@ -1,1 +1,3 @@
 #nullable enable
+Axiotypic.Statistics.Bayesian.CompiledModel.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!
+Axiotypic.Statistics.Bayesian.Model.LogLikelihood(Axiotypic.Statistics.Bayesian.Posterior! source, string! name, string! averageOver, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Bayesian.PointwiseLogLikelihood!

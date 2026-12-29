@@ -100,7 +100,7 @@ page.WriteTable(Enumerable.Range(0, 5).Select(i => (Child: i + 1, Asked: child.C
 page.WriteHeading(1, "How well does the model predict a new child?");
 page.WriteTable<(string Method, PredictiveScore Score)>([
         ("Fitted ability", model.LogLikelihood(fit, "says").ByGroup(child).Loo()),
-        ("Average over ability", AverageOverAbility().Loo())],
+        ("Average over ability", model.LogLikelihood(fit, "says", averageOver: "ability").Loo())],
     new("Method", row => row.Method),
     new("Log score", row => row.Score.Elpd) { Format = "F1" },
     new("Std. error", row => row.Score.StandardError) { Format = "F1" },
@@ -139,21 +139,8 @@ void WriteEstimates(string name, double[] truth) =>
         new("Mean", row => row.Summary.Mean) { Format = "F2" },
         new("SD", row => row.Summary.StandardDeviation) { Format = "F2" });
 
-PointwiseLogLikelihood AverageOverAbility()
-{
-    double[][] slopes = [.. words.Select((_, j) => fit["discrimination"].Draws(j))];
-    double[][] difficulties = [.. words.Select((_, j) => fit["difficulty"].Draws(j))];
-    var draws = fit.Chains * fit.Draws;
-    var scores = new double[draws * Children];
-    Parallel.For(0, draws, d =>
-        LogProbabilities([.. slopes.Select(x => x[d])], [.. difficulties.Select(x => x[d])]).CopyTo(scores, d * Children));
-    return PointwiseLogLikelihood.FromValues(fit, "says", LikelihoodKind.Probability,
-        new ReadOnlyTensorSpan<double>(scores, [fit.Chains, fit.Draws, Children]), [.. says.Select(x => (double)x)],
-        trials: [.. says.Select(_ => 1)], groups: child);
-}
-
-// The log probability of all the answers of each child. Multiply the probabilities at each ability on a grid, then
-// average the products with the weights of the normal prior.
+// The log probability of all the answers of each child if the words have these values. Multiply the probabilities at each
+// ability on a grid, then average the products with the weights of the normal prior.
 double[] LogProbabilities(double[] slopes, double[] difficulties)
 {
     double[] grid = [.. Enumerable.Range(-20, 41).Select(i => i / 4.0)];

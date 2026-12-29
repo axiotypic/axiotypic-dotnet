@@ -10,18 +10,12 @@ Leaving out one visit predicts another visit for a participant whose other visit
 participant predicts a new participant. `ByGroup` sums the row terms at each draw, so it still uses the effect fitted
 to that participant. If the visits say a lot about the effect, the importance weights can be unreliable.
 
-Instead, integrate over the effect of a new participant at each population draw. Here each participant has two visits,
-a shared normal effect with standard deviation 0.6 and independent noise with standard deviation 1. For each new effect,
-multiply the two likelihoods, then average those products. Averaging each visit separately would give the visits
-independent effects. Work on the log scale and subtract the largest term before exponentiating.
+Instead, average over the effect that a new participant could have. Here each participant has two visits, a shared
+normal effect with standard deviation 0.6 and independent noise with standard deviation 1. Name the effect in
+`averageOver`:
 
 ```csharp
-using System.Numerics.Tensors;
 using Axiotypic.Statistics.Bayesian;
-using Axiotypic.DataFrames;
-using Axiotypic.Statistics;
-using Axiotypic.Statistics.Distributions;
-using Axiotypic.Numerics.RandomNumbers;
 
 double[] y = [-0.8, -0.4, 0.1, 0.5, -0.6, 0.2, 0.9, 0.3, -0.1, 0.3, 0.5, -0.3];
 int[] ids = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5];
@@ -32,40 +26,55 @@ var mu = visits.Parameter("mu", new Normal(0, 1));
 var z = visits.Parameter("z", new Normal(0, 1), new Dimension("group", groups));
 visits.Observe("y", new Normal(mu + tau * z[ids], 1), y);
 var fit = visits.Sample(new NutsOptions(3513));
-var means = fit["mu"].Draws();
-var terms = new double[means.Length * groups];
-var rng = new Philox(107);
-var joint = new double[512];
-for (var d = 0; d < means.Length; d++)
-{
-    for (var g = 0; g < groups; g++)
-    {
-        for (var j = 0; j < joint.Length; j++)
-        {
-            var center = means[d] + tau * NormalDistribution.Standard.Sample(rng);
-            var a = y[2 * g] - center;
-            var b = y[2 * g + 1] - center;
-            joint[j] = -Math.Log(2 * Math.PI) - (a * a + b * b) / 2;
-        }
-        var largest = joint.Max();
-        terms[d * groups + g] = largest + Math.Log(joint.Average(x => Math.Exp(x - largest)));
-    }
-}
-var integrated = PointwiseLogLikelihood.FromValues(fit, "y", LikelihoodKind.Density,
-    new ReadOnlyTensorSpan<double>(terms, [fit.Chains, fit.Draws, groups]), y, groups: ids);
-var loo = integrated.Loo();
-var waic = integrated.Waic();
+var averaged = visits.LogLikelihood(fit, "y", averageOver: "z");
+var loo = averaged.Loo();
+var waic = averaged.Waic();
 ```
 
-`FromValues` copies finite log likelihoods in **[chain, draw, unit]** order, including all constants. Supply the
-original responses in row order and, for binomial data, the original `trials`. Use `LikelihoodKind.Probability` for
-log probabilities. Omit `groups` for one term per row. Otherwise supply one key per row and one term per distinct key
-in first-appearance order. The same comparison checks apply even if every group has just one row.
+```fsharp
+open System
+open Axiotypic.Statistics.Bayesian
 
-Check the Pareto diagnostics again and repeat with more draws of the new effects to check integration error. If a
-unit still has a warning, fit without it. Supply the log of the mean held-out likelihood under that fit. For example,
-we can refit without participant 0 analytically. Each remaining pair has mean with variance `tau² + 1/2` about the
-population mean. Updating its standard normal prior gives the following predictive score for the omitted pair.
+let y = [| -0.8; -0.4; 0.1; 0.5; -0.6; 0.2; 0.9; 0.3; -0.1; 0.3; 0.5; -0.3 |]
+let ids = [| 0; 0; 1; 1; 2; 2; 3; 3; 4; 4; 5; 5 |]
+let visits = Model()
+let mu = visits.Parameter("mu", Normal(0., 1.))
+let z = visits.Parameter("z", Normal(0., 1.), Dimension("group", 6))
+let center = mu + 0.6 * z[ReadOnlySpan ids]
+visits.Observe("y", Normal(center, 1.), ReadOnlySpan y)
+let fit = visits.Sample(NutsOptions 3513UL)
+let averaged = visits.LogLikelihood(fit, "y", averageOver = "z")
+let loo = averaged.Loo()
+let waic = averaged.Waic()
+```
+
+At each draw of the other parameters, the call multiplies the likelihoods of both visits at one value of the effect. It
+then averages those products over the normal prior of the effect. Averaging each visit separately would give the visits
+independent effects.
+
+- **Which effects it accepts.** The effect has a normal prior and one value for each group, and each row uses one of
+  those values. Name the parameter, or a named calculation that multiplies it by a standard deviation. For
+  `GroupEffects("child", ...)` with only an intercept, the name is `child.intercept.effect`.
+- **What it refuses.** A new group must need nothing else. So the call throws an exception if the rows of a group share
+  a second effect, such as a slope, or if another response, prior or factor uses the same effect.
+- **Accuracy.** The call adds up points at equal steps around the peak of each group. It halves the steps until that
+  changes the logarithm by no more than 1e-6, and throws an exception if it cannot reach that. It looks for one peak, so
+  it can miss a second one that is far away.
+- **Time.** It runs on one thread. In a trial with 500 people, 20 yes or no answers each and 1,000 draws, it took 7.5
+  seconds. A likelihood with corners, such as Laplace noise, needs many more points and takes longer. The call checks
+  the cancellation token at each draw.
+
+For any other effect, calculate the averages yourself and pass them to `PointwiseLogLikelihood.FromValues`. It copies
+finite log likelihoods in **[chain, draw, unit]** order, including all constants. Supply the original responses in row
+order and, for binomial data, the original `trials`. Use `LikelihoodKind.Probability` for log probabilities. Omit
+`groups` for one term per row. Otherwise supply one key per row and one term per distinct key in first-appearance order.
+The same comparison checks apply even if every group has just one row.
+
+Check the Pareto diagnostics again. If you calculated the averages yourself, also check their error, for example with
+more points. If a unit still has a warning, fit without it. Supply the log of the mean held-out likelihood under that
+fit. For example, we can refit without participant 0 analytically. Each remaining pair has mean with variance
+`tau² + 1/2` about the population mean. Updating its standard normal prior gives the following predictive score for the
+omitted pair.
 
 ```csharp
 var variance = tau * tau + 0.5;
