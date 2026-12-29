@@ -34,7 +34,6 @@ var results = Array.ConvertAll(specs, item =>
 var fit = results[0].Full;
 var bootstrap = ParametricBootstrapTest.Compare(results[0].Reduced, fit, replicates: 32, seed: 173);
 var pairs = PairsBootstrap.ConfidenceIntervals(fit, replicates: 64, seed: 173, contrast: Contrast.ForTerm(fit.Schema.Term("g")));
-var sparse = pairs.Intervals[0];
 
 // Two groups with equal exposure and 12 independent observations each.
 var counts = Series.Create([2, 1, 3, 4, 2, 1, 5, 2, 3, 4, 2, 1, 4, 5, 3, 6, 4, 3, 2, 7, 5, 4, 3, 6], name: "events");
@@ -47,8 +46,6 @@ if (intervals.Failed != 0)
     throw new InvalidOperationException($"{intervals.Failed} failed pairs refits");
 }
 
-var interval = intervals.Intervals[0];
-
 using var page = new ConsoleContentWriter(Console.Out);
 page.Write(fit);
 page.WriteHeading(1, "Do the rates differ between the groups?");
@@ -60,9 +57,7 @@ page.WriteTable(results,
     new("Last fitted count", result => result.Full.FittedValues[7]),
     new("Last leverage", result => result.Full.Leverage[7]));
 page.WriteHeading(1, "Small runs in which a fit can fail");
-page.WriteLine($"The parametric bootstrap made {bootstrap.Replicates.Count} runs. {bootstrap.Failed} failed, and {bootstrap.Extreme} had a likelihood ratio of {bootstrap.Statistic:F3} or more.");
-page.WriteLine($"The p-value is {bootstrap.PValue:F4}.");
-page.WriteLine($"The pairs bootstrap made {pairs.Replicates.Count} runs. {pairs.Failed} failed.");
-page.WriteLine($"The log rate ratio is {sparse.Estimate:F3}, with a lower limit of {sparse.Lower:F3}.");
+page.Write(bootstrap);
+page.Write(pairs);
 page.WriteHeading(1, "Two groups with equal exposure");
-page.WriteLine($"The log rate ratio is {interval.Estimate:F3}. The 95% pairs interval is {interval.Lower:F3} to {interval.Upper:F3}.");
+page.Write(intervals);

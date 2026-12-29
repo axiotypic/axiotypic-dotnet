@@ -49,7 +49,7 @@ internal static class ReferencePopulation
         }
 
         var rates = newGroupRate is null ? fittedRates : Functions.Concat(fittedRates, newGroupRate);
-        return Functions.Sum(Expr.Constant(share) * Functions.Gather(rates, index));
+        return Functions.Sum(share * rates[index]);
     }
 
     // An example to check by hand. Two groups have rates (0.2, 0.8) in the first draw and (0.8, 0.2) in the second.
@@ -66,7 +66,7 @@ internal static class ReferencePopulation
         var second = (next.Fitted("x") - x[0]) / (x[1] - x[0]);
 
         // The log odds of 0.8 are log 4, and those of 0.2 are -log 4. Average the rates, not the log odds.
-        var logOdds = (1 - (2 * second)) * Expr.Constant([-Math.Log(4), Math.Log(4)]);
+        var logOdds = (1 - (2 * second)) * [-Math.Log(4), Math.Log(4)];
         next.Deterministic("average", RatePerTrial(Functions.Logistic(logOdds), population));
         return next.Update();
     }

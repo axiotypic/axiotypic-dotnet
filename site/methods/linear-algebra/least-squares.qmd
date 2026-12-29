@@ -122,7 +122,7 @@ in products and sums, so a small residual can survive even when the fitted value
 - **The correction needs a good start.** @rozloznik2014 [section 3] report a result of @bjorck1987 for a similar method,
   which also uses $R^\top R$ for the first solution. One correction is enough if $2^{-53} \kappa^2$ is below about 1,
   but not in general for a larger $\kappa$. We did not read Björck. We read the other paper as
-  [preprint 2013-023](https://www.cs.cas.cz/krylov/download/pubs/2011RoSmKo.pdf).
+  [preprint 2013-023](https://ncmm.karlin.mff.cuni.cz/db/attachments/single/82).
 - **`Solve` can reject a design.** It throws if there are fewer rows than columns, or if a column nearly depends on the
   others. A column of zeros also fails.
 - **The shortest solution depends on units.** If a column is in other units, a different solution is the shortest. It
@@ -132,7 +132,7 @@ in products and sums, so a small residual can survive even when the fitted value
 ## Validation
 
 The tests compare the results with the certified values of NIST, the US National Institute of Standards and Technology,
-and with SciPy 1.18.1 and NumPy 2.5.5.
+and with SciPy 1.18.1 and NumPy 2.6.0.
 
 | Problems | Reference | Largest difference allowed |
 | --- | --- | --- |

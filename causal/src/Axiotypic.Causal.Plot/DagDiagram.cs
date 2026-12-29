@@ -75,6 +75,7 @@ public sealed class DagDiagram
 
     /// <summary>Labels the endpoints, outlines the candidate set twice and highlights the first reported open trail,
     /// or the first directed path if there is no open trail.</summary>
+    /// <exception cref="ArgumentException">The report belongs to a different graph snapshot.</exception>
     public DagDiagram Highlight(AdjustmentCheck report)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -82,6 +83,9 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows the adjustment decision and just the path of the selected diagnostic, if it has one.</summary>
+    /// <exception cref="ArgumentException">
+    /// The report belongs to a different graph snapshot, or the diagnostic to a different report.
+    /// </exception>
     public DagDiagram Highlight(AdjustmentCheck report, AdjustmentDiagnostic diagnostic)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -96,6 +100,7 @@ public sealed class DagDiagram
 
     /// <summary>Shows a model decision. For an outcome model, marks the actual adjustment predictors and highlights
     /// the first reported open trail, falling back to the first directed path.</summary>
+    /// <exception cref="ArgumentException">The report belongs to a different graph snapshot.</exception>
     public DagDiagram Highlight(ModelCheck report)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -103,6 +108,9 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows the model decision and just the path of the selected diagnostic, if it has one.</summary>
+    /// <exception cref="ArgumentException">
+    /// The report belongs to a different graph snapshot, or the diagnostic to a different report.
+    /// </exception>
     public DagDiagram Highlight(ModelCheck report, ModelDiagnostic diagnostic)
     {
         ArgumentNullException.ThrowIfNull(report);
@@ -131,6 +139,7 @@ public sealed class DagDiagram
     }
 
     /// <summary>Hides the first arrow on each directed path from the question's treatment to its outcome.</summary>
+    /// <exception cref="ArgumentException">The question belongs to a different graph snapshot.</exception>
     public DagDiagram AdjustmentView(TotalEffectQuestion question)
     {
         ArgumentNullException.ThrowIfNull(question);
@@ -164,6 +173,7 @@ public sealed class DagDiagram
     }
 
     /// <summary>Shows a fixed treatment value and hides every arrow into the treatment, including latent causes.</summary>
+    /// <exception cref="ArgumentException">The treatment belongs to a different graph snapshot.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The value is not finite.</exception>
     public DagDiagram Intervene(DagVariable treatment, double value)
     {

@@ -154,7 +154,7 @@ public sealed class CosmosSessionTokenHandlerTests
     }
 
     [Fact]
-    public async Task ProgressSeenBeforeTheIdWasKnownLeavesTheContainerToTheSdk()
+    public async Task ProgressSeenBeforeTheIdWasKnownLeavesTheContainerToTheSdkUntilItCatchesUp()
     {
         var pipeline = new ScriptedPipeline();
         _ = await pipeline.ReadAsync(null, "0:-1#100");
@@ -164,6 +164,97 @@ public sealed class CosmosSessionTokenHandlerTests
 
         _ = await pipeline.ReadAsync("0:-1#1", "0:-1#2", carriedOwner: ResourceIds.First);
         Assert.Null(pipeline.SentToken);
+    }
+
+    // Cosmos does not name the container when an item is not found, so a cache that starts empty begins this way.
+    [Theory]
+    [InlineData("0:-1#100")]
+    [InlineData("0:-1#101")]
+    public async Task ACarriedTokenIsUsedAgainOnceTheContainerHasCaughtUp(string found)
+    {
+        var pipeline = new ScriptedPipeline();
+        _ = await pipeline.ReadAsync(null, "0:-1#100", status: HttpStatusCode.NotFound);
+
+        pipeline.OwnerId = ResourceIds.First;
+        _ = await pipeline.ReadAsync(null, found);
+
+        _ = await pipeline.ReadAsync("0:-1#150", "0:-1#150", carriedOwner: ResourceIds.First);
+        Assert.Equal("0:-1#150", pipeline.SentToken);
+        _ = await pipeline.ReadAsync("1:-1#5", "0:-1#150", carriedOwner: ResourceIds.First);
+        Assert.Equal("0:-1#150,1:-1#5", pipeline.SentToken);
+    }
+
+    [Fact]
+    public async Task ACarriedTokenWaitsUntilEveryRangeHasCaughtUp()
+    {
+        var pipeline = new ScriptedPipeline();
+        _ = await pipeline.ReadAsync(null, "0:-1#100", status: HttpStatusCode.NotFound);
+        _ = await pipeline.ReadAsync(null, "1:-1#200", status: HttpStatusCode.NotFound);
+
+        pipeline.OwnerId = ResourceIds.First;
+        _ = await pipeline.ReadAsync(null, "0:-1#100");
+        _ = await pipeline.ReadAsync("0:-1#1", "1:-1#199", carriedOwner: ResourceIds.First);
+        Assert.Null(pipeline.SentToken);
+        _ = await pipeline.ReadAsync("0:-1#1", "0:-1#100", carriedOwner: ResourceIds.First);
+        Assert.Null(pipeline.SentToken);
+
+        // By now the container is known, so a response without its ID counts for it.
+        pipeline.OwnerId = null;
+        _ = await pipeline.ReadAsync(null, "1:-1#200", status: HttpStatusCode.NotFound);
+
+        _ = await pipeline.ReadAsync("0:-1#1", "0:-1#100", carriedOwner: ResourceIds.First);
+        Assert.Equal("0:-1#100,1:-1#200", pipeline.SentToken);
+    }
+
+    [Theory]
+    [InlineData("0:1#100#1=100#2=80", "0:1#100#1=100#2=90")]
+    [InlineData("0:1#99#1=100#2=90", "0:2#5#1=100#2=90")]
+    public async Task ACarriedTokenWaitsForEachRegionAndFollowsANewVersion(string behind, string caughtUp)
+    {
+        var pipeline = new ScriptedPipeline();
+        _ = await pipeline.ReadAsync(null, "0:1#100#1=100#2=90", status: HttpStatusCode.NotFound);
+
+        pipeline.OwnerId = ResourceIds.First;
+        _ = await pipeline.ReadAsync(null, behind);
+        _ = await pipeline.ReadAsync(behind, behind, carriedOwner: ResourceIds.First);
+        Assert.Null(pipeline.SentToken);
+
+        _ = await pipeline.ReadAsync(null, caughtUp);
+        _ = await pipeline.ReadAsync(behind, caughtUp, carriedOwner: ResourceIds.First);
+        Assert.Equal(caughtUp, pipeline.SentToken);
+    }
+
+    [Theory]
+    [InlineData("0:-1#100", "0:-1#150")]
+    [InlineData("0:-1#101", null)]
+    public async Task ALateResponseWithoutAnIdMattersOnlyIfItIsAhead(string late, string? expectedSent)
+    {
+        var pipeline = new ScriptedPipeline();
+        var pending = CreatePending();
+        var missing = pipeline.ReadAsync(pending.Task);
+
+        pipeline.OwnerId = ResourceIds.First;
+        _ = await pipeline.ReadAsync(null, "0:-1#100");
+        pending.SetResult(new Answer(late, OwnerId: null, HttpStatusCode.NotFound));
+        _ = await missing.WaitAsync(s_limit, TestContext.Current.CancellationToken);
+
+        _ = await pipeline.ReadAsync("0:-1#150", "0:-1#100", carriedOwner: ResourceIds.First);
+        Assert.Equal(expectedSent, pipeline.SentToken);
+    }
+
+    [Fact]
+    public async Task ANewContainerDoesNotWaitForProgressSeenBeforeTheFirstId()
+    {
+        var pipeline = new ScriptedPipeline();
+        _ = await pipeline.ReadAsync(null, "0:-1#100", status: HttpStatusCode.NotFound);
+        pipeline.OwnerId = ResourceIds.Old;
+        _ = await pipeline.ReadAsync(null, "0:-1#50");
+
+        pipeline.OwnerId = ResourceIds.New;
+        _ = await pipeline.ReadAsync(null, "0:-1#1");
+
+        _ = await pipeline.ReadAsync("0:-1#2", "0:-1#2", carriedOwner: ResourceIds.New);
+        Assert.Equal("0:-1#2", pipeline.SentToken);
     }
 
     [Fact]
@@ -177,7 +268,8 @@ public sealed class CosmosSessionTokenHandlerTests
         _ = await pipeline.ReadAsync(null, "0:-1#1");
         pending.SetResult(new Answer("0:-1#100", OwnerId: null));
 
-        Assert.Null(await late.WaitAsync(s_limit, TestContext.Current.CancellationToken));
+        // The caller gets the known container's progress, without the token that may be another's.
+        Assert.Equal("0:-1#1", await late.WaitAsync(s_limit, TestContext.Current.CancellationToken));
         _ = await pipeline.ReadAsync("0:-1#1", "0:-1#2", carriedOwner: ResourceIds.First);
         Assert.Null(pipeline.SentToken);
     }
@@ -369,12 +461,12 @@ public sealed class CosmosSessionTokenHandlerTests
         var pipeline = new ScriptedPipeline();
         _ = await pipeline.ReadAsync(null, "0:-1#100");
         pipeline.OwnerId = ResourceIds.First;
-        _ = await pipeline.ReadAsync(null, "0:-1#100");
+        _ = await pipeline.ReadAsync(null, "0:-1#50");
 
-        var token = await pipeline.ReadAsync("1:-1#55", "0:-1#101", carriedOwner: ResourceIds.First);
+        var token = await pipeline.ReadAsync("1:-1#55", "0:-1#51", carriedOwner: ResourceIds.First);
 
         Assert.Null(pipeline.SentToken);
-        Assert.Equal("0:-1#101,1:-1#55", token);
+        Assert.Equal("0:-1#51,1:-1#55", token);
     }
 
     [Theory]

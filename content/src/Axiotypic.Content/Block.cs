@@ -13,7 +13,4 @@ public closed class Block // F# ignores closed, so the constructor stays private
     /// <summary>Writes the block with a <see cref="TextContentWriter"/>, in the invariant culture.</summary>
     /// <returns>The text. Each line ends with <c>\n</c>.</returns>
     public sealed override string ToString() => TextContentWriter.RenderBlocks([this]);
-
-    /// <summary>The block with its headings lowered.</summary>
-    internal virtual Block Nest(int level) => this;
 }

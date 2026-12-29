@@ -15,6 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="../../../collections/src/Axiotypic.Collections/Axiotypic.Collections.csproj" />
     <ProjectReference Include="../../../core/src/Axiotypic.Core/Axiotypic.Core.csproj" />
+    <!-- Causal comparisons use compensated sums for predictions and escape names in diagnostics. -->
+    <InternalsVisibleTo Include="Axiotypic.Causal.Modeling" />
     <!-- These libraries share the exact and vector kernels, or the reader and writer of saved files.
          Measurements.Numerics shares Selection. -->
     <InternalsVisibleTo Include="Axiotypic.DataFrames" />

@@ -72,6 +72,26 @@ public sealed class SdkPipelineTests
     }
 
     [Fact]
+    public async Task AMissingItemBeforeTheFirstIdDoesNotStopMerging()
+    {
+        using var gateway = new FakeGateway();
+        using var client = FakeGateway.CreateClient(FakeGateway.CreateOptions(gateway).AddSessionTokenMerging());
+        var container = client.GetContainer("shop", "orders");
+
+        using var missing = await container.ReadItemStreamAsync(
+            "missing", new PartitionKey("missing"), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Null(missing.Headers.GetSessionTokenOwner());
+        using var found = await ReadAsync(container, options: null);
+
+        var options = new ItemRequestOptions { SessionToken = "0:-1#150" };
+        options.SetSessionTokenOwner(FakeGateway.OwnerId);
+        using var next = await ReadAsync(container, options);
+
+        Assert.Equal("0:-1#150", gateway.SentToken);
+    }
+
+    [Fact]
     public async Task ReadingOrReplacingTheContainerLeavesItemProgressAlone()
     {
         using var gateway = new FakeGateway();

@@ -1,0 +1,208 @@
+# Regular log-linear fits
+
+`Axiotypic.Statistics.Categorical` is an unpublished project. Use a
+[table specification](../Axiotypic.Statistics.Modeling/README.md#compile-a-hierarchical-count-model) to fix the sampling
+plan, hierarchy, support and any log offset. The examples below use the synthetic injury profiles from the
+[reference tests](../../test/Axiotypic.Statistics.Categorical.Tests/LogLinearTests.cs). Severity varies fastest.
+
+## C#
+
+```csharp
+using Axiotypic.Statistics.Categorical;
+using Axiotypic.Statistics.Modeling.Tables;
+using Axiotypic.Statistics.Regression;
+
+var a = TableAxis.Create<int>("rollover", [0, 1]);
+var b = TableAxis.Create<int>("ejection", [0, 1]);
+var c = TableAxis.Create<string>("severity", ["other", "severe"]);
+var table = CountTable.Create([a, b, c], [46, 9, 34, 29, 32, 19, 28, 37]);
+var terms = GeneratorSet.Maximal(Generator.Of(a, c), Generator.Of(b, c));
+var spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b));
+var options = new LogLinearOptions
+{
+    Coding = CodingOptions.Sum,
+    Counts = new CountFitOptions { RankTolerance = 1e-13 }
+};
+
+var result = LogLinear.Fit(spec, options, CancellationToken.None);
+if (result is TableFitResult.Regular ok)
+{
+    var severe = ok.Fit.ConditionalProbabilities(c, "severe");
+    Console.WriteLine(string.Join(", ", severe));
+}
+else if (result is TableFitResult.Failure failure)
+{
+    Console.WriteLine(failure.Error);
+}
+```
+
+## F#
+
+```fsharp
+open System
+open System.Threading
+open Axiotypic.Statistics.Categorical
+open Axiotypic.Statistics.Modeling.Tables
+open Axiotypic.Statistics.Regression
+
+let a = TableAxis.Create("rollover", [| 0; 1 |])
+let b = TableAxis.Create("ejection", [| 0; 1 |])
+let c = TableAxis.Create("severity", [| "other"; "severe" |])
+let counts = [| 46L; 9L; 34L; 29L; 32L; 19L; 28L; 37L |]
+let table = CountTable.Create([| a; b; c |], counts)
+let terms = GeneratorSet.Maximal(Generator.Of(a, c), Generator.Of(b, c))
+let spec = LogLinearSpec.Create(table, terms, SamplingPlan.FixedBy(a, b))
+let options = LogLinearOptions(Counts = CountFitOptions(RankTolerance = Nullable 1e-13), Coding = CodingOptions.Sum)
+
+match LogLinear.Fit(spec, options, CancellationToken.None) with
+| :? TableFitResult.Regular as ok ->
+    let severe = ok.Fit.ConditionalProbabilities(c, "severe")
+    Console.WriteLine(String.Join(", ", severe))
+| :? TableFitResult.Failure as failure -> Console.WriteLine(failure.Error)
+| _ -> failwith "Unexpected table fit result"
+```
+
+The four probabilities in profile order are 1/5, 3/7, 1/3 and 3/5. Supply the original table axis to select the
+outcome. Omitting the key returns probabilities for all levels in full cell order. This normalization leaves the
+sampling experiment unchanged. A profile with no active cell gives undefined probabilities (`NaN`).
+
+## Reading a fit
+
+- `Basis.Design.RowToCell` and `CellToRow` translate between active observations and the declared table. A row of
+  −1 identifies an excluded cell. Consult `Spec.Table.Support` and `Spec.Sample.FixedTotals` to distinguish
+  impossible cells and empty profiles. Both have zero fitted counts and undefined residuals.
+- `Basis.BasisToCandidate` identifies each fitted column's recipe. The inverse map uses −1 for aliases.
+  Use `Basis.ColumnRank.IsEstimable` with contrasts on `Basis.ColumnRank.Schema`. Even a retained column's
+  coefficient can be unidentifiable on the full design. The rank tolerance defaults to 10⁻¹³.
+- For m active cells, rank r and q positive fixed totals, residual degrees of freedom are m − r and the parameter
+  count is r − q. Here those numbers are 1 and 3. `LogLikelihood` includes the constants for the sampling plan.
+  `Poisson` exposes the underlying regression in active order. Its likelihood and covariance are unconditional.
+  For a covariance that respects the fixed totals, use [SamplingInference](#covariance-under-the-sampling-plan).
+- `Record` holds the solver status, iteration count and controls. The largest scaled margin error divides each
+  absolute discrepancy by the larger of one and the corresponding observed total. The check uses all levels and
+  includes the grand total. Its limit is the larger of 10⁻⁹ and exp(tolerance) − 1.
+- A failure retains the table and requested controls. `Record` is available once the solver runs. `Rejection`
+  retains its original failure case. Separation gives no boundary estimate. Cancellation throws
+  `OperationCanceledException` with the caller's token. Invalid arguments throw before fitting.
+
+## Covariance under the sampling plan
+
+A Poisson fit lets every total vary. If the design fixed a total, that part of the variance is not real.
+`SamplingInference` removes it. Continue from the fit above. Cells 0 and 1 are the two outcomes of the first profile,
+whose total of 55 was fixed.
+
+```csharp
+var inference = SamplingInference.From(ok.Fit);
+var covariance = inference.ExpectedCovariance([0, 1]);
+Console.WriteLine($"{covariance[0, 0]:F3} {covariance[0, 1]:F3}"); // 5.777 -5.777
+```
+
+```fsharp
+let inference = SamplingInference.From(ok.Fit)
+let covariance = inference.ExpectedCovariance(ReadOnlySpan [| 0; 1 |])
+printfn $"%.3f{covariance[0, 0]} %.3f{covariance[0, 1]}" // 5.777 -5.777
+```
+
+The two fitted counts are 44 and 11. If one is too high by some amount, the other is too low by the same amount, because
+their sum cannot change. So their covariance is minus their variance, and the variance of the sum is zero. The Poisson
+variance of the first count is 40.977. Fixing the profile total subtracts 44²/55, which is 35.2.
+
+- Cells are positions in the full table, so ask only for those that you need. The result has one row and one column for
+  each. Pass `MeanScale.Log` for the logs of the fitted counts.
+- This is the covariance of the estimates. The observed counts vary at least as much. The two agree if the model has a
+  parameter for every cell.
+- The covariance is a large-sample approximation, and it needs a regular fit. `From` takes the `TableFit` that only a
+  regular result has.
+- The difference between two log means in one profile has the same variance with and without the fixed totals. So the
+  log odds of an outcome, and their difference between profiles, do not depend on this choice. A single fitted count or
+  log mean does.
+- A cell that is impossible, or whose profile is empty, has a fitted count of exactly zero. Its variance is zero, and
+  asking for its log mean throws `ArgumentException`.
+- `SamplingPlan.FixedBy(a, b)` fixes the joint totals of `a` and `b`. No plan fixes only the row totals and the column
+  totals, because those margins overlap. The counts then have another distribution, which this type does not supply.
+
+### Estimates with standard errors
+
+`Contrast` multiplies the log of each fitted count by a weight and adds the results. `Delta` takes any smooth function
+of the fitted counts, given its value and its derivatives. Continue from the inference above. The first estimate is the
+log odds ratio of a severe outcome for rollover. The second is the probability of a severe outcome in the first profile.
+
+```csharp
+var ratio = inference.Contrast([0, 1, 4, 5], [1, -1, -1, 1])[0];
+var (lower, upper) = ratio.GetConfidenceInterval();
+Console.WriteLine($"{ratio.Estimate:F3} {ratio.StandardError:F3} {lower:F3} {upper:F3}"); // 0.693 0.280 0.143 1.243
+
+double mild = ok.Fit.FittedCounts[0], serious = ok.Fit.FittedCounts[1], total = mild + serious;
+double[] derivatives = [-serious / (total * total), mild / (total * total)];
+var probability = inference.Delta([0, 1], [serious / total], derivatives)[0];
+Console.WriteLine($"{probability.Estimate:F3} {probability.StandardError:F3}"); // 0.200 0.044
+```
+
+```fsharp
+let ratio = inference.Contrast(ReadOnlySpan [| 0; 1; 4; 5 |], ReadOnlySpan [| 1.0; -1.0; -1.0; 1.0 |])[0]
+let struct (lower, upper) = ratio.GetConfidenceInterval()
+printfn $"%.3f{ratio.Estimate} %.3f{ratio.StandardError} %.3f{lower} %.3f{upper}" // 0.693 0.280 0.143 1.243
+
+let mild, serious = ok.Fit.FittedCounts[0], ok.Fit.FittedCounts[1]
+let total = mild + serious
+let derivatives = ReadOnlySpan [| -serious / (total * total); mild / (total * total) |]
+let probability = inference.Delta(ReadOnlySpan [| 0; 1 |], ReadOnlySpan [| serious / total |], derivatives)[0]
+printfn $"%.3f{probability.Estimate} %.3f{probability.StandardError}" // 0.200 0.044
+```
+
+- Give the weights or derivatives of several functions one after another. The result then has their joint covariance.
+- `Estimate` takes a [contrast](../Axiotypic.Statistics.Modeling/README.md) of coefficients on
+  `Basis.ColumnRank.Schema`. A coefficient depends on the coding. If the table cannot determine one, `Estimate` refuses
+  it. `Contrast` asks about cells instead, so its answer does not depend on the coding.
+- The logs in `Contrast` include any offset. The values from `Estimate` do not.
+- `Delta` treats a function as a straight line near the fitted means. The interval of a probability can extend below
+  zero or above one. For an interval that cannot, take the log odds with `Contrast` and convert its ends.
+- A standard error of exactly zero means that the plan or the model fixes the value. The test is then undefined (`NaN`).
+- Each test compares one estimate with zero. This type has no joint test and no adjustment for several tests.
+
+## Compare two models
+
+`TableComparison.Nested` tests a model against a larger one that contains it. Fit both models first. Continue from the fit
+above, and ask whether severity needs its interaction with ejection. The smaller model is the null hypothesis.
+
+```csharp
+if (LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) is TableFitResult.Regular smaller)
+{
+    var test = TableComparison.Nested(smaller.Fit, ok.Fit, NestedStatistic.LikelihoodRatio);
+    Console.WriteLine($"{test.Statistic:F3} {test.DegreesOfFreedom} {test.PValue:F6}"); // 15.466 1 0.000084
+}
+```
+
+```fsharp
+match LogLinear.Fit(spec.Reduce(Generator.Of(b, c)), options, CancellationToken.None) with
+| :? TableFitResult.Regular as smaller ->
+    let test = TableComparison.Nested(smaller.Fit, ok.Fit, NestedStatistic.LikelihoodRatio)
+    printfn $"%.3f{test.Statistic} %d{test.DegreesOfFreedom} %.6f{test.PValue}" // 15.466 1 0.000084
+| _ -> failwith "Expected a regular fit"
+```
+
+- `LikelihoodRatio` is the difference between the two deviances. `Pearson` compares the two sets of fitted counts. It is
+  not the difference between the two residual Pearson statistics. `Score` uses only the smaller model's fitted counts.
+- In large samples all three have the same chi-squared distribution if the smaller model is true. They can differ in small
+  tables. In a test with 60 observations in 18 cells, the likelihood ratio rejected a true model too often, 6.4% of the
+  time at the 5% level. `SmallestExpectedCount` shows how small the expected counts of the smaller model are.
+- Both fits need the same axis objects in the same order, and the same counts, support, sampling plan and offsets. Their
+  codings can differ. If the larger model does not contain the smaller one, the method throws `ArgumentException`.
+- The degrees of freedom are the difference between the ranks, so a repeated column does not count.
+- Choose the two models before you see the data. If the data suggested them, the p-value tends to be too small.
+
+## Workspace
+
+`MaxWorkspaceBytes` defaults to 256 MiB. [TableWorkspace](TableWorkspace.cs) estimates numeric buffer payloads
+before building either matrix. With c candidates and p = min(m, c), it allows 4mc + 8mp doubles for the builder,
+candidate and retained designs, rank work, count solver and thin factorizations. It adds 4cp + 12p² doubles for
+alias projections, factors, rotations and covariance, plus row, cell, column and axis buffers. This conservative
+estimate includes buffers from different phases. It excludes .NET object overhead and caller-owned inputs.
+
+At 65,536 rows and 128 retained columns the design, three solver matrices and rotation alone require 268,566,528
+bytes. That request exceeds the default before the other buffers are counted. Raising the limit does not remove
+array bounds or the solver's per-cell Int32 constraint. Fixed totals and observed table counts use Int64.
+
+For m active cells, rank r and q positive fixed totals, `SamplingInference.From` needs about 4mr + 2r² + rq doubles at
+once. That is below the estimate for the fit, so it has no limit of its own. It keeps (m + r)(r − q) + m of them.
+`TableComparison.Nested` needs about 3mr, with the rank of the larger model, and keeps none.

@@ -27,9 +27,17 @@ public sealed partial class Model
         return new GaussianProcess(index, unique, values);
     }
 
-    /// <summary>Integrates out a Gaussian process and adds one joint Gaussian log likelihood.</summary>
-    /// <remarks>Noise is an observation variance. Jitter is an explicit, fixed adjustment to the training
-    /// covariance only. The mean may be scalar or have one entry per observation.</remarks>
+    /// <summary>Adds the joint Gaussian log likelihood of the observations, averaging over possible curves.</summary>
+    /// <remarks>
+    /// This approach avoids sampling the curve values explicitly when the measurements have independent
+    /// Gaussian errors. The observations share a curve, so the likelihood scores them together.
+    /// The mean can be a scalar or a value per observation. Supply both the curve variance and the noise
+    /// variance in squared response units. Jitter adds a fixed amount to the training covariance diagonal only.
+    /// </remarks>
+    /// <exception cref="ArgumentException">
+    /// Inputs are invalid, observations or expressions do not match the inputs or model, the name is in use,
+    /// or repeated inputs have zero constant noise variance and zero jitter.
+    /// </exception>
     public void ObserveGaussianProcess(string name, ReadOnlySpan<double> inputs, ReadOnlySpan<double> observed,
         Expr lengthScale, Expr variance, Expr noiseVariance, Expr? mean = null,
         GaussianProcessKernel kernel = GaussianProcessKernel.SquaredExponential, double jitter = 0)

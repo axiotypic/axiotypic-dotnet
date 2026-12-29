@@ -26,6 +26,20 @@ public class SeededEqualityComparerTests
     private static readonly long[] s_equalHalves = [.. Enumerable.Range(1, Count).Select(EqualHalves)];
 
     [Fact]
+    public void SeriesValuesThatShareADefaultNumericHash_AreSpread()
+    {
+        AssertSpread(s_equalHalves.Select(SeriesValue.FromInt64));
+        AssertSpread(s_equalHalves.Select(static value => SeriesValue.FromFloat64(BitConverter.Int64BitsToDouble(value))));
+        AssertSpread(s_equalHalves.Select(static value => SeriesValue.FromDecimal(value)));
+        var wide = s_equalHalves.Select(static value => new UInt128((ulong)value, (ulong)value));
+        AssertSpread(wide.Select(SeriesValue.FromUInt128));
+        AssertSpread(wide.Select(static value => SeriesValue.FromInt128((Int128)value)));
+
+        static void AssertSpread(IEnumerable<SeriesValue> values) =>
+            Assert.InRange(values.Select(static value => value.GetHashCode()).Distinct().Count(), Count - 5, Count);
+    }
+
+    [Fact]
     [Trait("Tier", "Slow")]
     public void CategoriesFromJson_ThatShareADefaultHash_AreSpread()
     {

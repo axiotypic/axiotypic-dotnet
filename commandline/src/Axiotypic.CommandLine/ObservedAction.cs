@@ -98,7 +98,7 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
     private static async Task<int> HoldOptionAsync(RunConfiguration run, Task<int> option)
     {
         await WaitForCancellationAsync(option, run.Token).ConfigureAwait(false);
-        if (!await EndsInTimeAsync(option, run.CancellationTimeout).ConfigureAwait(false))
+        if (!await EndsInTimeAsync(option, run).ConfigureAwait(false))
         {
             run.IsOver.SetResult(false);
             throw new OperationCanceledException(run.Token);
@@ -114,7 +114,7 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
     {
         await WaitForCancellationAsync(command, run.Token).ConfigureAwait(false);
         run.HasSignal = run.Token.IsCancellationRequested && !run.CallerToken.IsCancellationRequested;
-        var endedInTime = await EndsInTimeAsync(command, run.CancellationTimeout).ConfigureAwait(false);
+        var endedInTime = await EndsInTimeAsync(command, run).ConfigureAwait(false);
         run.IsOver.SetResult(endedInTime);
         if (run.HasSignal)
         {
@@ -141,10 +141,52 @@ internal sealed class ObservedAction(AsynchronousCommandLineAction action) : Asy
         wait.Unregister(null);
     }
 
-    private static async Task<bool> EndsInTimeAsync(Task action, TimeSpan timeout)
+    private static async Task<bool> EndsInTimeAsync(Task action, RunConfiguration run)
     {
-        await action.WaitAsync(timeout, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        return action.IsCompleted;
+        if (action.IsCompleted)
+        {
+            return true;
+        }
+
+        // Decide which ends first even while writing the notice. Neither the delay nor the write extends the limit.
+        var timeout = run.CancellationTimeout;
+        var end = WaitForEndAsync(action, run);
+        run.StopProgress(finished: true);
+        var delay = TimeSpan.FromSeconds(1);
+        if (timeout == Timeout.InfiniteTimeSpan || timeout > delay)
+        {
+            await ((Task)end).WaitAsync(delay, run.Clock, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (!end.IsCompleted && !action.IsCompleted)
+            {
+                // A caller's writer can reject a write. The notice must never prevent the signal to IsOver.
+                await CommandLineRunner.WriteErrorAsync(run.Error, Canceling(timeout))
+                    .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+
+        return await end.ConfigureAwait(false);
+    }
+
+    private static async Task<bool> WaitForEndAsync(Task action, RunConfiguration run)
+    {
+        using var timer = new CancellationTokenSource();
+        var deadline = Task.Delay(run.CancellationTimeout, run.Clock, timer.Token);
+        var first = await Task.WhenAny(action, deadline).ConfigureAwait(false);
+        await timer.CancelAsync().ConfigureAwait(false);
+        return first == action;
+    }
+
+    private static string Canceling(TimeSpan timeout)
+    {
+        if (timeout == Timeout.InfiniteTimeSpan)
+        {
+            return "Canceling. Waiting for the command to stop.";
+        }
+
+        var duration = timeout.Ticks % TimeSpan.TicksPerMinute == 0
+            ? timeout == TimeSpan.FromMinutes(1) ? "1 minute" : FormattableString.Invariant($"{timeout.TotalMinutes} minutes")
+            : FormattableString.Invariant($"{timeout.TotalSeconds:0.#######} seconds");
+        return $"Canceling. Waiting up to {duration} for the command to stop.";
     }
 
     private static bool IsNew(CommandLineAction? action, [NotNullWhen(true)] out AsynchronousCommandLineAction? own)

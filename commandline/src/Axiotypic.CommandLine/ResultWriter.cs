@@ -139,6 +139,7 @@ public sealed class ResultWriter<T>
                 ? JsonText.Make(result, Json!, output)
                 : Show(result, format, output, terminal, figures, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            RunConfiguration.BeforeResult(output);
             await output.WriteAsync(text.AsMemory(), CancellationToken.None).ConfigureAwait(false);
         }
         catch

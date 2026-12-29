@@ -595,6 +595,15 @@ that is too narrow for every measure, `ConsoleContentWriter` leaves out measures
 By default the table shows up to 20 folds. It keeps the first and last folds and counts those it skips. Both summaries
 use all folds. Pass `ContentOptions` to the writer to change `MaxRows`, `MaxDigits` or the culture.
 
+Use the same calls with a result from `SelectBest`, `SelectThreshold` or `SelectBestRepeated` to see each plan's pooled
+scores and, for a threshold search, its exact cutoff and tie rule. A repeated search shows the mean across repetitions.
+The table marks the winner with `(best)` and keeps it even if only one row fits. Its score is optimistic because the
+search used it to choose the plan. To estimate how well the search works on new data, use nested validation.
+
+`CrossValidateRepeated` and `EvaluateSelectionRepeated` show each repetition's pooled scores and fold means. The latter
+also lists which plan won in each outer split. The final row averages all repetitions, even those left out by
+`MaxRows`. Repeated predictions for the same observation are dependent.
+
 ### Keep each fold's model
 
 Use `CrossValidateWithModels` with the same arguments to keep the models that made the predictions. For example, find
@@ -975,6 +984,89 @@ scores calls for new test data.
 `FitOptions.Seed` to `result.Outer.Seed` to repeat a run. Workers can run outer folds at the same time, so the plans,
 split function and metric must allow concurrent calls. An inner fit failure names the outer fold, plan and inner fold.
 A failed or canceled run returns no partial result.
+
+### Test whether a search beats chance
+
+A search over many plans can find one that scores well even if the features say nothing about the outcomes.
+`TestPermutedOutcomes` measures how often that happens. It moves the outcomes to other rows at random and repeats the
+whole search, many times. If the shuffled outcomes often score as well, the original score is weak evidence of a pattern.
+
+In this example, eight children have two visits each and one diagnosis. The search chooses the penalty of a logistic
+regression. The `child` array says which visits belong together.
+
+```csharp
+int[] child = [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7];
+double[] diagnosis = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0];
+var visits = Tensor.Create(new double[] { 7, 2, 5, 4, 8, 1, 6, 3, 6, 3, 4, 5, 9, 2, 7, 1 }, [16, 1]);
+double[] penalties = [0.1, 1, 10];
+var plans = penalties.Select(penalty => Classifiers.Logistic(penalty)).ToArray();
+var score = ValidationScore.BrierScore;
+
+var test = Validation.TestPermutedOutcomes(score, diagnosis, OutcomeExchange.BetweenGroups(child),
+    (outcomes, run, token) =>
+    {
+        // Use outcomes here, and never diagnosis. The split balances the classes, so build it here too.
+        var split = Splits.StratifiedGroupKFold(4, child, outcomes);
+        var choice = Validation.SelectBest(new ValidationScores(score), plans, visits, outcomes, split, run, token);
+        return choice.Scores[choice.BestIndex].PooledScore;
+    },
+    permutations: 999, options: new FitOptions { Seed = 42, MaxDegreeOfParallelism = 4 });
+
+double observed = test.ObservedScore; // 0.121
+int asFavorable = test.AsFavorable; // 46
+double p = test.PValue; // (46 + 1) / (999 + 1) = 0.047
+```
+
+```fsharp
+let child = [| 0; 1; 2; 3; 4; 5; 6; 7; 0; 1; 2; 3; 4; 5; 6; 7 |]
+let diagnosis = [| 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0.; 1.; 0. |]
+let visits = column [| 7.; 2.; 5.; 4.; 8.; 1.; 6.; 3.; 6.; 3.; 4.; 5.; 9.; 2.; 7.; 1. |]
+let plans: IBinaryClassifier<_> list = [ for penalty in [ 0.1; 1.; 10. ] -> Classifiers.Logistic penalty ]
+let score = ValidationScore.BrierScore
+
+let search (outcomes: double[]) (run: FitOptions) (token: CancellationToken) =
+    // Use outcomes here, and never diagnosis. The split balances the classes, so build it here too.
+    let split = Splits.StratifiedGroupKFold(4, child, outcomes)
+    let choice = Validation.SelectBest(ValidationScores score, plans, visits, outcomes, split, run, token)
+    choice.Scores[choice.BestIndex].PooledScore
+
+let test =
+    Validation.TestPermutedOutcomes(
+        score, diagnosis, OutcomeExchange.BetweenGroups child, search,
+        permutations = 999, options = FitOptions(Seed = 42UL, MaxDegreeOfParallelism = 4)
+    )
+```
+
+**Say which outcomes can exchange places.** The test needs every allowed order of the outcomes to be equally likely if
+the features do not matter. Only the design of the study can justify that.
+
+| Rule | Use it when |
+| --- | --- |
+| `OutcomeExchange.BetweenRows` | The rows are independent, such as one row per person. |
+| `OutcomeExchange.BetweenGroups(child)` | The groups are independent, and all rows of a group share one outcome. |
+| Either rule with `.Within(clinic)` | Outcomes are comparable only inside a block, such as a clinic or an age band. |
+
+If the number of visits can depend on the diagnosis, use `Within` with the number of visits as the block. The test
+refuses a group with two different outcomes, a group in two blocks, and data in which no outcome can move. No rule here
+suits a time series, or visits that each have an outcome of their own. If you say `BetweenRows`, the test cannot tell
+that some rows depend on each other.
+
+**Repeat every step that uses the outcomes.** Do it inside the function that you pass, including the choice of a plan or
+a [threshold][choose-threshold]. The test cannot see a split or a set of features that you built outside from the
+original outcomes, and its p-value would then be wrong. To test one fixed plan, call `CrossValidate` in the function.
+Pass on the `run` options. They hold the same seed each time, so a [search space][search-space] gives the same settings
+to every permutation.
+
+**The p-value is not an error rate.** It says how surprising the score would be if the features did not matter. With many
+rows, a model that predicts badly can have a tiny p-value. With few rows, a useful one can have a large p-value. To
+estimate the error on new children, [test the selection procedure](#test-the-selection-procedure).
+
+**Read the result.** `IsExact` says whether `permutations` was enough to try every order once. The p-value is then the
+share of orders that score at least as well, and the original order is one of them. Otherwise the test draws orders at
+random and adds one to both counts, so 999 draws cannot give less than 0.001. Ties count as at least as good.
+`PermutedScores` has all the scores. If a permutation fails, `Failures` gives its number and the error, and
+`SourceRows` gives its order of the outcomes. It stays in the count, so `PValue` is `NaN`. `LowerBound` and `UpperBound`
+show how much the failures could matter.
 
 ### Score the same predictions several ways
 
@@ -1688,6 +1780,8 @@ For predictions with a variance, use the exact Gaussian process regressor in
 [Axiotypic.MachineLearning.GaussianProcesses](https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/src/Axiotypic.MachineLearning.GaussianProcesses/README.md).
 It is a separate package and fits into the same pipelines.
 
+[choose-threshold]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#choose-and-test-a-decision-threshold
+[search-space]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/machine-learning-api.md#search-a-grid-or-sample-settings
 [sparse-matrices]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/Sparse-matrices.md
 [saved-files]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/docs/saved-files.md
 [saved-tests]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/learning/test/Axiotypic.MachineLearning.Tests/SavedPipelineTests.cs

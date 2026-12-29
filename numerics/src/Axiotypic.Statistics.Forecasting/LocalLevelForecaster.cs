@@ -177,20 +177,26 @@ internal sealed class LocalLevelForecaster : Forecaster
         return new Scaled(update.Covariance[0, 0], -2 * latentShift);
     }
 
-    private static GaussianUpdate Condition(double variance, double loading, double noiseVariance, double residual, int row)
+    private static GaussianConditioningResult Condition(double variance, double loading, double noiseVariance,
+        double residual, int row)
     {
+        if (!double.IsFinite(residual))
+        {
+            throw new ArithmeticException($"The residual at row {row} is too large for a double.");
+        }
+
         ReadOnlySpan<double> prior = [variance];
         ReadOnlySpan<double> design = [loading];
         ReadOnlySpan<double> noise = [noiseVariance];
-        var (status, update) = GaussianConditioning.Linear([0.0],
+        var update = GaussianConditioning.Linear([0.0],
             new ReadOnlyTensorSpan<double>(prior, [1, 1]), new ReadOnlyTensorSpan<double>(design, [1, 1]),
             [0], new ReadOnlyTensorSpan<double>(noise, [1, 1]), [residual]);
-        return status switch
+        return update.Status switch
         {
-            ConditioningStatus.Success => update!,
-            ConditioningStatus.SingularInnovation => throw new InvalidOperationException(
+            GaussianConditioningStatus.Success => update,
+            GaussianConditioningStatus.SingularInnovation => throw new InvalidOperationException(
                 $"The observation at row {row} has zero predictive variance."),
-            _ => throw new ArithmeticException($"Conditioning failed at row {row} ({status})."),
+            var status => throw new ArithmeticException($"Conditioning failed at row {row} ({status})."),
         };
     }
 }

@@ -6,8 +6,15 @@ using Axiotypic.Numerics.RandomNumbers;
 
 namespace Axiotypic.Statistics.Distributions;
 
-/// <summary>Counts of mutually exclusive outcomes in a fixed number of independent trials.</summary>
-/// <remarks>Categories retain the input order. Each probability vector and each draw uses one entry per category.</remarks>
+/// <summary>
+/// The distribution of category counts in a fixed number of independent trials with the same category
+/// probabilities. Each trial contributes to exactly one category.
+/// </summary>
+/// <remarks>
+/// For example, six counts record how often each face appeared in 20 rolls of a die. The counts must sum to 20.
+/// More rolls in one category leave fewer for the others, so different counts can be negatively correlated.
+/// Categories retain the input order. Each probability vector and each draw uses one entry per category.
+/// </remarks>
 public sealed class MultinomialDistribution
 {
     private readonly double[] _probabilities;
@@ -107,10 +114,12 @@ public sealed class MultinomialDistribution
         return Trials * p * (first == _last ? _otherProbability : 1 - p);
     }
 
-    /// <summary>Gets the binomial law of one category count.</summary>
+    /// <summary>Returns the binomial distribution of one category count.</summary>
     public BinomialDistribution Marginal(int category) => new(Trials, ProbabilityAt(category, nameof(category)));
 
-    /// <summary>Gets the binomial law of the sum over distinct category indices.</summary>
+    /// <summary>
+    /// Returns the binomial distribution of the total count in the selected categories. Indices must be distinct.
+    /// </summary>
     public BinomialDistribution Marginal(ReadOnlySpan<int> categories)
     {
         var weights = Select(categories);
@@ -123,7 +132,9 @@ public sealed class MultinomialDistribution
         return new BinomialDistribution(Trials, Math.Min(1, sum.GetSum()));
     }
 
-    /// <summary>Gets the law within distinct categories given their subtotal, in the supplied category order.</summary>
+    /// <summary>
+    /// Returns the distribution of counts in the selected categories given their subtotal, in the supplied order.
+    /// </summary>
     /// <remarks>The selected event must have positive probability. The subtotal must be possible.</remarks>
     public MultinomialDistribution Conditional(int subtotal, ReadOnlySpan<int> categories)
     {
@@ -136,7 +147,7 @@ public sealed class MultinomialDistribution
         return new MultinomialDistribution(subtotal, weights, nameof(categories), normalizeWeights: true);
     }
 
-    /// <summary>Gets the joint mass. An impossible count vector has mass zero.</summary>
+    /// <summary>Returns the probability of exactly this combination of counts. Impossible counts give zero.</summary>
     public double Probability(ReadOnlySpan<int> counts) => Math.Exp(LogProbability(counts));
 
     /// <summary>Gets the natural log mass, including the multinomial coefficient. Impossible counts give minus infinity.</summary>

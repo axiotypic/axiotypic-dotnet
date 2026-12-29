@@ -9,6 +9,7 @@
     <Compile Include="CustomDistributionTests.fs" />
     <Compile Include="ModelScopeTests.fs" />
     <Compile Include="NumericInputTests.fs" />
+    <Compile Include="ExpressionLookupTests.fs" />
     <Compile Include="CurveTests.fs" />
     <Compile Include="GlobeTests.fs" />
     <Compile Include="../../samples/QuickStart/ReferencePopulation.fs" Link="ReferencePopulation.fs" />

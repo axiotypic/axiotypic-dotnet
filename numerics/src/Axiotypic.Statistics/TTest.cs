@@ -16,6 +16,11 @@ namespace Axiotypic.Statistics;
 /// They can also be useful approximations for large samples.
 /// </summary>
 /// <remarks>
+/// <para>
+/// Choose <c>OneSample</c> for a comparison with a fixed target, <c>Paired</c> for two measurements of each
+/// subject, and <c>TwoSample</c> for independent groups. The t statistic measures the distance from the target in
+/// standard errors. Its sign tells you which side of the target the estimate falls on.
+/// </para>
 /// <para>The arithmetic is in <see cref="double"/>. Large integers and decimals are subtracted before they are converted,
 /// so that the differences between close values are kept.</para>
 /// <para>Two samples are subtracted from each other before they are converted, so their values can even be too large
@@ -31,6 +36,10 @@ public static class TTest
 #pragma warning disable RS0026 // Do not add multiple public overloads with optional parameters
 
     /// <summary>Tests whether the mean of a population is <paramref name="populationMean"/>.</summary>
+    /// <remarks>
+    /// The statistic divides the difference between the sample mean and the target by the estimated standard error,
+    /// the sample standard deviation divided by √n for n observations. The test has n − 1 degrees of freedom.
+    /// </remarks>
     /// <param name="sample">The sample, with at least two values.</param>
     /// <param name="populationMean">The mean to test.</param>
     /// <param name="alternative">The alternative hypothesis about the population's mean.</param>
@@ -99,8 +108,8 @@ public static class TTest
     }
 
     /// <summary>
-    /// Tests whether the mean of <paramref name="x"/> less <paramref name="y"/> is <paramref name="difference"/>,
-    /// where the values at each position are a pair, such as two measurements of the same person.
+    /// Tests whether the population mean of the paired differences <c>x[i] − y[i]</c> equals
+    /// <paramref name="difference"/>. Each position must refer to the same subject in both samples.
     /// </summary>
     /// <remarks>Differences are kept in a buffer rented from <see cref="ArrayPool{T}.Shared"/>.</remarks>
     /// <param name="x">The first value of each of at least two pairs.</param>
@@ -110,6 +119,19 @@ public static class TTest
     /// <exception cref="NumericsArgumentException">The samples differ in length, or have fewer than two
     /// pairs.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The alternative is not a named one.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] before = [10, 12, 9, 11];
+    /// double[] after = [11, 15, 9, 15];
+    /// var test = TTest.Paired&lt;double, double&gt;(after, before);
+    /// double change = test.Estimate; // 2, the mean of 1, 3, 0 and 4
+    /// var interval = test.GetConfidenceInterval(); // About (-0.91, 4.91)
+    /// </code>
+    /// Passing the later measurements first makes a gain positive. The two-sided 95% interval includes zero, so these
+    /// data are also compatible with no mean change.
+    /// </example>
     public static TTestResult Paired<TX, TY>(
         ReadOnlySpan<TX> x,
         ReadOnlySpan<TY> y,
@@ -170,8 +192,8 @@ public static class TTest
     }
 
     /// <summary>
-    /// Tests whether the mean of the population of <paramref name="x"/> less that of <paramref name="y"/> is
-    /// <paramref name="difference"/>, for two separate samples.
+    /// Tests whether the population mean for <paramref name="x"/> minus the population mean for <paramref name="y"/>
+    /// equals <paramref name="difference"/>. The samples must be independent.
     /// </summary>
     /// <remarks>
     /// <para>The default is Welch's test, which estimates the two variances separately. Set

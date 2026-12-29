@@ -36,6 +36,109 @@ For C15 with RSO and OA, cross each of the two outcome contrasts with the four R
 contrasts for A. Together with the 24 fixed profiles this gives 24 + 2 × (4 + 5) = 42 columns. Removing RSO
 leaves 40. Removing SO and RO leaves 36, including the entire fixed RSA margin.
 
+## Regular fits
+
+Run [LogLinearTests](LogLinearTests.cs), [TableBasisTests](TableBasisTests.cs),
+[TableFitReferenceTests](TableFitReferenceTests.cs) and [TableFitFailureTests](TableFitFailureTests.cs) offline.
+The numerical references below use constructed data. Compare counts, indices, rank and degrees of freedom exactly.
+For means, probabilities, likelihoods, residuals and test statistics use absolute 10⁻¹⁰ plus relative 10⁻⁸ times
+the reference magnitude. Require maximum scaled margin error at most 10⁻⁹ for each small regular fit. The F#
+consumer compares event probabilities to 10⁻⁹.
+
+| Case | Independent reference |
+| --- | --- |
+| C05 | Each row of the three by three table has total 20. Column totals 21, 18 and 21 give expected counts 7, 6 and 7 per row. Compute each signed residual, X² and G² directly, including the observed zero. |
+| C09 | The [synthetic injury reference](../Axiotypic.Statistics.Regression.Tests/ReferenceValues/README.md#c09-synthetic-injury-table) gives the eight integer means and four event probabilities. Compare both codings, three sampling experiments, reordered axes, all pair totals and grouped logit. Evaluate the likelihood constants separately using sums of log integers. |
+| C11 | Fit all main effects, all pairs and all triples on the constructed four-factor table below. Check the generating margins under both codings and residual degrees of freedom 11, 5 and 1. |
+| C14 | On the same table fix the eight WMD totals and attach T to each generator of the [eleven models](../../../docs/categorical-models-checks.md#worked-model-grids). Compare each deviance with the margin solution and every high-event probability with grouped logit. |
+| C29 | In the masked table above, change counts of five by alternating ±5 on a two by two by two subtable. Every pair total is unchanged. Each active mean is five, including the observed zeros. G² is 80 log(2) and X² is 40. Compare the full and reduced ranks and check an estimable sum of two aliased coefficients. |
+| C38 | Counts 2, 4 and 9 over exposures 1, 2 and 3 give a rate of 2.5. Multiplying exposure by five subtracts log(5) from the intercept. Also check the active offset order after removing a structural cell and a zero-total profile. |
+
+The C11 and C14 reference calculations used W, M, D and T in binary order, with T last. Profile totals are
+34, 26, 39, 41, 32, 37, 29 and 38. High counts are 6, 10, 18, 11, 19, 21, 14 and 28. Subtract to obtain low counts.
+The C11 fit reorders T first. To reproduce the stored reference deviances without the regression solver, start
+each cell at one. For each generating margin multiply its cells by the observed total divided by the current
+total. For C14 start each sweep with WMD. Cycle until the largest discrepancy before any update in a full sweep
+is below 10⁻¹². Compute twice the sum of observed counts times the log ratio of observed to fitted counts using
+binary64 arithmetic. The two all-triples descriptions give 9.03474260043636.
+
+Two tests use a fixed total of 3 × 10⁹, above the Int32 range. The first fits two equal cells and compares the central
+binomial mass. The second evaluates the likelihood when the fitted sum equals the total, and when it differs by
+9 × 10⁻⁶ or 10⁻³ of the total in either direction. The expected values are −(N log s − s − log N!) for a total N and a
+fitted sum s. Take log N! from the Stirling series to N⁻⁵, in 60-digit decimals.
+
+The failure checks deliberately compare keys during binding to cancel an active fit without a timer. Another
+check cancels between a successful count solve and reconstruction. A rejected solver result keeps its original
+case and record. An empty result is a contract error. A loose rank decision must still satisfy the margins.
+The workspace checks include the unreduced design and the solver buffers, then admit the exact estimated
+byte count and reject a budget one byte smaller.
+
+## Covariance under the sampling plan
+
+[SamplingInferenceTests](SamplingInferenceTests.cs) use the same tolerances: absolute 10⁻¹⁰ plus relative 10⁻⁸ times the
+reference magnitude. The covariance of any cell with a fixed total must be within 10⁻⁹ of zero. The expected values do
+not use the design matrix or a Poisson covariance from the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | One direction lies outside the model, with alternating signs s. The Poisson covariance of cells i and j is then δμᵢ − sᵢ sⱼ/Σ(1/μ), where δ is one if i = j and zero otherwise. Subtract μᵢ μⱼ/N for two cells in one fixed profile with total N. Check all 64 pairs for three plans, two codings and both scales. |
+| C10 | With only the first margin fixed, each fitted pair total has the variance of a binomial count, and so the second margin still varies. |
+| C15 | The log odds have the covariance from grouped logistic regression, with and without fixed profiles. |
+| C25 | A constructed table of independence within two strata has the totals of the [worked example](../../../docs/categorical-models-checks.md#c25): 80, 281, 1548 and 2385. The leverage is 0.2238230208 and the standard error is 1.778180926. |
+| C35 | The C29 table has one aliased column and every mean is five. Two directions lie outside the model. Their contrasts give a closed form that must hold under both codings. |
+| C38 | A saturated fit has the covariance and likelihood of the observed multinomial counts. A second table has an offset and equals its fitted means. Its values come from the information matrix of the multinomial likelihood in exact fractions. A constant factor in the exposure changes nothing. |
+
+For the last reference take the covariance S of one table of counts, which has blocks diag(μ) − μμᵀ/N. Let Z hold the
+columns of the design that remain independent after the fixed totals. The covariance of the fitted counts is
+S Z (Zᵀ S Z)⁻¹ Zᵀ S. The same calculation gives the closed forms for C09 and for the C29 table exactly.
+
+One test has counts of 1 and 2 × 10⁹ under one fixed total. Both variances are 2 × 10⁹/(2 × 10⁹ + 1). Subtracting μ²/N
+from the Poisson variance in binary64 misses the tolerance for the larger count, so this test protects the method.
+
+## Estimates under the sampling plan
+
+[TableEstimateTests](TableEstimateTests.cs) use the same tolerances and the same exact calculation. For a function with
+derivatives g by the fitted counts, the variance is gᵀ S Z (Zᵀ S Z)⁻¹ Zᵀ S g.
+
+| Case | Independent reference |
+| --- | --- |
+| C09 | The log odds ratios of severity are log 2 and log 3, with variances 27331/347392 and 0.0821818963 and covariance 0.0047324060 for every plan. The log odds ratio of the two fixed factors has variance 0.0760146927, or 0.0069674001 if the profile totals are fixed. |
+| C10 | The four conditional probabilities have variances 5183/2714000, 23277/7447216, 1873/586224 and 8079/2714000 for every plan. Derivatives by the counts and by their logs must agree. The share of all counts in one cell depends on the plan. |
+| C35 | An interaction coefficient equals its log odds ratio with treatment coding, and a quarter of it with sum coding. In a saturated table a log odds ratio has the sum of the four reciprocal counts as its variance. |
+| C38 | In the C29 table, the difference between any two design rows is estimable and equals a difference of log means. Two coefficients are not estimable alone, but their sum is. An offset changes a log mean and not a coefficient. |
+
+A value that the plan or the model fixes must have a standard error of exactly zero. The result treats a standard error
+below 10⁻¹⁰ of the terms that cancel in it as rounding. In tables of up to 960 cells with counts from 1 to 10⁸, rounding
+reached 6 × 10⁻¹³ of those terms. One test checks both sides of the limit under a total of 2 × 10⁹, where a real
+standard error is 2 × 10⁻⁵ of them.
+
+These tests check the algebra. To check the theory, draw 40,000 tables from 25 times the C09 means under each of four
+plans and fit each one. In one run with seeds from 1000, the 144 distinct entries of the four covariance matrices were
+all within 2.9 Monte Carlo standard errors of the reported ones. The counts were large, so that run does not show how
+well the covariance describes small tables. It is not part of the test suite.
+
+## Comparisons of nested models
+
+[TableComparisonTests](TableComparisonTests.cs) use the same tolerances. The smaller models have closed-form fitted
+counts. A separate program in exact fractions gives the Pearson and score statistics from them. It solves the score
+equations with the integer design and does not use the library.
+
+| Case | Independent reference |
+| --- | --- |
+| C04 | For 309 of 500 against 319 of 600, the likelihood ratio is 8.3223195507 and the other two statistics are 3689455/444624, for every plan. |
+| C08 | In a 2 × 3 × 2 table, the test of `[1][2][3]` against `[1][23]` equals the test of independence in the margin of factors 2 and 3. |
+| C10 | In the C09 table, `[AB][AC]` against `[AB][AC][BC]` gives a likelihood ratio of 15.4662995358, a Pearson statistic of 453818/29925 and a score statistic of 2057913904238/135713288025. The difference between the residual Pearson statistics is 14.9424128767. |
+| C14, C37 | The likelihood ratio and score tests equal those of the grouped logistic regression. |
+| C35 | In the C29 table, the dependent column does not add a degree of freedom. Against the saturated model, the statistics equal the deviance and Pearson statistic of the smaller model. |
+
+One test has counts near 5 × 10⁸ and a statistic of 4.5 × 10⁻⁹, from 60-digit arithmetic. A sum of count × log(ratio) over
+the cells keeps no correct digit in binary64, so this test protects the method.
+
+The chi-squared distribution is an approximation. To check it, draw 20,000 tables of 2 × 3 × 3 cells from a smaller
+model that is true. In one run with 2,000 observations in each table, the three tests had p-values below 0.05 in 5.1%
+to 5.2% of the tables. With 60 observations it was 6.4% for the likelihood ratio, 5.3% for Pearson and 5.1% for the
+score, after leaving out 419 tables without two regular fits. That run is not part of the test suite.
+
 ## Outstanding source comparisons
 
 Keep the [worked checks](https://github.com/axiotypic/axiotypic-dotnet/issues/1023) for Christensen's third edition
@@ -44,11 +147,17 @@ separate from these synthetic checks. Before comparing the original figures, fol
 two independent readings by key and have another reviewer check the measurements.
 
 - C01 needs the original joint and marginal frequencies from Table 1.1.
+- C05 needs the original exercise, knee and college tables and their level orders.
+- C04 needs a source review of Example 2.1.1 and its rounding. The test takes its counts from the worked check.
 - C08 needs the original stratum denominators and the classroom and exercise tables from chapter 3.
 - C09 needs the injury counts and profile totals of Example 3.2.4. The synthetic 234 observations do not qualify it.
+- C10 needs the injury counts of Example 3.2.4, and the conditioned totals and likelihood constants from them.
 - C11 needs the original muscle-tension and opinion tables, their level orders and generating margins.
+- C14 needs the original tension counts and a resolution of the reported discrepancy for the WM and D model.
 - C15 needs the original four-way cells and fixed totals in Tables 3.1, 4.7 and 4.9.
+- C25 needs all 72 cells of Example 6.7.1 and their leverages. The constructed table reproduces one cell.
 - C29 needs the health categories, impossible combinations and observed zeros of Table 8.1.
 - C35 needs the original contrast conventions, classroom and injury measurements and unordered ratings in Table 10.1.
+- C38 needs the chapter's original exposure, odds and estimability examples beyond the constructed checks.
 
-Production rank selection, fitted means and inference require the later fitting and inference work.
+Joint tests of coefficients, criteria for choosing a model and boundary estimates remain separate from the regular fit.

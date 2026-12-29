@@ -2,6 +2,7 @@
 Axiotypic.Causal.Modeling.BindingReport
 Axiotypic.Causal.Modeling.BindingReport.Diagnostics.get -> System.Collections.Generic.IReadOnlyList<Axiotypic.Causal.Modeling.ModelDiagnostic!>!
 Axiotypic.Causal.Modeling.BindingReport.Passed.get -> bool
+Axiotypic.Causal.Modeling.BindingReport.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Modeling.CoefficientReference
 Axiotypic.Causal.Modeling.CoefficientReference.Description.get -> string!
 Axiotypic.Causal.Modeling.CoefficientReference.Value.get -> object?
@@ -27,6 +28,7 @@ Axiotypic.Causal.Modeling.ModelCheck.Question.get -> Axiotypic.Causal.TotalEffec
 Axiotypic.Causal.Modeling.ModelCheck.Response.get -> Axiotypic.Causal.DagVariable!
 Axiotypic.Causal.Modeling.ModelCheck.Result.get -> Axiotypic.Causal.Modeling.ModelResult
 Axiotypic.Causal.Modeling.ModelCheck.Specification.get -> Axiotypic.Statistics.Modeling.RegressionSpec!
+Axiotypic.Causal.Modeling.ModelCheck.ToContent(Axiotypic.Content.ContentOptions! options) -> Axiotypic.Content.RichContent!
 Axiotypic.Causal.Modeling.ModelCheck.WithUnverifiedInput(string! sourceName) -> Axiotypic.Causal.Modeling.ModelCheck!
 Axiotypic.Causal.Modeling.ModelCode
 Axiotypic.Causal.Modeling.ModelCode.BlockedCausalPath = 9 -> Axiotypic.Causal.Modeling.ModelCode
@@ -115,6 +117,8 @@ Axiotypic.Causal.Modeling.SourceRole.Trials = 5 -> Axiotypic.Causal.Modeling.Sou
 Axiotypic.Causal.Modeling.SourceRole.VaryingPredictor = 3 -> Axiotypic.Causal.Modeling.SourceRole
 Axiotypic.Causal.Modeling.VariableMap
 Axiotypic.Causal.Modeling.VariableMap.Map(Axiotypic.Causal.DagVariable! variable, string! sourceName) -> Axiotypic.Causal.Modeling.VariableMap!
+override Axiotypic.Causal.Modeling.BindingReport.ToString() -> string!
+override Axiotypic.Causal.Modeling.ModelCheck.ToString() -> string!
 static Axiotypic.Causal.Modeling.OutcomeBinder.BindOutcome(this Axiotypic.Causal.TotalEffectQuestion! question, Axiotypic.Statistics.Modeling.RegressionFormula! formula, Axiotypic.DataFrames.IReadOnlyDataFrame! frame, Axiotypic.Causal.Modeling.VariableMap? map = null) -> Axiotypic.Causal.Modeling.OutcomeBinding!
 static Axiotypic.Causal.Modeling.RegressionChecks.AdjustFor(this Axiotypic.Causal.TotalEffectQuestion! question, params System.Collections.Generic.IEnumerable<Axiotypic.Causal.DagVariable!>! adjustment) -> Axiotypic.Causal.Modeling.DeclaredAdjustment!
 static Axiotypic.Causal.Modeling.RegressionChecks.CheckMechanism(this Axiotypic.Causal.Dag! graph, Axiotypic.Causal.DagVariable! response, Axiotypic.Statistics.Modeling.RegressionSpec! specification, Axiotypic.Causal.Modeling.VariableMap? map = null, Axiotypic.Causal.Modeling.MechanismMode mode = Axiotypic.Causal.Modeling.MechanismMode.Exact) -> Axiotypic.Causal.Modeling.ModelCheck!

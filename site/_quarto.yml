@@ -22,6 +22,7 @@ book:
         - methods/linear-algebra/symmetric-eigenvalues.qmd
     - part: Regression
       chapters:
+        - methods/regression/gaussian.qmd
         - methods/regression/logistic-poisson.qmd
         - methods/regression/separation.qmd
         - methods/regression/estimable-contrasts.qmd

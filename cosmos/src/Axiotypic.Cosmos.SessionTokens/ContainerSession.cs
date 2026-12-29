@@ -18,6 +18,11 @@ internal sealed class ContainerSession
     private string? _token;
     private string? _ownerId;
 
+    // Progress from responses that had no ID, and whose requests began before any ID was known. Cosmos sends no ID
+    // when an item is not found. The progress may belong to this container or to an earlier one with the same name.
+    // The SDK's session may hold it, so no token is sent until this container's own progress includes it.
+    private string? _unattributedToken;
+
     // Set when the SDK's session may hold progress that this one cannot represent. A token would replace the
     // SDK's session, so none is sent until the container has a new owner.
     private bool _sdkSessionOnly;
@@ -48,6 +53,7 @@ internal sealed class ContainerSession
 
             var token = !string.IsNullOrEmpty(carried.Token)
                 && !_sdkSessionOnly
+                && _unattributedToken is null
                 && IsCurrent(carried.OwnerId)
                 && CosmosSessionTokens.TryMerge(_token, carried.Token, out var merged)
                     ? merged
@@ -131,6 +137,7 @@ internal sealed class ContainerSession
             _ownerId = null;
             _ownerChanges++;
             _token = null;
+            _unattributedToken = null;
             _sdkSessionOnly = false;
 
             var isNew = !_isQueuedForRemoval && !_isRemoved;
@@ -174,7 +181,7 @@ internal sealed class ContainerSession
             {
                 // The request began before any owner was known. The SDK can tell which container answered, and
                 // this class cannot.
-                LeaveToSdk();
+                AddUnattributed(received.Token);
                 return false;
             }
         }
@@ -202,6 +209,7 @@ internal sealed class ContainerSession
         if (CosmosSessionTokens.TryMerge(_token, received.Token, out var merged))
         {
             _token = merged;
+            ForgetUnattributedIfIncluded();
         }
         else
         {
@@ -212,17 +220,47 @@ internal sealed class ContainerSession
         return true;
     }
 
+    private void AddUnattributed(string token)
+    {
+        if (_sdkSessionOnly)
+        {
+            return;
+        }
+
+        if (CosmosSessionTokens.TryMerge(_unattributedToken, token, out var merged))
+        {
+            _unattributedToken = merged;
+            ForgetUnattributedIfIncluded();
+        }
+        else
+        {
+            LeaveToSdk();
+        }
+    }
+
+    private void ForgetUnattributedIfIncluded()
+    {
+        // Both tokens are results of a merge, so they have the same form, and a merge that adds nothing gives an
+        // equal string.
+        if (_unattributedToken is not null
+            && CosmosSessionTokens.TryMerge(_token, _unattributedToken, out var merged)
+            && merged == _token)
+        {
+            _unattributedToken = null;
+        }
+    }
+
     private void ChangeOwner(string ownerId)
     {
         if (_ownerId is null)
         {
-            // Progress without an owner may belong to this one. The SDK's session may hold it, so do not replace
-            // that session with a token that lacks it.
-            _sdkSessionOnly |= _token is not null;
+            // Progress without an owner may belong to this one.
+            _unattributedToken = _token;
         }
         else
         {
             _retiredOwners.Add(_ownerId);
+            _unattributedToken = null;
             _sdkSessionOnly = false;
         }
 
@@ -235,6 +273,7 @@ internal sealed class ContainerSession
     {
         _sdkSessionOnly = true;
         _token = null;
+        _unattributedToken = null;
     }
 
     private bool IsCurrent(string? ownerId)

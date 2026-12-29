@@ -1,6 +1,14 @@
 # Check a regression against a causal graph
 
-`Axiotypic.Causal.Modeling` inspects a bound `RegressionSpec` before fitting. It is in development and has no package yet.
+`Axiotypic.Causal.Modeling` inspects a bound `RegressionSpec` before fitting.
+
+```shell
+dotnet add package Axiotypic.Causal.Modeling
+```
+
+**In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
+`AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
+[installation guide][browser] shows how.
 
 Suppose prior attainment affects who receives tutoring and who passes. Tutoring can help directly and through
 practice. Both tutoring and passing can affect whether a student replies to a survey.
@@ -39,6 +47,9 @@ var spec = Formula.Bernoulli("passed").On(Formula.Intercept + t * s).Bind(studen
 var effect = question.CheckOutcome(spec);
 var direct = graph.CheckMechanism(passed, spec);
 var review = graph.CheckMechanism(passed, spec, mode: MechanismMode.Review);
+Console.WriteLine(effect);
+Console.WriteLine(direct);
+Console.WriteLine(review);
 ```
 
 ## F\#
@@ -78,6 +89,9 @@ let spec = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s
 let effect = question.CheckOutcome(spec)
 let direct = graph.CheckMechanism(passed, spec)
 let review = graph.CheckMechanism(passed, spec, mode = MechanismMode.Review)
+printfn "%O" effect
+printfn "%O" direct
+printfn "%O" review
 ```
 
 ## Read the results
@@ -87,15 +101,16 @@ log odds ratio at prior attainment zero. The `TreatmentInteraction` advisory nam
 predictor. The `ConditionalOddsRatio` advisory gives the fitted references for the treatment and the other
 population predictors, even without an interaction. To compare probabilities, average predictions at each treatment level.
 
-For a centered predictor the reference is its fitted center. Treatment coding uses the reference level.
-Sum coding uses an average over levels, so no single level supplies the reference. If the checker cannot
-read a required reference for a custom input type, it reports `UnsupportedTerm` and leaves the check unverified.
+For a centered predictor the reference is its fitted center. Treatment coding uses the reference level. Sum coding uses
+an average over levels. For a binary treatment coded +1 and −1, the log odds ratio for +1 versus −1 is twice the
+coefficient at the other predictors' reference values. If the checker cannot read a required reference for a custom
+input type, it reports `UnsupportedTerm` and leaves the check unverified.
 
 `direct.Result` is `Fail` with `OmittedParent` for practice. The review reports the same omission and passes.
 Only a passing outcome check returns a graph adjustment `Formula`. It does not establish data support, fit a
 model or estimate an effect.
 
-[Run the tutoring sample](../../samples/Tutoring/README.md) to compare five sets of predictors in either language.
+[Run the tutoring sample][sample] to compare five sets of predictors in either language.
 
 ## Match sources
 
@@ -126,7 +141,11 @@ even when it is absent from the regression, in which case the check also reports
 
 Inspect `Diagnostics` for the source, row, term and graph evidence. An unknown predictor fails the check. An
 offset, varying effects or a trial count other than one leaves the check `Unverified`. A failure takes precedence
-over an unverified finding. Missing observations remain in the specification and have zero-based row numbers.
+over an unverified finding. Outcome checks report missing observations by zero-based row number. Mechanism checks
+compare inputs with parents regardless of missing values.
+
+Reports and intervention labels can contain names and category keys from the data. Check for sensitive values
+before sharing them and escape untrusted text before logging it.
 
 ## Compare two treatment levels
 
@@ -162,8 +181,9 @@ printfn "%s  %g" difference.Target difference.Value
 ```
 
 The graph decision stays in `binding.Report`. Inspect `binding.DataReport` for the comparison requirements.
-`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its `Binding` retains
-both reports. An invalid variable map or a formula that cannot bind the frame throws at binding.
+`RequirePlan()` throws `OutcomeBindingException` if either check fails or is unverified. Its message explains each
+failure and unverified finding, up to five for each code. Its `Binding` retains both reports. An invalid variable map or
+a formula that cannot bind the frame throws at binding.
 
 - Use one Bernoulli or Gaussian observation per independent row and exactly two observed treatment levels. Pass those
   values to `Compare` in the column's original type. Reversing them reverses the sign of the difference.
@@ -182,8 +202,61 @@ interactions. `Predict` takes coefficients from that schema and returns the cont
 the average paired difference in that order. Each row names both interventions and the target. Fixed coefficients
 supply no uncertainty interval.
 
-For a Bernoulli outcome the means are probabilities after applying the inverse link. For a
-[Gaussian outcome](../Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores) they stay in
-the original units. With the identity link, `MeanDifferenceContrast` averages the treated design rows minus
-the corresponding control rows. Its weights include any treatment interactions. For a Bernoulli response
-this property is null because the probability difference depends on the coefficients.
+For a Bernoulli outcome the means are probabilities after applying the inverse link. A small difference can survive
+even if both means round to one. For a [Gaussian outcome][scores] the means stay in the original units. With the
+identity link, `MeanDifferenceContrast` averages the treated design rows minus the corresponding control rows. Its
+weights include any treatment interactions. For a Bernoulli response this property is null because the probability
+difference depends on the coefficients.
+
+## Show a report
+
+`ModelCheck` and `BindingReport` describe themselves, so one call lists every finding. Use the text in a log or an error
+message. The writers in [`Axiotypic.Content`][content] also give Markdown and HTML.
+
+These examples use the graph, students and formula above. Here no student with high prior attainment has tutoring, so the
+data cannot support the comparison.
+
+```csharp
+students["tutoring"] = Series.Create([0, 1, 0, 0]);
+var sparse = question.AdjustFor(prior).BindOutcome(recipe, students);
+if (!sparse.TryGetPlan(out _))
+{
+    Console.WriteLine(sparse.Report);
+    Console.WriteLine(sparse.DataReport);
+}
+
+var markdown = Axiotypic.Content.MarkdownContentWriter.Render(direct);
+```
+
+```fsharp
+students["tutoring"] <- Series.Create([| 0; 1; 0; 0 |])
+let sparse = question.AdjustFor([| prior |]).BindOutcome(recipe, students)
+
+match sparse.TryGetPlan() with
+| true, _ -> ()
+| _ ->
+    System.Console.WriteLine sparse.Report
+    System.Console.WriteLine sparse.DataReport
+
+let markdown = Axiotypic.Content.MarkdownContentWriter.Render direct
+```
+
+`sparse.Report` passes with the two advisories above. `sparse.DataReport` gives this text:
+
+```text
+The data failed the checks.
+
+Warning: Failure (EmptyStratum). Both treatment levels must occur for this combination of baseline inputs. Affected variable prior. Source 'tutoring'. Row 2 (zero-based).
+```
+
+- **The first line** gives the verdict. A model check can pass, fail or be unverified. A data check can pass or fail.
+- **Each finding** has its severity, code, message and variables, and its path through the graph if it has one. An
+  advisory is a note. A failure or an unverified finding is a warning.
+- **A source** appears if none of the variables has its name. An `UnknownInput` has no variable, so its source is the
+  only name.
+- **The rest is on the finding.** The text leaves out `Term`, `Scale` and `References`.
+
+[browser]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app
+[content]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/content/src/Axiotypic.Content/README.md
+[sample]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/samples/Tutoring/README.md
+[scores]: https://github.com/axiotypic/axiotypic-dotnet/blob/main/causal/src/Axiotypic.Causal.Regression/README.md#estimate-a-difference-in-exam-scores

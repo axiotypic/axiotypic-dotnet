@@ -2,6 +2,7 @@
 // Indelvi licenses this file to you under the MIT license.
 
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Modeling;
 using Axiotypic.Statistics.Regression;
@@ -69,6 +70,18 @@ public sealed class GaussianTests
         Assert.Equal(0.7966721569958164, rows[2].Lower!.Value, Tolerance);
         Assert.Equal(9.86999450967081, rows[2].Upper!.Value, Tolerance);
 
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(new ContentOptions { MaxRows = 1 }).Blocks));
+        Assert.Equal(["Control mean", "50", "", "", ""], table.Rows[0].Select(Text));
+        Assert.Equal(["Treated mean", "55.3333", "", "", ""], table.Rows[1].Select(Text));
+        Assert.Equal(["Mean difference", "5.33333", "1.96733", "0.796672", "9.86999"], table.Rows[2].Select(Text));
+        Assert.Equal(
+            [
+                "Control sets tutoring = 0. Treatment sets tutoring = 1.",
+                "All 12 training rows, equally weighted. The difference is treated minus control.",
+                "Lower and Upper give the 95% confidence interval for the difference.",
+            ],
+            table.Notes.Select(Text));
+
         var reverse = plan.Compare(treated: 0, control: 1).FitGaussian();
         Assert.Equal(rows[1].Value, reverse.Summary[0].Value, Tolerance);
         Assert.Equal(rows[0].Value, reverse.Summary[1].Value, Tolerance);
@@ -124,6 +137,8 @@ public sealed class GaussianTests
         Assert.True(result.Comparison.Plan.Report.Passed);
         Assert.Empty(result.Summary);
         Assert.Null(result.StandardError);
+        Assert.Contains("the column 's'", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal(result.Fit.ToString(), result.ToString());
     }
 
     [Fact]
@@ -135,6 +150,11 @@ public sealed class GaussianTests
         Assert.Equal(-1, result.Summary[2].Value, Tolerance);
         Assert.All(result.Summary, row => Assert.Equal(EffectInterval.None, row.Interval));
         Assert.Null(result.StandardError);
+
+        var table = Assert.IsType<TableBlock>(Assert.Single(result.ToContent(ContentOptions.Default).Blocks));
+        Assert.Equal(["Measure", "Estimate"], table.Columns.Select(column => Text(column.Text)));
+        Assert.Equal(["Mean difference", "-1"], table.Rows[2].Select(Text));
+        Assert.Contains("No residual degrees of freedom", result.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -147,6 +167,8 @@ public sealed class GaussianTests
         Assert.Throws<ArgumentException>(() => binary.FitGaussian());
         Assert.Throws<ArgumentException>(() => gaussian.FitGlm());
     }
+
+    private static string Text(RichText text) => string.Concat(text.Runs.Select(run => run.Text));
 
     private static OutcomeComparison Compare(RegressionFormula recipe)
     {

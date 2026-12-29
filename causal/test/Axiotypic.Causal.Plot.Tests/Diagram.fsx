@@ -29,6 +29,8 @@ if graph.IsDSeparated(study, result, [||], &trail) then failwith "Expected an op
 
 let render (spec: DagDiagram) =
     let view = spec.Layout(SizeD(320., 180.), Figure.DefaultTextStyle 14.)
+    if view.ToString() <> Axiotypic.Content.TextContentWriter.Render(view) then
+        failwith "Different diagram descriptions."
     use stream = new MemoryStream()
     SvgWriter.Write(view.Picture, stream)
     printfn "%s" (Convert.ToBase64String(stream.ToArray()))

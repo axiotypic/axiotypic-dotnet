@@ -23,6 +23,15 @@ namespace Axiotypic.Statistics;
 /// are very close for their size can become one point. An instance is immutable and keeps no reference to the sample.
 /// </para>
 /// </remarks>
+/// <example>
+/// <code>
+/// using Axiotypic.Statistics;
+///
+/// double[] sample = [2, 3, 3, 9];
+/// var distribution = EmpiricalDistribution.Create&lt;double&gt;(sample);
+/// double share = distribution.CumulativeProbability(3); // 0.75, including both threes
+/// </code>
+/// </example>
 public sealed class EmpiricalDistribution
 {
     private readonly double[] _points;

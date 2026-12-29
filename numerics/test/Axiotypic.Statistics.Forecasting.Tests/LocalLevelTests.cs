@@ -280,7 +280,7 @@ public sealed class LocalLevelTests
     [Fact]
     public void DiffuseInitializationWaitsForTheFirstReadingAndCountsEveryLaterGap()
     {
-        // statsmodels 0.14.6, exact diffuse local level, no burn-in, measurement and level variances 1 and 0.5.
+        // statsmodels 0.15.0, exact diffuse local level, no burn-in, measurement and level variances 1 and 0.5.
         double[] history = [double.NaN, 10, double.NaN, double.NaN, 14, 9, double.NaN];
         double[] levels = [10, 10, 10, 90.0 / 7, 333.0 / 31, 333.0 / 31];
         double[] variances = [1, 1.5, 2, 5.0 / 7, 17.0 / 31, 65.0 / 62];
@@ -403,6 +403,13 @@ public sealed class LocalLevelTests
         var method = Forecasters.LocalLevel(0, 1, 0, 0);
         Assert.Equal(0, method.Fit([1.7e154]).Forecast(1).Total.Point);
         Assert.ThrowsAny<ArithmeticException>(() => method.Fit([1.7e154, 1.7e154]));
+    }
+
+    [Fact]
+    public void AReadingTooFarFromTheLevelIsRefused()
+    {
+        // The difference, 3.4e308, is above the largest double.
+        Assert.ThrowsAny<ArithmeticException>(() => Forecasters.LocalLevel(0, 1, -1.7e308, 1).Fit([1.7e308]));
     }
 
     [Fact]

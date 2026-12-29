@@ -106,7 +106,7 @@ Always check `Converged` or `Status` before using the result.
 
 | Problems | Reference | Largest difference allowed |
 | --- | --- | --- |
-| 13 fits: five curves, four Rosenbrock problems and four linear models | SciPy 1.18.1, `least_squares` with `method="lm"`. NumPy 2.5.5 also solves the linear models. | $10^{-8}$ in each parameter, relative to the larger of 1 and its size |
+| 13 fits: five curves, four Rosenbrock problems and four linear models | SciPy 1.18.1, `least_squares` with `method="lm"`. NumPy 2.6.0 also solves the linear models. | $10^{-8}$ in each parameter, relative to the larger of 1 and its size |
 | All 27 nonlinear regression datasets of the [NIST Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/nls/nls_main.shtml) | The certified values | $3 \times 10^{-6}$ relative in each parameter and $10^{-8}$ relative in the residual sum of squares |
 
 : Comparisons with other software and published values {tbl-colwidths="[35,35,30]"}
