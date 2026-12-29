@@ -42,7 +42,7 @@ They check the SVG page size, title and description and compare the file byte fo
 | `QqPlot` | `quantiles` | Tied scores against standard normal quantiles, with original row indices | [Text](test/Axiotypic.Plot.Tests/ExpectedText/quantiles.txt) |
 | `UtcAxis` | `utc` | Forecast ranges spaced by elapsed UTC time, with the original offsets in the table | [Text](test/Axiotypic.Plot.Tests/ExpectedText/utc.txt) |
 | `NonlinearAxes` | `nonlinear` | A logarithmic dose axis and a square-root count axis in the original units | [Text](test/Axiotypic.Plot.Tests/ExpectedText/nonlinear.txt) |
-| `RulesAndRectangles` | `intervals` | Intervals and two reference lines | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
+| `RulesAndRectangles` | `intervals` | Intervals and two solid reference lines in the color of the axes | [Text](test/Axiotypic.Plot.Tests/ExpectedText/intervals.txt) |
 | `EstimatesAndRanges` | `ranges` | Horizontal error bars and estimates on ordered categories | [Text](test/Axiotypic.Plot.Tests/ExpectedText/ranges.txt) |
 | `BandWithAMissingBound` | `band` | A line over two parts of a translucent band | [Text](test/Axiotypic.Plot.Tests/ExpectedText/band.txt) |
 | `IndependentPanels` | `grid` | Different units, a blank cell and repeated layer keys | [Text](test/Axiotypic.Plot.Tests/ExpectedText/grid.txt) |

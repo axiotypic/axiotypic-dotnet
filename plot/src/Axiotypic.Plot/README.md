@@ -234,7 +234,7 @@ same key type, keys, order and labels. Declare the levels in advance if the pane
 `WithSharedLegend` puts one legend below the grid. Titled layers match by explicit key, or by title when neither has
 an explicit key. The first occurrence sets the order, color and noncolor cues. A series can combine lines and points
 in one sample. The title, color override, opacity and line width must agree. Untitled layers keep separate styles and
-have no entry. Pass `false` to restore local legends.
+have no entry. An [untitled rule](#style-a-layer) takes no style. Pass `false` to restore local legends.
 
 `TryPrepare` names both panels when sharing fails. A scale or category mismatch gives `AxisTypeMismatch`.
 Conflicting directions, fixed ranges, series titles or styles give `InvalidData`.
@@ -994,11 +994,20 @@ Plot multiplies the color's alpha by the opacity and rounds to the nearest byte,
 fill, including point outlines and fill patterns, uses that alpha. Overlapping strokes can build up color. SVG and
 raster output use the same recorded picture.
 
+The six default markers are a disc, a square, a triangle, a diamond, an inverted triangle and a cross, in that order.
+They cover the same area, that of a disc with a radius of 3 units. Titled points and the outliers of a box plot also get
+an outline 1.5 units wide in the background color, which separates them from lines and other markers. The outline covers
+none of an opaque marker. In a translucent layer some color shows through the inner half of the outline.
+
+A rule without a title is a reference line and not a series. It is solid, in the color of the axes, and the layers after
+it keep the styles that they would have without it. `WithColor`, `WithOpacity` and `WithLineWidth` each change only that
+part of it. Give a rule a title to make it a series, with a color, dashes and an entry in the legend.
+
 In a panel's own legend, layers with the same nonblank title are one series. Layers with the same settings share an entry.
 Different settings get separate samples under the same title. Line dashes, point shapes and fill patterns still
 distinguish series without color. There are six such styles. If two titled series with the same kinds of marks need
-the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers count toward the six but are
-not checked.
+the same one, the layout succeeds and reports `IndistinctSeries` once. Untitled layers other than rules count toward
+the six but are not checked.
 
 Use `WithTheme(PlotTheme.Dark)` for a dark page. `WriteSvg` supplies the SVG title and description. Give the
 figure a description with `WithDescription` or let it use `PreparedFigure.Summary`. The summary includes category

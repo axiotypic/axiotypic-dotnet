@@ -63,14 +63,15 @@ public class PlotLayoutTests
         Assert.True(labels[1].Box.Y - labels[0].Box.Y > 8);
         CheckLabels(layout, _page);
 
-        // The fifth marker is a downward triangle. Its outlined tip lies just under six
-        // units below the center, and the page has eight units of padding.
+        // The fifth marker is a downward triangle. Its corners at (±3, -3) and (0, 4) grow to the area of a disc with a radius
+        // of three, and its outline is 1.5 units wide. The page has eight units of padding.
+        var reach = (4 * Math.Sqrt(9 * Math.PI / 21)) + 1.5;
         var point = Mark.Points(Column.Copy([0]), Column.Copy([1]));
         var points = Panel.Create(point, point, point, point, point.WithTitle("Point"));
         var markers = FigureLayout.Create(Figure.Single(points).Prepare(), _page, new FixedTextMeasurer(1, 1, 1), out _, Token);
         Assert.NotNull(markers);
         var box = Assert.Single(markers.Labels, label => label.Role == LabelRole.Legend).Box;
-        Assert.True(box.Y + (box.Height / 2) + 6 <= _page.Height - 8);
+        Assert.True(box.Y + (box.Height / 2) + reach <= _page.Height - 8 + Tolerance);
     }
 
     [Fact]

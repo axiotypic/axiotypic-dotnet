@@ -12,11 +12,12 @@ internal sealed class SeriesIndex(bool shared, ImmutableArray<PlotDiagnostic>.Bu
     private readonly Dictionary<(bool Explicit, string Key), (int Index, string Panel, Layer Layer)> _entries = [];
     private int _next;
 
-    public int Index(string panel, Layer layer)
+    /// <summary>Returns the number of the layer's series, or null for a rule without a title, which is not a series.</summary>
+    public int? Index(string panel, Layer layer)
     {
         if (string.IsNullOrWhiteSpace(layer.Title))
         {
-            return _next++;
+            return layer.Data.IsRule ? null : _next++;
         }
 
         // Generated keys identify positions within a panel. They say nothing about the identity of a series.

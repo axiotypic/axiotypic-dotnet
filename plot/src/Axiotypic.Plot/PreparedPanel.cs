@@ -110,7 +110,11 @@ internal sealed record PreparedLayer(
     /// </summary>
     public const int BoxSummaryLength = 5;
 
-    public int Series { get; init; }
+    /// <summary>
+    /// Gets the place of the series in the figure or panel, which chooses its color and its noncolor style. It is null for a rule
+    /// without a title, which is part of the frame and not a series.
+    /// </summary>
+    public int? Series { get; init; }
 
     public LayerStyle Style { get; init; } = LayerStyle.Default;
 

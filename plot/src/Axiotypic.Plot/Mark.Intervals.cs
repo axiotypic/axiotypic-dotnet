@@ -81,6 +81,7 @@ public static partial class Mark
     }
 
     /// <summary>Draws a vertical rule across the panel at a finite horizontal coordinate.</summary>
+    /// <remarks>Without a title it is a solid line in the color of the axes, and not a series. With one it is a series.</remarks>
     public static Layer RuleX<T>(T value)
         where T : notnull
     {
@@ -89,6 +90,7 @@ public static partial class Mark
     }
 
     /// <summary>Draws a horizontal rule across the panel at a finite vertical coordinate.</summary>
+    /// <remarks>Without a title it is a solid line in the color of the axes, and not a series. With one it is a series.</remarks>
     public static Layer RuleY<T>(T value)
         where T : notnull
     {
@@ -156,6 +158,8 @@ internal sealed record RuleData<T>(MarkKind Kind, Column<T> Coordinate) : MarkDa
     where T : notnull
 {
     public override bool SupportsLineWidth => true;
+
+    public override bool IsRule => true;
 
     public override PreparedLayer Prepare(Layer layer, PanelPreparation panel) => panel.Rule(layer, this);
 }

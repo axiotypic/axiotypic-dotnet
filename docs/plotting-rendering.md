@@ -268,7 +268,12 @@ functions at double precision. Map the two endpoints exactly in both directions.
 representable value of the requested type with ties to even. Report `PrecisionLoss` when page positions coincide
 under the same conditions as for a linear axis.
 
-**Layer styles.** Keep a series' dashes, point shape and fill pattern when the caller supplies a color.
+**Layer styles.** Give the six default markers the same visible area, with or without a title. Draw the outline in the
+background color outside the marker, so that it covers none of it. Leave room in a legend row for the tallest marker and
+its outline. Treat a rule without a title as part of the frame. Draw it solid in the axis color, give it no series number
+and let each explicit setting replace only its own default. A rule with a title is a series like any other.
+
+Keep a series' dashes, point shape and fill pattern when the caller supplies a color.
 Give each distinct set of layer settings in a titled series its own legend sample. Resolve the sample and marks
 with the same pen and fill. Multiply straight alpha by the opacity once, rounding ties up to a byte. Apply that
 alpha to each stroke and fill, including point outlines and patterns. Record the marks in layer order so SVG
