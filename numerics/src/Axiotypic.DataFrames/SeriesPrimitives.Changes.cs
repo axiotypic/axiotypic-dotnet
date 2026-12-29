@@ -213,12 +213,7 @@ public static partial class SeriesPrimitives
 
         var values = series.AsReadOnlySpan();
 
-        // Check the result type before allocating for it. A type without a missing value still suits an empty series.
-        Series.ThrowIfNotSupported<TResult>();
-        var missing = values.IsEmpty
-            ? default
-            : NumericsNumberHelper.GetMissing<TResult>("The first row of a lag or change");
-
+        var missing = MissingForChange<TResult>(values.Length);
         var result = Series.NewArray<TResult>(values.Length);
         result.AsSpan(0, Math.Min(rows, result.Length)).Fill(missing);
 
@@ -230,7 +225,14 @@ public static partial class SeriesPrimitives
         return new Series<TResult>(result, series.Name);
     }
 
-    private static TResult Subtract<T, TResult>(T value, T earlier)
+    internal static TResult MissingForChange<TResult>(int length) where TResult : struct, INumberBase<TResult>
+    {
+        // Check the result type before allocating for it. A type without a missing value still suits an empty series.
+        Series.ThrowIfNotSupported<TResult>();
+        return length == 0 ? default : NumericsNumberHelper.GetMissing<TResult>("The first row of a lag or change");
+    }
+
+    internal static TResult Subtract<T, TResult>(T value, T earlier)
         where T : struct, INumberBase<T>
         where TResult : struct, INumberBase<TResult>
     {

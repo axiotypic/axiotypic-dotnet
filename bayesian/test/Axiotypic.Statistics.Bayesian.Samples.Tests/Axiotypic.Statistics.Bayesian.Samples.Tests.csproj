@@ -6,6 +6,9 @@
     <Sample Include="../../samples/*/*.fsx" />
     <SampleLibrary Include="../../src/Axiotypic.Statistics.Bayesian.FSharp/Axiotypic.Statistics.Bayesian.FSharp.fsproj" />
     <SampleLibrary Include="../../src/Axiotypic.Statistics.Bayesian.Plot/Axiotypic.Statistics.Bayesian.Plot.csproj" />
+    <SampleLibrary Include="../../../numerics/src/Axiotypic.Statistics.Regression/Axiotypic.Statistics.Regression.csproj" />
+    <Content Include="../../samples/Replication/bundle/*" Link="programs/samples/Replication/bundle/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/ChangeYear/coal.json" Link="programs/samples/ChangeYear/coal.json"
              CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/Workflow/Batches.csv" Link="programs/samples/Workflow/Batches.csv"
