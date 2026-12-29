@@ -682,14 +682,11 @@ public class MoneyTests
     [Fact]
     public void ToString_WithNullFormat_ShouldUseFallbackFormat()
     {
-        // Arrange
         var money = new Money(1863.50m, CurrencyCode.UsDollar);
 
-        // Act
         var result = money.ToString(null, null);
         var expected = money.ToString("C", null);
 
-        // Assert
         Assert.Equal(expected, result);
     }
 
@@ -723,15 +720,12 @@ public class MoneyTests
         char format,
         string expected)
     {
-        // Arrange
         var currencyCode = CurrencyCode.Parse(code, CultureInfo.InvariantCulture);
         var money = new Money(amount, currencyCode);
         Span<char> buffer = stackalloc char[32];
 
-        // Act
         var result = money.TryFormat(buffer, out var charsWritten, [format], CultureInfo.InvariantCulture);
 
-        // Assert
         Assert.True(result);
         Assert.Equal(expected, buffer[..charsWritten]);
     }
@@ -739,35 +733,28 @@ public class MoneyTests
     [Fact]
     public void TryFormat_WithGeneralFormatStringWithNoPrecision_ShouldFormatRoundtrippable()
     {
-        // Arrange
         const decimal value = 123456789123456789.123456789m;
         var initialMoney = new Money(value, CurrencyCode.UsDollar);
         Span<char> buffer = stackalloc char[32];
 
-        // Act
         var result = initialMoney.TryFormat(buffer, out var charsWritten, "G", CultureInfo.InvariantCulture);
         Assert.True(result);
         var result2 = Money.TryParse(buffer[..charsWritten], CultureInfo.InvariantCulture, out var parsedMoney);
         Assert.True(result2);
 
-        // Assert
         Assert.Equal(initialMoney, parsedMoney);
     }
 
     [Fact]
     public void TryFormat_WithFormatStringLength3_ShouldFormat()
     {
-        // Arrange
         const string format = "N99";
         var money = new Money(123.45m, CurrencyCode.UsDollar);
         Span<char> buffer = stackalloc char[128];
 
-        // Act
         var result = money.TryFormat(buffer, out var charsWritten, format, CultureInfo.InvariantCulture);
 
-        // Assert
         Assert.True(result);
-        // "XXX 123.0{99}"
         Assert.Equal(3 + 1 + 3 + 1 + 99, charsWritten);
     }
 
@@ -786,14 +773,9 @@ public class MoneyTests
     [InlineData("E2")]
     public void ToString_WithInvalidFormat_ShouldThrowFormatException(string format)
     {
-        // Arrange
         var m1 = new Money(1863.5026m, CurrencyCode.AustralianDollar);
 
-        // Act
-        void Act() => _ = m1.ToString(format, CultureInfo.InvariantCulture);
-
-        // Assert
-        _ = Assert.Throws<FormatException>(Act);
+        _ = Assert.Throws<FormatException>(() => m1.ToString(format, CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -1203,6 +1185,29 @@ public class MoneyTests
         Assert.Equal(
             prefix + amount.ToString(amountFormat, CultureInfo.InvariantCulture),
             Money.BritishPound(amount).ToString(format, CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData("C5000")]
+    [InlineData("F5000")]
+    [InlineData("N5000")]
+    public void TryFormat_WhenTheFractionAloneCannotFit_SkipsFormattingTheAmount(string format)
+    {
+        var provider = new ChangingNumberFormatProvider();
+        Span<char> buffer = stackalloc char[16];
+
+        Assert.False(Money.BritishPound(5m).TryFormat(buffer, out var written, format, provider));
+        Assert.Equal(0, written);
+        Assert.Equal(0, provider.Requests);
+    }
+
+    [Fact]
+    public void TryFormat_WithGeneralFormat_CanUseFewerDigitsThanThePrecision()
+    {
+        Span<char> buffer = stackalloc char[5];
+
+        Assert.True(Money.BritishPound(5m).TryFormat(buffer, out var written, "G5000", CultureInfo.InvariantCulture));
+        Assert.Equal("GBP 5", buffer[..written]);
     }
 
     [Theory]

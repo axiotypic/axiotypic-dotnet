@@ -556,7 +556,7 @@ public readonly struct Money
     /// Returns the value in the <c>C</c> format and the current culture, such as <c>GBP £1,234.50</c>.
     /// </summary>
     /// <remarks>
-    /// This rounds the amount to the decimal digits of the currency. Use the <c>G</c> format to keep every digit.
+    /// This rounds to the currency's minor unit, or to two decimals if it has none. Use <c>G</c> to keep every digit.
     /// </remarks>
     public override string ToString()
     {
@@ -571,6 +571,7 @@ public readonly struct Money
     /// </param>
     /// <param name="formatProvider">The culture of the amount, or <see langword="null"/> for the current culture.</param>
     /// <exception cref="FormatException"><paramref name="format"/> is not supported.</exception>
+    /// <remarks>Use a trusted format. A large precision can require a very long string.</remarks>
     public string ToString(string? format, IFormatProvider? formatProvider = null)
     {
         Span<char> buffer = stackalloc char[MaxLengthAsString];
@@ -580,9 +581,9 @@ public readonly struct Money
             return new string(buffer[..charsWritten]);
         }
 
-        // Only a precision or a custom format gets here, and the text can have any length.
+        // A precision, a custom format or long separators can overflow the fixed buffer.
         Span<char> formatBuffer = stackalloc char[MaxStandardFormatLength];
-        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol).ToString();
+        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol, out _).ToString();
         var code = CurrencyCode == default ? "" : $"{CurrencyCode} ";
         return string.Concat(code, symbol, Amount.ToString(amountFormat, formatProvider));
     }
@@ -621,7 +622,7 @@ public readonly struct Money
 
         // This checks the format before the buffer, so false always means that a longer buffer will do.
         Span<char> formatBuffer = stackalloc char[MaxStandardFormatLength];
-        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol);
+        var amountFormat = GetAmountFormat(format, formatBuffer, out var symbol, out var minimumLength);
 
         if (IsDefault)
         {
@@ -649,7 +650,9 @@ public readonly struct Money
 
         length += symbol.Length;
 
-        if (!Amount.TryFormat(destination[length..], out var amountLength, amountFormat, provider))
+        // Decimal can build the full text in a temporary buffer even when the destination is small.
+        if (destination.Length - length < minimumLength
+            || !Amount.TryFormat(destination[length..], out var amountLength, amountFormat, provider))
         {
             return false;
         }
@@ -659,14 +662,16 @@ public readonly struct Money
     }
 
     /// <summary>
-    /// Gets the format to give <see cref="Amount"/>, and the symbol to write before it.
+    /// Gets the format for <see cref="Amount"/>, the symbol to write before it and a lower bound on its length.
     /// </summary>
     private ReadOnlySpan<char> GetAmountFormat(
         ReadOnlySpan<char> format,
         Span<char> buffer,
-        out ReadOnlySpan<char> symbol)
+        out ReadOnlySpan<char> symbol,
+        out int minimumLength)
     {
         symbol = default;
+        minimumLength = 0;
 
         // As in .NET, a NUL ends the format.
         if (format.IndexOf('\0') is >= 0 and var end)
@@ -703,7 +708,7 @@ public readonly struct Money
                 && (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out precision)
                     || precision > MaxPrecision)))
         {
-            throw new FormatException($"The format '{format}' is not supported.");
+            throw new FormatException("Unsupported Money format or precision.");
         }
 
         if (isCustom)
@@ -733,6 +738,8 @@ public readonly struct Money
             }
         }
 
+        // C, N and F need an integer digit and, if there is a fraction, at least one separator character.
+        minimumLength = precision == 0 ? 1 : precision + 2;
         buffer[0] = specifier;
         _ = precision.TryFormat(buffer[1..], out var precisionLength, default, CultureInfo.InvariantCulture);
         return buffer[..(precisionLength + 1)];
