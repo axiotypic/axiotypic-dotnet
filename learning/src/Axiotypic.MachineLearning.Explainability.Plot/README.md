@@ -20,9 +20,8 @@ that draws. Give every Axiotypic package in a program the same version. For a .N
 
 [Run the ShapPlots sample][sample] to write both SVG files from a checkout.
 
-Use `fit` and `reference` from the [binomial example][binomial].
-Keep the imports there and add the ones below. Explain both rows once. Give the reference population a name
-that tells readers which rows supplied the comparison.
+Use `fit` and `reference` from the [binomial example][binomial]. Keep the imports there and add the ones below. Explain
+both rows once. Give the reference population a name that tells readers which rows supplied the comparison.
 
 ```csharp
 using System.IO;

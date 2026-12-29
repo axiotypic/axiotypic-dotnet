@@ -88,20 +88,13 @@ let explain (beta: float array) query scale =
     let years = if query = 0 then 12. else 8.
     let level = if query = 0 then 1 else 2
 
-    let neither =
-        levels
-        |> Array.averageBy (fun other -> ages |> Array.averageBy (fun old -> predict old other))
+    let neither = levels |> Array.averageBy (fun other -> ages |> Array.averageBy (fun old -> predict old other))
 
     let ageOnly = levels |> Array.averageBy (predict years)
     let groupOnly = ages |> Array.averageBy (fun old -> predict old level)
     let both = predict years level
 
-    [|
-        neither
-        (ageOnly - neither + both - groupOnly) / 2.
-        (groupOnly - neither + both - ageOnly) / 2.
-        both
-    |]
+    [| neither; (ageOnly - neither + both - groupOnly) / 2.; (groupOnly - neither + both - ageOnly) / 2.; both |]
 
 // The arrays of a result hold every query of one draw before the next draw, and every draw of one chain before the next.
 let checkDraw (expected: float array) (result: PosteriorShapResult) draw query =
@@ -254,8 +247,7 @@ let sample chains warmup count =
     model.Sample(NutsOptions(42UL, Chains = chains, Warmup = warmup, Draws = count))
 
 // The named block must keep each joint draw and the weights of its source. These few draws describe no posterior.
-let source =
-    (sample 2 40 7).Reweight((fun draw -> log (float (1 + draw.Chain + draw.Draw))), smooth = false)
+let source = (sample 2 40 7).Reweight((fun draw -> log (float (1 + draw.Chain + draw.Draw))), smooth = false)
 
 let named = PosteriorShap.Exact(specification, source, "beta", reference, queries, PredictionScale.Probability)
 
@@ -297,8 +289,7 @@ let moment name expected (summary: PosteriorShapSummary) (values: float array) =
     exactly sorted[100] summary.Lower
     exactly sorted[3899] summary.Upper
 
-    let error =
-        Stats.StandardDeviation<float>(ReadOnlySpan values) / sqrt (ChainDiagnostics.EffectiveSampleSize chains)
+    let error = Stats.StandardDeviation<float>(ReadOnlySpan values) / sqrt (ChainDiagnostics.EffectiveSampleSize chains)
 
     let distance = abs (100. * summary.Mean - expected)
     require (ChainDiagnostics.RankNormalizedRHat chains <= 1.01) ("The chains disagree about " + name + ".")
