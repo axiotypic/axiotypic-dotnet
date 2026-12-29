@@ -441,11 +441,12 @@ A column has a `Format`, such as `N0`, and a value in a line of text can have on
 
 | What happened | Standard error | Exit code |
 | --- | --- | --- |
-| The command returned | Only what the command wrote | The command's own |
+| The command returned | What the command wrote | The command's own |
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
 | The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
+| An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |
 | The user canceled the command | `Canceled.`, or the message if you expect the exception | `CancellationExitCode` |
 | The command took too long to stop | `Canceled before the command had ended.` | `CancellationExitCode` |
 
@@ -472,6 +473,13 @@ ignores what a command writes to the console after that.
 Ctrl+C and a termination signal cancel the token that the command got. The command then has `CancellationTimeout` to stop.
 The default is 15 seconds, and `Timeout.InfiniteTimeSpan` sets no limit. The command can still return a code of its own,
 for example because its work was already done. Another Ctrl+C does not end it sooner.
+
+If the action takes more than a second to stop, the runner writes the notice in the table once. It gives the full
+limit from cancellation. With no limit it says `Canceling. Waiting for the command to stop.` The notice also applies
+when the caller cancels the token, including while an option's asynchronous action runs before the command.
+
+The runner uses `TextWriter.Synchronized` so that the notice and an action's writes to
+`parsed.InvocationConfiguration.Error` take turns, even with a `StringWriter`. Write each line in one call.
 
 Only an asynchronous action gets a token. A signal ends the tool at once while a synchronous action runs, and the shell
 then sees the signal's exit code. Give a command that can take a while an asynchronous action.
