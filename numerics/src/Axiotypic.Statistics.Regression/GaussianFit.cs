@@ -141,11 +141,11 @@ public sealed partial class GaussianFit : RegressionFit
         }
     }
 
-    /// <inheritdoc/>
     /// <remarks>
     /// A model with only an intercept predicts from its coefficient, which is rounded. If an offset cancels nearly all of the
     /// coefficient, the prediction can be mostly rounding error. <see cref="FittedValues"/> does not have this error.
     /// </remarks>
+    /// <inheritdoc/>
     public override double[] PredictMean(DesignMatrix rows, Offset? offset = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
