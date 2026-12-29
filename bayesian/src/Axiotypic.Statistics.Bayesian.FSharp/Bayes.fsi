@@ -575,6 +575,44 @@ module ModelProgram =
     /// applies to the intercept too. Use <c>coefficientsByColumn</c> to assign different priors.
     /// </remarks>
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
+
+    /// <summary>Declares regression coefficients whose prior follows from priors for probabilities.</summary>
+    /// <remarks>
+    /// There is one coefficient per column of the profiles, in schema order. The coefficients are correlated in the prior.
+    /// Use them with <c>Link.Logit</c>, because the prior is for the log odds of each profile.
+    /// </remarks>
+    /// <example>
+    /// Say what the chance of success is at doses of 10 and 30, and let that give the prior for the intercept and slope.
+    /// <code lang="fsharp">
+    /// open System
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Distributions
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let doses = [| 10.; 20.; 30. |]
+    /// let design = DesignMatrixBuilder().Intercept().Continuous&lt;float>("dose", doses, Center.Mean).Build()
+    /// let passed = Response.Binomial(ReadOnlySpan&lt;int> [| 2; 3; 5 |], 6)
+    /// let spec = RegressionSpec(design, passed, Link.Logit)
+    ///
+    /// let profiles = DataFrame()
+    /// profiles.Add(Series.Create([| 10.; 30. |], name = "dose"))
+    /// let anchors = design.Schema.Transform profiles
+    /// let chances = [| BetaDistribution(2., 5.); BetaDistribution(5., 2.) |]
+    /// let prior = InducedPrior.Logit(ProfileProbabilityPrior.Create(anchors, ReadOnlySpan chances))
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! beta = coefficientsFromProbabilities "beta" prior
+    ///         do! observe "y" spec beta
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">The prior is null.</exception>
+    val coefficientsFromProbabilities: name: string -> prior: InducedPrior -> Step<CoefficientExpr>
+
     /// <summary>Declares one coefficient per design column, with a separate prior for each assigned column.</summary>
     /// <remarks>
     /// Use column objects from the supplied schema. Each prior must have scalar inputs. The step copies the assignments

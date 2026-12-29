@@ -115,9 +115,11 @@ row. The order only gives each category its number. Another order gives the same
 Boosted trees and classifiers take the marks with their tree, as in `BoostedTrees(tree: tree)`.
 
 - **Finding the split.** The tree sorts the categories in a node by the mean of what it learns, such as the errors of the
-  trees before. It then tries each cut in that order. No other set of categories has a larger gain
-  ([Fisher, 1958](https://doi.org/10.1080/01621459.1958.10501479)), apart from the limits below. For a classifier the
-  mean is the slope of the log loss divided by its curvature.
+  trees before. It then tries each cut in that order, except between categories with equal means. Without limits on the
+  rows, no other set of categories has a larger gain
+  ([Fisher, 1958](https://doi.org/10.1080/01621459.1958.10501479)). With limits, another set can have one, and
+  categories with equal means can leave a node without a split. Means count as equal if rounding could explain the
+  difference. For a classifier the mean is the slope of the log loss divided by its curvature.
 - **New categories.** A model knows only the categories in its own training rows. In early stopping and
   cross-validation, that leaves out the rows held out. A new category gets the prediction for a missing value.
   `CountNewCategories` says how many rows have one, and in which columns. The early stopping report gives the same count
@@ -150,7 +152,7 @@ they are far from 0. The two libraries differ in other ways:
 | | LightGBM 4.7.0 | This package |
 | --- | --- | --- |
 | Order of the categories | By a mean with `cat_smooth` added to its denominator | By the mean |
-| Cuts that it tries | Up to 32 categories from either end, in steps of 100 rows or more | Every cut in the order |
+| Cuts that it tries | Up to 32 categories from either end, in steps of 100 rows or more | Every cut in the order, except between equal means |
 | Four bins or fewer | One category against the others, without `cat_l2` | The same as for more |
 | Missing, rare and new categories | Always on the right | On the side with the larger gain |
 
