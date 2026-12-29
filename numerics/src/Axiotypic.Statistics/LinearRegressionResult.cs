@@ -16,18 +16,31 @@ public readonly record struct LinearRegressionResult
     public required bool HasIntercept { get; init; }
 
     /// <summary>
-    /// Gets Pearson's r. With a fixed zero intercept this is the uncentered correlation, the cosine of the angle
-    /// between the two vectors. A zero denominator gives NaN.
+    /// Gets Pearson's correlation with an estimated intercept. For a fit through the origin, returns the uncentered
+    /// correlation (the cosine of the angle between the two vectors). A zero denominator gives NaN.
     /// </summary>
     public required double Correlation { get; init; }
 
     /// <summary>Gets the coefficient of determination, uncentered for a fit through the origin.</summary>
+    /// <remarks>
+    /// This is the square of <see cref="Correlation"/>. With an intercept and a varying response, it is the fraction
+    /// of the observed variation around the mean explained by the line. A fit through the origin instead measures
+    /// variation around zero.
+    /// </remarks>
     public double RSquared => Correlation * Correlation;
 
     /// <summary>Gets the estimated standard deviation of the errors.</summary>
+    /// <remarks>
+    /// This measures scatter around the fitted line in the units of the response. The calculation divides the sum of
+    /// squared residuals by the residual degrees of freedom and takes the square root.
+    /// </remarks>
     public required double ResidualStandardDeviation { get; init; }
 
     /// <summary>Gets the standard error of the estimated slope.</summary>
+    /// <remarks>
+    /// This estimates how much the fitted slope would vary across repeated samples at the same predictor values. It
+    /// has the same units as the slope.
+    /// </remarks>
     public required double SlopeStandardError { get; init; }
 
     /// <summary>Gets the standard error of the intercept, or NaN when it was fixed.</summary>

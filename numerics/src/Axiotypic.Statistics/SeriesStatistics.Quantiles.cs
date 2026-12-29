@@ -40,9 +40,9 @@ public static partial class SeriesStatistics
     }
 
     /// <summary>
-    /// Divides the data into <paramref name="n"/> continuous intervals with equal
-    /// probability and returns the <c>n - 1</c> cut points separating the intervals, in a new array.
-    /// To write the cut points into an existing buffer, call <c>Stats.Quantiles</c>.
+    /// Returns a new array of <c>n - 1</c> quantiles at probabilities <c>1/n</c>, <c>2/n</c>, …, <c>(n - 1)/n</c>. The
+    /// default of four intervals gives the three quartiles. Use <c>Stats.Quantiles</c> to write into an existing
+    /// buffer.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than two, or the method is not a
     /// named method.</exception>
@@ -57,9 +57,8 @@ public static partial class SeriesStatistics
     }
 
     /// <summary>
-    /// Divides the data into <paramref name="n"/> continuous intervals with equal
-    /// probability and returns the <c>n - 1</c> cut points separating the intervals, in a new array of
-    /// <typeparamref name="TResult"/>.
+    /// Returns a new array of <c>n - 1</c> quantiles of type <typeparamref name="TResult"/> at probabilities
+    /// <c>1/n</c>, <c>2/n</c>, …, <c>(n - 1)/n</c>. The default of four intervals gives the three quartiles.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="n"/> is less than two, or the method is not a
     /// named method.</exception>

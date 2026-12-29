@@ -8,12 +8,16 @@ using Axiotypic.Numerics.RandomNumbers;
 namespace Axiotypic.Statistics.Distributions;
 
 /// <summary>Independent multinomials with separate fixed totals and possibly different category counts.</summary>
-/// <remarks>Vectors concatenate the groups in their declared order. Category indices use that same flat order.</remarks>
+/// <remarks>
+/// For example, two groups of 20 and 30 people each choose one of three options. The first three counts sum to 20
+/// and the next three sum to 30. Each group can have its own probabilities.
+/// Vectors concatenate the groups in their declared order. Category indices use that same flat order.
+/// </remarks>
 public sealed class ProductMultinomialDistribution
 {
     private readonly int[] _starts;
 
-    /// <summary>Combines one or more independent groups, including groups with zero trials.</summary>
+    /// <summary>Copies the array of one or more independent groups, including groups with zero trials.</summary>
     public ProductMultinomialDistribution(params MultinomialDistribution[] groups)
     {
         ArgumentNullException.ThrowIfNull(groups);

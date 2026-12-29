@@ -11,6 +11,8 @@ namespace Axiotypic.Statistics;
 
 /// <summary>Estimates bias and standard error by leaving out one observation at a time.</summary>
 /// <remarks>
+/// With n observations, the jackknife produces n estimates. If one changes sharply when a particular observation
+/// is left out, that observation has a large influence on the statistic.
 /// Use a statistic that is defined for both sample sizes. It receives the original element type,
 /// including missing values, and should leave observations unchanged. Delete-one samples reuse a
 /// temporary buffer. Exceptions from the statistic propagate to the caller. No random draws are needed.
@@ -22,6 +24,15 @@ public static class Jackknife
     /// <c>i</c> omitted and all other elements in their original order.
     /// </summary>
     /// <exception cref="NumericsArgumentException">The sample has fewer than two observations.</exception>
+    /// <example>
+    /// <code>
+    /// using Axiotypic.Statistics;
+    ///
+    /// double[] sample = [2, 4, 9];
+    /// double[] means = Jackknife.Replicates&lt;double&gt;(sample, x =&gt; x.Mean());
+    /// // [6.5, 5.5, 3] after omitting 2, 4 and 9 in turn
+    /// </code>
+    /// </example>
     public static double[] Replicates<T>(ReadOnlySpan<T> sample, Func<ReadOnlySpan<T>, double> statistic)
     {
         ArgumentNullException.ThrowIfNull(statistic);

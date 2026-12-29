@@ -5,7 +5,8 @@ using Axiotypic.Numerics;
 
 namespace Axiotypic.Statistics.GaussianProcesses;
 
-// A sum in which at least one term is not affine.
+// A sum with at least one squared exponential term. Combine all constant and linear terms
+// into a single affine kernel so that each pair of rows needs only one dot product.
 internal sealed class SumKernel : Kernel
 {
     private readonly Kernel _left;
