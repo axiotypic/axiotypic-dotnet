@@ -10,6 +10,8 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Regression;
 
+internal enum PermutationStep { Swapped, Evaluating }
+
 /// <summary>Upper-tail permutation test of the terms omitted from a nested model.</summary>
 /// <remarks>
 /// Uses the partial F for Gaussian responses and Rao's score for counts. Blocking restricts
@@ -72,6 +74,7 @@ public sealed class RegressionPermutationTest
     /// <remarks>
     /// Supply one block label per row or omit blocks for a single exchangeable sample.
     /// Freedman-Lane is generally approximate with nuisance predictors, even after complete enumeration.
+    /// Each permutation checks for cancellation every 256 swaps across blocks and before computing its statistic.
     /// A Gaussian solve or count score calculation in progress can finish before the worker observes cancellation.
     /// The method waits for all workers to stop before it throws.
     /// </remarks>
@@ -85,7 +88,7 @@ public sealed class RegressionPermutationTest
 
     internal static RegressionPermutationTest CompareCore(RegressionFit reduced, RegressionSpec full, int permutations,
         ulong seed, ReadOnlySpan<int> blocks, PermutationScheme scheme, int maxDegreeOfParallelism,
-        CancellationToken cancellationToken, Action? solveStarted = null)
+        CancellationToken cancellationToken, Action? solveStarted = null, Action<int, PermutationStep>? observe = null)
     {
         ArgumentNullException.ThrowIfNull(reduced);
         ArgumentNullException.ThrowIfNull(full);
@@ -180,22 +183,26 @@ public sealed class RegressionPermutationTest
             var rng = total.HasValue ? null : PhiloxStreams.Create(seed, RandomStreamOperation.RegressionPermutation, job: index);
             var rank = index;
             identity.CopyTo(order, 0);
+            // The index within a small block never reaches the next cancellation check.
+            var swaps = 0;
             foreach (var group in groups)
             {
                 for (var j = 1; j < group.Length; j++)
                 {
-                    cancellation.CheckRow(j);
+                    cancellation.CheckRow(++swaps);
                     var digit = rng?.NextInt32(j + 1) ?? rank % (j + 1);
                     rank /= j + 1;
                     var a = group[j];
                     var b = group[j - digit];
                     (order[a], order[b]) = (order[b], order[a]);
+                    observe?.Invoke(index, PermutationStep.Swapped);
                 }
             }
 
             try
             {
                 cancellation.Check();
+                observe?.Invoke(index, PermutationStep.Evaluating);
                 var value = evaluate(order);
                 statistics[index] = reduced is CountFit && !double.IsFinite(value) ? double.NaN : value;
             }

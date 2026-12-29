@@ -790,6 +790,10 @@ Statistics within 1e-10 × max(1, observed) of the observed one count as ties, a
 stay in `Statistics` as NaN and make `PValue` NaN. Inspect `Failed`, `LowerBound` and `UpperBound`. The bounds are the
 p-values if none or all of the failed comparisons were extreme.
 
+Pass `cancellationToken` to `Compare` to stop a running test. Each worker checks before every 256th swap in a
+permutation, counting across blocks, and before computing the statistic. A solve or score calculation already in
+progress can finish. The call waits for all workers and throws with your token without returning a partial result.
+
 ### Ties between statistics
 
 Two orders of the data can have the same statistic on paper, and slightly different ones after rounding. A `double`

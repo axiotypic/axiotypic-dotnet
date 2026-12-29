@@ -240,19 +240,37 @@ public sealed class RegressionPermutationTests
     }
 
     [Fact]
-    public void CancellationStopsATestThatIsRunning()
+    public void EachPermutationCountsSwapsAcrossBlocksFromTheBeginning()
     {
         var token = TestContext.Current.CancellationToken;
+        // 128 pairs followed by one block of 256 rows take 128 + 255 swaps.
+        const int rows = 512;
+        var blocks = Enumerable.Range(0, rows).Select(i => Math.Min(i / 2, 128)).ToArray();
         var design = new DesignMatrixBuilder().Intercept()
-            .Continuous("x", Enumerable.Range(0, 200).Select(i => (double)i).ToArray()).Build();
-        var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, 200).Select(i => i % 7).ToArray()), Link.Log);
+            .Continuous("x", Enumerable.Range(0, rows).Select(i => (double)i).ToArray()).Build();
+        var spec = new RegressionSpec(design, Response.Poisson(Enumerable.Range(0, rows).Select(i => i % 7).ToArray()), Link.Log);
         var small = GeneralizedLinearModel.Fit(spec.Without(design.Schema.Term("x")), token).GetFitOrThrow();
         using var source = CancellationTokenSource.CreateLinkedTokenSource(token);
-        source.CancelAfter(TimeSpan.FromMilliseconds(20));
-        // Without cancellation this takes many seconds.
+        var swaps = new int[2];
+        var evaluations = 0;
+        void Observe(int index, PermutationStep step)
+        {
+            if (step == PermutationStep.Evaluating)
+            {
+                evaluations++;
+            }
+            else if (++swaps[index] == 1 && index == 1)
+            {
+                source.Cancel();
+            }
+        }
+
         var error = Assert.Throws<OperationCanceledException>(() =>
-            RegressionPermutationTest.Compare(small, spec, 5_000_000, 1, cancellationToken: source.Token));
+            RegressionPermutationTest.CompareCore(small, spec, 2, 1, blocks, PermutationScheme.ExchangeableResponses,
+                1, source.Token, observe: Observe));
         Assert.Equal(source.Token, error.CancellationToken);
+        Assert.Equal([383, 255], swaps);
+        Assert.Equal(1, evaluations);
     }
 
     [Fact]
