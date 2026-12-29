@@ -47,6 +47,9 @@ var spec = Formula.Bernoulli("passed").On(Formula.Intercept + t * s).Bind(studen
 var effect = question.CheckOutcome(spec);
 var direct = graph.CheckMechanism(passed, spec);
 var review = graph.CheckMechanism(passed, spec, mode: MechanismMode.Review);
+Console.WriteLine(effect);
+Console.WriteLine(direct);
+Console.WriteLine(review);
 ```
 
 ## F\#
@@ -86,6 +89,9 @@ let spec = Formula.Bernoulli("passed").On(Formula.Intercept + Formula.Cross(t, s
 let effect = question.CheckOutcome(spec)
 let direct = graph.CheckMechanism(passed, spec)
 let review = graph.CheckMechanism(passed, spec, mode = MechanismMode.Review)
+printfn "%O" effect
+printfn "%O" direct
+printfn "%O" review
 ```
 
 ## Read the results

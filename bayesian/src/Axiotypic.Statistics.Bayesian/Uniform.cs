@@ -7,6 +7,7 @@ namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Independent values with constant density between two fixed finite bounds.</summary>
 /// <remarks>
+/// Intervals of the same width inside the bounds have equal probability.
 /// For bounds a and b the mean is (a + b) / 2 and the variance is (b − a)² / 12. Observations include both
 /// endpoints. As a prior the coordinate is the log odds of (x − a) / (b − a). The value can round to either
 /// endpoint even when the coordinate is finite.

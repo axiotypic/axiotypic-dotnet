@@ -6,8 +6,9 @@ using Axiotypic.Statistics.Modeling;
 
 namespace Axiotypic.Statistics.Bayesian;
 
-/// <summary>Independent counts of successes whose probability is any expression.</summary>
+/// <summary>Counts successes in a fixed number of trials with the same success probability within each row.</summary>
 /// <remarks>
+/// Given p, the trials are independent. One trial gives a Bernoulli outcome, either zero or one.
 /// For n trials with probability p the mean is n p and the variance is n p (1 − p). If you have the log odds, pass
 /// <see cref="Functions.Logistic"/> of them. The counts then use the log odds themselves. These have no limits, and they
 /// still tell probabilities apart where they are so close to 1 that a double rounds them to 1.

@@ -2,7 +2,11 @@
   // Compare each package's API with this release. Advance it after each release.
   "baseline": "v0.24.0",
 
-  "releaseOrder": ["Axiotypic.Statistics.Bayesian", "Axiotypic.Statistics.Bayesian.FSharp"],
+  "releaseOrder": [
+    "Axiotypic.Statistics.Bayesian",
+    "Axiotypic.Statistics.Bayesian.FSharp",
+    "Axiotypic.Statistics.Bayesian.Plot"
+  ],
 
   // The SDK promotes these centrally pinned dependencies into each manifest.
   "commonDependencies": ["CommunityToolkit.Diagnostics", "CommunityToolkit.HighPerformance", "System.IO.Hashing"],
@@ -16,7 +20,13 @@
       "Axiotypic.Statistics.Modeling",
       "System.Numerics.Tensors"
     ],
-    "Axiotypic.Statistics.Bayesian.FSharp": ["Axiotypic.Statistics.Bayesian", "FSharp.Core", "System.Numerics.Tensors"]
+    "Axiotypic.Statistics.Bayesian.FSharp": ["Axiotypic.Statistics.Bayesian", "FSharp.Core", "System.Numerics.Tensors"],
+    "Axiotypic.Statistics.Bayesian.Plot": [
+      "Axiotypic.Statistics.Bayesian",
+      "Axiotypic.Plot",
+      "System.Numerics.Tensors",
+      "Meziantou.Framework.Unicode"
+    ]
   },
 
   // The packages from other families that the consumers restore, by family directory. Validation builds them from the
@@ -25,20 +35,24 @@
     "collections": ["Axiotypic.Collections"],
     "content": ["Axiotypic.Content"],
     "core": ["Axiotypic.Core"],
+    "drawing": ["Axiotypic.Drawing", "Axiotypic.Drawing.Text"],
     "numerics": [
       "Axiotypic.Numerics",
       "Axiotypic.DataFrames",
       "Axiotypic.Statistics",
       "Axiotypic.Statistics.GaussianProcesses",
       "Axiotypic.Statistics.Modeling"
-    ]
+    ],
+    "plot": ["Axiotypic.Plot"],
+    "typography": ["Axiotypic.Typography", "Axiotypic.Typography.Fonts.DejaVuSans", "Axiotypic.Typography.Fonts.NotoSansMath"]
   },
 
   "fixtures": "test/Fixtures",
 
-  // Every consumer must resolve exactly the common graph plus its own additions. The two C# consumers add nothing, so
-  // they show that a C# program restores neither the companion nor FSharp.Core. The F# consumers reference only the
-  // companion, so they show that it brings in the core.
+  // Every consumer must resolve exactly the common graph plus its own additions. Gaussian.Tests and Migration.Tests add
+  // nothing, so they show that a C# program restores neither the companion nor FSharp.Core, and nothing that draws. The
+  // F# consumers of the companion reference only that, so they show that it brings in the core. The two figure consumers
+  // show that Plot and the fonts come through the figures, and the companion does not.
   "commonGraph": [
     "Axiotypic.Statistics.Bayesian",
     "Axiotypic.Statistics",
@@ -52,6 +66,27 @@
     "System.Numerics.Tensors"
   ],
   "consumers": {
+    "Figures.Tests": [
+      "Axiotypic.Statistics.Bayesian.Plot",
+      "Axiotypic.Plot",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Typography.Fonts.NotoSansMath",
+      "Meziantou.Framework.Unicode"
+    ],
+    "Figures.FSharp.Tests": [
+      "FSharp.Core",
+      "Axiotypic.Statistics.Bayesian.Plot",
+      "Axiotypic.Plot",
+      "Axiotypic.Drawing",
+      "Axiotypic.Drawing.Text",
+      "Axiotypic.Typography",
+      "Axiotypic.Typography.Fonts.DejaVuSans",
+      "Axiotypic.Typography.Fonts.NotoSansMath",
+      "Meziantou.Framework.Unicode"
+    ],
     "Gaussian.Tests": [],
     "Gaussian.FSharp.Tests": ["Axiotypic.Statistics.Bayesian.FSharp", "FSharp.Core"],
     "Migration.Tests": [],

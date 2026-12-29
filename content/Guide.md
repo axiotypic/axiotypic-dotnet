@@ -86,16 +86,17 @@ Dose  Response
 
 - **Styles.** Headings, titles and strong text are bold. Stressed text is underlined, and so is a heading of level 1. There
   is no color.
-- **Width.** Long text wraps, and so do the widest columns of a table. No column gets narrower than 10 characters, and a
-  number never breaks across lines, so a table with many columns can still be too wide. The table of a data frame then
-  leaves out more columns from the middle and says how many.
+- **Width.** Long text and wide table columns wrap. The writer leaves short columns alone and keeps at least 10 terminal
+  columns for each wide one. It keeps right-aligned numbers together when it recognizes them and they take at most 32
+  columns. A data frame can drop middle columns to fit and says how many it dropped. A table can still be too wide.
 - **Other output.** If the output is redirected, or is not `Console.Out`, there are no styles and nothing wraps. If a
   console on Windows refuses escape sequences, which are the codes for styles, the lines still wrap but have no styles.
 - **A browser** has no terminal. The compiler reports a call to this writer from code for the browser.
 
 The writer asks the console what it can show. To choose for yourself, for example in a test, set `Terminal`:
 `new() { Width = 80, UsesEscapes = true }` in C#, or `TerminalSettings(Width = 80, UsesEscapes = true)` in F#. If your
-program puts the text in memory first, use `TerminalSettings.For(Console.Out)`.
+program puts the text in memory first, use `TerminalSettings.For(Console.Out)`. The writer accounts for both the output
+encoding and the terminal encoding when it measures text.
 
 The examples below leave out the lines that import `Axiotypic.Content` and `Axiotypic.DataFrames`, and use the same `trial`.
 
@@ -195,8 +196,8 @@ do
 closes the file. Another program can then open the file at once. Without `CloseOutput`, the file stays open, and on
 Windows another program may not be able to open, change or delete it.
 
-- **`Page` makes a complete page.** It has its own styles, and a rule for the browser (a content security policy) that
-  stops scripts and loads nothing from another address. Set `Language` on the `HtmlPage` if the content is not in English.
+- **`Page` makes a complete page.** Its content security policy blocks scripts and external images. Links can still lead
+  to other pages. Set `Language` on the `HtmlPage` if the content is not in English.
 - **Without `Page`,** the writer gives part of a page, with no stylesheet. Numbers still go to the right. Your stylesheet
   can use the classes `content-note`, `content-warning` and `content-table-notes`.
 - **Images are inside the page,** so it is one file.
@@ -207,8 +208,8 @@ Windows another program may not be able to open, change or delete it.
 An `ImageBlock` holds an image, a description for a reader who cannot see it, and a function that writes the image. Here
 the function writes a small SVG drawing. For a figure from `Axiotypic.Plot`, pass `ImageSource.Svg(figure.WriteSvg)`.
 
-Markdown cannot hold the image itself, so the writer saves it as a file and links to it. `ImageFolder` takes the directory
-for the files and then the path from the document to that directory:
+The Markdown writer saves each image as a file and links to it. `ImageFolder` takes the directory for the files and the
+path from the document to that directory.
 
 ```csharp
 var figure = new ImageBlock("The response rises with the dose.", ImageSource.Svg(DrawResponse))
@@ -263,8 +264,8 @@ The file `docs/report.md` then has this text, and the drawing is in `docs/images
 ```
 
 - **The directories.** The writer makes `docs/images` if it does not exist. `StreamWriter` does not make `docs`.
-- **Use the image directory for these files alone.** The name of a file comes from the title of its image, and the writer
-  replaces a file that has that name. Two images with one title get two files.
+- **Give each document its own directory for images.** The writer names files from image titles and replaces files with
+  the same names. Two images with one title in the same document get two files.
 - **Without `Images`,** the document has only the title and the description of each image.
 - **In a GitHub comment,** text such as `#12` can still become a link to an issue.
 
@@ -452,10 +453,11 @@ South     19.5
 Some numbers are rounded to 6 significant digits or to a whole number.
 ```
 
-- **Alignment.** A column in which every value is a number goes to the right. Set `Alignment` on the column to choose.
-- **Digits.** A floating-point number shows six significant digits, and never loses one before the decimal point. If that
-  changed a number, the table says so. Set `Format` on the column to choose. A number in a sentence keeps all its digits
-  unless you give a format, because a sentence has no place for the note.
+- **Alignment.** A column of numbers, possibly with empty cells, goes to the right. Set `Alignment` to choose.
+- **Digits.** By default, the table rounds `double`, `float` and `Half` values to six significant digits. Below 1E+15 in
+  magnitude it rounds at most to a whole number. If rounding would give infinity, the value keeps its digits. The table
+  says when rounding changes a value. Set `Format` on the column to choose another format. A number in a sentence keeps
+  all its digits unless you give a format.
 - **Empty cells.** A `null` leaves the cell empty.
 - **Many columns.** The table keeps them all. Set `CanDropColumns` on the `TableBlock` to treat it like the table of a
   data frame. It then shows at most 100 columns, and fewer if a terminal is too narrow for them.
@@ -586,7 +588,7 @@ Every writer takes a `ContentOptions` after its output. `Render` takes one after
 | `FormatProvider` | The invariant culture | Chooses the form of numbers and dates. The culture of the machine never matters |
 | `MaxRows` | 20 | The most rows to show of a data frame. It does not limit a table that you make yourself |
 | `MaxColumns` | 100 | The most columns to show of a data frame, or of another table that has `CanDropColumns` |
-| `MaxDigits` | 6 | The most significant digits of a floating-point number in a table |
+| `MaxDigits` | 6 | The target number of significant digits [in a table](#make-a-table-from-your-own-rows) |
 | `Formatters` | None | [Describes types that you do not own](#describe-a-type-that-you-do-not-own) |
 
 Set a limit to `null` to remove it.
@@ -598,12 +600,13 @@ as `\u200E`, because the writer cannot tell who put it there. `options.Text($"{v
 
 ## Write values that somebody else gave you
 
-A name or a comment can hold characters that act on a terminal or a web page. The writers make them safe:
+Pass names and comments as text so the writer can escape characters that act on a terminal or a web page.
 
 - **Text shows as it is.** It cannot add markup in Markdown or HTML. A control character, or one that changes the
   direction of text, shows as an escape such as `\u001B`.
 - **A link** must be an `http`, `https` or `mailto` address. Any other fails where you make it.
-- **An image** shows in its own frame, where a script inside it does not run.
+- **Use trusted images.** The HTML writer embeds an image in an `img` element. The Markdown writer saves the original
+  bytes. Someone can open an SVG file on its own, where scripts can run.
 - **Quarto** replaces a shortcode such as `{{< env HOME >}}` even inside code, so the Markdown writer uses HTML for code
   that holds one. If Quarto makes a PDF or a Word file, a code block like that is missing from it.
 

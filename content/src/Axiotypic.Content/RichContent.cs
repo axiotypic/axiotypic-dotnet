@@ -49,7 +49,41 @@ public sealed class RichContent
     public RichContent Nest(int level = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(level);
-        return level is 0 ? this : new RichContent([.. Blocks.Select(block => block.Nest(level))]);
+        if (level is 0 || !Blocks.Any(block => block is HeadingBlock or RawBlock))
+        {
+            return this;
+        }
+
+        // A raw block can have more raw blocks in its alternative. Finish each alternative before resuming its parent.
+        var parents = new Stack<(RichContent Content, ImmutableArray<Block>.Builder Done, RawBlock Raw)>();
+        var content = this;
+        var done = ImmutableArray.CreateBuilder<Block>(Blocks.Length);
+        while (true)
+        {
+            while (done.Count < content.Blocks.Length)
+            {
+                var block = content.Blocks[done.Count];
+                if (block is RawBlock raw)
+                {
+                    parents.Push((content, done, raw));
+                    content = raw.Otherwise;
+                    done = ImmutableArray.CreateBuilder<Block>(content.Blocks.Length);
+                }
+                else
+                {
+                    done.Add(block is HeadingBlock heading ? heading.Nest(level) : block);
+                }
+            }
+
+            var nested = new RichContent(done.MoveToImmutable());
+            if (!parents.TryPop(out var parent))
+            {
+                return nested;
+            }
+
+            (content, done) = (parent.Content, parent.Done);
+            done.Add(new RawBlock(parent.Raw.MediaType, parent.Raw.Markup, nested));
+        }
     }
 
     /// <summary>Writes the content with a <see cref="TextContentWriter"/>, in the invariant culture.</summary>

@@ -32,6 +32,12 @@ public sealed partial class Model
     }
 
     /// <summary>Evaluates one named observation factor at every posterior draw, including normalizing constants.</summary>
+    /// <remarks>
+    /// The result keeps rows separate so you can estimate how well the model predicts one row at a time.
+    /// For example, <c>model.LogLikelihood(fit, "events").Loo()</c> estimates leave-one-out accuracy for
+    /// the response named events. To leave out all rows of one group together, call
+    /// <see cref="PointwiseLogLikelihood.ByGroup"/> before scoring.
+    /// </remarks>
     public PointwiseLogLikelihood LogLikelihood(Posterior source, string name,
         CancellationToken cancellationToken = default) => Compile().LogLikelihood(source, name, cancellationToken);
 }

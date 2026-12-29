@@ -42,6 +42,14 @@ public sealed class NumberTests
         AssertShows(value, digits, expected, lostDigits);
 
     [Fact]
+    public void RoundingASingleCannotTakeItOutsideItsRange()
+    {
+        AssertShows(float.MaxValue, 4, "3.4028235E+38", false);
+        AssertShows(float.MinValue, 4, "-3.4028235E+38", false);
+        AssertShows(float.MaxValue, 3, "3.4E+38", true);
+    }
+
+    [Fact]
     public void ASmallerTypeShowsItsOwnDigitsAndNotThoseOfADouble()
     {
         AssertShows(0.1f, 6, "0.1", false);

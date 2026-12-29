@@ -3,6 +3,7 @@
 
 module Axiotypic.Causal.Bayesian.FSharp.Tests.TutoringTests
 
+open System
 open Axiotypic.Statistics.Bayesian
 open Axiotypic.Causal
 open Axiotypic.Causal.Bayesian
@@ -49,6 +50,7 @@ let ``An extra predictor prevents sampling without changing the original report`
     Assert.Equal(ModelCode.UnverifiedInput, (Seq.last result.Report.Diagnostics).Code)
     Assert.Null(result.Posterior)
     Assert.Empty(result.Summary)
+    Assert.Contains("additionalPredictor", sprintf "%O" result, StringComparison.Ordinal)
 
 [<Fact>]
 [<Trait("Tier", "Slow")>]
@@ -68,6 +70,7 @@ let ``The comparison keeps the two probabilities paired at each draw`` () =
     Assert.Equal(comparison.Plan.Target, result.Summary[2].Target)
     Assert.Equal(comparison.TreatedLabel, result.Summary[2].Treated)
     Assert.Equal(comparison.ControlLabel, result.Summary[2].Control)
+    Assert.Contains("95% credible interval", sprintf "%O" result, StringComparison.Ordinal)
 
     match result.Posterior with
     | null -> failwith "Expected a posterior for the checked observation."
