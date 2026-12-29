@@ -14,10 +14,12 @@ public static class TreeRegressors
     /// <param name="minGain">A split must reduce the total penalized squared error by more than this amount.</param>
     /// <param name="l1Penalty">Penalty per unit of absolute leaf value, in units of half the squared error.</param>
     /// <param name="l2Penalty">Penalty per unit of squared leaf value, in units of squared error.</param>
+    /// <param name="categories">The columns that hold categories and the limits for rare ones, or null if every column holds
+    /// numbers.</param>
     /// <exception cref="ArgumentOutOfRangeException">A leaf or row limit is not positive, depth is negative,
     /// or a gain or penalty is negative or not finite.</exception>
     public static RegressionTreeRegressor RegressionTree(int maxLeaves = 31, int maxDepth = int.MaxValue,
-        int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0)
+        int minRowsPerLeaf = 1, double minGain = 0, double l1Penalty = 0, double l2Penalty = 0, CategoryColumns? categories = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxLeaves);
         ArgumentOutOfRangeException.ThrowIfNegative(maxDepth);
@@ -25,7 +27,7 @@ public static class TreeRegressors
         CheckPenalty(minGain, nameof(minGain));
         CheckPenalty(l1Penalty, nameof(l1Penalty));
         CheckPenalty(l2Penalty, nameof(l2Penalty));
-        return new RegressionTreeRegressor(maxLeaves, maxDepth, minRowsPerLeaf, minGain, l1Penalty, l2Penalty);
+        return new RegressionTreeRegressor(maxLeaves, maxDepth, minRowsPerLeaf, minGain, l1Penalty, l2Penalty, categories);
     }
 
     /// <summary>Fits trees one after another, so that each one reduces the errors that the trees before it leave.</summary>
@@ -61,7 +63,7 @@ public static class TreeRegressors
         }
     }
 
-    private static void CheckPenalty(double value, string name)
+    internal static void CheckPenalty(double value, string name)
     {
         if (!double.IsFinite(value) || value < 0)
         {

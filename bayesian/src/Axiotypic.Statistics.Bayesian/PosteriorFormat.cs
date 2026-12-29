@@ -36,10 +36,13 @@ internal static partial class PosteriorFormat
     private const string Probability = "probability";
     private const string Density = "density";
 
+    private const string FixedOffset = "fixed";
+    private const string LogExposure = "logExposure";
+
     // The position of a word is its code in the array, which is also the order of NutsTermination.
     private static readonly string[] s_terminations = ["turning", "divergence", "maximumDepth"];
 
-    private static readonly SavedFormat s_format = new("axiotypic.posterior", 2,
+    private static readonly SavedFormat s_format = new("axiotypic.posterior", 3,
         SavedElementType.Float64, SavedElementType.Int32, SavedElementType.UInt8);
 
     public static void Save(Stream destination, ParameterDraws draws, SavedFileLimits limits)
@@ -90,6 +93,12 @@ internal static partial class PosteriorFormat
         {
             SavedJson.CheckText(variable.Name, "The name of a variable");
             CheckSize(variable.Length);
+        }
+
+        foreach (var response in draws.Responses)
+        {
+            SavedJson.CheckText(response.Name, "The name of a response");
+            SavedJson.CheckText(response.Distribution ?? "", "The name of a distribution");
         }
 
         foreach (var item in LogLikelihoods(draws))
@@ -188,6 +197,7 @@ internal static partial class PosteriorFormat
             json.WriteNumber("moveCount", draws.MoveCount);
             WriteLabels();
             WriteVariables();
+            WriteResponses();
             WriteLogLikelihoods();
             if (draws.Sampler is { } sampler)
             {
@@ -416,6 +426,45 @@ internal static partial class PosteriorFormat
         {
             json.WriteNumber("lower", bounds.Lower);
             json.WriteNumber("upper", bounds.Upper);
+        }
+
+        private void WriteResponses()
+        {
+            if (draws.Responses.Length == 0)
+            {
+                return;
+            }
+
+            json.WriteStartArray("responses");
+            foreach (var response in draws.Responses)
+            {
+                json.WriteStartObject();
+                json.WriteString("name", response.Name);
+                if (response.Distribution is { } distribution)
+                {
+                    json.WriteString("distribution", distribution);
+                }
+
+                if (response.Link is { } link)
+                {
+                    json.WriteString("link", link switch
+                    {
+                        Link.Identity => Identity,
+                        Link.Logit => Logit,
+                        Link.Log => Log,
+                        _ => throw SavedFileError.Save(SavedFileError.UnknownType, "A link cannot be saved."),
+                    });
+                }
+
+                if (response.Offset != OffsetKind.None)
+                {
+                    json.WriteString("offset", response.Offset == OffsetKind.LogExposure ? LogExposure : FixedOffset);
+                }
+
+                json.WriteEndObject();
+            }
+
+            json.WriteEndArray();
         }
 
         private void WriteLogLikelihoods()

@@ -2,16 +2,16 @@ figure
   grid 1 by 2
   sharing x=Grid, y=Row, legend=shared
 panel panel-1
-  x: linear from 0 to 4
-  y: linear from 10 to 18
+  x: linear from -0.2 to 4.2
+  y: linear from 9.6 to 18.4
   layer sensor: line, "Temperature"
     source: the caller's rows
     rows 0 to 1
     x (Int32): 0, 2
     y (Int32): 12, 16
 panel panel-2
-  x: linear from 0 to 4
-  y: linear from 10 to 18
+  x: linear from -0.2 to 4.2
+  y: linear from 9.6 to 18.4
   layer sensor: line, "Temperature"
     source: the caller's rows
     rows 0 to 1

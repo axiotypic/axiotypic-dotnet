@@ -1,7 +1,7 @@
 figure
 panel panel-1
-  x: linear from 1 to 9007199254740993
-  y: linear from 0.5 to 79228162514264337593543950335, "price" from a column
+  x: linear from -450359962737048.6 to 9457559217478042.6
+  y: linear from -3961408125713216879677197516.225 to 83189570639977554473221147851.725, "price" from a column
   layer gaps: line
     source: the caller's rows
     rows 0 to 0

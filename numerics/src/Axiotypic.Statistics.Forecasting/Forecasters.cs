@@ -35,6 +35,23 @@ public static class Forecasters
         return new LastSeasonForecaster($"Last season ({season})", season);
     }
 
+    /// <summary>Tracks a changing level, and averages over how fast it changes instead of choosing one setting.</summary>
+    /// <remarks>
+    /// The level follows a random walk and each reading has an independent error, both normal. The history rarely says how
+    /// large each is, so the method tries hundreds of settings, weights each by how well it explains the history, and
+    /// simulates whole futures from all of them. A missing row advances the calendar. The history needs at least four known
+    /// values that are not all equal.
+    /// <para>
+    /// Before the history, every gain from 0 to 1 is equally likely, every starting level is equally likely, and so is
+    /// every order of magnitude of the variances. The gain is the share of a surprise that the level keeps.
+    /// </para>
+    /// <para>
+    /// <see cref="ForecastModel.Forecast(int)"/>, which <see cref="Backtest"/> calls, draws 10,000 paths with a seed of 0.
+    /// It throws if the average did not settle. See <see cref="AveragedLevelModel.IsStable"/>.
+    /// </para>
+    /// </remarks>
+    public static AveragedLevelForecaster LocalLevel() => new();
+
     /// <summary>Tracks a changing level with fixed variances and an unknown starting level.</summary>
     /// <param name="levelVariance">Variance of the independent change in the level each period.</param>
     /// <param name="measurementVariance">Variance of the independent error in each reading.</param>

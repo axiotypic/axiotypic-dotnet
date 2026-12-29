@@ -6,14 +6,23 @@ using System.Numerics;
 namespace Axiotypic.Plot;
 
 /// <summary>Says how a panel places values along one side. An axis never changes, and threads can share one.</summary>
-/// <remarks>Two axes are equal when they have the same kind, direction, title and typed limits.</remarks>
+/// <remarks>
+/// <para>
+/// Limits that come from the data have a margin of 5% of the axis's data range at each end, so that no mark sits on an axis line.
+/// Use <see cref="WithMargin"/> to change it. There is none beyond the baseline of bars, counts, histograms and areas when that
+/// baseline is the outermost value. Fixed limits and category axes have no margin.
+/// </para>
+/// <para>Two axes are equal when they have the same kind, direction, title, margin setting and typed limits.</para>
+/// </remarks>
 public sealed class Axis
 {
     private static readonly Axis _linear = new(null, null);
 
-    private Axis(Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear)
+    private Axis(
+        Domain? domain, string? title, bool reversed = false, ScaleKind kind = ScaleKind.Linear, ExactNumber? margin = null)
     {
         Domain = domain;
+        Margin = margin;
         Reversed = reversed;
         Kind = kind;
         Title = title;
@@ -52,10 +61,13 @@ public sealed class Axis
     }
 
     /// <summary>Returns the axis with its direction reversed. Applying this twice restores the original direction.</summary>
-    public Axis Reverse() => new(Domain, Title, !Reversed, Kind);
+    public Axis Reverse() => new(Domain, Title, !Reversed, Kind, Margin);
 
     /// <summary>Gets the limits, or null when they come from the data.</summary>
     internal Domain? Domain { get; }
+
+    /// <summary>Gets the margin that the caller set, or null for the default.</summary>
+    internal ExactNumber? Margin { get; }
 
     internal string? Title { get; }
 
@@ -107,20 +119,46 @@ public sealed class Axis
     public Axis WithTitle(string title)
     {
         ArgumentNullException.ThrowIfNull(title);
-        return new(Domain, title, Reversed, Kind);
+        return new(Domain, title, Reversed, Kind, Margin);
     }
 
-    /// <summary>Says whether another axis has the same kind, direction, title and typed limits.</summary>
+    /// <summary>Returns an axis that leaves this margin at each end of limits that come from the data.</summary>
+    /// <remarks>
+    /// <para>
+    /// The margin is a share of the distance between the outermost values, measured along the drawn scale. The default is 0.05.
+    /// With zero, the limits are the outermost values. The number counts as its shortest decimal text, so 0.05 is exactly a
+    /// twentieth.
+    /// </para>
+    /// <para>
+    /// The setting has no effect on fixed limits, on a category axis or on data with a single value. There is no margin beyond the
+    /// baseline of bars, counts, histograms and areas when that baseline is the outermost value. A square-root axis never goes below
+    /// zero, and a UTC axis never leaves the years 1 through 9999.
+    /// </para>
+    /// <para>
+    /// Panels that share an axis can set the margin on one of them. If several set it, they must agree.
+    /// </para>
+    /// </remarks>
+    /// <param name="margin">The share to add at each end, from 0 to 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="margin"/> is NaN, negative or above 1.</exception>
+    public Axis WithMargin(double margin)
+    {
+        // The upper bound keeps the size of a logarithmic limit in proportion to the data. NaN fails both comparisons.
+        return margin is >= 0 and <= 1
+            ? new(Domain, Title, Reversed, Kind, ExactNumber.FromShortestText(margin))
+            : throw new ArgumentOutOfRangeException(nameof(margin), margin, "The margin of an axis must be from 0 to 1.");
+    }
+
+    /// <summary>Says whether another axis has the same kind, direction, title, margin setting and typed limits.</summary>
     public override bool Equals(object? obj)
     {
         return ReferenceEquals(this, obj)
             || (obj is Axis other && Reversed == other.Reversed && Kind == other.Kind
-                && Title == other.Title && Equals(Domain, other.Domain));
+                && Title == other.Title && Margin == other.Margin && Equals(Domain, other.Domain));
     }
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return HashCode.Combine(Title, Domain, Reversed, Kind);
+        return HashCode.Combine(Title, Domain, Reversed, Kind, Margin);
     }
 }

@@ -162,6 +162,38 @@ public class PlotScaleTests
     }
 
     [Fact]
+    public void ADoubleHasItsExactPlaceBesideAMargin()
+    {
+        // The default margin moves the limits of doubles to numbers that no double holds.
+        var random = new Philox(1228);
+        var margin = ExactNumber.FromDecimal(0.05m);
+        var (fast, total) = (0, 0);
+        for (var i = 0; i < 2000; i++)
+        {
+            var (first, last) = (Next(), Next());
+            (first, last) = (Math.Min(first, last), Math.Max(first, last));
+            var (low, high) = (ExactNumber.FromDouble(first), ExactNumber.FromDouble(last));
+            var start = low - (margin * (high - low));
+            var end = high + (margin * (high - low));
+
+            // The doubles beside each limit are the ones whose side is hardest to tell.
+            var (nearStart, nearEnd) = (start.ToDouble(), end.ToDouble());
+            double[] edges =
+            [
+                nearStart, Math.BitDecrement(nearStart), Math.BitIncrement(nearStart), nearEnd, Math.BitDecrement(nearEnd), Math.BitIncrement(nearEnd),
+            ];
+            AssertPlaced(edges, start, end);
+            double[] values = [first, last, first + ((last - first) * random.NextDouble()), first + ((last - first) * random.NextDouble())];
+            fast += AssertPlaced(values, start, end);
+            total += values.Length;
+        }
+
+        Assert.True(fast > 0.99 * total, $"{fast} of {total} values were fast.");
+
+        double Next() => Math.ScaleB((2 * random.NextDouble()) - 1, random.NextInt32(-20, 20));
+    }
+
+    [Fact]
     public void EveryIntegerHasItsExactPlace()
     {
         // As doubles, neighbors above 2^53 are equal.
@@ -187,8 +219,8 @@ public class PlotScaleTests
     {
         var (zero, one) = (ExactNumber.FromInteger(0), ExactNumber.FromInteger(1));
 
-        // No decimal is equal to these doubles, or no double to these decimals.
-        Assert.Equal(0, AssertPlaced([0.1, 0.3, 0.9], ExactNumber.FromDecimal(0.1m), ExactNumber.FromDecimal(0.9m)));
+        // No decimal is equal to these doubles, or no double to these decimals. Only the value away from both limits is quick.
+        Assert.Equal(1, AssertPlaced([0.1, 0.3, 0.9], ExactNumber.FromDecimal(0.1m), ExactNumber.FromDecimal(0.9m)));
         Assert.Equal(0, AssertPlaced([0.1m, 0.3m, 0.9m], ExactNumber.FromDouble(0.1), ExactNumber.FromDouble(0.9)));
 
         // Too many decimals or digits.

@@ -1,7 +1,7 @@
 figure
 panel panel-1
-  x: linear reversed from 9007199254740992 to 9007199254740993
-  y: linear from 1 to 1.0000000000000001
+  x: linear reversed from 9007199254740991.95 to 9007199254740993.05
+  y: linear from 0.999999999999999995 to 1.000000000000000105
   layer layer-1: line
     source: the caller's rows
     rows 0 to 1

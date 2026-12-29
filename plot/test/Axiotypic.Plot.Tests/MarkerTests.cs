@@ -1,0 +1,116 @@
+// Licensed to Indelvi under one or more agreements.
+// Indelvi licenses this file to you under the MIT license.
+
+using Axiotypic.Drawing;
+using Axiotypic.Drawing.Raster;
+using Axiotypic.Plot.Raster;
+
+namespace Axiotypic.Plot.Tests;
+
+public class MarkerTests
+{
+    private const int StyleCount = 6;
+    private const int PixelsPerUnit = 8;
+
+    [Theory]
+    [InlineData(PlotTheme.Light)]
+    [InlineData(PlotTheme.Dark)]
+    public void EachDefaultMarkerHasTheVisibleAreaOfTheDisc(PlotTheme theme)
+    {
+        // The disc has a radius of three units.
+        var disc = MeasureAreas(0, titled: false, theme).Mark;
+        Assert.Equal(9 * Math.PI, disc, 0.05 * 9 * Math.PI);
+
+        for (var style = 0; style < StyleCount; style++)
+        {
+            var untitled = MeasureAreas(style, titled: false, theme).Mark;
+            var (titled, sample) = MeasureAreas(style, titled: true, theme);
+            Assert.All([untitled, titled, sample], area => Assert.Equal(disc, area, 0.05 * disc));
+        }
+    }
+
+    [Theory]
+    [InlineData(PlotTheme.Light)]
+    [InlineData(PlotTheme.Dark)]
+    public void AnOutlineSeparatesAMarkerFromALineOfItsOwnColor(PlotTheme theme)
+    {
+        var line = Mark.Line(Column.Copy([0, 10]), Column.Copy([5, 5])).WithTitle("Readings");
+        var points = Mark.Points(Column.Copy([5]), Column.Copy([5])).WithTitle("Readings");
+        var layout = Draw(Panel.Create(line, points), theme);
+        using var bitmap = layout.ToBitmap(PixelsPerUnit, TestContext.Current.CancellationToken);
+        var center = CenterOf(layout);
+
+        // The disc ends three units from its center, and its outline 1.5 units further on.
+        var color = Pixel(0);
+        Assert.Equal(color, Pixel(2.8));
+        Assert.Equal(PanelPainter.Background(theme), Pixel(3.2));
+        Assert.Equal(PanelPainter.Background(theme), Pixel(4.3));
+        Assert.Equal(color, Pixel(4.7));
+
+        Rgba32 Pixel(double right) => Read(bitmap, new(center.X + right, center.Y));
+    }
+
+    private static (double Mark, double Sample) MeasureAreas(int style, bool titled, PlotTheme theme)
+    {
+        // The empty layers before the mark give it a later place, and draw nothing.
+        var empty = Mark.Points(Column.Copy(Array.Empty<int>()), Column.Copy(Array.Empty<int>()));
+        var points = Mark.Points(Column.Copy([5]), Column.Copy([5]));
+        var layout = Draw(Panel.Create([.. Enumerable.Repeat(empty, style), titled ? points.WithTitle("Group") : points]), theme);
+        using var bitmap = layout.ToBitmap(PixelsPerUnit, TestContext.Current.CancellationToken);
+
+        // The sample is 24 units wide, and starts eight units from the edge of the page.
+        var label = layout.Labels.SingleOrDefault(label => label.Role == LabelRole.Legend);
+        return (
+            Measure(bitmap, CenterOf(layout), theme),
+            label is null ? 0 : Measure(bitmap, new(20, label.Box.Y + (label.Box.Height / 2)), theme));
+    }
+
+    /// <summary>Adds up how far each pixel around a marker is from the background, as a share of the color at its center.</summary>
+    private static double Measure(RasterBitmap bitmap, PointD center, PlotTheme theme)
+    {
+        const int Reach = 8 * PixelsPerUnit;
+        var background = PanelPainter.Background(theme);
+        var full = Difference(Read(bitmap, center));
+        var total = 0.0;
+        for (var y = -Reach; y < Reach; y++)
+        {
+            for (var x = -Reach; x < Reach; x++)
+            {
+                var part = Difference(Read(bitmap, new(center.X + ((double)x / PixelsPerUnit), center.Y + ((double)y / PixelsPerUnit))));
+                total += ((part.R * full.R) + (part.G * full.G) + (part.B * full.B))
+                    / (double)((full.R * full.R) + (full.G * full.G) + (full.B * full.B));
+            }
+        }
+
+        return total / (PixelsPerUnit * PixelsPerUnit);
+
+        (int R, int G, int B) Difference(Rgba32 color)
+        {
+            return (color.R - background.R, color.G - background.G, color.B - background.B);
+        }
+    }
+
+    private static Rgba32 Read(RasterBitmap bitmap, PointD place)
+    {
+        var pixel = bitmap.GetRowSpan((int)(place.Y * PixelsPerUnit)).Slice(4 * (int)(place.X * PixelsPerUnit), 4);
+        return new(pixel[0], pixel[1], pixel[2], pixel[3]);
+    }
+
+    private static PointD CenterOf(PlotLayout layout)
+    {
+        var area = layout.Panels[0].PlotArea;
+        return new(area.X + (area.Width / 2), area.Y + (area.Height / 2));
+    }
+
+    private static PlotLayout Draw(Panel panel, PlotTheme theme)
+    {
+        // Fixed limits put the point at (5, 5) in the middle.
+        var axis = Axis.Linear(new Range<int>(0, 10));
+        var figure = Figure.Single(panel.WithX(axis).WithY(axis)).WithTheme(theme);
+        var layout = FigureLayout.Create(
+            figure.Prepare(), new(100, 100), new FixedTextMeasurer(), out var diagnostics, TestContext.Current.CancellationToken);
+        Assert.Empty(diagnostics);
+        Assert.NotNull(layout);
+        return layout;
+    }
+}

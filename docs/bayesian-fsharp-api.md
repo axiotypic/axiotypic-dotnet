@@ -441,8 +441,10 @@ observeWith               : string -> RegressionSpec -> CoefficientExpr -> Obser
 - `observeSuccesses` takes any `SuccessDistribution`: a `Binomial` whose probability is [any
   expression](../bayesian/Likelihoods.md#fit-counts-with-any-probability), or a `BetaBinomial` for
   [counts that vary more](../bayesian/Likelihoods.md#fit-counts-that-vary-more-than-a-binomial).
-- `observeCounts` takes a `Poisson` or `NegativeBinomial` for counts with no known upper limit. Both also work with
-  `observeCountRanges` for [exact counts and inclusive ranges](../bayesian/Likelihoods.md#fit-counts-reported-as-ranges).
+- `observeCounts` takes a `Poisson`, a `NegativeBinomial` or [your own
+  distribution](../bayesian/Custom-models.md#define-a-distribution-of-counts) for counts with no known upper limit. The
+  first two also work with `observeCountRanges` for [exact counts and inclusive
+  ranges](../bayesian/Likelihoods.md#fit-counts-reported-as-ranges).
 - `observeCategories` takes [totals that are divided among
   categories](../bayesian/Likelihoods.md#divide-a-total-among-categories). `dirichletMultinomial`
   makes its distribution from one shape per category. The array can hold arithmetic, such as `0.3 * size`.

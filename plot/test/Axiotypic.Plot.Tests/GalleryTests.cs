@@ -64,7 +64,7 @@ public class GalleryTests
         var figure = Figure.Single(panel);
 
         Compare("utc", figure, Gallery.utc());
-        Assert.Contains("Date (UTC) from 2024-02-01T00:00:00.0000000Z to 2024-04-01T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("Date (UTC) from 2024-01-29T00:00:00.0000000Z to 2024-04-04T00:00:00.0000000Z.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -150,7 +150,7 @@ public class GalleryTests
         var figure = Figure.Single(panel);
 
         Compare("nonlinear", figure, Gallery.nonlinear());
-        Assert.Contains("Dose (mg) (log10) from 1 to 100. Count (square root) from 0 to 9.", figure.Prepare().Summary, StringComparison.Ordinal);
+        Assert.Contains("Dose (mg) (log10) from 0.794328 to 125.8925. Count (square root) from 0 to 9.", figure.Prepare().Summary, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -58,7 +58,8 @@ internal sealed partial class PanelPreparation
 
         if (rows.Length > 0)
         {
-            _y.IncludeBaseline(layer.Key!);
+            // The curve does not grow from zero, and its flat ends should stay clear of the axis lines.
+            _y.IncludeZero(layer.Key!, isBaseline: false);
             _y.Include(ExactNumber.FromInteger(1));
         }
 

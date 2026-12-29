@@ -11,7 +11,7 @@ namespace Axiotypic.Plot;
 internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, bool Pattern, bool Lines, bool Points)
 {
     // Fills shrink with the row. A line keeps its stroke width and a marker keeps its outline.
-    public double MinimumHeight => Points ? PanelPainter.MarkerHeight : Lines ? Layer.Style.LineWidth : 0;
+    public double MinimumHeight => Points ? Marker.MaxHeight : Lines ? Layer.Style.LineWidth : 0;
 
     public static ImmutableArray<LegendEntry> Group(ImmutableArray<PreparedLayer> layers)
     {
@@ -29,10 +29,6 @@ internal readonly record struct LegendEntry(PreparedLayer Layer, bool Fills, boo
 /// <summary>Draws a prepared panel once its place on the page is known.</summary>
 internal static partial class PanelPainter
 {
-    // A triangle's mitered tip reaches 4 + 0.75 × √58 / 3 units from the center, just under six.
-    public const double MarkerHeight = 12;
-
-    private const double PointRadius = 3;
     private const double AxisWidth = 1;
     private const double SampleHeight = 10;
 
@@ -45,20 +41,6 @@ internal static partial class PanelPainter
     [
         new(0, 114, 178, 255), new(213, 94, 0, 255), new(0, 158, 115, 255),
         new(204, 121, 167, 255), new(230, 159, 0, 255), new(86, 180, 233, 255),
-    ];
-
-    private static readonly ImmutableArray<Path2D> _symbols =
-    [
-        MakeDisc(),
-        MakePolygon([new(-3, -3), new(3, -3), new(3, 3), new(-3, 3)]),
-        MakePolygon([new(0, -4), new(3, 3), new(-3, 3)]),
-        MakePolygon([new(0, -4.5), new(4.5, 0), new(0, 4.5), new(-4.5, 0)]),
-        MakePolygon([new(-3, -3), new(3, -3), new(0, 4)]),
-        MakePolygon(
-        [
-            new(-1.5, -4.5), new(1.5, -4.5), new(1.5, -1.5), new(4.5, -1.5), new(4.5, 1.5), new(1.5, 1.5),
-            new(1.5, 4.5), new(-1.5, 4.5), new(-1.5, 1.5), new(-4.5, 1.5), new(-4.5, -1.5), new(-1.5, -1.5),
-        ]),
     ];
 
     public static PictureBuilder Paint(
@@ -106,12 +88,13 @@ internal static partial class PanelPainter
         return builder;
     }
 
-    /// <summary>Returns the number of the dashes, the marker and the fill pattern of a series. All of its marks share it.</summary>
+    /// <summary>Returns the number of the dashes, the marker and the fill pattern of a layer. All marks of its series share it.</summary>
     /// <remarks>
     /// The colors start again after six series. The style then moves on by one, so that 36 series differ in color or in style.
-    /// Only the first six differ in style alone.
+    /// Only the first six differ in style alone. A layer without a series has the first style, which is solid and plain.
     /// </remarks>
-    public static int Style(int series) => ((series % StyleCount) + (series / StyleCount)) % StyleCount;
+    public static int Style(PreparedLayer layer) =>
+        layer.Series is { } series ? ((series % StyleCount) + (series / StyleCount)) % StyleCount : 0;
 
     internal static Rgba32 Background(PlotTheme theme) => theme == PlotTheme.Light ? Colors.White : new(26, 31, 40, 255);
 
@@ -120,12 +103,13 @@ internal static partial class PanelPainter
 
     private static Rgba32 Color(PreparedLayer layer, PlotTheme theme)
     {
-        var color = _colors[layer.Series % _colors.Length];
+        // A layer without a series belongs to the frame of the plot, so it looks like an axis.
+        var color = layer.Series is { } series ? _colors[series % _colors.Length] : Ink(theme);
         if (layer.Style.Color is { } custom)
         {
             color = new(custom.R, custom.G, custom.B, custom.A);
         }
-        else if (theme == PlotTheme.Dark)
+        else if (theme == PlotTheme.Dark && layer.Series is not null)
         {
             color = new(Lighten(color.R), Lighten(color.G), Lighten(color.B), 255);
         }
@@ -164,11 +148,16 @@ internal static partial class PanelPainter
 
         if (entry.Points)
         {
-            builder.DrawSymbols(Symbol(first.Series), new PointD[] { new(left + (width / 2), y) }, color, Outline(theme, color));
+            PaintOutlined(builder, first, [new(left + (width / 2), y)], color, theme);
         }
     }
 
-    private static Pen Outline(PlotTheme theme, Rgba32 color) => new(Background(theme) with { A = color.A }, 1.5);
+    /// <summary>Draws markers with an outline in the background color, which separates them from what is behind them.</summary>
+    private static void PaintOutlined(
+        PictureBuilder builder, PreparedLayer layer, ReadOnlySpan<PointD> points, Rgba32 color, PlotTheme theme)
+    {
+        builder.DrawSymbols(Symbol(layer).Surround, points, color, new(Background(theme) with { A = color.A }, Marker.OutlineWidth));
+    }
 
     private static Pen Stroke(PreparedLayer layer, Rgba32 color)
     {
@@ -179,7 +168,7 @@ internal static partial class PanelPainter
         {
             Cap = LineCap.Round,
             Join = LineJoin.Round,
-            Dashes = Style(layer.Series) switch
+            Dashes = Style(layer) switch
             {
                 1 => [6, gap],
                 2 => [1, gap],
@@ -191,7 +180,7 @@ internal static partial class PanelPainter
         };
     }
 
-    private static Path2D Symbol(int series) => _symbols[Style(series)];
+    private static Marker Symbol(PreparedLayer layer) => Marker.Defaults[Style(layer)];
 
     private static Path2D MakeAxes(
         RectD area, PlotScale? x, PlotScale? y, ImmutableArray<Tick> xTicks, ImmutableArray<Tick> yTicks, double tickLength)
@@ -224,16 +213,15 @@ internal static partial class PanelPainter
         switch (layer.Kind)
         {
             case MarkKind.Points:
-                var symbol = Symbol(layer.Series);
                 var points = FindPoints(layer, x, y, cancellationToken);
                 if (string.IsNullOrWhiteSpace(layer.Title))
                 {
-                    builder.DrawSymbols(symbol, points, color);
+                    builder.DrawSymbols(Symbol(layer).Shape, points, color);
                 }
                 else
                 {
                     // A series can use a point over a bar or line of its own color.
-                    builder.DrawSymbols(symbol, points, color, Outline(theme, color));
+                    PaintOutlined(builder, layer, points, color, theme);
                 }
 
                 break;
@@ -540,26 +528,6 @@ internal static partial class PanelPainter
     {
         var (left, top) = Read(layer, row);
         return new(x.ToCut(left), y.ToCut(top));
-    }
-
-    private static Path2D MakePolygon(ReadOnlySpan<PointD> corners)
-    {
-        var path = new PathBuilder();
-        path.MoveTo(corners[0]);
-        foreach (var corner in corners[1..])
-        {
-            path.LineTo(corner);
-        }
-
-        path.Close();
-        return path.Build();
-    }
-
-    private static Path2D MakeDisc()
-    {
-        var path = new PathBuilder();
-        path.AddEllipse(new(0, 0), PointRadius, PointRadius);
-        return path.Build();
     }
 
     private readonly record struct ExactPlace(ExactNumber X, ExactNumber Y);
