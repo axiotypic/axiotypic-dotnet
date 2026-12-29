@@ -58,7 +58,30 @@ public sealed class PhiloxStreamsTests
         Assert.Equal((RandomStreamOperation)255, unknown.ActualValue);
         Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, run: -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, run: Overflow));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, job: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => PhiloxStreams.Create(42, Split, job: Overflow));
+        Assert.Throws<ArgumentOutOfRangeException>("job", () => PhiloxStreams.Create(42, Split, job: -1));
+        Assert.Throws<ArgumentOutOfRangeException>("job", () => PhiloxStreams.Create(42, Split, job: Overflow));
+        Assert.Throws<ArgumentOutOfRangeException>("first", () => new PhiloxStreamRange(42, Split, 1, first: -1));
+        Assert.Throws<ArgumentOutOfRangeException>("first", () => new PhiloxStreamRange(42, Split, 1, first: Overflow));
+        Assert.Throws<ArgumentOutOfRangeException>("count", () => new PhiloxStreamRange(42, Split, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("count", () => new PhiloxStreamRange(42, Split, Overflow, first: 1));
+    }
+
+    [Fact]
+    public void IntersectionsIncludeTheLastChildOnlyForTheSameSeedOperationAndRun()
+    {
+        const RandomStreamOperation Split = RandomStreamOperation.LearningSplit;
+        const long Last = uint.MaxValue;
+        var all = new PhiloxStreamRange(42, Split, Last + 1, run: Last);
+        var last = new PhiloxStreamRange(42, Split, 1, run: Last, first: Last);
+        var prefix = new PhiloxStreamRange(42, Split, Last, run: Last);
+        var suffix = new PhiloxStreamRange(42, Split, 2, run: Last, first: Last - 1);
+
+        Assert.Equal(last, all.Intersect(last));
+        Assert.Equal(last, last.Intersect(all));
+        Assert.Null(prefix.Intersect(last));
+        Assert.Equal(new PhiloxStreamRange(42, Split, 1, run: Last, first: Last - 1), prefix.Intersect(suffix));
+        Assert.Null(all.Intersect(new PhiloxStreamRange(43, Split, 1, run: Last)));
+        Assert.Null(all.Intersect(new PhiloxStreamRange(42, RandomStreamOperation.BayesianFit, 1, run: Last)));
+        Assert.Null(all.Intersect(new PhiloxStreamRange(42, Split, 1)));
     }
 }
