@@ -11,6 +11,8 @@ command and the shell:
   143 if a command takes too long to stop. Here you choose each code.
 - **Errors.** You list the exceptions that you expect, and a user sees only their message.
 - **Cancellation.** Ctrl+C is told apart from other cancellations, such as an HTTP request that took too long.
+- **[Progress](#show-progress).** A command can show counts on standard error while it runs.
+- **[Confirmation](#ask-before-an-action).** A command can ask before changing files or a database.
 - **Results.** A user chooses text, Markdown, HTML or JSON with `--output`.
 - **Tests.** A test can run a whole command line in memory.
 
@@ -437,13 +439,133 @@ character. In a value, such a character is shown as an escape too, such as `\u21
 Numbers and dates use the invariant culture, so the output is the same on every computer. Set `Culture` to use another.
 A column has a `Format`, such as `N0`, and a value in a line of text can have one too, as in `$"{size:N0}"`.
 
+## Show progress
+
+Start a `ProgressDisplay` inside an action of `CommandLineRunner`. Give it a function that reads the latest counts.
+The [BootstrapProgress sample](https://github.com/axiotypic/axiotypic-dotnet/tree/main/commandline/samples/BootstrapProgress)
+uses `ResamplingProgress` from `Axiotypic.Statistics`. Only the sample needs that package. A tool can supply any counts
+that are safe to read on another thread.
+
+In C#, pass the same `progress` to the calculation and to the function that the display calls.
+
+```csharp
+var progress = new ResamplingProgress();
+await using var display = ProgressDisplay.Start(parsed, () =>
+{
+    var counts = progress.Read();
+    return [new ProgressStep("Replicates", counts.CompletedReplicates, counts.TotalReplicates)];
+});
+var result = Bootstrap.ConfidenceInterval(sample, Stats.Mean, progress, count, seed: 811,
+    maxDegreeOfParallelism: -1, cancellationToken: cancellationToken);
+await writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, cancellationToken);
+```
+
+In F#, use `use` in the action's `task` expression. The display takes 64-bit counts.
+
+```fsharp
+let progress = ResamplingProgress()
+
+let read () : System.Collections.Generic.IReadOnlyList<ProgressStep> =
+    let counts = progress.Read()
+    let total = counts.TotalReplicates |> Option.ofNullable |> Option.map int64 |> Option.toNullable
+    [| ProgressStep("Replicates", int64 counts.CompletedReplicates, total) |]
+
+use display = ProgressDisplay.Start(parsed, read)
+
+let result =
+    Bootstrap.ConfidenceInterval(
+        ReadOnlySpan sample,
+        (fun x -> Stats.Mean<float> x),
+        progress,
+        count,
+        seed = 811UL,
+        maxDegreeOfParallelism = -1,
+        cancellationToken = token
+    )
+
+do! writer.WriteAsync(result, OutputFormat.Text, parsed.InvocationConfiguration.Output, token)
+```
+
+The display waits a quarter of a second before reading. At a terminal it draws at most ten times a second.
+Each row shows the count and elapsed minutes and seconds. With a positive total and enough room, it adds a bar.
+It never predicts the finish time. Even after the last replicate the calculation still has to find the interval.
+
+```text
+Replicates  [###############---------------]   50%  2,000 of 4,000  0:12
+```
+
+- Return one `ProgressStep` per row. The display fits rows to the current window and escapes control characters in
+  names. An older Windows console that refuses escape sequences can redraw one row.
+- Keep the function short and return a snapshot that will not change. A slow read can finish after disposal.
+  If the function throws, the display clears, ignores the exception and stops reading. The command runs on.
+- Call `display.WriteLine("Finished the first batch.")` to clear the rows, write a message to standard error and
+  draw again. After the display stops, including on cancellation, this call does nothing.
+- Use one display at a time. `ResultWriter` stops it before writing to the command's output. If you write the
+  result yourself, dispose the display first. The runner also clears it before reporting errors or cancellation.
+
+Redirected standard error and `TERM=dumb` get plain lines after the initial delay and then at most once every
+30 seconds. Set `writeToLog: false` in C# or `writeToLog = false` in F# to omit these updates. The check for a
+terminal uses the standard error handle, the writer and its encoding. `Console.SetError` can replace the writer
+with one of the same encoding without changing the handle. Pass a file or buffer directly to `RunAsync` instead.
+
+## Ask before an action
+
+Add an option to the command and pass it to `Confirmation.AskAsync`. Ask before you change any files or contact a
+server. Include the name of the resource in the question. The runner clears any progress display and escapes control
+characters in the question. The prompt goes to standard error, leaving standard output free for the result.
+
+```csharp
+var yes = new Option<bool>("--yes");
+var clean = new Command("clean") { yes };
+clean.SetAction(async (parsed, token) =>
+{
+    if (!await Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken: token))
+    {
+        return 2;
+    }
+
+    // Delete the cache here.
+    return 0;
+});
+```
+
+```fsharp
+let yes = Option<bool>("--yes")
+let clean = Command("clean")
+clean.Add yes
+
+clean.SetAction(
+    Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
+        task {
+            let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken = token)
+            if agreed then
+                // Delete the cache here.
+                return 0
+            else
+                return 2
+        })
+)
+```
+
+With `--yes`, the command proceeds without reading a line. With `--yes=false`, it declines without asking, even
+when input or error is redirected. If you omit the option, its default value cannot give consent.
+
+With no option and both standard input and standard error connected to a terminal, the command asks the question.
+Only `y` and `yes`, ignoring case, mean yes. An empty line, any other text and the end of input mean no. Ctrl+C
+stops the wait. End the command then, because the console can still be reading that line.
+
+If either stream is redirected, the default is to fail with an error naming the option. To preserve existing
+scripts, a tool can pass `allowNonInteractive: true` in C# or `allowNonInteractive = true` in F#. This permits the
+action without a question or an option whenever input or error is redirected. Redirecting just the result still
+leaves the question in place.
+
 ## How a run ends
 
 | What happened | Standard error | Exit code |
 | --- | --- | --- |
 | The command returned | What the command wrote | The command's own |
 | The user asked for help or the version | Nothing | 0, from System.CommandLine |
-| The command line is wrong | Each error, on a line of its own | `ParseErrorExitCode` |
+| The command line is wrong | Each error on its own line, then any names that System.CommandLine suggests | `ParseErrorExitCode` |
 | The command threw an exception that you expect | Its message | `FailureExitCode` |
 | The command threw any other exception | The tool's name, and the exception's type and message | `FailureExitCode` |
 | An action is still running a second after cancellation | `Canceling. Waiting up to 15 seconds for the command to stop.` with the default limit | The run continues |

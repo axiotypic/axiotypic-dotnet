@@ -168,6 +168,7 @@ words:
   - dgetrf
   - diag
   - Dimitriadis
+  - discordances
   - discordants
   - dismissable
   - docfx
@@ -327,6 +328,7 @@ words:
   - Kackar
   - kahan
   - Kallioinen
+  - Kampen
   - KaTeX
   - keepdims
   - kendalltau
@@ -385,6 +387,7 @@ words:
   - longley
   - lotka
   - lstsq
+  - Lundberg
   - mackinnon
   - majumdar
   - Mandel
@@ -526,6 +529,7 @@ words:
   - polychoric
   - polyroots
   - polyval
+  - Polzer
   - posteriordb
   - posteriori
   - poststratification
@@ -611,6 +615,7 @@ words:
   - rtol
   - Rutishauser
   - rvalue
+  - Schipf
   - Silvapulle
   - Skaug
   - Starmer
@@ -629,6 +634,7 @@ words:
   - Schreiber
   - sdcb
   - Sealy
+  - Sebastiani
   - semidefinite
   - Seyboldt
   - sfnt
@@ -637,6 +643,7 @@ words:
   - shanno
   - shapley
   - shellcheck
+  - Shrier
   - significands
   - Silverman
   - skia
@@ -679,6 +686,7 @@ words:
   - temme
   - Tesso
   - tetrachoric
+  - Thoemmes
   - tibshirani
   - toarray
   - tobytes

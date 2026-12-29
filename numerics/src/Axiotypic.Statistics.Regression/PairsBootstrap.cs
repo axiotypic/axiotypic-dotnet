@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Runtime.InteropServices;
+using Axiotypic.Content;
 using Axiotypic.Numerics;
 using Axiotypic.Numerics.RandomNumbers;
 using Axiotypic.Statistics.Modeling;
@@ -10,8 +11,18 @@ using Axiotypic.Statistics.Modeling;
 namespace Axiotypic.Statistics.Regression;
 
 /// <summary>Marginal confidence intervals from resampling independent observation rows with replacement.</summary>
-public sealed class PairsBootstrap
+public sealed class PairsBootstrap : IContentSource
 {
+    /// <summary>Shows the estimates, bootstrap errors and limits, with warnings for failed refits.</summary>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ResamplingContent.Describe(this, options);
+    }
+
+    /// <summary>Writes the results in the invariant culture with the default display limits.</summary>
+    public override string ToString() => TextContentWriter.Render(this);
+
     // A replicate keeps its value if it is this near to the more accurate one, in bootstrap standard errors.
     private const double SmallestMovement = RegressionFit.LargestMovement / 10;
 

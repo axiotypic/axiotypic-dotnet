@@ -36,7 +36,7 @@ finds typed columns and works in pipelines.
 
 ## Series storage
 
-A series holds one of the 40 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
+A series holds one of the 42 element types that `SeriesDataType` tags. The `IEquatable<T>` constraint
 cannot name them, so generic code checks `Series<T>.IsSupported`. Every creation path throws
 `ArgumentException` for any other type before it allocates or copies.
 
@@ -139,6 +139,39 @@ Writes through the array bypass the indexer's category check and remain visible 
 
 Equality compares the name and the elements. The hash uses only the element type and the length, so a
 series used as a key stays findable after its name or elements change.
+
+### Plain dates
+
+Use `DateOnly` for a birthday or a visit date. It records a calendar day with no time or time zone.
+Use `NaValue<DateOnly>` if the date can be missing. The first day, `0001-01-01`, is a present date.
+
+```csharp
+using Axiotypic;
+using Axiotypic.DataFrames;
+
+var leapDay = new DateOnly(2024, 2, 29);
+var visit = Series.Create([leapDay, new DateOnly(2024, 3, 1)], "visit");
+var followUp = Series.Create<NaValue<DateOnly>>([leapDay, default], "follow_up");
+var frame = DataFrame.Create(visit, followUp);
+DateOnly first = frame.Rows[0][0].ToDateOnly();
+bool missing = frame.Rows[1][1].ToNaDateOnly().IsNa; // true
+```
+
+```fsharp
+open System
+open Axiotypic
+open Axiotypic.DataFrames
+
+let leapDay = DateOnly(2024, 2, 29)
+let visit = Series.Create([| leapDay; DateOnly(2024, 3, 1) |], "visit")
+let dates = [| NaValue<DateOnly>.op_Implicit(leapDay); NaValue<DateOnly>.Na |]
+let frame = DataFrame.Create(visit, Series.Create(dates, "follow_up"))
+let first = (frame.Rows[0][0]).ToDateOnly()
+let missing = (frame.Rows[1][1]).ToNaDateOnly().IsNa // true
+```
+
+Dates sort in calendar order unless an ordered category set specifies another order. Missing dates form a
+group of their own. A missing date never matches another missing date in a join.
 
 ## Data frames
 
@@ -421,8 +454,7 @@ the exception. The frame operations leave the input alone. Keep callbacks free o
 
 Use `visits.FilterRows(hours.Matches(h => h > 0))` when only the frame needs filtering. Both `FilterRows`
 and `SelectRows` also accept a Boolean array with one entry per row. `IsPresent()` excludes null, NA and NaN.
-It keeps both infinities. If a function passed to `MatchesNullable` returns null, the operation fails unless
-you choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard`.
+It keeps both infinities. Use `MatchesNullable` when the answer can be unknown.
 
 `TakeRows([2, 0, 2])` copies rows in that order, including the repeat. To reuse the positions, call
 `var first = RowSelection.Create(3, [2, 0, 2])`. If `next` selects rows from that result, `first.Then(next)` gives
@@ -441,6 +473,57 @@ Keep the source stable during the call.
 Views share existing category membership. A view of a mutable series copies its value labels.
 For a custom series that only exposes a span, even a view copies the values and metadata. The span length
 must match `Length`. The copy rejects a series whose `IsCategorical` flag disagrees with its category set.
+
+### Calculate and filter with several columns
+
+Subtract each participant's first score from their second. Then find participants at site A whose second
+score exceeded 6.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var before = Col.Named<int>("before");
+var after = Col.Named<int>("after");
+var site = Col.Named<string>("site");
+ReadOnlyDataFrame scores = [
+    ReadOnlySeries.Create([5, 6, 4], "before"),
+    ReadOnlySeries.Create([6, 8, 7], "after"),
+    ReadOnlySeries.Create(["A", "B", "A"], "site")
+];
+var change = Col.Map(before, after, "change", (b, a) => a - b);
+var report = scores.WithColumn(change); // change = [1, 2, 3]
+var atA = site.Matches(s => s == "A");
+var high = after.Matches(a => a > 6);
+var selected = report.FilterRows(atA.And(high)); // row 2, change 3
+var either = scores.SelectRows(atA.Or(high));    // rows 0, 1 and 2
+var elsewhere = scores.SelectRows(atA.Not());    // row 1
+
+var gain = Col.Matches(site, before, after, (s, b, a) => s == "A" && a - b > 1);
+var improved = scores.FilterRows(gain); // row 2
+```
+
+`Col.Map`, `Col.Matches` and `Col.MatchesNullable` take two or three references. The columns can have
+different types. Each call to `WithColumn`, `SelectRows` or `FilterRows` checks all the names and types before
+it calls your function, even for a condition it will skip. Each name must identify one column. The function
+receives values in row order, including missing values. A calculated column owns its values and has no
+categories or labels. If a function throws, the operation stops and passes the exception to the caller.
+
+`MatchesNullable` lets the function return null for an unknown answer. With hours `[0, 2, 0, 2, NaN]`, the following
+condition selects rows 1 and 3. Its negation selects rows 0 and 2.
+
+```csharp
+var hours = Col.Named<double>("hours");
+var aboveOne = hours.MatchesNullable(h => double.IsNaN(h) ? null : h > 1, UnknownRowPolicy.Discard);
+```
+
+`And` skips the right test when the left is false. `Or` skips it when the left is true. An unknown left
+result needs the right test. False settles `And`, true settles `Or`, and otherwise the result remains
+unknown. `Not` leaves unknown unchanged.
+
+Only the final result uses the policy. The default, `Reject`, throws `InvalidOperationException` at the first
+unknown result and reports its zero-based row number. `Keep` includes unknown rows and `Discard` excludes them.
+Use the same policy for both nullable conditions. `And` and `Or` throw `ArgumentException` when you combine
+different policies. `Matches` and `IsPresent` work with any policy.
 
 ### Clean and group rows
 
@@ -571,11 +654,52 @@ Keys must have the same type and comparison rules. Their sets of observed or all
 Missing keys never match and do not count as duplicates. `JoinKind.Inner` keeps matching pairs.
 `JoinKind.Left` also keeps each unmatched left row once. The result follows left order, then right order
 within each match. The join counts rows against `maxRows` before allocating the result. It keeps all left
-columns and omits the right key. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
+columns and omits the right keys. Resolve every remaining name collision with `RenameColumn` or `DropColumns`.
 
 `Join` returns the frame alone. `JoinWithPositions` also gives zero-based `LeftRows` and `RightRows`.
 In the example, the right positions are 0, -1 and 0. The middle visit had no fee row. A nonnegative
 position with a missing fee means that the site supplied a row but left the fee blank.
+
+**Match a visit within a site.** Suppose each site numbers its own visits. Site A reports a region for
+visit 101. Site B can also have a visit 101. Use both columns so that only the visit at A gets its region.
+
+```csharp
+using Axiotypic;
+
+var site = Col.Named<string>("site");
+var code = Col.Named<string>("code");
+var visit = Col.Named<int>("visit");
+var regions = reports.WithColumn(Col.Named<string>("region").AllowMissing());
+var result = visits.JoinWithPositions(regions, [(site, code), (visit, visit)],
+    JoinKind.Left, JoinRelationship.ManyToOne, maxRows: 3);
+var region = result.Frame.Column<NaValue<string>>("region");
+```
+
+```fsharp
+open Axiotypic
+
+let site = Col.Named<string>("site")
+let code = Col.Named<string>("code")
+let visit = Col.Named<int>("visit")
+let regions = reports.WithColumn(Col.Named<string>("region").AllowMissing())
+let keys: struct (ColumnRef * ColumnRef) array = [| struct (site, code); struct (visit, visit) |]
+let result = visits.JoinWithPositions(regions, keys, JoinKind.Left, JoinRelationship.ManyToOne, maxRows = 3)
+let region = result.Frame.Column<NaValue<string>>("region")
+```
+
+Pass one or more pairs to `Join` or `JoinWithPositions`. Each column can appear once on its side. The two
+columns in a pair must agree on type and comparison rules. Different pairs can use different types. The join
+checks every pair before reading values. It tests uniqueness on the whole key. A missing part prevents a match
+and excludes the row from the uniqueness check. The result keeps the left keys and omits all right keys.
+
+**Prepare for a missing match.** A left join keeps the original column types. Plain text, whole numbers and Booleans
+work when every left row matches. If a gap is possible, use `WithColumn` with `AllowMissing()` on each right column
+that needs it. Check `region[i].IsNa` before reading the text in `region[i].Value`.
+
+`AllowMissing()` copies values, levels, their order and comparison rules, and value labels. Integers and `DateTime64`
+become `NaInt<T>`. The conversion rejects the maximum value, reserved for NA, even in an unused level or label key.
+Text, characters, Booleans, decimals, `DateOnly`, `DateTime` and `DateTimeOffset` become `NaValue<T>`.
+Null text becomes NA. Columns that already allow NA or NaN keep their type.
 
 **Choose the observations.** `PivotWider` uses all columns except the name and value as identifiers.
 It gives one row per identifier combination and one value column per observed name, both in first appearance
@@ -699,6 +823,10 @@ read a view without copying it, and `Fill` and distribution `Sample` write to on
 
 ## Lags, changes and rolling statistics
 
+**A series has no group boundaries.** A lag on a whole column can give one participant another's score.
+Sorting by participant still leaves that error at the first visit of each new participant.
+[Group the visits](#compare-visits-within-each-participant) before comparing them.
+
 `Lag`, `Difference` and `RelativeChange` compare each row with an earlier one. `RollingVariance` and
 `RollingCorrelation` cover each row and the ones just before it. The two rolling statistics come from
 `Axiotypic.Statistics`, and the rest from this package. All of them keep the length and name of the series and
@@ -754,16 +882,88 @@ Stats.RollingVariance(ReadOnlySpan [| 10.0; 11.0; 22.0; 22.0 |], 2, Span results
 - **Rolling windows of a span.** `Stats.RollingVariance` and `RollingCorrelation` write to a span of yours,
   whose type sets that of the results. It needs one element for each value, and may be the input itself.
 
+### Compare visits within each participant
+
+Sort by visit date first. `GroupByColumns` keeps the input order within each group, even when participants alternate.
+A lag of one refers to that participant's previous visit, even if the score at that visit is missing. Rows with a
+missing participant key form one group.
+
+Here the visits are already in date order for each participant. The whole column gives participant 2 a previous
+score of 11 at their first visit. The grouped lag leaves that score missing.
+
+```csharp
+using Axiotypic.DataFrames;
+
+var participant = Col.Named<int>("participant");
+var score = Col.Named<double>("score");
+var visits = ReadOnlyDataFrame.Create(
+    ReadOnlySeries.Create([1, 1, 2, 2], "participant"),
+    ReadOnlySeries.Create([10.0, 11, 50, 52], "score"));
+
+var across = visits.Column(score).Lag(1); // Wrong for visits: NaN, 10, 11, 50
+var groups = visits.GroupByColumns(participant);
+var compared = visits
+    .WithColumn(groups.Lag(score, 1))
+    .WithColumn(groups.Difference(score, 1))
+    .WithColumn(groups.Rank(score))
+    .WithColumn(groups.Mean(score, Missing.Omit));
+```
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<int>("participant")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1; 1; 2; 2 |], "participant"),
+        ReadOnlySeries.Create([| 10.; 11.; 50.; 52. |], "score")
+    )
+
+let across = visits.Column(score).Lag<float> 1 // Wrong for visits: nan, 10, 11, 50
+let groups = visits |> Frame.groupByColumns [ participant ]
+let compared =
+    visits
+    |> Frame.withSeries (groups.Lag<float>(score, 1))
+    |> Frame.withSeries (groups.Difference<float>(score, 1))
+    |> Frame.withSeries (groups.Rank(score))
+    |> Frame.withSeries (groups.Mean(score, Missing.Omit))
+```
+
+| participant | score | score_lag | score_difference | score_rank | score_mean |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 10 | NaN | NaN | 1 | 10.5 |
+| 1 | 11 | 10 | 1 | 2 | 10.5 |
+| 2 | 50 | NaN | NaN | 1 | 51 |
+| 2 | 52 | 50 | 2 | 2 | 51 |
+
+Each call returns a named series in the original row order. Use `WithName` to keep several lags, for example
+`groups.Lag(score, 2).WithName("two_visits_back")`. A group with two or fewer visits then has only missing lags.
+The series rules for result types apply within groups too. For a decimal fee, use
+`groups.Difference<decimal, double>(fee, 1)` in C# or `groups.Difference<decimal, float>(fee, 1)` in F#.
+
+`Rank` starts at one in each group and uses the same order as `SortRows`. Ties share their average rank. Scores
+`[5, 5, NaN, 7]` give ranks `[1.5, 1.5, NaN, 3]`. The missing score takes no place in the order.
+
+`Mean` uses the [grouped mean rules](#clean-and-group-rows). By default, a missing score makes the mean missing
+for every visit in that group. `Missing.Omit` averages the present scores and gives that mean to every visit,
+even one without a score. If no score is present, the mean stays missing.
+
 ## Resampling
 
-`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one timestamp per
-value in nondecreasing order. Equal times retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
+`Resampler.Resample` groups observations into calendar periods, with weeks starting on Sunday. Supply one date or
+timestamp per value in nondecreasing order. Ties retain their input order. `DateTimeOffset` and `DateTime64` use UTC periods.
 `DateTime` uses the supplied wall-clock times. Local times repeat an hour when daylight saving time ends, and are then
 out of order, so use `DateTimeOffset` for them. The result has `period` and `value` columns. By default it skips periods
 that contain no observations. Values keep their type, and the mean of a period is the one that `Stats.Mean`
 gives. An integer mean drops its fraction, so resample `double` values to keep it. For a sum or a mean, the integers
 of a period are added in order. A running total that does not fit throws `OverflowException`, even if the final one
 would fit, so widen narrow integers first.
+
+For `DateOnly`, the periods start on the same days as for timestamps at midnight UTC. The `period` column holds
+the first day of each period as a `DateOnly`. On a read-only frame, `Resample` accepts either a `DateOnly` or a
+`DateTimeOffset` column. Resolve missing dates before resampling.
 
 When periods are skipped, a lag of one row can skip a month. With values in January, February and April, it compares
 April with February. Pass `ResamplingOptions` to give every period a row before you compare rows:
@@ -825,6 +1025,13 @@ its own, it throws `NotSupportedException`. Use `Reflected`, or add a context of
 `JsonSerializer` writes a category set, or a label collection declared with its element type, as a plain array when it
 stands alone. The array has no tag and no `ord`, so an ordered set reads back unordered, and the read-only forms cannot
 be read back. To keep the order, put the set in a series or call `CategorySetJsonWriter` and `CategorySetJsonReader`.
+
+The `date` tag (40) stores a `DateOnly` as a string such as `"2024-02-29"`. The `na_date` tag (41) stores a
+`NaValue<DateOnly>` as the same string or `null` for NA. Series, categories, labels and cells require a valid
+`yyyy-MM-dd` date. A time, an offset, a localized date or the string `"NA"` raises `JsonException`.
+For a bare array, call `SeriesValuesJsonReader.ReadDateOnlyValues` or `ReadNaDateOnlyValues`.
+
+**Release note.** Older readers reject files that use `date` or `na_date`. Files without these tags are unchanged.
 
 The `decimal` tag carries JSON numbers. The `na_decimal` tag also accepts `null` for NA. Both tags require exact
 decimals in series, categories, labels and individual `SeriesValue` cells. The reader keeps the scale after applying

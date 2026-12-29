@@ -91,7 +91,7 @@ module Frame =
     /// Keep the first or last row per key in order of first occurrence.
     val distinctRows: keep: DuplicateRetention -> keys: ColumnRef list -> frame: IReadOnlyDataFrame -> ReadOnlyDataFrame
 
-    /// Group observed keys once. Keep the source series stable until the last summary.
+    /// Group observed keys once. Keep the source series stable while using the groups.
     val groupByColumns: keys: ColumnRef list -> frame: IReadOnlyDataFrame -> FrameGroups
 
     /// Select every input position belonging to a repeated key, including its first occurrence.
@@ -129,6 +129,26 @@ module Frame =
         left: IReadOnlyDataFrame ->
             FrameJoin
             when 'T :> IEquatable<'T>
+
+    /// Match every pair. A key with any missing part never matches or counts as a duplicate.
+    val joinOn:
+        kind: JoinKind ->
+        relationship: JoinRelationship ->
+        maxRows: int ->
+        keys: (ColumnRef * ColumnRef) list ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            ReadOnlyDataFrame
+
+    /// Join on one or more pairs and return both positions. An unmatched right row has position -1.
+    val joinOnWithPositions:
+        kind: JoinKind ->
+        relationship: JoinRelationship ->
+        maxRows: int ->
+        keys: (ColumnRef * ColumnRef) list ->
+        right: IReadOnlyDataFrame ->
+        left: IReadOnlyDataFrame ->
+            FrameJoin
 
     /// Stack the selected columns in row order, then selection order, and repeat all other columns.
     val pivotLonger:

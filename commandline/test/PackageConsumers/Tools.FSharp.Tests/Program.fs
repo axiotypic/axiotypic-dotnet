@@ -124,11 +124,43 @@ let wait =
 
     command
 
+let progress =
+    let command = Command("progress")
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task<int>>(fun parsed _ ->
+            task {
+                let read () = [| ProgressStep("Files", 1L, Nullable 2L) |] :> Collections.Generic.IReadOnlyList<_>
+                use display = ProgressDisplay.Start(parsed, read, writeToLog = false)
+                display.WriteLine("One file left.")
+                return 0
+            })
+    )
+
+    command
+
+let clean =
+    let yes = Option<bool>("--yes")
+    let command = Command("clean")
+    command.Add yes
+
+    command.SetAction(
+        Func<ParseResult, CancellationToken, Task<int>>(fun parsed token ->
+            task {
+                let! agreed = Confirmation.AskAsync(parsed, "Delete the cache?", yes, cancellationToken = token)
+                return if agreed then 0 else 2
+            })
+    )
+
+    command
+
 let tool =
     let root = RootCommand("Counts what is in files.", HelpName = "counter")
     root.Add count
     root.Add list
     root.Add wait
+    root.Add progress
+    root.Add clean
 
     let trace =
         Option<bool>(
@@ -160,6 +192,9 @@ let require arguments exitCode output error =
 
     if result <> (exitCode, output, error) then
         failwith $"%A{arguments} gave %A{result}. Expected %A{(exitCode, output, error)}."
+
+require [| "progress" |] 0 "" "One file left."
+require [| "clean"; "--yes" |] 0 "" ""
 
 let path = Path.GetTempFileName()
 

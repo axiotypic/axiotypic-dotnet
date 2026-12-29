@@ -27,9 +27,16 @@ internal sealed class SequentialReader((string Name, Type Type)[] fields, params
 
     public override Type GetFieldType(int ordinal)
     {
-        Assert.Equal(0, ReadCalls);
-        TypeCalls++;
-        return fields[ordinal].Type;
+        if (ReadCalls == 0)
+        {
+            TypeCalls++;
+            return fields[ordinal].Type;
+        }
+
+        // A driver such as SQLite can give each value its own type, and loses it once the value is read.
+        Assert.Equal(_ordinal, ordinal);
+        Assert.True(_canReadValue);
+        return rows[_position][ordinal]!.GetType();
     }
 
     public override bool Read() => Advance(null);

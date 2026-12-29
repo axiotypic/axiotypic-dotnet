@@ -1,0 +1,127 @@
+{
+  "format": "axiotypic.analysis-plan",
+  "version": 2,
+  "id": "task-success",
+  "response": {
+    "family": "binomial",
+    "link": "logit",
+    "successes": {
+      "name": "successes",
+      "type": "int32"
+    },
+    "trials": {
+      "name": "trials",
+      "type": "int32"
+    }
+  },
+  "intercept": true,
+  "inputs": [
+    {
+      "name": "age",
+      "kind": "continuous",
+      "type": "float64",
+      "center": 10,
+      "divisor": 1
+    },
+    {
+      "name": "group",
+      "kind": "categorical",
+      "type": "string",
+      "comparer": "ordinal",
+      "keys": [
+        "A",
+        "B",
+        "C"
+      ],
+      "coding": "treatment",
+      "reference": 0
+    }
+  ],
+  "terms": [
+    [
+      "age"
+    ],
+    [
+      "group"
+    ],
+    [
+      "age",
+      "group"
+    ]
+  ],
+  "units": [
+    {
+      "column": "age",
+      "unit": "year"
+    }
+  ],
+  "sample": {
+    "key": "cell",
+    "grid": {
+      "group": "group",
+      "value": "age",
+      "trials": "trials"
+    }
+  },
+  "estimands": [
+    {
+      "id": "B-A-at-12",
+      "kind": "logOddsRatio",
+      "first": {
+        "age": 12,
+        "group": "B"
+      },
+      "second": {
+        "age": 12,
+        "group": "A"
+      },
+      "allowExtrapolation": false
+    }
+  ],
+  "methods": [
+    {
+      "id": "wald",
+      "kind": "wald-logit",
+      "version": 1,
+      "estimands": [
+        "B-A-at-12"
+      ],
+      "settings": {
+        "level": 0.95,
+        "maxIterations": 50,
+        "tolerance": 1E-09
+      }
+    },
+    {
+      "id": "nuts",
+      "kind": "nuts-logit",
+      "version": 1,
+      "estimands": [
+        "B-A-at-12"
+      ],
+      "settings": {
+        "adaptMass": true,
+        "chains": 4,
+        "draws": 2000,
+        "level": 0.95,
+        "maxDepth": 10,
+        "maxDepthHitsPerChain": 0,
+        "maxDivergencesPerChain": 0,
+        "maxEnergyIncrease": 1000,
+        "maxRHat": 1.01,
+        "minEbfmi": 0.3,
+        "minEssPerChain": 100,
+        "priorMean": 0,
+        "priorStandardDeviation": 1,
+        "start": "uniform-minus2-plus2-v1",
+        "targetAcceptance": 0.9,
+        "warmup": 1000
+      },
+      "streams": {
+        "scheme": "philox4x64-10-v1",
+        "operation": "bayesianFit",
+        "count": 4
+      }
+    }
+  ]
+}

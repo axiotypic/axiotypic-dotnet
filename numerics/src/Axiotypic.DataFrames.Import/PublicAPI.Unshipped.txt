@@ -29,6 +29,7 @@ Axiotypic.DataFrames.Import.FrameImportReason.Missing = 0 -> Axiotypic.DataFrame
 Axiotypic.DataFrames.Import.FrameImportReason.OutOfRange = 2 -> Axiotypic.DataFrames.Import.FrameImportReason
 Axiotypic.DataFrames.Import.FrameImportReason.UnknownCategory = 3 -> Axiotypic.DataFrames.Import.FrameImportReason
 Axiotypic.DataFrames.Import.FrameImportReason.WrongFieldCount = 5 -> Axiotypic.DataFrames.Import.FrameImportReason
+Axiotypic.DataFrames.Import.FrameImportReason.WrongType = 6 -> Axiotypic.DataFrames.Import.FrameImportReason
 Axiotypic.DataFrames.Import.FrameImportResult
 Axiotypic.DataFrames.Import.FrameImportResult.AcceptedCount.get -> int
 Axiotypic.DataFrames.Import.FrameImportResult.CountsByReason.get -> System.Collections.Generic.IReadOnlyDictionary<Axiotypic.DataFrames.Import.FrameImportReason, long>!

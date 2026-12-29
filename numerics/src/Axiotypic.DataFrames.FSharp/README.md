@@ -59,6 +59,45 @@ copy the matching rows in input order.
 A projection or `Frame.sliceRows` can share values with the original series. Use `Frame.snapshot` to copy
 the values, categories and labels before changing the source.
 
+## Calculate and filter with several columns
+
+Use `Col.Map` to calculate each participant's change in score. The typed references let F# infer the
+arguments and result of the function.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let before = Col.Named<int>("before")
+let after = Col.Named<int>("after")
+let site = Col.Named<string>("site")
+let scores =
+    DataFrame.Create(
+        Series.Create([| 5; 6; 4 |], "before"),
+        Series.Create([| 6; 8; 7 |], "after"),
+        Series.Create([| "A"; "B"; "A" |], "site")
+    )
+let change = Col.Map(before, after, "change", fun b a -> a - b)
+let report = scores |> Frame.withColumn change // change = [| 1; 2; 3 |]
+let atA = site.Matches(fun s -> s = "A")
+let high = after.Matches(fun a -> a > 6)
+let selected = report |> Frame.filterRows (atA.And(high)) // row 2, change 3
+let either = scores |> Frame.selectRows (atA.Or(high)) // rows 0, 1 and 2
+let elsewhere = scores |> Frame.selectRows (atA.Not()) // row 1
+let gain = Col.Matches(site, before, after, fun s b a -> s = "A" && a - b > 1)
+let improved = scores |> Frame.filterRows gain // row 2
+```
+
+`Col.Map`, `Col.Matches` and `Col.MatchesNullable` take two or three columns. The frame checks all references first.
+Your function receives values in row order, including missing values. An exception stops the operation and reaches
+the caller. A calculated column has its own storage and no categories or labels.
+
+Return `System.Nullable()` from a `MatchesNullable` test for an unknown answer. `And` skips the right test when the
+left is false. `Or` skips it when the left is true. Both test the right side when the left is unknown. `Not` preserves
+unknown. The default policy rejects the first unknown final result and reports the zero-based row number.
+Choose `UnknownRowPolicy.Keep` or `UnknownRowPolicy.Discard` to include or exclude those rows. Mixing policies raises
+`ArgumentException` when you combine the conditions. Boolean tests work with any policy.
+
 ## Clean and group rows
 
 Each participant has one row. Trim the site names before counting participants. Keep the row with a missing
@@ -119,6 +158,38 @@ let report =
 Checked conversion can round or truncate. See the [C# guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#clean-and-group-rows)
 for rules on missing values, decimal means, categories and labels.
 
+## Compare repeated visits
+
+Sort by visit date first. Here participants alternate. A lag on the whole series gives participant 2 a score of 10
+from participant 1. Grouping keeps each participant's visits in input order. Use `Frame.withSeries` to add the
+results in the original row order.
+
+```fsharp
+open Axiotypic.DataFrames
+open Axiotypic.DataFrames.FSharp
+
+let participant = Col.Named<int>("participant")
+let score = Col.Named<float>("score")
+let visits =
+    ReadOnlyDataFrame.Create(
+        ReadOnlySeries.Create([| 1; 2; 1; 2 |], "participant"),
+        ReadOnlySeries.Create([| 10.; 50.; 11.; 52. |], "score")
+    )
+
+let across = visits.Column(score).Lag<float> 1 // Wrong for visits: nan, 10, 50, 11
+let byParticipant = visits |> Frame.groupByColumns [ participant ]
+let compared =
+    visits
+    |> Frame.withSeries (byParticipant.Lag<float>(score, 1))
+    |> Frame.withSeries (byParticipant.Difference<float>(score, 1))
+    |> Frame.withSeries (byParticipant.Rank(score))
+    |> Frame.withSeries (byParticipant.Mean(score, Missing.Omit))
+```
+
+The `score_lag` column holds `[| nan; nan; 10.; 50. |]`. The `score_mean` column holds `[| 10.5; 51.; 10.5; 51. |]`.
+See the [visit example](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant)
+for tied ranks, missing scores and decimal results.
+
 **In a browser app on .NET 11, set `UseMonoRuntime` to `false`.** Without it, the build fails with the error
 `AXNU0001`, because `Axiotypic.Numerics`, which this package uses, can return wrong values on the default runtime. The
 [installation guide](https://github.com/axiotypic/axiotypic-dotnet/blob/main/README.md#use-a-package-in-a-browser-app)
@@ -149,3 +220,28 @@ The pivot allows four columns, including the two identifiers. Each join allows t
 `joined.RightRows` gives the source positions 0, -1 and 0. Use the
 [frame methods](https://github.com/axiotypic/axiotypic-dotnet/blob/main/numerics/src/Axiotypic.DataFrames/README.md#combine-and-reshape-frames)
 directly to pass a cell limit or a function to combine repeated observations.
+
+### Match more than one column
+
+When sites number visits independently, match the site and visit together. A report for visit 101 at A
+cannot supply a region for visit 101 at B. Use `AllowMissing()` before the join so that a visit without
+a report can have a missing region.
+
+```fsharp
+open Axiotypic
+
+let visit = Col.Named<int>("visit")
+let keys: (ColumnRef * ColumnRef) list = [ site, code; visit, visit ]
+let regions = reports |> Frame.withColumn (Col.Named<string>("region").AllowMissing())
+let allVisits = visits |> Frame.joinOnWithPositions JoinKind.Left JoinRelationship.ManyToOne 3 keys regions
+let reported = visits |> Frame.joinOn JoinKind.Inner JoinRelationship.ManyToOne 3 keys regions
+let region = allVisits.Frame.Column<NaValue<string>>("region")
+```
+
+Each pair must agree on type and comparison rules. `ManyToOne` checks that each complete pair of site and
+visit occurs at most once in the reports. A missing part prevents a match and does not count as a duplicate.
+The result keeps both left keys. A right position of -1 means the visit has no report.
+
+A left join keeps each column's type. Plain columns work if every row matches. `AllowMissing()` keeps the
+categories, order and labels. It converts text to `NaValue<string>`, Booleans to `NaValue<bool>` and
+integers to `NaInt<_>`. It rejects the maximum integer of its type, which represents NA.

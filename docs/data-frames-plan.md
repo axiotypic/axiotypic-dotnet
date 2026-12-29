@@ -12,7 +12,7 @@ tasks and their status. The numbers here describe dependencies between changes.
 
 | Project | Responsibility | Dependencies |
 | --- | --- | --- |
-| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations and decimal storage | Existing dependencies. Keep provider and MachineLearning references out. |
+| `Axiotypic.DataFrames` | Column references, lookup, row selections, typed expressions, frame operations, decimals and calendar dates | Existing dependencies. Keep provider and MachineLearning references out. |
 | `Axiotypic.DataFrames.FSharp` | Functions that take the frame last and call the C# methods | DataFrames. Put signatures and ownership rules in the `.fsi` file. |
 | [`Axiotypic.DataFrames.Import`](../numerics/src/Axiotypic.DataFrames.Import/README.md) | Import schema, typed column builders, record selectors, `DbDataReader` and diagnostics | DataFrames, Numerics and the .NET libraries. No database driver. |
 | [`Axiotypic.DataFrames.Csv`](../numerics/src/Axiotypic.DataFrames.Csv/README.md) | CSV reader, writer and schema preview | Import and the .NET libraries. See the [parser comparison](#stage-2-import-without-losing-information). |
@@ -62,6 +62,16 @@ format](data-frames-decimal.md#changes-in-dataframes) from [issue #742](https://
 Keep ordinary decimal conversions and files unchanged. A generic mean over the wrapper and a mask for every
 series are separate decisions.
 
+**Store plain dates.** Use [`DateOnly` for calendar days](../numerics/src/Axiotypic.DataFrames/README.md#plain-dates)
+and `NaValue<DateOnly>` for dates that can be missing. Append tags 40 (`date`) and 41 (`na_date`) after
+`NaDecimal`. Keep day zero distinct from NA in cells, groups and joins. Resample by calendar day and return
+`DateOnly` period starts. Check the periods against the same observations at midnight UTC.
+
+Import accepts a driver's `DateOnly` directly. Dropping the time from a `DateTime` requires a converter. JSON and
+CSV use only `yyyy-MM-dd`. JSON represents NA as `null` and CSV uses the column's declared token. Verify both
+ends of the date range, leap day and NA in the same files from C# and F#. Check generated JSON under Native AOT
+and in two local time zones.
+
 **3. Select rows and columns.** Represent a selection by its input length and an owned array of source positions.
 Validate the entire array before copying anything. For two selections `a` then `b`, compose with `a[b[i]]`. Verify
 `[4, 0, 4]` followed by `[2, 1]` gives `[4, 0]`. Include the empty selection, a reversed selection and a mask of
@@ -72,6 +82,16 @@ codec list, which excludes 128-bit integers. Compare contiguous slices, general 
 mutating both source values and metadata. Reject an operation that would silently lose the row count. Verify that
 the new frame still feeds Modeling and Plot without either library gaining a dependency on Data.
 
+**Calculate and filter with several columns.** Bind the two or three inputs to `Col.Map`, `Col.Matches` or
+`Col.MatchesNullable` before reading rows. Test both languages with scores that change from `[5, 6, 4]` to
+`[6, 8, 7]`. Expect changes of `[1, 2, 3]`. With sites `[A, B, A]`, site A and a second score above 6 select
+row 2. Using `Or` selects all rows. Negating the site test selects row 1.
+
+Check both sides before the first callback. Evaluate each row from left to right. Skip the right test only
+when the left decides the result. Combine true, false and unknown before applying one policy. Reject conflicting
+policies when building a condition. For hours `[0, 2, 0, 2, missing]`, test for more than one hour and return
+unknown for missing hours. With `Discard`, neither the condition nor its negation selects row 4.
+
 ## Stage 2. Import without losing information
 
 **4. Assemble a frame.** Define a field's logical name, source selector, destination type, missing policy and
@@ -81,8 +101,9 @@ release rented buffers, dispose an enumerator and leave caller-owned readers and
 
 Use the same import result for providers and files. Separate schema failures, record failures and interrupted reads.
 Test cancellation before the first row and during a read. Use a fake reader with sequential access, two result sets
-and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Add a real
-provider test only in the optional adapter that needs it.
+and an empty first result. Test a selector that throws and an enumerable that fails on a second pass. Test one real
+driver, SQLite, which needs no server. Only the test projects reference it. Test any other provider in the optional
+adapter that needs it.
 
 **5. Choose a CSV parser.** Compare existing .NET parsers on quoted newlines, doubled quotes, empty final fields,
 UTF-8 split across buffers, duplicate headers, length limits, cancellation and a non-seekable stream. Check licensing,
@@ -105,6 +126,16 @@ unclosed quote and a 9,001-field record with a small buffer limit. Both observed
 Both ran under Native AOT on Arm64 macOS without extra runtime packages on .NET 11. To enforce the limits before either
 parser stored a whole record, the adapter would have to track delimiters, quotes and escapes itself.
 [CsvRecords](../numerics/src/Axiotypic.DataFrames.Csv/CsvRecords.cs) does that once for both reads and previews.
+
+**Share repeated text within one CSV column.** For `string` and `NaValue<string>`, look up the decoded characters before
+creating a string. Use a seeded hash and compare the characters exactly. Preserve case, spaces and Unicode form.
+Check missing tokens first. Leave conversions to the caller's function. A column can reuse strings across batches of
+one read because strings cannot change. Each batch still owns its arrays.
+
+Bound each lookup by both the number of names and their total length. Check how often the reader reuses a string in
+each block of fields. Drop the lookup when most fields miss, even if the file began with repeated names. The
+[Release comparison](../numerics/benchmarks/CsvText/README.md) covers repeated names, distinct identifiers and a
+switch between the two.
 
 Use this fixture for the [attendance example](data-frames.md). Quote the spaces deliberately.
 
@@ -133,6 +164,13 @@ Repeat with both B durations missing. Keep B with two participants, zero recorde
 For the original fees, [select the present values](data-frames-decimal.md#what-works-today) and check that the
 ordinary decimal mean is 5.00. With the inserted bad row, the missing fee belongs to source index 3, case 003.
 Keep that row in the duration summary. Removing all incomplete rows fails this check.
+
+**Keep one result per visit.** Reuse `GroupByColumns` for lags, differences, ranks and means in input row order.
+Sort by date before grouping. With participants `[1, 2, 1, 2]` and scores `[10, 50, 11, 52]`, check that the previous
+scores are `[NaN, NaN, 10, 50]`. Check that ties share the average rank, missing scores take no rank and missing
+keys stay together. Repeat each group's mean on every row under both missing value rules. Compare a single group's
+lags and differences bit for bit with the series methods in the
+[visit example](../numerics/src/Axiotypic.DataFrames/README.md#compare-visits-within-each-participant).
 
 ## Stage 3. Fit and reuse a model
 
@@ -193,11 +231,17 @@ files must still load. Keep a compatibility fixture under the rules for each for
 
 ## Stage 4. Combine sources and grow beyond one frame
 
-**10. Combine and reshape.** Start with an inner join and a left join on one typed key. Check the expected
-relationship before producing output. Count matches with checked arithmetic and stop at a caller-supplied row
-limit. Return both source positions on request. Test unmatched keys, missing keys, conflicting category comparers,
-overlapping column names and repeated right keys. Require an explicit resolution for each collision. Verify an
-append preserves the selected order and that a long-to-wide-to-long round trip preserves unique observations.
+**10. Combine and reshape.** Support inner and left joins on one or more pairs of typed columns. Check types
+and comparison rules within each pair before reading any values. Match and check uniqueness on the whole key,
+including unmatched keys in the uniqueness check. A row with any missing part neither matches nor counts as
+a duplicate. Keep the left keys and omit the right keys. Count matches with checked arithmetic and stop at a
+caller-supplied row limit. Keep left order, then right order, and return both source positions on request.
+
+Keep column types unchanged. Require a missing representation only for right columns that must store a gap.
+Offer an explicit conversion that keeps unused levels, their order, comparison rules and value labels. Reject
+a present integer reserved for NA, including in metadata. Test participant and visit together, conflicting
+comparers, overlapping names and duplicate pairs. Require an explicit resolution for each name collision.
+Verify an append preserves the selected order and a long-to-wide-to-long round trip preserves unique observations.
 
 **11. Stream batches.** Bind once per enumeration and yield owned frames through
 `IAsyncEnumerable<ReadOnlyDataFrame>`. Stop at the first error. Keep limits and source positions relative to

@@ -44,17 +44,23 @@ internal static class GraphText
         // The ID is never blank, so its text is one line and the line break that ends it.
         TextContentWriter.Render(RichText.FromString(variable.Id))[..^1] + (variable.IsLatent ? LatentMark : "");
 
+    /// <summary>The names of the variables of a finding, with commas between them.</summary>
+    public static RichText Names(IReadOnlyList<DagVariable> variables) => Join(variables.Select(Name), ", ");
+
+    /// <summary>The path of a finding, with the direction of each arrow. The finding must have a path.</summary>
+    public static RichText Route(AdjustmentDiagnostic finding) => Follow(finding.Path!, finding);
+
     private static CalloutBlock Callout(AdjustmentDiagnostic finding, ContentOptions options)
     {
         var text = options.Text($"{RichText.Code(finding.Code.ToString())}: {finding.Message}");
         if (finding.Variables.Count > 0)
         {
-            text += (finding.Variables.Count == 1 ? " Variable: " : " Variables: ") + Join(finding.Variables.Select(Name), ", ") + ".";
+            text += (finding.Variables.Count == 1 ? " Variable: " : " Variables: ") + Names(finding.Variables) + ".";
         }
 
-        if (finding.Path is { Count: > 1 } path)
+        if (finding.Path is { Count: > 1 })
         {
-            text += " Path: " + Follow(path, finding) + ".";
+            text += " Path: " + Route(finding) + ".";
         }
 
         return new CalloutBlock(finding.IsAdvisory ? CalloutKind.Note : CalloutKind.Warning, text);

@@ -221,12 +221,18 @@ headings, lists and links. We already have the harder part of that in `DisplayTe
 | Size a table adds to a Native AOT program on Linux | 0.3 MB, for the trial version, which does less | 1.4 MB |
 | Markdown and HTML | From the same content | Still to be written |
 | Dependencies | None | Two packages, before version 1.0. [Release 0.55.0](https://github.com/spectreconsole/spectre.console/releases) lists breaking changes |
-| Borders, progress and prompts | None | Yes |
+| Borders | None | Yes |
 
 The CommandLine design [reached the same decision](https://github.com/axiotypic/axiotypic-dotnet/issues/177). A tool can
 still use Spectre.Console. The `TableWriter` property shows how in the
-[CommandLine guide](../commandline/src/Axiotypic.CommandLine/README.md#tables). Reconsider if we want live progress or
-prompts, which are a different job from writing results.
+[CommandLine guide](../commandline/src/Axiotypic.CommandLine/README.md#tables).
+
+[Progress](../commandline/src/Axiotypic.CommandLine/README.md#show-progress) belongs to the command runner. It reads
+counts on a separate thread, writes to standard error and clears the display before a result or a diagnostic. Its
+terminal check is separate so that ordinary error messages keep their formatting.
+
+The runner also supports a [confirmation question](../commandline/src/Axiotypic.CommandLine/README.md#ask-before-an-action)
+on standard error. Each tool chooses whether a script must give explicit consent.
 
 The cost to us is terminal support. Windows needs a call to
 [`SetConsoleMode`](https://learn.microsoft.com/windows/console/console-virtual-terminal-sequences) before an older
@@ -449,7 +455,7 @@ each stage. The [content stream](https://github.com/axiotypic/axiotypic-dotnet/i
 
 ## Not now
 
-- **Color, borders, progress and prompts.**
+- **Color and borders.**
 - **Pictures inside the terminal.** Some terminals draw them, and
   [Drawing.Raster](../drawing/src/Axiotypic.Drawing.Raster/README.md) already makes the pixels.
 - **Notebooks.** The [.NET Interactive repository](https://github.com/dotnet/interactive) was archived in April 2026.

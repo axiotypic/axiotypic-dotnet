@@ -37,6 +37,8 @@ internal static class CsvCodecs
         Value<char>(static (s, _) => s.Length == 1 ? s[0] : throw new FormatException(), static (c, _) => c.ToString());
         Value<bool>(static (s, _) => bool.Parse(ScalarText(s)), static (b, _) => b ? "true" : "false");
         Value<decimal>(CsvDecimal.Parse, static (d, culture) => d.ToString(culture));
+        Value<DateOnly>(static (s, _) => DateOnly.ParseExact(ScalarText(s), "O", CultureInfo.InvariantCulture),
+            static (d, _) => d.ToString("O", CultureInfo.InvariantCulture));
         Value<DateTime>(ParseDateTime, FormatDateTime);
         Value<DateTimeOffset>(ParseOffset,
             static (d, _) => d.ToString("O", CultureInfo.InvariantCulture));

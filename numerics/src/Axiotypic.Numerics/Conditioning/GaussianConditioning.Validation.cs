@@ -31,6 +31,23 @@ public static partial class GaussianConditioning
         return (n, d);
     }
 
+    // Whether a square matrix is finite, exactly symmetric and, within rounding, positive semidefinite.
+    internal static bool IsCovariance(in MatrixView matrix)
+    {
+        for (var i = 0; i < matrix.Lengths[0]; i++)
+        {
+            for (var j = 0; j <= i; j++)
+            {
+                if (!double.IsFinite(matrix[i, j]) || matrix[i, j] != matrix[j, i])
+                {
+                    return false;
+                }
+            }
+        }
+
+        return CheckCovariance(matrix) == Status.Success;
+    }
+
     private static (int StateLength, int ObservationLength) CheckJoint(in MatrixView covariance,
         in MatrixView crossCovariance, in MatrixView observationCovariance)
     {

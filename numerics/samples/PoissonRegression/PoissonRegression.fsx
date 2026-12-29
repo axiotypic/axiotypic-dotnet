@@ -45,7 +45,6 @@ let fit = results[0].Full
 let group = Contrast.ForTerm(fit.Schema.Term("g"))
 let bootstrap = ParametricBootstrapTest.Compare(results[0].Reduced, fit, replicates = 32, seed = 173UL)
 let pairs = PairsBootstrap.ConfidenceIntervals(fit, replicates = 64, seed = 173UL, contrast = group)
-let sparse = pairs.Intervals[0]
 
 // Two groups with equal exposure and 12 independent observations each.
 let counts =
@@ -55,7 +54,6 @@ let rates = GeneralizedLinearModel.FitPoisson(Poisson(counts).On(Intercept + Eff
 let effect = Contrast.ForTerm(rates.Schema.Term("treated"))
 let intervals = PairsBootstrap.ConfidenceIntervals(rates, replicates = 1999, seed = 173UL, contrast = effect)
 if intervals.Failed <> 0 then failwithf "%d failed pairs refits" intervals.Failed
-let interval = intervals.Intervals[0]
 
 do
     use page = new ConsoleContentWriter(Console.Out)
@@ -71,11 +69,7 @@ do
         ContentColumn("Last leverage", _.Full.Leverage[7])
     )
     page.WriteHeading(1, "Small runs in which a fit can fail")
-    page.WriteLineFormat
-        $"The parametric bootstrap made {bootstrap.Replicates.Count} runs. {bootstrap.Failed} failed, and {bootstrap.Extreme} had a likelihood ratio of {bootstrap.Statistic:F3} or more."
-    page.WriteLineFormat $"The p-value is {bootstrap.PValue:F4}."
-    page.WriteLineFormat $"The pairs bootstrap made {pairs.Replicates.Count} runs. {pairs.Failed} failed."
-    page.WriteLineFormat $"The log rate ratio is {sparse.Estimate:F3}, with a lower limit of {sparse.Lower:F3}."
+    page.Write bootstrap
+    page.Write pairs
     page.WriteHeading(1, "Two groups with equal exposure")
-    page.WriteLineFormat
-        $"The log rate ratio is {interval.Estimate:F3}. The 95%% pairs interval is {interval.Lower:F3} to {interval.Upper:F3}."
+    page.Write intervals

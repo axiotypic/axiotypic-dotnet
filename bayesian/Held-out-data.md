@@ -30,7 +30,7 @@ const double tau = 0.6;
 var visits = new Model();
 var mu = visits.Parameter("mu", new Normal(0, 1));
 var z = visits.Parameter("z", new Normal(0, 1), new Dimension("group", groups));
-visits.Observe("y", new Normal(mu + tau * Functions.Gather(z, ids), 1), y);
+visits.Observe("y", new Normal(mu + tau * z[ids], 1), y);
 var fit = visits.Sample(new NutsOptions(3513));
 var means = fit["mu"].Draws();
 var terms = new double[means.Length * groups];
@@ -89,14 +89,12 @@ or group in turn. Start from a checked full fit. Reserve a range of seeds separa
 
 ```csharp
 var report = model.RefitFlagged(loo, new NutsOptions(7150), workers: 2);
-foreach (var attempt in report.Attempts)
-    Console.WriteLine($"{attempt.Original.Unit} {attempt.Status} {attempt.Original.Elpd} {attempt.Elpd}");
+Console.WriteLine(report);
 ```
 
 ```fsharp
 let report = model.RefitFlagged(loo, NutsOptions(7150UL), workers = 2)
-for attempt in report.Attempts do
-    printfn "%d %O %g %O" attempt.Original.Unit attempt.Status attempt.Original.Elpd attempt.Elpd
+printf "%O" report
 ```
 
 `Original` keeps every score and Pareto warning. `Score` replaces only units whose training fit passed
@@ -137,8 +135,7 @@ For a common normal mean named `mu`, use the observation target supplied to `mod
 ```csharp
 var quantity = new InfluenceTarget(observations, "mu", "mean length in cm");
 var report = loo.Influence(fit, quantity, ["a", "b"], new NutsOptions(7150), model.LeaveOut);
-foreach (var row in report.Rows)
-    Console.WriteLine($"{row.RowKey} {row.Attempt.Status} {report.Full.Mean} {row.Omitted?.Mean} {row.Change}");
+Console.WriteLine(report);
 ```
 
 ```fsharp
@@ -146,8 +143,7 @@ let quantity = InfluenceTarget(observations, "mu", "mean length in cm")
 let keys = [| "a"; "b" |]
 let report =
     loo.Influence(fit, quantity, System.ReadOnlySpan keys, NutsOptions 7150UL, fun split -> model.LeaveOut split)
-for row in report.Rows do
-    printfn "%s %O %g %O" row.RowKey row.Attempt.Status report.Full.Mean row.Change
+printf "%O" report
 ```
 
 `Change` is the omitted mean minus the full mean. Both summaries include Monte Carlo standard errors.
@@ -176,17 +172,18 @@ the four training participants. The [C# and F# programs][group-folds] define the
 ```csharp
 int[] folds = [10, 10, 10, 10, 20, 20, 20, 20, 30, 30, 30, 30];
 var report = visits.CrossValidate("y", folds, new NutsOptions(72100), units: ids, rebuild: Rebuild);
-foreach (var unit in report.Pointwise)
-    Console.WriteLine($"{unit.Fold} {unit.Unit} {unit.Elpd}");
+Console.WriteLine(report);
 ```
 
 ```fsharp
 let folds = [| 10; 10; 10; 10; 20; 20; 20; 20; 30; 30; 30; 30 |]
 let report =
     visits.CrossValidate("y", System.ReadOnlySpan folds, NutsOptions 72100UL, units = ids, rebuild = rebuild)
-for unit in report.Pointwise do
-    printfn "%d %d %O" unit.Fold unit.Unit unit.Elpd
+printf "%O" report
 ```
+
+Each fold's score sums the joint scores of its participants. Read `report.Pointwise` for the fold, unit key and
+score of each participant, as in the [grouped examples][group-folds].
 
 Automatic deletion has the same restrictions as `LeaveOut`. Use `split.Prepare` for training and held-out
 laws that factor by row given the training draw. The score sums the log likelihoods within each unit before
@@ -232,8 +229,7 @@ var mu = model.Parameter("mu", new Normal(0, 1));
 model.Observe("y", new Normal(mu, 1), readings);
 model.IdentifyObservations(new ObservationTarget("y", keys, "reading", "past weeks", "two weeks"));
 var report = model.ValidateForecasts("y", horizon: 2, origins: 4, new NutsOptions(72200));
-foreach (var attempt in report.Attempts)
-    Console.WriteLine($"{attempt.Origin} {attempt.Status} {attempt.Elpd} {attempt.RefitReason}");
+Console.WriteLine(report);
 ```
 
 ```fsharp
@@ -244,8 +240,7 @@ let mu = model.Parameter("mu", Normal(0., 1.))
 model.Observe("y", Normal(mu, 1.), System.ReadOnlySpan readings)
 model.IdentifyObservations(ObservationTarget("y", System.ReadOnlySpan keys, "reading", "past weeks", "two weeks"))
 let report = model.ValidateForecasts("y", 2, 4, NutsOptions 72200UL)
-for attempt in report.Attempts do
-    printfn "%s %O %O %O" attempt.Origin attempt.Status attempt.Elpd attempt.RefitReason
+printf "%O" report
 ```
 
 The schedule follows [Forecasting][forecast-backtest]. The first origin is week 6. Its exclusive

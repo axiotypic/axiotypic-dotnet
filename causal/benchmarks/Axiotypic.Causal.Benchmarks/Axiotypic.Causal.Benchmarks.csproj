@@ -6,5 +6,6 @@
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />
     <ProjectReference Include="../../src/Axiotypic.Causal/Axiotypic.Causal.csproj" />
+    <ProjectReference Include="../../src/Axiotypic.Causal.Plot/Axiotypic.Causal.Plot.csproj" />
   </ItemGroup>
 </Project>

@@ -157,13 +157,19 @@ from that report. The summary keeps the entire path even when a view hides one o
 - Each variable starts with its ID as the label. Use `WithLabel` to supply a single line. The diagram measures the
   glyphs in your `TextStyle`, including overhangs. The picture contains their outlines, so readers need no font files.
   The SVG also includes the labels as text in its titles and description.
-- Causes go above their effects. The longest path to a variable determines its layer. Free nodes keep declaration
-  order within a layer. Arrows that skip layers run around the outside of the intervening nodes.
+- Causes go above their effects. A node goes just below its lowest cause, or further down if this makes the arrows
+  shorter in total.
+- The layout orders the nodes in each layer to reduce the crossings between arrows. It prefers declaration order where
+  this adds no crossing. An arrow that skips a layer can pass between the nodes there. The search has a limit, so a large
+  graph can keep some crossings that another order would avoid.
 - `Pin` fixes a center in page units from the top left. Leave horizontal space between nodes in a layer and
   vertical space between layers for arrows. If the pins cause an overlap or the page is too small, `Layout`
   throws an `InvalidOperationException`. Enlarge the page, shorten a label or move a pin.
 - Save `view.Positions` to reuse the centers. Pass `DagLayout.Layered(graph).WithPositions(view.Positions)` to
-  `WithLayout`. The layout copies the positions and matches IDs exactly, including case.
+  `WithLayout`. The layout copies the positions and matches IDs exactly, including case. An arrow can bend in other
+  places when you reuse the centers.
+- The same graph, labels, pins, page and text style give the same diagram every time. A new version of the library can
+  place free nodes differently. Save the positions if the nodes must stay where they are.
 - `view.Nodes` gives the outlines in variable declaration order. Each entry in `view.Arrows` gives the route from
   the lower edge of the cause to the upper edge of the effect. Display `view.Summary` alongside the picture.
 

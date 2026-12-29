@@ -1,6 +1,8 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using Axiotypic.Content;
+
 namespace Axiotypic.Statistics.Bayesian;
 
 /// <summary>Changes in the posterior after four small adjustments to the prior or the likelihood.</summary>
@@ -11,7 +13,7 @@ namespace Axiotypic.Statistics.Bayesian;
 /// Check <see cref="UpdateDiagnostics.WeightCheck"/> on each result before interpreting the sensitivities.
 /// A failed check means that the original draws may not cover the changed posterior well enough.
 /// </remarks>
-public sealed class SensitivityResult
+public sealed class SensitivityResult : IContentSource
 {
     private const double Lower = 0.99;
     private const double Upper = 1.01;
@@ -68,6 +70,44 @@ public sealed class SensitivityResult
 
     /// <summary>Gets the draws with the likelihood raised to 1.01, including the weight check.</summary>
     public UpdatedPosterior StrongerLikelihood { get; }
+
+    /// <summary>Describes the four weight checks before the sensitivities of individual quantities.</summary>
+    /// <param name="options">The culture and precision for numbers and the maximum number of quantities to show.</param>
+    /// <returns>All four checks, a warning for each failure, then a table of sensitivities in posterior order.</returns>
+    public RichContent ToContent(ContentOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        (string Factor, double Power, WeightCheck Check)[] checks =
+        [
+            ("Prior", Lower, WeakerPrior.UpdateDiagnostics.WeightCheck),
+            ("Prior", Upper, StrongerPrior.UpdateDiagnostics.WeightCheck),
+            ("Likelihood", Lower, WeakerLikelihood.UpdateDiagnostics.WeightCheck),
+            ("Likelihood", Upper, StrongerLikelihood.UpdateDiagnostics.WeightCheck),
+        ];
+        var weights = TableBlock.Create(options, checks,
+            new("Factor", row => row.Factor),
+            new("Power", row => row.Power) { Format = "F2" },
+            new("Pareto k", row => row.Check.HasTiedMaximum ? "Tied maximum" : options.Text($"{row.Check.ParetoK:G6}"))
+            {
+                Alignment = CellAlignment.End,
+            },
+            new("Limit", row => row.Check.Threshold) { Format = "G6" },
+            new("Weight check", row => row.Check.Passed ? "Passed" : "Failed"));
+        var warnings = checks.Where(row => !row.Check.Passed).Select(row => new CalloutBlock(CalloutKind.Warning,
+            options.Text($"{row.Factor} at power {row.Power:F2} failed the weight check. Refit before interpreting the sensitivities.")));
+        var shown = Math.Min(Quantities.Count, options.MaxRows ?? int.MaxValue);
+        var sensitivities = new TableBlock(TableBlock.Create(options, Quantities.Take(shown),
+            new("name", row => row.Name), new("prior", row => row.Prior), new("likelihood", row => row.Likelihood)))
+        {
+            Title = "Sensitivity to the prior and likelihood",
+            Omitted = shown < Quantities.Count ? new(shown, Quantities.Count - shown) : null,
+        };
+        return RichContent.Create([weights, .. warnings, sensitivities]);
+    }
+
+    /// <summary>Writes the content from <see cref="ToContent"/> as plain text in the invariant culture.</summary>
+    /// <returns>The text. Each line ends with <c>\n</c>.</returns>
+    public override string ToString() => TextContentWriter.Render(this);
 
     // Kallioinen et al. (2024), https://doi.org/10.1007/s11222-023-10366-5.
     // Like ArviZ psense, take the larger distance for x and -x at each power before averaging the slopes.

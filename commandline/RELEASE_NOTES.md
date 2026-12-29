@@ -2,6 +2,22 @@
 
 ## Next release
 
+### Progress on standard error
+
+Use [`ProgressDisplay`](src/Axiotypic.CommandLine/README.md#show-progress) to show counts and elapsed time while
+a command runs. The display reads counts on a separate thread. Redirected standard error gets occasional plain
+lines unless you turn them off. The command's result still goes to standard output.
+
+### Confirmation before an action
+
+`Confirmation.AskAsync` asks a yes or no question on standard error. Add an option such as `--yes` for scripts.
+The [guide](src/Axiotypic.CommandLine/README.md#ask-before-an-action) explains when the command can proceed without it.
+
+### Suggestions after a typing error
+
+When a command or option is misspelled, the runner now writes any suggestions from System.CommandLine to standard
+error after the errors. A script that compares diagnostics can see these extra lines. The exit code stays the same.
+
 ### Cancellation notice
 
 Scripts that compare standard error can see an extra line when an asynchronous action takes more than a second to
