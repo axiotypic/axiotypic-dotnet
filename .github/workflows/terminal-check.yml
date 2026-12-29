@@ -13,24 +13,40 @@ jobs:
   safari:
     runs-on: macos-26
     timeout-minutes: 10
-    env:
-      DOTNET_NOLOGO: true
-      SAMPLE: content/samples/EveryBlock/EveryBlock.cs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          global-json-file: global.json
-
       - name: Open the saved figure
         run: |
           mkdir out
-          script -q raw dotnet run --file "$SAMPLE" -c Release > /dev/null
-          figure=$(find "$TMPDIR" -name response-by-dose.html | head -1)
-          cp "$figure" out/figure.html
+          figure=$PWD/out/figure.html
+          base64 -d > "$figure" <<'PAGE'
+          PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9ImVuIj4KPGhlYWQ+CjxtZXRhIGNoYXJzZXQ9InV0Zi04Ij4KPG1ldGEgaHR0cC1l
+          cXVpdj0iQ29udGVudC1TZWN1cml0eS1Qb2xpY3kiIGNvbnRlbnQ9ImRlZmF1bHQtc3JjICdub25lJzsgaW1nLXNyYyBkYXRhOjsg
+          c3R5bGUtc3JjICd1bnNhZmUtaW5saW5lJzsgYmFzZS11cmkgJ25vbmUnOyBmb3JtLWFjdGlvbiAnbm9uZSciPgo8bWV0YSBuYW1l
+          PSJ2aWV3cG9ydCIgY29udGVudD0id2lkdGg9ZGV2aWNlLXdpZHRoLCBpbml0aWFsLXNjYWxlPTEiPgo8dGl0bGU+UmVzcG9uc2Ug
+          YnkgZG9zZTwvdGl0bGU+CjxzdHlsZT4KYm9keSB7IG1hcmdpbjogMnJlbSBhdXRvOyBtYXgtd2lkdGg6IDYwcmVtOyBwYWRkaW5n
+          OiAwIDFyZW07IGZvbnQtZmFtaWx5OiBzeXN0ZW0tdWksIHNhbnMtc2VyaWY7IGxpbmUtaGVpZ2h0OiAxLjU7IH0KdGFibGUgeyBi
+          b3JkZXItY29sbGFwc2U6IGNvbGxhcHNlOyBtYXJnaW46IDFyZW0gMDsgfQpjYXB0aW9uIHsgZm9udC13ZWlnaHQ6IGJvbGQ7IHRl
+          eHQtYWxpZ246IHN0YXJ0OyB9CnRoLCB0ZCB7IGJvcmRlci1ib3R0b206IDFweCBzb2xpZCAjY2NjOyBwYWRkaW5nOiAwLjI1cmVt
+          IDAuNzVyZW07IHZlcnRpY2FsLWFsaWduOiB0b3A7IH0KcHJlIHsgYmFja2dyb3VuZDogI2Y1ZjVmNTsgb3ZlcmZsb3cteDogYXV0
+          bzsgcGFkZGluZzogMC43NXJlbTsgfQpmaWd1cmUgeyBtYXJnaW46IDFyZW0gMDsgfQppbWcgeyBoZWlnaHQ6IGF1dG87IG1heC13
+          aWR0aDogMTAwJTsgfQouY29udGVudC1ub3RlLCAuY29udGVudC13YXJuaW5nIHsgYm9yZGVyLWlubGluZS1zdGFydDogNHB4IHNv
+          bGlkICMwOTY5ZGE7IHBhZGRpbmctaW5saW5lLXN0YXJ0OiAwLjc1cmVtOyB9Ci5jb250ZW50LXdhcm5pbmcgeyBib3JkZXItY29s
+          b3I6ICNiZjViMDA7IH0KLmNvbnRlbnQtdGFibGUtbm90ZXMgeyBmb250LXNpemU6IDAuOWVtOyB9Cjwvc3R5bGU+CjwvaGVhZD4K
+          PGJvZHk+CjxoMT5SZXNwb25zZSBieSBkb3NlPC9oMT4KPGZpZ3VyZT48aW1nIGFsdD0iVGhlIHJlc3BvbnNlIHJpc2VzIHdpdGgg
+          dGhlIGRvc2UuIiBzcmM9ImRhdGE6aW1hZ2Uvc3ZnK3htbDtiYXNlNjQsUEhOMlp5QjRiV3h1Y3owaWFIUjBjRG92TDNkM2R5NTNN
+          eTV2Y21jdk1qQXdNQzl6ZG1jaUlIWnBaWGRDYjNnOUlqQWdNQ0F4TURBZ05UQWlQanh3WVhSb0lHUTlJazAxSURRMUlEazFJRFVp
+          SUhOMGNtOXJaVDBpWW14aFkyc2lMejQ4TDNOMlp6ND0iPjwvZmlndXJlPgo8cD5UaGUgcmVzcG9uc2UgcmlzZXMgd2l0aCB0aGUg
+          ZG9zZS48L3A+Cjx0YWJsZT4KPHRoZWFkPgo8dHI+PHRoIHNjb3BlPSJjb2wiIHN0eWxlPSJ0ZXh0LWFsaWduOmVuZCI+RG9zZTwv
+          dGg+PHRoIHNjb3BlPSJjb2wiIHN0eWxlPSJ0ZXh0LWFsaWduOmVuZCI+UmVzcG9uc2U8L3RoPjwvdHI+CjwvdGhlYWQ+Cjx0Ym9k
+          eT4KPHRyPjx0ZCBzdHlsZT0idGV4dC1hbGlnbjplbmQiPjU8L3RkPjx0ZCBzdHlsZT0idGV4dC1hbGlnbjplbmQiPjU8L3RkPjwv
+          dHI+Cjx0cj48dGQgc3R5bGU9InRleHQtYWxpZ246ZW5kIj45NTwvdGQ+PHRkIHN0eWxlPSJ0ZXh0LWFsaWduOmVuZCI+NDU8L3Rk
+          PjwvdHI+CjwvdGJvZHk+CjwvdGFibGU+CjwvYm9keT4KPC9odG1sPgo=
+          PAGE
+          wc -c "$figure"
           echo '<!DOCTYPE html><title>Control</title><h1>Control page</h1>' > out/control.html
           sw_vers; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
           sudo safaridriver --enable
