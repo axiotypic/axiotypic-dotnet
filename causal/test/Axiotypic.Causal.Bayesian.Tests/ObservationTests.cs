@@ -1,7 +1,9 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Axiotypic.Causal.Modeling;
+using Axiotypic.Content;
 using Axiotypic.DataFrames;
 using Axiotypic.Statistics.Bayesian;
 using Axiotypic.Statistics.Modeling;
@@ -39,6 +41,9 @@ public sealed class ObservationTests
             Assert.Same(report, result.Comparison.Plan.Report);
             Assert.True(report.Passed);
             Assert.NotNull(report.Formula);
+            Assert.Contains(diagnostic.Message, result.ToString(), StringComparison.Ordinal);
+            Assert.Equal(result.Report.ToString(), result.ToString());
+            Assert.DoesNotContain("CheckSampling", result.ToString(), StringComparison.Ordinal);
         }
     }
 
@@ -77,6 +82,31 @@ public sealed class ObservationTests
         Assert.Equal(comparison.TreatedLabel, result.Summary[2].Treated);
         Assert.Equal(comparison.ControlLabel, result.Summary[2].Control);
         Assert.Equal(comparison.Plan.Target, result.Summary[2].Target);
+
+        var content = result.ToContent(new ContentOptions { MaxDigits = null });
+        var table = Assert.IsType<TableBlock>(content.Blocks[0]);
+        Assert.Equal(["Measure", "Estimate", "Lower", "Upper"], table.Columns.Select(column => Text(column.Text)));
+        Assert.Equal(["Control probability", "Treated probability", "Probability difference"], table.Rows.Select(row => Text(row[0])));
+        for (int i = 0; i < result.Summary.Count; i++)
+        {
+            var row = result.Summary[i];
+            Assert.Equal([Number(row.Value), Number(row.Lower), Number(row.Upper)], table.Rows[i].Skip(1).Select(Text));
+        }
+
+        Assert.Equal(
+            [
+                "Control sets treatment = 5. Treatment sets treatment = 2.",
+                "All 6 training rows, equally weighted. The difference is treated minus control.",
+                "Lower and Upper give the central 95% credible interval for the difference.",
+            ],
+            table.Notes.Select(Text));
+        var caution = Assert.IsType<CalloutBlock>(content.Blocks[1]);
+        Assert.Equal(CalloutKind.Note, caution.Kind);
+        Assert.Contains("says nothing about sampler convergence", Text(caution.Text), StringComparison.Ordinal);
+        Assert.Contains("Posterior.CheckSampling()", Text(caution.Text), StringComparison.Ordinal);
+
+        static string Text(RichText text) => string.Concat(text.Runs.Select(run => run.Text));
+        static string Number(double? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "";
     }
 
     [Fact]
