@@ -8,127 +8,603 @@ open System.Numerics
 open Axiotypic.Statistics.Modeling
 open Axiotypic.Statistics.Bayesian
 
-/// A reusable declaration evaluated in a model scope when the program is built.
+/// <summary>
+/// A reusable part of a Bayesian model that produces a value of type <c>'T</c> when run in a model scope.
+/// </summary>
+/// <remarks>
+/// <para>
+/// For example, <c>parameter "mu" (Normal(0., 1.))</c> produces a step. Inside <c>bayes</c>, bind it with <c>let!</c>
+/// to get an <c>Expr</c> representing the unknown mean. The expression is a calculation that the model evaluates at
+/// each choice of parameter values. A draw is one set of sampled values. Read the draws from the fit by name.
+/// </para>
+/// <para>
+/// Running a step repeats its declarations. To share a parameter, bind its step once and reuse the expression. To
+/// repeat a component with distinct names, use <c>scope</c>.
+/// </para>
+/// </remarks>
 [<Sealed>]
 type Step<'T>
 
-/// Adapters for model components shared with C#.
+/// <summary>Converts between F# model steps and .NET delegates that run in a supplied model scope.</summary>
 [<RequireQualifiedAccess>]
 module Step =
-    /// Delay a component until the surrounding program runs.
+    /// <summary>Wraps a .NET component as a step, deferring the call until the step runs.</summary>
+    /// <remarks>
+    /// The component receives the current scope on every run. Its return value becomes the result of the step.
+    /// Exceptions from the component propagate to the caller.
+    /// </remarks>
+    /// <example>
+    /// Use a delegate to declare a parameter, then record a calculation in the same scope.
+    /// <code lang="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let declare = Func&lt;ModelScope, Expr>(fun s -> s.Parameter("x", Normal(0., 1.)))
+    /// let part =
+    ///     bayes {
+    ///         let! x = Step.ofFunc declare
+    ///         return! deterministic "twice" (x + x)
+    ///     }
+    ///
+    /// let model = Model()
+    /// let twice = (Step.toFunc part).Invoke(model.Scope("sensor"))
+    /// let draws = model.SamplePrior(100, 42UL)
+    /// let values = draws["sensor.twice"].Draws()
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">The delegate is null.</exception>
     val ofFunc: componentFn: Func<ModelScope, 'T> -> Step<'T>
-    /// Expose a component which a caller can invoke in its own scope.
+    /// <summary>Returns a delegate that runs the step in the scope supplied by its caller.</summary>
+    /// <remarks>
+    /// Each invocation adds the declarations to the caller's model and returns the step's result. Use different scopes
+    /// for repeated invocations that declare the same names.
+    /// </remarks>
     val toFunc: step: Step<'T> -> Func<ModelScope, 'T>
-    /// Declare a component for each item, in order, and return the results in that order. Copies the items.
+    /// <summary>Runs a component for each item, in order, and returns an array of the results in that order.</summary>
+    /// <remarks>
+    /// The step copies the items when created and calls <c>declare</c> for each one at every build. The parameters and
+    /// their draws are the same as in a program that writes out each component. If the component returns nothing, use a
+    /// <c>for</c> loop inside <c>bayes</c>.
+    /// </remarks>
+    /// <example>
+    /// Give each predictor its own slope, then add the contributions to the mean of four readings.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let predictors = [ "heat", [| -1.; 0.; 0.; 1. |]; "rain", [| 1.; -1.; 1.; -1. |] ]
+    /// let effect (name, x: float array) =
+    ///     bayes {
+    ///         let! slope = parameter name (normal 0. 1.)
+    ///         return slope * x
+    ///     }
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! level = parameter "level" (normal 0. 1.)
+    ///         let! effects = Step.traverse effect predictors
+    ///         do! observeValues "y" (normal (level + Array.sum effects) 1.) [| 0.4; -0.2; 1.1; 0.7 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">The sequence of items is null.</exception>
     val traverse: declare: ('T -> Step<'U>) -> items: 'T seq -> Step<'U array>
 
-/// Sequential construction of a graph. Each bind evaluates its declaration once.
+/// <summary>Implements the F# computation expression <c>bayes { ... }</c>.</summary>
+/// <remarks>
+/// Use <c>bayes</c> to compose declarations. F# translates the expressions inside the braces into calls to these
+/// members. The resulting step runs in declaration order when you build the model.
+/// </remarks>
 [<Sealed>]
 type BayesBuilder =
+    /// <summary>
+    /// Runs the first step once, then passes its result to the next step in the same scope. Implements <c>let!</c> and
+    /// <c>do!</c>.
+    /// </summary>
     member Bind: Step<'T> * ('T -> Step<'U>) -> Step<'U>
+    /// <summary>Wraps the value after <c>return</c> in a step that adds no declarations.</summary>
     member Return: 'T -> Step<'T>
+    /// <summary>Uses the step after <c>return!</c> as the rest of the program, preserving its result.</summary>
     member ReturnFrom: Step<'T> -> Step<'T>
+    /// <summary>
+    /// Supplies a step that does nothing and returns <c>unit</c>, for example when an optional declaration is skipped.
+    /// </summary>
     member Zero: unit -> Step<unit>
+    /// <summary>Defers the body of <c>bayes</c> until the step runs. Each build evaluates the body again.</summary>
     member Delay: (unit -> Step<'T>) -> Step<'T>
+    /// <summary>
+    /// Runs two steps in order in the same scope. The first returns <c>unit</c> and the second supplies the result.
+    /// </summary>
     member Combine: Step<unit> * Step<'T> -> Step<'T>
-    /// Run the body for each item, in order. Use Step.traverse to keep the results.
+    /// <summary>
+    /// Runs the body once for each item, in order in the same scope. Implements <c>for</c>. End the body with
+    /// <c>do!</c> or <c>return ()</c>. Use <c>Step.traverse</c> to keep a result for each item.
+    /// </summary>
+    /// <exception cref="T:System.ArgumentNullException">The sequence of items is null.</exception>
     member For: items: 'T seq * body: ('T -> Step<unit>) -> Step<unit>
 
-/// Options for the likelihood of a regression. The observation step copies the array when created.
+/// <summary>Inputs for the likelihood of a regression, in any combination.</summary>
+/// <remarks>
+/// Start with <c>ObservationOptions.Default</c> and set the fields that the specification requires. The record holds
+/// the supplied array. The <c>observeWith</c> function copies it when it creates the step.
+/// </remarks>
 [<NoEquality; NoComparison>]
 type ObservationOptions =
     {
-        /// The standard deviation of a Gaussian response. Counts have none.
+        /// <summary>
+        /// Positive Gaussian residual standard deviation, shared or one per row. Use <c>None</c> for counts.
+        /// </summary>
         StandardDeviation: Expr option
-        /// Deviations of your own to add to the linear predictor, one for all rows or one for each.
+        /// <summary>
+        /// An optional term added to the linear predictor before converting it to a mean or probability. Use one value
+        /// for all rows or one per row.
+        /// </summary>
         AdditionalPredictor: Expr option
-        /// One group effect for each varying block of the specification, in the same order.
+        /// <summary>
+        /// One result of <c>groupEffects</c> per varying block, in specification order. Use an empty array if there are
+        /// no blocks.
+        /// </summary>
         Varying: GroupEffect array
     }
 
-    /// No Gaussian scale, extra predictor or group effects.
+    /// <summary>A starting record with no group effects and <c>None</c> for the other fields.</summary>
     static member Default: ObservationOptions
 
-/// Options for one set of regression prediction rows. The outcome step copies the arrays when created.
+/// <summary>Inputs for predicting a regression response on a set of rows.</summary>
+/// <remarks>
+/// Start with <c>OutcomeOptions.Default</c> and set the fields required by the training specification. The record holds
+/// the supplied arrays. The <c>outcome</c> function copies both arrays when it creates the step. For example, a
+/// subsequent change to <c>Trials</c> will not affect that step.
+/// </remarks>
 [<NoEquality; NoComparison>]
 type OutcomeOptions =
     {
+        /// <summary>
+        /// Known shifts for the prediction rows, of the same kind used in training. Use <c>None</c> if training had no
+        /// offset.
+        /// </summary>
         Offset: Offset option
+        /// <summary>
+        /// One nonnegative trial count per binomial row. Use an empty array for Gaussian and Poisson responses.
+        /// </summary>
         Trials: int array
+        /// <summary>
+        /// Positive Gaussian measurement standard deviation, shared or one per row. Use <c>None</c> for counts.
+        /// </summary>
         StandardDeviation: Expr option
+        /// <summary>
+        /// An optional term added to the linear predictor before converting it to a mean or probability. Use one value
+        /// for all rows or one per row.
+        /// </summary>
         AdditionalPredictor: Expr option
+        /// <summary>
+        /// One fitted group effect per varying block, in specification order. Use <c>GroupEffect.ForRows</c> to map the
+        /// effects to the prediction rows.
+        /// </summary>
         Varying: GroupEffect array
     }
 
-    /// No offset, trials, Gaussian scale, extra predictor or group effects.
+    /// <summary>
+    /// A starting record with empty arrays for trials and group effects and <c>None</c> for the other fields.
+    /// </summary>
     static member Default: OutcomeOptions
 
-/// Construct Bayesian models on the shared graph.
+/// <summary>F# steps for declaring parameters, observations and predictions in a Bayesian model.</summary>
+/// <remarks>
+/// <para>
+/// Opening <c>Axiotypic.Statistics.Bayesian.FSharp</c> brings these functions into scope. A prior describes plausible
+/// values of an unknown quantity before seeing the data. A likelihood measures how well each choice of parameters
+/// explains the observations, using their probability or density. The posterior combines the two to describe what the
+/// data tell us about the parameters.
+/// </para>
+/// <para>
+/// Use <c>parameter</c> for an unknown quantity, an observation step to add evidence, and an outcome step to specify a
+/// prediction.
+/// </para>
+/// <para>
+/// Each declaration name must be nonblank and contain no dots or control characters. The fully qualified names must be
+/// unique within the model. A step rejects a null data array with <c>ArgumentNullException</c> when created. It checks
+/// names and model inputs when it runs. Invalid names or expressions from a different model raise
+/// <c>ArgumentException</c>.
+/// </para>
+/// </remarks>
 [<AutoOpen>]
 module ModelProgram =
-    /// A computation expression for a model or a reusable component.
+    /// <summary>Combines model declarations into a step that can be built more than once.</summary>
+    /// <remarks>
+    /// Use <c>let!</c> to run a step and bind its result, <c>let</c> for an ordinary F# calculation, and <c>do!</c> for
+    /// a step that returns <c>unit</c>. Pass the finished program to <c>build</c>. Call <c>Sample</c> to fit the model.
+    /// </remarks>
+    /// <example>
+    /// Estimate a success probability p from 6 successes in 9 independent trials. Starting with a uniform Beta(1, 1)
+    /// prior, add 6 successes and 3 failures to the two shapes. The posterior is Beta(7, 4), with mean 7/11. In 10 new
+    /// trials the expected count at each draw is 10p. A simulation also includes the variation in the trials
+    /// themselves.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! p = parameter "p" (Beta(1., 1.))
+    ///         let hits = Binomial p
+    ///         do! observeSuccesses "hits" hits (Response.Binomial([| 6 |], 9))
+    ///         do! outcomeSuccesses "next" hits [| 10 |]
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// printfn "%O" (fit.CheckSampling())
+    /// printfn "Mean probability %.3f" (fit["p"].Summary().Mean)
+    /// let expected = model.PredictExpectedResponse(fit).["next"]
+    /// let simulated = model.Simulate(fit, 43UL).["next"]
+    /// </code>
+    /// </example>
     val bayes: BayesBuilder
-    /// Construct a fresh graph and run a complete program at its root.
+    /// <summary>
+    /// Runs a program returning <c>unit</c> in the root scope of a fresh model and returns that model.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each call repeats the declarations. No sampling takes place. Use <c>SamplePrior</c> to draw before conditioning
+    /// on observations, or <c>Sample</c> for posterior draws. Errors from declarations propagate to the caller.
+    /// </para>
+    /// <para>
+    /// A declaration that takes a data array copies it when it creates the step. Inside a delayed <c>bayes</c> body
+    /// that happens at each build. To keep a snapshot across builds, create the step outside the body or copy the array
+    /// first.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// The first observation uses 2.0 and the second uses 5.0. Both are measurements of the same unknown mean.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let readings = [| 2. |]
+    /// let snapshot = Array.copy readings
+    /// let program =
+    ///     bayes {
+    ///         let! mu = parameter "mu" (Normal(0., 1.))
+    ///         let sensor = Normal(mu, 1.)
+    ///         do! observeValues "first" sensor snapshot
+    ///         do! observeValues "second" sensor readings
+    ///     }
+    ///
+    /// readings[0] &lt;- 5.
+    /// let model = build program
+    /// </code>
+    /// </example>
     val build: program: Step<unit> -> Model
-    /// Construct a fresh graph and return it with the result of the program, such as expressions for a later prediction.
+    /// <summary>
+    /// Runs a program in the root scope of a fresh model and returns that model with the result of the program.
+    /// </summary>
+    /// <remarks>
+    /// Return the expressions that you need after the fit, for example to add an outcome. Use them only with the model
+    /// from the same call. Each call repeats the declarations, as <c>build</c> does.
+    /// </remarks>
+    /// <example>
+    /// Fit the mean of three readings, then add a prediction of one more. The expected response at each draw is mu.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let struct (model, (mu, sd)) =
+    ///     bayes {
+    ///         let! mu = parameter "mu" (normal 0. 1.)
+    ///         let! sd = parameter "sd" (halfNormal 1.)
+    ///         do! observeValues "y" (normal mu sd) [| 0.1; -0.2; 0.4 |]
+    ///         return mu, sd
+    ///     }
+    ///     |> buildWith
+    ///
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// model.Outcome("next", normal mu sd, 1)
+    /// let expected = model.PredictExpectedResponse(fit).["next"].Draws()
+    /// </code>
+    /// </example>
     val buildWith: program: Step<'T> -> struct (Model * 'T)
-    /// Qualify a component's declarations with one name segment.
+    /// <summary>Runs a component under a name prefix and returns its result to the surrounding program.</summary>
+    /// <remarks>
+    /// Nested scopes join name segments with dots. All scopes share one model, so a component can use a parameter from
+    /// its parent. Separate names alone do not imply statistical independence.
+    /// </remarks>
+    /// <example>
+    /// Declare a bias for each sensor and keep the difference at each draw. The names are <c>left.bias</c>,
+    /// <c>right.bias</c> and <c>difference</c>.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let bias = parameter "bias" (Normal(0., 1.))
+    /// let sensors =
+    ///     bayes {
+    ///         let! a = scope "left" bias
+    ///         let! b = scope "right" bias
+    ///         let! _ = deterministic "difference" (a - b)
+    ///         return ()
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The scope name is blank or contains a dot or a control character.
+    /// </exception>
     val scope: name: string -> program: Step<'T> -> Step<'T>
 
-    /// A scalar with a flat prior. The model cannot draw from the prior.
+    /// <summary>Declares one real parameter with constant prior density over the whole real line.</summary>
+    /// <remarks>
+    /// This flat prior cannot be normalized. Make sure the likelihood and any extra factors give a posterior with
+    /// finite, positive integral. The model cannot use <c>SamplePrior</c>, even if you supply a prior density through
+    /// <c>addLogDensity</c>. Use <c>parameter</c> for a distribution with a draw function.
+    /// </remarks>
     val freeParameter: name: string -> Step<Expr>
-    /// A vector with a flat prior. The model cannot draw from the prior.
+    /// <summary>Declares one real parameter with a flat prior for each element of a dimension.</summary>
+    /// <remarks>
+    /// A constant density on the whole real line cannot be normalized. The model cannot use <c>SamplePrior</c>. Each
+    /// element needs to contribute to the density. Saving it as an output does not constrain it. If the density reads
+    /// this vector only through <c>Functions.Gather</c>, <c>Sample</c> throws <c>InvalidOperationException</c> if the
+    /// indices omit an element. Building and compiling alone do not run that check.
+    /// </remarks>
     val freeParameterOn: name: string -> dimension: Dimension -> Step<Expr>
-    /// Add a scalar log factor to the shared target. This prevents prior sampling.
+    /// <summary>Adds a single number to the model's log density.</summary>
+    /// <remarks>
+    /// <para>
+    /// Adding a term multiplies the density by the exponential of that term. For example,
+    /// <c>do! addLogDensity (-0.5 * x * x)</c> gives a free scalar x a standard normal density up to a constant. For
+    /// independent terms in a vector, add them with <c>Functions.Sum</c>.
+    /// </para>
+    /// <para>
+    /// The model cannot tell whether this factor represents a prior or data. It disables prior sampling and provides no
+    /// individual observation scores for the factor. For a custom likelihood with one score per row, use
+    /// <c>observeLogLikelihoods</c>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The factor has more than one element or belongs to another model.
+    /// </exception>
     val addLogDensity: factor: Expr -> Step<unit>
 
-    /// One value with any continuous prior, such as HalfNormal 1.0. The inputs of the prior can depend on other parameters.
+    /// <summary>Declares a scalar with a continuous prior and returns an expression on the prior's scale.</summary>
+    /// <remarks>
+    /// A prior can depend on earlier parameters. For example, <c>let! sd = parameter "sd" (HalfNormal 2.)</c> gives a
+    /// positive scale that you can use in <c>Normal(0., sd)</c>. Here 2 is the standard deviation of the normal
+    /// distribution before taking the absolute value. The sampler works with the logarithm of sd, but the expression
+    /// and saved draws give sd itself.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has more than one value or comes from another model.
+    /// </exception>
     val parameter: name: string -> prior: RealDistribution -> Step<Expr>
-    /// Independent values on a named dimension. Each input of the prior has one value for all of them or one for each.
+    /// <summary>Declares one parameter per element of a named dimension and returns a vector in that order.</summary>
+    /// <remarks>
+    /// Each prior input is shared or has one value per element. The elements are independent given those inputs. They
+    /// can vary together across draws if, for example, they share an unknown mean. Inputs pair by position. Matching
+    /// sets of names in a different order cause an <c>ArgumentException</c> at build time. Use <c>Functions.Gather</c>
+    /// to reorder them.
+    /// </remarks>
     val parameterOn: name: string -> dimension: Dimension -> prior: RealDistribution -> Step<Expr>
-    /// A value per fitted group, in key order.
+    /// <summary>Declares one parameter per fitted group, in the key order of the group index.</summary>
+    /// <remarks>
+    /// Use <c>byRow</c> to look up the value for each observation. Rows from the same group share the same parameter.
+    /// Each prior input can be shared or have one value per group. Even a key without observations gets a parameter.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A prior input has the wrong length, group dimension or key order.
+    /// </exception>
     val parameterBy: name: string -> groups: GroupIndex -> prior: RealDistribution -> Step<Expr>
-    /// Record a derived expression on each draw and return it.
+    /// <summary>Names a calculation, saves its value at each retained draw and returns the expression.</summary>
+    /// <remarks>
+    /// This adds no evidence. For example, if x is the log odds of success,
+    /// <c>let! p = deterministic "p" (Functions.Logistic x)</c> saves the corresponding probability 1 / (1 + exp(−x)).
+    /// The mean of these probabilities generally differs from the probability calculated from the mean log odds.
+    /// </remarks>
     val deterministic: name: string -> value: Expr -> Step<Expr>
-    /// Register a likelihood with any continuous distribution for a snapshot of an array.
+    /// <summary>
+    /// Adds one continuous observation per array element and copies the array when the step is created.
+    /// </summary>
+    /// <remarks>
+    /// Given the distribution inputs, the observations are independent. For <c>Normal(mu, sd)</c>, mu is the mean and
+    /// sd is the standard deviation of an individual measurement in the same units. Each input can be shared or have
+    /// one value per observation.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The array is empty, a value is nonfinite or outside the distribution's range, or the inputs do not match the
+    /// rows or model.
+    /// </exception>
     val observeValues: name: string -> distribution: RealDistribution -> observed: float array -> Step<unit>
 
-    /// Register one log probability or log density per row, including all constants. Copies the observations.
-    /// This supports scoring and prior sampling. Simulation and expected responses need a distribution.
+    /// <summary>
+    /// Adds one natural log probability or log density per observation and keeps the rows separate for scoring.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Supply the complete expression in <c>terms</c>, including all constants and the dependence on the observed data.
+    /// The step copies <c>observed</c> for comparison. Use <c>LikelihoodKind.Probability</c> for discrete outcomes and
+    /// <c>LikelihoodKind.Density</c> for continuous measurements. A log probability is at most zero, while a log
+    /// density can be positive.
+    /// </para>
+    /// <para>
+    /// Prior sampling remains available with suitable priors. The terms alone give no rule for generating observations
+    /// or their means. Calling <c>Simulate</c> or <c>PredictExpectedResponse</c> on this model throws
+    /// <c>InvalidOperationException</c>. For continuous measurements, <c>CustomDistribution</c> lets you supply a draw
+    /// function for simulation and a mean for expected responses.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// For independent trials with success probability p, one success followed by one failure has log likelihood ln(p)
+    /// + ln(1 − p). Keep both contributions so each trial can be scored separately.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! logOdds = parameter "logOdds" (Normal(0., 1.))
+    ///         let hit = Functions.LogLogistic logOdds
+    ///         let miss = Functions.Log1mLogistic logOdds
+    ///         let terms = Functions.Concat(hit, miss)
+    ///         do! observeLogLikelihoods "trials" terms LikelihoodKind.Probability [| 1.; 0. |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The observations are empty or nonfinite, the kind is invalid, or the expression does not supply one term per row
+    /// from this model.
+    /// </exception>
     val observeLogLikelihoods:
         name: string -> terms: Expr -> kind: LikelihoodKind -> observed: float array -> Step<unit>
 
-    /// Copy a matrix and give each row one joint normal likelihood. NaN marks a missing measurement.
+    /// <summary>Copies a matrix of measurements and adds one joint normal log density per row.</summary>
+    /// <remarks>
+    /// Use a row per subject and a column per measurement. Measurements within one row can be correlated. <c>nan</c>
+    /// marks a missing entry. Only the observed columns contribute, so a completely missing row adds zero. Simulation
+    /// generates entire new rows, without conditioning on the observed cells of a partially filled row.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The matrix is empty, contains an infinity or has dimensions incompatible with the distribution.
+    /// </exception>
     val observeMultivariateNormal: name: string -> distribution: MultivariateNormal -> observed: float[,] -> Step<unit>
 
-    /// Register a likelihood with any continuous distribution for a snapshot of an array of any number type.
-    /// The values become floats, which can round, for example a large int64 or a decimal.
+    /// <summary>
+    /// Copies a numeric array for a continuous likelihood and converts its values to F# floats when the step runs.
+    /// </summary>
+    /// <remarks>
+    /// Converting a large <c>int64</c> or a <c>decimal</c> to a double can lose precision. The distribution determines
+    /// what the measurements mean. For example, a temperature recorded to the nearest integer can still use a normal
+    /// model. Use <c>observeCounts</c> for a Poisson model of event counts.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A measurement is missing, nonfinite, outside the range of a double or outside the distribution's range.
+    /// </exception>
     val observeNumeric:
         name: string -> distribution: RealDistribution -> observed: 'T array -> Step<unit>
             when 'T: struct and 'T: (new: unit -> 'T) and 'T :> ValueType and 'T :> INumberBase<'T>
 
-    /// Register counts of successes in known numbers of trials. The distribution is a BetaBinomial, or a Binomial whose
-    /// probability is any expression.
+    /// <summary>Adds one count of successes per row, with the number of trials supplied by the response.</summary>
+    /// <remarks>
+    /// For n independent trials with the same success probability p, a binomial count has mean n p and variance n p (1
+    /// − p). The constructor takes p. For log odds x, use <c>Binomial(Functions.Logistic x)</c>. A <c>BetaBinomial</c>
+    /// lets the probability vary between rows, with trials in a row sharing one probability.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A success count or trial count is missing, or the distribution does not match the rows.
+    /// </exception>
     val observeSuccesses: name: string -> distribution: SuccessDistribution -> counts: BinomialResponse -> Step<unit>
 
-    /// Copy one positive shape expression per category, in the order of the counts.
+    /// <summary>
+    /// Creates a distribution that divides a row's total among categories with probabilities that vary between rows.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Supply at least two positive shapes in category order. Each shape can be shared or have one value per row. This
+    /// function copies the array of expressions immediately. It returns a distribution, so bind it with <c>let</c>.
+    /// </para>
+    /// <para>
+    /// Think of each row as first drawing category probabilities from a Dirichlet distribution, then drawing counts
+    /// using those probabilities. Divide each shape by the sum of the shapes to get the mean proportion for that
+    /// category. Holding these proportions fixed, a larger sum makes the probabilities vary less between rows.
+    /// </para>
+    /// </remarks>
+    /// <example>
+    /// In 20 trials the expected category counts are 6, 8 and 6. Their sum is always 20 in a simulation, although the
+    /// individual counts vary.
+    /// <code lang="fsharp">
+    /// open System
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let rows = [| [| 3; 4; 3 |]; [| 5; 1; 4 |] |]
+    /// let counts = Response.Multinomial(ReadOnlySpan&lt;int array> rows)
+    /// let model =
+    ///     bayes {
+    ///         let! k = parameter "k" (LogNormal(1., 0.5))
+    ///         let law = dirichletMultinomial [| 0.3 * k; 0.4 * k; 0.3 * k |]
+    ///         do! observeCategories "votes" law counts
+    ///         do! outcomeCategories "next" law [| 20 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">There are fewer than two shapes.</exception>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">A constant shape is not positive.</exception>
     val dirichletMultinomial: shapes: Expr array -> DirichletMultinomial
 
-    /// Register one observation for each row of category counts, including rows with no trials.
+    /// <summary>Adds one joint log probability per row of category counts.</summary>
+    /// <remarks>
+    /// Each column must correspond to a shape in the same position in the distribution. The counts in a row sum to the
+    /// number of trials. A row with no trials adds zero to the log likelihood.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The shapes do not match the number of categories or rows.
+    /// </exception>
     val observeCategories:
         name: string -> distribution: DirichletMultinomial -> counts: MultinomialResponse -> Step<unit>
 
-    /// Register counts with no known upper limit. Use Poisson or NegativeBinomial.
+    /// <summary>Adds a Poisson or negative binomial likelihood for counts with no fixed upper limit.</summary>
+    /// <remarks>
+    /// The input to <c>Poisson</c> is the expected count for the whole row. At three events per hour, a two-hour row
+    /// has mean and variance 6. If x is the log mean, use <c>Poisson(Functions.Exp x)</c>. A negative binomial
+    /// distribution with mean m and precision r allows extra variation, with variance m + m² / r.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// A count is missing or the distribution inputs do not match the rows.
+    /// </exception>
     val observeCounts: name: string -> distribution: CountDistribution -> counts: PoissonResponse -> Step<unit>
 
-    /// Copy exact counts and inclusive ranges for Poisson or NegativeBinomial. Each row contributes one log probability.
-    /// Simulate returns full counts.
+    /// <summary>Copies exact counts and inclusive ranges for a Poisson or negative binomial likelihood.</summary>
+    /// <remarks>
+    /// For <c>CountRange(1, 3)</c> the model adds the logarithm of the sum of the probabilities of 1, 2 and 3. Use
+    /// <c>CountRange 0</c> for an exact zero. Each row contributes one score. <c>Simulate</c> returns the underlying
+    /// counts before the reporting rule is applied.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">There are no rows.</exception>
     val observeCountRanges: name: string -> distribution: CountDistribution -> counts: CountRange array -> Step<unit>
 
-    /// One coefficient for each column of a design, with any continuous prior.
+    /// <summary>Declares a regression coefficient for each column of the design, in schema order.</summary>
+    /// <remarks>
+    /// For a design with columns 1 and x, the coefficients a and b give the linear predictor a + b x. Each input of the
+    /// prior can be shared or have one value per column. Vector inputs pair with columns by position. A positive prior
+    /// applies to the intercept too. Use <c>coefficientsByColumn</c> to assign different priors.
+    /// </remarks>
     val coefficients: name: string -> schema: DesignSchema -> prior: RealDistribution -> Step<CoefficientExpr>
-    /// Assign scalar priors to columns from this schema in any order. Copies the assignments. A column can occur once.
-    /// Supply a default for all omitted columns or use None to require a prior for every column.
+    /// <summary>Declares one coefficient per design column, with a separate prior for each assigned column.</summary>
+    /// <remarks>
+    /// Use column objects from the supplied schema. Each prior must have scalar inputs. The step copies the assignments
+    /// when created. Their order does not matter. Use <c>Some prior</c> to give each unassigned column that prior, or
+    /// <c>None</c> to require a complete set.
+    /// </remarks>
+    /// <example>
+    /// Allow the intercept to be any real number and constrain the slope to be positive. The last argument to
+    /// <c>observeGaussian</c> is the standard deviation of a measurement around the line.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let x = [| -1.; 0.; 1. |]
+    /// let design = DesignMatrixBuilder().Intercept().Continuous&lt;float>("x", x).Build()
+    /// let spec = RegressionSpec(design, Response.Gaussian([| 8.; 10.; 11. |]), Link.Identity)
+    /// let priors: (DesignColumn * RealDistribution) array =
+    ///     [| design.Schema.Columns[1], LogNormal(0., 0.5) |]
+    ///
+    /// let model =
+    ///     bayes {
+    ///         let! beta = coefficientsByColumn "beta" design.Schema priors (Some(Normal(10., 2.)))
+    ///         do! observeGaussian "y" spec beta (Expr.FromDouble 1.)
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// A column belongs to another schema, is assigned twice or lacks a prior, or a prior is incompatible with this
+    /// model.
+    /// </exception>
     val coefficientsByColumn:
         name: string ->
         schema: DesignSchema ->
@@ -136,27 +612,115 @@ module ModelProgram =
         defaultPrior: RealDistribution option ->
             Step<CoefficientExpr>
 
-    /// A constant expression for an encoded design column.
+    /// <summary>Copies the encoded values of a design column into a constant expression in observation order.</summary>
+    /// <remarks>
+    /// Use a column from the design's own schema. The result reflects any transformation used to encode the predictor.
+    /// For example, a centered column contains differences from the training center.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The column belongs to another schema or the design has missing or nonfinite values.
+    /// </exception>
     val designColumn: design: DesignMatrix -> column: DesignColumn -> Expr
-    /// Gather fitted group effects into observation order.
+    /// <summary>Looks up one group value for each observation, in row order.</summary>
+    /// <remarks>
+    /// Use an expression on the fitted group dimension, such as the result of <c>parameterBy</c>. Rows with the same
+    /// key receive the same value. This is an expression, so bind it with <c>let</c>.
+    /// </remarks>
+    /// <example>
+    /// The three readings come from sensors B, A and B. The first and third share one unknown mean but have independent
+    /// measurement errors.
+    /// <code lang="fsharp">
+    /// open Axiotypic.DataFrames
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let sensor = Series.Create([| "B"; "A"; "B" |], name = "sensor")
+    /// let groups = GroupIndex.Create(sensor, [| "A"; "B" |])
+    /// let model =
+    ///     bayes {
+    ///         let! means = parameterBy "means" groups (Normal(0., 2.))
+    ///         let mu = byRow groups means
+    ///         do! observeValues "reading" (Normal(mu, 0.5)) [| 1.2; -0.4; 0.9 |]
+    ///     }
+    ///     |> build
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">The expression does not use the fitted group dimension.</exception>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// The index has no row mapping. A saved fit keeps the group keys only. Use the typed group index's <c>Map</c>
+    /// method with the keys of the new rows first.
+    /// </exception>
     val byRow: groups: GroupIndex -> effect: Expr -> Expr
-    /// A correlation matrix with a joint LKJ prior.
+    /// <summary>
+    /// Declares a correlation matrix for the given number of variables and records the pairwise correlations.
+    /// </summary>
+    /// <remarks>
+    /// The LKJ prior describes the correlations jointly. This keeps them consistent with one another. For two
+    /// variables, <c>CorrelationPrior.Lkj 1.</c> gives a uniform correlation between −1 and 1. Larger shapes favor
+    /// correlations closer to zero.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentOutOfRangeException">
+    /// The order is less than 2 or greater than 46,340.
+    /// </exception>
     val correlationMatrix: name: string -> order: int -> prior: CorrelationPrior -> Step<CorrelationExpr>
-    /// Declare the effects of one varying block.
+    /// <summary>Lets a block of regression coefficients vary across groups.</summary>
+    /// <remarks>
+    /// For example, each school can have its own intercept and slope deviations from the population line. The model
+    /// learns how much schools differ, allowing a school with few observations to borrow information from the others.
+    /// Supply one prior for a positive standard deviation per local column. Use <c>GaussianGroupPrior.Correlated</c>
+    /// for multiple columns with unstructured covariance and <c>GaussianGroupPrior.Diagonal</c> for deviations that are
+    /// independent given their scales.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The scales or correlation structure do not match the block, or the design is incomplete.
+    /// </exception>
     val groupEffects: name: string -> block: VaryingBlock -> prior: GaussianGroupPrior -> Step<GroupEffect>
-    /// Register a binomial or Poisson likelihood.
+    /// <summary>Adds the binomial or Poisson likelihood of a regression without varying blocks.</summary>
+    /// <remarks>
+    /// Multiply each predictor by its coefficient, then add the products and any known offset. This sum is the linear
+    /// predictor. For binomial data the predictor is the log odds of success. The inverse logit,
+    /// <c>Functions.Logistic</c>, converts it to a probability. For Poisson data it is the log mean.
+    /// <c>Functions.Exp</c> converts it to an expected count. Use <c>observeGaussian</c> for continuous normal
+    /// measurements.
+    /// </remarks>
     val observe: name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> Step<unit>
-    /// Add a hand-built deviation to the count model's linear predictor.
+    /// <summary>Adds a binomial or Poisson regression with a custom contribution to its linear predictor.</summary>
+    /// <remarks>
+    /// Use a specification without varying blocks. Supply one <c>delta</c> for all rows or one per row. With a logit
+    /// link, adding ln(2) doubles the odds of success, p / (1 − p), where p is the probability of success. With a log
+    /// link, it doubles the expected count. The specification already includes any offset.
+    /// </remarks>
     val observeWithEffects: name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> delta: Expr -> Step<unit>
-    /// Register a Gaussian likelihood with a residual standard deviation.
+    /// <summary>Adds a Gaussian regression with a known or estimated residual standard deviation.</summary>
+    /// <remarks>
+    /// With the identity link, the linear predictor gives the mean response. The positive <c>sd</c> measures the spread
+    /// of individual observations around that mean, in response units. Use one value for all rows or one per row. For a
+    /// specification with varying blocks, use <c>observeGaussianMixed</c>.
+    /// </remarks>
     val observeGaussian: name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> sd: Expr -> Step<unit>
-    /// Add a hand-built deviation to the Gaussian mean.
+    /// <summary>Adds a Gaussian regression with a custom contribution to the mean.</summary>
+    /// <remarks>
+    /// Use a specification without varying blocks. With the identity link, <c>delta</c> shifts the mean in response
+    /// units and <c>sd</c> is the positive residual standard deviation. Each can be shared across rows or supplied per
+    /// row. The model adds any offset once.
+    /// </remarks>
     val observeGaussianWithEffects:
         name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> sd: Expr -> delta: Expr -> Step<unit>
-    /// Register a count likelihood with contributions in varying block order.
+    /// <summary>Adds a binomial or Poisson regression with group effects.</summary>
+    /// <remarks>
+    /// Pass one result of <c>groupEffects</c> for each block of <c>spec.Varying</c>, in the same order. The step copies
+    /// the array. Group contributions enter the linear predictor before it is converted to a probability or an expected
+    /// count.
+    /// </remarks>
     val observeMixed:
         name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> varying: GroupEffect array -> Step<unit>
-    /// Register a Gaussian likelihood with contributions in varying block order.
+    /// <summary>Adds a Gaussian regression with group effects and residual standard deviation <c>sd</c>.</summary>
+    /// <remarks>
+    /// The group scales describe variation between groups. The positive <c>sd</c> describes the remaining observation
+    /// noise, shared or one value per row. The step copies the array of effects. Supply one effect per block of
+    /// <c>spec.Varying</c>, in order.
+    /// </remarks>
     val observeGaussianMixed:
         name: string ->
         spec: RegressionSpec ->
@@ -165,28 +729,127 @@ module ModelProgram =
         varying: GroupEffect array ->
             Step<unit>
 
-    /// Register the likelihood of a regression with any of the options together. A Gaussian response needs a standard
-    /// deviation, and a specification with varying blocks needs its group effects.
+    /// <summary>
+    /// Adds the likelihood of a regression with any combination of group effects, a custom contribution to the linear
+    /// predictor and a Gaussian standard deviation.
+    /// </summary>
+    /// <remarks>
+    /// Use this for group effects together with your own contribution. Otherwise a function such as <c>observe</c> or
+    /// <c>observeMixed</c> is shorter. The step copies the array of effects. The model adds any offset once.
+    /// </remarks>
+    /// <example>
+    /// Each site has its own intercept, and the dose has a slope outside the design.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let dosed (spec: RegressionSpec) (dose: float array) =
+    ///     bayes {
+    ///         let! beta = coefficients "beta" spec.Design.Schema (normal 0. 1.)
+    ///         let! slope = parameter "dose" (normal 0. 1.)
+    ///         let! site = groupEffects "site" spec.Varying[0] (GaussianGroupPrior.Diagonal(halfNormal 1.))
+    ///         let options =
+    ///             { ObservationOptions.Default with
+    ///                 AdditionalPredictor = Some(slope * dose)
+    ///                 Varying = [| site |] }
+    ///         do! observeWith "y" spec beta options
+    ///     }
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentNullException">
+    /// The array of effects is null, or a Gaussian response has no standard deviation.
+    /// </exception>
+    /// <exception cref="T:System.ArgumentException">
+    /// An option does not fit the specification or comes from another model. Counts take no standard deviation.
+    /// </exception>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// The specification requires group effects and none were supplied.
+    /// </exception>
     val observeWith:
         name: string -> spec: RegressionSpec -> beta: CoefficientExpr -> options: ObservationOptions -> Step<unit>
 
-    /// Predict continuous values without adding observations.
+    /// <summary>Declares a positive number of continuous prediction rows without adding observations.</summary>
+    /// <remarks>
+    /// For example, with <c>Normal(mu, sd)</c>, <c>PredictExpectedResponse</c> returns mu at each draw. <c>Simulate</c>
+    /// adds fresh normal noise with standard deviation sd. Both use the outcome name as the lookup key, including any
+    /// scope prefix. A custom distribution needs a mean for expected responses and a draw function for simulation.
+    /// </remarks>
     val outcomeValues: name: string -> distribution: RealDistribution -> count: int -> Step<unit>
 
-    /// Predict complete normal rows without adding observations. Predictions list the values in row order.
+    /// <summary>Declares complete normal prediction rows without adding observations.</summary>
+    /// <remarks>
+    /// Supply the positive number of rows in <c>count</c>. Simulation preserves the correlations between measurements
+    /// within a row. The result lists every column of the first row, then every column of the next row, and so on.
+    /// </remarks>
     val outcomeMultivariateNormal: name: string -> distribution: MultivariateNormal -> count: int -> Step<unit>
 
-    /// Predict counts of successes. The step copies the trial counts at creation.
+    /// <summary>Declares binomial or beta-binomial prediction rows without adding observations.</summary>
+    /// <remarks>
+    /// The step copies one nonnegative trial count per row. A row with 10 trials and success probability 0.25 has
+    /// expected count 2.5. A simulated count is an integer from 0 through 10. With zero trials both results are zero.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The array is empty, a trial count is negative or the distribution does not fit the rows.
+    /// </exception>
     val outcomeSuccesses: name: string -> distribution: SuccessDistribution -> trials: int array -> Step<unit>
 
-    /// Predict category counts in row order. The step copies the trial totals at creation.
+    /// <summary>Declares category counts for future rows without adding observations.</summary>
+    /// <remarks>
+    /// The step copies one nonnegative total per row. Predictions list the categories of the first row in shape order,
+    /// then those of the next row. Each simulated row sums to its own total.
+    /// </remarks>
+    /// <exception cref="T:System.ArgumentException">
+    /// The array is empty, a total is negative or the shapes do not fit the rows.
+    /// </exception>
     val outcomeCategories: name: string -> distribution: DirichletMultinomial -> trials: int array -> Step<unit>
 
-    /// Predict counts with no known upper limit.
+    /// <summary>Declares prediction rows for Poisson or negative binomial counts without adding observations.</summary>
+    /// <remarks>
+    /// Pass the positive number of rows in <c>count</c>. The distribution supplies each row's expected count. Each
+    /// simulated count is a nonnegative integer.
+    /// </remarks>
     val outcomeCounts: name: string -> distribution: CountDistribution -> count: int -> Step<unit>
 
-    /// Predict on rows encoded with the training schema. Supply trials for binomial rows, a standard deviation
-    /// for Gaussian rows, and fresh offsets and mapped group effects when the specification uses them.
+    /// <summary>
+    /// Declares a regression prediction on rows encoded with the training schema, without adding evidence.
+    /// </summary>
+    /// <remarks>
+    /// Pass trial counts for a binomial response and a residual standard deviation for a Gaussian response. Use the
+    /// fitted coefficients and supply any offsets and group effects for the prediction rows. The step copies the trial
+    /// counts and group effects in <c>options</c> when it is created.
+    /// </remarks>
+    /// <example>
+    /// Use the same intercept for two future rows with different trial counts. At each draw the success probability is
+    /// the same, so doubling the trials doubles the expected count.
+    /// <code lang="fsharp">
+    /// open Axiotypic.Statistics.Bayesian
+    /// open Axiotypic.Statistics.Bayesian.FSharp
+    /// open Axiotypic.Statistics.Modeling
+    ///
+    /// let design = DesignMatrixBuilder(2).Intercept().Build()
+    /// let spec = RegressionSpec(design, Response.Binomial([| 2; 3 |], 5), Link.Logit)
+    /// let future = { OutcomeOptions.Default with Trials = [| 10; 20 |] }
+    /// let model =
+    ///     bayes {
+    ///         let! beta = coefficients "beta" design.Schema (Normal(0., 1.))
+    ///         do! observe "hits" spec beta
+    ///         do! outcome "next" spec design beta future
+    ///     }
+    ///     |> build
+    ///
+    /// let fit = model.Sample(NutsOptions(42UL))
+    /// let means = model.PredictExpectedResponse(fit).["next"]
+    /// let firstRow = means.Draws(0)
+    /// let secondRow = means.Draws(1)
+    /// </code>
+    /// </example>
+    /// <exception cref="T:System.ArgumentException">
+    /// The rows, coefficients, offsets, trials, scale or effects do not match the model or specification.
+    /// </exception>
+    /// <exception cref="T:System.InvalidOperationException">
+    /// The specification requires group effects and none were supplied.
+    /// </exception>
     val outcome:
         name: string ->
         spec: RegressionSpec ->
