@@ -92,6 +92,27 @@ public sealed class BoostedTreesClassifierTests
     }
 
     [Fact]
+    public void AWeightActsAsCopiesWhenSplitsHaveEqualGains()
+    {
+        // Small samples of few values often have two splits with the same gain. Rounding must not choose between them.
+        const int Count = 60;
+        var tree = TreeRegressors.RegressionTree(maxLeaves: 6);
+        var plan = TreeClassifiers.BoostedTrees(5, 0.2, positiveWeight: 3, tree: tree);
+        var plain = TreeClassifiers.BoostedTrees(5, 0.2, tree: tree);
+        for (var seed = 0UL; seed < 200; seed++)
+        {
+            var random = new Philox(seed);
+            var x = Tensor.Create<double>([.. Enumerable.Range(0, Count * 4).Select(_ => Math.Floor(3 * random.NextDouble()))], [Count, 4]);
+            double[] y = [0, 1, .. Enumerable.Range(2, Count - 2).Select(_ => random.NextDouble() < 0.4 ? 1.0 : 0)];
+            int[] copies = [.. Enumerable.Range(0, Count).SelectMany(row => Enumerable.Repeat(row, y[row] == 1 ? 3 : 1))];
+            var weighted = plan.Fit(x, y, cancellationToken: Token);
+            var repeated = plain.Fit(Rows(x, copies), [.. copies.Select(row => y[row])], cancellationToken: Token);
+            AssertClose(repeated.PredictLogOdds(x), weighted.PredictLogOdds(x), CopyTolerance);
+            Assert.Equal(repeated.SplitCounts.ToArray(), weighted.SplitCounts.ToArray());
+        }
+    }
+
+    [Fact]
     public void RowWeightsActAsCopiesUnderEveryLimit()
     {
         var (x, y) = MakeLabels(300, 3, levels: 12);

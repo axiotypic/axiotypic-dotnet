@@ -301,7 +301,7 @@ internal sealed class TreeBuilder
         var best = _splits[0];
         foreach (var split in _splits)
         {
-            if (split.Gain > best.Gain)
+            if (Rank(split.Gain) > Rank(best.Gain))
             {
                 best = split;
             }
@@ -309,7 +309,7 @@ internal sealed class TreeBuilder
 
         if (best.Gain > _minGain)
         {
-            _queue.Enqueue(new Leaf(index, start, depth, best), (-best.Gain, best.Column, best.Cut, index));
+            _queue.Enqueue(new Leaf(index, start, depth, best), (-Rank(best.Gain), best.Column, best.Cut, index));
         }
 
         void Evaluate(int candidate)
@@ -318,6 +318,12 @@ internal sealed class TreeBuilder
             _splits[candidate] = BestSplit(_candidates[candidate], start, count, weight, total, prediction, residual);
         }
     }
+
+    // With two labels, different splits often have equal gains. A weight and the same number of copies then round differently, and
+    // so can two processors. Drop the last 16 bits of a gain, so that the order of the columns and cuts decides a tie. Regression
+    // compares every bit, which keeps the models that it already gives.
+    private double Rank(double gain) => _curvatures is null ? gain
+        : BitConverter.Int64BitsToDouble((BitConverter.DoubleToInt64Bits(gain) + 0x8000) & ~0xFFFFL);
 
     // Only a tree without splits can have less weight than the limit.
     private double LeafValue(double sum, double weight) =>
@@ -452,7 +458,7 @@ internal sealed class TreeBuilder
                     gain = Score(a, n) + Score(b, other) - Score(total, weight);
                 }
 
-                if (gain > best.Gain)
+                if (Rank(gain) > Rank(best.Gain))
                 {
                     best = new Split(column, cut, rows, missingLeft, gain);
                 }

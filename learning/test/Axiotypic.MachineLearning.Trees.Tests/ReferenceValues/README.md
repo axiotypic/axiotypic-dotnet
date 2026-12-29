@@ -72,7 +72,7 @@ from seed to seed than log loss does, so its margin is wider. Both means are ins
 | --- | --- | ---: | ---: | ---: | ---: |
 | All rows | Average precision | 0.01707 | 0.01741 | -2.0% | 2.6% |
 | All rows | Log loss | 0.006506 | 0.006502 | 0.1% | 0.1% |
-| Samples | Average precision | 0.01725 | 0.01684 | 2.4% | 2.8% |
+| Samples | Average precision | 0.01726 | 0.01684 | 2.5% | 2.8% |
 | Samples | Log loss | 0.006543 | 0.006559 | -0.3% | 0.2% |
 
 A higher average precision is better, and so is a lower log loss. The last two columns are shares of LightGBM's mean. The
@@ -88,7 +88,9 @@ one runs out of patience, and keeps the best number of trees for that one. The t
 which must stop after the same tree and keep the same number.
 
 A separate test needs no LightGBM. It compares a positive weight of 3 with three copies of each positive row. The log
-odds and the probabilities must agree to within 10⁻⁹. We set that tolerance before the first run too.
+odds and the probabilities must agree to within 10⁻⁹. We set that tolerance before the first run too. Two splits can have
+equal gains, and rounding must not decide between them. Another test therefore repeats the comparison for 200 small samples
+with many such ties.
 
 ## Update the values
 
