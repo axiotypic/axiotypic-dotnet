@@ -151,6 +151,7 @@ words:
   - csljson
   - cutoff
   - cval
+  - CVODE
   - DACFX
   - DACPAC
   - DACPACs
@@ -282,8 +283,10 @@ words:
   - Hernán
   - Hestenes
   - Hesterberg
+  - Hiebert
   - Higham
   - Hillstrom
+  - hindmarsh
   - hinkley
   - hmean
   - Hotelling
@@ -321,6 +324,7 @@ words:
   - isposinf
   - itemsize
   - jacobians
+  - Jarratt
   - Joffrain
   - jsonlite
   - Jørgensen
@@ -594,6 +598,7 @@ words:
   - Riutort
   - Rizzo
   - Rodríguez
+  - rootfinding
   - rootogram
   - rootograms
   - rosen
