@@ -12,14 +12,16 @@ namespace Axiotypic.MachineLearning.Bayesian;
 /// <summary>Predictions and Shapley contributions for every query and coefficient draw.</summary>
 /// <remarks>
 /// <para>
-/// Each draw gives a starting value (the mean prediction for the reference rows), a prediction for
-/// the query and a signed contribution for each original input. Up to rounding, the starting value
-/// plus all contributions equals the prediction. A positive contribution moves the prediction up.
+/// For one query and draw, start with <see cref="BaseValues"/> (the mean prediction for the reference
+/// rows). Add the signed contributions in <see cref="Values"/> for that query and draw to recover
+/// <see cref="Predictions"/> up to rounding. For example, starting at 0.50 and adding 0.12 for age
+/// and −0.03 for group gives a predicted probability of 0.59.
 /// </para>
 /// <para>
-/// This identity also holds for weighted means across draws. Interval endpoints can come from
-/// different draws, so use <see cref="SummarizePrediction"/> for a credible interval for the model
-/// prediction. It excludes random variation in a new observation.
+/// This addition also works for weighted means across draws. Use <see cref="SummarizeBaseValue"/>
+/// for the starting point and <see cref="SummarizeContribution"/> for the direction and size of each
+/// change. Interval endpoints can come from different draws, so use <see cref="SummarizePrediction"/>
+/// to find the prediction's interval. To rank inputs by magnitude, use <see cref="ToContent"/>.
 /// </para>
 /// <para>
 /// The result owns its arrays. All indices start at zero. The read-only views preserve the source's
@@ -63,7 +65,8 @@ public sealed class PosteriorShapResult : IContentSource
 
     /// <summary>Original input names in formula schema order. The last index of
     /// <see cref="Values"/> follows this order. A categorical input has one contribution even when
-    /// several design columns encode its levels.</summary>
+    /// several design columns encode its levels. The formula rebuilds interactions from their inputs.
+    /// Interactions and the intercept have no separate entries here.</summary>
     public ReadOnlySpan<string> InputNames => _names;
 
     /// <summary>Number of chains (sequences of coefficient draws) in the source.</summary>
@@ -80,8 +83,13 @@ public sealed class PosteriorShapResult : IContentSource
     public int QueryCount { get; }
 
     /// <summary>Number of individual row predictions computed across all draws and queries.</summary>
-    /// <remarks>A batch can score many rows. The count reflects reuse of a shared starting value.
-    /// Finite draws count even with zero weight. Draws skipped for nonfinite coefficients do not.</remarks>
+    /// <remarks>
+    /// For one query with two inputs and nine reference rows, each scored draw needs 28 predictions.
+    /// The starting value and each of the two single-input comparisons use nine rows apiece. The query
+    /// itself needs one prediction. Other queries can reuse the starting value when no query measurements
+    /// are needed or when predicting a rate. Finite draws count even with zero weight. Draws skipped
+    /// for nonfinite coefficients do not count.
+    /// </remarks>
     public long EvaluationCount { get; }
 
     /// <summary>Read-only weights indexed by [chain, draw]. The weights sum to one across
@@ -89,11 +97,13 @@ public sealed class PosteriorShapResult : IContentSource
     public ReadOnlyTensorSpan<double> Weights => _weights.AsReadOnlyTensorSpan([Chains, Draws]);
 
     /// <summary>Starting values indexed by [chain, draw, query]. Each is the mean of the
-    /// reference predictions on the selected scale, using the query's measurement settings.</summary>
+    /// reference predictions on the selected scale. The query's offset, exposure or trial count can
+    /// change this mean even for the same reference rows. Rates always use unit exposure.</summary>
     public ReadOnlyTensorSpan<double> BaseValues => _baseValues.AsReadOnlyTensorSpan([Chains, Draws, QueryCount]);
 
     /// <summary>Model predictions indexed by [chain, draw, query]. Each uses that draw's
-    /// coefficients and all the original inputs of the query.</summary>
+    /// coefficients and all the original inputs of the query. With an intercept alone, each prediction
+    /// equals its starting value and <see cref="InputNames"/> is empty.</summary>
     public ReadOnlyTensorSpan<double> Predictions => _predictions.AsReadOnlyTensorSpan([Chains, Draws, QueryCount]);
 
     /// <summary>Signed changes indexed by [chain, draw, query, input]. For example,
@@ -107,7 +117,9 @@ public sealed class PosteriorShapResult : IContentSource
     /// uses the 2.5th and 97.5th percentiles.</param>
     /// <returns>The weighted mean, central credible interval and probability that the starting value
     /// is positive.</returns>
-    /// <remarks>The reference rows have equal weight within a draw. The posterior weights apply across draws.</remarks>
+    /// <remarks>First average the predictions of the reference rows equally within each draw.
+    /// Then summarize those averages using the draw weights. The interval describes uncertainty in
+    /// the average. It does not describe the spread of predictions among the reference rows.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The query index is invalid or <paramref name="level"/>
     /// is outside the open interval (0, 1).</exception>
     public PosteriorShapSummary SummarizeBaseValue(int row, double level = 0.95)
@@ -122,8 +134,9 @@ public sealed class PosteriorShapResult : IContentSource
     /// uses the 2.5th and 97.5th percentiles.</param>
     /// <returns>The weighted mean, central credible interval and probability that the model prediction
     /// is positive.</returns>
-    /// <remarks>The interval describes uncertainty in the chosen model output. It excludes future
-    /// observation noise.</remarks>
+    /// <remarks>For example, on the probability scale the interval describes uncertainty about the
+    /// chance of success in one trial. The mean estimates that chance. The interval excludes the random
+    /// variation in outcomes of future trials.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The query index is invalid or <paramref name="level"/>
     /// is outside the open interval (0, 1).</exception>
     public PosteriorShapSummary SummarizePrediction(int row, double level = 0.95)
@@ -141,7 +154,9 @@ public sealed class PosteriorShapResult : IContentSource
     /// is positive.</returns>
     /// <remarks>On the probability scale, multiply the mean and both endpoints by 100 to report percentage
     /// points. <see cref="PosteriorShapSummary.ProbabilityPositive"/> gives the posterior weight
-    /// on changes above zero, regardless of their size.</remarks>
+    /// on changes above zero, regardless of their size. For example, 0.75 means that draws in which this
+    /// input raised the prediction carry 75% of the weight. The remaining draws may lower the prediction
+    /// or leave it unchanged.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">Either index is invalid or <paramref name="level"/>
     /// is outside the open interval (0, 1).</exception>
     public PosteriorShapSummary SummarizeContribution(int row, int input, double level = 0.95)
@@ -163,8 +178,9 @@ public sealed class PosteriorShapResult : IContentSource
     /// weight. Then summarize these averages using the posterior weights. For example, changes of
     /// −2 and +2 on two queries have mean magnitude 2 even though their signed mean is zero.
     /// Use <see cref="SummarizeContribution"/> to check direction for a particular query.
-    /// Rendering can sort the positive-weight draws for each input. It uses the stored contributions
-    /// without scoring the model again.
+    /// The interval describes uncertainty in the mean magnitude for this set of queries. It does
+    /// not measure how much the contributions vary from query to query. Limiting the displayed rows
+    /// still requires ranking all inputs, using the stored contributions without scoring the model again.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
     public RichContent ToContent(ContentOptions options)

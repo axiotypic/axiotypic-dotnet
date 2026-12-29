@@ -1,4 +1,7 @@
 #nullable enable
+Axiotypic.Statistics.Categorical.DispersionEstimator
+Axiotypic.Statistics.Categorical.DispersionEstimator.Deviance = 1 -> Axiotypic.Statistics.Categorical.DispersionEstimator
+Axiotypic.Statistics.Categorical.DispersionEstimator.Pearson = 0 -> Axiotypic.Statistics.Categorical.DispersionEstimator
 Axiotypic.Statistics.Categorical.Ipf
 Axiotypic.Statistics.Categorical.IpfOptions
 Axiotypic.Statistics.Categorical.IpfOptions.<Clone>$() -> Axiotypic.Statistics.Categorical.IpfOptions!
@@ -65,6 +68,17 @@ Axiotypic.Statistics.Categorical.MarginProblem.Support.get -> Axiotypic.Statisti
 Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Count = 0 -> Axiotypic.Statistics.Categorical.MeanScale
 Axiotypic.Statistics.Categorical.MeanScale.Log = 1 -> Axiotypic.Statistics.Categorical.MeanScale
+Axiotypic.Statistics.Categorical.ModelCriteria
+Axiotypic.Statistics.Categorical.ModelCriteria.AdjustedRSquared.get -> double
+Axiotypic.Statistics.Categorical.ModelCriteria.Aic.get -> double
+Axiotypic.Statistics.Categorical.ModelCriteria.AicFromSaturated.get -> double
+Axiotypic.Statistics.Categorical.ModelCriteria.Cp.get -> double
+Axiotypic.Statistics.Categorical.ModelCriteria.Dispersion.get -> double
+Axiotypic.Statistics.Categorical.ModelCriteria.Estimator.get -> Axiotypic.Statistics.Categorical.DispersionEstimator?
+Axiotypic.Statistics.Categorical.ModelCriteria.Fit.get -> Axiotypic.Statistics.Categorical.TableFit!
+Axiotypic.Statistics.Categorical.ModelCriteria.Largest.get -> Axiotypic.Statistics.Categorical.TableFit?
+Axiotypic.Statistics.Categorical.ModelCriteria.RSquared.get -> double
+Axiotypic.Statistics.Categorical.ModelCriteria.Smallest.get -> Axiotypic.Statistics.Categorical.TableFit!
 Axiotypic.Statistics.Categorical.NestedStatistic
 Axiotypic.Statistics.Categorical.NestedStatistic.LikelihoodRatio = 0 -> Axiotypic.Statistics.Categorical.NestedStatistic
 Axiotypic.Statistics.Categorical.NestedStatistic.Pearson = 1 -> Axiotypic.Statistics.Categorical.NestedStatistic
@@ -160,5 +174,7 @@ static Axiotypic.Statistics.Categorical.LogLinear.FitRestricted(Axiotypic.Statis
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator !=(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.LogLinearOptions.operator ==(Axiotypic.Statistics.Categorical.LogLinearOptions? left, Axiotypic.Statistics.Categorical.LogLinearOptions? right) -> bool
 static Axiotypic.Statistics.Categorical.MarginProblem.Create(Axiotypic.Statistics.Modeling.Tables.TableAxis![]! axes, Axiotypic.Statistics.Modeling.Tables.CountTable![]! margins, Axiotypic.Statistics.Modeling.Tables.CellMask? support = null, Axiotypic.Statistics.Modeling.Offset? offset = null, int maxCells = 1048576) -> Axiotypic.Statistics.Categorical.MarginProblem!
+static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Categorical.TableFit! smallest) -> Axiotypic.Statistics.Categorical.ModelCriteria!
+static Axiotypic.Statistics.Categorical.ModelCriteria.From(Axiotypic.Statistics.Categorical.TableFit! fit, Axiotypic.Statistics.Categorical.TableFit! smallest, Axiotypic.Statistics.Categorical.TableFit! largest, Axiotypic.Statistics.Categorical.DispersionEstimator estimator) -> Axiotypic.Statistics.Categorical.ModelCriteria!
 static Axiotypic.Statistics.Categorical.SamplingInference.From(Axiotypic.Statistics.Categorical.TableFit! fit, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Axiotypic.Statistics.Categorical.SamplingInference!
 static Axiotypic.Statistics.Categorical.TableComparison.Nested(Axiotypic.Statistics.Categorical.TableFit! reduced, Axiotypic.Statistics.Categorical.TableFit! full, Axiotypic.Statistics.Categorical.NestedStatistic statistic) -> Axiotypic.Statistics.ChiSquaredTestResult

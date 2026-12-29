@@ -125,7 +125,13 @@ public sealed partial class Interpolation
     public static Interpolation Step(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => new(x, y, Method.Step);
 
     /// <summary>Fits a cubic spline with continuous first and second derivatives.</summary>
-    /// <remarks>Two points give a line. Three points with not-a-knot conditions give a parabola.</remarks>
+    /// <remarks>
+    /// Two points give a line. Three points with not-a-knot conditions give a parabola.
+    /// See the <see href="https://www.gnu.org/software/gsl/doc/html/interp.html">GSL manual</see> for the natural and
+    /// periodic conditions and the
+    /// <see href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.CubicSpline.html">SciPy
+    /// reference</see> for all three.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid, or the boundary is periodic and the
     /// first and last values differ.</exception>
     /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>
@@ -151,6 +157,8 @@ public sealed partial class Interpolation
     /// <remarks>
     /// The first and second derivatives are continuous. Choose this when the slopes are known, for example when a
     /// movement starts and stops at rest. Two points give a single cubic.
+    /// See section 2.1 of
+    /// <see href="https://doi.org/10.1016/j.apnum.2021.11.007">Aràndiga, Baeza and Yáñez (2022)</see>.
     /// </remarks>
     /// <param name="x">The knots, strictly increasing.</param>
     /// <param name="y">One value for each knot.</param>
@@ -170,7 +178,8 @@ public sealed partial class Interpolation
     /// <summary>Joins samples with known slopes by cubics.</summary>
     /// <remarks>
     /// The first derivative is continuous and has the given value at each knot. This is a cubic Hermite spline. Each
-    /// interval depends only on the values and slopes at its two ends.
+    /// interval depends only on the values and slopes at its two ends. See section 1 of
+    /// <see href="https://doi.org/10.1016/j.apnum.2021.11.007">Aràndiga, Baeza and Yáñez (2022)</see>.
     /// </remarks>
     /// <param name="x">The knots, strictly increasing.</param>
     /// <param name="y">One value for each knot.</param>
@@ -195,7 +204,12 @@ public sealed partial class Interpolation
     }
 
     /// <summary>Fits a shape-preserving piecewise cubic Hermite interpolating polynomial (PCHIP).</summary>
-    /// <remarks>First derivatives are continuous. Each interval stays between its endpoint values.</remarks>
+    /// <remarks>
+    /// First derivatives are continuous. Each interval stays between its endpoint values.
+    /// The slopes are those of the SLATEC routine
+    /// <see href="https://netlib.sandia.gov/slatec/pchip/dpchim.f">DPCHIM</see>, which names
+    /// <see href="https://doi.org/10.1137/0905021">Fritsch and Butland (1984)</see> as its source.
+    /// </remarks>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
     /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>
     public static Interpolation Pchip(ReadOnlySpan<double> x, ReadOnlySpan<double> y) => new(x, y, Method.Pchip);
@@ -204,7 +218,8 @@ public sealed partial class Interpolation
     /// <remarks>
     /// First derivatives are continuous. The slope at a knot depends on two samples on each side, so a change to one
     /// sample alters at most three intervals on each side of it. Unlike <see cref="Pchip"/>, the curve can pass above a
-    /// peak or below a trough.
+    /// peak or below a trough. The method is by
+    /// <see href="https://doi.org/10.1145/321607.321609">Akima (1970)</see>.
     /// </remarks>
     /// <exception cref="NumericsArgumentException">The sample pairs are invalid.</exception>
     /// <exception cref="ArithmeticException">The samples cannot be scaled or fitted in double precision.</exception>

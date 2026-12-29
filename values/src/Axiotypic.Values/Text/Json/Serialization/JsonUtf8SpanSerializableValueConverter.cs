@@ -14,6 +14,10 @@ namespace Axiotypic.Values.Text.Json.Serialization;
 /// Reads and writes <typeparamref name="TValue"/> as a JSON string or property name using the invariant culture.
 /// Text must be well-formed UTF-8 and fit within <see cref="IUtf8SpanSerializable{TSelf}.MaxSerializedByteLength"/>.
 /// </summary>
+/// <remarks>
+/// If <typeparamref name="TValue"/> sets <see cref="ValueAttribute.RejectDefault"/>, writing an uninitialized instance
+/// throws <see cref="InvalidOperationException"/>, even if the type has its own formatter.
+/// </remarks>
 public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConverter<TValue>
     where T : IEquatable<T>, IUtf8SpanParsable<T>, IUtf8SpanFormattable
     where TValue : struct, IValue<TValue, T>, IUtf8SpanSerializable<TValue>
@@ -91,6 +95,9 @@ public sealed class JsonUtf8SpanSerializableValueConverter<TValue, T> : JsonConv
     private static void Write(Utf8JsonWriter writer, TValue value, bool asPropertyName)
     {
         ArgumentNullException.ThrowIfNull(writer);
+
+        // A custom formatter can accept a default that the wrapper rejects. The conversion checks it.
+        _ = TValue.ConvertTo(value);
 
         var rented = SpanOwner<byte>.Empty;
 
