@@ -141,6 +141,9 @@ public class DamagedFileTests
         ["a number of missing codes that is not valid"] = file => file.Int32(2, 0, 0, -1, 0, 0).Text("N", 8).Double(0).EndOfDictionary(),
         ["an unknown record"] = file => file.Variable("N").Int32(5).EndOfDictionary(),
         ["labels for no variable"] = file => file.Variable("N").Int32(3, 0).EndOfDictionary(),
+        ["a negative number of labels"] = file => file.Variable("N").Int32(3, -1, 4, 1, 1).EndOfDictionary(),
+        ["a negative number of long text labels"] = file => file.Variable("T", 9)
+            .Extension(21, record => record.Int32(1).Text("T", 1).Int32(9, -1)).EndOfDictionary(),
         ["a variable list with no labels"] = file => file.Variable("N").Int32(4, 1, 1).EndOfDictionary(),
         ["labels for a variable that is not there"] = file => file.Variable("N").Labels([2], (1, "a")).EndOfDictionary(),
         ["labels for variable 0"] = file => file.Variable("N").Labels([0], (1, "a")).EndOfDictionary(),
@@ -163,6 +166,7 @@ public class DamagedFileTests
         ["four codes for a number"] = file => file.WithMissing("N", 4).Double(1, 2, 3, 4).EndOfDictionary(),
         ["a range for a text"] = file => file.WithMissing("T", -2, width: 3).Text("a", 8).Text("b", 8).EndOfDictionary(),
         ["a range with an end that is not a number"] = file => file.WithMissing("N", -2).Double(1, double.NaN).EndOfDictionary(),
+        ["a range with the ends reversed"] = file => file.WithMissing("N", -2).Double(999, 900).EndOfDictionary(),
         ["a negative length"] = file => file.Variable("N").Int32(7, 13, 1, -1).EndOfDictionary(),
         ["two lists of names"] = file => file.Variable("N").Extension(13, "N=a").Extension(13, "N=b").EndOfDictionary(),
         ["a list of names that is not valid"] = file => file.Variable("N").Extension(13, "N").EndOfDictionary(),

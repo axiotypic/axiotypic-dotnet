@@ -1,6 +1,7 @@
 // Licensed to Indelvi under one or more agreements.
 // Indelvi licenses this file to you under the MIT license.
 
+using System.Runtime.InteropServices;
 using Axiotypic.Numerics;
 
 namespace Axiotypic.DataFrames.Spss;
@@ -15,12 +16,13 @@ public sealed class SpssDataset
         Frame = frame;
         Label = label;
         WeightColumn = weightColumn;
-        Variables = Array.AsReadOnly(variables);
+        // A read-only array wrapper would expose the variables through ICollection.SyncRoot.
+        Variables = ImmutableCollectionsMarshal.AsImmutableArray(variables);
         _byName = variables.ToDictionary(variable => variable.Name, StringComparer.Ordinal);
     }
 
-    /// <summary>Gets the values, with one column for each variable. If a variable declares missing codes, the column of
-    /// reasons comes right after its own.</summary>
+    /// <summary>Gets the values, with one column for each variable. If requested, a column of reasons follows each
+    /// variable that declares missing codes.</summary>
     public ReadOnlyDataFrame Frame { get; }
 
     /// <summary>Gets the title of the file, or null if it has none. SPSS calls this the file label.</summary>

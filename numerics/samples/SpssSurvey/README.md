@@ -67,8 +67,8 @@ would be 50.75.
 ## Keep the two columns together
 
 A program can rename or drop a column and forget its column of reasons. `SpssVariable.ReasonColumn` gives the
-name that the reader chose, so look it up there rather than add `_reason` yourself. It is null if the file declares no
-missing codes for the variable.
+name that the reader chose. It is null if the file declares no missing codes for the variable or if you choose
+`OmitReasons` or `Keep`.
 
 ## Why we wrote our own reader
 

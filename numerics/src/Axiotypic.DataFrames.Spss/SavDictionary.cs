@@ -229,7 +229,7 @@ internal sealed class SavDictionary
 
     private void ReadValueLabels()
     {
-        int count = _input.Int32();
+        int count = ReadLabelCount(_input);
         var labels = new List<(ReadOnlyMemory<byte>, ReadOnlyMemory<byte>)>();
         for (int i = 0; i < count; i++)
         {
@@ -260,6 +260,9 @@ internal sealed class SavDictionary
             }
         }
     }
+
+    private static int ReadLabelCount(SavBytes input) => input.Int32() is >= 0 and var count
+        ? count : throw new InvalidDataException("The number of value labels is negative.");
 
     private static InvalidDataException UnknownVariable() => new("The file refers to a variable that it does not have.");
 
@@ -408,7 +411,7 @@ internal sealed class SavDictionary
             double low = _input.ToDouble(cells);
             double high = _input.ToDouble(cells[CellSize..]);
             cells = cells[(2 * CellSize)..];
-            if (double.IsNaN(low) || double.IsNaN(high))
+            if (!(low <= high)) // Also rejects NaN at either end.
             {
                 throw new InvalidDataException($"The range of missing codes of '{MessageText.Describe(name)}' is not valid.");
             }
@@ -437,7 +440,7 @@ internal sealed class SavDictionary
         {
             string name = ReadName(record);
             _ = record.Int32();
-            int count = record.Int32();
+            int count = ReadLabelCount(record);
             var labels = new List<(ReadOnlyMemory<byte>, ReadOnlyMemory<byte>)>();
             for (int i = 0; i < count; i++)
             {

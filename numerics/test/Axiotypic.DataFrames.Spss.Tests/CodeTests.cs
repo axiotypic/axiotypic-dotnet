@@ -31,6 +31,42 @@ public class CodeTests
     }
 
     [Fact]
+    public void VariablesCannotBeReplacedThroughTheCollection()
+    {
+        var data = Survey().Read();
+        if (data.Variables is System.Collections.ICollection collection)
+        {
+            Assert.Throws<NotSupportedException>(() => collection.SyncRoot);
+        }
+
+        if (data.Variables is IList<SpssVariable> list)
+        {
+            Assert.Throws<NotSupportedException>(() => list[0] = list[1]);
+        }
+
+        Assert.Same(data.Variable("Q"), data.Variables[0]);
+    }
+
+    [Fact]
+    public void OmittingReasonsDoesNotBuildTextForEveryNumberInAMissingRange()
+    {
+        const int Count = 16_384;
+        var bytes = new SavBuilder { Rows = Count }.WithMissing("Q", -2).Double(0, Count - 1)
+            .EndOfDictionary().Double([.. Enumerable.Range(0, Count).Select(i => (double)i)]).ToArray();
+        var options = new SpssOptions { MissingCodes = SpssMissingCodes.OmitReasons };
+        var data = Sav.Read(bytes, options);
+        Assert.Single(data.Frame);
+        Assert.Equal(Count, data.Frame.Column<double>("Q").Count(double.IsNaN));
+
+        // The input buffer and the output doubles take about 256 KiB together.
+        long start = AllocationCounter.Start();
+        var copy = Sav.Read(bytes, options);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+        Assert.InRange(allocated, 0, 1_000_000);
+        Assert.Equal(Count, copy.Frame.RowCount);
+    }
+
+    [Fact]
     public void KeepsOrOmitsWhatTheCallerAsks()
     {
         var omitted = Survey().Read(new() { MissingCodes = SpssMissingCodes.OmitReasons });
